@@ -9,11 +9,50 @@ import ts from "typescript";
 
 export const CATALOG_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "supabase", "privilege-catalog.ts");
 
-/** PRIVILEGE_CATALOG of supabase/privilege-catalog.ts. Throws when the file imports another module or the list is empty. */
+/** The syntax the catalog may use: declarations of data and types, literals, and `.map` or `.flatMap` with an arrow function. Any
+ *  other syntax (an import, `import.meta`, an element access, `new`, a tagged template, a class) makes the catalog not data. */
+const ALLOWED_KINDS = new Set([
+  "SourceFile", "EndOfFileToken", "VariableStatement", "VariableDeclarationList", "VariableDeclaration", "ExportKeyword",
+  "TypeAliasDeclaration", "UnionType", "LiteralType", "TypeLiteral", "PropertySignature", "TypeReference", "StringKeyword",
+  "NumberKeyword", "BooleanKeyword", "QuestionToken", "TupleType", "NamedTupleMember", "ArrayType", "TypeOperator",
+  "Identifier", "StringLiteral", "NumericLiteral", "TrueKeyword", "FalseKeyword", "NullKeyword", "NoSubstitutionTemplateLiteral",
+  "TemplateExpression", "TemplateHead", "TemplateMiddle", "TemplateTail", "TemplateSpan",
+  "ArrayLiteralExpression", "ObjectLiteralExpression", "PropertyAssignment", "ShorthandPropertyAssignment", "SpreadElement",
+  "ParenthesizedExpression", "AsExpression", "ArrowFunction", "Parameter", "EqualsGreaterThanToken", "ArrayBindingPattern",
+  "BindingElement", "CallExpression", "PropertyAccessExpression",
+].map((k) => ts.SyntaxKind[k]));
+/** The only methods the catalog calls, each on a list it declares. */
+const ALLOWED_METHODS = new Set(["map", "flatMap"]);
+/** The names through which code reaches the runtime without an import. The catalog is data, so it uses none of them. */
+const RUNTIME_NAMES = new Set(["process", "require", "module", "exports", "globalThis", "global", "window", "self", "eval", "Function",
+  "Deno", "Bun", "fetch", "constructor", "prototype", "__proto__"]);
+
+/** Why `source` is not data only, or null when it is. The TypeScript parser reads the file, so a comment or a string that holds
+ *  a word such as "from" is not an import (mod01-catalog-loader-lows; review of 1ff41a9e6, M2). ts.preProcessFile finds each
+ *  import: static, re-exported, dynamic, require and import type. The syntax tree then has only ALLOWED_KINDS, a property
+ *  access names only a method of ALLOWED_METHODS, a call calls only such a method, and no name is one of RUNTIME_NAMES. */
+export function catalogStandaloneProblem(source) {
+  const imported = ts.preProcessFile(source, true, true).importedFiles;
+  if (imported.length > 0) return `it imports ${imported.map((f) => f.fileName).join(", ")}`;
+  const file = ts.createSourceFile("privilege-catalog.ts", source, ts.ScriptTarget.ES2022, true);
+  let problem = null;
+  const visit = (node) => {
+    if (problem) return;
+    if (!ALLOWED_KINDS.has(node.kind)) problem = `it uses the syntax ${ts.SyntaxKind[node.kind]}`;
+    else if (ts.isPropertyAccessExpression(node) && !ALLOWED_METHODS.has(node.name.text)) problem = `it reads the property ${node.name.text}`;
+    else if (ts.isCallExpression(node) && !ts.isPropertyAccessExpression(node.expression)) problem = "it calls a function that is not a list method";
+    else if (ts.isIdentifier(node) && RUNTIME_NAMES.has(node.text)) problem = `it uses ${node.text}`;
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return problem;
+}
+
+/** PRIVILEGE_CATALOG of supabase/privilege-catalog.ts. Throws when the file does not stand alone or the list is empty. */
 export async function loadPrivilegeCatalog(file = CATALOG_FILE) {
   const source = readFileSync(file, "utf8");
-  if (/^\s*import\s|^\s*export\s[^;]*\sfrom\s|\bimport\s*\(|\brequire\s*\(/m.test(source))   // a static, re-exported or dynamic import (review L6)
-    throw new Error("supabase/privilege-catalog.ts imports another module; the catalog must stand alone");
+  const problem = catalogStandaloneProblem(source);
+  if (problem) throw new Error(`supabase/privilege-catalog.ts does not stand alone: ${problem}. The catalog is data only`);
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
   const mod = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
   const entries = mod.PRIVILEGE_CATALOG;

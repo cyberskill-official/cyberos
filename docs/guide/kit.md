@@ -243,11 +243,12 @@ While the base branch sets `[kit] off = true`, both checks still install the kit
   - a change that the gate counts as a change of its own enforcement;
   - any path under `.github/`;
   - any part of `sdd/sdd.toml`;
-  - a tool that a required check runs, each module that it imports, and the `.sdd/kit/` copy of each; any other new or changed file in `sdd/tools/` or `.sdd/kit/sdd/tools/` too, except a `test_*.py` module and a file under `fixtures/`; and a file outside those directories that a tool runs: `app/supabase/privilege-catalog.ts` and each `app/scripts/privilege-catalog*.mjs`, which `sdd_release.py` runs before it signs a release;
+  - a tool that a required check runs, each module that it imports, and the `.sdd/kit/` copy of each; any other new or changed file in `sdd/tools/` or `.sdd/kit/sdd/tools/` too, except a `test_*.py` module and a file under `fixtures/`;
+  - a file outside those directories that a tool runs: `app/supabase/privilege-catalog.ts` and each `app/scripts/privilege-catalog*.mjs`. `sdd_release.py` runs them before the release key signs the archive. The application's own source stays an ordinary change;
   - an approved text (by `approved.paths` of the base branch);
   - a records line of the approver's act: a decision row, a gate verdict, a constitution adoption, an `override:` or `main-schema:` token, a progress row whose actor cell names the approver or a GOD holder, or an `authorized-packages:` line;
   - an agent discipline file: `AGENTS.md` or `CLAUDE.md` at any depth, any path under `.claude/`, or `.mcp.json`;
-  - a file that decides what the gate runs: `.npmrc` or `.semgrepignore` at any depth;
+  - a file that decides what the gate runs: `.npmrc` or `.semgrepignore` at any depth, and a tracked file under a `node_modules` folder at any depth;
   - an added line that contains `nosem` in any letter case;
   - an added line in a migration that names one of the inbox's grant functions or tables;
   - a change to a file of `who_grants` or `grant_request`. A change is an edit, an addition, a deletion or a rename. The files are each migration in `app/supabase/migrations/` whose name ends `_approval_inbox.sql`, and each path under `app/src/app/api/v1/requests/`.

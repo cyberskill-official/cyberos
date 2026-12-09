@@ -98,11 +98,12 @@ KIT_COPY = ".sdd/kit/"
 GATE_TOOLS = ("governed_paths.py", "sdd_config.py", "records_grammar.py", "review_evidence.py", "kit.py", "status.py",
               "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py")
 TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
-# the files outside a tools directory that a tool runs: sdd_release.py runs app/scripts/privilege-catalog-json.mjs, which
-# loads app/scripts/privilege-catalog.mjs and runs the catalog app/supabase/privilege-catalog.ts, before the release is
-# signed. A module that a tool runs is a tool for a dangerous change (REQ-MERGE-01 (d); Stephen's answer A to
-# sdd-release-privilege-catalog, 2026-12-10). Compared casefolded. TOOL_RUN_SCRIPTS: the folder, and the start and the end
-# of the file's name, so a new app/scripts/privilege-catalog-x.mjs counts too.
+# the files outside a tools directory that a tool runs (DEC-477). The release checks read the privilege catalog, so a change
+# to it changes what a required check judges. sdd_release.py runs app/scripts/privilege-catalog-json.mjs. That script loads
+# app/scripts/privilege-catalog.mjs, and that script runs the catalog app/supabase/privilege-catalog.ts. This occurs before
+# the release key signs the archive. The comparison is casefolded. TOOL_RUN_SCRIPTS holds the folder and the start and the end
+# of the file's name, so a new app/scripts/privilege-catalog-x.mjs counts too. The application's source that `vercel build`
+# runs stays an ordinary change (REQ-MERGE-01: source files stay ordinary).
 TOOL_RUN_FILES = ("app/supabase/privilege-catalog.ts",)
 TOOL_RUN_SCRIPTS = ("app/scripts", "privilege-catalog", ".mjs")
 # sdd/kit.py: the installer of a project that installs the kit; its gate and review-evidence workflows run it
@@ -406,7 +407,7 @@ DANGER_KINDS = {
     "approved-text": "an approved text, by [approved] paths of the base branch",
     "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
-    "gate-input": "a file that decides what the gate job runs",
+    "gate-input": "a file that decides what the gate job runs, a tracked file under a node_modules folder included",
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API",
@@ -420,6 +421,9 @@ DISCIPLINE_FILES = ("sdd/tools/cloud_session_start.sh", "docs/guide/agent.md")
 GATE_INPUT_FILES = ("app/package.json", "app/package-lock.json", "app/vitest.config.mts", "app/eslint.config.mjs",
                     "app/tsconfig.json", "app/scripts/schema-snapshot.mjs")
 GATE_INPUT_NAMES = (".npmrc", ".semgrepignore")   # compared casefolded, at any depth
+# a tracked file under a node_modules folder, at any depth, compared casefolded: Node finds a package there before the one that
+# npm installs, so it can replace a package that the gate job or the release build runs (review of 1ff41a9e6, M1)
+GATE_INPUT_DIR = "node_modules"
 NOSEM = "nosem"   # an added line that contains it, casefolded, turns off a Semgrep finding
 # the inbox's grant functions and their tables (ADR-019 point 2). who_grants reads org_admins, request_project_approver,
 # approver_assignments and is_current_approver. raise_request reads is_org_admin for a GOD act's party. request_decide is the
@@ -567,7 +571,7 @@ def path_kinds(path, approved):
     if any(under(path, a) for a in approved): out.append("approved-text")
     if parts[-1] in DISCIPLINE_NAMES or DISCIPLINE_DIR in parts[:-1] or parts[-1] == DISCIPLINE_DIR or path in DISCIPLINE_FILES:
         out.append("discipline")
-    if path in GATE_INPUT_FILES or parts[-1] in GATE_INPUT_NAMES: out.append("gate-input")
+    if path in GATE_INPUT_FILES or parts[-1] in GATE_INPUT_NAMES or GATE_INPUT_DIR in parts: out.append("gate-input")
     folder, _, name = path.rpartition("/")
     if (folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES): out.append("grant-file")
     return out

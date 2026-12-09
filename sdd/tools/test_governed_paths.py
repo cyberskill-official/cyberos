@@ -1245,6 +1245,31 @@ class DangerousChanges(unittest.TestCase):
             with self.subTest(rel):
                 self.assertEqual(self.kinds({rel: "x\n"}), {"gate-input"})
 
+    def test_kind_gate_input_node_modules(self):   # review of 1ff41a9e6, M1: a tracked package replaces the installed one
+        for rel in ("app/scripts/node_modules/typescript/index.js", "app/node_modules/x/package.json", "node_modules/a.js"):
+            with self.subTest(rel):
+                self.assertEqual(self.kinds({rel: "x\n"}), {"gate-input"})
+        self.assertEqual(gp.path_kinds("App/Node_Modules/x.js", []), ["gate-input"])
+        for rel in ("app/node_modules_x/a.js", "app/x_node_modules/a.js", "docs/node_modules.md"):
+            with self.subTest(rel):
+                self.assertEqual(gp.path_kinds(rel, []), [])
+
+    def test_the_catalog_scripts_imports_are_tool_paths(self):   # review of 1ff41a9e6, L5: as WATCHED follows the Python imports
+        scripts = REPO / "app" / "scripts"
+        if not (scripts / "privilege-catalog.mjs").is_file(): self.skipTest("no app/scripts here: a project that installs the kit")
+        found = sorted(p for p in scripts.iterdir() if p.name.startswith("privilege-catalog") and p.name.endswith(".mjs"))
+        self.assertGreaterEqual(len(found), 2)
+        for p in found:
+            self.assertTrue(gp.tool_path(f"app/scripts/{p.name}"), p.name)
+            for rel in re.findall(r"""\bfrom\s+["'](\.{1,2}/[^"']+)["']""", p.read_text(encoding="utf-8")):
+                target = (scripts / rel).resolve().relative_to(REPO.resolve()).as_posix()
+                with self.subTest(script=p.name, imports=target):
+                    self.assertTrue(gp.tool_path(target))
+        # the catalog the reader runs is a tool path too
+        reader = (scripts / "privilege-catalog.mjs").read_text(encoding="utf-8")
+        self.assertIn('"..", "supabase", "privilege-catalog.ts"', reader)
+        self.assertTrue(gp.tool_path("app/supabase/privilege-catalog.ts"))
+
     def test_kind_nosem_in_any_letter_case(self):   # (g) an added line that contains nosem
         for text in ("x = 1  # nosemgrep\n", "// NOSEM\n", "/* NoSemGrep: rule */\n"):
             with self.subTest(text):

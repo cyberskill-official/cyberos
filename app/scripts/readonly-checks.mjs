@@ -4,8 +4,9 @@
 // The argument names the environment variable that holds the connection string; the string itself is never printed.
 // Everything runs inside one READ ONLY transaction with a statement timeout: nothing can be written.
 // Reports: migration level; public functions that anon or authenticated can EXECUTE (only what the privilege catalog,
-// supabase/privilege-catalog.ts, declares for that role, read through scripts/privilege-catalog.mjs; today is_member_here (0047)
-// and module_readable (0144) for authenticated, nothing for anon; trigger functions included — 0012, 0025); public tables without row-level security; default
+// supabase/privilege-catalog.ts, declares for that role, read through scripts/privilege-catalog.mjs; the catalog names the
+// functions, and this comment names none, so it cannot go out of date; trigger functions included — 0012, 0025); public tables
+// without row-level security; default
 // privileges that would grant EXECUTE on future functions; the forbidden service_role table privileges (0169,
 // SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES) on a table and in the default privileges for new tables, with the roles of
 // service_role that give one through a membership (PRG-3247); per-table row counts and project names (main must hold only

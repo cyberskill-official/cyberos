@@ -2,8 +2,11 @@
 // the sweep imports (supabase/privilege-catalog.ts), so the release and the sweep cannot disagree.
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PRIVILEGE_CATALOG } from "../supabase/privilege-catalog";
+import { CATALOG_FILE, catalogStandaloneProblem, loadPrivilegeCatalog } from "../scripts/privilege-catalog.mjs";
 
 describe("privilege-catalog-json: the release's catalog is the sweep's catalog", () => {
   it("prints every PRIVILEGE_CATALOG entry, sorted, as JSON with the same fields", () => {
@@ -14,5 +17,35 @@ describe("privilege-catalog-json: the release's catalog is the sweep's catalog",
     expect(got.map(key)).toEqual([...PRIVILEGE_CATALOG].map((e) => key(e)).sort());
     expect(got.map(key)).toEqual([...got.map(key)].sort());
     for (const e of PRIVILEGE_CATALOG) expect(got).toContainEqual({ ...e });
+  });
+});
+
+describe("the reader runs the catalog only while it is data (mod01-catalog-loader-lows; review of 1ff41a9e6, M2)", () => {
+  it("the catalog of the repository is data only", () => {
+    expect(catalogStandaloneProblem(readFileSync(CATALOG_FILE, "utf8"))).toBeNull();
+  });
+  it("a comment or a string that holds the word from is not an import (the former check refused it)", () => {
+    expect(catalogStandaloneProblem(`// read from the sweep\nexport const PRIVILEGE_CATALOG = [{ reason: "granted from 0025" }];`)).toBeNull();
+  });
+  it("each form of import, each runtime name and each syntax that is not data is refused", () => {
+    for (const source of [
+      `import{platform}from"node:os";`,                                          // no space after import
+      `/* x */ import { platform } from "node:os";`,                              // a comment before it
+      `export * from "./x";`, `export { a } from "./x";`, `const r = require("x");`, `export const x = await import("node:os");`,
+      `export const u = import.meta.url;`,
+      `export const P = [globalThis];`, `export const P = [process.env];`,         // a runtime name
+      `export const P = [[].constructor];`, `export const P = []["constructor"];`, // the way to Function without a name
+      `export const P = [1].map((x) => x).filter(Boolean);`,                       // a method other than map and flatMap
+      `const f = (x: number) => x; export const P = [f(1)];`,                      // a call of a function
+      `export const P = new Array(1);`, "export const P = String.raw`x`;", `export class C {}`,
+    ]) expect(catalogStandaloneProblem(source), source).not.toBeNull();
+  });
+  it("loadPrivilegeCatalog refuses such a file and runs nothing of it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "catalog-"));
+    try {
+      const file = join(dir, "privilege-catalog.ts");
+      writeFileSync(file, `export const PRIVILEGE_CATALOG = [globalThis.process.getBuiltinModule("node:child_process")];\n`);
+      await expect(loadPrivilegeCatalog(file)).rejects.toThrow(/does not stand alone: .*The catalog is data only/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

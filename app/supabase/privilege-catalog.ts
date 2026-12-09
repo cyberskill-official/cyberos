@@ -5,9 +5,10 @@
 // the immutability of history and log tables against it is enforced by triggers, not grants (0016 onward, 0039, 0056; TRUNCATE revoked and refused by a statement trigger since 0064,
 // tests/audit4_immutability.test.ts, tests/audit4_history.test.ts). Change it only through a reviewed pull request; every entry names grantee, object,
 // privilege and the reason it is granted. Migration 0025 (T-SEC01-05) re-grants exactly the non-platform entries.
-// Its place is app/supabase/, not app/tests/: the release build runs it (scripts/privilege-catalog-json.mjs, from
-// sdd/tools/sdd_release.py), and the build job runs no test code before it signs (DEC-475). A change of this file, or of
-// app/scripts/privilege-catalog*.mjs, is a dangerous change (sdd/tools/governed_paths.py TOOL_RUN_FILES).
+// Its place is app/supabase/, not app/tests/ (DEC-477). The release build runs it through scripts/privilege-catalog-json.mjs.
+// After the split of DEC-475, the build job runs no test code before it signs. A change of this file is a dangerous change.
+// A change of app/scripts/privilege-catalog*.mjs is a dangerous change too (governed_paths.py TOOL_RUN_FILES and
+// TOOL_RUN_SCRIPTS). The reader runs this file only while it is data (scripts/privilege-catalog.mjs).
 //
 // Object names:
 //   table / view / sequence  public.<relation>
