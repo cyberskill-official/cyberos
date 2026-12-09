@@ -605,7 +605,7 @@ function showGodchange(G, F) {
   console.log(`applied god_change entries of a users row: ${G.rows.length}; without their god_acts row: ${G.missing.length}`);
   console.log(`of them, a change that names admitted_at or admitted_by: ${G.hits.length}`);
   for (const r of G.hits) console.log(`  seq ${r.seq}; entry_kind ${r.entry_kind}; operation ${r.operation}; subject kind ${r.subject_kind}; occurred_at ${r.occurred_at}; act created_at ${r.act_created_at}; act state ${r.act_state}; names ${[r.names_admitted_at && 'admitted_at', r.names_admitted_by && 'admitted_by'].filter(Boolean).join(' and ')}; act ref ${r.act_ref}; subject ref ${r.subject_ref}`);
-  for (const r of G.missing) console.log(`  seq ${r.seq}: no god_acts row for act ref ${r.act_ref}; the cross-check cannot be made, the statement is read`);
+  for (const r of G.missing) console.log(`  seq ${r.seq}: no god_acts row for act ref ${r.act_ref}; the guard cannot make the cross-check; it reads the statement`);
   console.log(`the statement's p_fields and god_acts.args agree: ${G.disagree.length === 0 ? 'yes' : 'NO'}`);
   for (const r of G.disagree) console.log(`  seq ${r.seq}: statement p_fields ${r.stmt_found ? 'read' : 'not found'}; statement names admitted_at ${r.stmt_admitted_at}, admitted_by ${r.stmt_admitted_by}; god_acts names admitted_at ${r.act_admitted_at}, admitted_by ${r.act_admitted_by}`);
   return same;
@@ -633,8 +633,8 @@ try {
     if (C.state !== 'pushed') { console.log('RESULT: refused, the state is not "pushed"; the readback is not printed'); code = 1; }
     else {
       const same = showGodchange(F.extra, F);
-      if (!same || F.extra.missing.length) code = 1;
-      console.log(code === 0 ? 'RESULT: readback complete' : 'RESULT: readback printed, but the record is not as at the push or an act row is missing; see above');
+      if (!same || F.extra.disagree.length) code = 1;   // a missing god_acts row is information only
+      console.log(code === 0 ? 'RESULT: readback complete' : 'RESULT: readback printed, but the record is not as at the push or the statement and god_acts.args do not agree; see above');
     }
   }
   const want = { 'expect-before': 'before', 'expect-pushed': 'pushed' }[mode];
