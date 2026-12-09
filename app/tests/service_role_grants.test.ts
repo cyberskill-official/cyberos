@@ -132,8 +132,9 @@ describe("service_role table privileges (0169, batch 12 G1 A)", () => {
   });
 });
 
-// PRG-3247: a membership without INHERIT also gives service_role the privileges of the role, through SET ROLE. The helpers
-// find a forbidden privilege that service_role can get that way (the logic of the 0169 guard, membershipBad).
+// PRG-3247: a membership without INHERIT also gives service_role the privileges of the role, because the session can switch
+// to that role. The helpers find a forbidden privilege that service_role can get that way (the logic of the 0169 guard,
+// membershipBad).
 describe("service_role table privileges through a role membership (PRG-3247)", () => {
   it("on a clean database no role of service_role owns a public relation or holds a forbidden privilege on one", async () => {
     expect(await serviceRoleForbiddenMemberHolds(db)).toEqual([]);
