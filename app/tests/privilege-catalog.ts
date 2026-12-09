@@ -473,6 +473,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "S registers an identity with its purpose, agent or job (ADR-019 point 1); the service role's, as the form without the purpose" },
   { kind: "function", object: "public.agent_account_current(uuid)", since: "0165",
     reason: "whether a user is an agent account in the place of admission: purpose agent, not retired, a current credential (ADR-019 point 1); the service role's for the memberships trigger" },
+  { kind: "function", object: "public.agent_account_not_current_detail(uuid)", since: "0172",
+    reason: "why an agent account is not current, retired or no current credential (DEC-468 A1); the service role's for the memberships trigger, as agent_account_current" },
   { kind: "function", object: "public.service_identities_purpose_at_insert()", since: "0165",
     reason: "the trigger function that sets an identity's purpose from its registration (ADR-019 point 1)" },
   { kind: "function", object: "public.service_identity_retired_memberships()", since: "0165",

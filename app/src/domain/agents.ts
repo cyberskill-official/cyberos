@@ -8,7 +8,7 @@
 // - IDENTITY_PURPOSES: migration agent_accounts (service_identities.purpose), this task.
 // - REQUEST_KINDS, REQUEST_STATES, GRANT_DECISIONS: migration approval_inbox (T-AGT01-02).
 // - WORK_ITEM_STATES, RUNNER_STATES: migration runners (SDD-RUN-01).
-// - AGENT_CODES: raised by approval_inbox and runners. `approval_needs_session` (ADR-019 point 6) is declared in channels.ts by
+// - AGENT_CODES: raised by approval_inbox, runners and agent_account_refusals (account_not_current, revision v0.27.6). `approval_needs_session` (ADR-019 point 6) is declared in channels.ts by
 //   T-CH01-01, which owns it; this module does not declare it a second time.
 
 /** service_identities.purpose (ADR-019 point 1). An agent account is an identity of purpose `agent`; `job` is every other identity,
@@ -69,6 +69,10 @@ export const AGENT_CODES = {
    *  01:31 +07 names the code and its sentence (progress row PRG-3186); no approved text names it yet
    *  (pending:agt01-not-request-party-text: ADR-019 point 6 and AC-89). */
   not_request_party: "This is refused because only the person who raised the request and the person the rule names see it.",
+  /** T-AGT01-01 (revision v0.27.6, DEC-468 A1; migration agent_account_refusals): add_member and the memberships trigger refuse an
+   *  agent account that is retired or has no current credential, 403. The detail names the cause: "the agent account is retired" or
+   *  "the agent account has no current credential" (Gate 1 reading Q3 A). */
+  account_not_current: "This is refused because the agent account is retired or has no current credential.",
 } as const;
 export type AgentCode = keyof typeof AGENT_CODES;
 export const isAgentCode = (c: unknown): c is AgentCode => typeof c === "string" && Object.hasOwn(AGENT_CODES, c);
