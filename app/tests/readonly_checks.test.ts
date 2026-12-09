@@ -59,7 +59,8 @@ describe("readonly-checks: service_role table privileges (0169, batch 12 G1 A)",
     const script = readFileSync(join(__dirname, "..", "scripts", "readonly-checks.mjs"), "utf8");
     expect(script).toMatch(/serviceRoleForbiddenTableGrants\(client\)/);
     expect(script).toMatch(/serviceRoleForbiddenDefaults\(client\)/);
-    expect(script).toMatch(/problems\.push\(`service_role holds \$\{g\.privilege\} on \$\{g\.object\}`\)/);
+    expect(script).toMatch(/problems\.push\(`service_role holds or can get \$\{g\.privilege\} on \$\{g\.object\}`\)/);
+    expect(script).toMatch(/serviceRoleForbiddenMemberHolds\(client\)/);   // the roles of a membership (PRG-3247)
     expect(script).toMatch(/if \(!d\.platform\) problems\.push\(/);
     expect(script).not.toMatch(/\["MAINTAIN", "REFERENCES"/);   // no second list of the four
   });
