@@ -470,10 +470,14 @@ def clean_checkout():
     return git("rev-parse", "--verify", "HEAD^{commit}").strip()
 
 
+CATALOG_TIMEOUT = 120   # seconds; the catalog is data, so a run that does not stop is refused (review round 2 of the catalog, M-1)
+
+
 def generated_catalog():
     """PRIVILEGE_CATALOG as JSON, generated from the checkout's app/supabase/privilege-catalog.ts (HEAD, by clean_checkout)."""
-    try: r = subprocess.run(["node", "scripts/privilege-catalog-json.mjs"], cwd=ROOT / "app", capture_output=True)
+    try: r = subprocess.run(["node", "scripts/privilege-catalog-json.mjs"], cwd=ROOT / "app", capture_output=True, timeout=CATALOG_TIMEOUT)
     except OSError as e: raise ReleaseError(f"privilege-catalog-json needs node: {e}") from None
+    except subprocess.TimeoutExpired: raise ReleaseError(f"privilege-catalog-json did not stop in {CATALOG_TIMEOUT} seconds") from None
     if r.returncode: raise ReleaseError(f"privilege-catalog-json: {r.stderr.decode(errors='replace').strip() or 'failed'}")
     return r.stdout
 

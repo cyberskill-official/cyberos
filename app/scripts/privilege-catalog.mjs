@@ -21,30 +21,90 @@ const ALLOWED_KINDS = new Set([
   "ParenthesizedExpression", "AsExpression", "ArrowFunction", "Parameter", "EqualsGreaterThanToken", "ArrayBindingPattern",
   "BindingElement", "CallExpression", "PropertyAccessExpression",
 ].map((k) => ts.SyntaxKind[k]));
-/** The only methods the catalog calls, each on a list it declares. */
+/** The only methods the catalog calls. Each call has one arrow function as its argument, and the object of the call is a list
+ *  that the catalog declares (listSource). */
 const ALLOWED_METHODS = new Set(["map", "flatMap"]);
-/** The names through which code reaches the runtime without an import. The catalog is data, so it uses none of them. */
-const RUNTIME_NAMES = new Set(["process", "require", "module", "exports", "globalThis", "global", "window", "self", "eval", "Function",
-  "Deno", "Bun", "fetch", "constructor", "prototype", "__proto__"]);
+/** The names that the catalog may not give to a property or to a constant: the runtime calls a method with such a name without
+ *  a call in the source (`then` on a module, `toJSON` in JSON.stringify, `toString` in a template), or the name changes the
+ *  prototype of an object. */
+const DENIED_KEYS = new Set(["__proto__", "constructor", "prototype", "then", "toJSON", "toString", "valueOf", "toLocaleString",
+  "get", "set"]);
+
+/** The expression without parentheses and without `as`. */
+const bare = (e) => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) ? bare(e.expression) : e);
+/** The text of a property name, or null when the name is not a plain identifier or string. */
+const keyText = (name) => (ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : null);
 
 /** Why `source` is not data only, or null when it is. The TypeScript parser reads the file, so a comment or a string that holds
- *  a word such as "from" is not an import (mod01-catalog-loader-lows; review of 1ff41a9e6, M2). ts.preProcessFile finds each
- *  import: static, re-exported, dynamic, require and import type. The syntax tree then has only ALLOWED_KINDS, a property
- *  access names only a method of ALLOWED_METHODS, a call calls only such a method, and no name is one of RUNTIME_NAMES. */
+ *  a word such as "from" is not an import (mod01-catalog-loader-lows; review of 1ff41a9e6, M2; review round 2 of the catalog,
+ *  M-1). The rules:
+ *  - ts.preProcessFile finds no import. It finds static, re-exported and dynamic imports, require and import type.
+ *  - Each node of the syntax tree is of a kind in ALLOWED_KINDS.
+ *  - Each statement is a type or a `const`.
+ *  - Each name of a value is a top-level constant, or a parameter of an arrow function that holds it. No global is in scope.
+ *  - Each property access is `.map` or `.flatMap` on a list that the catalog declares, and each call is such an access.
+ *  - Each call has one argument, an arrow function, and an arrow function occurs only in that place.
+ *  - No property name and no constant name is in DENIED_KEYS. */
 export function catalogStandaloneProblem(source) {
   const imported = ts.preProcessFile(source, true, true).importedFiles;
   if (imported.length > 0) return `it imports ${imported.map((f) => f.fileName).join(", ")}`;
   const file = ts.createSourceFile("privilege-catalog.ts", source, ts.ScriptTarget.ES2022, true);
+  const consts = new Map();   // the top-level constants and their values
+  for (const st of file.statements) {
+    if (ts.isTypeAliasDeclaration(st)) continue;
+    if (!ts.isVariableStatement(st) || !(st.declarationList.flags & ts.NodeFlags.Const)) return "it has a statement that is not a type or a const";
+    for (const d of st.declarationList.declarations) {
+      if (!ts.isIdentifier(d.name) || !d.initializer) return "it declares a constant without a plain name and a value";
+      if (DENIED_KEYS.has(d.name.text)) return `it declares the constant ${d.name.text}`;
+      consts.set(d.name.text, d.initializer);
+    }
+  }
+  /** True when `e` is a list that the catalog declares: an array literal, a constant whose value is such a list, or a call of
+   *  .map or .flatMap on such a list. */
+  const listSource = (e, seen = new Set()) => {
+    e = bare(e);
+    if (ts.isArrayLiteralExpression(e)) return true;
+    if (ts.isIdentifier(e)) return !seen.has(e.text) && consts.has(e.text) && listSource(consts.get(e.text), new Set([...seen, e.text]));
+    return ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ALLOWED_METHODS.has(e.expression.name.text)
+      && listSource(e.expression.expression, seen);
+  };
+  /** The names that the parameters of `fn` bind. */
+  const bound = (fn) => {
+    const out = new Set();
+    const add = (n) => { if (ts.isIdentifier(n)) out.add(n.text); else n.elements.forEach((el) => { if (ts.isBindingElement(el)) add(el.name); }); };
+    fn.parameters.forEach((p) => add(p.name));
+    return out;
+  };
+  /** True when the identifier `node` is not a value: a type, or the name of a declaration, property or property access. */
+  const notAValue = (node) => {
+    const p = node.parent;
+    return ts.isTypeReferenceNode(p) || ts.isTypeAliasDeclaration(p) || ts.isNamedTupleMember(p) || ts.isPropertySignature(p)
+      || (ts.isPropertyAssignment(p) && p.name === node) || (ts.isPropertyAccessExpression(p) && p.name === node)
+      || (ts.isVariableDeclaration(p) && p.name === node) || (ts.isParameter(p) && p.name === node)
+      || (ts.isBindingElement(p) && p.name === node);
+  };
   let problem = null;
-  const visit = (node) => {
+  const visit = (node, scope) => {
     if (problem) return;
     if (!ALLOWED_KINDS.has(node.kind)) problem = `it uses the syntax ${ts.SyntaxKind[node.kind]}`;
-    else if (ts.isPropertyAccessExpression(node) && !ALLOWED_METHODS.has(node.name.text)) problem = `it reads the property ${node.name.text}`;
-    else if (ts.isCallExpression(node) && !ts.isPropertyAccessExpression(node.expression)) problem = "it calls a function that is not a list method";
-    else if (ts.isIdentifier(node) && RUNTIME_NAMES.has(node.text)) problem = `it uses ${node.text}`;
-    ts.forEachChild(node, visit);
+    else if (ts.isPropertyAccessExpression(node) && !(ALLOWED_METHODS.has(node.name.text) && listSource(node.expression)))
+      problem = `it reads the property ${node.name.text} of something that is not a list it declares`;
+    else if (ts.isCallExpression(node) && !(ts.isPropertyAccessExpression(node.expression) && node.arguments.length === 1
+             && ts.isArrowFunction(node.arguments[0]))) problem = "it calls a function that is not .map or .flatMap with one arrow function";
+    else if (ts.isArrowFunction(node) && !(ts.isCallExpression(node.parent) && node.parent.arguments[0] === node))
+      problem = "it has an arrow function that is not the argument of .map or .flatMap";
+    else if ((ts.isPropertyAssignment(node) || ts.isPropertySignature(node)) && DENIED_KEYS.has(keyText(node.name) ?? ""))
+      problem = `it uses the property name ${keyText(node.name)}`;
+    else if ((ts.isPropertyAssignment(node) || ts.isPropertySignature(node)) && keyText(node.name) === null)
+      problem = "it uses a property name that is not a plain name or string";
+    else if (ts.isShorthandPropertyAssignment(node) && DENIED_KEYS.has(node.name.text)) problem = `it uses the property name ${node.name.text}`;
+    else if (ts.isIdentifier(node) && !notAValue(node) && !consts.has(node.text) && !scope.has(node.text))
+      problem = `it uses ${node.text}, which it does not declare`;
+    if (problem) return;
+    const inner = ts.isArrowFunction(node) ? new Set([...scope, ...bound(node)]) : scope;
+    ts.forEachChild(node, (c) => visit(c, inner));
   };
-  visit(file);
+  visit(file, new Set());
   return problem;
 }
 

@@ -1267,6 +1267,19 @@ class DangerousChanges(unittest.TestCase):
             with self.subTest(rel):
                 self.assertNotIn("gate-input", gp.path_kinds(rel, []))
 
+    def test_app_package_has_no_workspace_or_local_dependency(self):   # round 2, L-b: the exclusion of app/installer holds
+        pkg = REPO / "app" / "package.json"
+        if not (REPO / "app" / "scripts" / "privilege-catalog.mjs").is_file(): self.skipTest("no catalog scripts here: a project that installs the kit")
+        import json
+        data = json.loads(pkg.read_text(encoding="utf-8"))
+        self.assertNotIn("workspaces", data, "a workspace makes npm ci in app/ install another package: extend RESOLUTION_DIRS")
+        for field in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides"):
+            for name, spec in (data.get(field) or {}).items():
+                if isinstance(spec, str):
+                    with self.subTest(field=field, name=name):
+                        self.assertFalse(spec.startswith(("file:", "link:", "workspace:", "portal:")), spec)
+        self.assertFalse((REPO / "package.json").exists() or (REPO / "pnpm-workspace.yaml").exists())
+
     def test_the_catalog_scripts_imports_are_tool_paths(self):   # review of 1ff41a9e6, L5: as WATCHED follows the Python imports
         scripts = REPO / "app" / "scripts"
         if not (scripts / "privilege-catalog.mjs").is_file(): self.skipTest("no app/scripts here: a project that installs the kit")
@@ -1274,7 +1287,8 @@ class DangerousChanges(unittest.TestCase):
         self.assertGreaterEqual(len(found), 2)
         for p in found:
             self.assertTrue(gp.tool_path(f"app/scripts/{p.name}"), p.name)
-            for rel in re.findall(r"""\bfrom\s+["'](\.{1,2}/[^"']+)["']""", p.read_text(encoding="utf-8")):
+            text = p.read_text(encoding="utf-8")   # a from import, a side-effect import and a dynamic import (round 2, L-c)
+            for rel in re.findall(r"""(?:\bfrom\s+|\bimport\s*\(?\s*)["'](\.{1,2}/[^"']+)["']""", text):
                 target = (scripts / rel).resolve().relative_to(REPO.resolve()).as_posix()
                 with self.subTest(script=p.name, imports=target):
                     self.assertTrue(gp.tool_path(target))

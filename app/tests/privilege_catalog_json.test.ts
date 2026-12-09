@@ -27,7 +27,7 @@ describe("the reader runs the catalog only while it is data (mod01-catalog-loade
   it("a comment or a string that holds the word from is not an import (the former check refused it)", () => {
     expect(catalogStandaloneProblem(`// read from the sweep\nexport const PRIVILEGE_CATALOG = [{ reason: "granted from 0025" }];`)).toBeNull();
   });
-  it("each form of import, each runtime name and each syntax that is not data is refused", () => {
+  it("an import, a name that the catalog does not declare, a call that is not .map or .flatMap on a declared list, and other syntax are refused", () => {
     for (const source of [
       `import{platform}from"node:os";`,                                          // no space after import
       `/* x */ import { platform } from "node:os";`,                              // a comment before it
@@ -38,7 +38,21 @@ describe("the reader runs the catalog only while it is data (mod01-catalog-loade
       `export const P = [1].map((x) => x).filter(Boolean);`,                       // a method other than map and flatMap
       `const f = (x: number) => x; export const P = [f(1)];`,                      // a call of a function
       `export const P = new Array(1);`, "export const P = String.raw`x`;", `export class C {}`,
+      // review round 2 of the catalog, M-1: a global function under the name map, and the names that the runtime calls
+      `const timer = { map: setInterval };\nexport const P = [timer.map(() => [1].map((x) => x), 1000)];`,
+      `const o = { map: queueMicrotask }; export const P = [o.map(() => 1)];`, `export const P = [Iterator];`,
+      `export const P = [WebAssembly];`, `export const P = [{ "__proto__": [] }];`, `export const P = [{ toJSON: structuredClone }];`,
+      "const o = { toString: 1 }; export const P = [`${o}`];", `const [f] = [setInterval]; export const P = [f];`,
+      `export const then = 1;`, `const g = (x: number) => x; export const P = [g];`, `export const P = [[1].map((x = setTimeout) => x)];`,
+      `export const P = [[1].map((x) => x, globalThis)];`, `export const P = [{ ["a"]: 1 }];`, `let x = 1; export const P = [x];`,
+      `const L = { map: 1 }; export const P = [L.map];`,
     ]) expect(catalogStandaloneProblem(source), source).not.toBeNull();
+  });
+  it("the forms that the catalog uses pass: a const list, a chain of .map and .flatMap, destructured parameters and as const", () => {
+    for (const source of [
+      `export const P = [[1, 2]].map(([a, b]) => ({ a, b }));`, `const L = [1] as const; export const P = L.map((x) => ({ x }));`,
+      `const A = [1]; const B = A.map((x) => x); export const P = B.flatMap((y) => [y]);`,
+    ]) expect(catalogStandaloneProblem(source), source).toBeNull();
   });
   it("loadPrivilegeCatalog refuses such a file and runs nothing of it", async () => {
     const dir = mkdtempSync(join(tmpdir(), "catalog-"));

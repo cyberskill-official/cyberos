@@ -104,6 +104,10 @@ TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
 # the release key signs the archive. The comparison is casefolded. TOOL_RUN_SCRIPTS holds the folder and the start and the end
 # of the file's name, so a new app/scripts/privilege-catalog-x.mjs counts too. The application's source that `vercel build`
 # runs stays an ordinary change (REQ-MERGE-01: source files stay ordinary).
+# A residual risk stays open (review round 2 of the catalog, M-2). In the release job, `vercel build` runs the application's
+# source before sdd_release.py runs. That source can change ignored files that the tool then runs: app/node_modules and
+# sdd/tools/__pycache__. These rules judge only tracked paths. The workflow change of DEC-475 closes this: it runs vercel build
+# in its own job, or the release tool first, and runs Python with -I -B. Only Stephen commits a workflow change (DEC-440).
 TOOL_RUN_FILES = ("app/supabase/privilege-catalog.ts",)
 TOOL_RUN_SCRIPTS = ("app/scripts", "privilege-catalog", ".mjs")
 # sdd/kit.py: the installer of a project that installs the kit; its gate and review-evidence workflows run it
@@ -407,7 +411,7 @@ DANGER_KINDS = {
     "approved-text": "an approved text, by [approved] paths of the base branch",
     "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
-    "gate-input": "a file that decides what the gate job runs: a tracked file under a node_modules folder, and a package or lock file in the root, app/ or app/scripts/, included",
+    "gate-input": "a file that decides what the gate job runs. A tracked file under a node_modules folder is such a file. A package or lock file in the root, app/ or app/scripts/ is such a file too",
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API",
