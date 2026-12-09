@@ -4784,7 +4784,7 @@ begin
       into v_pid, v_pname, v_pruntime, v_proute, v_pmodel, v_ppaid, v_pcost, v_penabled, v_peligible
       from profiles p left join project_profiles pp on pp.profile_id = p.id and pp.project_id = v_project where p.id = p_profile;
   end if;
-  -- 0172 (DEC-468 A2): an agent account without GOD never claims a local job, so the job waits until it expires
+  -- 0172 (DEC-468 A2): an agent account without GOD cannot claim a local job. This guard refuses the job, so it does not wait until it expires
   if v_pid is not null and v_proute <> 'cloud' and exists (select 1 from service_identities where user_id = p_actor and purpose = 'agent')
      and not is_current_god(p_actor, 'session') then
     if not god_set_aside('inference:agent_needs_god', 'conversations', p_conversation) then

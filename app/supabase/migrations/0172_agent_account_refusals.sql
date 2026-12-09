@@ -103,7 +103,7 @@ do $patch$
 declare
   v_def text;
   v_old constant text := $a$  -- no attestation covers an agent or service identity, so its local job that needs one would never run (T-GOD02-05)$a$;
-  v_new constant text := $a$  -- 0172 (DEC-468 A2): an agent account without GOD never claims a local job, so the job waits until it expires
+  v_new constant text := $a$  -- 0172 (DEC-468 A2): an agent account without GOD cannot claim a local job. This guard refuses the job, so it does not wait until it expires
   if v_pid is not null and v_proute <> 'cloud' and exists (select 1 from service_identities where user_id = p_actor and purpose = 'agent')
      and not is_current_god(p_actor, 'session') then
     if not god_set_aside('inference:agent_needs_god', 'conversations', p_conversation) then

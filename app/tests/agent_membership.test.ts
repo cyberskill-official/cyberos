@@ -166,7 +166,7 @@ describe("add_member: S or the approver adds an agent account (REQ-AGT-02)", () 
       await expect(run(insert(expired.id))).rejects.toThrow(/^ERR_FORBIDDEN: \[agent:account_not_current\] .* Detail: the agent account has no current credential$/);
     }
   });
-  it("the trigger's agent:account_not_current is set aside only by an act on the membership row; an agent account is never an approver, as before", async () => {
+  it("the trigger's agent:account_not_current is set aside only by an act on the membership row or on its project; an agent account is never an approver, as before", async () => {
     const project = await newProject(); const retired = await register(); await rpc("retire_service_identity", [retired.id, U.stephen, rid()]);
     await withRollback(db, async () => {
       const id = randomUUID();
@@ -179,6 +179,15 @@ describe("add_member: S or the approver adds an agent account (REQ-AGT-02)", () 
       await applyingAct(["core:not_admitted"], "memberships", id);   // another code
       await expect(insert()).rejects.toThrow(/\[agent:account_not_current\]/);
       await db.exec("rollback to savepoint b");
+      await db.exec("savepoint c");
+      await applyingAct(["agent:account_not_current"], "projects", await newProject());   // another project (review round 2, L1)
+      await expect(insert()).rejects.toThrow(/\[agent:account_not_current\]/);
+      await db.exec("rollback to savepoint c");
+      await db.exec("savepoint d");
+      await applyingAct(["agent:account_not_current"], "projects", project);   // the row's project: a direct insert passes
+      await insert();
+      expect(await q(`select 1 from memberships where id = $1`, [id])).toHaveLength(1);
+      await db.exec("rollback to savepoint d");
       await applyingAct(["agent:account_not_current"], "memberships", id);
       await insert();
       expect(await q(`select 1 from memberships where id = $1`, [id])).toHaveLength(1);
@@ -363,8 +372,13 @@ describe("revision v0.27.6 (DEC-468 A2, part 5): an agent account's AI jobs", ()
     const s = await setup(); const conv = await s.conversation();
     await expect(request(conv, s.local, s.a.id)).rejects.toThrow(NEEDS_GOD);
     expect(await q(`select 1 from inference_jobs where conversation_id = $1`, [conv])).toHaveLength(0);
-    // it comes before inference:identity_unattested: a profile that needs an attestation is refused by it too
+    // it comes before inference:identity_unattested: a profile that needs an attestation is refused by it too. When an act on
+    // the conversation sets it aside, the same request gets inference:identity_unattested (review round 2, L3)
     await expect(request(conv, s.untiered, s.a.id)).rejects.toThrow(NEEDS_GOD);
+    await withRollback(db, async () => {
+      await applyingAct(["inference:agent_needs_god"], "conversations", conv);
+      await expect(request(conv, s.untiered, s.a.id)).rejects.toThrow(/\[inference:identity_unattested\]/);
+    });
     expect(GOD_ROUTE_CODES["inference:agent_needs_god"].sentence).toBe("A local AI job of an agent account runs only through a GOD act that the account holds.");
     const e = await request(conv, s.local, s.a.id).catch((x: Error) => fromPostgres(x) as DomainError);
     expect([e.status, e.reason]).toEqual([403, "inference:agent_needs_god"]);
