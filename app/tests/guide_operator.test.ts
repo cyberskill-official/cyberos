@@ -449,11 +449,19 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     // section 6's recovery flag and section 7's recovery mode point to it
     const s6 = guide.slice(guide.indexOf("\n## 6."), guide.indexOf("\n## 7."));
     expect(s6).toContain(`section 7 ("Override acts and direction tokens during a maintenance window")`);
-    expect(guide).toContain("and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it.");
+    expect(guide).toContain("and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it, and so does the revocation of a paired credential.");
     // the runbook's restore steps say it too, and point to the guide's paragraph
     const runbook = readFileSync(join(APP, "..", "sdd", "plan", "ops", "runbook.md"), "utf8");
     const s3 = runbook.slice(runbook.indexOf("## 3."), runbook.indexOf("## 4."));
     for (const s of ["only an override act that names `core:maintenance` is applied or used", `section 7 ("Override acts and direction tokens during a maintenance window")`]) expect(s3, s).toContain(s);
+  });
+
+  it("the operator's guide: the revocation of a paired credential during a window, and the restore that undoes it (REQ-CH-03; DEC-452)", () => {
+    const r = para(guide, "**Revoking a paired credential during a maintenance window (REQ-CH-03; DEC-452).**");
+    for (const s of ["The application does not refuse this write", "The credential is refused at its next request",
+      "A restore from a backup that was made before the revocation undoes it",
+      "Then the credential is valid again until someone revokes it again or it expires"])
+      expect(r, s).toContain(s);
   });
 
   it("the operator's guide: what the GOD record check cannot find (R-56)", () => {
@@ -466,6 +474,7 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
   it("the new GOD paragraphs are one line each and use plain keyboard characters outside quoted screen text", () => {
     const paragraphs = [para(docs("org-admin.md"), "- **Agents and service identities**"), para(docs("org-admin.md"), "- **Granting the override right**"),
       para(guide, "**What the GOD record check cannot find (R-56).**"), para(guide, "**Override acts and direction tokens during a maintenance window"),
+      para(guide, "**Revoking a paired credential during a maintenance window"),
       para(docs("approver.md"), "**The override badge (REQ-GOD-07; AC-GOD-02).**").replace(/`[^`]*`/g, "")];
     for (const p of paragraphs) {
       expect(p.trim(), p.slice(0, 40)).toMatch(/[.)]$/);

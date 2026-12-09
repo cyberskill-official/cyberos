@@ -4,7 +4,7 @@
 --
 -- the problem    revoke_paired_credential (0163, 0164) called maintenance_guard first, and it wrote its request log through
 --                log_and_return, which calls maintenance_guard too. So during a maintenance window nobody could revoke a
---                credential, also a lost or leaked one.
+--                credential. This was true also for a lost or leaked credential.
 -- the change     The function makes no maintenance check. It writes its request log through god_log_and_return, the logging
 --                helper that makes no maintenance check (ADR-016 point 4). Its other checks, its lock order (the users row,
 --                then the credential, as end_admission) and its answers stay the same as in 0164.
