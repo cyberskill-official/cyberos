@@ -37,7 +37,7 @@ export const isCredentialSource = (s: unknown): s is CredentialSource => typeof 
  *  valid in every other way, and S's switch is off. `approval_needs_session` is
  *  answered by the reader on an approval route and raised by the functions behind those routes as `[channel:approval_needs_session]`.
  *  `paired_not_god` is the answer of the two-argument is_current_god for a paired credential: it raises nothing.
- *  `not_credential_party` is raised by revoke_paired_credential (revision v0.27.6). These three are rule codes (v0.8 proposal 12):
+ *  revoke_paired_credential raises `not_credential_party` (revision v0.27.6). These three are rule codes (v0.8 proposal 12):
  *  only a used GOD act sets one aside (god.ts godRuleCodes). */
 export const CHANNEL_CODES = {
   credential_invalid: { sentence: "This credential is not valid: it is unknown, expired or revoked, or its person is no longer admitted.",

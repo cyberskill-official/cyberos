@@ -2,17 +2,17 @@
 -- Gate 1 DEC-474, reading Q1 A; spec SPEC v0.34 REQ-CH-03, REQ-GOD-05, AC-89; ADR-017 point 4; plan §6 row 89).
 -- Security-sensitive (access rules): reviewed at high effort.
 --
--- revoke_paired_credential  0170's function with its one not-found raise split in the order of DEC-461: the fact first, then the
---                       rules (REQ-GOD-05, DEC-385):
+-- revoke_paired_credential  this migration splits the one not-found raise of 0170 in the order of DEC-461: the fact first, then
+--                       the rules (REQ-GOD-05, DEC-385):
 --                       1. a credential that does not exist: `[core:record_missing]`, 404;
 --                       2. an actor who is not admitted: `[core:not_admitted]`, 403;
 --                       3. an actor who is neither the credential's person nor S: `[channel:not_credential_party]`, 404 with the
 --                          code's sentence and no detail, as for a credential that does not exist (DEC-160).
 --                       The function still makes no maintenance check (DEC-452) and writes its log through the helper that makes
 --                       none. It reads the credential's person without a lock for the fact, then locks that person's users row
---                       before the admission check, and the credential last: the order of end_admission (0164). The paired credential's functions stay outside the
---                       GOD act (revision v0.27.5), so these guards do not call god_set_aside until a revision settles
---                       ch01-session-setaside-mechanism. The two rule codes stay settable (manifest v0.27.6, risk R2).
+--                       before the admission check, and the credential last: the order of end_admission (0164). The paired
+--                       credential's functions stay outside the GOD act (revision v0.27.5), so these guards do not call
+--                       god_set_aside until a revision settles ch01-session-setaside-mechanism. The two rule codes stay settable (manifest v0.27.6, risk R2).
 -- god_rule_texts        adds `channel:not_credential_party`. channels.ts declares it with its sentence and the clears text "The
 --                       credential's person or the organization owner revokes it." and adds it to CHANNEL_RULE_CODES.
 -- Privileges: unchanged. CREATE OR REPLACE keeps the grant of 0164 (service_role only).
