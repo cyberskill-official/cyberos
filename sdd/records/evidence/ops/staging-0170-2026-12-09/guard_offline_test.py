@@ -98,6 +98,28 @@ check(refused(guard.validate, ROOT, {'PGPASSWORD': 'x'}) == 'ambient database/TL
 check(refused(guard.validate, ROOT, {'PRODUCTION_DATABASE_URL': 'x'}) == 'ambient database/TLS variables must be unset', 'validate refuses PRODUCTION_DATABASE_URL')
 if git('rev-parse', 'HEAD') != guard.EXPECTED_HEAD:
     check(refused(guard.validate, ROOT, {'PATH': os.environ['PATH']}) == 'HEAD changed', 'validate refuses another HEAD')
+# L1 of the review of cb14efa9c: dry-run and push refuse until EXPECTED_HEAD is in origin/impl/first-wave with the same 0170
+# file. The other modes do not check it (here they refuse later, at 'HEAD changed', because this branch is not EXPECTED_HEAD).
+merged = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', guard.EXPECTED_HEAD, guard.MERGED_REF]).returncode == 0
+amb = {'PATH': os.environ['PATH']}
+for m in ('dry-run', 'push'):
+    err = refused(guard.validate, ROOT, amb, mode=m) or ''
+    if merged:
+        check('not merged' not in err, f'validate {m}: EXPECTED_HEAD is merged, the merge check passes')
+    else:
+        check(err.startswith('EXPECTED_HEAD is not merged into origin/impl/first-wave'), f'validate {m} refuses while PR #686 is not merged: {err}')
+for m in ('validate', 'list', 'readonly', 'postcheck', 'suite-file', None):
+    err = refused(guard.validate, ROOT, amb, mode=m) or ''
+    check('merged' not in err, f'validate {m} makes no merge check: {err}')
+# merged_check with pins that are merged: 0169 at dfb534836 passes; 0170 at dfb534836 (the file is missing there) refuses
+saved = (guard.EXPECTED_HEAD, guard.NAMES)
+try:
+    guard.EXPECTED_HEAD, guard.NAMES = guard.SNAPSHOT_0169_COMMIT, ['0169_service_role_table_grants.sql']
+    check(refused(guard.merged_check, ROOT) is None, 'merged_check passes for a merged commit with the same file')
+    guard.NAMES = saved[1]
+    check('is not the same blob' in (refused(guard.merged_check, ROOT) or ''), 'merged_check refuses when the file is not the same blob')
+finally:
+    guard.EXPECTED_HEAD, guard.NAMES = saved
 sys.argv = ['guard.py', 'godchange-readback']
 check((refused(guard.main) or '').startswith('mode must be one of'), 'main refuses a mode of the 0168 guard')
 check(guard.MODES == {'validate', 'list', 'dry-run', 'push', 'postcheck', 'readonly', 'suite-file'}, 'the modes')

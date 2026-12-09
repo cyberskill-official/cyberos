@@ -13,12 +13,15 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[5]
 # EXPECTED_HEAD is the head of PR #686. The branch of PR #686 is impl/grants-ch01-fixes-2026-12-09.
 # EXPECTED_HEAD adds migration 0170. It adds no other migration after 0169.
-# Authorization (DEC-066): Stephen's word of 2026-12-09 20:43 +07 (AskUserQuestion, the recommended option "Cho phép trước
-# (Recommended)") allows before Gate 2 each staging push of a new migration, on these conditions: the migration is merged
-# into impl/first-wave; the push runs through a guard that an independent review checks to 0 high and 0 medium findings;
-# the run stops at once when a state is wrong; the coordinator reports each result. Not production.
-# The guard runs at EXPECTED_HEAD. The push runs only after PR #686 merges, and only when the app tree of the merge commit
-# is EXPECTED_TREE (command.txt checks it). Thus the migration that the guard pushes is the merged migration.
+# Authorization (DEC-066): Stephen's word of 2026-12-09 20:43 +07. He chose the recommended option "Cho phép trước
+# (Recommended)" in AskUserQuestion. It allows each staging push of a new migration until Gate 2. It has four conditions:
+# - The migration is merged into impl/first-wave.
+# - The push runs through a guard. An independent review finds 0 high and 0 medium findings in that guard.
+# - The run stops at once when a state is wrong.
+# - The coordinator reports each result.
+# It does not allow a push to production.
+# The guard runs at EXPECTED_HEAD. The push runs only after PR #686 merges. command.txt checks that the app tree of the merge
+# commit is EXPECTED_TREE. In dry-run and push, merged_check() checks that the merged 0170 file is the pinned file.
 # Staging holds 0001 to 0169 since the guarded push of 2026-12-09 (../staging-0169-2026-12-09/). Its postcheck.txt read the
 # state "pushed" of that guard: the 0169 snapshot, except rls_auto_enable and the Functions title, and no forbidden
 # service_role privilege. This guard pushes only from that state ("before") and only when the dry run lists only 0170.
@@ -37,8 +40,9 @@ AFTER = 170    # and 0001 to 0170 after it
 # The schema at 0169 is schema.snapshot.sql at dfb534836. dfb534836 is the PR #684 merge.
 # dfb534836 is an ancestor of EXPECTED_HEAD. The 0169 guard pinned this snapshot (its SNAPSHOT_0169_SHA).
 # The guard reads this blob from git. The guard writes no file of the tree.
-# The schema at 0170 is schema.snapshot.sql of EXPECTED_HEAD. Between the two commits, supabase/ and scripts/ changed only in
-# 0170, the snapshot, scripts/privilege-catalog.mjs (.d.mts) and scripts/readonly-checks.mjs (checked when this guard was made).
+# The schema at 0170 is schema.snapshot.sql of EXPECTED_HEAD.
+# Between the two commits, these files of supabase/ and scripts/ changed: 0170, the snapshot, scripts/privilege-catalog.mjs
+# (.d.mts) and scripts/readonly-checks.mjs. No other file of supabase/ or scripts/ changed. This was checked when the guard was made.
 SNAPSHOT_0169_COMMIT = 'dfb5348360a44931fe39ca51069abcc44e5da605'
 SNAPSHOT_0169_BLOB = 'a071366cafba716846f7d7713f17609adf2e3571'
 SNAPSHOT_0169_SHA = '29c971b71c7471054994d4a90b01ed903ab05c9907e7d75988c6f3d3fb83bfe4'
@@ -139,11 +143,12 @@ EVENT_TRIGGERS = [
 # - every trigger in schema public enabled as the migrations set it: ALWAYS ('A') for TRIGGERS_ALWAYS, else 'O';
 # - the event triggers exactly EVENT_TRIGGERS;
 # - god_record, recomputed without any function of schema public: seq 1 to N, each entry hash and each link;
-# - service_role holds none of the four privileges on a public relation (directly, through PUBLIC, as the owner or through
-#   a role membership, such as pg_maintain), and no default privilege outside the platform owner gives them.
-#   has_table_privilege does not see a membership without INHERIT. With SET, the role can still take the privileges of that
-#   role. Thus each state also needs: service_role is not a member of pg_maintain, and no role that service_role is a member
-#   of (with or without INHERIT) owns a public relation or holds a forbidden privilege on one.
+# - service_role holds none of the four privileges on a public relation. This includes a direct grant, PUBLIC, ownership
+#   and a role membership (pg_maintain, for example). No default privilege outside the platform owner gives them.
+#   has_table_privilege does not see a membership without INHERIT. With SET, service_role can still take the privileges of
+#   that role. Thus each state also needs these two facts:
+#   - service_role is not a member of pg_maintain.
+#   - No role of service_role (with or without INHERIT) owns a public relation or holds a forbidden privilege on one.
 PROBE_LIB = r'''
 const { createHash } = await import('node:crypto');
 const X = JSON.parse(process.env.PROBE_EXPECT);
@@ -304,7 +309,7 @@ function showGrants(G) {
   console.log(`  pg_maintain: ${G.maintainRole.exists ? `exists; service_role is a member ${G.maintainRole.member}; its privileges usable ${G.maintainRole.usage}` : 'does not exist on this server'}`);
   for (const p of G.privs) console.log(`  ${p.privilege}: ${p.relations} public relations; has_table_privilege('service_role', ..., '${p.privilege}') true on ${p.effective}; by a direct grant ${p.direct}; through PUBLIC ${p.public}; by another way (a role membership or ownership) ${p.other}`);
   if (!G.known.includes('MAINTAIN')) console.log('  MAINTAIN: this server does not know the privilege (PostgreSQL before 17)');
-  console.log(`  forbidden privileges that service_role holds on a public relation (scripts/privilege-catalog.mjs): ${G.forbidden.length}`);
+  console.log(`  forbidden privileges that service_role holds or can get on a public relation (scripts/privilege-catalog.mjs): ${G.forbidden.length}`);
   for (const g of G.forbidden.slice(0, LIMIT)) console.log(`    ${g.object} ${g.privilege}`);
   console.log(`  roles of service_role (any membership) that own a public relation or hold a forbidden privilege on one: ${G.memberHolds.length} row(s)`);
   for (const h of G.memberHolds.slice(0, LIMIT)) console.log(`    ${h.role}: ${h.owner ? 'owns' : 'holds ' + h.privilege + ' on'} ${h.object}`);
@@ -685,7 +690,23 @@ def staging_url():
     return entries[0]
 
 
-def validate(root=ROOT, ambient=None):
+MERGED_REF = 'origin/impl/first-wave'   # command.txt fetches it before the guard runs; the guard does not fetch
+
+
+def merged_check(root):
+    """The migration that the guard pushes is the merged migration (L1 of the review of cb14efa9c).
+    EXPECTED_HEAD must be an ancestor of MERGED_REF. The 0170 file of MERGED_REF must be the same blob as at EXPECTED_HEAD."""
+    quiet = {'env': {**os.environ, 'GIT_OPTIONAL_LOCKS': '0'}, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+    require(subprocess.run(['git', '-C', str(root), 'merge-base', '--is-ancestor', EXPECTED_HEAD, MERGED_REF], **quiet).returncode == 0,
+            'EXPECTED_HEAD is not merged into ' + MERGED_REF + '. PR #686 is not merged, or the fetch of command.txt did not run.')
+    path = 'app/supabase/migrations/' + NAMES[0]
+    blobs = [subprocess.run(['git', '-C', str(root), 'rev-parse', '--verify', '--quiet', ref + ':' + path], text=True,
+                            capture_output=True, env=quiet['env']) for ref in (MERGED_REF, EXPECTED_HEAD)]
+    require(all(b.returncode == 0 for b in blobs) and blobs[0].stdout.strip() == blobs[1].stdout.strip(),
+            'the ' + NAMES[0] + ' of ' + MERGED_REF + ' is not the same blob as at EXPECTED_HEAD.')
+
+
+def validate(root=ROOT, ambient=None, mode=None):
     ambient = os.environ if ambient is None else ambient
     # PRODUCTION_DATABASE_URL and all other database or TLS variables must not be in the environment.
     # The guard and its children see only the staging values that the guard reads itself.
@@ -693,6 +714,9 @@ def validate(root=ROOT, ambient=None):
                  'SUPABASE_DB_URL', 'SUPABASE_DB_PASSWORD', 'SUPABASE_CA_FILE', 'NODE_TLS_REJECT_UNAUTHORIZED'}
     require(not (forbidden & ambient.keys()) and not any(k.startswith('PG') for k in ambient),
             'ambient database/TLS variables must be unset')
+    # dry-run and push only: PR #686 is merged, with this 0170 file. The other modes only read, and run also before the merge.
+    if mode in ('dry-run', 'push'):
+        merged_check(root)
     require(git(root, 'rev-parse', 'HEAD') == EXPECTED_HEAD, 'HEAD changed')
     require(git(root, 'rev-parse', 'HEAD:app') == EXPECTED_TREE, 'app tree changed')
     require(git(root, 'branch', '--show-current') == EXPECTED_BRANCH, 'wrong branch')
@@ -837,7 +861,7 @@ def probe(ctx, env, mode):
 def main():
     require(len(sys.argv) == 2 and sys.argv[1] in MODES, 'mode must be one of ' + ', '.join(sorted(MODES)))
     mode = sys.argv[1]
-    ctx = validate()
+    ctx = validate(mode=mode)
     print('GUARD PASSED: HEAD ' + EXPECTED_HEAD + '; app clean; staging ' + STAGING_REF, flush=True)
     print('TLS verify-full; pinned CA ' + CA_SHA + '; config ' + CONFIG_SHA, flush=True)
     print('Supabase CLI ' + CLI_VERSION + ' ' + CLI_SHA, flush=True)
@@ -895,7 +919,7 @@ def main():
         probe(ctx, env, 'expect-before')    # read only: refuse unless staging is at 0169 as the 0169 postcheck read it
         exact_dry_run(ctx)
         if mode == 'push':
-            validate()                      # check again immediately before mutation
+            validate(mode=mode)             # check again immediately before mutation
             at_before(ctx)                  # and the remote state again, read only
             probe(ctx, env, 'expect-before')
             try:
