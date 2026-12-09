@@ -96,8 +96,9 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
     ["redeem_pairing_code", /from users u where u\.id = \(select x\.user_id from pairing_authorizations x where x\.code_sha256 = p_code_sha256\) for key share;/,
       [/from pairing_authorizations where code_sha256 = p_code_sha256 for update;/, /not is_admitted\(a\.user_id\)/, /update paired_credentials set/]],
     ["approve_pairing", /from users where id = p_actor for key share;/, [/not is_admitted\(p_actor\)/, /insert into pairing_authorizations/]],
-    ["revoke_paired_credential", /from users u where u\.id = \(select x\.user_id from paired_credentials x where x\.id = p_credential\) for key share;/,
-      [/is_admitted\(p_actor\) and \(user_id = p_actor or is_org_admin\(p_actor\)\) for update;/, /update paired_credentials set/]],
+    // 0173 (DEC-468 C1): the fact is read first without a lock; then the users row, the admission check, the party check, the credential
+    ["revoke_paired_credential", /from users u where u\.id = v_person for key share;/,
+      [/not is_admitted\(p_actor\)/, /\[channel:not_credential_party\]/, /from paired_credentials where id = p_credential for update;/, /update paired_credentials set/]],
   ] as const)("%s locks the person's users row FOR KEY SHARE before its admission check and its pairing rows", (fn, users, after) => {
     const b = body(fn);
     const at = places(b, [users, ...after]);
