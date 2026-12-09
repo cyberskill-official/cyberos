@@ -30,6 +30,8 @@ Why it matters: the revision that fixes this needs the code's name and form. If 
 
 Recommendation: A. One code names the state, and the detail still tells the two causes apart. Who acts after the answer: the analyst writes the revision with A2 and M5; Stephen gives its Gate 1; the implementer changes `add_member` and the trigger in a later AGT-01 pull request (as T-AGT01-01 then says), before T-AGT01-04.
 
+Answer: Stephen's answer of 2026-12-09 about 21:08 +07, as the coordinator relayed it: "A: một mã mới (Recommended)" (DEC-468). Revision v0.27.6 states the code.
+
 ### A2. An agent account can queue a local AI job that it can never claim (agt01-analyst-m3-m5, M4)
 
 The facts:
@@ -48,6 +50,8 @@ Why it matters: today the code makes a job that can never run, a broken state un
 
 Recommendation: B. It removes the broken state at the start and adds no material path that nobody uses. Who acts after the answer: the analyst writes the revision with A1 and M5 (B or C); Stephen gives its Gate 1; the implementer builds the change in a later AGT-01 pull request. For A the implementer builds it now as a bug fix under C-33.
 
+Answer: Stephen's answer of 2026-12-09 about 21:08 +07, as the coordinator relayed it: "B: từ chối lúc xếp (Recommended)" (DEC-468). Revision v0.27.6 states the refusal and the ADR-019 point 1 exception.
+
 ### A3. How a GOD act sets aside the inbox's own rules (agt01-inbox-setaside)
 
 The facts:
@@ -64,6 +68,8 @@ Why it matters: to close the gap, the inbox's functions must become declared GOD
 - C: make the limit permanent. Trade-off: this changes D-065 ("no list of excluded rules"), so a baseline revision is necessary.
 
 Recommendation: B. The texts already state the limit, and it has no effect in CyberSkill's installation. Who acts after the answer: for B, the analyst gives the item a new due point (the first AGT-01 revision after SDD-AGT-01's Gate 2) and names the gap in that Gate 2 question; for A or C, the analyst drafts the revision (C: also the baseline change) and Stephen gives its Gate 1.
+
+Answer: Stephen's answer of 2026-12-09 about 21:08 +07, as the coordinator relayed it: "B: để sau Gate 2 (Recommended)" (DEC-469). SDD-AGT-01's Gate 2 question names the gap (open item agt01-gate2-known-gap).
 
 ## C. Paired credentials (SDD-CH-01)
 
@@ -83,6 +89,8 @@ Why it matters: the implementer cannot build the split until a text names the co
 - C: keep the one `core:record_missing` raise, and state in the revision that this function is an exception to REQ-GOD-05's split. Trade-off: no code change, but a fact raise still hides two rules.
 
 Recommendation: B. It follows the inbox precedent that Stephen chose and the existing `core:not_admitted` answer, and it names each state in a code (clause 4 of the state rule). Who acts after the answer: the analyst writes revision v0.27.6 (REQ-CH-03, plan row 89, T-CH01-01, `channels.ts` codes); Stephen gives its Gate 1; the implementer builds the split with a test. The migration line names a function of the credential, so the implementer checks whether REQ-MERGE-01 marks the pull request dangerous.
+
+Answer: Stephen's answer of 2026-12-09 about 21:08 +07, as the coordinator relayed it: "B: tách theo DEC-461 (Recommended)" (DEC-468). Revision v0.27.6 states the split.
 
 ## S. Database privileges
 
@@ -104,6 +112,8 @@ Why it matters: the server key gets a function that moves S with no actor check,
 
 Recommendation: A. It removes an unused right at a low cost, as DEC-463 did for the tables. B can follow after Gate 2 as its own item. Who acts after the answer: the implementer writes the migration and its test; after the merge, the staging push runs under DEC-464; the main push needs Stephen's word under DEC-066.
 
+Answer: Stephen's answer of 2026-12-09 about 21:08 +07, as the coordinator relayed it: "A: thu hồi EXECUTE (Recommended)" (DEC-470). Open item s1-move-org-admin-revoke, owner the implementer.
+
 ## K. The kit release
 
 ### K1. The kit tests run in the same job as the build (kit-release-tests-before-build)
@@ -123,6 +133,8 @@ Why it matters: the release key must sign only what the reviewed tools build. No
 
 Recommendation: A. It removes the path at its source and keeps tests ordinary. Who acts after the answer: the implementer drafts the workflow change on a branch with its review; Stephen commits and pushes it (DEC-440) and gives the code owner's approval that the ruleset asks.
 
+Answer: Stephen's answer of 2026-12-09 about 21:08 +07, as the coordinator relayed it: "A: tách job (Recommended)" (DEC-471). Open item k1-kit-job-split: the implementer prepares the file; Stephen commits it under DEC-440.
+
 ## E. The dependency audit exception
 
 ### E1. The audit exception expires on 2027-01-17 (the next renewal)
@@ -140,3 +152,5 @@ Why it matters: if nobody renews the exception, every pull request fails the gat
 - C: a standing renewal. While all four conditions hold, the analyst renews for 30 days at each expiry, with a decision row that cites this answer. Trade-off: no more questions, but the date stops being a human check.
 
 Recommendation: B. It keeps the date as a human check and removes the risk of a gate failure in January. Who acts after the answer: the analyst records the decision. The implementer changes `EXPIRES` on a branch with its independent review. `audit_exception.py` is a gate tool (`governed_paths.py` line 99), so the pull request is dangerous and carries the `[gate-change]` mark: it merges only after Stephen's approval covers its head commit (REQ-MERGE-01, DEC-465).
+
+Answer: Stephen's answer of 2026-12-09 about 21:08 +07, as the coordinator relayed it: "B: gia hạn ngay (Recommended)" (DEC-472). Open item e1-audit-renewal: `EXPIRES` 2027-02-16, a dangerous pull request that Stephen approves on its head commit.
