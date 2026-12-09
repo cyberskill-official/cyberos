@@ -71,16 +71,41 @@ export async function serviceRoleForbiddenKnown(db) {
   return SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES.filter((p) => p !== "MAINTAIN" || v >= 170000);
 }
 
-/** Each forbidden privilege service_role holds on a public table, view or materialized view: by a direct grant, through
- *  PUBLIC or through a role it is a member of. REFERENCES also counts when it is granted on one column only. Sorted rows
- *  { object, privilege }; empty when there is none. */
+/** Each role that service_role is a member of, directly or not, and each public relation that this role owns or holds a
+ *  forbidden privilege on. pg_has_role MEMBER counts every membership on purpose. A membership without INHERIT can give
+ *  the privileges of the role through SET ROLE (pg_maintain and MAINTAIN, for example). A membership without INHERIT and
+ *  without SET gives no privilege, but the query counts it too: it fails closed. A role that owns a relation gives one row
+ *  for each privilege. $1 is the list of forbidden privileges that the server knows. */
+const MEMBER_HOLDS_SQL = `
+    select r.rolname as role, n.nspname || '.' || c.relname as object, p.priv as privilege, c.relowner = r.oid as owner
+    from pg_roles r cross join pg_class c join pg_namespace n on n.oid = c.relnamespace cross join unnest($1::text[]) as p(priv)
+    where r.rolname <> 'service_role' and pg_has_role('service_role', r.oid, 'MEMBER')
+      and n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+      and (c.relowner = r.oid or has_table_privilege(r.oid, c.oid, p.priv)
+           or (p.priv = 'REFERENCES' and has_any_column_privilege(r.oid, c.oid, 'REFERENCES')))`;
+
+/** The rows of MEMBER_HOLDS_SQL: the roles of service_role that own a public relation or hold a forbidden privilege on one.
+ *  Sorted rows { role, object, privilege, owner }; empty when there is none. */
+export async function serviceRoleForbiddenMemberHolds(db) {
+  const privs = await serviceRoleForbiddenKnown(db);
+  return (await db.query(`${MEMBER_HOLDS_SQL} order by 1, 2, 3`, [privs])).rows;
+}
+
+/** Each forbidden privilege service_role holds or can get on a public table, view or materialized view: by a direct grant,
+ *  through PUBLIC, through a role it inherits, through a role it is a member of without INHERIT (SET ROLE gives that
+ *  role's privileges; PRG-3247), or as the owner of the relation (an owner can grant a privilege to itself again; review
+ *  of cda8970c2, M2). REFERENCES also counts when it is granted on one column only. Sorted rows
+ *  { object, privilege }, each pair once; empty when there is none. serviceRoleForbiddenMemberHolds names the roles. */
 export async function serviceRoleForbiddenTableGrants(db) {
   const privs = await serviceRoleForbiddenKnown(db);
   const r = await db.query(`
     select n.nspname || '.' || c.relname as object, p.priv as privilege
     from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join unnest($1::text[]) as p(priv)
     where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and (has_table_privilege('service_role', c.oid, p.priv)
-           or (p.priv = 'REFERENCES' and has_any_column_privilege('service_role', c.oid, 'REFERENCES')))
+           or (p.priv = 'REFERENCES' and has_any_column_privilege('service_role', c.oid, 'REFERENCES'))
+           or c.relowner = (select oid from pg_roles where rolname = 'service_role'))
+    union
+    select m.object, m.privilege from (${MEMBER_HOLDS_SQL}) m
     order by 1, 2`, [privs]);
   return r.rows;
 }
