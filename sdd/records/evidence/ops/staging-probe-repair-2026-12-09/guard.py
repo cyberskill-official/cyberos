@@ -86,7 +86,7 @@ CONFIG_SHA = '5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca'
 # The Supabase CLI 2.119.0 of the earlier guards is no longer on this machine.
 # The guard calls the installed binary 3.5.0 by its full path and pins it by hash. Nothing is downloaded.
 # In 3.5.0, --db-url is deprecated but accepted. Its help says "use --remote=<db-url>".
-# --agent no and --output-format text keep the text table and the dry-run list that the parsers below read.
+# --agent no and --output-format text keep the text table that listed() reads.
 # Without them, agent detection can change the output to JSON.
 CLI = Path('/opt/homebrew/Cellar/supabase/3.5.0/bin/supabase')
 CLI_VERSION = '3.5.0'
@@ -110,6 +110,15 @@ PROBE_ARGS = 'p_user uuid, p_actor uuid, p_request_id uuid'
 V_OLD4 = ("'The record changes in place: the person is admitted again on the Organization screen; "
           "the GOD record keeps the fingerprint of what was there before.'")
 V_OLD4_SHA = '52edb6f11d04a0f78aa094957bc8f4bb2da32808921372593e63699d8d4deb83'
+# The triggers that the migrations enable ALWAYS (0146 lines 93 and 94, 0148 line 262, 0149 line 98). validate checks
+# this list against every enable or disable statement of the migrations; all other triggers end enabled ('O').
+TRIGGERS_ALWAYS = ['god_acts.god_acts_guard', 'god_record.god_record_no_change', 'god_record.god_record_no_truncate']
+# The entry hash as the migrations define it: god_entry_sha256(r) = canonical_sha256(god_entry_canonical(r)), and
+# canonical_sha256(p) = encode(sha256(convert_to(p::text, 'UTF8')), 'hex'). The pinned bodies of the snapshot:
+CANONICAL_BODY_SHA = '3af088e0cb2670e5f9f9b9d8b12f053763c52a0160d74703b929da5686ab036b'
+CANONICAL_HEAD_SHA = 'b8a8f9555f0f7c0196d8fccad5adf9ab167154cf9de122c24e8dd11fcafa0ec3'
+ENTRY_SHA_BODY = '\n  select canonical_sha256(god_entry_canonical(r))\n'
+CANONICAL_SHA_BODY = "\n  select encode(sha256(convert_to(p::text, 'UTF8')), 'hex');\n"
 # The repair, word for word. It runs in one transaction with the checks of PROBE_SCRIPT before and after it.
 REPAIR_SQL = [
     'drop function public.god_operations()',
@@ -121,16 +130,98 @@ REPAIR_SQL = [
 # PROBE_MODE read: one READ ONLY transaction; exit 0 when the read is complete.
 # PROBE_MODE expect-bad: as read, and exit 1 unless the state is the expected bad state.
 # PROBE_MODE repair: in one transaction, check the bad state again, run REPAIR_SQL, and check the repaired state.
-# It commits only when every check holds; otherwise it rolls back and exits 1. Then it reads back in a READ ONLY transaction.
+# It commits only when the repaired state holds. Otherwise it rolls back and exits 1.
+# Then it reads back in a READ ONLY transaction.
+# Both states need the same preconditions, read in the same transaction:
+# - schema public, as the snapshot generator's own render() gives it from staging, equals schema.snapshot.sql in the
+#   sections Types, Tables (columns, constraints, row-level security, policies, indexes, triggers, grants), Views,
+#   Sequences and Functions (definitions and EXECUTE grants). The bad state allows only the three known differences.
+#   The header, Extensions and Default privileges are printed, not compared: they hold the Supabase environment.
+# - every trigger in schema public is enabled as the migrations set it: ALWAYS ('A') for TRIGGERS_ALWAYS, else 'O'.
+# - god_record, recomputed without any function of schema public, has seq 1 to N, each entry hash and each link.
 PROBE_SCRIPT = r'''
 const { pathToFileURL } = await import('node:url');
 const { createHash } = await import('node:crypto');
-const { connectClient } = await import(pathToFileURL(process.cwd() + '/scripts/pg-connect.mjs').href);
+const { readFileSync, readdirSync } = await import('node:fs');
 const X = JSON.parse(process.env.PROBE_EXPECT);
 const mode = process.env.PROBE_MODE;
 const sha = (t) => createHash('sha256').update(t, 'utf8').digest('hex');
+const { connectClient } = await import(pathToFileURL(process.cwd() + '/scripts/pg-connect.mjs').href);
 const c = connectClient(process.env.STAGING_DATABASE_URL);
 const q = async (sql, params) => (await c.query(sql, params)).rows;
+const LIMIT = 200;   // the most differences printed per list
+
+// The snapshot generator's own render(), taken from scripts/schema-snapshot.mjs at EXPECTED_HEAD (pinned by the app tree).
+// It renders schema public from the database it is given; here, staging, in the READ ONLY transaction.
+const gen = readFileSync('scripts/schema-snapshot.mjs', 'utf8');
+const genStart = gen.indexOf('async function render(db, files) {'), genEnd = gen.indexOf('\nexport const sha256');
+if (genStart < 0 || genEnd < genStart) throw new Error('render() not found in scripts/schema-snapshot.mjs');
+const genSrc = gen.match(/^const GRANTEE = .*$/m)[0] + '\n' + gen.match(/^const PRIVS = .*$/m)[0] + '\n' +
+  gen.slice(genStart, genEnd) + '\nexport { render };\n';
+const { render } = await import('data:text/javascript;base64,' + Buffer.from(genSrc).toString('base64'));
+const SNAPSHOT = readFileSync('supabase/schema.snapshot.sql', 'utf8');
+const FILES = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
+
+// Sections of a snapshot text, each split into blocks at blank lines; a block's key is its first line.
+function sections(text) {
+  const lines = text.split('\n'), out = new Map();
+  let name = '(header)', title = '', cur = [];
+  const close = () => out.set(name, { title, lines: cur });
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('-- ====') && lines[i + 2]?.startsWith('-- ====') && lines[i + 1]?.startsWith('-- ')) {
+      close(); title = lines[i + 1].slice(3); name = title.split(' (')[0]; cur = []; i += 2; continue;
+    }
+    cur.push(lines[i]);
+  }
+  close();
+  return out;
+}
+function blocks(lines) {
+  const out = new Map(); let cur = [];
+  const close = () => { if (cur.length) { const k = cur[0]; out.set(out.has(k) ? k + ' #' + out.size : k, cur); } cur = []; };
+  for (const l of lines) { if (l === '') close(); else cur.push(l); }
+  close();
+  return out;
+}
+const COMPARED = ['Types', 'Tables', 'Views', 'Sequences', 'Functions'];
+const HEADER_LINE = /^(CREATE OR REPLACE (FUNCTION|PROCEDURE) | RETURNS | LANGUAGE | (STABLE|IMMUTABLE|VOLATILE|SECURITY|STRICT|LEAKPROOF|PARALLEL|COST|ROWS|SET |WINDOW)|GRANT |-- no EXECUTE )/;
+// The differences between the snapshot and a rendering, per section and block. Function bodies are not printed.
+function schemaDiff(rendered) {
+  const a = sections(SNAPSHOT), b = sections(rendered), diffs = [], info = [];
+  for (const name of new Set([...a.keys(), ...b.keys()])) {
+    const sa = a.get(name), sb = b.get(name);
+    const into = COMPARED.includes(name) ? diffs : info;
+    if (!sa || !sb) { into.push({ section: name, kind: sa ? 'section missing on staging' : 'section only on staging' }); continue; }
+    if (sa.title !== sb.title) into.push({ section: name, kind: 'title', snapshot: sa.title, staging: sb.title });
+    const ba = blocks(sa.lines), bb = blocks(sb.lines);
+    for (const k of new Set([...ba.keys(), ...bb.keys()])) {
+      const la = ba.get(k), lb = bb.get(k);
+      if (!la) { into.push({ section: name, key: k, kind: 'only on staging' }); continue; }
+      if (!lb) { into.push({ section: name, key: k, kind: 'missing on staging' }); continue; }
+      if (la.join('\n') === lb.join('\n')) continue;
+      const setA = new Set(la), setB = new Set(lb);
+      const show = (l) => name !== 'Functions' || HEADER_LINE.test(l);
+      const onlyA = la.filter((l) => !setB.has(l)), onlyB = lb.filter((l) => !setA.has(l));
+      into.push({ section: name, key: k, kind: 'changed',
+        snapshot_only: onlyA.filter(show), staging_only: onlyB.filter(show),
+        hidden_body_lines: onlyA.filter((l) => !show(l)).length + onlyB.filter((l) => !show(l)).length,
+        order_only: !onlyA.length && !onlyB.length });
+    }
+  }
+  return { diffs, info };
+}
+// The differences the suite left and Stephen's word covers: the wrapper in place of god_operations(), and the two extra
+// functions. The Functions title then counts 2 names and 2 signatures more.
+function allowedBad(d) {
+  if (d.section !== 'Functions') return false;
+  if (d.kind === 'title') {
+    const m = /^Functions \((\d+) names, (\d+) signatures\)(.*)$/;
+    const s = m.exec(d.snapshot), t = m.exec(d.staging);
+    return !!(s && t && +t[1] === +s[1] + 2 && +t[2] === +s[2] + 2 && s[3] === t[3]);
+  }
+  return (d.key === '-- god_operations' && d.kind === 'changed') ||
+         ((d.key === '-- god_operations_declared' || d.key === '-- god_probe') && d.kind === 'only on staging');
+}
 
 const FUNCTIONS_SQL = `select n.nspname as schema, p.proname as name, p.oid::bigint::text as oid,
     pg_get_function_identity_arguments(p.oid) as args, pg_get_function_result(p.oid) as result,
@@ -146,6 +237,35 @@ const FUNCTIONS_SQL = `select n.nspname as schema, p.proname as name, p.oid::big
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
   where p.proname in ('god_operations', 'god_operations_declared') or p.proname like 'god\\_probe%'
   order by n.nspname, p.proname, 4`;
+const TRIGGERS_SQL = `select c.relname as table, t.tgname as name, t.tgenabled as enabled, p.proname as function
+  from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace join pg_proc p on p.oid = t.tgfoid
+  where n.nspname = 'public' and not t.tgisinternal order by c.relname, t.tgname`;
+// god_record recomputed without any function of schema public: the body of god_entry_canonical (pinned) and
+// sha256(convert_to(jsonb::text, 'UTF8')) as canonical_sha256 has it, under the settings god_entry_canonical sets.
+const ENTRIES_SQL = `select r.seq::text as seq, r.entry_sha256 as stored, r.prev_sha256 as prev,
+    encode(sha256(convert_to((${X.canonicalExpr})::text, 'UTF8')), 'hex') as computed
+  from god_record r order by r.seq`;
+
+async function entries() {
+  // in a savepoint, so that the settings end with it and do not change the rest of the transaction
+  await c.query('savepoint entries');
+  let rows, failed;
+  try {
+    for (const s of X.canonicalSettings) await c.query(s);
+    rows = await q(ENTRIES_SQL);
+  } catch (e) {
+    rows = null; failed = e.message.split('\n')[0];
+  } finally { await c.query('rollback to savepoint entries'); await c.query('release savepoint entries'); }
+  if (!rows) return { n: 0, last: null, bad: ['the recompute failed (the god_record columns may differ): ' + failed] };
+  const bad = []; let prev = '0'.repeat(64), expect = 1n;
+  for (const r of rows) {
+    if (BigInt(r.seq) !== expect) { bad.push(`seq ${r.seq}: expected seq ${expect} (a gap)`); expect = BigInt(r.seq); }
+    if (r.computed !== r.stored) bad.push(`seq ${r.seq}: the recomputed hash is not the stored one`);
+    if (r.prev !== prev) bad.push(`seq ${r.seq}: prev_sha256 is not the hash of the entry before`);
+    prev = r.stored; expect += 1n;
+  }
+  return { n: rows.length, last: rows.length ? rows[rows.length - 1].seq : null, bad };
+}
 
 async function facts() {
   const fns = (await q(FUNCTIONS_SQL)).map((f) => {
@@ -161,7 +281,13 @@ async function facts() {
   const [rls] = await q(`select relrowsecurity as rls, relforcerowsecurity as force_rls from pg_class where oid = 'public.god_record'::regclass`);
   const wrapperProbe = fns.some((f) => f.schema === 'public' && f.name === 'god_operations' && f.args === '' && f.src_sha256 === X.wrapper)
     ? (await q(`select count(*)::int as n from god_operations() o where o.name = 'probe'`))[0].n : null;
-  return { fns, mig, rec, kinds, gaps: gaps.map((g) => g.s), chain: chain.first_bad, rls, wrapperProbe };
+  const triggers = await q(TRIGGERS_SQL);
+  const triggerBad = triggers.filter((t) => t.enabled !== (X.always.includes(`${t.table}.${t.name}`) ? 'A' : 'O'))
+    .map((t) => `${t.table}.${t.name} is '${t.enabled}', expected '${X.always.includes(`${t.table}.${t.name}`) ? 'A' : 'O'}'`);
+  for (const a of X.always) if (!triggers.some((t) => `${t.table}.${t.name}` === a)) triggerBad.push(`${a} is missing`);
+  const schema = schemaDiff(await render(c, FILES));
+  const ent = await entries();
+  return { fns, mig, rec, kinds, gaps: gaps.map((g) => g.s), chain: chain.first_bad, rls, wrapperProbe, triggers, triggerBad, schema, ent };
 }
 
 function show(F, title) {
@@ -181,17 +307,37 @@ function show(F, title) {
   console.log(`god_record seq contiguous from 1: ${F.gaps.length === 0 && (F.rec.n === '0' || F.rec.lo === '1')}; first missing seq (up to 20): ${JSON.stringify(F.gaps)}`);
   console.log(`verify_god_chain(null, null): ${F.chain === null ? 'null (the chain is whole)' : F.chain + ' (the first bad or missing seq)'}`);
   console.log(`god_record row-level security ${F.rls.rls}, forced ${F.rls.force_rls}`);
+  console.log(`god_record recomputed without schema public functions: ${F.ent.n} entries, last seq ${F.ent.last}; problems ${F.ent.bad.length}`);
+  for (const b of F.ent.bad.slice(0, LIMIT)) console.log('  ' + b);
+  console.log(`triggers in schema public: ${F.triggers.length}; enabled state not as the migrations set it: ${F.triggerBad.length}`);
+  for (const t of F.triggers.filter((t) => t.table === 'god_record' || t.table === 'god_acts')) console.log(`  ${t.table}.${t.name} enabled '${t.enabled}' function ${t.function}`);
+  for (const b of F.triggerBad.slice(0, LIMIT)) console.log('  ' + b);
+  console.log(`schema public against schema.snapshot.sql (Types, Tables, Views, Sequences, Functions): ${F.schema.diffs.length} difference(s)`);
+  for (const d of F.schema.diffs.slice(0, LIMIT)) console.log('  ' + JSON.stringify(d));
+  console.log(`not compared (the Supabase environment: header, Extensions, Default privileges): ${F.schema.info.length} difference(s)`);
+  for (const d of F.schema.info.slice(0, LIMIT)) console.log('  ' + JSON.stringify(d));
 }
 
 // the declared operations as 0160 to 0167 left them: body, result, sql, immutable, search_path, not security definer,
-// no EXECUTE beyond the owner (0150 revokes it from public, anon, authenticated, service_role; schema.snapshot.sql agrees)
+// owner postgres, no EXECUTE beyond the owner (0150 revokes it from public, anon, authenticated, service_role)
 function isDeclared(f) {
   const r = [];
   if (f.src_sha256 !== X.declared) r.push(`body sha256 ${f.src_sha256} is not the body 0160 to 0167 left (${X.declared})`);
   if (f.result !== X.result) r.push(`result ${f.result}`);
+  if (f.owner !== 'postgres') r.push(`owner ${f.owner}`);
   if (f.language !== 'sql' || f.volatility !== 'i' || f.security_definer) r.push('not sql, immutable, security invoker');
   if (JSON.stringify(f.config) !== JSON.stringify(['search_path=public'])) r.push(`config ${JSON.stringify(f.config)}`);
   if (f.default_acl || f.grants.length || f.anon || f.authenticated || f.service_role) r.push('EXECUTE beyond the owner');
+  return r;
+}
+
+// Preconditions of both the bad and the repaired state: nothing else differs from the snapshot.
+function common(F, allowSchema) {
+  const r = [];
+  if (!(F.mig.n === 167 && F.mig.latest === '0167')) r.push(`staging is not at 0167 (${F.mig.n} applied, latest ${F.mig.latest}): a migration after 0167 may have re-created god_operations; this needs a different repair and a new word`);
+  for (const d of F.schema.diffs.filter((d) => !allowSchema(d))) r.push('schema differs from the snapshot: ' + JSON.stringify(d));
+  for (const t of F.triggerBad) r.push('trigger: ' + t);
+  for (const e of F.ent.bad) r.push('god_record: ' + e);
   return r;
 }
 
@@ -200,30 +346,31 @@ function classify(F) {
   const by = new Map(F.fns.map((f) => [key(f), f]));
   const W = by.get('public.god_operations()'), D = by.get('public.god_operations_declared()');
   const P = by.get(`public.god_probe(${X.probeArgs})`);
-  const migOk = F.mig.n === 167 && F.mig.latest === '0167';
-  const bad = [];
-  if (!migOk) bad.push(`staging is not at 0167 (${F.mig.n} applied, latest ${F.mig.latest}): a migration after 0167 may have re-created god_operations; this needs a different repair and a new word`);
+  const bad = common(F, allowedBad);
   if (F.fns.length !== 3 || !W || !D || !P) bad.push(`the functions are not exactly the wrapper, god_operations_declared() and god_probe(${X.probeArgs}): ${F.fns.map(key).join(', ')}`);
   if (W && (W.src_sha256 !== X.wrapper || W.language !== 'sql')) bad.push('god_operations() is not the test wrapper');
   if (W && W.src_sha256 === X.wrapper && F.wrapperProbe !== 1) bad.push(`the wrapper does not declare 'probe' once (${F.wrapperProbe})`);
   if (D) for (const r of isDeclared(D)) bad.push('god_operations_declared(): ' + r + (r.startsWith('body') ? ': a migration after the rename may have re-created god_operations, so god_operations_declared holds an older body; this needs a different repair and a new word' : ''));
   if (D && D.anchor_count !== 1) bad.push(`god_operations_declared() holds the 0168 anchor ${D.anchor_count} times`);
   if (P && (P.src_sha256 !== X.probe || P.language !== 'sql')) bad.push('god_probe() is not the test function');
-  const fixed = [];
-  if (!migOk) fixed.push('staging is not at 0167');
+  const fixed = common(F, () => false);
   if (F.fns.length !== 1 || !W) fixed.push(`the functions are not exactly god_operations(): ${F.fns.map(key).join(', ')}`);
   if (W) for (const r of isDeclared(W)) fixed.push('god_operations(): ' + r);
   if (W && W.anchor_count !== 1) fixed.push(`the 0168 anchor is in pg_get_functiondef('god_operations()') ${W.anchor_count} times`);
-  if (!bad.length) return { state: 'bad', reasons: [] };
-  if (!fixed.length) return { state: 'repaired', reasons: [] };
-  return { state: 'other', reasons: bad, repairedReasons: fixed };
+  const state = !bad.length ? 'bad' : !fixed.length ? 'repaired' : 'other';
+  return { state, reasons: bad, repairedReasons: fixed, declaredOid: D?.oid ?? null, operationsOid: W?.oid ?? null };
 }
 
 function report(C) {
-  if (C.state === 'bad') console.log('STATE: bad, exactly the expected state after the suite (wrapper, god_operations_declared with the 0160 body, god_probe)');
-  else if (C.state === 'repaired') console.log('STATE: repaired (god_operations() with the 0160 body, its ACL and the 0168 anchor once; no wrapper, no god_probe, no god_operations_declared)');
-  else { console.log('STATE: other, neither the expected bad state nor the repaired state'); for (const r of C.reasons) console.log('  not the bad state: ' + r); for (const r of C.repairedReasons) console.log('  not repaired: ' + r); }
+  if (C.state === 'bad') console.log('STATE: bad, exactly the expected state after the suite (wrapper, god_operations_declared with the 0160 body, god_probe); nothing else differs from the snapshot');
+  else if (C.state === 'repaired') console.log('STATE: repaired (god_operations() with the 0160 body, its ACL and the 0168 anchor once; no wrapper, no god_probe, no god_operations_declared); nothing differs from the snapshot');
+  else {
+    console.log('STATE: other, neither the expected bad state nor the repaired state. Stephen\'s word of 10:39 +07 does not cover it.');
+    for (const r of C.reasons.slice(0, LIMIT)) console.log('  not the bad state: ' + r);
+    for (const r of C.repairedReasons.slice(0, LIMIT)) console.log('  not repaired: ' + r);
+  }
 }
+const reasonsText = (C) => `state ${C.state}; not the bad state: ${C.reasons.join(' | ') || '-'}; not repaired: ${C.repairedReasons.join(' | ') || '-'}`;
 
 async function readOnly(title) {
   await c.query('begin transaction read only');
@@ -252,12 +399,13 @@ try {
         await c.query("set local statement_timeout = '60s'");
         await c.query("set local lock_timeout = '10s'");
         const pre = classify(await facts());
-        if (pre.state !== 'bad') throw new Error('in the transaction, the state is not the expected bad state: ' + pre.reasons.join('; '));
+        if (pre.state !== 'bad') throw new Error('in the transaction, the state is not the expected bad state: ' + reasonsText(pre));
         for (const sql of X.repair) { console.log('RUN: ' + sql); await c.query(sql); }
         const postF = await facts();
         show(postF, 'IN THE TRANSACTION, AFTER THE REPAIR');
         const post = classify(postF);
-        if (post.state !== 'repaired') throw new Error('after the repair, the state is not the repaired state: ' + (post.repairedReasons ?? []).join('; '));
+        if (post.state !== 'repaired') throw new Error('after the repair, the state is not the repaired state: ' + reasonsText(post));
+        if (post.operationsOid !== pre.declaredOid) throw new Error(`god_operations() has oid ${post.operationsOid}, not the oid ${pre.declaredOid} of god_operations_declared() before the repair`);
         await c.query('commit');
         committed = true;
         console.log('COMMITTED');
@@ -316,6 +464,51 @@ def probe_pins(app):
     wrapper = test[test.index('create function god_operations() returns table'):].split('$f$')[1]
     probe = test[test.index('create function god_probe(' + PROBE_ARGS + ')'):].split('$f$')[1]
     require(text_sha(wrapper) == WRAPPER_BODY_SHA and text_sha(probe) == PROBE_BODY_SHA, 'the test wrapper or god_probe changed')
+    # the triggers enabled ALWAYS: replay every create, drop, enable and disable of a trigger in migration order
+    state = {}
+    stmt = re.compile(r'create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\s+(\w+)[^;]*?\son\s+(?:public\.)?(\w+)'
+                      r'|drop\s+trigger\s+(?:if\s+exists\s+)?(\w+)\s+on\s+(?:public\.)?(\w+)'
+                      r'|alter\s+table\s+(?:only\s+)?(?:public\.)?(\w+)\s+(enable|disable)(\s+always|\s+replica)?\s+trigger\s+(\w+)',
+                      re.IGNORECASE)
+    for f in sorted((app / 'supabase/migrations').glob('*.sql')):
+        for m in stmt.finditer(f.read_text(encoding='utf-8')):
+            if m.group(1):
+                state[m.group(2).lower() + '.' + m.group(1).lower()] = 'O'
+            elif m.group(3):
+                state.pop(m.group(4).lower() + '.' + m.group(3).lower(), None)
+            else:
+                how = (m.group(7) or '').strip().lower()
+                state[m.group(5).lower() + '.' + m.group(8).lower()] = (
+                    'D' if m.group(6).lower() == 'disable' else {'always': 'A', 'replica': 'R'}.get(how, 'O'))
+    require(sorted(k for k, v in state.items() if v != 'O') == TRIGGERS_ALWAYS and
+            all(state.get(t) == 'A' for t in TRIGGERS_ALWAYS), 'the migrations enable other triggers than TRIGGERS_ALWAYS ALWAYS')
+    # the entry hash helpers
+    head, body = snapshot_function(snap, 'god_entry_canonical', 'FUNCTION public.god_entry_canonical(r god_record)')
+    require(text_sha(body) == CANONICAL_BODY_SHA and text_sha(head) == CANONICAL_HEAD_SHA, 'god_entry_canonical changed')
+    require(snapshot_function(snap, 'god_entry_sha256', 'FUNCTION public.god_entry_sha256(r god_record)')[1] == ENTRY_SHA_BODY,
+            'god_entry_sha256 changed')
+    canon = snap.split('\n-- canonical_sha256\n', 1)[1].split('\n$function$;', 1)[0].split('\nAS $function$', 1)[1] + '\n'
+    require(canon == CANONICAL_SHA_BODY, 'canonical_sha256 changed')
+
+
+def snapshot_function(snap, name, signature):
+    """The header and the body of a function of the snapshot that has no EXECUTE beyond the owner."""
+    block = snap.split('\n-- ' + name + '\n', 1)[1].split('\n-- no EXECUTE beyond the owner: ' + signature, 1)[0]
+    head, body = block.split('\nAS $function$', 1)
+    require(body.endswith('$function$;'), 'the snapshot block of ' + name + ' has another shape')
+    return head, body[:-len('$function$;')]
+
+
+def canonical_parts(app):
+    """The expression and the settings of god_entry_canonical, as the snapshot holds them (pinned by validate)."""
+    snap = (app / 'supabase/schema.snapshot.sql').read_text(encoding='utf-8')
+    head, body = snapshot_function(snap, 'god_entry_canonical', 'FUNCTION public.god_entry_canonical(r god_record)')
+    expr = body.strip()
+    require(expr.startswith('select jsonb_build_object(') and expr.endswith(')'), 'god_entry_canonical has another shape')
+    settings = ['set local ' + line.strip()[len('SET '):].replace(' TO ', ' to ', 1)
+                for line in head.split('\n') if line.startswith(' SET ') and not line.startswith(' SET search_path ')]
+    require(len(settings) == 5, 'god_entry_canonical sets other settings')
+    return expr[len('select '):], settings
 
 
 def staging_url():
@@ -449,8 +642,10 @@ def at_after(ctx):
 
 
 def probe(ctx, env, mode):
+    expr, settings = canonical_parts(ctx['app'])
     expect = {'declared': DECLARED_BODY_SHA, 'result': DECLARED_RESULT, 'wrapper': WRAPPER_BODY_SHA,
-              'probe': PROBE_BODY_SHA, 'probeArgs': PROBE_ARGS, 'anchor': V_OLD4, 'repair': REPAIR_SQL}
+              'probe': PROBE_BODY_SHA, 'probeArgs': PROBE_ARGS, 'anchor': V_OLD4, 'repair': REPAIR_SQL,
+              'always': TRIGGERS_ALWAYS, 'canonicalExpr': expr, 'canonicalSettings': settings}
     run(ctx, ['node', '--input-type=module', '-e', PROBE_SCRIPT],
         env={**env, 'PROBE_MODE': mode, 'PROBE_EXPECT': json.dumps(expect)})
 
