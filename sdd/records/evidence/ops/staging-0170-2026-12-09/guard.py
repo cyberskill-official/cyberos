@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parents[5]
 # state "pushed" of that guard: the 0169 snapshot, except rls_auto_enable and the Functions title, and no forbidden
 # service_role privilege. This guard pushes only from that state ("before") and only when the dry run lists only 0170.
 # Staging has no GRANT difference since 0169. Thus no state of this guard allows a GRANT difference.
-EXPECTED_HEAD = '8db39b130a32b0d27877eefdeead18c04c953319'
-EXPECTED_TREE = '966cff68f2e15a16278de73619faaf3eedbf080a'
+EXPECTED_HEAD = 'c3310aa91836c74d132c1ca262f2c9dd3aa021bf'
+EXPECTED_TREE = '7ba658d44625fc62d1f82e9e09ed8c473151a89e'
 EXPECTED_BRANCH = 'impl/staging-0170-2026-12-09-run'   # a worktree branch at that commit, no commit of its own while the guard runs
 STAGING_REF = 'aizqfuyuyghzzwgyiffm'
 HOST = 'aws-0-ap-southeast-1.pooler.supabase.com'
