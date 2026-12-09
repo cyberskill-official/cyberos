@@ -337,6 +337,7 @@ authorized-packages: SDD-UX-01 — DEC-291
 | runner-host-spending | The host CyberSkill's own runner runs on, a spending approval (DEC-066, DEC-384) | DEC-384 |
 | ste-dictionary-request | Request the current ASD-STE100 issue and its dictionary from ASD, before the STE word list is final (DEC-412 Q5 A) | DEC-412 |
 | gate1-v0.27.5 | Gate 1 of revision v0.27.5 (`sdd/plan/ops/revision-v0.27.5.md`: agent:not_request_party, the paired credential's functions outside the GOD act; readings Q1 and Q2) | DEC-461 |
+| batch12-g1 | The extra service_role table grants on staging: revoke by a migration (A, recommended), revoke TRUNCATE only (B) or record them (C) (`sdd/plan/ops/questions-batch-12-2026-12-09.md`) | PRG-3213 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
