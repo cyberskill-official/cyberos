@@ -10,7 +10,8 @@
 --                          code's sentence and no detail, as for a credential that does not exist (DEC-160).
 --                       The function still makes no maintenance check (DEC-452) and writes its log through the helper that makes
 --                       none. It reads the credential's person without a lock for the fact, then locks that person's users row
---                       before the admission check, and the credential last: the order of end_admission (0164). The paired
+--                       before the admission check, and the credential last: the order of end_admission (0164).
+--                       After the lock, it checks again that the credential exists: `[core:record_missing]`, 404. The paired
 --                       credential's functions stay outside the GOD act (revision v0.27.5), so these guards do not call
 --                       god_set_aside until a revision settles ch01-session-setaside-mechanism.
 --                       The two rule codes stay settable (manifest v0.27.6, risk R2).
