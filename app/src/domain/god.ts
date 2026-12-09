@@ -559,9 +559,9 @@ export const coreRefusalAnswer = (c: GodCoreCode) =>
  *  before the owner's admission. `job:scheduler_only`: the shared job gate (app/src/app/api/_jobGate.ts) refuses a service
  *  credential on every job route. `inference:identity_unattested`: create_inference_request refuses an identity a local job whose
  *  tier needs an attestation (T-GOD02-05). `inference:agent_needs_god`: create_inference_request refuses a local job of an agent
- *  account that holds no GOD (revision v0.27.6, DEC-468 A2; migration agent_account_refusals). They join the rule codes a GOD act names (godRuleCodes, god_rule_texts in 0148) with the
- *  operations that set them aside by using an applied act: `run_job` (T-GOD02-03), the pairing act (T-GOD02-04a) and
- *  `queue_inference` (T-GOD02-05); until then no act names them. */
+ *  account that holds no GOD (revision v0.27.6, DEC-468 A2; migration agent_account_refusals). They join the rule codes a GOD
+ *  act names (godRuleCodes, god_rule_texts in 0148) with the operations that set them aside by using an applied act: `run_job`
+ *  (T-GOD02-03), the pairing act (T-GOD02-04a) and `queue_inference` (T-GOD02-05); until then no act names them. */
 export const GOD_ROUTE_CODES = {
   "connector:pair_person_only": { sentence: "Only a person pairs a workstation; an agent or service identity is its own connector.", undo: GOD_UNDO_RECORDED },
   "job:scheduler_only": { sentence: "Only the scheduler runs a scheduled job.", undo: GOD_UNDO_RECORDED },

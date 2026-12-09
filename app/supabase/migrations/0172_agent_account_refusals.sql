@@ -6,12 +6,14 @@
 --                       or "the agent account has no current credential". It answers null for a current agent account and for a user
 --                       that is not an agent account. It reads service_identities.retired_at and agent_account_current (0165), so
 --                       the two causes and the state "current" come from one place.
--- add_member            an agent account that is retired or has no current credential is refused `[agent:account_not_current]`,
---                       403, in the place of `[sdd:person_not_admitted]` (422). The detail names the cause (Q3 A). The guard asks
---                       god_set_aside for the new code, on the project, as the guard before it did for its code.
--- role_holder_person_only  the memberships trigger refuses an agent account that is not current with the same code and detail, set
---                       aside on the membership row, as the trigger's other refusal is. Every other refusal of the trigger keeps
---                       `[core:not_admitted]`: a `job` identity on memberships, and every service identity on approver_assignments and
+-- add_member            add_member refuses an agent account that is retired or has no current credential with
+--                       `[agent:account_not_current]`, 403, in the place of `[sdd:person_not_admitted]` (422). The detail names the
+--                       cause (Q3 A). The guard asks god_set_aside for the new code, on the project, as the guard before it did.
+-- role_holder_person_only  the memberships trigger refuses an agent account that is not current with the same code and detail.
+--                       An act on the membership row or on its project sets it aside. The project is add_member's own subject,
+--                       so a GOD act that names the code lets add_member add the account (review round 1, M1). Every other
+--                       refusal of the trigger keeps `[core:not_admitted]`, set aside on the row only, as before: a `job`
+--                       identity on memberships, and every service identity on approver_assignments and
 --                       evidence_reviewer_designations.
 -- create_inference_request  a local AI job (its profile's route is not `cloud`) of an agent account that holds no GOD is refused
 --                       `[inference:agent_needs_god]`, 403 (DEC-468 A2, Q2 A). The guard comes after the membership check, when the
@@ -84,7 +86,10 @@ begin
      and not (tg_table_name = 'memberships' and agent_account_current(new.user_id)) then   -- 0165: an agent account is a member (ADR-019 point 1)
     if tg_table_name = 'memberships' then v_detail := agent_account_not_current_detail(new.user_id); end if;
     if v_detail is not null then   -- 0172 (DEC-468 A1): an agent account that is retired or has no current credential
-      <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('agent:account_not_current', tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')) then exit god_aside; end if; end if; raise exception 'ERR_FORBIDDEN: [agent:account_not_current] This is refused because the agent account is retired or has no current credential. Detail: %', v_detail using errcode = 'P0001'; end;
+      -- an act on the membership row, or on its project (add_member's subject), sets it aside (review round 1, M1)
+      <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('agent:account_not_current', tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')) then exit god_aside; end if; end if;
+        <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('agent:account_not_current', 'projects', new.project_id::text) then exit god_aside; end if; end if; raise exception 'ERR_FORBIDDEN: [agent:account_not_current] This is refused because the agent account is retired or has no current credential. Detail: %', v_detail using errcode = 'P0001'; end;
+      end;
     else
       <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('core:not_admitted', tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')) then exit god_aside; end if; end if; raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity holds no project role, and only a current agent account holds a membership.' using errcode = 'P0001'; end;
     end if;
@@ -98,7 +103,7 @@ do $patch$
 declare
   v_def text;
   v_old constant text := $a$  -- no attestation covers an agent or service identity, so its local job that needs one would never run (T-GOD02-05)$a$;
-  v_new constant text := $a$  -- 0172 (DEC-468 A2): an agent account without GOD never claims a local job, so the job would wait until it expires
+  v_new constant text := $a$  -- 0172 (DEC-468 A2): an agent account without GOD never claims a local job, so the job waits until it expires
   if v_pid is not null and v_proute <> 'cloud' and exists (select 1 from service_identities where user_id = p_actor and purpose = 'agent')
      and not is_current_god(p_actor, 'session') then
     if not god_set_aside('inference:agent_needs_god', 'conversations', p_conversation) then

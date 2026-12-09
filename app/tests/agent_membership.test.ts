@@ -186,11 +186,24 @@ describe("add_member: S or the approver adds an agent account (REQ-AGT-02)", () 
     // the role tables keep core:not_admitted for every service identity, an agent account that is not current included
     await expect(q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [project, retired.id, U.stephen]))
       .rejects.toThrow(/\[core:not_admitted\]/);
+    await expect(q(`insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values ($1, $2, $3, $4)`, [project, retired.id, U.stephen, rid()]))
+      .rejects.toThrow(/\[core:not_admitted\]/);
   });
-  it("add_member asks god_set_aside for agent:account_not_current on its project, and no longer names sdd:person_not_admitted for an agent account", () => {
-    const body = functionBody("add_member");
-    expect(body).toContain(`god_set_aside('agent:account_not_current', 'projects', p_project)`);
-    expect(body).not.toMatch(/person_not_admitted[^\n]*retired or has no current credential/);
+  it("an act on the project that names agent:account_not_current lets add_member add a retired agent account; an act on another project or with another code does not (review round 1, M1)", async () => {
+    const approver = await f.person(); const { project } = await f.project(approver); const other = await newProject();
+    const retired = await register(); await rpc("retire_service_identity", [retired.id, U.stephen, rid()]);
+    await withRollback(db, async () => {
+      for (const [codes, subject] of [[["agent:account_not_current"], other], [["sdd:person_not_admitted", "core:not_admitted"], project]] as const) {
+        await db.exec("savepoint s");
+        await applyingAct([...codes], "projects", subject);
+        await expect(add(project, retired.id, approver)).rejects.toThrow(/\[agent:account_not_current\]/);
+        await db.exec("rollback to savepoint s");
+      }
+      await applyingAct(["agent:account_not_current"], "projects", project);
+      expect(await add(project, retired.id, approver)).toMatchObject({ status: "added" });
+      expect(await q(`select 1 from memberships where project_id = $1 and user_id = $2`, [project, retired.id])).toHaveLength(1);
+    });
+    expect(functionBody("add_member")).not.toMatch(/person_not_admitted[^\n]*retired or has no current credential/);
   });
 });
 

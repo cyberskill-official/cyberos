@@ -8,8 +8,9 @@
 // - IDENTITY_PURPOSES: migration agent_accounts (service_identities.purpose), this task.
 // - REQUEST_KINDS, REQUEST_STATES, GRANT_DECISIONS: migration approval_inbox (T-AGT01-02).
 // - WORK_ITEM_STATES, RUNNER_STATES: migration runners (SDD-RUN-01).
-// - AGENT_CODES: raised by approval_inbox, runners and agent_account_refusals (account_not_current, revision v0.27.6). `approval_needs_session` (ADR-019 point 6) is declared in channels.ts by
-//   T-CH01-01, which owns it; this module does not declare it a second time.
+// - AGENT_CODES: raised by approval_inbox, runners and agent_account_refusals (account_not_current, revision v0.27.6).
+//   `approval_needs_session` (ADR-019 point 6) is declared in channels.ts by T-CH01-01, which owns it; this module does not
+//   declare it a second time.
 
 /** service_identities.purpose (ADR-019 point 1). An agent account is an identity of purpose `agent`; `job` is every other identity,
  *  the identities registered before this migration included. The purpose is set at registration and never changes. */

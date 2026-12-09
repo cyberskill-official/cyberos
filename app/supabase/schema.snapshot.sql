@@ -4784,7 +4784,7 @@ begin
       into v_pid, v_pname, v_pruntime, v_proute, v_pmodel, v_ppaid, v_pcost, v_penabled, v_peligible
       from profiles p left join project_profiles pp on pp.profile_id = p.id and pp.project_id = v_project where p.id = p_profile;
   end if;
-  -- 0172 (DEC-468 A2): an agent account without GOD never claims a local job, so the job would wait until it expires
+  -- 0172 (DEC-468 A2): an agent account without GOD never claims a local job, so the job waits until it expires
   if v_pid is not null and v_proute <> 'cloud' and exists (select 1 from service_identities where user_id = p_actor and purpose = 'agent')
      and not is_current_god(p_actor, 'session') then
     if not god_set_aside('inference:agent_needs_god', 'conversations', p_conversation) then
@@ -13868,7 +13868,10 @@ begin
      and not (tg_table_name = 'memberships' and agent_account_current(new.user_id)) then   -- 0165: an agent account is a member (ADR-019 point 1)
     if tg_table_name = 'memberships' then v_detail := agent_account_not_current_detail(new.user_id); end if;
     if v_detail is not null then   -- 0172 (DEC-468 A1): an agent account that is retired or has no current credential
-      <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('agent:account_not_current', tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')) then exit god_aside; end if; end if; raise exception 'ERR_FORBIDDEN: [agent:account_not_current] This is refused because the agent account is retired or has no current credential. Detail: %', v_detail using errcode = 'P0001'; end;
+      -- an act on the membership row, or on its project (add_member's subject), sets it aside (review round 1, M1)
+      <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('agent:account_not_current', tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')) then exit god_aside; end if; end if;
+        <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('agent:account_not_current', 'projects', new.project_id::text) then exit god_aside; end if; end if; raise exception 'ERR_FORBIDDEN: [agent:account_not_current] This is refused because the agent account is retired or has no current credential. Detail: %', v_detail using errcode = 'P0001'; end;
+      end;
     else
       <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('core:not_admitted', tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')) then exit god_aside; end if; end if; raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity holds no project role, and only a current agent account holds a membership.' using errcode = 'P0001'; end;
     end if;
