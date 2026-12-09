@@ -1,0 +1,37 @@
+GUARD PASSED: HEAD 69d40fe7bc79f0f21bb1d44e6931399df6268d1f; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+Supabase CLI 3.5.0 124d96159873a5f64d060cee3bb0bce054af513e0ef568a37fe717b1a6ec7232
+4591c29d91d3c28ea79886ad55535b5d15e5eb2c1015fb306c78091462ebf3cd  0168_god_change_admission.sql
+database: project ref aizqfuyuyghzzwgyiffm (from STAGING_DATABASE_URL)
+migrations applied: 168, latest 0168
+
+public functions executable by anon or authenticated: 2
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+  ok   module_readable(p_module text) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 96 tables, non-empty only):
+  approver_assignments: 1
+  devices: 1
+  god_record: 212
+  memberships: 3
+  module_core_writers: 5
+  module_events: 4
+  module_record_kinds: 64
+  org_admins: 1
+  org_policy: 1
+  pairing_codes: 1
+  pairing_failures: 1
+  projects: 1
+  request_log: 1
+  users: 4
+  total rows: 300
+project names: "First project"
+
+RESULT: privileges and RLS as expected
