@@ -449,7 +449,7 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     // section 6's recovery flag and section 7's recovery mode point to it
     const s6 = guide.slice(guide.indexOf("\n## 6."), guide.indexOf("\n## 7."));
     expect(s6).toContain(`section 7 ("Override acts and direction tokens during a maintenance window")`);
-    expect(guide).toContain("and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it, and so does the revocation of a paired credential.");
+    expect(guide).toContain("and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it. The revocation of a paired credential also stays open.");
     // the runbook's restore steps say it too, and point to the guide's paragraph
     const runbook = readFileSync(join(APP, "..", "sdd", "plan", "ops", "runbook.md"), "utf8");
     const s3 = runbook.slice(runbook.indexOf("## 3."), runbook.indexOf("## 4."));
@@ -460,7 +460,9 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     const r = para(guide, "**Revoking a paired credential during a maintenance window (REQ-CH-03; DEC-452).**");
     for (const s of ["The application does not refuse this write", "The credential is refused at its next request",
       "A restore from a backup that was made before the revocation undoes it",
-      "Then the credential is valid again until someone revokes it again or it expires"])
+      "Then the credential is valid again until someone revokes it again or it expires",
+      // T-CH01-02 changes this sentence when it adds the screens (review round 2 of 603b1f2f1, N1)
+      "As the organization owner, you can also revoke it yourself. The screens for this do not exist yet."])
       expect(r, s).toContain(s);
   });
 
