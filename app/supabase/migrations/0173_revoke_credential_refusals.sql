@@ -38,6 +38,8 @@ begin
     raise exception 'ERR_NOT_FOUND: [channel:not_credential_party] This is refused because only the credential''s person and the organization owner see it.' using errcode = 'P0002';
   end if;
   select * into c from paired_credentials where id = p_credential for update;
+  -- a fact again: a delete between the read without a lock and this lock leaves no row (review L1 of 69655c9ca)
+  if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   if c.revoked_at is not null then
     v_resp := jsonb_build_object('status', 'unchanged', 'credential_id', c.id, 'state', 'revoked', 'revoked_at', c.revoked_at);
   else

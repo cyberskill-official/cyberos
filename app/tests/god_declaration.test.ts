@@ -675,6 +675,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "approve_pairing#1": "pairing_authorizations",
       "redeem_pairing_code#1": "paired_credentials",
       "revoke_paired_credential#1": "paired_credentials",
+      "revoke_paired_credential#2": "paired_credentials",   // the same fact after the lock (0173, review L1 of 69655c9ca)
       "set_answerable_person#1": "service_identities",
       "set_answerable_person#2": "users",   // the same fact (T-GOD02-08, audit M-4)
       "set_first_owner_email#1": "installation_settings",
