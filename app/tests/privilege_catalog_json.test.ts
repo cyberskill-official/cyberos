@@ -27,7 +27,7 @@ describe("the reader runs the catalog only while it is data (mod01-catalog-loade
   it("a comment or a string that holds the word from is not an import (the former check refused it)", () => {
     expect(catalogStandaloneProblem(`// read from the sweep\nexport const PRIVILEGE_CATALOG = [{ reason: "granted from 0025" }];`)).toBeNull();
   });
-  it("an import, a name that the catalog does not declare, a call that is not .map or .flatMap on a declared list, and other syntax are refused", () => {
+  it("the check refuses an import, a name that the catalog does not declare, and syntax that is not data", () => {
     for (const source of [
       `import{platform}from"node:os";`,                                          // no space after import
       `/* x */ import { platform } from "node:os";`,                              // a comment before it
@@ -46,6 +46,11 @@ describe("the reader runs the catalog only while it is data (mod01-catalog-loade
       `export const then = 1;`, `const g = (x: number) => x; export const P = [g];`, `export const P = [[1].map((x = setTimeout) => x)];`,
       `export const P = [[1].map((x) => x, globalThis)];`, `export const P = [{ ["a"]: 1 }];`, `let x = 1; export const P = [x];`,
       `const L = { map: 1 }; export const P = [L.map];`,
+      // review round 3 of the catalog, M-1: .map as a value, a parameter default, a parameter with the name of a constant
+      `const L = [1]; export const P = [{ grantee: "anon", f: L.map }];`, `export const P = [[1].map];`, `export const P = [[1].flatMap];`,
+      `const L = [1]; export const P = [1].map((x, i, a, f = L.map) => f);`, `const L = [1]; export const P = [[]].map(([f = L.map]) => f);`,
+      `const L = [1]; export const P = [{ map: L.flatMap, length: 1, "0": [9] }].flatMap((L) => L.map((x) => x));`,
+      `const L = [1]; export const P = [[2]].map((L) => L.map((x) => x));`,
     ]) expect(catalogStandaloneProblem(source), source).not.toBeNull();
   });
   it("the forms that the catalog uses pass: a const list, a chain of .map and .flatMap, destructured parameters and as const", () => {
@@ -60,6 +65,9 @@ describe("the reader runs the catalog only while it is data (mod01-catalog-loade
       const file = join(dir, "privilege-catalog.ts");
       writeFileSync(file, `export const PRIVILEGE_CATALOG = [globalThis.process.getBuiltinModule("node:child_process")];\n`);
       await expect(loadPrivilegeCatalog(file)).rejects.toThrow(/does not stand alone: .*The catalog is data only/);
+      // the second check, on the result (review round 3, M-1): a value that is not a string or true
+      writeFileSync(file, `export const PRIVILEGE_CATALOG = [{ grantee: "anon", n: 1 }];\n`);
+      await expect(loadPrivilegeCatalog(file)).rejects.toThrow(/entry 0 has the field n, which is not a string or true/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

@@ -470,7 +470,7 @@ def clean_checkout():
     return git("rev-parse", "--verify", "HEAD^{commit}").strip()
 
 
-CATALOG_TIMEOUT = 120   # seconds; the catalog is data, so a run that does not stop is refused (review round 2 of the catalog, M-1)
+CATALOG_TIMEOUT = 120   # seconds; the catalog is data, so a run that does not stop is refused (review round 2 of the catalog, M-2)
 
 
 def generated_catalog():

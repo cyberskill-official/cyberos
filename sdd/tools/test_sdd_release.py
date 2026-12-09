@@ -698,7 +698,7 @@ class Workflow(unittest.TestCase):
         self.assertEqual(fp, "SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac")
         self.assertIn(fp, (self.ROOT / "sdd/plan/ops/environment.md").read_text())   # the read-back of PRG-1776
 
-class GeneratedCatalog(unittest.TestCase):   # review round 2 of the catalog, M-1: a catalog run that does not stop is refused
+class GeneratedCatalog(unittest.TestCase):   # review round 2 of the catalog, M-2: a catalog run that does not stop is refused
     def test_a_run_that_does_not_stop_is_refused(self):
         with mock.patch.object(sdd_release.subprocess, "run", side_effect=subprocess.TimeoutExpired(["node"], 1)) as run:
             with self.assertRaisesRegex(ReleaseError, r"did not stop in \d+ seconds"):

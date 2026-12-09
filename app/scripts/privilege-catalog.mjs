@@ -44,6 +44,7 @@ const keyText = (name) => (ts.isIdentifier(name) || ts.isStringLiteral(name) ? n
  *  - Each name of a value is a top-level constant, or a parameter of an arrow function that holds it. No global is in scope.
  *  - Each property access is `.map` or `.flatMap` on a list that the catalog declares, and each call is such an access.
  *  - Each call has one argument, an arrow function, and an arrow function occurs only in that place.
+ *  - Each property access is the function of a call. A parameter has no default value and no name of a top-level constant.
  *  - No property name and no constant name is in DENIED_KEYS. */
 export function catalogStandaloneProblem(source) {
   const imported = ts.preProcessFile(source, true, true).importedFiles;
@@ -89,6 +90,11 @@ export function catalogStandaloneProblem(source) {
     if (!ALLOWED_KINDS.has(node.kind)) problem = `it uses the syntax ${ts.SyntaxKind[node.kind]}`;
     else if (ts.isPropertyAccessExpression(node) && !(ALLOWED_METHODS.has(node.name.text) && listSource(node.expression)))
       problem = `it reads the property ${node.name.text} of something that is not a list it declares`;
+    else if (ts.isPropertyAccessExpression(node) && !(ts.isCallExpression(node.parent) && node.parent.expression === node))
+      problem = `it uses .${node.name.text} as a value, not as a call`;   // review round 3 of the catalog, M-1
+    else if ((ts.isParameter(node) || ts.isBindingElement(node)) && node.initializer) problem = "it gives a parameter a default value";
+    else if ((ts.isParameter(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name) && consts.has(node.name.text))
+      problem = `it has a parameter with the name of the constant ${node.name.text}`;
     else if (ts.isCallExpression(node) && !(ts.isPropertyAccessExpression(node.expression) && node.arguments.length === 1
              && ts.isArrowFunction(node.arguments[0]))) problem = "it calls a function that is not .map or .flatMap with one arrow function";
     else if (ts.isArrowFunction(node) && !(ts.isCallExpression(node.parent) && node.parent.arguments[0] === node))
@@ -117,6 +123,13 @@ export async function loadPrivilegeCatalog(file = CATALOG_FILE) {
   const mod = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
   const entries = mod.PRIVILEGE_CATALOG;
   if (!Array.isArray(entries) || entries.length === 0) throw new Error("PRIVILEGE_CATALOG is missing or empty");
+  // a second check, on the result: each entry is a plain object, and each value is a string or true (review round 3, M-1)
+  for (const [i, e] of entries.entries()) {
+    if (e === null || typeof e !== "object" || Object.getPrototypeOf(e) !== Object.prototype)
+      throw new Error(`PRIVILEGE_CATALOG entry ${i} is not a plain object`);
+    for (const [k, v] of Object.entries(e))
+      if (typeof v !== "string" && v !== true) throw new Error(`PRIVILEGE_CATALOG entry ${i} has the field ${k}, which is not a string or true`);
+  }
   return entries;
 }
 

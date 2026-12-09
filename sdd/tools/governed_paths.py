@@ -106,8 +106,8 @@ TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
 # runs stays an ordinary change (REQ-MERGE-01: source files stay ordinary).
 # A residual risk stays open (review round 2 of the catalog, M-2). In the release job, `vercel build` runs the application's
 # source before sdd_release.py runs. That source can change ignored files that the tool then runs: app/node_modules and
-# sdd/tools/__pycache__. These rules judge only tracked paths. The workflow change of DEC-475 closes this: it runs vercel build
-# in its own job, or the release tool first, and runs Python with -I -B. Only Stephen commits a workflow change (DEC-440).
+# sdd/tools/__pycache__. These rules judge only tracked paths. The workflow change of DEC-475 closes this. It runs vercel build
+# in its own job, or it runs the release tool first. It runs Python with -I -B. Only Stephen commits a workflow change (DEC-440).
 TOOL_RUN_FILES = ("app/supabase/privilege-catalog.ts",)
 TOOL_RUN_SCRIPTS = ("app/scripts", "privilege-catalog", ".mjs")
 # sdd/kit.py: the installer of a project that installs the kit; its gate and review-evidence workflows run it
