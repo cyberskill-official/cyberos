@@ -532,8 +532,9 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
     });
   });
 
-  // 0171 (open item move-org-admin-grant, PRG-3072 L4; batch 13 S1 A): move_org_admin checks no actor, so only its function
-  // owner calls it. The two callers are SECURITY DEFINER and call it as that owner.
+  // 0171 (open item move-org-admin-grant, PRG-3072 L4; batch 13 S1 A, DEC-470): move_org_admin checks no actor. Thus only
+  // the migration role calls it. The two callers are SECURITY DEFINER, so they call it as definer. This test runs the
+  // handover as service_role. tests/api/first_owner.test.ts runs the recovered sign-in (recover_owner) as service_role.
   it("no client or server role can call the one move; the service role's handover still moves the role (0171)", async () => {
     const sig = "move_org_admin(uuid,text,uuid,uuid)";
     for (const role of ["anon", "authenticated", "service_role"])

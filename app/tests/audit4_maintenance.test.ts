@@ -164,7 +164,7 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     const save = (await db.query<{ src: string }>(`select prosrc as src from pg_proc where proname = 'save_draft'`)).rows;
     expect(save.length).toBe(1); expect(guardFirst(save[0].src)).toBe(true);
     expect(names).not.toContain("save_draft_write");   // no role's to call
-    // move_org_admin is no role's to call since 0171 (batch 13 S1 A): its callers call it as its owner; it carries the guard first all the same
+    // move_org_admin is no role's to call since 0171 (batch 13 S1 A, DEC-470): its callers call it as definer. It carries the guard first all the same
     const move = (await db.query<{ src: string }>(`select prosrc as src from pg_proc where proname = 'move_org_admin'`)).rows;
     expect(move.length).toBe(1); expect(guardFirst(move[0].src)).toBe(true);
     expect(names).not.toContain("move_org_admin");
