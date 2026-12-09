@@ -6,7 +6,9 @@ staging at 0168 (../staging-0168-2026-12-09/postcheck.txt, ../staging-probe-repa
 renderings made from the two snapshots, and the syntax of the full probe script.
 """
 from pathlib import Path
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -128,8 +130,8 @@ const rlsFact = (def) => [{ ...X.rlsFacts, def_sha256: def }];
 const godOps = { schema: 'public', name: 'god_operations', args: '', src_sha256: X.declared, result: X.result, owner: 'postgres',
   language: 'sql', volatility: 'i', security_definer: false, config: ['search_path=public'], default_acl: false, grants: [],
   anon: false, authenticated: false, service_role: false, anchor_old: 0, anchor_new: 1 };
-const base = (n, latest, before, pushed, bad = []) => ({ mig: { n, latest }, fns: [godOps], triggerBad: [], events: X.events,
-  ent: { bad: [] }, grants: { bad }, rlsAuto: rlsFact(fixtures.rlsDef), schema: { before: { diffs: before }, pushed: { diffs: pushed } } });
+const base = (n, latest, before, pushed, bad = [], memberBad = []) => ({ mig: { n, latest }, fns: [godOps], triggerBad: [], events: X.events,
+  ent: { bad: [] }, grants: { bad, memberBad }, rlsAuto: rlsFact(fixtures.rlsDef), schema: { before: { diffs: before }, pushed: { diffs: pushed } } });
 // the 0168 postcheck read: staging at 0168 against the 0168 snapshot
 const at0168 = fixtures.at0168;
 ok('postcheck: the before schema check passes', schemaReasons(base(168, '0168', at0168, []), 'before'));
@@ -150,6 +152,10 @@ const titleRls = at0168.filter((d) => !knownPair(d));
 ok('classify: staging at 0168 is "before"', classify(base(168, '0168', at0168, at0168)).state);
 ok('classify: staging at 0169 is "pushed"', classify(base(169, '0169', at0168, titleRls)).state);
 ok('classify: 0169 with a forbidden privilege is "other"', classify(base(169, '0169', at0168, titleRls, ['holds MAINTAIN on public.users'])).state);
+ok('classify: 0168 with a forbidden grant is still "before"', classify(base(168, '0168', at0168, at0168, ['holds MAINTAIN on public.users'])).state);
+// N1 of review round 2: a membership route refuses the state "before", so the push stops before the write
+const memberRoute = membershipBad({ maintainRole: { exists: true, member: true, usage: false }, memberHolds: [] });
+ok('classify: 0168 with a pg_maintain membership is "other"', classify(base(168, '0168', at0168, at0168, memberRoute, memberRoute)).state);
 ok('classify: 0169 with a GRANT difference is "other"', classify(base(169, '0169', at0168, at0168)).state);
 ok('classify: 0168 with the GRANT differences gone is "other"', classify(base(168, '0168', titleRls, titleRls)).state);
 ok('classify: a god_operations with v_old4 is "other"', classify({ ...base(169, '0169', at0168, titleRls), fns: [{ ...godOps, anchor_old: 1 }] }).state);
@@ -209,6 +215,8 @@ want = {
     'classify: staging at 0169 is "pushed"': 'pushed',
     'classify: 0169 with a forbidden privilege is "other"': 'other',
     'classify: 0169 with a GRANT difference is "other"': 'other',
+    'classify: 0168 with a forbidden grant is still "before"': 'before',
+    'classify: 0168 with a pg_maintain membership is "other"': 'other',
     'classify: 0168 with the GRANT differences gone is "other"': 'other',
     'classify: a god_operations with v_old4 is "other"': 'other',
     'grantsBad': ['holds MAINTAIN on public.users', 'the default privileges of postgres (schema public) give TRIGGER on new tables'],
@@ -243,7 +251,9 @@ def run_main(mode, push_fails=False):
     guard.cli = cli
     sys.argv = ['guard.py', mode]
     try:
-        err = refused(guard.main)
+        # N3 of review round 2: the fake "GUARD PASSED" lines of main() go to a buffer, not to the test log
+        with contextlib.redirect_stdout(io.StringIO()):
+            err = refused(guard.main)
     finally:
         for n, f in saved.items():
             setattr(guard, n, f)

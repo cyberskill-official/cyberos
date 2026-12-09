@@ -426,7 +426,9 @@ function stateReasons(F, state) {
   for (const t of F.triggerBad) r.push('trigger: ' + t);
   if (JSON.stringify(F.events) !== JSON.stringify(X.events)) r.push('the event triggers are not the pinned list: ' + JSON.stringify(F.events));
   for (const e of F.ent.bad) r.push('god_record: ' + e);
-  if (state === 'pushed') for (const b of F.grants.bad) r.push('service_role: ' + b);
+  // pushed: no forbidden privilege by any route. before: no membership route yet (N1 of review round 2): the push does
+  // not remove a membership, so the guard refuses before the write.
+  for (const b of state === 'pushed' ? F.grants.bad : F.grants.memberBad) r.push('service_role: ' + b);
   return r;
 }
 // before: staging at 0168, as the 0168 postcheck read it. pushed: staging at 0169, with nothing different from the 0169
@@ -443,7 +445,11 @@ function classify(F) {
 function grantsBad(G) {
   return [...G.forbidden.map((g) => `holds ${g.privilege} on ${g.object}`),
           ...G.defaults.filter((d) => !d.platform).map((d) => `the default privileges of ${d.owner} (schema ${d.scope}) give ${d.privilege} on new tables`),
-          ...(G.maintainRole.member ? [`is a member of pg_maintain (privileges usable without SET ROLE: ${G.maintainRole.usage}); pg_maintain can MAINTAIN every relation`] : []),
+          ...membershipBad(G)];
+}
+// The membership part of grantsBad. The state "before" uses this part only.
+function membershipBad(G) {
+  return [...(G.maintainRole.member ? [`is a member of pg_maintain (privileges usable without SET ROLE: ${G.maintainRole.usage}); pg_maintain can MAINTAIN every relation`] : []),
           ...new Set(G.memberHolds.map((h) => h.owner ? `is a member of ${h.role}, which owns ${h.object}` : `is a member of ${h.role}, which holds ${h.privilege} on ${h.object}`))];
 }
 function showGrants(G) {
@@ -597,6 +603,7 @@ async function grantsFacts() {
     privs: await q(PRIVS_SQL, [known]), memberHolds: await q(MEMBER_HOLDS_SQL, [known]),
     forbidden: await serviceRoleForbiddenTableGrants(c), defaults: await serviceRoleForbiddenDefaults(c) };
   G.bad = grantsBad(G);
+  G.memberBad = membershipBad(G);
   return G;
 }
 
