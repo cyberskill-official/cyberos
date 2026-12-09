@@ -119,6 +119,170 @@ CANONICAL_BODY_SHA = '3af088e0cb2670e5f9f9b9d8b12f053763c52a0160d74703b929da5686
 CANONICAL_HEAD_SHA = 'b8a8f9555f0f7c0196d8fccad5adf9ab167154cf9de122c24e8dd11fcafa0ec3'
 ENTRY_SHA_BODY = '\n  select canonical_sha256(god_entry_canonical(r))\n'
 CANONICAL_SHA_BODY = "\n  select encode(sha256(convert_to(p::text, 'UTF8')), 'hex');\n"
+# The two environment differences that Stephen allowed at 11:10 +07 (AskUserQuestion), read on staging by probe-read with
+# guard 922a844e (probe-read-2.txt). Supabase's default privileges give service_role more table privileges than the
+# snapshot shows. For each table: the exact GRANT line of the snapshot and the exact GRANT line of staging. A table
+# block that differs in any other way, or a GRANT line that is not exactly this pair, stays a difference.
+GRANT_PAIRS = [
+    ('allowance_reservations',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.allowance_reservations TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.allowance_reservations TO service_role;'),
+    ('answers',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.answers TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.answers TO service_role;'),
+    ('approver_assignments',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.approver_assignments TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.approver_assignments TO service_role;'),
+    ('assumptions',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.assumptions TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.assumptions TO service_role;'),
+    ('authorizations',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.authorizations TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.authorizations TO service_role;'),
+    ('context_selections',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.context_selections TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.context_selections TO service_role;'),
+    ('contributions',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.contributions TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.contributions TO service_role;'),
+    ('conversations',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.conversations TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.conversations TO service_role;'),
+    ('coverage_units',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.coverage_units TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.coverage_units TO service_role;'),
+    ('decisions',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.decisions TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.decisions TO service_role;'),
+    ('devices',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.devices TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.devices TO service_role;'),
+    ('draft_versions',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.draft_versions TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.draft_versions TO service_role;'),
+    ('drafts',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.drafts TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.drafts TO service_role;'),
+    ('export_runs',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.export_runs TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.export_runs TO service_role;'),
+    ('exports',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.exports TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.exports TO service_role;'),
+    ('generation_contracts',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.generation_contracts TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.generation_contracts TO service_role;'),
+    ('god_holders',
+     'GRANT SELECT ON TABLE public.god_holders TO service_role;',
+     'GRANT MAINTAIN, REFERENCES, SELECT, TRIGGER ON TABLE public.god_holders TO service_role;'),
+    ('independent_reviews',
+     'GRANT SELECT ON TABLE public.independent_reviews TO service_role;',
+     'GRANT MAINTAIN, REFERENCES, SELECT, TRIGGER ON TABLE public.independent_reviews TO service_role;'),
+    ('inference_jobs',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.inference_jobs TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.inference_jobs TO service_role;'),
+    ('lessons',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.lessons TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.lessons TO service_role;'),
+    ('maintenance_windows',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.maintenance_windows TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.maintenance_windows TO service_role;'),
+    ('memberships',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.memberships TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.memberships TO service_role;'),
+    ('mirror_parity_runs',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.mirror_parity_runs TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.mirror_parity_runs TO service_role;'),
+    ('object_access_log',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.object_access_log TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.object_access_log TO service_role;'),
+    ('object_bindings',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.object_bindings TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.object_bindings TO service_role;'),
+    ('object_mirror_log',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.object_mirror_log TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.object_mirror_log TO service_role;'),
+    ('object_uploads',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.object_uploads TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.object_uploads TO service_role;'),
+    ('objects',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.objects TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.objects TO service_role;'),
+    ('org_admins',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.org_admins TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.org_admins TO service_role;'),
+    ('org_policy',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.org_policy TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.org_policy TO service_role;'),
+    ('overrides',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.overrides TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.overrides TO service_role;'),
+    ('package_revisions',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.package_revisions TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.package_revisions TO service_role;'),
+    ('packages',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.packages TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.packages TO service_role;'),
+    ('pairing_codes',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.pairing_codes TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.pairing_codes TO service_role;'),
+    ('pairing_failures',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.pairing_failures TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.pairing_failures TO service_role;'),
+    ('profiles',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.profiles TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.profiles TO service_role;'),
+    ('progress_reports',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.progress_reports TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.progress_reports TO service_role;'),
+    ('project_profiles',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.project_profiles TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.project_profiles TO service_role;'),
+    ('project_settings',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.project_settings TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.project_settings TO service_role;'),
+    ('projects',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.projects TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.projects TO service_role;'),
+    ('proofs',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.proofs TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.proofs TO service_role;'),
+    ('proposals',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.proposals TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.proposals TO service_role;'),
+    ('provider_key_events',
+     'GRANT SELECT ON TABLE public.provider_key_events TO service_role;',
+     'GRANT MAINTAIN, REFERENCES, SELECT, TRIGGER ON TABLE public.provider_key_events TO service_role;'),
+    ('questions',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.questions TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.questions TO service_role;'),
+    ('request_log',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.request_log TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.request_log TO service_role;'),
+    ('review_finding_resolutions',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.review_finding_resolutions TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.review_finding_resolutions TO service_role;'),
+    ('reviews',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.reviews TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.reviews TO service_role;'),
+    ('run_manifests',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.run_manifests TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.run_manifests TO service_role;'),
+    ('separation_settings',
+     'GRANT SELECT ON TABLE public.separation_settings TO service_role;',
+     'GRANT MAINTAIN, REFERENCES, SELECT, TRIGGER ON TABLE public.separation_settings TO service_role;'),
+    ('submission_runs',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.submission_runs TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.submission_runs TO service_role;'),
+    ('users',
+     'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.users TO service_role;',
+     'GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.users TO service_role;'),
+]
+# The Supabase platform function rls_auto_enable, only on staging. It is allowed only when the sha256 of its
+# pg_get_functiondef and the sha256 of its rendered snapshot block (the definition and its GRANT lines) are these values.
+# Empty: not pinned yet; the function is then a difference, and probe-read prints the two values to pin.
+RLS_AUTO_ENABLE_DEF_SHA = ''
+RLS_AUTO_ENABLE_BLOCK_SHA = ''
 # The repair, word for word. It runs in one transaction with the checks of PROBE_SCRIPT before and after it.
 REPAIR_SQL = [
     'drop function public.god_operations()',
@@ -135,7 +299,9 @@ REPAIR_SQL = [
 # Both states need the same preconditions, read in the same transaction:
 # - schema public, as the snapshot generator's own render() gives it from staging, equals schema.snapshot.sql in the
 #   sections Types, Tables (columns, constraints, row-level security, policies, indexes, triggers, grants), Views,
-#   Sequences and Functions (definitions and EXECUTE grants). The bad state allows only the three known differences.
+#   Sequences and Functions (definitions and EXECUTE grants). Both states allow the two environment differences
+#   (GRANT_PAIRS and rls_auto_enable). The bad state also allows the three known objects of the suite.
+#   The Functions title counts exactly 3 names and 3 signatures more in the bad state, 1 and 1 in the repaired state.
 #   The header, Extensions and Default privileges are printed, not compared: they hold the Supabase environment.
 # - every trigger in schema public is enabled as the migrations set it: ALWAYS ('A') for TRIGGERS_ALWAYS, else 'O'.
 # - god_record, recomputed without any function of schema public, has seq 1 to N, each entry hash and each link.
@@ -196,7 +362,7 @@ function schemaDiff(rendered) {
     const ba = blocks(sa.lines), bb = blocks(sb.lines);
     for (const k of new Set([...ba.keys(), ...bb.keys()])) {
       const la = ba.get(k), lb = bb.get(k);
-      if (!la) { into.push({ section: name, key: k, kind: 'only on staging' }); continue; }
+      if (!la) { into.push({ section: name, key: k, kind: 'only on staging', block_sha256: sha(lb.join('\n')) }); continue; }
       if (!lb) { into.push({ section: name, key: k, kind: 'missing on staging' }); continue; }
       if (la.join('\n') === lb.join('\n')) continue;
       const setA = new Set(la), setB = new Set(lb);
@@ -205,23 +371,39 @@ function schemaDiff(rendered) {
       into.push({ section: name, key: k, kind: 'changed',
         snapshot_only: onlyA.filter(show), staging_only: onlyB.filter(show),
         hidden_body_lines: onlyA.filter((l) => !show(l)).length + onlyB.filter((l) => !show(l)).length,
-        order_only: !onlyA.length && !onlyB.length });
+        order_only: !onlyA.length && !onlyB.length, snapshot_lines: la.length, staging_lines: lb.length });
     }
   }
   return { diffs, info };
 }
-// The differences the suite left and Stephen's word covers: the wrapper in place of god_operations(), and the two extra
-// functions. The Functions title then counts 2 names and 2 signatures more.
-function allowedBad(d) {
-  if (d.section !== 'Functions') return false;
-  if (d.kind === 'title') {
-    const m = /^Functions \((\d+) names, (\d+) signatures\)(.*)$/;
-    const s = m.exec(d.snapshot), t = m.exec(d.staging);
-    return !!(s && t && +t[1] === +s[1] + 2 && +t[2] === +s[2] + 2 && s[3] === t[3]);
-  }
-  return (d.key === '-- god_operations' && d.kind === 'changed') ||
-         ((d.key === '-- god_operations_declared' || d.key === '-- god_probe') && d.kind === 'only on staging');
+// The Functions title, with exactly n names and n signatures more than the snapshot.
+function titlePlus(d, n) {
+  if (d.section !== 'Functions' || d.kind !== 'title') return false;
+  const m = /^Functions \((\d+) names, (\d+) signatures\)(.*)$/;
+  const s = m.exec(d.snapshot), t = m.exec(d.staging);
+  return !!(s && t && +t[1] === +s[1] + n && +t[2] === +s[2] + n && s[3] === t[3]);
 }
+// The environment differences of Stephen's word of 11:10 +07: one exact GRANT pair for a listed table, and nothing else
+// in that table block; rls_auto_enable only on staging, one function, with the pinned definition and block.
+const PAIRS = new Map(X.grantPairs.map(([t, a, b]) => [`CREATE TABLE public.${t} (`, [a, b]]));
+function allowedEnv(d, F) {
+  if (d.section === 'Tables' && d.kind === 'changed' && PAIRS.has(d.key)) {
+    const [a, b] = PAIRS.get(d.key);
+    return d.snapshot_only.length === 1 && d.snapshot_only[0] === a && d.staging_only.length === 1 && d.staging_only[0] === b &&
+      d.hidden_body_lines === 0 && !d.order_only && d.snapshot_lines === d.staging_lines;
+  }
+  if (d.section === 'Functions' && d.key === '-- rls_auto_enable' && d.kind === 'only on staging') {
+    return !!X.rlsDefSha && !!X.rlsBlockSha && F.rlsAuto.length === 1 &&
+      F.rlsAuto[0].def_sha256 === X.rlsDefSha && d.block_sha256 === X.rlsBlockSha;
+  }
+  return false;
+}
+// The differences the suite left and Stephen's word of 10:39 covers: the wrapper in place of god_operations(), and the
+// two extra functions; with rls_auto_enable, the Functions title counts 3 names and 3 signatures more.
+const allowedBad = (F) => (d) => allowedEnv(d, F) || titlePlus(d, 3) ||
+  (d.section === 'Functions' && ((d.key === '-- god_operations' && d.kind === 'changed') ||
+    ((d.key === '-- god_operations_declared' || d.key === '-- god_probe') && d.kind === 'only on staging')));
+const allowedRepaired = (F) => (d) => allowedEnv(d, F) || titlePlus(d, 1);
 
 const FUNCTIONS_SQL = `select n.nspname as schema, p.proname as name, p.oid::bigint::text as oid,
     pg_get_function_identity_arguments(p.oid) as args, pg_get_function_result(p.oid) as result,
@@ -286,8 +468,13 @@ async function facts() {
     .map((t) => `${t.table}.${t.name} is '${t.enabled}', expected '${X.always.includes(`${t.table}.${t.name}`) ? 'A' : 'O'}'`);
   for (const a of X.always) if (!triggers.some((t) => `${t.table}.${t.name}` === a)) triggerBad.push(`${a} is missing`);
   const schema = schemaDiff(await render(c, FILES));
+  const rlsAuto = (await q(`select pg_get_function_identity_arguments(p.oid) as args, pg_get_userbyid(p.proowner) as owner,
+      p.prosecdef as security_definer, l.lanname as language, p.provolatile as volatility, p.proconfig as config,
+      pg_get_function_result(p.oid) as result, p.proacl::text[] as acl, pg_get_functiondef(p.oid) as def
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+    where n.nspname = 'public' and p.proname = 'rls_auto_enable' order by 1`)).map(({ def, ...f }) => ({ ...f, def_sha256: sha(def) }));
   const ent = await entries();
-  return { fns, mig, rec, kinds, gaps: gaps.map((g) => g.s), chain: chain.first_bad, rls, wrapperProbe, triggers, triggerBad, schema, ent };
+  return { fns, mig, rec, kinds, gaps: gaps.map((g) => g.s), chain: chain.first_bad, rls, wrapperProbe, triggers, triggerBad, schema, ent, rlsAuto };
 }
 
 function show(F, title) {
@@ -312,6 +499,8 @@ function show(F, title) {
   console.log(`triggers in schema public: ${F.triggers.length}; enabled state not as the migrations set it: ${F.triggerBad.length}`);
   for (const t of F.triggers.filter((t) => t.table === 'god_record' || t.table === 'god_acts')) console.log(`  ${t.table}.${t.name} enabled '${t.enabled}' function ${t.function}`);
   for (const b of F.triggerBad.slice(0, LIMIT)) console.log('  ' + b);
+  for (const f of F.rlsAuto) console.log(`function public.rls_auto_enable(${f.args}) (the body is not printed): owner ${f.owner}; security definer ${f.security_definer}; language ${f.language}; volatility ${f.volatility}; config ${JSON.stringify(f.config)}; result ${f.result}; ACL ${JSON.stringify(f.acl)}; sha256 of pg_get_functiondef ${f.def_sha256}`);
+  for (const d of F.schema.diffs.filter((d) => d.key === '-- rls_auto_enable')) console.log(`sha256 of the rendered rls_auto_enable block ${d.block_sha256 ?? '(not only on staging)'}; pinned ${X.rlsDefSha || '(none)'} and ${X.rlsBlockSha || '(none)'}`);
   console.log(`schema public against schema.snapshot.sql (Types, Tables, Views, Sequences, Functions): ${F.schema.diffs.length} difference(s)`);
   for (const d of F.schema.diffs.slice(0, LIMIT)) console.log('  ' + JSON.stringify(d));
   console.log(`not compared (the Supabase environment: header, Extensions, Default privileges): ${F.schema.info.length} difference(s)`);
@@ -346,14 +535,14 @@ function classify(F) {
   const by = new Map(F.fns.map((f) => [key(f), f]));
   const W = by.get('public.god_operations()'), D = by.get('public.god_operations_declared()');
   const P = by.get(`public.god_probe(${X.probeArgs})`);
-  const bad = common(F, allowedBad);
+  const bad = common(F, allowedBad(F));
   if (F.fns.length !== 3 || !W || !D || !P) bad.push(`the functions are not exactly the wrapper, god_operations_declared() and god_probe(${X.probeArgs}): ${F.fns.map(key).join(', ')}`);
   if (W && (W.src_sha256 !== X.wrapper || W.language !== 'sql')) bad.push('god_operations() is not the test wrapper');
   if (W && W.src_sha256 === X.wrapper && F.wrapperProbe !== 1) bad.push(`the wrapper does not declare 'probe' once (${F.wrapperProbe})`);
   if (D) for (const r of isDeclared(D)) bad.push('god_operations_declared(): ' + r + (r.startsWith('body') ? ': a migration after the rename may have re-created god_operations, so god_operations_declared holds an older body; this needs a different repair and a new word' : ''));
   if (D && D.anchor_count !== 1) bad.push(`god_operations_declared() holds the 0168 anchor ${D.anchor_count} times`);
   if (P && (P.src_sha256 !== X.probe || P.language !== 'sql')) bad.push('god_probe() is not the test function');
-  const fixed = common(F, () => false);
+  const fixed = common(F, allowedRepaired(F));
   if (F.fns.length !== 1 || !W) fixed.push(`the functions are not exactly god_operations(): ${F.fns.map(key).join(', ')}`);
   if (W) for (const r of isDeclared(W)) fixed.push('god_operations(): ' + r);
   if (W && W.anchor_count !== 1) fixed.push(`the 0168 anchor is in pg_get_functiondef('god_operations()') ${W.anchor_count} times`);
@@ -482,6 +671,15 @@ def probe_pins(app):
                     'D' if m.group(6).lower() == 'disable' else {'always': 'A', 'replica': 'R'}.get(how, 'O'))
     require(sorted(k for k, v in state.items() if v != 'O') == TRIGGERS_ALWAYS and
             all(state.get(t) == 'A' for t in TRIGGERS_ALWAYS), 'the migrations enable other triggers than TRIGGERS_ALWAYS ALWAYS')
+    # the allowed GRANT pairs: each snapshot line is in the snapshot exactly once, in the block of its table
+    require(len(GRANT_PAIRS) == len({t for t, _, _ in GRANT_PAIRS}), 'GRANT_PAIRS names a table twice')
+    for table, old, new in GRANT_PAIRS:
+        block = snap.split('\nCREATE TABLE public.' + table + ' (\n', 1)[1].split('\n\n', 1)[0]
+        require(snap.count('\n' + old + '\n') == 1 and ('\n' + old) in ('\n' + block) and
+                old.endswith(' ON TABLE public.' + table + ' TO service_role;') and
+                new.endswith(' ON TABLE public.' + table + ' TO service_role;'), 'GRANT_PAIRS does not agree with the snapshot: ' + table)
+    require(all(re.fullmatch(r'[0-9a-f]{64}|', v) for v in (RLS_AUTO_ENABLE_DEF_SHA, RLS_AUTO_ENABLE_BLOCK_SHA)),
+            'the rls_auto_enable pins are not sha256 values')
     # the entry hash helpers
     head, body = snapshot_function(snap, 'god_entry_canonical', 'FUNCTION public.god_entry_canonical(r god_record)')
     require(text_sha(body) == CANONICAL_BODY_SHA and text_sha(head) == CANONICAL_HEAD_SHA, 'god_entry_canonical changed')
@@ -645,7 +843,8 @@ def probe(ctx, env, mode):
     expr, settings = canonical_parts(ctx['app'])
     expect = {'declared': DECLARED_BODY_SHA, 'result': DECLARED_RESULT, 'wrapper': WRAPPER_BODY_SHA,
               'probe': PROBE_BODY_SHA, 'probeArgs': PROBE_ARGS, 'anchor': V_OLD4, 'repair': REPAIR_SQL,
-              'always': TRIGGERS_ALWAYS, 'canonicalExpr': expr, 'canonicalSettings': settings}
+              'always': TRIGGERS_ALWAYS, 'canonicalExpr': expr, 'canonicalSettings': settings,
+              'grantPairs': GRANT_PAIRS, 'rlsDefSha': RLS_AUTO_ENABLE_DEF_SHA, 'rlsBlockSha': RLS_AUTO_ENABLE_BLOCK_SHA}
     run(ctx, ['node', '--input-type=module', '-e', PROBE_SCRIPT],
         env={**env, 'PROBE_MODE': mode, 'PROBE_EXPECT': json.dumps(expect)})
 
