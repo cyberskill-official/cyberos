@@ -12,7 +12,8 @@
 --                       none. It reads the credential's person without a lock for the fact, then locks that person's users row
 --                       before the admission check, and the credential last: the order of end_admission (0164). The paired
 --                       credential's functions stay outside the GOD act (revision v0.27.5), so these guards do not call
---                       god_set_aside until a revision settles ch01-session-setaside-mechanism. The two rule codes stay settable (manifest v0.27.6, risk R2).
+--                       god_set_aside until a revision settles ch01-session-setaside-mechanism.
+--                       The two rule codes stay settable (manifest v0.27.6, risk R2).
 -- god_rule_texts        adds `channel:not_credential_party`. channels.ts declares it with its sentence and the clears text "The
 --                       credential's person or the organization owner revokes it." and adds it to CHANNEL_RULE_CODES.
 -- Privileges: unchanged. CREATE OR REPLACE keeps the grant of 0164 (service_role only).
