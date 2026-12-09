@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[5]
 # Staging holds 0001 to 0167 since the guarded push of 2026-12-09 02:44 +07 (../staging-0146-0167-2026-12-09/). The suite
 # after that push changed god_operations(); the guarded repair of ../staging-probe-repair-2026-12-09/ set it back.
 # This guard pushes only when staging is in that repaired state ("before") and the dry run lists only 0168.
-# It has no suite mode. The suite is a separate step after the postcheck.
+# The suite mode is a separate step after the postcheck. It pushes nothing and repairs nothing.
 EXPECTED_HEAD = '69d40fe7bc79f0f21bb1d44e6931399df6268d1f'
 EXPECTED_TREE = 'cd51b0315db28928d91c72e9fe9c10573b175d5a'
 EXPECTED_BRANCH = 'impl/staging-0168-2026-12-09-run'   # a worktree branch at that merge, no commit of its own while the guard runs
@@ -568,22 +568,32 @@ function report(C) {
 // godchange-readback (PRG-3194, item ch01-admission-godchange-readback, revision v0.27.3 section 5): every god_record
 // entry of an applied god_change of a users row whose fields name admitted_at or admitted_by. An applied act appends one
 // entry: entry_kind 'act', operation 'god_change', subject_kind 'users', act_id the act (god_apply_act). The changed fields
-// are the keys of god_acts.args->'p_fields' (god_change(p_kind, p_id, p_fields, ...), and god_not_owner_cause reads
-// p_args->'p_fields'). No id is printed; act_id and subject_id are printed only as a 12-character sha256 prefix.
-const GODCHANGE_SQL = `select r.seq::text as seq, r.entry_kind, r.operation, r.subject_kind, r.occurred_at::text as occurred_at,
+// are the keys of p_fields (god_change(p_kind, p_id, p_fields, ...), and god_not_owner_cause reads p_args->'p_fields').
+// The first source is the entry itself: its statement holds the act's arguments on the line "With: <canonical json>"
+// (god_statement). The second source is god_acts.args, a cross-check: the two must agree. No id is printed; act_id and
+// subject_id are printed only as a 12-character sha256 prefix.
+const GODCHANGE_SQL = `with e as (
+    select r.*, (substring(r.statement from E'\\nWith: ([^\\n]*)\\n'))::jsonb -> 'p_fields' as stmt_fields from god_record r
+    where r.entry_kind = 'act' and r.operation = 'god_change' and r.subject_kind = 'users')
+  select r.seq::text as seq, r.entry_kind, r.operation, r.subject_kind, r.occurred_at::text as occurred_at,
     a.created_at::text as act_created_at, a.state as act_state, a.id is not null as act_found,
     left(encode(sha256(convert_to(coalesce(r.act_id::text, ''), 'UTF8')), 'hex'), 12) as act_ref,
     left(encode(sha256(convert_to(coalesce(r.subject_id::text, ''), 'UTF8')), 'hex'), 12) as subject_ref,
-    coalesce(a.args->'p_fields' ? 'admitted_at', false) as names_admitted_at,
-    coalesce(a.args->'p_fields' ? 'admitted_by', false) as names_admitted_by
-  from god_record r left join god_acts a on a.id = r.act_id
-  where r.entry_kind = 'act' and r.operation = 'god_change' and r.subject_kind = 'users'
+    r.stmt_fields is not null as stmt_found,
+    coalesce(r.stmt_fields ? 'admitted_at', false) as stmt_admitted_at,
+    coalesce(r.stmt_fields ? 'admitted_by', false) as stmt_admitted_by,
+    coalesce(a.args->'p_fields' ? 'admitted_at', false) as act_admitted_at,
+    coalesce(a.args->'p_fields' ? 'admitted_by', false) as act_admitted_by
+  from e r left join god_acts a on a.id = r.act_id
   order by r.seq`;
 async function godchange() {
-  const rows = await q(GODCHANGE_SQL);
+  const rows = (await q(GODCHANGE_SQL)).map((r) => ({ ...r,
+    names_admitted_at: r.stmt_admitted_at || r.act_admitted_at, names_admitted_by: r.stmt_admitted_by || r.act_admitted_by }));
   const hits = rows.filter((r) => r.names_admitted_at || r.names_admitted_by);
+  // the cross-check: an entry whose statement has no p_fields, or whose two sources do not agree
+  const disagree = rows.filter((r) => !r.stmt_found || (r.act_found && (r.stmt_admitted_at !== r.act_admitted_at || r.stmt_admitted_by !== r.act_admitted_by)));
   const [head] = await q('select max(seq)::text as hi, count(*)::bigint::text as n from god_record');
-  return { rows, hits, missing: rows.filter((r) => !r.act_found), head };
+  return { rows, hits, missing: rows.filter((r) => !r.act_found), disagree, head };
 }
 function showGodchange(G, F) {
   console.log(`\nGODCHANGE READBACK (in the same READ ONLY transaction)`);
@@ -595,7 +605,9 @@ function showGodchange(G, F) {
   console.log(`applied god_change entries of a users row: ${G.rows.length}; without their god_acts row: ${G.missing.length}`);
   console.log(`of them, a change that names admitted_at or admitted_by: ${G.hits.length}`);
   for (const r of G.hits) console.log(`  seq ${r.seq}; entry_kind ${r.entry_kind}; operation ${r.operation}; subject kind ${r.subject_kind}; occurred_at ${r.occurred_at}; act created_at ${r.act_created_at}; act state ${r.act_state}; names ${[r.names_admitted_at && 'admitted_at', r.names_admitted_by && 'admitted_by'].filter(Boolean).join(' and ')}; act ref ${r.act_ref}; subject ref ${r.subject_ref}`);
-  for (const r of G.missing) console.log(`  seq ${r.seq}: no god_acts row for act ref ${r.act_ref}; its fields cannot be read`);
+  for (const r of G.missing) console.log(`  seq ${r.seq}: no god_acts row for act ref ${r.act_ref}; the cross-check cannot be made, the statement is read`);
+  console.log(`the statement's p_fields and god_acts.args agree: ${G.disagree.length === 0 ? 'yes' : 'NO'}`);
+  for (const r of G.disagree) console.log(`  seq ${r.seq}: statement p_fields ${r.stmt_found ? 'read' : 'not found'}; statement names admitted_at ${r.stmt_admitted_at}, admitted_by ${r.stmt_admitted_by}; god_acts names admitted_at ${r.act_admitted_at}, admitted_by ${r.act_admitted_by}`);
   return same;
 }
 
@@ -829,6 +841,23 @@ def redact(ctx, text):
     return ctx['secrets'].sub('[REDACTED]', text)
 
 
+def save_report(ctx, report, prefix, what):
+    # A vitest report goes into the evidence folder only after the redaction.
+    # The guard refuses to save it if a form of the secret is still in it.
+    # The name keeps the SHA-256 of the file as it was in tests/reports.
+    # A report that is not valid UTF-8 is not saved, for the same reason as a withheld line in run().
+    if not report.exists():
+        return
+    try:
+        text = redact(ctx, report.read_bytes().decode('utf-8'))
+    except UnicodeDecodeError:
+        raise Refusal(what + ' is not valid UTF-8; it is not saved')
+    require(not ctx['secrets'].search(text), what + ' still holds a secret after redaction')
+    saved = Path(__file__).parent / (prefix + digest(report) + '.json')
+    if not saved.exists():
+        saved.write_bytes(text.encode('utf-8'))
+
+
 WITHHELD = '[a line that is not valid UTF-8 is withheld]'
 
 
@@ -937,24 +966,17 @@ def main():
         at_after(ctx)                       # read only, before anything is written: the suite runs only on staging at 0168
         probe(ctx, env, 'expect-pushed')    # read only: and only in the state "pushed"
         report = ctx['app'] / 'tests/reports/vitest.json'
-        if report.exists():
-            # The earlier report goes into the evidence folder only after the redaction.
-            # The guard refuses to save it if a form of the secret is still in it.
-            # The name keeps the SHA-256 of the file as it was in tests/reports.
-            # A report that is not valid UTF-8 is not saved, for the same reason as a withheld line in run().
-            try:
-                text = redact(ctx, report.read_bytes().decode('utf-8'))
-            except UnicodeDecodeError:
-                raise Refusal('the earlier vitest report is not valid UTF-8; it is not saved')
-            require(not ctx['secrets'].search(text), 'the earlier vitest report still holds a secret after redaction')
-            saved = Path(__file__).parent / ('previous-vitest-' + digest(report) + '.json')
-            if not saved.exists():
-                saved.write_bytes(text.encode('utf-8'))
+        save_report(ctx, report, 'previous-vitest-', 'the earlier vitest report')
         failure = None
         try:
             run(ctx, ['npm', 'test', '--', '--no-file-parallelism'], env=env)
         except Refusal as e:
             failure = e                     # the read after the suite runs also when tests fail
+        # The report of this run, saved by the same rule as the earlier one. A refusal here is reported with the suite result.
+        try:
+            save_report(ctx, report, 'suite-vitest-', 'the vitest report of this run')
+        except Refusal as e:
+            failure = Refusal(str(e) + ('; the suite also failed: ' + str(failure) if failure else ''))
         # The tests now pin what they change. The state must stay "pushed". If it does not, the guard reports it and
         # refuses; it repairs nothing.
         print('AFTER THE SUITE: the read again (read only)', flush=True)
