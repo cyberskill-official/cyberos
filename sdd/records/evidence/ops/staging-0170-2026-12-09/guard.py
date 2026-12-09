@@ -1,0 +1,946 @@
+#!/usr/bin/env python3
+"""Session guard: staging only, exact reviewed subject; scratch, not product code."""
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import quote, unquote, urlencode, urlsplit
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[5]
+# EXPECTED_HEAD is the head of PR #686. The branch of PR #686 is impl/grants-ch01-fixes-2026-12-09.
+# EXPECTED_HEAD adds migration 0170. It adds no other migration after 0169.
+# Authorization (DEC-066): Stephen's word of 2026-12-09 20:43 +07. He chose the recommended option "Cho phép trước
+# (Recommended)" in AskUserQuestion. It allows each staging push of a new migration until Gate 2. It has four conditions:
+# - The migration is merged into impl/first-wave.
+# - The push runs through a guard. An independent review finds 0 high and 0 medium findings in that guard.
+# - The run stops at once when a state is wrong.
+# - The coordinator reports each result.
+# It does not allow a push to production.
+# The guard runs at EXPECTED_HEAD. The push runs only after PR #686 merges. command.txt checks that the app tree of the merge
+# commit is EXPECTED_TREE. In dry-run and push, merged_check() checks that the merged 0170 file is the pinned file.
+# Staging holds 0001 to 0169 since the guarded push of 2026-12-09 (../staging-0169-2026-12-09/). Its postcheck.txt read the
+# state "pushed" of that guard: the 0169 snapshot, except rls_auto_enable and the Functions title, and no forbidden
+# service_role privilege. This guard pushes only from that state ("before") and only when the dry run lists only 0170.
+# Staging has no GRANT difference since 0169. Thus no state of this guard allows a GRANT difference.
+EXPECTED_HEAD = 'c3310aa91836c74d132c1ca262f2c9dd3aa021bf'
+EXPECTED_TREE = '7ba658d44625fc62d1f82e9e09ed8c473151a89e'
+EXPECTED_BRANCH = 'impl/staging-0170-2026-12-09-run'   # a worktree branch at that commit, no commit of its own while the guard runs
+STAGING_REF = 'aizqfuyuyghzzwgyiffm'
+HOST = 'aws-0-ap-southeast-1.pooler.supabase.com'
+# the reviewed migration and its SHA-256 at that commit (two lists, so the secret scan reads no file name as a key)
+NAMES = ['0170_revoke_credential_in_maintenance.sql']
+PINS = ['ec52267ec5a649b44246583183142b61ff3e88ccfe25e6ab130db44e97106bcf']
+FILES = dict(zip(NAMES, PINS))
+BEFORE = 169   # staging must hold 0001 to 0169 before the push; any other state is refused (no other migration is authorized)
+AFTER = 170    # and 0001 to 0170 after it
+# The schema at 0169 is schema.snapshot.sql at dfb534836. dfb534836 is the PR #684 merge.
+# dfb534836 is an ancestor of EXPECTED_HEAD. The 0169 guard pinned this snapshot (its SNAPSHOT_0169_SHA).
+# The guard reads this blob from git. The guard writes no file of the tree.
+# The schema at 0170 is schema.snapshot.sql of EXPECTED_HEAD.
+# Between the two commits, these files of supabase/ and scripts/ changed: 0170, the snapshot, scripts/privilege-catalog.mjs
+# (.d.mts) and scripts/readonly-checks.mjs. No other file of supabase/ or scripts/ changed. This was checked when the guard was made.
+SNAPSHOT_0169_COMMIT = 'dfb5348360a44931fe39ca51069abcc44e5da605'
+SNAPSHOT_0169_BLOB = 'a071366cafba716846f7d7713f17609adf2e3571'
+SNAPSHOT_0169_SHA = '29c971b71c7471054994d4a90b01ed903ab05c9907e7d75988c6f3d3fb83bfe4'
+SNAPSHOT_0170_SHA = '89bc3b394ab73f33fafe9d56c79f34ea79044d405687bca6ca2c5e93fea18fb9'
+# The 0169 and 0170 snapshots differ in exactly these lines, at the same line numbers (1-based), and in no other line:
+# the header line that counts the migrations, and two body lines of revoke_paired_credential. 0170 changes nothing else of
+# the schema: the signature, the attributes and the EXECUTE grant of revoke_paired_credential stay the same.
+SNAPSHOT_DIFF_FUNCTION = 'revoke_paired_credential'
+SNAPSHOT_DIFF = [
+    (2, '-- Migrations applied in order to an empty database: 169 files, 0001_schema_v0_people_and_drafts.sql … 0169_service_role_table_grants.sql.',
+        '-- Migrations applied in order to an empty database: 170 files, 0001_schema_v0_people_and_drafts.sql … 0170_revoke_credential_in_maintenance.sql.'),
+    (13802, '  perform maintenance_guard();   -- a write refuses while a maintenance window is open (DEC-126)',
+            '  -- no maintenance_guard: a revocation also works during a maintenance window (DEC-452)'),
+    (13815, "  return log_and_return(p_request_id, 'revoke_paired_credential', p_actor, v_resp);",
+            "  return god_log_and_return(p_request_id, 'revoke_paired_credential', p_actor, v_resp);   -- the helper makes no maintenance check"),
+]
+# The worktree has no env file of its own. The guard reads the env file of the main checkout and never sources it.
+# Only the key of each line is read. Only the STAGING_DATABASE_URL value is kept. No line is printed.
+ENV_FILE = Path('/Users/stephencheng/Projects/CyberSkill/cyberos/app/.env.local')
+ENV_KEY = 'STAGING_DATABASE_URL'
+CA_SHA = '700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7'
+CONFIG_SHA = '5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca'
+# The guard calls the installed Supabase CLI 3.5.0 by its full path and pins it by hash. Nothing is downloaded.
+# In 3.5.0, --db-url is deprecated but accepted. Its help says "use --remote=<db-url>".
+# --agent no and --output-format text keep the text table that listed() reads and the dry-run list.
+# Without them, agent detection can change the output to JSON.
+CLI = Path('/opt/homebrew/Cellar/supabase/3.5.0/bin/supabase')
+CLI_VERSION = '3.5.0'
+CLI_SHA = '124d96159873a5f64d060cee3bb0bce054af513e0ef568a37fe717b1a6ec7232'
+CLI_FLAGS = ['--agent', 'no', '--output-format', 'text']
+MODES = {'validate', 'list', 'dry-run', 'push', 'postcheck', 'readonly', 'suite-file'}
+# The test files of the suite-file mode, in this order, one at a time. Each runs in remote mode: STAGING_DATABASE_URL is set
+# only in its child's environment. npx --no refuses to download a package; vitest comes from app/node_modules (npm ci of the
+# pinned lock). paired_credentials.test.ts holds the test of 0170 (a revocation during a maintenance window).
+SUITE_FILES = ['tests/api/paired_credentials.test.ts', 'tests/service_role_grants.test.ts']
+# The four privileges that service_role never holds on a public table. The one declaration is
+# SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES in app/scripts/privilege-catalog.mjs; validate checks this copy against it.
+# The probe does not use this copy: it imports the helpers of privilege-catalog.mjs.
+FORBIDDEN = ['MAINTAIN', 'REFERENCES', 'TRIGGER', 'TRUNCATE']
+# god_operations() at 0168, 0169 and 0170: the 0160 body with v_old4 replaced by v_new4 (0168). 0169 and 0170 do not change it.
+# The 0168 guard pinned this body (DECLARED_0168_BODY_SHA), and the 0168 and 0169 guards read it on staging in their postchecks.
+DECLARED_BODY_SHA = '7d6fb297e0e650e46b9f8e0cce5c328ae234ff359ae80432e5320aadf29e3b1e'
+DECLARED_RESULT = ('TABLE(name text, fn text, subject_kind text, id_arg text, kind_arg text, change text, effect text, '
+                   'undo text)')
+V_OLD4 = ("'The record changes in place: the person is admitted again on the Organization screen; "
+          "the GOD record keeps the fingerprint of what was there before.'")
+V_OLD4_SHA = '52edb6f11d04a0f78aa094957bc8f4bb2da32808921372593e63699d8d4deb83'
+V_NEW4 = ("'The record changes in place: the organization owner''s admit act admits the person again, and the revoked "
+          "paired credentials stay revoked; the GOD record keeps the fingerprint of what was there before.'")
+V_NEW4_SHA = '988184550a8e80597cd136bacc865238229b6e797bd5b5ce5b0cf8a8e27b584e'
+# The triggers, the entry hash and the environment allow-list below are those of the 0168 and 0169 guards, with the same values.
+# The triggers that the migrations enable ALWAYS (0146 lines 93 and 94, 0148 line 262, 0149 line 98). validate checks
+# this list against every enable or disable statement of the migrations (0001 to 0170); all other triggers end enabled ('O').
+TRIGGERS_ALWAYS = ['god_acts.god_acts_guard', 'god_record.god_record_no_change', 'god_record.god_record_no_truncate']
+# The entry hash as the migrations define it: god_entry_sha256(r) = canonical_sha256(god_entry_canonical(r)), and
+# canonical_sha256(p) = encode(sha256(convert_to(p::text, 'UTF8')), 'hex'). The pinned bodies of the snapshot:
+CANONICAL_BODY_SHA = '3af088e0cb2670e5f9f9b9d8b12f053763c52a0160d74703b929da5686ab036b'
+CANONICAL_HEAD_SHA = 'b8a8f9555f0f7c0196d8fccad5adf9ab167154cf9de122c24e8dd11fcafa0ec3'
+ENTRY_SHA_BODY = '\n  select canonical_sha256(god_entry_canonical(r))\n'
+CANONICAL_SHA_BODY = "\n  select encode(sha256(convert_to(p::text, 'UTF8')), 'hex');\n"
+# The Supabase platform function rls_auto_enable, only on staging. It is allowed in both states only when the sha256 of its
+# pg_get_functiondef and the sha256 of its rendered snapshot block (the definition and its GRANT lines) are these values.
+# The values and the header facts are from probe-read with guard a7197907 (probe-read-3.txt). The 0169 postcheck read the
+# same values. The facts are checked one by one too, so that a difference is named, not only seen as another hash.
+RLS_AUTO_ENABLE_DEF_SHA = 'dd9ce3fd3905d621611cf0ea2e7591bada6d61f827445cfa2afe27e69b03f271'
+RLS_AUTO_ENABLE_BLOCK_SHA = 'a278279793c09ca21bb772cfdd8b64f5c7367ccea965ece436a9242a0bbe640c'
+RLS_AUTO_ENABLE_FACTS = {'args': '', 'owner': 'postgres', 'security_definer': True, 'language': 'plpgsql',
+                         'volatility': 'v', 'config': ['search_path=pg_catalog'], 'result': 'event_trigger',
+                         'acl': ['postgres=X/postgres', 'service_role=X/postgres']}
+# The event triggers of staging (all schemas), exactly as probe-read with guard 6295a79b read them (probe-read-5.txt,
+# lines 54 to 60), in the order of evtname. The 0169 postcheck read the same list. Both states require exactly this list.
+# ensure_rls calls rls_auto_enable.
+EVENT_TRIGGERS = [
+    {'evtname': 'ensure_rls', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': ['CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO'], 'fn': 'rls_auto_enable()'},
+    {'evtname': 'issue_graphql_placeholder', 'evtevent': 'sql_drop', 'evtenabled': 'O', 'evttags': ['DROP EXTENSION'], 'fn': 'set_graphql_placeholder()'},
+    {'evtname': 'issue_pg_cron_access', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': ['CREATE EXTENSION'], 'fn': 'grant_pg_cron_access()'},
+    {'evtname': 'issue_pg_graphql_access', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': ['CREATE EXTENSION'], 'fn': 'grant_pg_graphql_access()'},
+    {'evtname': 'issue_pg_net_access', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': ['CREATE EXTENSION'], 'fn': 'grant_pg_net_access()'},
+    {'evtname': 'pgrst_ddl_watch', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': None, 'fn': 'pgrst_ddl_watch()'},
+    {'evtname': 'pgrst_drop_watch', 'evtevent': 'sql_drop', 'evtenabled': 'O', 'evttags': None, 'fn': 'pgrst_drop_watch()'},
+]
+# The read. Node reads staging through scripts/pg-connect.mjs.
+# The connection uses TLS verify-full with the pinned CA. The password comes only from PGPASSWORD.
+# The read is one READ ONLY transaction. The script prints hashes and catalog facts. It never prints a function body.
+# The script has two parts. PROBE_LIB holds the comparison and the classification. PROBE_LIB makes no connection.
+# Thus guard_offline_test.py runs PROBE_LIB against fixtures. PROBE_MAIN connects and reads.
+# The guard sends one of three values of PROBE_MODE:
+# - expect-before and expect-pushed: print the facts and the state. Exit 1 unless the state is that state.
+# - grants: print only the service_role privilege facts. Exit 1 when service_role can get a forbidden privilege.
+# Each state needs, in the same transaction:
+# - the migrations 0001 to 0169 (before) or 0001 to 0170 (pushed) in supabase_migrations.schema_migrations;
+# - schema public, as the snapshot generator's own render() gives it from staging, equal to the snapshot of that state in
+#   the sections Types, Tables (columns, constraints, row-level security, policies, indexes, triggers, grants), Views,
+#   Sequences and Functions (definitions and EXECUTE grants). Both states allow only rls_auto_enable and the Functions title
+#   with 1 name and 1 signature more. No GRANT difference is allowed.
+#   The header, Extensions and Default privileges are printed, not compared: they hold the Supabase environment;
+# - god_operations() alone of its names, with the 0168 body, its header facts, no EXECUTE beyond the owner and v_new4 once;
+# - every trigger in schema public enabled as the migrations set it: ALWAYS ('A') for TRIGGERS_ALWAYS, else 'O';
+# - the event triggers exactly EVENT_TRIGGERS;
+# - god_record, recomputed without any function of schema public: seq 1 to N, each entry hash and each link;
+# - service_role holds none of the four privileges on a public relation. This includes a direct grant, PUBLIC, ownership
+#   and a role membership (pg_maintain, for example). No default privilege outside the platform owner gives them.
+#   has_table_privilege does not see a membership without INHERIT. With SET, service_role can still take the privileges of
+#   that role. Thus each state also needs these two facts:
+#   - service_role is not a member of pg_maintain.
+#   - No role of service_role (with or without INHERIT) owns a public relation or holds a forbidden privilege on one.
+PROBE_LIB = r'''
+const { createHash } = await import('node:crypto');
+const X = JSON.parse(process.env.PROBE_EXPECT);
+const sha = (t) => createHash('sha256').update(t, 'utf8').digest('hex');
+const LIMIT = 200;   // the most differences printed per list
+
+// Sections of a snapshot text, each split into blocks at blank lines; a block's key is its first line.
+function sections(text) {
+  const lines = text.split('\n'), out = new Map();
+  let name = '(header)', title = '', cur = [];
+  const close = () => out.set(name, { title, lines: cur });
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('-- ====') && lines[i + 2]?.startsWith('-- ====') && lines[i + 1]?.startsWith('-- ')) {
+      close(); title = lines[i + 1].slice(3); name = title.split(' (')[0]; cur = []; i += 2; continue;
+    }
+    cur.push(lines[i]);
+  }
+  close();
+  return out;
+}
+function blocks(lines) {
+  const out = new Map(); let cur = [];
+  const close = () => { if (cur.length) { const k = cur[0]; out.set(out.has(k) ? k + ' #' + out.size : k, cur); } cur = []; };
+  for (const l of lines) { if (l === '') close(); else cur.push(l); }
+  close();
+  return out;
+}
+const COMPARED = ['Types', 'Tables', 'Views', 'Sequences', 'Functions'];
+const HEADER_LINE = /^(CREATE OR REPLACE (FUNCTION|PROCEDURE) | RETURNS | LANGUAGE | (STABLE|IMMUTABLE|VOLATILE|SECURITY|STRICT|LEAKPROOF|PARALLEL|COST|ROWS|SET |WINDOW)|GRANT |-- no EXECUTE )/;
+// The differences between the snapshot and a rendering, per section and block. Function bodies are not printed.
+function schemaDiff(rendered, snapshot) {
+  const a = sections(snapshot), b = sections(rendered), diffs = [], info = [];
+  for (const name of new Set([...a.keys(), ...b.keys()])) {
+    const sa = a.get(name), sb = b.get(name);
+    const into = COMPARED.includes(name) ? diffs : info;
+    if (!sa || !sb) { into.push({ section: name, kind: sa ? 'section missing on staging' : 'section only on staging' }); continue; }
+    if (sa.title !== sb.title) into.push({ section: name, kind: 'title', snapshot: sa.title, staging: sb.title });
+    const ba = blocks(sa.lines), bb = blocks(sb.lines);
+    for (const k of new Set([...ba.keys(), ...bb.keys()])) {
+      const la = ba.get(k), lb = bb.get(k);
+      // a Functions block key that is not a '-- name' header is a body line: it is not printed, only its sha256
+      const id = name === 'Functions' && !k.startsWith('-- ') ? { key_sha256: sha(k) } : { key: k };
+      if (!la) { into.push({ section: name, ...id, kind: 'only on staging', block_sha256: sha(lb.join('\n')) }); continue; }
+      if (!lb) { into.push({ section: name, ...id, kind: 'missing on staging' }); continue; }
+      if (la.join('\n') === lb.join('\n')) continue;
+      const setA = new Set(la), setB = new Set(lb);
+      const show = (l) => name !== 'Functions' || HEADER_LINE.test(l);
+      const onlyA = la.filter((l) => !setB.has(l)), onlyB = lb.filter((l) => !setA.has(l));
+      // one_swap: the same number of lines, and exactly one position where the lines differ
+      const at = la.length === lb.length ? la.map((l, i) => i).filter((i) => la[i] !== lb[i]) : [];
+      const oneSwap = at.length === 1;
+      into.push({ section: name, ...id, kind: 'changed',
+        snapshot_only: onlyA.filter(show), staging_only: onlyB.filter(show),
+        hidden_body_lines: onlyA.filter((l) => !show(l)).length + onlyB.filter((l) => !show(l)).length,
+        order_only: !onlyA.length && !onlyB.length, snapshot_lines: la.length, staging_lines: lb.length, one_swap: oneSwap,
+        ...(oneSwap && name !== 'Functions' ? { swap_snapshot: la[at[0]], swap_staging: lb[at[0]] } : {}) });
+    }
+  }
+  return { diffs, info };
+}
+// The Functions title, with exactly n names and n signatures more than the snapshot.
+function titlePlus(d, n) {
+  if (d.section !== 'Functions' || d.kind !== 'title') return false;
+  const m = /^Functions \((\d+) names, (\d+) signatures\)(.*)$/;
+  const s = m.exec(d.snapshot), t = m.exec(d.staging);
+  return !!(s && t && +t[1] === +s[1] + n && +t[2] === +s[2] + n && s[3] === t[3]);
+}
+// rls_auto_enable only on staging, one function, with the pinned definition and block.
+function rlsOnly(d, F) {
+  return d.section === 'Functions' && d.key === '-- rls_auto_enable' && d.kind === 'only on staging' && rlsAutoReasons(F, d).length === 0;
+}
+// Why rls_auto_enable is not the pinned function; empty when it is.
+function rlsAutoReasons(F, d) {
+  const r = [];
+  if (!X.rlsDefSha || !X.rlsBlockSha) r.push('rls_auto_enable is not pinned');
+  if (F.rlsAuto.length !== 1) { r.push(`${F.rlsAuto.length} functions named rls_auto_enable`); return r; }
+  const f = F.rlsAuto[0];
+  for (const [k, v] of Object.entries(X.rlsFacts)) if (JSON.stringify(f[k]) !== JSON.stringify(v)) r.push(`rls_auto_enable ${k} ${JSON.stringify(f[k])}, pinned ${JSON.stringify(v)}`);
+  if (f.def_sha256 !== X.rlsDefSha) r.push(`rls_auto_enable sha256 of pg_get_functiondef ${f.def_sha256}, pinned ${X.rlsDefSha}`);
+  if (d.block_sha256 !== X.rlsBlockSha) r.push(`rls_auto_enable block sha256 ${d.block_sha256}, pinned ${X.rlsBlockSha}`);
+  return r;
+}
+// The schema checks of one state. before: against the 0169 snapshot. pushed: against the 0170 snapshot. Each state allows
+// only rls_auto_enable and the Functions title with 1 more (0170 adds no function). No GRANT difference is allowed.
+function schemaReasons(F, state) {
+  const D = F.schema[state], r = [];
+  const ok = (d) => rlsOnly(d, F) || titlePlus(d, 1);
+  for (const d of D.diffs.filter((d) => !ok(d))) {
+    r.push('schema differs from the snapshot: ' + JSON.stringify(d));
+    if (d.key === '-- rls_auto_enable' && d.kind === 'only on staging') for (const x of rlsAutoReasons(F, d)) r.push('  ' + x);
+  }
+  return r;
+}
+
+// god_operations() as 0168 left it (0169 and 0170 do not change it): the body, result, sql, immutable, search_path, not security
+// definer, owner postgres, no EXECUTE beyond the owner (0150 revokes it from public, anon, authenticated, service_role)
+function isDeclared(f) {
+  const r = [];
+  if (f.src_sha256 !== X.declared) r.push(`body sha256 ${f.src_sha256} is not the pinned body (${X.declared})`);
+  if (f.result !== X.result) r.push(`result ${f.result}`);
+  if (f.owner !== 'postgres') r.push(`owner ${f.owner}`);
+  if (f.language !== 'sql' || f.volatility !== 'i' || f.security_definer) r.push('not sql, immutable, security invoker');
+  if (JSON.stringify(f.config) !== JSON.stringify(['search_path=public'])) r.push(`config ${JSON.stringify(f.config)}`);
+  if (f.default_acl || f.grants.length || f.anon || f.authenticated || f.service_role) r.push('EXECUTE beyond the owner');
+  if (f.anchor_old !== 0 || f.anchor_new !== 1) r.push(`holds v_old4 ${f.anchor_old} times and v_new4 ${f.anchor_new} times, not 0 and 1`);
+  return r;
+}
+
+// The checks of one state: the migrations, schema public against its snapshot, god_operations(), the triggers, the event
+// triggers, god_record and the service_role privileges.
+function stateReasons(F, state) {
+  const [n, latest] = state === 'before' ? [X.before, X.beforeLatest] : [X.after, X.afterLatest];
+  const r = [];
+  if (!(F.mig.n === n && F.mig.latest === latest)) r.push(`the migrations are not 0001 to ${latest} (${F.mig.n} applied, latest ${F.mig.latest})`);
+  r.push(...schemaReasons(F, state));
+  const key = (f) => `${f.schema}.${f.name}(${f.args})`;
+  const W = F.fns.find((f) => key(f) === 'public.god_operations()');
+  if (!(F.fns.length === 1 && W)) r.push(`the functions are not exactly god_operations(): ${F.fns.map(key).join(', ')}`);
+  if (W) for (const x of isDeclared(W)) r.push('god_operations(): ' + x);
+  for (const t of F.triggerBad) r.push('trigger: ' + t);
+  if (JSON.stringify(F.events) !== JSON.stringify(X.events)) r.push('the event triggers are not the pinned list: ' + JSON.stringify(F.events));
+  for (const e of F.ent.bad) r.push('god_record: ' + e);
+  // Both states: no forbidden privilege by any route, a membership included. Staging has none since 0169, and the push does
+  // not remove one, so the guard refuses before the write.
+  for (const b of F.grants.bad) r.push('service_role: ' + b);
+  return r;
+}
+// before: staging at 0169, as the 0169 postcheck read it. pushed: staging at 0170, with nothing different from the 0170
+// snapshot except rls_auto_enable and the Functions title. In both states, no forbidden service_role privilege.
+function classify(F) {
+  const before = stateReasons(F, 'before'), pushed = stateReasons(F, 'pushed');
+  const state = !before.length ? 'before' : !pushed.length ? 'pushed' : 'other';
+  return { state, before, pushed };
+}
+
+// What service_role holds, from the facts that grantsFacts() reads: the forbidden privileges on a relation and in the
+// default privileges (outside the platform owner); empty when there is none.
+// A membership counts also without INHERIT: SET ROLE gives the privileges of the role (M1 of the review of df445eefa).
+// At EXPECTED_HEAD, serviceRoleForbiddenTableGrants also counts a membership route and ownership (PRG-3247). Thus a
+// membership route can give two lines: one "holds" line and one line that names the role.
+function grantsBad(G) {
+  return [...G.forbidden.map((g) => `holds ${g.privilege} on ${g.object}`),
+          ...G.defaults.filter((d) => !d.platform).map((d) => `the default privileges of ${d.owner} (schema ${d.scope}) give ${d.privilege} on new tables`),
+          ...membershipBad(G)];
+}
+// The membership part of grantsBad.
+function membershipBad(G) {
+  return [...(G.maintainRole.member ? [`is a member of pg_maintain (privileges usable without SET ROLE: ${G.maintainRole.usage}); pg_maintain can MAINTAIN every relation`] : []),
+          ...new Set(G.memberHolds.map((h) => h.owner ? `is a member of ${h.role}, which owns ${h.object}` : `is a member of ${h.role}, which holds ${h.privilege} on ${h.object}`))];
+}
+function showGrants(G) {
+  console.log(`service_role privilege facts (server_version_num ${G.server}; forbidden privileges this server knows: ${G.known.join(', ')})`);
+  console.log(`  service_role: inherit ${G.self.rolinherit}; bypass row-level security ${G.self.rolbypassrls}`);
+  console.log(`  direct role memberships of service_role (pg_auth_members): ${G.memberships.length}`);
+  for (const m of G.memberships) console.log(`    member of ${m.role}; grantor ${m.grantor}; admin ${m.admin_option}; inherit ${m.inherit_option}; set ${m.set_option}`);
+  console.log(`  roles service_role is a member of, directly or not: ${G.memberOf.length}`);
+  for (const m of G.memberOf) console.log(`    ${m.role}: privileges usable (USAGE) ${m.usage}`);
+  console.log(`  pg_maintain: ${G.maintainRole.exists ? `exists; service_role is a member ${G.maintainRole.member}; its privileges usable ${G.maintainRole.usage}` : 'does not exist on this server'}`);
+  for (const p of G.privs) console.log(`  ${p.privilege}: ${p.relations} public relations; has_table_privilege('service_role', ..., '${p.privilege}') true on ${p.effective}; by a direct grant ${p.direct}; through PUBLIC ${p.public}; by another way (a role membership or ownership) ${p.other}`);
+  if (!G.known.includes('MAINTAIN')) console.log('  MAINTAIN: this server does not know the privilege (PostgreSQL before 17)');
+  console.log(`  forbidden privileges that service_role holds or can get on a public relation (scripts/privilege-catalog.mjs): ${G.forbidden.length}`);
+  for (const g of G.forbidden.slice(0, LIMIT)) console.log(`    ${g.object} ${g.privilege}`);
+  console.log(`  roles of service_role (any membership) that own a public relation or hold a forbidden privilege on one: ${G.memberHolds.length} row(s)`);
+  for (const h of G.memberHolds.slice(0, LIMIT)) console.log(`    ${h.role}: ${h.owner ? 'owns' : 'holds ' + h.privilege + ' on'} ${h.object}`);
+  console.log(`  forbidden privileges in the default privileges for new tables: ${G.defaults.length}`);
+  for (const d of G.defaults) console.log(`    ${d.platform ? 'platform owner, shown, not failed' : 'FAIL'}: owner ${d.owner} schema ${d.scope}: ${d.privilege}`);
+}
+
+function show(F, title) {
+  console.log(`\n${title}`);
+  console.log(`migrations applied: ${F.mig.n}, latest ${F.mig.latest}`);
+  for (const f of F.fns) {
+    console.log(`function ${f.schema}.${f.name}(${f.args}) oid ${f.oid}`);
+    console.log(`  owner ${f.owner}; security definer ${f.security_definer}; language ${f.language}; volatility ${f.volatility}; config ${JSON.stringify(f.config)}`);
+    console.log(`  result ${f.result}`);
+    console.log(`  ACL: ${f.default_acl ? 'the built-in default (EXECUTE to PUBLIC)' : 'grants beyond the owner ' + JSON.stringify(f.grants)}`);
+    console.log(`  execute: anon ${f.anon}, authenticated ${f.authenticated}, service_role ${f.service_role}`);
+    console.log(`  sha256 of pg_get_functiondef ${f.def_sha256}; sha256 of the body ${f.src_sha256}; v_old4 in the definition: ${f.anchor_old}; v_new4: ${f.anchor_new}`);
+  }
+  console.log(`god_record: ${F.rec.n} entries, seq ${F.rec.lo} to ${F.rec.hi}; by entry_kind ${JSON.stringify(F.kinds)}`);
+  console.log(`god_record seq contiguous from 1: ${F.gaps.length === 0 && (F.rec.n === '0' || F.rec.lo === '1')}; first missing seq (up to 20): ${JSON.stringify(F.gaps)}`);
+  console.log(`verify_god_chain(null, null): ${F.chain === null ? 'null (the chain is whole)' : F.chain === 'not called' ? 'not called, because its definition differs from a snapshot' : F.chain + ' (the first bad or missing seq)'}`);
+  console.log(`event triggers (all schemas): ${F.events.length}`);
+  for (const e of F.events) console.log(`  ${e.evtname}: event ${e.evtevent}; enabled '${e.evtenabled}'; tags ${JSON.stringify(e.evttags)}; function ${e.fn}`);
+  console.log(`god_record row-level security ${F.rls.rls}, forced ${F.rls.force_rls}`);
+  console.log(`god_record recomputed without schema public functions: ${F.ent.n} entries, last seq ${F.ent.last}; problems ${F.ent.bad.length}`);
+  for (const b of F.ent.bad.slice(0, LIMIT)) console.log('  ' + b);
+  console.log(`triggers in schema public: ${F.triggers.length}; enabled state not as the migrations set it: ${F.triggerBad.length}`);
+  for (const t of F.triggers.filter((t) => t.table === 'god_record' || t.table === 'god_acts')) console.log(`  ${t.table}.${t.name} enabled '${t.enabled}' function ${t.function}`);
+  for (const b of F.triggerBad.slice(0, LIMIT)) console.log('  ' + b);
+  for (const f of F.rlsAuto) console.log(`function public.rls_auto_enable(${f.args}) (the body is not printed): owner ${f.owner}; security definer ${f.security_definer}; language ${f.language}; volatility ${f.volatility}; config ${JSON.stringify(f.config)}; result ${f.result}; ACL ${JSON.stringify(f.acl)}; sha256 of pg_get_functiondef ${f.def_sha256}`);
+  showGrants(F.grants);
+  for (const [k, title] of [['before', 'schema.snapshot.sql at dfb534836 (0169)'], ['pushed', 'schema.snapshot.sql of this tree (0170)']]) {
+    const D = F.schema[k];
+    for (const d of D.diffs.filter((d) => d.key === '-- rls_auto_enable')) console.log(`sha256 of the rendered rls_auto_enable block ${d.block_sha256 ?? '(not only on staging)'}; pinned ${X.rlsDefSha} and ${X.rlsBlockSha}`);
+    console.log(`schema public against ${title} (Types, Tables, Views, Sequences, Functions): ${D.diffs.length} difference(s)`);
+    for (const d of D.diffs.slice(0, LIMIT)) console.log('  ' + JSON.stringify(d));
+    console.log(`not compared (the Supabase environment: header, Extensions, Default privileges): ${D.info.length} difference(s)`);
+    for (const d of D.info.slice(0, LIMIT)) console.log('  ' + JSON.stringify(d));
+  }
+}
+
+function report(C) {
+  if (C.state === 'before') console.log('STATE: before, staging at 0169: the 0169 snapshot except rls_auto_enable and the Functions title; no GRANT difference; service_role holds no forbidden privilege; god_operations() with the 0168 body');
+  else if (C.state === 'pushed') console.log('STATE: pushed, staging at 0170: the 0170 snapshot except rls_auto_enable and the Functions title; no GRANT difference; service_role holds no forbidden privilege');
+  else {
+    console.log("STATE: other, neither staging at 0169 as the 0169 postcheck read it nor staging at 0170. Stephen's word of 20:43 +07 does not cover it.");
+    for (const r of C.before.slice(0, LIMIT)) console.log('  not before: ' + r);
+    for (const r of C.pushed.slice(0, LIMIT)) console.log('  not pushed: ' + r);
+  }
+}
+'''
+PROBE_MAIN = r'''
+const { pathToFileURL } = await import('node:url');
+const { readFileSync, readdirSync } = await import('node:fs');
+const mode = process.env.PROBE_MODE;
+const { connectClient } = await import(pathToFileURL(process.cwd() + '/scripts/pg-connect.mjs').href);
+// The one declaration of the forbidden service_role privileges and its helpers (0169, PRG-3247), as readonly-checks.mjs
+// uses them. serviceRoleForbiddenMemberHolds is the one query of the roles of service_role that own a public relation or
+// hold a forbidden privilege on one (the 0169 guard had its own copy of this query).
+const { serviceRoleForbiddenKnown, serviceRoleForbiddenTableGrants, serviceRoleForbiddenMemberHolds, serviceRoleForbiddenDefaults } =
+  await import(pathToFileURL(process.cwd() + '/scripts/privilege-catalog.mjs').href);
+const c = connectClient(process.env.STAGING_DATABASE_URL);
+const q = async (sql, params) => (await c.query(sql, params)).rows;
+
+// The snapshot generator's own render(), taken from scripts/schema-snapshot.mjs at EXPECTED_HEAD (pinned by the app tree).
+// It renders schema public from the database it is given; here, staging, in the READ ONLY transaction.
+const gen = readFileSync('scripts/schema-snapshot.mjs', 'utf8');
+const genStart = gen.indexOf('async function render(db, files) {'), genEnd = gen.indexOf('\nexport const sha256');
+if (genStart < 0 || genEnd < genStart) throw new Error('render() not found in scripts/schema-snapshot.mjs');
+const genSrc = gen.match(/^const GRANTEE = .*$/m)[0] + '\n' + gen.match(/^const PRIVS = .*$/m)[0] + '\n' +
+  gen.slice(genStart, genEnd) + '\nexport { render };\n';
+const { render } = await import('data:text/javascript;base64,' + Buffer.from(genSrc).toString('base64'));
+// Two snapshots: the schema at 0169 (schema.snapshot.sql at dfb534836, a file that the guard writes from git and pins by
+// sha256) and the schema at 0170 (schema.snapshot.sql of this tree, pinned by the app tree).
+const SNAP = { before: readFileSync(process.env.PROBE_SNAPSHOT_0169, 'utf8'), pushed: readFileSync('supabase/schema.snapshot.sql', 'utf8') };
+if (sha(SNAP.before) !== X.snapBefore || sha(SNAP.pushed) !== X.snapAfter) throw new Error('a snapshot is not the pinned file');
+const FILES = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
+
+const FUNCTIONS_SQL = `select n.nspname as schema, p.proname as name, p.oid::bigint::text as oid,
+    pg_get_function_identity_arguments(p.oid) as args, pg_get_function_result(p.oid) as result,
+    pg_get_userbyid(p.proowner) as owner, p.prosecdef as security_definer, p.proconfig as config,
+    p.provolatile as volatility, l.lanname as language, p.proacl is null as default_acl,
+    coalesce((select json_agg(json_build_object('grantee', case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end,
+                                                'privilege', a.privilege_type) order by a.grantee, a.privilege_type)
+              from aclexplode(p.proacl) a where a.grantee <> p.proowner), '[]'::json) as grants,
+    has_function_privilege('anon', p.oid, 'execute') as anon,
+    has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
+    has_function_privilege('service_role', p.oid, 'execute') as service_role,
+    p.prosrc as src, pg_get_functiondef(p.oid) as def
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+  where p.proname in ('god_operations', 'god_operations_declared') or p.proname like 'god\\_probe%'
+  order by n.nspname, p.proname, 4`;
+const TRIGGERS_SQL = `select c.relname as table, t.tgname as name, t.tgenabled as enabled, p.proname as function
+  from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace join pg_proc p on p.oid = t.tgfoid
+  where n.nspname = 'public' and not t.tgisinternal order by c.relname, t.tgname`;
+// god_record recomputed without any function of schema public: the body of god_entry_canonical (pinned) and
+// sha256(convert_to(jsonb::text, 'UTF8')) as canonical_sha256 has it, under the settings god_entry_canonical sets.
+const ENTRIES_SQL = `select r.seq::text as seq, r.entry_sha256 as stored, r.prev_sha256 as prev,
+    encode(sha256(convert_to((${X.canonicalExpr})::text, 'UTF8')), 'hex') as computed
+  from god_record r order by r.seq`;
+// service_role: its direct role memberships (pg_auth_members; inherit_option and set_option exist from PostgreSQL 16), the
+// roles it is a member of directly or not, pg_maintain, and per forbidden privilege the public relations where
+// has_table_privilege is true, split by the way it holds the privilege.
+const SR = `(select oid from pg_roles where rolname = 'service_role')`;
+const MEMBERSHIPS_SQL = `select m.rolname as role, pg_get_userbyid(am.grantor) as grantor, am.admin_option,
+    to_jsonb(am)->>'inherit_option' as inherit_option, to_jsonb(am)->>'set_option' as set_option
+  from pg_auth_members am join pg_roles m on m.oid = am.roleid where am.member = ${SR} order by 1, 2`;
+const MEMBER_OF_SQL = `select r.rolname as role, pg_has_role('service_role', r.oid, 'USAGE') as usage
+  from pg_roles r where r.oid <> ${SR} and pg_has_role('service_role', r.oid, 'MEMBER') order by 1`;
+const MAINTAIN_ROLE_SQL = `select exists (select 1 from pg_roles where rolname = 'pg_maintain') as exists,
+    coalesce((select pg_has_role('service_role', oid, 'MEMBER') from pg_roles where rolname = 'pg_maintain'), false) as member,
+    coalesce((select pg_has_role('service_role', oid, 'USAGE') from pg_roles where rolname = 'pg_maintain'), false) as usage`;
+const PRIVS_SQL = `with x as (
+    select p.priv, has_table_privilege('service_role', c.oid, p.priv) as eff,
+      exists (select 1 from aclexplode(c.relacl) a where a.grantee = ${SR} and a.privilege_type = p.priv) as direct,
+      exists (select 1 from aclexplode(c.relacl) a where a.grantee = 0 and a.privilege_type = p.priv) as pub
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join unnest($1::text[]) as p(priv)
+    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f'))
+  select priv as privilege, count(*)::int as relations, count(*) filter (where eff)::int as effective,
+    count(*) filter (where direct)::int as direct, count(*) filter (where pub)::int as public,
+    count(*) filter (where eff and not direct and not pub)::int as other
+  from x group by 1 order by 1`;
+async function grantsFacts() {
+  const known = await serviceRoleForbiddenKnown(c);
+  const G = { known, server: (await q(`select current_setting('server_version_num') as n`))[0].n,
+    self: (await q(`select rolinherit, rolbypassrls from pg_roles where rolname = 'service_role'`))[0],
+    memberships: await q(MEMBERSHIPS_SQL), memberOf: await q(MEMBER_OF_SQL), maintainRole: (await q(MAINTAIN_ROLE_SQL))[0],
+    privs: await q(PRIVS_SQL, [known]), memberHolds: await serviceRoleForbiddenMemberHolds(c),
+    forbidden: await serviceRoleForbiddenTableGrants(c), defaults: await serviceRoleForbiddenDefaults(c) };
+  G.bad = grantsBad(G);
+  return G;
+}
+
+async function entries() {
+  // in a savepoint, so that the settings end with it and do not change the rest of the transaction
+  await c.query('savepoint entries');
+  let rows, failed;
+  try {
+    for (const s of X.canonicalSettings) await c.query(s);
+    rows = await q(ENTRIES_SQL);
+  } catch (e) {
+    rows = null; failed = e.message.split('\n')[0];
+  } finally { await c.query('rollback to savepoint entries'); await c.query('release savepoint entries'); }
+  if (!rows) return { n: 0, last: null, bad: ['the recompute failed (the god_record columns may differ): ' + failed] };
+  const bad = []; let prev = '0'.repeat(64), expect = 1n;
+  for (const r of rows) {
+    if (BigInt(r.seq) !== expect) { bad.push(`seq ${r.seq}: expected seq ${expect} (a gap)`); expect = BigInt(r.seq); }
+    if (r.computed !== r.stored) bad.push(`seq ${r.seq}: the recomputed hash is not the stored one`);
+    if (r.prev !== prev) bad.push(`seq ${r.seq}: prev_sha256 is not the hash of the entry before`);
+    prev = r.stored; expect += 1n;
+  }
+  return { n: rows.length, last: rows.length ? rows[rows.length - 1].seq : null, bad };
+}
+
+async function facts() {
+  const fns = (await q(FUNCTIONS_SQL)).map((f) => {
+    const { src, def, ...rest } = f;
+    return { ...rest, src_sha256: sha(src), def_sha256: sha(def), anchor_old: def.split(X.anchorOld).length - 1,
+             anchor_new: def.split(X.anchorNew).length - 1 };
+  });
+  const [mig] = await q('select count(*)::int as n, max(version) as latest from supabase_migrations.schema_migrations');
+  const [rec] = await q('select count(*)::bigint::text as n, min(seq)::text as lo, max(seq)::text as hi from god_record');
+  const kinds = await q('select entry_kind, count(*)::int as n from god_record group by 1 order by 1');
+  const gaps = await q(`select s::text from generate_series(1, coalesce((select max(seq) from god_record), 0)) s
+                        where not exists (select 1 from god_record g where g.seq = s) order by s limit 20`);
+  const [rls] = await q(`select relrowsecurity as rls, relforcerowsecurity as force_rls from pg_class where oid = 'public.god_record'::regclass`);
+  const triggers = await q(TRIGGERS_SQL);
+  const triggerBad = triggers.filter((t) => t.enabled !== (X.always.includes(`${t.table}.${t.name}`) ? 'A' : 'O'))
+    .map((t) => `${t.table}.${t.name} is '${t.enabled}', expected '${X.always.includes(`${t.table}.${t.name}`) ? 'A' : 'O'}'`);
+  for (const a of X.always) if (!triggers.some((t) => `${t.table}.${t.name}` === a)) triggerBad.push(`${a} is missing`);
+  const rendered = await render(c, FILES);
+  const schema = { before: schemaDiff(rendered, SNAP.before), pushed: schemaDiff(rendered, SNAP.pushed) };
+  // verify_god_chain is called only when its definition is the one of the snapshots (0169 and 0170 do not change it)
+  const chain = [...schema.before.diffs, ...schema.pushed.diffs].some((d) => d.key === '-- verify_god_chain') ? { first_bad: 'not called' }
+    : (await q('select verify_god_chain(null, null)::text as first_bad'))[0];
+  const events = await q(`select evtname, evtevent, evtenabled, evttags, evtfoid::regprocedure::text as fn
+    from pg_event_trigger order by 1`);
+  const rlsAuto = (await q(`select pg_get_function_identity_arguments(p.oid) as args, pg_get_userbyid(p.proowner) as owner,
+      p.prosecdef as security_definer, l.lanname as language, p.provolatile as volatility, p.proconfig as config,
+      pg_get_function_result(p.oid) as result, p.proacl::text[] as acl, pg_get_functiondef(p.oid) as def
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+    where n.nspname = 'public' and p.proname = 'rls_auto_enable' order by 1`)).map(({ def, ...f }) => ({ ...f, def_sha256: sha(def) }));
+  const ent = await entries();
+  const grants = await grantsFacts();
+  return { fns, mig, rec, kinds, gaps: gaps.map((g) => g.s), chain: chain.first_bad, rls, triggers, triggerBad, schema, ent, rlsAuto, events, grants };
+}
+
+async function readOnly(work) {
+  await c.query('begin transaction read only');
+  try {
+    await c.query("set local statement_timeout = '60s'");
+    console.log(`read only: ${(await q('show transaction_read_only'))[0].transaction_read_only}; session role ${(await q('select session_user::text as u'))[0].u}; at ${(await q('select now()::text as t'))[0].t}`);
+    return await work();
+  } finally { await c.query('rollback'); }
+}
+
+let code = 0;
+await c.connect();
+try {
+  if (mode === 'grants') {
+    const G = await readOnly(grantsFacts);
+    showGrants(G);
+    if (G.bad.length) { code = 1; console.log(`RESULT: service_role can get a forbidden privilege (${G.bad.length}); see above`); }
+    else console.log('RESULT: service_role cannot get a forbidden privilege: not by a grant, a default outside the platform owner or a role membership');
+  } else {
+    const F = await readOnly(facts);
+    show(F, 'READ');
+    const C = classify(F);
+    report(C);
+    const want = { 'expect-before': 'before', 'expect-pushed': 'pushed' }[mode];
+    if (want && C.state !== want) { console.log(`RESULT: refused, the state is not "${want}"`); code = 1; }
+    else if (want) console.log(`RESULT: the state is "${want}"`);
+  }
+} finally { await c.end(); }
+// exitCode, not exit(): exit() can end the process before a long output to a pipe is written
+process.exitCode = code;
+'''
+PROBE_SCRIPT = PROBE_LIB + PROBE_MAIN
+
+
+class Refusal(Exception):
+    pass
+
+
+def require(ok, reason):
+    if not ok:
+        raise Refusal(reason)
+
+
+def git(root, *args):
+    return subprocess.check_output(['git', '-C', str(root), *args], text=True,
+                                   env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'}).strip()
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def text_sha(text):
+    return sha256(text.encode('utf-8')).hexdigest()
+
+
+GRANT_LINE = re.compile(r'GRANT ([A-Z, ]+) ON TABLE public\.(\w+) TO service_role;')
+
+
+MIGRATION_HEAD = ('create or replace function revoke_paired_credential(p_credential uuid, p_actor uuid, p_request_id uuid) '
+                  'returns jsonb\n  language plpgsql security definer set search_path = public as')
+
+
+def migration_statement(sql):
+    """Offline: 0170 is one statement, a function definition of revoke_paired_credential with one $$ body, and nothing else."""
+    code = '\n'.join(line for line in sql.split('\n') if not line.startswith('--'))
+    parts = code.split('$$')
+    require(len(parts) == 3 and parts[0].strip() == MIGRATION_HEAD and parts[2].strip() == ';',
+            'the 0170 migration is not exactly one create or replace function revoke_paired_credential')
+    return parts[1]
+
+
+def probe_pins(app, snap_before, snap_after=None):
+    """Offline: the pins agree with the two snapshots, the migrations and the one declaration at EXPECTED_HEAD."""
+    if snap_after is None:
+        snap_after = (app / 'supabase/schema.snapshot.sql').read_text(encoding='utf-8')
+    require(text_sha(snap_before) == SNAPSHOT_0169_SHA and text_sha(snap_after) == SNAPSHOT_0170_SHA, 'a snapshot is not the pinned file')
+    # the four privileges: the same as the one declaration in scripts/privilege-catalog.mjs
+    catalog = (app / 'scripts/privilege-catalog.mjs').read_text(encoding='utf-8')
+    found = re.findall(r'^export const SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES = Object\.freeze\(\[([^\]]*)\]\);$', catalog, re.M)
+    require(len(found) == 1 and re.findall(r'"([A-Z]+)"', found[0]) == FORBIDDEN,
+            'FORBIDDEN is not SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES of scripts/privilege-catalog.mjs')
+    require(re.search(r'^export async function serviceRoleForbiddenMemberHolds\(db\) \{$', catalog, re.M) is not None,
+            'scripts/privilege-catalog.mjs has no serviceRoleForbiddenMemberHolds')
+    # 0170 itself: one statement that replaces revoke_paired_credential, with no maintenance_guard call
+    body = migration_statement((app / 'supabase/migrations' / NAMES[0]).read_text(encoding='utf-8'))
+    require('perform maintenance_guard()' not in body and ' log_and_return(' not in body and
+            body.count('god_log_and_return(') == 1, 'the 0170 body still calls maintenance_guard or log_and_return')
+    # 0169 to 0170 in the snapshot: the same lines, except exactly the lines of SNAPSHOT_DIFF
+    a, b = snap_before.split('\n'), snap_after.split('\n')
+    require(len(a) == len(b), 'the 0169 and 0170 snapshots have a different number of lines')
+    changed = [i for i in range(len(a)) if a[i] != b[i]]
+    require(changed == [n - 1 for n, _, _ in SNAPSHOT_DIFF] and all(a[n - 1] == old and b[n - 1] == new for n, old, new in SNAPSHOT_DIFF),
+            'the 0169 and 0170 snapshots differ in other lines than SNAPSHOT_DIFF: lines ' + ', '.join(str(i + 1) for i in changed[:20]))
+    # the two body lines are in the block of revoke_paired_credential, in both snapshots
+    for lines in (a, b):
+        require(lines.count('-- ' + SNAPSHOT_DIFF_FUNCTION) == 1, 'the block of ' + SNAPSHOT_DIFF_FUNCTION + ' is not once in a snapshot')
+        start = lines.index('-- ' + SNAPSHOT_DIFF_FUNCTION)
+        end = lines.index('', start)
+        require(all(start < n - 1 < end for n, _, _ in SNAPSHOT_DIFF[1:]), 'a changed body line is not in the block of ' + SNAPSHOT_DIFF_FUNCTION)
+    # no snapshot gives service_role a forbidden privilege on a table (0169 removed them; 0170 adds none)
+    for snap in (snap_before, snap_after):
+        require(not any(re.search(r'\b(' + '|'.join(FORBIDDEN) + r')\b', line) for line in snap.split('\n') if GRANT_LINE.fullmatch(line)),
+                'a snapshot gives service_role a forbidden privilege on a table')
+    # god_operations(): the 0168 body, the same in both snapshots, with v_new4 once and v_old4 not at all
+    for snap in (snap_before, snap_after):
+        head, body = snapshot_function(snap, 'god_operations', 'FUNCTION public.god_operations()')
+        require(head == ('CREATE OR REPLACE FUNCTION public.god_operations()\n RETURNS ' + DECLARED_RESULT +
+                         "\n LANGUAGE sql\n IMMUTABLE\n SET search_path TO 'public'"), 'the god_operations header of a snapshot changed')
+        require(text_sha(body) == DECLARED_BODY_SHA, 'the god_operations body of a snapshot is not the pinned 0168 body')
+        require(text_sha(V_OLD4) == V_OLD4_SHA and text_sha(V_NEW4) == V_NEW4_SHA and body.count(V_NEW4) == 1 and
+                body.count(V_OLD4) == 0, 'v_new4 is not in the god_operations body once, or v_old4 is in it')
+        require(snap.count('-- no EXECUTE beyond the owner: FUNCTION public.god_operations()\n') == 1,
+                'the snapshot ACL of god_operations changed')
+    # the triggers enabled ALWAYS: replay every create, drop, enable and disable of a trigger in migration order
+    state = {}
+    stmt = re.compile(r'create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\s+(\w+)[^;]*?\son\s+(?:public\.)?(\w+)'
+                      r'|drop\s+trigger\s+(?:if\s+exists\s+)?(\w+)\s+on\s+(?:public\.)?(\w+)'
+                      r'|alter\s+table\s+(?:only\s+)?(?:public\.)?(\w+)\s+(enable|disable)(\s+always|\s+replica)?\s+trigger\s+(\w+)',
+                      re.IGNORECASE)
+    for f in sorted((app / 'supabase/migrations').glob('*.sql')):  # 0001 to 0170
+        for m in stmt.finditer(f.read_text(encoding='utf-8')):
+            if m.group(1):
+                state[m.group(2).lower() + '.' + m.group(1).lower()] = 'O'
+            elif m.group(3):
+                state.pop(m.group(4).lower() + '.' + m.group(3).lower(), None)
+            else:
+                how = (m.group(7) or '').strip().lower()
+                state[m.group(5).lower() + '.' + m.group(8).lower()] = (
+                    'D' if m.group(6).lower() == 'disable' else {'always': 'A', 'replica': 'R'}.get(how, 'O'))
+    require(sorted(k for k, v in state.items() if v != 'O') == TRIGGERS_ALWAYS and
+            all(state.get(t) == 'A' for t in TRIGGERS_ALWAYS), 'the migrations enable other triggers than TRIGGERS_ALWAYS ALWAYS')
+    require(all(re.fullmatch(r'[0-9a-f]{64}', v) for v in (RLS_AUTO_ENABLE_DEF_SHA, RLS_AUTO_ENABLE_BLOCK_SHA)),
+            'the rls_auto_enable pins are not sha256 values')
+    require('\n-- rls_auto_enable\n' not in snap_before and '\n-- rls_auto_enable\n' not in snap_after, 'a snapshot has an rls_auto_enable block')
+    # the entry hash helpers, the same in both snapshots
+    require(all(snapshot_function(snap_before, n, 'FUNCTION public.' + n + '(r god_record)') ==
+                snapshot_function(snap_after, n, 'FUNCTION public.' + n + '(r god_record)')
+                for n in ('god_entry_canonical', 'god_entry_sha256')), 'an entry hash helper differs between the snapshots')
+    head, body = snapshot_function(snap_after, 'god_entry_canonical', 'FUNCTION public.god_entry_canonical(r god_record)')
+    require(text_sha(body) == CANONICAL_BODY_SHA and text_sha(head) == CANONICAL_HEAD_SHA, 'god_entry_canonical changed')
+    require(snapshot_function(snap_after, 'god_entry_sha256', 'FUNCTION public.god_entry_sha256(r god_record)')[1] == ENTRY_SHA_BODY,
+            'god_entry_sha256 changed')
+    canon = snap_after.split('\n-- canonical_sha256\n', 1)[1].split('\n$function$;', 1)[0].split('\nAS $function$', 1)[1] + '\n'
+    require(canon == CANONICAL_SHA_BODY, 'canonical_sha256 changed')
+
+
+def snapshot_function(snap, name, signature):
+    """The header and the body of a function of the snapshot that has no EXECUTE beyond the owner."""
+    block = snap.split('\n-- ' + name + '\n', 1)[1].split('\n-- no EXECUTE beyond the owner: ' + signature, 1)[0]
+    head, body = block.split('\nAS $function$', 1)
+    require(body.endswith('$function$;'), 'the snapshot block of ' + name + ' has another shape')
+    return head, body[:-len('$function$;')]
+
+
+def canonical_parts(app):
+    """The expression and the settings of god_entry_canonical, as the snapshot holds them (pinned by validate)."""
+    snap = (app / 'supabase/schema.snapshot.sql').read_text(encoding='utf-8')   # the same in both snapshots (validate)
+    head, body = snapshot_function(snap, 'god_entry_canonical', 'FUNCTION public.god_entry_canonical(r god_record)')
+    expr = body.strip()
+    require(expr.startswith('select jsonb_build_object(') and expr.endswith(')'), 'god_entry_canonical has another shape')
+    settings = ['set local ' + line.strip()[len('SET '):].replace(' TO ', ' to ', 1)
+                for line in head.split('\n') if line.startswith(' SET ') and not line.startswith(' SET search_path ')]
+    require(len(settings) == 5, 'god_entry_canonical sets other settings')
+    return expr[len('select '):], settings
+
+
+def probe_expect(app):
+    """The expectations that the probe reads from PROBE_EXPECT."""
+    expr, settings = canonical_parts(app)
+    return {'declared': DECLARED_BODY_SHA, 'result': DECLARED_RESULT, 'anchorOld': V_OLD4, 'anchorNew': V_NEW4,
+            'snapBefore': SNAPSHOT_0169_SHA, 'snapAfter': SNAPSHOT_0170_SHA, 'always': TRIGGERS_ALWAYS,
+            'canonicalExpr': expr, 'canonicalSettings': settings,
+            'rlsDefSha': RLS_AUTO_ENABLE_DEF_SHA, 'rlsBlockSha': RLS_AUTO_ENABLE_BLOCK_SHA, 'rlsFacts': RLS_AUTO_ENABLE_FACTS,
+            'events': EVENT_TRIGGERS, 'before': BEFORE, 'beforeLatest': f'{BEFORE:04d}', 'after': AFTER,
+            'afterLatest': f'{AFTER:04d}'}
+
+
+def staging_url():
+    """The value of the one STAGING_DATABASE_URL line. Only the key of each line is read. Only this value is kept."""
+    require(ENV_FILE.is_file() and not ENV_FILE.is_symlink(), 'env file missing or a link')
+    entries = []
+    with ENV_FILE.open() as f:
+        for line in f:
+            key, sep, _ = line.partition('=')
+            if sep and key.strip() == ENV_KEY:
+                value = line.split('=', 1)[1].strip()
+                if len(value) > 1 and value[0] in ('"', "'") and value[-1] == value[0]:
+                    value = value[1:-1]
+                entries.append(value)
+    require(len(entries) == 1, 'expected exactly one ' + ENV_KEY + ' line')
+    return entries[0]
+
+
+# command.txt fetches origin/impl/first-wave before the guard runs; the guard does not fetch. The full ref name cannot
+# match a local branch or tag of the same short name (L4 of review round 2).
+MERGED_REF = 'refs/remotes/origin/impl/first-wave'
+
+
+def merged_check(root):
+    """The migration that the guard pushes is the merged migration (L1 of the review of cb14efa9c).
+    EXPECTED_HEAD must be an ancestor of MERGED_REF. The 0170 file of MERGED_REF must be the same blob as at EXPECTED_HEAD."""
+    quiet = {'env': {**os.environ, 'GIT_OPTIONAL_LOCKS': '0'}, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+    require(subprocess.run(['git', '-C', str(root), 'merge-base', '--is-ancestor', EXPECTED_HEAD, MERGED_REF], **quiet).returncode == 0,
+            'EXPECTED_HEAD is not merged into origin/impl/first-wave. PR #686 is not merged, or the fetch of command.txt did not run.')
+    path = 'app/supabase/migrations/' + NAMES[0]
+    blobs = [subprocess.run(['git', '-C', str(root), 'rev-parse', '--verify', '--quiet', ref + ':' + path], text=True,
+                            capture_output=True, env=quiet['env']) for ref in (MERGED_REF, EXPECTED_HEAD)]
+    require(all(b.returncode == 0 for b in blobs) and blobs[0].stdout.strip() == blobs[1].stdout.strip(),
+            'the ' + NAMES[0] + ' of origin/impl/first-wave is not the same blob as at EXPECTED_HEAD.')
+
+
+def validate(root=ROOT, ambient=None, mode=None):
+    ambient = os.environ if ambient is None else ambient
+    # PRODUCTION_DATABASE_URL and all other database or TLS variables must not be in the environment.
+    # The guard and its children see only the staging values that the guard reads itself.
+    forbidden = {'DATABASE_URL', 'PRODUCTION_DATABASE_URL', 'STAGING_DATABASE_URL',
+                 'SUPABASE_DB_URL', 'SUPABASE_DB_PASSWORD', 'SUPABASE_CA_FILE', 'NODE_TLS_REJECT_UNAUTHORIZED'}
+    require(not (forbidden & ambient.keys()) and not any(k.startswith('PG') for k in ambient),
+            'ambient database/TLS variables must be unset')
+    # dry-run and push only: PR #686 is merged, with this 0170 file. The other modes only read, and run also before the merge.
+    if mode in ('dry-run', 'push'):
+        merged_check(root)
+    require(git(root, 'rev-parse', 'HEAD') == EXPECTED_HEAD, 'HEAD changed')
+    require(git(root, 'rev-parse', 'HEAD:app') == EXPECTED_TREE, 'app tree changed')
+    require(git(root, 'branch', '--show-current') == EXPECTED_BRANCH, 'wrong branch')
+    require(not git(root, 'status', '--porcelain', '--untracked-files=all', '--', 'app'),
+            'app has uncommitted or untracked files')
+    app = root / 'app'
+    migrations = app / 'supabase/migrations'
+    local = sorted(p.name for p in migrations.glob('*.sql'))
+    require(len(local) == AFTER and [n[:4] for n in local] == [f'{i:04d}' for i in range(1, AFTER + 1)] and
+            local[BEFORE:] == list(FILES), 'local migrations are not exactly 0001 to 0170')
+    for name, expected in FILES.items():
+        require(digest(migrations / name) == expected, 'migration hash changed: ' + name)
+    ca = app / 'supabase/prod-ca-2021.crt'
+    require(digest(ca) == CA_SHA, 'CA hash changed')
+    require(digest(app / 'supabase/config.toml') == CONFIG_SHA, 'config hash changed')
+    require(CLI.is_file() and digest(CLI) == CLI_SHA, 'Supabase CLI binary missing or changed')
+    snap_before = snapshot_0169(root)
+    probe_pins(app, snap_before)
+    raw = staging_url()
+    try:
+        u = urlsplit(raw)
+        # Only the staging session pooler: user postgres.<staging ref>, the pinned host, port 5432, database postgres.
+        # Any other ref or host (the main project included) is refused here, before a connection is made.
+        valid = (u.scheme in ('postgres', 'postgresql') and
+                 unquote(u.username or '') == 'postgres.' + STAGING_REF and
+                 u.hostname == HOST and u.port == 5432 and u.path == '/postgres' and
+                 '?' not in raw and '#' not in raw and bool(u.password) and
+                 not any(c.isspace() for c in raw))
+    except ValueError:
+        valid = False
+    require(valid, 'staging URL is not the exact allowed session pooler')
+    segment = u.password   # the password as written in the URL (percent-encoded or not)
+    password = unquote(segment)
+    require(not any(c in password for c in '\r\n\x00'), 'invalid password encoding')
+    # These are the forms of the secret that output or a report can hold.
+    # The match is case-insensitive (secret_pattern).
+    secrets = {password, segment, raw,
+               quote(password, safe=''), quote(password), quote(password, safe="!$&'()*+,;="),
+               quote(password, safe="!'()*-._~"),
+               json.dumps(password)[1:-1], json.dumps(password, ensure_ascii=False)[1:-1]}
+    secrets.discard('')
+    env = {k: ambient[k] for k in ('PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL') if k in ambient}
+    env.update(PGPASSWORD=password, PGSSLMODE='verify-full', PGSSLROOTCERT=str(ca),
+               SUPABASE_TELEMETRY_DISABLED='1', DO_NOT_TRACK='1', SUPABASE_NO_UPDATE_NOTIFIER='1')
+    # No child gets the URL from the env file.
+    # Each child gets the password only in PGPASSWORD, and a connection string without a password.
+    # The CLI string has sslmode=verify-full and the pinned CA.
+    # The node children use scripts/pg-connect.mjs, and node-postgres reads PGPASSWORD.
+    # Their string has no TLS parameters, because pg-connect sets verify-full with the pinned CA itself.
+    base = 'postgresql://' + quote('postgres.' + STAGING_REF, safe='') + '@' + HOST + ':5432/postgres'
+    cli_url = base + '?' + urlencode({'sslmode': 'verify-full', 'sslrootcert': str(ca)})
+    return {'snap_before': snap_before, 'root': root, 'app': app, 'ca': ca, 'env': env, 'node_url': base, 'password': password,
+            'secrets': secret_pattern(secrets), 'cli_url': cli_url}
+
+
+def secret_pattern(secrets):
+    # longest first, so that a form which holds a shorter form is replaced whole
+    return re.compile('|'.join(re.escape(s) for s in sorted(secrets, key=len, reverse=True)), re.IGNORECASE)
+
+
+def redact(ctx, text):
+    return ctx['secrets'].sub('[REDACTED]', text)
+
+
+WITHHELD = '[a line that is not valid UTF-8 is withheld]'
+
+
+def run(ctx, args, *, env=None):
+    process = subprocess.Popen(args, cwd=ctx['app'], env=env or ctx['env'], encoding='utf-8', errors='replace',
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    lines = []
+    try:
+        for line in process.stdout:
+            if '\ufffd' in line:
+                # Bytes that are not valid UTF-8 can hold the password in a form the redaction does not match.
+                # The line is not printed and not kept, so it goes into no evidence file.
+                line = WITHHELD + '\n'
+            line = redact(ctx, line)
+            lines.append(line)
+            print(line, end='', flush=True)
+    except BaseException:
+        # The read loop failed. Stop the child, so that it does not continue without the guard.
+        process.kill()
+        process.wait()
+        raise
+    code = process.wait()
+    require(code == 0, 'child command failed with exit ' + str(code))
+    return ''.join(lines)
+
+
+def cli(ctx, *args):
+    return run(ctx, [str(CLI), *args, *CLI_FLAGS, '--db-url', ctx['cli_url']])
+
+
+def listed(ctx):
+    """The (local, remote) version pairs of `migration list`, from its text table (cells in backquotes, '|' between)."""
+    out = cli(ctx, 'migration', 'list')
+    cells = [[x.strip(' `') for x in line.split('|')] for line in out.splitlines() if line.count('|') == 2]
+    return [(a, b) for a, b, _ in cells if a.isdigit() or b.isdigit()]
+
+
+def snapshot_0169(root):
+    """schema.snapshot.sql at dfb534836, read from git (not from the tree), pinned by blob id and sha256."""
+    require(subprocess.run(['git', '-C', str(root), 'merge-base', '--is-ancestor', SNAPSHOT_0169_COMMIT, 'HEAD'],
+                           env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'}).returncode == 0, 'dfb534836 is not an ancestor of HEAD')
+    require(git(root, 'rev-parse', SNAPSHOT_0169_COMMIT + ':app/supabase/schema.snapshot.sql') == SNAPSHOT_0169_BLOB,
+            'the 0169 snapshot blob changed')
+    data = subprocess.check_output(['git', '-C', str(root), 'cat-file', 'blob', SNAPSHOT_0169_BLOB],
+                                   env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'})
+    require(sha256(data).hexdigest() == SNAPSHOT_0169_SHA, 'the 0169 snapshot is not the pinned file')
+    return data.decode('utf-8')
+
+
+def at_before(ctx):
+    want = [(f'{i:04d}', f'{i:04d}') for i in range(1, BEFORE + 1)] + [(n[:4], '') for n in FILES]
+    require(listed(ctx) == want, 'staging is not at 0169 with only 0170 pending')
+    print('AT 0169: 0001 to 0169 local = remote, only 0170 pending', flush=True)
+
+
+def at_after(ctx):
+    want = [(f'{i:04d}', f'{i:04d}') for i in range(1, AFTER + 1)]
+    require(listed(ctx) == want, 'staging is not at 0170 with nothing pending')
+    print('AT 0170: 0001 to 0170 local = remote, nothing pending', flush=True)
+
+
+def exact_dry_run(ctx):
+    out = cli(ctx, 'db', 'push', '--dry-run', '--skip-vault')
+    names = re.findall(r'\b\d{4}_[A-Za-z0-9_]+\.sql\b', out)
+    require(names == list(FILES), 'dry run did not list exactly 0170')
+    print('EXACT DRY RUN: 1/1 reviewed file, 0170 only', flush=True)
+
+
+def probe(ctx, env, mode):
+    # the 0169 snapshot goes to the node child in a private temporary file, removed after the read
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'schema.snapshot.0169.sql'
+        path.write_bytes(ctx['snap_before'].encode('utf-8'))
+        run(ctx, ['node', '--input-type=module', '-e', PROBE_SCRIPT],
+            env={**env, 'PROBE_MODE': mode, 'PROBE_EXPECT': json.dumps(probe_expect(ctx['app'])), 'PROBE_SNAPSHOT_0169': str(path)})
+
+
+def main():
+    require(len(sys.argv) == 2 and sys.argv[1] in MODES, 'mode must be one of ' + ', '.join(sorted(MODES)))
+    mode = sys.argv[1]
+    ctx = validate(mode=mode)
+    print('GUARD PASSED: HEAD ' + EXPECTED_HEAD + '; app clean; staging ' + STAGING_REF, flush=True)
+    print('TLS verify-full; pinned CA ' + CA_SHA + '; config ' + CONFIG_SHA, flush=True)
+    print('Supabase CLI ' + CLI_VERSION + ' ' + CLI_SHA, flush=True)
+    for name, value in FILES.items():
+        print(value + '  ' + name, flush=True)
+    if mode == 'validate':
+        return
+    # The node children get the password-free URL, the password in PGPASSWORD and the pinned CA. No other PG variable.
+    env = {k: v for k, v in ctx['env'].items() if not k.startswith('PG')}
+    env.update(STAGING_DATABASE_URL=ctx['node_url'], PGPASSWORD=ctx['password'], SUPABASE_CA_FILE=str(ctx['ca']))
+    if mode == 'list':
+        cli(ctx, 'migration', 'list')
+    elif mode == 'postcheck':
+        at_after(ctx)                       # read only: 0001 to 0170 local = remote, nothing pending
+        probe(ctx, env, 'expect-pushed')    # read only: refuse unless the state is "pushed"
+    elif mode == 'readonly':
+        at_after(ctx)                       # read only
+        failure = None
+        try:
+            run(ctx, ['node', 'scripts/readonly-checks.mjs', 'STAGING_DATABASE_URL'], env=env)   # read only; must pass
+        except Refusal as e:
+            failure = e                     # the grants facts are printed also when the check fails
+        print('SERVICE_ROLE PRIVILEGE FACTS (read only):', flush=True)
+        try:
+            probe(ctx, env, 'grants')       # read only: memberships, pg_maintain, has_table_privilege per privilege
+        except Refusal as e:
+            raise Refusal('service_role holds a forbidden privilege (' + str(e) + ')' +
+                          ('; readonly-checks.mjs also failed: ' + str(failure) if failure else ''))
+        if failure:
+            raise Refusal('readonly-checks.mjs failed: ' + str(failure))
+    elif mode == 'suite-file':
+        at_after(ctx)                       # read only, before anything is written: the tests run only on staging at 0170
+        probe(ctx, env, 'expect-pushed')    # read only: and only in the state "pushed"
+        for name in SUITE_FILES:            # one file at a time, in the order of SUITE_FILES
+            failure = None
+            try:
+                # remote mode: STAGING_DATABASE_URL is set only in this child's environment (env); the test file opens it
+                print('TEST FILE: ' + name, flush=True)
+                run(ctx, ['npx', '--no', 'vitest', 'run', name], env=env)
+            except Refusal as e:
+                failure = e                 # the read after the test file runs also when the test file fails
+            # A test file writes only synthetic rows, and the GOD record only by appends. The state must stay "pushed".
+            # If it does not, the guard reports it and refuses; it repairs nothing.
+            print('AFTER THE TEST FILE ' + name + ': the read again (read only)', flush=True)
+            try:
+                probe(ctx, env, 'expect-pushed')
+            except Refusal:
+                raise Refusal('after ' + name + ' the state is not "pushed"; nothing is repaired; no other test file runs'
+                              + ('; the test file also failed: ' + str(failure) if failure else ''))
+            if failure:
+                # stop at the first failure: no later test file runs
+                raise Refusal(name + ' failed (' + str(failure) + '); no other test file runs')
+    elif mode in ('dry-run', 'push'):
+        at_before(ctx)                      # read only: 0001 to 0169 local = remote, only 0170 pending
+        probe(ctx, env, 'expect-before')    # read only: refuse unless staging is at 0169 as the 0169 postcheck read it
+        exact_dry_run(ctx)
+        if mode == 'push':
+            validate(mode=mode)             # check again immediately before mutation
+            at_before(ctx)                  # and the remote state again, read only
+            probe(ctx, env, 'expect-before')
+            try:
+                cli(ctx, 'db', 'push', '--yes', '--skip-vault')
+            except Refusal:
+                # Show the state after the failed push in the evidence (read only), then refuse.
+                print('PUSH FAILED: migration list after it, read only:', flush=True)
+                try:
+                    cli(ctx, 'migration', 'list')
+                except Refusal as listing:
+                    print('the list after the failed push also failed: ' + str(listing), flush=True)
+                raise
+            at_after(ctx)                   # read only: 0001 to 0170 local = remote
+            probe(ctx, env, 'expect-pushed')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Refusal as e:
+        print('REFUSED: ' + str(e), file=sys.stderr)
+        sys.exit(3)

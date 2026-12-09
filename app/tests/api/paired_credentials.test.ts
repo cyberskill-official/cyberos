@@ -1,7 +1,8 @@
 // T-CH01-01 deciding evidence (plan §6 rows CH-01, the approval-route part, and 90; spec §27 REQ-CH-03, REQ-CH-06; ADR-017 points
 // 1, 2 and 4): a paired credential made in two steps signs its person in on the application's routes; pairing the same device
 // again revokes the earlier credential; a revoked one, one past its expiry and one of a person no longer admitted are refused 401
-// `channel:credential_invalid` at their next request; a remote MCP one while S's switch is off is refused 403
+// `channel:credential_invalid` at their next request; the person and S revoke a credential during a maintenance window too
+// (DEC-452, migration 0170); a remote MCP one while S's switch is off is refused 403
 // `channel:remote_mcp_off`; one function gives the reason of each refusal; every approval route refuses any
 // bearer 403 `channel:approval_needs_session`, and every approval function refuses every channel but session, at the function too,
 // grant_god, revoke_god, correct_god_entry and set_answerable_person with `god:session_only`; a paired credential is never a GOD
@@ -101,6 +102,33 @@ describe("pairing makes a credential that signs its person in (REQ-CH-03; ADR-01
     expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(401);
     const [again] = await q<{ r: { status: string } }>(`select revoke_paired_credential($1, $2, $3) as r`, [id, U.demo, randomUUID()]);
     expect(again.r.status).toBe("unchanged");
+  });
+  it("during an open maintenance window the person and S each revoke a credential, and it is refused at its next request (DEC-452, 0170)", async () => {
+    const own = await pair(U.demo, "window phone"), byS = await pair(U.demo, "window desk");
+    await q(`select set_maintenance(true, 'revocation drill', $1, $2)`, [U.stephen, randomUUID()]);
+    try {
+      expect((await asBearer(own.credential, () => turn(withBearer(own.credential)))).status).toBe(200);
+      const request = randomUUID();
+      const [a] = await q<{ r: { status: string } }>(`select revoke_paired_credential($1, $2, $3) as r`, [own.id, U.demo, request]);
+      expect(a.r.status).toBe("revoked");
+      const [b] = await q<{ r: { status: string } }>(`select revoke_paired_credential($1, $2, $3) as r`, [byS.id, U.stephen, randomUUID()]);
+      expect(b.r.status).toBe("revoked");
+      for (const c of [own, byS]) {
+        const r = await asBearer(c.credential, () => turn(withBearer(c.credential)));
+        expect([r.status, r.body.reason]).toEqual([401, "channel:credential_invalid"]);
+      }
+      // the request log keeps the revocation, and the same request id gives the same answer
+      expect(await q(`select operation, actor_id from request_log where request_id = $1`, [request]))
+        .toEqual([{ operation: "revoke_paired_credential", actor_id: U.demo }]);
+      const [again] = await q<{ r: { status: string } }>(`select revoke_paired_credential($1, $2, $3) as r`, [own.id, U.demo, request]);
+      expect(again.r.status).toBe("revoked");
+      // the window does not change who can revoke: anyone else is still answered not found, not refused for maintenance
+      await expect(q(`select revoke_paired_credential($1, $2, $3)`, [byS.id, U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
+    } finally {
+      await q(`select set_maintenance(false, 'revocation drill over', $1, $2)`, [U.stephen, randomUUID()]);
+    }
+    expect(await q(`select revoked_by from paired_credentials where id = any($1::uuid[]) order by device_label`, [[own.id, byS.id]]))
+      .toEqual([{ revoked_by: U.stephen }, { revoked_by: U.demo }]);
   });
   it("a credential past its expiry is refused at its next request; none lasts more than 90 days", async () => {
     const { credential, id } = await pair(U.demo, "old");

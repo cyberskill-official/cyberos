@@ -16,5 +16,7 @@ export declare const PLATFORM_DEFAULT_OWNER: "supabase_admin";
 export declare function serviceRoleForbiddenKnown(db: Queryable): Promise<string[]>;
 export type ForbiddenTableGrant = { object: string; privilege: string };
 export declare function serviceRoleForbiddenTableGrants(db: Queryable): Promise<ForbiddenTableGrant[]>;
+export type ForbiddenMemberHold = { role: string; object: string; privilege: string; owner: boolean };
+export declare function serviceRoleForbiddenMemberHolds(db: Queryable): Promise<ForbiddenMemberHold[]>;
 export type ForbiddenDefault = { owner: string; scope: "public" | "*"; privilege: string; platform: boolean };
 export declare function serviceRoleForbiddenDefaults(db: Queryable): Promise<ForbiddenDefault[]>;

@@ -532,6 +532,30 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
     });
   });
 
+  // 0171 (open item move-org-admin-grant, PRG-3072 L4; batch 13 S1 A, DEC-470): move_org_admin checks no actor. Thus only
+  // the migration role calls it. The two callers are SECURITY DEFINER, so they call it as definer. This test runs the
+  // handover as service_role. tests/api/first_owner.test.ts runs the recovered sign-in (recover_owner) as service_role.
+  it("no client or server role can call the one move; the service role's handover still moves the role (0171)", async () => {
+    const sig = "move_org_admin(uuid,text,uuid,uuid)";
+    for (const role of ["anon", "authenticated", "service_role"])
+      expect((await db.query<{ ok: boolean }>(`select has_function_privilege($1, $2, 'EXECUTE') ok`, [role, sig])).rows[0].ok, role).toBe(false);
+    const grantees = (await db.query<{ g: string }>(`select case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end g
+      from pg_proc p cross join lateral aclexplode(coalesce(p.proacl, acldefault('f'::"char", p.proowner))) a
+      where p.oid = $1::regprocedure and a.privilege_type = 'EXECUTE' and a.grantee <> p.proowner order by 1`, [sig])).rows.map((r) => r.g);
+    expect(grantees).toEqual([]);
+    await withRollback(db, async () => {
+      // the S of the earlier blocks, or, when this test runs alone, an admitted person made S inside this rollback
+      let [s] = await currentOwner();
+      if (!s) { s = await admitted("service.owner"); await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [s]); }
+      const heir = await admitted("service.heir");
+      await asRole(db, "service_role", async () => {
+        expect(await raised(() => rpc("move_org_admin", [heir, "handover", s, randomUUID()]))).toMatch(/permission denied for function move_org_admin/);
+        expect((await handOver(heir, s)).status).toBe("moved");
+      });
+      expect(await currentOwner()).toEqual([heir]);
+    });
+  });
+
   it("a second current S row is refused by the index over all current rows", async () => {
     await withRollback(db, async () => {
       const other = await admitted("second.owner");
