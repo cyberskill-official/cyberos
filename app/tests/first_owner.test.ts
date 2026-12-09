@@ -12,7 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { asRole, open, seed, U, withRollback, withSessions, type Db } from "./db";
+import { asRole, authStandIn, open, seed, U, withRollback, withSessions, type Db } from "./db";
 import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "./privilege-catalog";
 import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
 
@@ -80,12 +80,7 @@ const restoreOwner = () => setEmail("owner@first-owner.example.test");
 
 /** The auth.users stand-in on PGlite (Supabase has the real table; there the statement does nothing). */
 async function freshInstallation() {
-  if (REMOTE) return;   // hosted Supabase has the real tables and grants no CREATE in auth (staging run 2026-11-02)
-  await db.exec(`
-    create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
-      is_anonymous boolean not null default false, role text default 'authenticated', encrypted_password text);
-    create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
-      user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null);`);
+  await authStandIn(db);
 }
 
 // remote mode: the run's reset leaves no S, no decision and no settings row (tests/db.ts), as on a new installation

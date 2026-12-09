@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { boot, serverMock, state } from "./api/_harness";
-import { U } from "./db";
+import { U, withRollback } from "./db";
 import { DISCOVERY_PROMPT } from "../connector/runtime.ts";
 import { startStubProvider, STUB_ERROR_MARKER, type StubProvider } from "@/domain/providers/stub";
 
@@ -134,8 +134,9 @@ describe("the Anthropic adapter against the stub provider", () => {
 
   it("without a test endpoint the profile's endpoint is the destination, checked again: a row off its host ends invalid_request, nothing sent", async () => {
     const fetchFn = vi.fn(async () => new Response("{}", { status: 200 }));
-    await q(`alter table profiles drop constraint profiles_endpoint_check`);   // a row no writer could store, to prove the sender's own check
-    try {
+    // a row no writer could store, to prove the sender's own check. The rollback puts the constraint back, on one connection
+    await withRollback(state.db!, async () => {
+      await q(`alter table profiles drop constraint profiles_endpoint_check`);
       await q(`update profiles set endpoint = 'https://evil.example/v1/messages' where id = $1`, [profile]);
       const id = await queued();
       expect(await sendCloudJob(db(), id, { ...withKey, fetchFn })).toEqual({ status: "failed", job_id: id, reason: "invalid_request", http_status: null });
@@ -145,9 +146,7 @@ describe("the Anthropic adapter against the stub provider", () => {
       expect(fetchFn).toHaveBeenCalledTimes(1);
       const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
       expect(url).toBe("https://api.anthropic.com/v1/messages"); expect(init).toMatchObject({ method: "POST", redirect: "error" });
-    } finally {
-      await q(`alter table profiles add constraint profiles_endpoint_check check (endpoint is null or (length(endpoint) <= 500 and substring(endpoint from '^https://([^/?#]*)') = cloud_adapter_host(adapter)))`);
-    }
+    });
   });
 });
 

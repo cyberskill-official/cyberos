@@ -244,7 +244,7 @@ describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-K
     });
     expect(await currentApprover(p)).toEqual([U.stephen]);
   });
-  it("an end waiting on appoint_approver is refused approver; the new approver stays admitted", async () => {
+  it("an end waiting on appoint_approver is refused core:person_is_approver; the new approver stays admitted", async () => {
     const p = await project(); const x = await person();
     await withSessions(db, 2, async ([a, b]) => {
       const r = await race(a, b, ["appoint_approver", [p, x, U.stephen, randomUUID()]], endAdmission(x));
@@ -294,7 +294,7 @@ describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-K
     });
     expect(await liveDevices(x)).toBe(0);
   });
-  it("hand_over_org_admin waiting on an end is refused not-admitted; the owner stays", async () => {
+  it("hand_over_org_admin waiting on an end is refused god:not_owner, cause not-admitted; the owner stays", async () => {
     const x = await person();
     await withSessions(db, 2, async ([a, b]) => {
       const r = await race(a, b, endAdmission(x), ["hand_over_org_admin", [x, U.stephen, randomUUID()]]);

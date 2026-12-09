@@ -8,7 +8,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import { boot, as, req, ctx, res, state, serverMock } from "./_harness";
-import { U } from "../db";
+import { U, withRollback } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { GET as listRoute } from "@/app/api/v1/admin/attestations/route";
@@ -109,9 +109,10 @@ describe("the administration screen lists the attestations (AC-63, REQ-UI-01, RE
   });
   it("a failed read is stated, not shown as an empty list", async () => {
     as(U.stephen);
-    await state.db!.exec("alter function attestation_listing(uuid) rename to attestation_listing_off");
-    try { expect(await admin()).toContain("The attestation list is unavailable right now."); }
-    finally { await state.db!.exec("alter function attestation_listing_off(uuid) rename to attestation_listing"); }
+    await withRollback(state.db!, async () => {   // the rename is undone by the rollback, on one connection
+      await state.db!.exec("alter function attestation_listing(uuid) rename to attestation_listing_off");
+      expect(await admin()).toContain("The attestation list is unavailable right now.");
+    });
   });
   it("anyone else is refused the screen", async () => {
     as(U.demo);

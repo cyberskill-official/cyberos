@@ -87,6 +87,12 @@ export const AUTH_STAND_IN = `
     is_anonymous boolean not null default false, role text default 'authenticated', encrypted_password text);
   create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
     user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null)`;
+/** Makes the auth stand-in in a database that `open()` gave. In remote mode it does nothing: hosted Supabase has the real tables,
+ *  and it grants no CREATE in the auth schema (staging runs 2026-11-02 and 2026-12-09). */
+export async function authStandIn(db: Db): Promise<void> {
+  if (process.env.STAGING_DATABASE_URL) return;
+  await db.exec(AUTH_STAND_IN);
+}
 
 /** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
  *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */

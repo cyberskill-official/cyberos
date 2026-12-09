@@ -40,9 +40,9 @@ async function act(operation: string, kind: string, id: string, rules: string[])
   return Number(a.entry_seq);
 }
 
-// PGlite only (staging run 2026-12-09): the probe changes the schema of this file's database. It renames god_operations() and
-// adds probe functions. On the staging branch, the change stays after the run. Thus this file runs on PGlite only. A transaction
-// that is rolled back cannot contain these tests: a refused call stops the transaction, and the harness uses no savepoint.
+// PGlite only (staging run 2026-12-09). The probe changes the schema of this file's database. It renames god_operations() and
+// adds probe functions. On the staging branch, the change stays after the run. These tests cannot run in one transaction that
+// is rolled back. A refused call stops the transaction. The harness uses no savepoint.
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 
 beforeAll(async () => {

@@ -182,17 +182,21 @@ const headNow = async (): Promise<GodHead> => {
   return { seq: Number(r.seq), entry_sha256: r.entry_sha256 };
 };
 const entryAt = async (seq: number): Promise<GodHead> => ({ seq, entry_sha256: (await q<{ e: string }>(`select entry_sha256 as e from god_record where seq = $1`, [seq])).rows[0].e });
-/** Runs `fn` in a transaction that is rolled back, after `change`: a direct change by the database's owner with the record's
- *  append-only trigger disabled, which nothing prevents and the chain finds (R-56), or a restore (record_god_restore).
- *  withRollback keeps the transaction on one connection. On the staging branch, a pool connection other than the one that ran
- *  "begin" would commit the change, and the change would stay in the GOD record (staging run 2026-12-09). */
 const OFF = `alter table god_record disable trigger god_record_no_change;`;
 const ON = `alter table god_record enable always trigger god_record_no_change;`;
-async function tampered<T>(change: string, fn: () => Promise<T>): Promise<T> {
+/** Runs `fn` in a transaction that is always rolled back. withRollback keeps the transaction on one connection. On the
+ *  staging branch, a statement on another pool connection commits at once. Then a change to the GOD record stays (staging
+ *  run 2026-12-09). Every transaction of this file goes through this function. */
+async function inTx<T>(fn: () => Promise<T>): Promise<T> {
   let out!: T;
-  await withRollback(state.db!, async () => { await state.db!.exec(`${OFF} ${change}; ${ON}`); out = await fn(); });
+  await withRollback(state.db!, async () => { out = await fn(); });
   return out;
 }
+/** Runs `fn` after `change`, in a transaction that is always rolled back. The database's owner makes the change. Either the
+ *  record's append-only trigger is off for it, or it is a restore (record_god_restore). Nothing prevents the change, and the
+ *  chain finds it (R-56). */
+const tampered = <T>(change: string, fn: () => Promise<T>): Promise<T> =>
+  inTx(async () => { await state.db!.exec(`${OFF} ${change}; ${ON}`); return fn(); });
 const check = (store: AnchorStore | null) => runGodCheck(transitionClient() as never, notifier(), { store, identity: store ? IDENTITY : null });
 /** The installer's client over the same database (QueryDb). */
 const installerDb = { query: (sql: string, params?: unknown[]) => q(sql, params) };
@@ -974,10 +978,7 @@ describe("two derivations of the record's integrity, tested equal (revision v0.2
           .toEqual({ ok: false, first_bad_seq: 2, reason: "chain" });
       }
     // the record itself gone: the check could not run, a failed check, never skipped
-    await q("begin");
-    let d: Awaited<ReturnType<typeof diagnose>>;
-    try { await state.db!.exec("drop table god_record cascade"); d = await diagnose(installerDb, diagnoseInput(store, IDENTITY)); }
-    finally { await q("rollback"); }
+    const d = await inTx(async () => { await state.db!.exec("drop table god_record cascade"); return diagnose(installerDb, diagnoseInput(store, IDENTITY)); });
     expect(d.god_record).toMatchObject({ ok: false, could_not_run: expect.stringMatching(/42P01/) });
     expect(d.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: false, detail: expect.stringMatching(/^the check could not run/) });
     // a release before the GOD record: no check, whatever the database holds
@@ -1011,7 +1012,6 @@ describe("every backup held against the record, the retention and the exports' w
   /** The job's answer and the alert's severity. */
   const run = async (store: AnchorStore) => { const n = notifier(); const r = await runGodCheck(transitionClient() as never, n, { store, identity: IDENTITY }); return { r, severity: n.sent[0]?.severity }; };
   /** Runs `fn` in a transaction that is rolled back. */
-  async function inTx<T>(fn: () => Promise<T>): Promise<T> { await q("begin"); try { return await fn(); } finally { await q("rollback"); } }
 
   // P1 (H-A): no restore entry at all; the newest entries removed, then the next 30-minute backup records the shortened record
   it("entries removed with no restore entry stay a break after the next backup: the backup that held them is still held against the record, and the break named exactly", async () => {
@@ -1204,7 +1204,6 @@ describe("a restore explains only the backups that do not hold it; the retention
     const r = await runGodCheck(transitionClient() as never, n, { store, identity: IDENTITY, ...(o.now ? { now: () => o.now! } : {}), ...(o.retain ? { retain: o.retain } : {}) });
     return { r, severity: n.sent[0]?.severity, summary: n.sent[0]?.summary, details: n.sent[0]?.details };
   };
-  async function inTx<T>(fn: () => Promise<T>): Promise<T> { await q("begin"); try { return await fn(); } finally { await q("rollback"); } }
   const append = async (n: number) => { for (let i = 0; i < n; i++) await q(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person'))`, [U.stephen]); };
   const cut = (above: number) => state.db!.exec(`${OFF} delete from god_record where seq > ${above}; ${ON}`);
 
@@ -1461,7 +1460,6 @@ describe("backups never go back; a restore explains only a backup whose own copy
     const r = await runGodCheck(transitionClient() as never, n, { store, identity: ID, ...(retain ? { retain } : {}) });
     return { r, severity: n.sent[0]?.severity, summary: n.sent[0]?.summary };
   };
-  async function inTx<T>(fn: () => Promise<T>): Promise<T> { await q("begin"); try { return await fn(); } finally { await q("rollback"); } }
   const append = async (n: number) => { for (let i = 0; i < n; i++) await q(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person'))`, [U.stephen]); };
   /** A client whose export_snapshot sees `hide` (in a savepoint rolled back right after the snapshot): what an owner with direct
    *  access does around the 30-minute export, since the snapshot is one call that sees one MVCC snapshot (the reviewer's P1, P2). */
@@ -1576,7 +1574,6 @@ describe("review round 5: a restore excuses only what it explains; copies verifi
     const r = await runGodCheck(transitionClient() as never, n, { store, identity: ID, ...(retain ? { retain } : {}) });
     return { r, severity: n.sent[0]?.severity, summary: n.sent[0]?.summary };
   };
-  async function inTx<T>(fn: () => Promise<T>): Promise<T> { await q("begin"); try { return await fn(); } finally { await q("rollback"); } }
   const append = async (n: number) => { for (let i = 0; i < n; i++) await q(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person'))`, [U.stephen]); };
   const shaping = (hide: string) => {
     const base = transitionClient() as unknown as { rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown> };
@@ -1808,7 +1805,6 @@ describe("review round 6: the copy's columns in its key, a copy that does not pa
     const r = await runGodCheck(transitionClient() as never, n, { store, identity: ID, ...(retain ? { retain } : {}) });
     return { r, severity: n.sent[0]?.severity, summary: n.sent[0]?.summary };
   };
-  async function inTx<T>(fn: () => Promise<T>): Promise<T> { await q("begin"); try { return await fn(); } finally { await q("rollback"); } }
   const append = async (n: number) => { for (let i = 0; i < n; i++) await q(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person'))`, [U.stephen]); };
   type Rpc = (fn: string, args?: Record<string, unknown>) => Promise<unknown>;
   /** A client whose `fn` answers as `answer` says, the rest as the database does. */

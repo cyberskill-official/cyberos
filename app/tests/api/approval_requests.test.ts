@@ -15,7 +15,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
-import { U } from "../db";
+import { U, withRollback } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { ACT_REQUEST_KINDS, AGENT_CODES, GRANT_DECISIONS, GRANT_RECORD_KINDS, REQUEST_KINDS, REQUEST_STATES, type RequestKind } from "@/domain/agents";
@@ -476,17 +476,20 @@ describe("the act kinds: granted only by the act's own record for the same subje
 
 describe("stale: a request whose subject changed is not granted (ADR-019 points 2 and 3; DEC-456 Q2)", () => {
   it("a gate1 request on a digest that no longer matches reads stale; a decline records the stale mark and changes nothing more", async () => {
-    const rev = await f.revision(await newPackage(), memberB);
-    const r = await raiseAs(memberB, "gate1", { revision: rev.id });
-    const id = r.body.request.id;
-    await q(`alter table package_revisions disable trigger user`);
-    try { await q(`update package_revisions set content_sha256 = $2 where id = $1`, [rev.id, sha("changed")]); }
-    finally { await q(`alter table package_revisions enable trigger user`); }
-    expect(await stateOf(id)).toBe("stale");
-    const x = await decide(decline, id, approverB);
-    expect([x.status, x.body.status, x.body.request.state]).toEqual([200, "unchanged", "stale"]);
-    expect((await q<{ s: string }>(`select state as s from approval_requests where id = $1`, [id]))[0].s).toBe("stale");
-    expect(await grants(id)).toEqual([]);
+    // This case turns a trigger off. Thus it runs in one transaction on one connection, and the transaction is rolled back.
+    await withRollback(state.db!, async () => {
+      const rev = await f.revision(await newPackage(), memberB);
+      const r = await raiseAs(memberB, "gate1", { revision: rev.id });
+      const id = r.body.request.id;
+      await q(`alter table package_revisions disable trigger user`);
+      try { await q(`update package_revisions set content_sha256 = $2 where id = $1`, [rev.id, sha("changed")]); }
+      finally { await q(`alter table package_revisions enable trigger user`); }
+      expect(await stateOf(id)).toBe("stale");
+      const x = await decide(decline, id, approverB);
+      expect([x.status, x.body.status, x.body.request.state]).toEqual([200, "unchanged", "stale"]);
+      expect((await q<{ s: string }>(`select state as s from approval_requests where id = $1`, [id]))[0].s).toBe("stale");
+      expect(await grants(id)).toEqual([]);
+    });
   });
   it("a spending request whose stored digest no longer matches: a grant is refused 412 request_stale and the mark is recorded", async () => {
     const r = await raiseAs("agent", "spending", { amount_usd: 3 }, projectB);
@@ -526,24 +529,27 @@ describe("stale: a request whose subject changed is not granted (ADR-019 points 
     expect(await grants(byPerson.body.request.id)).toEqual([]);
   });
   it("a request with no project by a person whose admission ended stays stale after a new admission; a grant is refused 412 (review of a9d9b3aa4..bed4b5d4b, M-2, L-5)", async () => {
-    const person = await f.person("Ends B");
-    const r = await raiseAs(person, "spending", { amount_usd: 2 }, null);
-    const id = r.body.request.id;
-    expect(r.body.request.granter).toBe(U.stephen);
-    await rpc("end_admission", [person, "left the organization", U.stephen, rid(), "session"]);
-    expect([await stored(id), await stateOf(id)]).toEqual(["stale", "stale"]);
-    await q(`update users set admitted_at = now(), admitted_by = $2 where id = $1`, [person, U.stephen]);
-    expect([await stored(id), await stateOf(id)]).toEqual(["stale", "stale"]);
-    expect((await decide(grant, id, U.stephen)).body.status).toBe("unchanged");
-    // a request that reads stale but has no mark yet is refused 412 by the grant, which records the mark
-    const other = await f.person("Ends C");
-    const o = await raiseAs(other, "spending", { amount_usd: 2 }, null);
-    await q(`alter table users disable trigger users_stale_requests`);
-    try { await q(`update users set admitted_at = null where id = $1`, [other]); }
-    finally { await q(`alter table users enable trigger users_stale_requests`); }
-    expect([await stored(o.body.request.id), await stateOf(o.body.request.id)]).toEqual(["pending", "stale"]);
-    const x = await decide(grant, o.body.request.id, U.stephen);
-    expect([x.status, x.body.reason, await stored(o.body.request.id)]).toEqual([412, "agent:request_stale", "stale"]);
+    // This case turns a trigger off. Thus it runs in one transaction on one connection, and the transaction is rolled back.
+    await withRollback(state.db!, async () => {
+      const person = await f.person("Ends B");
+      const r = await raiseAs(person, "spending", { amount_usd: 2 }, null);
+      const id = r.body.request.id;
+      expect(r.body.request.granter).toBe(U.stephen);
+      await rpc("end_admission", [person, "left the organization", U.stephen, rid(), "session"]);
+      expect([await stored(id), await stateOf(id)]).toEqual(["stale", "stale"]);
+      await q(`update users set admitted_at = now(), admitted_by = $2 where id = $1`, [person, U.stephen]);
+      expect([await stored(id), await stateOf(id)]).toEqual(["stale", "stale"]);
+      expect((await decide(grant, id, U.stephen)).body.status).toBe("unchanged");
+      // a request that reads stale but has no mark yet is refused 412 by the grant, which records the mark
+      const other = await f.person("Ends C");
+      const o = await raiseAs(other, "spending", { amount_usd: 2 }, null);
+      await q(`alter table users disable trigger users_stale_requests`);
+      try { await q(`update users set admitted_at = null where id = $1`, [other]); }
+      finally { await q(`alter table users enable trigger users_stale_requests`); }
+      expect([await stored(o.body.request.id), await stateOf(o.body.request.id)]).toEqual(["pending", "stale"]);
+      const x = await decide(grant, o.body.request.id, U.stephen);
+      expect([x.status, x.body.reason, await stored(o.body.request.id)]).toEqual([412, "agent:request_stale", "stale"]);
+    });
   });
   it("a request with no project by an agent account whose last credential ended is stale; one whose credential expired reads stale (review of a9d9b3aa4..bed4b5d4b, L-5)", async () => {
     const mk = async (name: string) => (await rpc("register_service_identity", [name, U.stephen, false, "agent", later(),
@@ -633,18 +639,21 @@ describe("the reads and the withdrawal (REQ-INB-03, REQ-INB-04)", () => {
     expect((await read(memberB)).status).toBe(404);
   });
   it("the person who decided a request still reads it after another person became its granter (review of fc0215f11..a9d9b3aa4, L-3)", async () => {
-    const first = await f.person("First approver");
-    const { project } = await f.project(first, [agent.id]);
-    const r = await raiseAs("agent", "open_choice", { question: "Which way?" }, project);
-    const id = r.body.request.id;
-    expect((await decide(decline, id, first)).status).toBe(200);
-    await q(`alter table approver_assignments disable trigger user`);
-    try { await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [project]); }
-    finally { await q(`alter table approver_assignments enable trigger user`); }
-    expect((await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g).toBeNull();
-    as(first);
-    try { expect((await res(one(get(`/api/v1/requests/${id}`), ctx({ requestId: id })))).status).toBe(200); }
-    finally { as(U.stephen); }
+    // This case turns a trigger off. Thus it runs in one transaction on one connection, and the transaction is rolled back.
+    await withRollback(state.db!, async () => {
+      const first = await f.person("First approver");
+      const { project } = await f.project(first, [agent.id]);
+      const r = await raiseAs("agent", "open_choice", { question: "Which way?" }, project);
+      const id = r.body.request.id;
+      expect((await decide(decline, id, first)).status).toBe(200);
+      await q(`alter table approver_assignments disable trigger user`);
+      try { await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [project]); }
+      finally { await q(`alter table approver_assignments enable trigger user`); }
+      expect((await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g).toBeNull();
+      as(first);
+      try { expect((await res(one(get(`/api/v1/requests/${id}`), ctx({ requestId: id })))).status).toBe(200); }
+      finally { as(U.stephen); }
+    });
   });
   it("the raiser withdraws its pending request; anyone else gets 404; a closed request stays as it is", async () => {
     const r = await raiseAs("agent", "tag_release", { tag: "v9" }, projectB);
