@@ -37,6 +37,7 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 authorized-packages: SDD-DIST-01 — DEC-180
 authorized-packages: SDD-UI-01 — DEC-240
 authorized-packages: SDD-UX-01 — DEC-291
+authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07; DEC-415 names it in its second scope: token, which status.py does not read) — DEC-415
 
 - **Gate 1, first wave** — DEC-039 approves package `2da52a92` (readiness DEC-033; C-11 review by Demo recorded in DEC-038 after the verification facts DEC-034, DEC-035, DEC-037 and the procedure decision DEC-036). Governs the first wave; scope list above.
 - **Gate 1, GOD-role revision v0.2** — DEC-051 approves package `a04a9795` (readiness DEC-048; review RV2 facts DEC-049; review record DEC-050). Authorizes SDD-GOD-01 (T-GOD-01, T-GOD-02) only. Explicitly **not** authorized by it: granting GOD to anyone or recording any override before the GOD-role delivery passes Gate 2. That delivery passed Gate 2 in DEC-207; a grant is S's own recorded act in the GUI (DEC-181), never a session's.
