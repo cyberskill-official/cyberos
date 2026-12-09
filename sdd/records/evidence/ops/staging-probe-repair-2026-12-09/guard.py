@@ -1,0 +1,489 @@
+#!/usr/bin/env python3
+"""Session guard: staging only, exact reviewed subject; scratch, not product code."""
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import quote, unquote, urlencode, urlsplit
+import json
+import os
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[5]
+# EXPECTED_HEAD is the PR #679 merge on impl/first-wave (SDD-AGT-01, revision v0.27.4).
+# Staging holds 0001 to 0167 since the guarded push of 2026-12-09 02:44 +07 (../staging-0146-0167-2026-12-09/).
+# The suite run after the push changed the staging schema and committed the change.
+# The beforeAll of tests/api/god_acts.test.ts renamed god_operations() to god_operations_declared().
+# It then created a wrapper god_operations() that adds the operation 'probe', and the function god_probe(uuid, uuid, uuid).
+# Authorization (DEC-066): Stephen's word of 2026-12-09 10:39 +07 is "repair staging only, through the guard, in one
+# transaction". The repair drops the wrapper, renames god_operations_declared back to god_operations and drops god_probe.
+# Then it reads back the grants and the 0168 anchor. Nothing else may be written.
+# The probe entries in god_record stay, because god_record is append-only. This guard does not write god_record.
+# This guard has no push, dry-run or suite mode: no migration and no test run is authorized now.
+EXPECTED_HEAD = 'a0cfaec1fb191792272fac6ac3b88d071997db12'
+EXPECTED_TREE = '5e61acdabfc20be8697dad20ad99cc8b7c56ab23'
+EXPECTED_BRANCH = 'impl/staging-0163-0167-2026-12-09-run'   # a worktree branch at that merge, no commit of its own while the guard runs
+STAGING_REF = 'aizqfuyuyghzzwgyiffm'
+HOST = 'aws-0-ap-southeast-1.pooler.supabase.com'
+# the reviewed migrations and their SHA-256 at that merge, in order (two lists, so the secret scan reads no file name as a key)
+NAMES = [
+    '0146_god_record.sql',
+    '0147_service_identities.sql',
+    '0148_god_acts.sql',
+    '0149_god_record_read.sql',
+    '0150_god_set_aside.sql',
+    '0151_god_core_guards.sql',
+    '0152_attestation_paired_devices.sql',
+    '0153_cloud_sweep_lapsed_sends.sql',
+    '0154_job_and_decision_order_lows.sql',
+    '0155_independent_review_own_upload.sql',
+    '0156_god_sdd_guards.sql',
+    '0157_god_change_delete.sql',
+    '0158_god_state_gaps.sql',
+    '0159_god_audit_fixes.sql',
+    '0160_god_answerable_rule.sql',
+    '0161_god_retired_not_directable.sql',
+    '0162_god_audit_lows.sql',
+    '0163_paired_credentials.sql',
+    '0164_admission_end_credentials.sql',
+    '0165_agent_accounts.sql',
+    '0166_approval_inbox.sql',
+    '0167_v0274_approval_inbox.sql',
+]
+PINS = [
+    '7952bd75e87d40b63bea36fe14fe5ec9b5965c4211d2efa67f4e5ab97b5cc7d8',
+    'afc87af4f268d15350ef008fa3b9e35090ea7499ebcb904a8291958b2041e9c6',
+    '1b115059a7b82b7cae2ac01e878fd7ccf1e374894f853e362fe1732ed6ec68c4',
+    '1a354686c655ac05bb9326fee1e9b5e4fa435085495e32f53c04e6884535e87f',
+    'e0999770f7da559b49105c084bd953d366ffdbd392cc6bec6070dcbd2f3aae05',
+    'd67cbd98d63ab77422f1831e266c326950642ad1d61e12319a2031767521f191',
+    '0fbccc4a536a64671a2a7dfa4188e33570cd6fa020d2b00c158eb5c4c54f7c13',
+    '181674e0a3b32fda593e6d994b3fd03100caf494abbad2693de755c0e9a26109',
+    'f5c510e3462ce30f7c28457058a5dbe5b4bd0d7c4b7e311ec82acadaee3b90d8',
+    '0deeda22be97911c4a21c9a684a103ce6be7020bf06eeca2fa7889e3c0288ca0',
+    '1461fd394ef76ce15de594f516a6c4ecea2c55374093b88ac01fe00ed5cfe51d',
+    '0d139ba86c52c04de7ebf68e2975c869b6c11fd8b800ed505e13e02acfb14eb8',
+    '13e0a88c4bb89c7d3f88bf16ef65224e14c6bc0e40fb647a7a98718f45c19fc3',
+    '1ab71b09f2a30a5b6ac89ffe16d8131ed01731c852cc54e3a79d0c95b0c97efb',
+    'd966f361c5f5d91f20686ab3b55596b42a88cdbdc9d82862ee01f2d358d0e653',
+    'eed135182ad85a08aaaefa4a18af18a8ea3c1dc19cd0061db85cf65b1da7fce5',
+    'f84280bd8451efdbdc3900e18599b215bac749ea87834b14db34771b692d5095',
+    '5b17496d15044f2852b55b2f3e16f497138bdfe6cea97098f2ae4f099bab1830',
+    'f6c9191dfbffd4a6d625d5f086cb2b4d1e249a2593722617cc6d8e5301f9bc1b',
+    '4e8b5fb4b8e4902a48df376c913494425b303c2b3f227118489c5be2b8defe46',
+    '29705b1496bcce6c23a5e2dbafa4fcc72fa599e2d8cf4574074cf99a5c97b094',
+    '0a19a01c23be02ffde728b1b2220bb0e61d2106eb56d61ed107f9ab5eb8dd48f',
+]
+FILES = dict(zip(NAMES, PINS))
+BEFORE = 145   # the local check of validate: 0146 to 0167 are the last 22 files
+AFTER = 167    # staging must hold 0001 to 0167, local = remote, nothing pending
+# The worktree has no env file of its own. The guard reads the env file of the main checkout and never sources it.
+# Only the key of each line is read. Only the STAGING_DATABASE_URL value is kept. No line is printed.
+ENV_FILE = Path('/Users/stephencheng/Projects/CyberSkill/cyberos/app/.env.local')
+ENV_KEY = 'STAGING_DATABASE_URL'
+CA_SHA = '700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7'
+CONFIG_SHA = '5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca'
+# The Supabase CLI 2.119.0 of the earlier guards is no longer on this machine.
+# The guard calls the installed binary 3.5.0 by its full path and pins it by hash. Nothing is downloaded.
+# In 3.5.0, --db-url is deprecated but accepted. Its help says "use --remote=<db-url>".
+# --agent no and --output-format text keep the text table and the dry-run list that the parsers below read.
+# Without them, agent detection can change the output to JSON.
+CLI = Path('/opt/homebrew/Cellar/supabase/3.5.0/bin/supabase')
+CLI_VERSION = '3.5.0'
+CLI_SHA = '124d96159873a5f64d060cee3bb0bce054af513e0ef568a37fe717b1a6ec7232'
+CLI_FLAGS = ['--agent', 'no', '--output-format', 'text']
+MODES = {'validate', 'list', 'readonly', 'probe-read', 'probe-repair'}
+# The expected state, read offline from files at EXPECTED_HEAD and pinned by SHA-256 (validate checks them).
+# The body (prosrc) of god_operations() that 0160 created and the migrations to 0167 left. Source: the god_operations
+# block of app/supabase/schema.snapshot.sql. The same text is in 0160_god_answerable_rule.sql once.
+DECLARED_BODY_SHA = 'b02d05cb185421f96e5cff3b97ff6b0eb1a1afa6b2d9654714b611ce90a5b5f1'
+DECLARED_RESULT = ('TABLE(name text, fn text, subject_kind text, id_arg text, kind_arg text, change text, effect text, '
+                   'undo text)')
+# The bodies that tests/api/god_acts.test.ts gives the wrapper god_operations() and god_probe().
+WRAPPER_BODY_SHA = '6b5a03e7dda572542dfe9023d79ba64fac91ecc3261c0f481ad86c0b4a51029c'
+PROBE_BODY_SHA = '04a880f901200941226669471e12e41c989ce65c4f39009da8181f7ba762b374'
+PROBE_ARGS = 'p_user uuid, p_actor uuid, p_request_id uuid'
+# The anchor v_old4 of 0168_god_change_admission.sql (end_admission's undo note). 0168 is not at EXPECTED_HEAD.
+# Source: 0168 at 0aaf41ccfaffbda4089fb416fd9cb0529fb74bbe (the PR #680 merge), file SHA-256
+# 4591c29d91d3c28ea79886ad55535b5d15e5eb2c1015fb306c78091462ebf3cd. 0168 refuses unless the anchor is in
+# pg_get_functiondef('god_operations()') exactly once. validate checks that the pinned body holds it exactly once.
+V_OLD4 = ("'The record changes in place: the person is admitted again on the Organization screen; "
+          "the GOD record keeps the fingerprint of what was there before.'")
+V_OLD4_SHA = '52edb6f11d04a0f78aa094957bc8f4bb2da32808921372593e63699d8d4deb83'
+# The repair, word for word. It runs in one transaction with the checks of PROBE_SCRIPT before and after it.
+REPAIR_SQL = [
+    'drop function public.god_operations()',
+    'alter function public.god_operations_declared() rename to god_operations',
+    'drop function public.god_probe(uuid, uuid, uuid)',
+]
+# The read and the repair. Node, through scripts/pg-connect.mjs: TLS verify-full with the pinned CA.
+# The password comes only from PGPASSWORD. The script prints hashes and catalog facts, never a function body.
+# PROBE_MODE read: one READ ONLY transaction; exit 0 when the read is complete.
+# PROBE_MODE expect-bad: as read, and exit 1 unless the state is the expected bad state.
+# PROBE_MODE repair: in one transaction, check the bad state again, run REPAIR_SQL, and check the repaired state.
+# It commits only when every check holds; otherwise it rolls back and exits 1. Then it reads back in a READ ONLY transaction.
+PROBE_SCRIPT = r'''
+const { pathToFileURL } = await import('node:url');
+const { createHash } = await import('node:crypto');
+const { connectClient } = await import(pathToFileURL(process.cwd() + '/scripts/pg-connect.mjs').href);
+const X = JSON.parse(process.env.PROBE_EXPECT);
+const mode = process.env.PROBE_MODE;
+const sha = (t) => createHash('sha256').update(t, 'utf8').digest('hex');
+const c = connectClient(process.env.STAGING_DATABASE_URL);
+const q = async (sql, params) => (await c.query(sql, params)).rows;
+
+const FUNCTIONS_SQL = `select n.nspname as schema, p.proname as name, p.oid::bigint::text as oid,
+    pg_get_function_identity_arguments(p.oid) as args, pg_get_function_result(p.oid) as result,
+    pg_get_userbyid(p.proowner) as owner, p.prosecdef as security_definer, p.proconfig as config,
+    p.provolatile as volatility, l.lanname as language, p.proacl is null as default_acl,
+    coalesce((select json_agg(json_build_object('grantee', case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end,
+                                                'privilege', a.privilege_type) order by a.grantee, a.privilege_type)
+              from aclexplode(p.proacl) a where a.grantee <> p.proowner), '[]'::json) as grants,
+    has_function_privilege('anon', p.oid, 'execute') as anon,
+    has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
+    has_function_privilege('service_role', p.oid, 'execute') as service_role,
+    p.prosrc as src, pg_get_functiondef(p.oid) as def
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+  where p.proname in ('god_operations', 'god_operations_declared') or p.proname like 'god\\_probe%'
+  order by n.nspname, p.proname, 4`;
+
+async function facts() {
+  const fns = (await q(FUNCTIONS_SQL)).map((f) => {
+    const { src, def, ...rest } = f;
+    return { ...rest, src_sha256: sha(src), def_sha256: sha(def), anchor_count: def.split(X.anchor).length - 1 };
+  });
+  const [mig] = await q('select count(*)::int as n, max(version) as latest from supabase_migrations.schema_migrations');
+  const [rec] = await q('select count(*)::bigint::text as n, min(seq)::text as lo, max(seq)::text as hi from god_record');
+  const kinds = await q('select entry_kind, count(*)::int as n from god_record group by 1 order by 1');
+  const gaps = await q(`select s::text from generate_series(1, coalesce((select max(seq) from god_record), 0)) s
+                        where not exists (select 1 from god_record g where g.seq = s) order by s limit 20`);
+  const [chain] = await q('select verify_god_chain(null, null)::text as first_bad');
+  const [rls] = await q(`select relrowsecurity as rls, relforcerowsecurity as force_rls from pg_class where oid = 'public.god_record'::regclass`);
+  const wrapperProbe = fns.some((f) => f.schema === 'public' && f.name === 'god_operations' && f.args === '' && f.src_sha256 === X.wrapper)
+    ? (await q(`select count(*)::int as n from god_operations() o where o.name = 'probe'`))[0].n : null;
+  return { fns, mig, rec, kinds, gaps: gaps.map((g) => g.s), chain: chain.first_bad, rls, wrapperProbe };
+}
+
+function show(F, title) {
+  console.log(`\n${title}`);
+  console.log(`migrations applied: ${F.mig.n}, latest ${F.mig.latest}`);
+  for (const f of F.fns) {
+    console.log(`function ${f.schema}.${f.name}(${f.args}) oid ${f.oid}`);
+    console.log(`  owner ${f.owner}; security definer ${f.security_definer}; language ${f.language}; volatility ${f.volatility}; config ${JSON.stringify(f.config)}`);
+    console.log(`  result ${f.result}`);
+    console.log(`  ACL: ${f.default_acl ? 'the built-in default (EXECUTE to PUBLIC)' : 'grants beyond the owner ' + JSON.stringify(f.grants)}`);
+    console.log(`  execute: anon ${f.anon}, authenticated ${f.authenticated}, service_role ${f.service_role}`);
+    console.log(`  sha256 of pg_get_functiondef ${f.def_sha256}; sha256 of the body ${f.src_sha256}; 0168 anchor v_old4 in the definition: ${f.anchor_count}`);
+  }
+  if (F.wrapperProbe !== null) console.log(`the wrapper god_operations() returns ${F.wrapperProbe} row(s) named 'probe'`);
+  console.log(`god_record: ${F.rec.n} entries, seq ${F.rec.lo} to ${F.rec.hi}; by entry_kind ${JSON.stringify(F.kinds)}`);
+  console.log(`god_record restore entries: ${(F.kinds.find((k) => k.entry_kind === 'restore') ?? { n: 0 }).n}`);
+  console.log(`god_record seq contiguous from 1: ${F.gaps.length === 0 && (F.rec.n === '0' || F.rec.lo === '1')}; first missing seq (up to 20): ${JSON.stringify(F.gaps)}`);
+  console.log(`verify_god_chain(null, null): ${F.chain === null ? 'null (the chain is whole)' : F.chain + ' (the first bad or missing seq)'}`);
+  console.log(`god_record row-level security ${F.rls.rls}, forced ${F.rls.force_rls}`);
+}
+
+// the declared operations as 0160 to 0167 left them: body, result, sql, immutable, search_path, not security definer,
+// no EXECUTE beyond the owner (0150 revokes it from public, anon, authenticated, service_role; schema.snapshot.sql agrees)
+function isDeclared(f) {
+  const r = [];
+  if (f.src_sha256 !== X.declared) r.push(`body sha256 ${f.src_sha256} is not the body 0160 to 0167 left (${X.declared})`);
+  if (f.result !== X.result) r.push(`result ${f.result}`);
+  if (f.language !== 'sql' || f.volatility !== 'i' || f.security_definer) r.push('not sql, immutable, security invoker');
+  if (JSON.stringify(f.config) !== JSON.stringify(['search_path=public'])) r.push(`config ${JSON.stringify(f.config)}`);
+  if (f.default_acl || f.grants.length || f.anon || f.authenticated || f.service_role) r.push('EXECUTE beyond the owner');
+  return r;
+}
+
+function classify(F) {
+  const key = (f) => `${f.schema}.${f.name}(${f.args})`;
+  const by = new Map(F.fns.map((f) => [key(f), f]));
+  const W = by.get('public.god_operations()'), D = by.get('public.god_operations_declared()');
+  const P = by.get(`public.god_probe(${X.probeArgs})`);
+  const migOk = F.mig.n === 167 && F.mig.latest === '0167';
+  const bad = [];
+  if (!migOk) bad.push(`staging is not at 0167 (${F.mig.n} applied, latest ${F.mig.latest}): a migration after 0167 may have re-created god_operations; this needs a different repair and a new word`);
+  if (F.fns.length !== 3 || !W || !D || !P) bad.push(`the functions are not exactly the wrapper, god_operations_declared() and god_probe(${X.probeArgs}): ${F.fns.map(key).join(', ')}`);
+  if (W && (W.src_sha256 !== X.wrapper || W.language !== 'sql')) bad.push('god_operations() is not the test wrapper');
+  if (W && W.src_sha256 === X.wrapper && F.wrapperProbe !== 1) bad.push(`the wrapper does not declare 'probe' once (${F.wrapperProbe})`);
+  if (D) for (const r of isDeclared(D)) bad.push('god_operations_declared(): ' + r + (r.startsWith('body') ? ': a migration after the rename may have re-created god_operations, so god_operations_declared holds an older body; this needs a different repair and a new word' : ''));
+  if (D && D.anchor_count !== 1) bad.push(`god_operations_declared() holds the 0168 anchor ${D.anchor_count} times`);
+  if (P && (P.src_sha256 !== X.probe || P.language !== 'sql')) bad.push('god_probe() is not the test function');
+  const fixed = [];
+  if (!migOk) fixed.push('staging is not at 0167');
+  if (F.fns.length !== 1 || !W) fixed.push(`the functions are not exactly god_operations(): ${F.fns.map(key).join(', ')}`);
+  if (W) for (const r of isDeclared(W)) fixed.push('god_operations(): ' + r);
+  if (W && W.anchor_count !== 1) fixed.push(`the 0168 anchor is in pg_get_functiondef('god_operations()') ${W.anchor_count} times`);
+  if (!bad.length) return { state: 'bad', reasons: [] };
+  if (!fixed.length) return { state: 'repaired', reasons: [] };
+  return { state: 'other', reasons: bad, repairedReasons: fixed };
+}
+
+function report(C) {
+  if (C.state === 'bad') console.log('STATE: bad, exactly the expected state after the suite (wrapper, god_operations_declared with the 0160 body, god_probe)');
+  else if (C.state === 'repaired') console.log('STATE: repaired (god_operations() with the 0160 body, its ACL and the 0168 anchor once; no wrapper, no god_probe, no god_operations_declared)');
+  else { console.log('STATE: other, neither the expected bad state nor the repaired state'); for (const r of C.reasons) console.log('  not the bad state: ' + r); for (const r of C.repairedReasons) console.log('  not repaired: ' + r); }
+}
+
+async function readOnly(title) {
+  await c.query('begin transaction read only');
+  try {
+    await c.query("set local statement_timeout = '60s'");
+    console.log(`read only: ${(await q('show transaction_read_only'))[0].transaction_read_only}; session role ${(await q('select session_user::text as u'))[0].u}; at ${(await q('select now()::text as t'))[0].t}`);
+    const F = await facts();
+    show(F, title);
+    return F;
+  } finally { await c.query('rollback'); }
+}
+
+let code = 0;
+await c.connect();
+try {
+  const F = await readOnly('READ');
+  const C = classify(F);
+  report(C);
+  if (mode === 'expect-bad' && C.state !== 'bad') { console.log('RESULT: refused, staging is not in the expected bad state; nothing written'); code = 1; }
+  if (mode === 'repair') {
+    if (C.state !== 'bad') { console.log('RESULT: refused, staging is not in the expected bad state; nothing written'); code = 1; }
+    else {
+      let committed = false;
+      await c.query('begin');
+      try {
+        await c.query("set local statement_timeout = '60s'");
+        await c.query("set local lock_timeout = '10s'");
+        const pre = classify(await facts());
+        if (pre.state !== 'bad') throw new Error('in the transaction, the state is not the expected bad state: ' + pre.reasons.join('; '));
+        for (const sql of X.repair) { console.log('RUN: ' + sql); await c.query(sql); }
+        const postF = await facts();
+        show(postF, 'IN THE TRANSACTION, AFTER THE REPAIR');
+        const post = classify(postF);
+        if (post.state !== 'repaired') throw new Error('after the repair, the state is not the repaired state: ' + (post.repairedReasons ?? []).join('; '));
+        await c.query('commit');
+        committed = true;
+        console.log('COMMITTED');
+      } catch (e) {
+        if (!committed) { await c.query('rollback').catch(() => {}); console.log('ROLLED BACK: ' + e.message); }
+        code = 1;
+      }
+      const after = classify(await readOnly('READ BACK'));
+      report(after);
+      if (after.state !== 'repaired') code = 1;
+      console.log(code === 0 ? 'RESULT: repaired and read back' : 'RESULT: refused or failed; see above');
+    }
+  }
+} finally { await c.end(); }
+process.exit(code);
+'''
+
+
+class Refusal(Exception):
+    pass
+
+
+def require(ok, reason):
+    if not ok:
+        raise Refusal(reason)
+
+
+def git(root, *args):
+    return subprocess.check_output(['git', '-C', str(root), *args], text=True,
+                                   env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'}).strip()
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def text_sha(text):
+    return sha256(text.encode('utf-8')).hexdigest()
+
+
+def probe_pins(app):
+    """Offline: the pinned bodies and the anchor agree with the files at EXPECTED_HEAD."""
+    snap = (app / 'supabase/schema.snapshot.sql').read_text(encoding='utf-8')
+    block = snap.split('\n-- god_operations\n', 1)[1].split('\n-- no EXECUTE beyond the owner: FUNCTION public.god_operations()', 1)[0]
+    head, body = block.split('\nAS $function$', 1)
+    require(body.endswith('$function$;'), 'the god_operations block of the snapshot has another shape')
+    body = body[:-len('$function$;')]
+    require(text_sha(body) == DECLARED_BODY_SHA, 'the god_operations body of the snapshot changed')
+    require(head == ('CREATE OR REPLACE FUNCTION public.god_operations()\n RETURNS ' + DECLARED_RESULT +
+                     "\n LANGUAGE sql\n IMMUTABLE\n SET search_path TO 'public'"), 'the god_operations header of the snapshot changed')
+    require(snap.count('-- no EXECUTE beyond the owner: FUNCTION public.god_operations()\n') == 1, 'the snapshot ACL of god_operations changed')
+    m0160 = (app / 'supabase/migrations/0160_god_answerable_rule.sql').read_text(encoding='utf-8')
+    require(m0160.count(body) == 1, 'the god_operations body is not in 0160 once')
+    require(text_sha(V_OLD4) == V_OLD4_SHA and body.count(V_OLD4) == 1, 'the 0168 anchor is not in the body once')
+    test = (app / 'tests/api/god_acts.test.ts').read_text(encoding='utf-8')
+    wrapper = test[test.index('create function god_operations() returns table'):].split('$f$')[1]
+    probe = test[test.index('create function god_probe(' + PROBE_ARGS + ')'):].split('$f$')[1]
+    require(text_sha(wrapper) == WRAPPER_BODY_SHA and text_sha(probe) == PROBE_BODY_SHA, 'the test wrapper or god_probe changed')
+
+
+def staging_url():
+    """The value of the one STAGING_DATABASE_URL line. Only the key of each line is read. Only this value is kept."""
+    require(ENV_FILE.is_file() and not ENV_FILE.is_symlink(), 'env file missing or a link')
+    entries = []
+    with ENV_FILE.open() as f:
+        for line in f:
+            key, sep, _ = line.partition('=')
+            if sep and key.strip() == ENV_KEY:
+                value = line.split('=', 1)[1].strip()
+                if len(value) > 1 and value[0] in ('"', "'") and value[-1] == value[0]:
+                    value = value[1:-1]
+                entries.append(value)
+    require(len(entries) == 1, 'expected exactly one ' + ENV_KEY + ' line')
+    return entries[0]
+
+
+def validate(root=ROOT, ambient=None):
+    ambient = os.environ if ambient is None else ambient
+    # PRODUCTION_DATABASE_URL and all other database or TLS variables must not be in the environment.
+    # The guard and its children see only the staging values that the guard reads itself.
+    forbidden = {'DATABASE_URL', 'PRODUCTION_DATABASE_URL', 'STAGING_DATABASE_URL',
+                 'SUPABASE_DB_URL', 'SUPABASE_DB_PASSWORD', 'SUPABASE_CA_FILE', 'NODE_TLS_REJECT_UNAUTHORIZED'}
+    require(not (forbidden & ambient.keys()) and not any(k.startswith('PG') for k in ambient),
+            'ambient database/TLS variables must be unset')
+    require(git(root, 'rev-parse', 'HEAD') == EXPECTED_HEAD, 'HEAD changed')
+    require(git(root, 'rev-parse', 'HEAD:app') == EXPECTED_TREE, 'app tree changed')
+    require(git(root, 'branch', '--show-current') == EXPECTED_BRANCH, 'wrong branch')
+    require(not git(root, 'status', '--porcelain', '--untracked-files=all', '--', 'app'),
+            'app has uncommitted or untracked files')
+    app = root / 'app'
+    migrations = app / 'supabase/migrations'
+    local = sorted(p.name for p in migrations.glob('*.sql'))
+    require(len(local) == AFTER and [n[:4] for n in local] == [f'{i:04d}' for i in range(1, AFTER + 1)] and
+            local[BEFORE:] == list(FILES), 'local migrations are not exactly 0001 to 0167')
+    for name, expected in FILES.items():
+        require(digest(migrations / name) == expected, 'migration hash changed: ' + name)
+    ca = app / 'supabase/prod-ca-2021.crt'
+    require(digest(ca) == CA_SHA, 'CA hash changed')
+    require(digest(app / 'supabase/config.toml') == CONFIG_SHA, 'config hash changed')
+    require(CLI.is_file() and digest(CLI) == CLI_SHA, 'Supabase CLI binary missing or changed')
+    probe_pins(app)
+    raw = staging_url()
+    try:
+        u = urlsplit(raw)
+        # Only the staging session pooler: user postgres.<staging ref>, the pinned host, port 5432, database postgres.
+        # Any other ref or host (the main project included) is refused here, before a connection is made.
+        valid = (u.scheme in ('postgres', 'postgresql') and
+                 unquote(u.username or '') == 'postgres.' + STAGING_REF and
+                 u.hostname == HOST and u.port == 5432 and u.path == '/postgres' and
+                 '?' not in raw and '#' not in raw and bool(u.password) and
+                 not any(c.isspace() for c in raw))
+    except ValueError:
+        valid = False
+    require(valid, 'staging URL is not the exact allowed session pooler')
+    segment = u.password   # the password as written in the URL (percent-encoded or not)
+    password = unquote(segment)
+    require(not any(c in password for c in '\r\n\x00'), 'invalid password encoding')
+    # These are the forms of the secret that output or a report can hold.
+    # The match is case-insensitive (secret_pattern).
+    secrets = {password, segment, raw,
+               quote(password, safe=''), quote(password), quote(password, safe="!$&'()*+,;="),
+               quote(password, safe="!'()*-._~"),
+               json.dumps(password)[1:-1], json.dumps(password, ensure_ascii=False)[1:-1]}
+    secrets.discard('')
+    env = {k: ambient[k] for k in ('PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL') if k in ambient}
+    env.update(PGPASSWORD=password, PGSSLMODE='verify-full', PGSSLROOTCERT=str(ca),
+               SUPABASE_TELEMETRY_DISABLED='1', DO_NOT_TRACK='1', SUPABASE_NO_UPDATE_NOTIFIER='1')
+    # No child gets the URL from the env file.
+    # Each child gets the password only in PGPASSWORD, and a connection string without a password.
+    # The CLI string has sslmode=verify-full and the pinned CA.
+    # The node children use scripts/pg-connect.mjs, and node-postgres reads PGPASSWORD.
+    # Their string has no TLS parameters, because pg-connect sets verify-full with the pinned CA itself.
+    base = 'postgresql://' + quote('postgres.' + STAGING_REF, safe='') + '@' + HOST + ':5432/postgres'
+    cli_url = base + '?' + urlencode({'sslmode': 'verify-full', 'sslrootcert': str(ca)})
+    return {'root': root, 'app': app, 'ca': ca, 'env': env, 'node_url': base, 'password': password,
+            'secrets': secret_pattern(secrets), 'cli_url': cli_url}
+
+
+def secret_pattern(secrets):
+    # longest first, so that a form which holds a shorter form is replaced whole
+    return re.compile('|'.join(re.escape(s) for s in sorted(secrets, key=len, reverse=True)), re.IGNORECASE)
+
+
+def redact(ctx, text):
+    return ctx['secrets'].sub('[REDACTED]', text)
+
+
+WITHHELD = '[a line that is not valid UTF-8 is withheld]'
+
+
+def run(ctx, args, *, env=None):
+    process = subprocess.Popen(args, cwd=ctx['app'], env=env or ctx['env'], encoding='utf-8', errors='replace',
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    lines = []
+    try:
+        for line in process.stdout:
+            if '\ufffd' in line:
+                # Bytes that are not valid UTF-8 can hold the password in a form the redaction does not match.
+                # The line is not printed and not kept, so it goes into no evidence file.
+                line = WITHHELD + '\n'
+            line = redact(ctx, line)
+            lines.append(line)
+            print(line, end='', flush=True)
+    except BaseException:
+        # The read loop failed. Stop the child, so that it does not continue without the guard.
+        process.kill()
+        process.wait()
+        raise
+    code = process.wait()
+    require(code == 0, 'child command failed with exit ' + str(code))
+    return ''.join(lines)
+
+
+def cli(ctx, *args):
+    return run(ctx, [str(CLI), *args, *CLI_FLAGS, '--db-url', ctx['cli_url']])
+
+
+def listed(ctx):
+    """The (local, remote) version pairs of `migration list`, from its text table (cells in backquotes, '|' between)."""
+    out = cli(ctx, 'migration', 'list')
+    cells = [[x.strip(' `') for x in line.split('|')] for line in out.splitlines() if line.count('|') == 2]
+    return [(a, b) for a, b, _ in cells if a.isdigit() or b.isdigit()]
+
+
+def at_after(ctx):
+    want = [(f'{i:04d}', f'{i:04d}') for i in range(1, AFTER + 1)]
+    require(listed(ctx) == want, 'staging is not at 0167 with nothing pending')
+    print('AT 0167: 0001 to 0167 local = remote, nothing pending', flush=True)
+
+
+def probe(ctx, env, mode):
+    expect = {'declared': DECLARED_BODY_SHA, 'result': DECLARED_RESULT, 'wrapper': WRAPPER_BODY_SHA,
+              'probe': PROBE_BODY_SHA, 'probeArgs': PROBE_ARGS, 'anchor': V_OLD4, 'repair': REPAIR_SQL}
+    run(ctx, ['node', '--input-type=module', '-e', PROBE_SCRIPT],
+        env={**env, 'PROBE_MODE': mode, 'PROBE_EXPECT': json.dumps(expect)})
+
+
+def main():
+    require(len(sys.argv) == 2 and sys.argv[1] in MODES, 'mode must be one of ' + ', '.join(sorted(MODES)))
+    mode = sys.argv[1]
+    ctx = validate()
+    print('GUARD PASSED: HEAD ' + EXPECTED_HEAD + '; app clean; staging ' + STAGING_REF, flush=True)
+    print('TLS verify-full; pinned CA ' + CA_SHA + '; config ' + CONFIG_SHA, flush=True)
+    print('Supabase CLI ' + CLI_VERSION + ' ' + CLI_SHA, flush=True)
+    for name, value in FILES.items():
+        print(value + '  ' + name, flush=True)
+    if mode == 'validate':
+        return
+    env = {k: v for k, v in ctx['env'].items() if not k.startswith('PG')}
+    env.update(STAGING_DATABASE_URL=ctx['node_url'], PGPASSWORD=ctx['password'], SUPABASE_CA_FILE=str(ctx['ca']))
+    if mode == 'list':
+        cli(ctx, 'migration', 'list')
+    elif mode == 'readonly':
+        run(ctx, ['node', 'scripts/readonly-checks.mjs', 'STAGING_DATABASE_URL'], env=env)
+    elif mode == 'probe-read':
+        probe(ctx, env, 'read')
+    elif mode == 'probe-repair':
+        at_after(ctx)              # read only: 0001 to 0167 local = remote, nothing pending
+        probe(ctx, env, 'expect-bad')   # read only: refuse unless the state is exactly the expected bad state
+        validate()                 # check again immediately before the write
+        probe(ctx, env, 'repair')  # one transaction, checks before and after; read back
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Refusal as e:
+        print('REFUSED: ' + str(e), file=sys.stderr)
+        sys.exit(3)
