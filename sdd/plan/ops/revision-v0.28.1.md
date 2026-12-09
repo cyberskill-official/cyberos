@@ -3,7 +3,7 @@ id: REV-SDD-028-1
 title: Revision v0.28.1 - change manifest (review-evidence and gate as required workflows of an organization ruleset; the Workflows permission back for the agent's token)
 date: 2026-12-10
 status: candidate for Gate 1 (not approved)
-derives_from: DEC-479 (Stephen's answer of 2026-12-10 about 01:19 +07, as the coordinator relayed it); DEC-440; PRG-2991 (probe (b) of T-MERGE01-10); baseline v0.10 R-67; spec REQ-MERGE-01 to 03; plan section 31; ADR-007; constitution C-37 (v0.13)
+derives_from: DEC-479 (Stephen's answer of 2026-12-10 about 01:19 +07, as the coordinator relayed it); DEC-440; PRG-2991 (probe (b) of T-MERGE01-10); baseline v0.10 R-67; spec REQ-MERGE-01 to 03; plan section 31; ADR-007; constitution C-37 (v0.13); from candidate 12, DEC-477 (the catalog move) and PRG-3302
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/batch-14-2026-12-10
 ---
@@ -23,9 +23,14 @@ The same probe applies to `gate`: a branch workflow can create a `gate` check ru
 | `sdd/specs/sdd-first-gui/spec.md` | version 0.35. Section 32: REQ-MERGE-04 (P), the required workflows of CyberSkill's installation; AC-MERGE-04, the probe (baseline v0.10 already uses AC-MERGE-03). Section 16: one "Decided for SPEC v0.35" paragraph. Section 17: two trace rows | DEC-479 |
 | `sdd/plan/plan.md` | version 0.40 (derives from spec v0.35). Section 1: one order bullet. Section 6: row MERGE-03. Section 31: the R-67 note in the residual risks, the paragraph "Required workflows" (items 1 to 9) and its residual risks (a) to (d); Mechanism item 7 names the re-run of the local and required `review evidence` runs | DEC-479 |
 | `sdd/tasks/tasks.md` | version 0.40 (derives from spec v0.35 and plan v0.40). Section 1: the row "v0.28.1 package". Section 42: T-MERGE01-15 to -18; the phase close says that SDD-MERGE-01's Gate 2 does not wait for them | DEC-479 |
+| `sdd/specs/sdd-first-gui/spec.md` (DEC-477) | REQ-MERGE-01 names the catalog, `app/scripts/privilege-catalog*.mjs`, the tracked files under `node_modules` and the package and lock files of the root, `app/` and `app/scripts/` as dangerous changes; section 16 and one more trace row | DEC-477 |
+| `sdd/plan/plan.md` (DEC-477) | Section 2 row "Security baseline and database privileges" and section 6 row 39: the new path. Section 1: one sentence. Section 31: the paragraph "The privilege catalog and the resolution files", with the cost and the path reading | DEC-477; catalog review L6 |
+| `sdd/tasks/tasks.md` (DEC-477) | Section 1, the row "v0.28.1 package": the path reading for the earlier rows that name the old path: T-SEC01-04, T-SEC01-05, T-PILOT01-03, T-DIST01-02, T-DIST01-03, T-STATE01-04, T-STATE01-07, T-OWNER01-01, T-OWNER01-02, T-KEYS01-01, T-DAY01-05, T-TEAM01-01, T-TEAM01-02, T-TEAM01-05, T-TEAM01-10 and T-GOD02-04d | DEC-477 |
+| `sdd/plan/adr/ADR-008-security-baseline-and-database-privileges.md` | status and derives_from; point 4 (migration 0025) and point 5: the new path, and point 5 says that a change of the catalog is dangerous | DEC-477 |
+| `sdd/plan/adr/ADR-009-self-hosted-distribution.md` | status and derives_from; the context and Decision 1: the new path | DEC-477 |
 | `sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md` | status and derives_from: revision v0.28.1. Decision 10: the required workflows. The residual R-67 sentence: the probe answered it | DEC-479; PRG-2991 |
 
-The constitution does not change (reading Q3). The baseline does not change: R-67 said "a new fact is put to Stephen again", and DEC-440 and DEC-479 are that.
+The constitution does not change (readings Q3 and Q6). The baseline does not change: R-67 said "a new fact is put to Stephen again", and DEC-440 and DEC-479 are that.
 
 ## 2. What Stephen sets himself
 
@@ -58,10 +63,11 @@ The two files list only `pull_request`, so a required workflow runs only on `pul
 - Q3. The constitution. Recommended A: no change; C-37's "required checks `gate` and `review-evidence`" covers the same checks when the organization ruleset requires them as workflows, and its code-owner sentence holds through the `CODEOWNERS` of the `.github` repository (ADR-007 Decision 10). Option B: a constitution revision that names the required workflows (v0.14, adopted by Stephen under C-31).
 - Q4. Items 4 to 6 of section 2 as conditions before the Workflows permission comes back, with one exception. `COMMIT_IDENTITY_APP_KEY` stays readable to a branch workflow, because the required `commit-identity` workflow needs it. Its App has Members: read only (plan residual (d)). Recommended A: yes, with that exception. Option B: restrict that secret too, which needs a change of `commit-identity` first. Option C: give the permission back after the probe only, and accept the tag and secret residuals.
 - Q5. The local workflows of this repository after the probe. Recommended A: remove `review-evidence.yml` and the `pull_request` trigger of `sdd-gate.yml`, and keep `gate` and `review-evidence` as required status checks of the branch ruleset with up-to-date branches; the required workflows' check runs carry those names, so each pull request runs the checks once and the up-to-date rule stays. Option B: keep the local workflows as a second layer; each pull request runs the checks twice, and the local workflows make no difference to a forged check run.
+- Q6. DEC-477 and C-37. Recommended A: no change of the constitution. C-37 names "a tool that a required check runs, with each module that it imports" and "the files that decide what the gate job runs" as dangerous changes. The catalog and its two scripts are files that the release tool runs, and the package, lock and `node_modules` files decide what `npm ci` installs for the gate job. So C-37 covers the new dangerous paths. Option B: a constitution revision that names them (v0.14, adopted by Stephen under C-31).
 
 ## 6. Path to governing (one-person mode)
 
-Independent agent review rounds until none of medium or higher is open; then the Gate 1 question to Stephen naming the package commit, the scope (SDD-MERGE-01, T-MERGE01-15 to -18, Gate 2 package SDD-MERGE-01 part 2), one-person mode with the overrides of DEC-283, the risks of section 8 and the readings Q1 to Q5. His verdict is recorded with gate and override tokens and `risks:`. No constitution adoption comes with it when Q3 is A.
+Independent agent review rounds until none of medium or higher is open; then the Gate 1 question to Stephen naming the package commit, the scope (SDD-MERGE-01, T-MERGE01-15 to -18, Gate 2 package SDD-MERGE-01 part 2), one-person mode with the overrides of DEC-283, the risks of section 8 and the readings Q1 to Q6. His verdict is recorded with gate and override tokens and `risks:`. No constitution adoption comes with it when Q3 is A.
 
 ## 7. Build work after Gate 1
 
@@ -80,6 +86,7 @@ Until step 4 the current workflows and DEC-440 stay as they are; the K1 and SDD 
 - R4. The organization owners other than Stephen (DEC-130) can change the organization rulesets, as they can change the branch ruleset today (plan residual (c)).
 - R5. The lost `edited` and `ready_for_review` triggers (section 4): a pull request that moves its base to the integration branch stays blocked until a push or a reopen. The result is safe, but it costs a step.
 - R6. With Workflows write, the agent's dangerous pull request still needs Stephen's approval; a pull request that changes `.github/` also needs a code owner's approval (C-37). The change of DEC-479 is who commits, not who approves.
+- R7. DEC-477 makes each catalog change and each npm dependency update of the root, `app/` and `app/scripts/` a dangerous pull request that waits for Stephen's approval (plan §31 "The privilege catalog and the resolution files").
 
 ## 9. Review history
 
@@ -104,3 +111,5 @@ Round 8 (independent agent, on 7aadbdce2): 0 high, 1 medium, 5 low. Candidate 9 
 Round 9 (independent agent, on 8e1565e9e): 0 high, 1 medium, 3 low. Candidate 10 answers all of them: M1 the agent updates the branch to the current base tip before each read 4 commit, and the first condition needs `behind_by` 0 from the compare API; L1 the workflow creates forged check runs only for the conditions that they can change, stops on a moved base or a failed required `sdd gate` run, the count starts again at a restart, and Stephen decides after 3 starts; L2 "creates forged check runs" only, 10 runs with the first run included; L3 read 2 uses `behind_by` 0.
 
 Round 10 (independent agent, on b1d142493): 0 high, 0 medium, 3 low. Candidate 11 answers the lows: L1 after the PATCH run the agent reads the merge state, `behind_by` and each required status check in one step; L2 a read 2 with `behind_by` not 0 makes the probe not valid; L3 shorter sentences, and the first start and the first run count. With 0 high and 0 medium, the package goes to the Gate 1 question.
+
+Candidate 12 (analyst session after PRG-3306, on branch impl/v0276-build-2026-12-10): the whole-branch review found that DEC-477 moved the catalog to `app/supabase/privilege-catalog.ts` while approved texts named the old path (spec debt, PRG-3302). Candidate 12 adds DEC-477 to the package: REQ-MERGE-01, plan section 31 with the cost of the new dangerous paths (catalog review L6), the new path in plan sections 2 and 6, ADR-008 and ADR-009, and one path reading for the earlier rows of the plan and tasks. Reading Q6 and risk R7 are new. The Gate 1 of this package resolves spec-debt-DEC-477.
