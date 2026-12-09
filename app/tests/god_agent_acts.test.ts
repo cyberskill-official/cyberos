@@ -12,7 +12,7 @@
 // tests/module_events.test.ts is the reader's.
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { AUTH_STAND_IN, open, seed, U, withRollback, type Db } from "./db";
+import { authStandIn, open, seed, U, withRollback, type Db } from "./db";
 import { rid } from "./team-fixtures";
 import { GOD_STATEMENT_TEXT } from "@/domain/god";
 import { DomainError, fromPostgres } from "@/domain/errors";
@@ -221,7 +221,7 @@ describe("AC-98: the approver of record of an unattended act is the granter in t
     await withRollback(db, async () => {
       await declareProbe();
       // the heir passes the first owner's checks: a verified Google sign-in for that address (the stand-in of tests/god_grants.test.ts)
-      await db.exec(AUTH_STAND_IN);
+      await authStandIn(db);
       const email = "heir.synthetic@example.test";
       await q(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [heir, email]);
       await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`, [`g-${heir}`, heir, JSON.stringify({ email, email_verified: true })]);

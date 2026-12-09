@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextResponse } from "next/server";
 import { as, boot, state, serverMock, res } from "./api/_harness";
-import { U, asRole } from "./db";
+import { U, asRole, withRollback } from "./db";
 import { MODULES, PART_OPERATIONS, moduleOf, moduleOffIn, moduleOffMessage, moduleOffStatement, offeredIn, shownState, type ModuleStates, servedPath } from "@/domain/modules";
 import { DomainError, fromPostgres } from "@/domain/errors";
 vi.mock("@/db/server", () => serverMock());
@@ -86,9 +86,10 @@ describe("the guard at the jobs, on its own (ADR-014 point 3, point 6)", () => {
   it("a state that cannot be read: 500 and the job does not run (never a guess)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const db = state.db!; const f = ran();
-    await db.query(`alter function module_state(text) rename to module_state_hidden`);
-    try { expect(await res(handle(cron(SDD.jobs[0]), f))).toEqual({ status: 500, body: { error: "INTERNAL" } }); }
-    finally { await db.query(`alter function module_state_hidden(text) rename to module_state`); }
+    await withRollback(db, async () => {   // the rollback undoes the rename, on one connection
+      await db.query(`alter function module_state(text) rename to module_state_hidden`);
+      expect(await res(handle(cron(SDD.jobs[0]), f))).toEqual({ status: 500, body: { error: "INTERNAL" } });
+    });
     expect(f).not.toHaveBeenCalled();
   });
   // fail closed (T-MOD01-08 audit, L-6): a path no declaration entry names runs nothing

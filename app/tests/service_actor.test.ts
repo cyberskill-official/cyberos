@@ -41,9 +41,9 @@ describe("the identity is the actor passed to the database (review round 2, N9)"
   it("each function the route calls gets the identity's users id as its actor; the refusal is the function's own, with its code", async () => {
     as(null); calls.length = 0;
     // the grant route is an approval route and refuses any credential (REQ-CH-06); the propose route takes it
-    const r = await res(propose(post("/api/v1/god/acts", { operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, { authorization: `Bearer ${credential}` })));
+    const r = await res(propose(post("/api/v1/god/acts", { operation: "no_such_operation", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, { authorization: `Bearer ${credential}` })));
     as(U.stephen);
-    expect(r).toMatchObject({ status: 422, body: { reason: "core:input_shape" } });   // "probe" is not declared here: the function refuses it
+    expect(r).toMatchObject({ status: 422, body: { reason: "core:input_shape" } });   // no file declares this operation, so the function refuses it
     const acting = calls.filter((c) => "p_actor" in c.args);
     expect(acting.map((c) => [c.fn, c.args.p_actor])).toEqual([["propose_god_act", identity]]);
     // the only other call is the credential's lookup, by digest; no call checks admission or membership for the identity

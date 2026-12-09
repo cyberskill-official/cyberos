@@ -6,7 +6,7 @@
 // "a current member, or holds GOD" for it. A `job` identity is as before. Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { AUTH_STAND_IN, asRole, open, seed, U, type Db } from "./db";
+import { authStandIn, asRole, open, seed, U, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { IDENTITY_PURPOSES } from "@/domain/agents";
@@ -36,7 +36,7 @@ const member = (project: string, user: string) => bool(`is_current_member($1, $2
 const newProject = async () => (await q<{ id: string }>(`insert into projects (name, created_by) values ('Agent', $1) returning id`, [U.stephen]))[0].id;
 
 beforeAll(async () => {
-  db = await open(); await seed(db); await db.exec(AUTH_STAND_IN);
+  db = await open(); await seed(db); await authStandIn(db);
   f = teamFixtures(() => db);
 }, 120_000);
 

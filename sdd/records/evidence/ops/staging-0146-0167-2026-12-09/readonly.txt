@@ -1,0 +1,70 @@
+GUARD PASSED: HEAD a0cfaec1fb191792272fac6ac3b88d071997db12; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+Supabase CLI 3.5.0 124d96159873a5f64d060cee3bb0bce054af513e0ef568a37fe717b1a6ec7232
+7952bd75e87d40b63bea36fe14fe5ec9b5965c4211d2efa67f4e5ab97b5cc7d8  0146_god_record.sql
+afc87af4f268d15350ef008fa3b9e35090ea7499ebcb904a8291958b2041e9c6  0147_service_identities.sql
+1b115059a7b82b7cae2ac01e878fd7ccf1e374894f853e362fe1732ed6ec68c4  0148_god_acts.sql
+1a354686c655ac05bb9326fee1e9b5e4fa435085495e32f53c04e6884535e87f  0149_god_record_read.sql
+e0999770f7da559b49105c084bd953d366ffdbd392cc6bec6070dcbd2f3aae05  0150_god_set_aside.sql
+d67cbd98d63ab77422f1831e266c326950642ad1d61e12319a2031767521f191  0151_god_core_guards.sql
+0fbccc4a536a64671a2a7dfa4188e33570cd6fa020d2b00c158eb5c4c54f7c13  0152_attestation_paired_devices.sql
+181674e0a3b32fda593e6d994b3fd03100caf494abbad2693de755c0e9a26109  0153_cloud_sweep_lapsed_sends.sql
+f5c510e3462ce30f7c28457058a5dbe5b4bd0d7c4b7e311ec82acadaee3b90d8  0154_job_and_decision_order_lows.sql
+0deeda22be97911c4a21c9a684a103ce6be7020bf06eeca2fa7889e3c0288ca0  0155_independent_review_own_upload.sql
+1461fd394ef76ce15de594f516a6c4ecea2c55374093b88ac01fe00ed5cfe51d  0156_god_sdd_guards.sql
+0d139ba86c52c04de7ebf68e2975c869b6c11fd8b800ed505e13e02acfb14eb8  0157_god_change_delete.sql
+13e0a88c4bb89c7d3f88bf16ef65224e14c6bc0e40fb647a7a98718f45c19fc3  0158_god_state_gaps.sql
+1ab71b09f2a30a5b6ac89ffe16d8131ed01731c852cc54e3a79d0c95b0c97efb  0159_god_audit_fixes.sql
+d966f361c5f5d91f20686ab3b55596b42a88cdbdc9d82862ee01f2d358d0e653  0160_god_answerable_rule.sql
+eed135182ad85a08aaaefa4a18af18a8ea3c1dc19cd0061db85cf65b1da7fce5  0161_god_retired_not_directable.sql
+f84280bd8451efdbdc3900e18599b215bac749ea87834b14db34771b692d5095  0162_god_audit_lows.sql
+5b17496d15044f2852b55b2f3e16f497138bdfe6cea97098f2ae4f099bab1830  0163_paired_credentials.sql
+f6c9191dfbffd4a6d625d5f086cb2b4d1e249a2593722617cc6d8e5301f9bc1b  0164_admission_end_credentials.sql
+4e8b5fb4b8e4902a48df376c913494425b303c2b3f227118489c5be2b8defe46  0165_agent_accounts.sql
+29705b1496bcce6c23a5e2dbafa4fcc72fa599e2d8cf4574074cf99a5c97b094  0166_approval_inbox.sql
+0a19a01c23be02ffde728b1b2220bb0e61d2106eb56d61ed107f9ab5eb8dd48f  0167_v0274_approval_inbox.sql
+database: project ref aizqfuyuyghzzwgyiffm (from STAGING_DATABASE_URL)
+migrations applied: 167, latest 0167
+
+public functions executable by anon or authenticated: 2
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+  ok   module_readable(p_module text) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 96 tables, non-empty only):
+  allowance_reservations: 1
+  approver_assignments: 15
+  authorizations: 1
+  contributions: 1
+  conversations: 2
+  devices: 1
+  draft_versions: 2
+  drafts: 3
+  inference_jobs: 1
+  installation_decisions: 17
+  memberships: 29
+  module_core_writers: 5
+  module_events: 47
+  module_record_kinds: 64
+  org_admins: 1
+  org_policy: 1
+  package_revisions: 1
+  packages: 1
+  pairing_codes: 2
+  profiles: 5
+  project_profiles: 1
+  projects: 12
+  proposals: 1
+  provider_key_events: 4
+  request_log: 42
+  users: 18
+  total rows: 278
+project names: "First project", "race", "race", "race", "race", "race", "race", "race", "race", "race", "race", "race"
+
+RESULT: privileges and RLS as expected

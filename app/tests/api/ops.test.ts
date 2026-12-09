@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vite
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { boot, state, serverMock, authEnv, req, res, SUPA } from "./_harness";
-import { U, type Db } from "../db";
+import { U, withRollback, type Db } from "../db";
 import type { JournalEntry } from "@/ops/journal";
 vi.mock("@/db/server", async (orig) => ({ ...(await orig<object>()), ...serverMock() }));   // the middleware keeps the real session code
 vi.mock("@/ops/journalStore", async () => {
@@ -156,11 +156,10 @@ describe("alert test (T-PLAN02-08 deciding evidence): a seeded failure alerts th
     expect(posted[0].body.text).toContain(`"head_chain_sha256":"${r.body.head.chain_sha256}"`);
     posted = [];
     const db = state.db!;
-    await db.exec("begin");
-    try {
+    await withRollback(db, async () => {   // one connection: the change never commits
       await db.exec(`alter table decisions disable trigger decisions_immutable; update decisions set verdict = 'reject'; alter table decisions enable trigger decisions_immutable;`);
       r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
-    } finally { await db.exec("rollback"); }
+    });
     expect(r.status).toBe(500);
     expect(r.body).toMatchObject({ ok: false, breaks: [{ kind: "row_changed", seq: 1 }] });
     expect(posted).toHaveLength(1);
@@ -185,11 +184,10 @@ describe("journal-check with the Blob token: the chain is checked against the he
     expect([...blob.store.files.keys()].filter((k) => k.startsWith(`journal/heads/${id}/`))).toHaveLength(2);
     posted = [];
     const db = state.db!;
-    await db.exec("begin");
-    try {
+    await withRollback(db, async () => {   // one connection: the change never commits
       await db.exec(`alter table journal disable trigger all; delete from journal; alter table journal enable trigger all;`);
       r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
-    } finally { await db.exec("rollback"); }
+    });
     expect(r).toMatchObject({ status: 500, body: { ok: false, breaks: [{ kind: "head_truncated", seq: 1 }] } });
     expect(posted).toHaveLength(1);
     expect(posted[0].body.text).toMatch(/CyberOS ALERT \[critical\] journal-check: 1 break/);

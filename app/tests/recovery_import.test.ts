@@ -9,7 +9,7 @@
 import { onlyAsKindMapKey } from "./kind-map";
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { asRole, open, openLocal, seed, U, type Db } from "./db";
+import { asRole, open, openLocal, seed, U, withRollback, type Db } from "./db";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb results of the import, export and view functions; the tests read their documented fields
 type Json = Record<string, any>;
@@ -366,14 +366,14 @@ describe("PR #363 review: no relabelled identities, one spelling per id, archive
   it("medium 3: after a column is added to decisions, the archive still downloads with its kept files and its decisions import as held", async () => {
     const e = await rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]);
     expect(e.manifest.records.some((r: Json) => r.type === "decision")).toBe(true);
-    await db.query(`alter table decisions add column review_later_note text`);   // a later migration's column
-    try {
+    await withRollback(db, async () => {   // the rollback removes the column again, on one connection
+      await db.query(`alter table decisions add column review_later_note text`);   // a later migration's column
       const again = await rpc("export_archive_response", [e.export_id, U.stephen]);
       expect(again.status).toBe("exported");
       expect(again.files).toEqual(e.files);
       const out = await importArchive(db, { archive: archiveOf(e) });
       expect(out.provenance).toBe("recorded-export");
       expect(out.records).toMatchObject({ differs: 0, held: e.manifest.records.length });
-    } finally { await db.query(`alter table decisions drop column review_later_note`); }
+    });
   });
 });

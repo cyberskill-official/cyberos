@@ -50,7 +50,13 @@ async function identity(name: string, unattendedFlag: boolean) {
   return { id: r.body.identity_id as string, credential: r.body.credential as string };
 }
 
+// PGlite only (staging run 2026-12-09). The probe changes the schema of this file's database. It renames god_operations() and
+// adds probe functions. On the staging branch, the change stays after the run. These tests cannot run in one transaction that
+// is rolled back. A refused call stops the transaction. The harness uses no savepoint.
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+
 beforeAll(async () => {
+  if (REMOTE) return;
   await boot();
   await state.db!.exec(`
     alter function god_operations() rename to god_operations_declared;
@@ -65,7 +71,7 @@ beforeAll(async () => {
   unattended = await identity("Route Job", true);
 }, 120_000);
 
-describe("a person's act through the routes (AC-GOD-02, the statement and states part)", () => {
+describe.skipIf(REMOTE)("a person's act through the routes (AC-GOD-02, the statement and states part)", () => {
   it("S proposes: 201 with the statement and digest; S reads it; S approves it naming the digest: 200 applied with the entry", async () => {
     as(U.stephen);
     // grant_god left god_operations() (revision v0.26.5; T-GOD02-04a): S's own notice setting, which names its holder as the subject
@@ -158,7 +164,7 @@ describe("a person's act through the routes (AC-GOD-02, the statement and states
   });
 });
 
-describe("an agent's acts through the routes (AC-GOD-04)", () => {
+describe.skipIf(REMOTE)("an agent's acts through the routes (AC-GOD-04)", () => {
   it("directed: the person makes a token (shown once), the agent proposes by credential, waits, and the person approves", async () => {
     as(U.demo);
     const tr = randomUUID();

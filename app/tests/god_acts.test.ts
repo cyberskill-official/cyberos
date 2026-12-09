@@ -21,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AUTH_STAND_IN, asRole, open, openLocalAt, seed, U, withRollback, withSessions, type Db } from "./db";
+import { authStandIn, asRole, open, openLocalAt, seed, U, withRollback, withSessions, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_CHANGE_REFUSED_KINDS, GOD_NOT_OWNER_CAUSES, GOD_STATEMENT_LINE_PREFIXES,
@@ -64,7 +64,7 @@ let binding: string;
 let objectSha: string;
 
 beforeAll(async () => {
-  db = await open(); await seed(db); await db.exec(AUTH_STAND_IN);
+  db = await open(); await seed(db); await authStandIn(db);
   f = teamFixtures(() => db);
   holder = await f.person("Holder Person"); approver = await f.person("Approver Person"); member = await f.person("Member Person");
   await rpc("grant_god", [holder, U.stephen, rid()]);

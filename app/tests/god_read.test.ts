@@ -5,7 +5,7 @@
 // into the answer to the approver; nothing is kept.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { AUTH_STAND_IN, open, seed, U, withRollback, type Db } from "./db";
+import { authStandIn, open, seed, U, withRollback, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 import { GOD_NOT_OWNER_CAUSES, GOD_STATEMENT_TEXT } from "@/domain/god";
 
@@ -30,7 +30,7 @@ let holder: string;
 let member: string;
 let project: string;
 beforeAll(async () => {
-  db = await open(); await seed(db); await db.exec(AUTH_STAND_IN);
+  db = await open(); await seed(db); await authStandIn(db);
   f = teamFixtures(() => db);
   holder = await f.person("Holder Person"); member = await f.person("Member Person");
   await rpc("grant_god", [holder, U.stephen, rid()]);

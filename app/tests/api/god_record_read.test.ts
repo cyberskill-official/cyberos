@@ -55,7 +55,13 @@ async function actOn(projectId: string): Promise<number> {
 let second: string; let agent: { id: string; credential: string }; let plain: { id: string; credential: string };
 let firstSeq: number; let secondSeq: number;
 
+// PGlite only (staging run 2026-12-09). The probe changes the schema of this file's database. It renames god_operations() and
+// adds probe functions. On the staging branch, the change stays after the run. These tests cannot run in one transaction that
+// is rolled back. A refused call stops the transaction. The harness uses no savepoint.
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+
 beforeAll(async () => {
+  if (REMOTE) return;
   await boot();
   // a probe operation on a project, declared in this file's database only (the declared operations name no project subject)
   await state.db!.exec(`
@@ -82,7 +88,7 @@ beforeAll(async () => {
   plain = await identity("No Holder", false);
 }, 120_000);
 
-describe("who reads the whole GOD record (AC-GOD-03 readers part; REQ-GOD-08)", () => {
+describe.skipIf(REMOTE)("who reads the whole GOD record (AC-GOD-03 readers part; REQ-GOD-08)", () => {
   it("the organization owner reads every entry, in order, with the head; each entry carries its project", async () => {
     as(U.stephen);
     const r = await record();
@@ -131,7 +137,7 @@ describe("who reads the whole GOD record (AC-GOD-03 readers part; REQ-GOD-08)", 
   });
 });
 
-describe("who reads a project's entries (AC-GOD-03: a project member reads the entries whose subject is in their project and no other)", () => {
+describe.skipIf(REMOTE)("who reads a project's entries (AC-GOD-03: a project member reads the entries whose subject is in their project and no other)", () => {
   it("a member reads only the entries whose subject is in the project", async () => {
     as(U.demo);
     const r = await entries(state.project);
@@ -164,7 +170,7 @@ describe("who reads a project's entries (AC-GOD-03: a project member reads the e
   });
 });
 
-describe("the GOD record export (REQ-GOD-07, REQ-GOD-08)", () => {
+describe.skipIf(REMOTE)("the GOD record export (REQ-GOD-07, REQ-GOD-08)", () => {
   it("the owner and a holder export every entry as stored with a manifest recording the check; nothing is stored", async () => {
     const before = Number((await state.db!.query<{ n: string }>(`select count(*) as n from exports`)).rows[0].n);
     for (const [who, headers] of [[U.stephen, {}], [null, bearer(agent.credential)]] as const) {
@@ -195,7 +201,7 @@ describe("the GOD record export (REQ-GOD-07, REQ-GOD-08)", () => {
   });
 });
 
-describe("every export's manifest records the GOD record (REQ-GOD-07)", () => {
+describe.skipIf(REMOTE)("every export's manifest records the GOD record (REQ-GOD-07)", () => {
   it("the complete project archive records the check against the anchor (none without the Blob token); its stored manifest's digest is its own", async () => {
     as(U.stephen);
     const r = await res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() })));
@@ -223,7 +229,7 @@ describe("every export's manifest records the GOD record (REQ-GOD-07)", () => {
   });
 });
 
-describe("the right before the anchor (security review S2)", () => {
+describe.skipIf(REMOTE)("the right before the anchor (security review S2)", () => {
   /** A store that records every listing and read, with no backups in it. */
   const countingStore = () => {
     const st = { listed: [] as string[], reads: [] as string[],
