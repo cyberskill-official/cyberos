@@ -55,6 +55,13 @@ export function undeclaredExecutors(row, catalog) {
 /** The table privileges service_role never holds on a public relation. MAINTAIN exists from PostgreSQL 17 only. */
 export const SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES = Object.freeze(["MAINTAIN", "REFERENCES", "TRIGGER", "TRUNCATE"]);
 
+/** The table privileges of PostgreSQL 17 (GRANT ... ON TABLE). */
+export const TABLE_PRIVILEGES = Object.freeze(["DELETE", "INSERT", "MAINTAIN", "REFERENCES", "SELECT", "TRIGGER", "TRUNCATE", "UPDATE"]);
+
+/** The table privileges a migration can give service_role: all table privileges except the forbidden ones (0011, 0169). */
+export const SERVICE_ROLE_DECLARABLE_TABLE_PRIVILEGES = Object.freeze(
+  TABLE_PRIVILEGES.filter((p) => !SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES.includes(p)));
+
 /** The owner of the Supabase platform defaults. The migration role cannot alter them (readonly-checks.mjs, PRG-208). */
 export const PLATFORM_DEFAULT_OWNER = "supabase_admin";
 
@@ -65,13 +72,15 @@ export async function serviceRoleForbiddenKnown(db) {
 }
 
 /** Each forbidden privilege service_role holds on a public table, view or materialized view: by a direct grant, through
- *  PUBLIC or through a role it is a member of. Sorted rows { object, privilege }; empty when there is none. */
+ *  PUBLIC or through a role it is a member of. REFERENCES also counts when it is granted on one column only. Sorted rows
+ *  { object, privilege }; empty when there is none. */
 export async function serviceRoleForbiddenTableGrants(db) {
   const privs = await serviceRoleForbiddenKnown(db);
   const r = await db.query(`
     select n.nspname || '.' || c.relname as object, p.priv as privilege
     from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join unnest($1::text[]) as p(priv)
-    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and has_table_privilege('service_role', c.oid, p.priv)
+    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and (has_table_privilege('service_role', c.oid, p.priv)
+           or (p.priv = 'REFERENCES' and has_any_column_privilege('service_role', c.oid, 'REFERENCES')))
     order by 1, 2`, [privs]);
   return r.rows;
 }

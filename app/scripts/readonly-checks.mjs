@@ -6,8 +6,8 @@
 // Reports: migration level; public functions that anon or authenticated can EXECUTE (only what the privilege catalog,
 // tests/privilege-catalog.ts, declares for that role, read through scripts/privilege-catalog.mjs; today is_member_here (0047)
 // and module_readable (0144) for authenticated, nothing for anon; trigger functions included — 0012, 0025); public tables without row-level security; default
-// privileges that would grant EXECUTE on future functions; service_role table privileges beyond SELECT, INSERT, UPDATE and
-// DELETE, on a table or as a default for new tables (0169, SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES); per-table row counts and project names (main must hold only
+// privileges that would grant EXECUTE on future functions; the forbidden service_role table privileges (0169,
+// SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES) on a table and in the default privileges for new tables; per-table row counts and project names (main must hold only
 // labelled test rows — DEC-043, DEC-066). Exit 1 when a privilege or RLS expectation fails.
 import { connectClient } from "./pg-connect.mjs";
 import { loadPrivilegeCatalog, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors, PLATFORM_DEFAULT_OWNER, SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES,

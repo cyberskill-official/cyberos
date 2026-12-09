@@ -10,6 +10,8 @@ export declare function undeclaredExecutors(row: ExecutableFunction, catalog: re
 
 type Queryable = { query(sql: string, params?: unknown[]): Promise<{ rows: unknown[] }> };
 export declare const SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES: readonly ["MAINTAIN", "REFERENCES", "TRIGGER", "TRUNCATE"];
+export declare const TABLE_PRIVILEGES: readonly string[];
+export declare const SERVICE_ROLE_DECLARABLE_TABLE_PRIVILEGES: readonly string[];
 export declare const PLATFORM_DEFAULT_OWNER: "supabase_admin";
 export declare function serviceRoleForbiddenKnown(db: Queryable): Promise<string[]>;
 export type ForbiddenTableGrant = { object: string; privilege: string };

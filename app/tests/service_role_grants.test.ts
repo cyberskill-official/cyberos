@@ -7,43 +7,58 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { open, withRollback, type Db } from "./db";
-import { SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES, serviceRoleForbiddenKnown, serviceRoleForbiddenTableGrants, serviceRoleForbiddenDefaults }
-  from "../scripts/privilege-catalog.mjs";
+import { SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES, SERVICE_ROLE_DECLARABLE_TABLE_PRIVILEGES, serviceRoleForbiddenKnown,
+  serviceRoleForbiddenTableGrants, serviceRoleForbiddenDefaults } from "../scripts/privilege-catalog.mjs";
 
 const MIGRATION = readFileSync(join(__dirname, "..", "supabase", "migrations", "0169_service_role_table_grants.sql"), "utf8");
 const SNAPSHOT = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
-/** The privileges a migration can declare for service_role on a public table (0011). */
-const DECLARABLE = ["DELETE", "INSERT", "SELECT", "UPDATE"];
+/** The privileges a migration can declare for service_role on a public table: the table privileges minus the forbidden ones. */
+const DECLARABLE = [...SERVICE_ROLE_DECLARABLE_TABLE_PRIVILEGES].sort();
 
 let db: Db;
 beforeAll(async () => { db = await open(); });
 afterAll(async () => { await db.close?.(); });
 
-/** The relation-level privileges the snapshot gives service_role, by relation name (the Tables and Views sections). */
+/** The privileges the snapshot gives service_role (the Tables and Views sections): by relation name, and by
+ *  "relation (column)" for a column grant. */
 function declared(): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of SNAPSHOT.matchAll(/^GRANT ([A-Z ,]+) ON (?:TABLE|MATERIALIZED VIEW) public\.([a-z0-9_]+) TO service_role;$/gm))
-    out.set(m[2], m[1]);
+  for (const m of SNAPSHOT.matchAll(/^GRANT ([A-Z ,]+?)(?: \(([a-z0-9_]+)\))? ON (?:TABLE|MATERIALIZED VIEW) public\.([a-z0-9_]+) TO service_role;$/gm))
+    out.set(m[2] ? `${m[3]} (${m[2]})` : m[3], m[1]);
   return out;
 }
 
-/** The relation-level privileges service_role holds by a direct grant, by relation name, in the snapshot's form. */
+/** The privileges service_role holds by a direct grant, in the snapshot's form and keys: relation grants and column grants,
+ *  so a REFERENCES grant on one column is also seen. */
 async function held(): Promise<Map<string, string>> {
-  const r = await db.query<{ relname: string; privs: string }>(`
-    select c.relname, string_agg(a.privilege_type || case when a.is_grantable then ' WITH GRANT OPTION' else '' end, ', '
-             order by a.privilege_type) as privs
-    from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    cross join lateral aclexplode(coalesce(c.relacl, acldefault('r'::"char", c.relowner))) a
-    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
-      and a.grantee = (select oid from pg_roles where rolname = 'service_role')
-    group by c.relname order by 1`);
-  return new Map(r.rows.map((x) => [x.relname, x.privs]));
+  const r = await db.query<{ k: string; privs: string }>(`
+    with sr as (select oid from pg_roles where rolname = 'service_role'),
+    rel as (
+      select c.relname as k, a.privilege_type, a.is_grantable
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      cross join lateral aclexplode(coalesce(c.relacl, acldefault('r'::"char", c.relowner))) a
+      where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and a.grantee = (select oid from sr)
+      union all
+      select c.relname || ' (' || att.attname || ')', a.privilege_type, a.is_grantable
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute att on att.attrelid = c.oid
+      cross join lateral aclexplode(att.attacl) a
+      where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and att.attacl is not null and att.attnum > 0
+        and not att.attisdropped and a.grantee = (select oid from sr))
+    select k, string_agg(privilege_type || case when is_grantable then ' WITH GRANT OPTION' else '' end, ', '
+             order by privilege_type) as privs
+    from rel group by k order by 1`);
+  return new Map(r.rows.map((x) => [x.k, x.privs]));
 }
 
 describe("service_role table privileges (0169, batch 12 G1 A)", () => {
-  it("the one declaration names the four privileges, and 0169 revokes each of them", () => {
+  it("the one declaration names the four privileges, and 0169's privilege list is exactly them", () => {
     expect([...SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES].sort()).toEqual(["MAINTAIN", "REFERENCES", "TRIGGER", "TRUNCATE"]);
-    for (const p of SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES) expect(MIGRATION.toLowerCase()).toContain(p.toLowerCase());
+    expect(DECLARABLE).toEqual(["DELETE", "INSERT", "SELECT", "UPDATE"]);
+    // v_privs: three privileges always, MAINTAIN only from PostgreSQL 17 (server_version_num 170000)
+    const m = MIGRATION.match(/v_privs text := '([a-z, ]+)'\s*\|\| case when current_setting\('server_version_num'\)::int >= 170000 then ', ([a-z]+)' else '' end;/);
+    expect(m, "the v_privs expression of 0169").not.toBeNull();
+    expect([...m![1].split(", "), m![2]].map((p) => p.toUpperCase()).sort()).toEqual([...SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES].sort());
+    expect(m![2]).toBe("maintain");
     expect(MIGRATION).toMatch(/revoke %s on all tables in schema public from service_role/);
     expect(MIGRATION).toMatch(/alter default privileges for role %I in schema public revoke %s on tables from service_role/);
   });
@@ -72,7 +87,7 @@ describe("service_role table privileges (0169, batch 12 G1 A)", () => {
       const r = await db.query<{ privilege_type: string }>(`select a.privilege_type from pg_class c
         cross join lateral aclexplode(coalesce(c.relacl, acldefault('r'::"char", c.relowner))) a
         where c.oid = 'public.sr_grants_probe'::regclass and a.grantee = (select oid from pg_roles where rolname = 'service_role')`);
-      for (const x of r.rows) expect(DECLARABLE).toContain(x.privilege_type);
+      expect(r.rows.map((x) => x.privilege_type).sort()).toEqual(DECLARABLE);
     });
   });
 
@@ -85,6 +100,17 @@ describe("service_role table privileges (0169, batch 12 G1 A)", () => {
       expect(await serviceRoleForbiddenTableGrants(db)).toEqual(privs.map((privilege) => ({ object: "public.drafts", privilege })));
       expect((await serviceRoleForbiddenDefaults(db)).filter((d) => !d.platform))
         .toEqual([{ owner: role, scope: "public", privilege: "TRIGGER", platform: false }]);
+    });
+  });
+
+  it("a REFERENCES grant on one column is found, and 0169 run again removes it", async () => {
+    await withRollback(db, async () => {
+      await db.exec(`grant references (id) on public.drafts to service_role`);
+      expect(await serviceRoleForbiddenTableGrants(db)).toEqual([{ object: "public.drafts", privilege: "REFERENCES" }]);
+      expect((await held()).get("drafts (id)")).toBe("REFERENCES");
+      await db.exec(MIGRATION);
+      expect(await serviceRoleForbiddenTableGrants(db)).toEqual([]);
+      expect((await held()).has("drafts (id)")).toBe(false);
     });
   });
 
