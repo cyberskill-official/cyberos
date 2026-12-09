@@ -690,7 +690,9 @@ def staging_url():
     return entries[0]
 
 
-MERGED_REF = 'origin/impl/first-wave'   # command.txt fetches it before the guard runs; the guard does not fetch
+# command.txt fetches origin/impl/first-wave before the guard runs; the guard does not fetch. The full ref name cannot
+# match a local branch or tag of the same short name (L4 of review round 2).
+MERGED_REF = 'refs/remotes/origin/impl/first-wave'
 
 
 def merged_check(root):
@@ -698,12 +700,12 @@ def merged_check(root):
     EXPECTED_HEAD must be an ancestor of MERGED_REF. The 0170 file of MERGED_REF must be the same blob as at EXPECTED_HEAD."""
     quiet = {'env': {**os.environ, 'GIT_OPTIONAL_LOCKS': '0'}, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
     require(subprocess.run(['git', '-C', str(root), 'merge-base', '--is-ancestor', EXPECTED_HEAD, MERGED_REF], **quiet).returncode == 0,
-            'EXPECTED_HEAD is not merged into ' + MERGED_REF + '. PR #686 is not merged, or the fetch of command.txt did not run.')
+            'EXPECTED_HEAD is not merged into origin/impl/first-wave. PR #686 is not merged, or the fetch of command.txt did not run.')
     path = 'app/supabase/migrations/' + NAMES[0]
     blobs = [subprocess.run(['git', '-C', str(root), 'rev-parse', '--verify', '--quiet', ref + ':' + path], text=True,
                             capture_output=True, env=quiet['env']) for ref in (MERGED_REF, EXPECTED_HEAD)]
     require(all(b.returncode == 0 for b in blobs) and blobs[0].stdout.strip() == blobs[1].stdout.strip(),
-            'the ' + NAMES[0] + ' of ' + MERGED_REF + ' is not the same blob as at EXPECTED_HEAD.')
+            'the ' + NAMES[0] + ' of origin/impl/first-wave is not the same blob as at EXPECTED_HEAD.')
 
 
 def validate(root=ROOT, ambient=None, mode=None):

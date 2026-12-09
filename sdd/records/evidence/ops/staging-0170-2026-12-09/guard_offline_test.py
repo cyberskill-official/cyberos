@@ -111,6 +111,17 @@ for m in ('dry-run', 'push'):
 for m in ('validate', 'list', 'readonly', 'postcheck', 'suite-file', None):
     err = refused(guard.validate, ROOT, amb, mode=m) or ''
     check('merged' not in err, f'validate {m} makes no merge check: {err}')
+check(merged and guard.MERGED_REF == 'refs/remotes/origin/impl/first-wave', 'PR #686 is merged into the fetched origin/impl/first-wave (full ref name)')
+check(refused(guard.merged_check, ROOT) is None, 'merged_check passes with the live ref')
+# a ref that does not hold EXPECTED_HEAD (dfb534836, before PR #686): dry-run and push refuse
+saved_ref = guard.MERGED_REF
+try:
+    guard.MERGED_REF = guard.SNAPSHOT_0169_COMMIT
+    for m in ('dry-run', 'push'):
+        check((refused(guard.validate, ROOT, amb, mode=m) or '').startswith('EXPECTED_HEAD is not merged into origin/impl/first-wave'),
+              f'validate {m} refuses when the ref does not hold EXPECTED_HEAD')
+finally:
+    guard.MERGED_REF = saved_ref
 # merged_check with pins that are merged: 0169 at dfb534836 passes; 0170 at dfb534836 (the file is missing there) refuses
 saved = (guard.EXPECTED_HEAD, guard.NAMES)
 try:
