@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
-import { PreflightError, compareMigrations, readArchive, releaseName, verifyRelease } from "../../installer/preflight.mjs";
+import { PreflightError, RELEASE_NAME, compareMigrations, readArchive, releaseName, verifyRelease, type Manifest } from "../../installer/preflight.mjs";
 import { SignatureError, pinnedSigner, verifySshsig } from "../../installer/signature.mjs";
 import { archiveOf, makeSigner, release, sshsig, tarGz, type Release, type Signer } from "./_release";
 import { configFile, scanReports, tmp, values, world } from "./_world";
@@ -308,8 +308,8 @@ describe.skipIf(!has("ssh-keygen", ["-?"]))("interop with ssh-keygen and the rel
       expect(py.status).toBe(0);
     }
   });
-  it("the installer and the release tool agree on every release kind (DEC-247, the state rule of DEC-248)", () => {
-    if (!has("python3", ["--version"])) return;
+  // skipped, and so reported, where python3 is missing: an early return passed with nothing tested (pr500-review-lows N-5)
+  it.skipIf(!has("python3", ["--version"]))("the installer and the release tool agree on every release kind (DEC-247, the state rule of DEC-248)", () => {
     const dir = tmp();
     const key = join(dir, "release_key");
     expect(spawnSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key]).status).toBe(0);
@@ -330,7 +330,20 @@ describe.skipIf(!has("ssh-keygen", ["-?"]))("interop with ssh-keygen and the rel
       const py = spawnSync("python3", [join(ROOT, "sdd/tools/sdd_release.py"), "verify", "--archive", a, "--signature", `${a}.sig`, "--signer", `${key}.pub`], { encoding: "utf8" });
       const pyName = py.status === 0 ? /^verified sdd (\S+) /.exec(py.stdout)?.[1] ?? "?" : null;
       expect([kind, pyName], py.stderr).toEqual([kind, js]);
+      if (js !== null) expect(js).toMatch(RELEASE_NAME);   // cli.mjs takes as --target each name that verifies
     }
+  });
+});
+
+describe("RELEASE_NAME, the form cli.mjs takes for --target (pr500-review-lows L-1)", () => {
+  const named = (edit: (m: Manifest) => void) => { const m = { version: "2027.1.1", candidate: true, candidate_number: 1 } as Manifest; edit(m); return releaseName(m); };
+  it("takes the name of a release and of candidates 1 and 999999, the range verifyRelease accepts", () => {
+    for (const name of [named((m) => { m.candidate = false; }), named(() => {}), named((m) => { m.candidate_number = 999999; })])
+      expect(name).toMatch(RELEASE_NAME);
+  });
+  it("refuses the names of candidate numbers outside that range, and the unnumbered and leading-zero forms", () => {
+    for (const name of [named((m) => { m.candidate_number = 0; }), named((m) => { m.candidate_number = 1_000_000; }), "2027.1.1-candidate", "2027.1.1-candidate.01", "2027.01.1"])
+      expect(name).not.toMatch(RELEASE_NAME);
   });
 });
 
