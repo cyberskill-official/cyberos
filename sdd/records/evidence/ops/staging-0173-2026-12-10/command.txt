@@ -4,8 +4,7 @@
 # - An independent review of the guard finds 0 high and 0 medium findings.
 # - The run stops at once when a state is wrong.
 # - The coordinator reports each result.
-# Run only after that review and after PR #688 is merged. Before the run, put the merge commit of PR #688 in the place of each
-# <merge commit> below (the merge-check line).
+# Run only after that review. PR #688 is merged (3a9e485c4).
 # Run in this order: merge-check, once, validate, list, dry-run, push, postcheck, readonly, suite-file. Run each step in zsh
 # (pipestatus). Stop at the first exit that is not 0.
 # The guard is guard.py of branch impl/staging-0173-2026-12-10-guard, sha256 d94cc1494817f0180b1b2965237a801e4f29481e8810d29c4df2560db5456844. It runs in a worktree at
@@ -16,10 +15,10 @@
 # merge-check (before all other steps). It checks two facts:
 # - PR #688 is merged into impl/first-wave.
 # - The app tree of its merge commit is the app tree that this guard pushes from.
-# <merge commit> is the merge commit of PR #688. The command prints nothing. It exits 0 only when both facts are true.
+# 3a9e485c4c779f87ded6b14d38cdf228ac109b27 is the merge commit of PR #688. The command prints nothing. It exits 0 only when both facts are true.
 # The fetch of this step also updates origin/impl/first-wave. dry-run and push refuse unless it holds the pinned 0172 and
 # 0173 files.
-git -C /Users/stephencheng/Projects/CyberSkill/cyberos fetch origin impl/first-wave && git -C /Users/stephencheng/Projects/CyberSkill/cyberos merge-base --is-ancestor <merge commit> origin/impl/first-wave && git -C /Users/stephencheng/Projects/CyberSkill/cyberos merge-base --is-ancestor 71b38d3b8f3fd0b7590c5e2286ee049221355715 <merge commit> && test "$(git -C /Users/stephencheng/Projects/CyberSkill/cyberos rev-parse '<merge commit>:app')" = 5cd026d672f6f51a304e6d8cac25a9c47a363426
+git -C /Users/stephencheng/Projects/CyberSkill/cyberos fetch origin impl/first-wave && git -C /Users/stephencheng/Projects/CyberSkill/cyberos merge-base --is-ancestor 3a9e485c4c779f87ded6b14d38cdf228ac109b27 origin/impl/first-wave && git -C /Users/stephencheng/Projects/CyberSkill/cyberos merge-base --is-ancestor 71b38d3b8f3fd0b7590c5e2286ee049221355715 3a9e485c4c779f87ded6b14d38cdf228ac109b27 && test "$(git -C /Users/stephencheng/Projects/CyberSkill/cyberos rev-parse '3a9e485c4c779f87ded6b14d38cdf228ac109b27:app')" = 5cd026d672f6f51a304e6d8cac25a9c47a363426
 # once: the run worktree at that commit, and the locked dependencies through JFrog (npm reaches the registry, no database)
 git -C /Users/stephencheng/Projects/CyberSkill/cyberos worktree add --detach /private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad/wt-staging-0173 71b38d3b8f3fd0b7590c5e2286ee049221355715 && cd /private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad/wt-staging-0173/app && echo "b7d2b51053843ce8b34feda77a51c576f00b1e52da3a2681315a3b0cd92ec1b5  package-lock.json" | shasum -a 256 -c && npm ci --registry https://cyberskill.jfrog.io/artifactory/api/npm/npm-virtual/
 # validate (offline pins, the env file line and the URL; no connection)
