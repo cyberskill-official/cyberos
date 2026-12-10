@@ -63,7 +63,7 @@ Q1 to Q4 are answered: the three actors, constitution v0.14, no end at one-perso
 
 Deletions and force pushes on `main` of the `.github` repository: the organization ruleset `baseline-default-branch` blocks them, but the Organization admin role may bypass it always (PRG-3001). The rules of DEC-481 block them for every actor, because each bypass actor of this ruleset bypasses only through a pull request. So those two rules must stay.
 
-The `.github` merges before any ruleset there: #15 (merge 79ad33ef6, `commit-identity.yml`) and #16 (455810ed7, `cla-check.yml` and `docs/CLA.md`), each opened and merged by zintaen on 2026-12-10 with no review (PRG-3358). They are the baseline of the first monthly review.
+The `.github` merges before any repository ruleset there: #15 (merge 79ad33ef6, `commit-identity.yml`) and #16 (455810ed7, `cla-check.yml` and `docs/CLA.md`), each opened and merged by zintaen on 2026-12-10 with no review (PRG-3358). They are the baseline of the first monthly review.
 
 ## 7. Build work after Gate 1
 
@@ -112,3 +112,5 @@ Round 17 (independent agent, on b53177e57, with GitHub Docs and read-only `gh ap
 Round 18 (independent agent, on 4afb9418a, with GitHub Docs, the REST description and read-only `gh api`): 0 high, 0 medium, 2 low. Candidate 20 fixes them: L-1 plan residual (e) and R1 say "including" and add the other workflows under `.github/workflows/` (today also `ci.yml` and `cla-check.yml`); L-2 T-MERGE01-15 says that Stephen posts the review text if the agent account's token cannot comment in the `.github` repository.
 
 Gate 1 of candidate 20 (4f8086e59): not approved. Stephen chose reading Q4 D and a records row for the `.github` merges #15 and #16 (DEC-485). Candidate 21 writes D: any holder of a bypass actor merges any pull request there by the bypass, with no code owner's approval; the agent review is requested, not a condition; the read-back row and the monthly review are records after the merge; the "Q4 A" marker and the handling of other accounts' bypass merges as departures from C-37 are gone; R1, R2, R4 and R6 state the risk.
+
+Round 19 (independent agent, on 4e02c8397, with GitHub Docs and read-only `gh api`): 0 high, 1 medium, 3 low. Candidate 22 fixes them: M-1 C-37 v0.14 says that, for a bypass merge in the `.github` repository, it replaces the C-37 sentences on the approval of a listed approver, on the independent agent review and on open findings, and plan item 4 and ADR-007 Decision 10 say the same; L-1 DEC-481 and its standing line say "after DEC-485"; L-2 PRG-3356 is at 22:53; L-3 PRG-3358 and section 6 say "before any repository ruleset there".
