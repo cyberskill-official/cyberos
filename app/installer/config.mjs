@@ -28,14 +28,17 @@ const httpsOrigin = (raw) => {
   if (u.protocol !== "https:" || u.username || u.password || u.pathname !== "/" || u.search || u.hash || raw.includes("?") || raw.includes("#")) return null;
   return u.origin;
 };
-/** A loopback, unspecified or numeric-shorthand host (127.1, 0.0.0.0, ::1, localhost): never an installation's database. */
+/** A loopback, unspecified or numeric-shorthand host (127.1, 0.0.0.0, ::1, localhost): never an installation's database. Also a
+ *  trailing dot (localhost.), hexadecimal labels (0x7f.1, 0x7f000001) and the IPv4-compatible form ([::127.0.0.1], which
+ *  normalizes to [::7f00:1]) (pr369-review-lows L-4). */
 const isLocal = (raw) => {
-  const h = raw.toLowerCase().replace(/^\[|\]$/g, "");
+  const h = raw.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (h === "localhost" || h.endsWith(".localhost") || h.startsWith("/")) return true;
   if (/^[0-9.]+$/.test(h)) return isIPv4(h) ? h.startsWith("127.") || h.startsWith("0.") : true;
+  if (h.split(".").every((l) => /^(?:0x[0-9a-f]*|[0-9]+)$/.test(l)) && h.includes("0x")) return true;   // inet_aton forms
   if (!isIPv6(h)) return false;
-  const n = new URL(`http://[${h}]/`).hostname;   // normalized: [::1], [::], [::ffff:7f00:1]
-  return n === "[::1]" || n === "[::]" || /^\[::ffff:(?:7f|0:)/.test(n);
+  const n = new URL(`http://[${h}]/`).hostname;   // normalized: [::1], [::], [::ffff:7f00:1], [::7f00:1]
+  return n === "[::1]" || n === "[::]" || /^\[::(?:ffff:)?(?:7f|0:)/.test(n);
 };
 const decode = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
