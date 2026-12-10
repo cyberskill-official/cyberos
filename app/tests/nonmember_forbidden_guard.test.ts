@@ -14,6 +14,8 @@
 // earlier using option's string, the quoted name "is_current_member"(…). Not covered, by design: a function with no
 // membership check before a role check (the shape 0087 fixed); those answer 403 for every id and
 // stay 403 by DEC-175 (alike for every id, nothing confirmed) until a migration touches them.
+// A false positive is possible: pg_get_functiondef keeps comments, so a matching shape inside a comment also fails the test
+// (#331 review N-1). Then move the comment out of the function body.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { open, withRollback, type Db } from "./db";
 
