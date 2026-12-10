@@ -320,13 +320,14 @@ class Workflows(unittest.TestCase):
         import os, subprocess
         log = d / "reruns"
         listed = " ".join(f"'{i} {kinds.get(i, 'local')}'" for i in runs)   # one "<id> <kind>" line for each run
-        (d / "gh").write_text("#!/bin/bash\n"
+        (d / "gh").write_text("#!/bin/bash\n"   # the step calls the REST endpoints of each run (review round 12, L3)
             'case "$1 $2" in\n'
             f'  "api --paginate") printf "%s\\n" {listed} ;;\n'
-            '  "run view") case "$3" in ' + " ".join(  # view_once: the status reads once, then the API fails
+            '  "api -X") id=${4#*/runs/}; case "${id%/rerun}" in ' + " ".join(f'{i}) {"exit 1" if st != "completed" or i in refused else "echo " + i + " >> " + str(log)} ;;' for i, st in runs.items()) + ' esac ;;\n'
+            '  "api repos/"*) case "${2##*/}" in ' + " ".join(  # view_once: the status reads once, then the API fails
                 (f'{i}) if [ -e {d}/viewed-{i} ]; then exit 1; fi; touch {d}/viewed-{i}; echo {st} ;;' if i in view_once
                  else f'{i}) echo {st} ;;') for i, st in runs.items()) + ' esac ;;\n'
-            f'  "run rerun") case "$3" in ' + " ".join(f'{i}) {"exit 1" if st != "completed" or i in refused else "echo $3 >> " + str(log)} ;;' for i, st in runs.items()) + ' esac ;;\n'
+            "  *) exit 2 ;;\n"
             "esac\n")
         (d / "gh").chmod(0o700)
         (d / "sleep").write_text("#!/bin/bash\n"); (d / "sleep").chmod(0o700)
@@ -365,6 +366,21 @@ class Workflows(unittest.TestCase):
     def test_an_unreadable_status_after_a_refused_re_run_fails_the_job(self):   # review 6078274992, R4-1-R
         code, _ = self.run_with_stub({"12": "completed", "11": "completed"}, refused=("12",), view_once=("12",))
         self.assertNotEqual(code, 0)
+
+    def test_a_failure_does_not_stop_the_other_runs(self):   # T-MERGE01-15 review round 12, L3: the job fails at the end
+        self.assertEqual(self.run_with_stub({"12": "completed", "11": "completed"}, refused=("12",)), (1, ["11"]))
+        self.assertEqual(self.run_with_stub({"12": "completed", "11": "completed"}, view_once=("12",), refused=("12",)), (1, ["11"]))
+
+    def test_an_unreadable_status_before_the_re_run_fails_the_job(self):   # T-MERGE01-15 review round 12, H1: fail closed
+        code, done = self.run_with_stub({"12": "gone", "11": "completed"}, view_once=("12",))
+        self.assertEqual(done, ["11"])
+        self.assertNotEqual(code, 0)
+
+    def test_the_step_uses_the_rest_endpoints_of_the_run(self):   # T-MERGE01-15 review round 12, H1 and L3
+        script = self.rerun_script()
+        self.assertNotIn("gh run ", script)
+        self.assertIn('gh api "repos/$GH_REPO/actions/runs/$id" --jq .status', script)
+        self.assertIn('gh api -X POST "repos/$GH_REPO/actions/runs/$id/rerun"', script)
 
     def test_no_concurrency_group_cancels_a_re_run(self):
         for p in (".github/workflows/review-evidence.yml", "sdd/tools/templates/review-evidence-installed.yml"):

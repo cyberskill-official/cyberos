@@ -1418,6 +1418,61 @@ def local_imports(name, seen=None):
     return seen
 
 
+SKIP_DOTGITHUB = "    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself"
+
+
+def gate_text(text, copy):
+    """The text of sdd-gate.yml or of its copy sdd/required-workflows/gate.yml with the differences removed that the
+    header of the copy lists: the header itself, the `on:` and `concurrency:` blocks, the condition that skips the .github
+    repository, the shellcheck directives and the path of the app job (T-MERGE01-15 review round 12, L4)."""
+    lines = text.splitlines()
+    if copy:
+        lines = lines[lines.index("#") + 1:]   # the header ends at its first line "#"
+    out, block = [], False
+    for line in lines:
+        if line.startswith(("on:", "concurrency:")):
+            block = True
+            continue
+        if block and line.startswith(" "):
+            continue
+        block = False
+        if line.lstrip().startswith("# shellcheck disable="):   # the copy adds five; sdd-gate.yml has its own
+            continue
+        if copy:
+            if line == "# No concurrency group (plan §31 item 1)." or line == SKIP_DOTGITHUB:
+                continue
+            line = line.replace("if: always() && github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself",
+                                "if: always()").replace(r"sdd/required-workflows/gate\.yml$", r"\.github/workflows/sdd-gate\.yml$")
+        out.append(line)
+    return out
+
+
+class RequiredWorkflowCopy(unittest.TestCase):
+    """The copy of the required gate workflow has the text of sdd-gate.yml, apart from the listed differences, until
+    T-MERGE01-18 makes one file of the two. CODEOWNERS names the folder of the copy (T-MERGE01-15 review round 12, L4)."""
+    SRC = REPO / ".github/workflows/sdd-gate.yml"
+    COPY = REPO / "sdd/required-workflows/gate.yml"
+
+    def test_the_copy_has_the_text_of_sdd_gate_yml(self):
+        self.assertEqual(gate_text(self.COPY.read_text(encoding="utf-8"), True), gate_text(self.SRC.read_text(encoding="utf-8"), False))
+
+    def test_a_change_of_one_file_only_fails(self):
+        src = self.SRC.read_text(encoding="utf-8")
+        copy = self.COPY.read_text(encoding="utf-8")
+        self.assertNotEqual(gate_text(copy, True), gate_text(src.replace("timeout-minutes:", "timeout-minutes: 1 #", 1), False))
+        self.assertNotEqual(gate_text(copy.replace(SKIP_DOTGITHUB + "\n", "", 1) + "    if: false\n", True), gate_text(src, False))
+
+    def test_each_job_of_the_copy_skips_the_dotgithub_repository(self):
+        copy = self.COPY.read_text(encoding="utf-8")
+        jobs = re.findall(r"(?m)^  [a-z][a-z0-9-]*:\n", copy[copy.index("\njobs:\n"):])
+        self.assertEqual(len(jobs), 8)
+        self.assertEqual(copy.count("github.repository != format('{0}/.github', github.repository_owner)"), 8)
+
+    def test_codeowners_names_the_required_workflows_folder(self):
+        lines = (REPO / ".github/CODEOWNERS").read_text(encoding="utf-8").splitlines()
+        self.assertIn("/sdd/required-workflows/ @zintaen @Justin-CyberSkill @Ryan-LT", lines)
+
+
 class Watched(unittest.TestCase):
     """WATCHED holds each tool that a required check runs, each module that it imports, and the .sdd/kit/ copy of each
     (T-MERGE01-01, REQ-MERGE-01 (d)). Tests stay ordinary changes (v0.10 proposal 2)."""
