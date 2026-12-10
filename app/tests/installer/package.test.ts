@@ -69,13 +69,13 @@ describe("the installer refuses to start without its dependencies", () => {
     expect(gone.output()).not.toMatch(/npm ci/);
   });
   it("run from a copy of installer/ alone, with no node_modules, it names npm ci (pr375-review-lows L2)", () => {
-    // the copy sits outside app/, so Node finds no pg in a parent node_modules; as a release unpacks it, before npm ci
+    // the copy sits outside app/, so Node finds no pg in a parent node_modules. This is how a release unpacks it, before npm ci
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "sdd-installer-alone-")));   // real path: cli.mjs runs main only when argv[1] is its own URL
     try {
       cpSync(join(APP, "installer"), join(dir, "installer"), { recursive: true, filter: (src) => !src.includes("node_modules") });
       expect(existsSync(join(dir, "installer", "node_modules"))).toBe(false);
       const r = spawnSync(process.execPath, [join(dir, "installer", "cli.mjs"), "install", "--archive", "a", "--signature", "s", "--operator", "Op",
-        "--report", join(dir, "never-written.json")], { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH ?? "" }, timeout: 60_000 });
+        "--report", join(dir, "never-written.json")], { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH ?? "", NODE_ENV: "production" }, timeout: 60_000 });
       expect(r.status).toBe(1);
       expect(`${r.stdout}${r.stderr}`).toMatch(/the installer's dependencies are not installed; run `npm ci --omit=dev --ignore-scripts` in the installer directory first/);
       expect(existsSync(join(dir, "never-written.json"))).toBe(false);

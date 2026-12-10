@@ -45,7 +45,7 @@ Built by `sdd/tools/seed_bundle.py` from `sdd/records` and git at one commit (wi
 
 Tasks are carried as progress reports with their completion and binding rows (progress is reported, never accepted).
 
-Optional fields (0101): a member's or the approver's `from` is when they joined or were assigned; without it, the project's `created_at`. A contribution is dated by its revision's `created_at`, so a member's `from` must be no later than the `created_at` of each revision they contribute to, or the joining-date check refuses the load (pr438-review-lows L1). A review's `resolutions` are the recorded resolutions of its findings, `seq` numbered as the product numbers them (`review_findings_of`: the listed findings in order, then one per blocking finding stated by count only). Two assessments of one criterion at the same instant are refused however the time is written.
+Optional fields (0101): a member's or the approver's `from` is when they joined or were assigned; without it, the project's `created_at`. The loader dates a contribution by its revision's `created_at`. A member's `from` must be no later than the `created_at` of each revision they contribute to. If it is later, the joining-date check refuses the load (pr438-review-lows L1). A review's `resolutions` are the recorded resolutions of its findings, `seq` numbered as the product numbers them (`review_findings_of`: the listed findings in order, then one per blocking finding stated by count only). Two assessments of one criterion at the same instant are refused however the time is written.
 
 ## 3. Rules the transition enforces (`bootstrap_load(p_bundle, p_actor, p_request_id)`)
 

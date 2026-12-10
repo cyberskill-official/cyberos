@@ -28,8 +28,8 @@ const httpsOrigin = (raw) => {
   if (u.protocol !== "https:" || u.username || u.password || u.pathname !== "/" || u.search || u.hash || raw.includes("?") || raw.includes("#")) return null;
   return u.origin;
 };
-/** A loopback, unspecified or numeric-shorthand host (127.1, 0.0.0.0, ::1, localhost): never an installation's database. Also a
- *  trailing dot (localhost.), hexadecimal labels (0x7f.1, 0x7f000001) and the IPv4-compatible form ([::127.0.0.1], which
+/** A loopback, unspecified or numeric-shorthand host (127.1, 0.0.0.0, ::1, localhost): never an installation's database. It also
+ *  refuses a trailing dot (localhost.), hexadecimal labels (0x7f.1, 0x7f000001) and the IPv4-compatible form ([::127.0.0.1], which
  *  normalizes to [::7f00:1]) (pr369-review-lows L-4). */
 const isLocal = (raw) => {
   const h = raw.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");

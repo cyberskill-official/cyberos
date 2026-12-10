@@ -610,8 +610,9 @@ class Workflow(unittest.TestCase):
         self.assertEqual([p.name for p in flows if "SDD_RELEASE_SIGNING_KEY" in p.read_text()], ["sdd-release.yml"])
         # an environment secret reaches any job naming the environment, through toJSON(secrets) too
         # in each form YAML gives it: a scalar, quoted or not, a block mapping and a flow mapping with name (pr493-review-lows L-4)
-        env = re.compile(r"""(?m)environment:[ \t]*(?:["']?release["']?[ \t]*(?:#|$)|\{[^}\n]*\bname:[ \t]*["']?release["']?|\n[ \t]+name:[ \t]*["']?release["']?[ \t]*(?:#|$))""")
-        for form in ("environment: release", "environment: 'release'", 'environment: "release" # key', "environment:\n      name: release",
+        env = re.compile(r"""(?m)environment:[ \t]*(?:["']?release["']?[ \t]*(?:#|$)|\{[^}\n]*\bname:[ \t]*["']?release["']?|[ \t]*(?:#[^\n]*)?\n(?:[ \t]*(?:#[^\n]*)?\n|[ \t]+[^\n]*\n)*?[ \t]+name:[ \t]*["']?release["']?[ \t]*(?:#|$))""")
+        for form in ("environment: release", "environment: 'release'", 'environment: "release" # key', "environment:\n      name: release", "environment:\n      url: https://x\n      name: release",
+                     "environment: # the key\n\n      name: release",
                      "environment: { name: release, url: x }", "environment: {name: 'release'}"):
             self.assertRegex(form, env)
         for form in ("environment: releases", "environment: staging", "environment:\n      name: release-notes"): self.assertNotRegex(form, env)
