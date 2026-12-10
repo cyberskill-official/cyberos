@@ -36,7 +36,7 @@ import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.m
 import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
 import { blobStore, installationIdentity } from "./god-anchor.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
-import { PreflightError, ambientRefusals, compareMigrations, preflight, releaseName } from "./preflight.mjs";
+import { PreflightError, RELEASE_NAME, ambientRefusals, compareMigrations, preflight, releaseName } from "./preflight.mjs";
 import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "./report.mjs";
 import { SignatureError, pinnedSigner } from "./signature.mjs";
 import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
@@ -118,7 +118,7 @@ export function parseArgs(argv) {
   // the owner recovery's email and reason are recorded: one line each
   // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
   if ((opts.email !== undefined && opts.email.length > 320) || (opts.reason !== undefined && opts.reason.length > 1000) || /[\u0000-\u001f\u007f]/.test(`${opts.email ?? ""}${opts.reason ?? ""}`)) return null;
-  if (opts.target && !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-candidate\.[1-9][0-9]{0,5})?$/.test(opts.target)) return null;
+  if (opts.target && !RELEASE_NAME.test(opts.target)) return null;
   if (opts.manifestSha256 && !/^[0-9a-f]{64}$/.test(opts.manifestSha256)) return null;
   if (opts.acceptMissing !== undefined && !/^[1-9][0-9]{0,6}$/.test(opts.acceptMissing)) return null;
   return opts;

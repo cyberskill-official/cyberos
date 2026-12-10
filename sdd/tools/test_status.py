@@ -1203,6 +1203,13 @@ class StatusCheck(unittest.TestCase):
                     row = self.prg("session:end - implementer session, started 2099-01-02 11:00 +07: fixture", "reported complete", "Claude (implementer)", nxt, t="2099-01-02 12:00 +07")
                     code, out = run(self.root)
                     (self.assertNotIn if named else self.assertIn)(f"WARNING: {row} ends a session on branch", out)
+            # an id cell with extra spaces is still this branch's row (pr331-review-lows N-3)
+            padded = f"PRG-{self.next_id('PRG'):03d}"
+            with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f:
+                f.write(f"| {padded}   | 2099-01-03 12:00 +07 | session:end - implementer session, started 2099-01-03 11:00 +07: fixture | "
+                        "reported complete | Claude (implementer) | next: none |\n")
+            code, out = run(self.root)
+            self.assertIn(f"WARNING: {padded} ends a session on branch feat/handover-fixture", out)
         finally:   # a repository with no remote is not checked: test_kit's fresh project covers it
             g("reset", "-q", start)   # the fixture's own commits go; the working tree stays for tearDown to restore
             g("checkout", "-q", *before)

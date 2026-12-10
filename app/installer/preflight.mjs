@@ -262,6 +262,9 @@ export function tracedPaths(files) {
 
 /** X.Y.Z for a release, X.Y.Z-candidate.N for candidate N: the version as its tag names it (DEC-247). */
 export const releaseName = (manifest) => manifest.version + (manifest.candidate ? `-candidate.${manifest.candidate_number}` : "");
+/** The form of a name that releaseName gives a manifest that verifyRelease accepts: N is 1 to 999999, the range of the
+ *  candidate check in verifyRelease. cli.mjs checks --target with it; a test ties the two (pr500-review-lows L-1). */
+export const RELEASE_NAME = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-candidate\.[1-9][0-9]{0,5})?$/;
 
 // ---------- version comparison ----------
 /** The release's migrations in order, as {version, name} ("migrations/0094_first_owner.sql" → 0094, first_owner). */
