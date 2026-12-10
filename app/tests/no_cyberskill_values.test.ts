@@ -89,9 +89,9 @@ describe("no CyberSkill host or value in app/src (AC-DIST-06 source check)", () 
   });
 });
 
-// PR #425 review low 2: test addresses use the reserved @example.test, never the real organization's domain; the files listed
-// are owned elsewhere (logical export) or name the domain on purpose (this file's seeded values).
-const DOMAIN_ALLOWED = new Set(["no_cyberskill_values.test.ts", "logical_export.test.ts"]);
+// PR #425 review low 2: test addresses use the reserved @example.test, never the real organization's domain; the file listed
+// names the domain on purpose (this file's seeded values).
+const DOMAIN_ALLOWED = new Set(["no_cyberskill_values.test.ts"]);   // logical_export.test.ts seeds example.test since pr440-review-lows L2
 it("no test file outside the allowlist holds an address at the organization's domain", () => {
   expect(files(__dirname).filter((f) => !DOMAIN_ALLOWED.has(relative(__dirname, f)) && /@cyberskill\\?\.world/i.test(readFileSync(f, "utf8"))).map((f) => relative(__dirname, f))).toEqual([]);
 });

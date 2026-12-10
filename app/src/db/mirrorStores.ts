@@ -9,7 +9,7 @@ import { EXPORTS_PREFIX, exportWriteTimeoutMs, type ExportStore } from "@/domain
 import { MIRROR_CALL_TIMEOUT_MS, type Listed, type MirrorStore, type MirrorStores, type SourceStore } from "@/domain/mirror";
 
 /** Every request to either store is aborted after MIRROR_CALL_TIMEOUT_MS, so a stalled connection is released (the sweep's own
- *  bound, in src/domain/mirror.ts, stops waiting at the same time). */
+ *  bound, in src/domain/mirror.ts, stops waiting at the same time, except at the deadline, when it stops first). */
 const abort = () => AbortSignal.timeout(MIRROR_CALL_TIMEOUT_MS);
 
 /** The Blob token is set (Vercel injects BLOB_READ_WRITE_TOKEN when the store is connected to the project). */

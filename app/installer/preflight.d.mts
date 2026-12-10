@@ -15,6 +15,7 @@ export declare function resolveLink(name: string, links: Map<string, string>, fi
 export declare function readArchive(archive: Uint8Array): { files: Map<string, Buffer>; links: Map<string, string> };
 export declare function verifyRelease(archive: Uint8Array, signature: Uint8Array | string, signer: string): { manifest: Manifest; files: Map<string, Buffer>; links: Map<string, string> };
 export declare function releaseName(manifest: Manifest): string;
+export declare const RELEASE_NAME: RegExp;
 export declare function releaseMigrations(files: Map<string, Buffer>): Migration[];
 export declare function compareMigrations(release: Migration[], applied: Migration[]): Migration[];
 export declare function preflight(args: { archive: Uint8Array; signature: Uint8Array; signer: string; env: Record<string, string | undefined>; run: ToolRun; nodeVersion?: string }):

@@ -39,7 +39,7 @@ const call = async (db: Db, fn: string, args: unknown[]): Promise<Row> =>
 /** The AC-22 native loop through the transition functions, plus rows carrying every special type the schema uses. */
 async function populate(db: Db): Promise<{ project: string; liveCode: string; usedCode: string }> {
   const { project } = await seed(db);
-  await db.exec(`insert into users (id, email, display_name, admitted_at) values ('${R}', 'reviewer@cyberskill.world', 'Người duyệt "R"', now())`);
+  await db.exec(`insert into users (id, email, display_name, admitted_at) values ('${R}', 'reviewer@example.test', 'Người duyệt "R"', now())`);
   await call(db, "add_member", [project, R, U.stephen, randomUUID()]);
   await call(db, "designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
   const profile = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, est_cost_usd) values ('lm', 'lmstudio', 'local', 'm', true, 'T1', 0.0125) returning id`)).rows[0].id;
