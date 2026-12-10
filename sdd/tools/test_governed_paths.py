@@ -1183,6 +1183,24 @@ class DangerousChanges(unittest.TestCase):
                 self.assertFalse(gp.tool_path(rel))
         self.assertFalse(gp.tool_path("sdd/toolsx/json.py")); self.assertFalse(gp.tool_path("app/sdd/tools/json.py"))
 
+    def test_kind_tool_run_outside_the_tools_directory(self):   # (d) a module that a tool runs: the release's catalog
+        # sdd_release.py runs app/scripts/privilege-catalog-json.mjs, which runs app/supabase/privilege-catalog.ts
+        for rel in ("app/supabase/privilege-catalog.ts", "app/scripts/privilege-catalog.mjs", "app/scripts/privilege-catalog-json.mjs",
+                    "app/scripts/privilege-catalog-x.mjs", "APP/Supabase/Privilege-Catalog.ts", "app/scripts/Privilege-Catalog.MJS"):
+            with self.subTest(rel):
+                self.assertTrue(gp.tool_path(rel))
+                if rel == rel.casefold():   # a letter-case variant is checked by name only: the file system may fold it
+                    self.assertEqual(self.kinds({rel: "x\n"}), {"tool"})
+        # a deletion counts, so a move away from the place counts too
+        self.write("app/supabase/privilege-catalog.ts", "x\n"); self.commit("the catalog on the base")
+        self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/supabase/privilege-catalog.ts": None}), {"tool"})
+        # not the old place, not the types file, not a name that only looks alike, not another folder
+        for rel in ("app/tests/privilege-catalog.ts", "app/scripts/privilege-catalog.d.mts", "app/scripts/x-privilege-catalog.mjs",
+                    "app/scripts/sub/privilege-catalog.mjs", "app/supabase/privilege-catalog.ts.bak", "app/supabase/migrations/privilege-catalog.ts"):
+            with self.subTest(rel):
+                self.assertFalse(gp.tool_path(rel))
+
     def test_kind_approved_text_read_from_the_base(self):   # (e) by [approved] paths of the base branch
         self.assertEqual(self.kinds({"sdd/tasks/tasks.md": "# Tasks, changed\n"}), {"approved-text"})
         # the pull request's own list does not judge it: it drops sdd/tasks and changes the file, and both count
@@ -1226,6 +1244,58 @@ class DangerousChanges(unittest.TestCase):
                     "app/tsconfig.json", "app/scripts/schema-snapshot.mjs", "app/sub/.npmrc", "docs/.semgrepignore"):
             with self.subTest(rel):
                 self.assertEqual(self.kinds({rel: "x\n"}), {"gate-input"})
+
+    def test_kind_gate_input_node_modules(self):   # review of 1ff41a9e6, M1: a tracked package replaces the installed one
+        for rel in ("app/scripts/node_modules/typescript/index.js", "app/node_modules/x/package.json", "node_modules/a.js"):
+            with self.subTest(rel):
+                self.assertEqual(self.kinds({rel: "x\n"}), {"gate-input"})
+        self.assertEqual(gp.path_kinds("App/Node_Modules/x.js", []), ["gate-input"])
+        for rel in ("app/node_modules_x/a.js", "app/x_node_modules/a.js", "docs/node_modules.md"):
+            with self.subTest(rel):
+                self.assertEqual(gp.path_kinds(rel, []), [])
+
+    def test_kind_gate_input_module_resolution(self):   # security review of c902a1ea4: a workspace root changes what npm ci installs
+        names = ("package.json", "package-lock.json", "npm-shrinkwrap.json", ".pnp.cjs", ".pnp.loader.mjs", ".yarnrc",
+                 ".yarnrc.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml", "yarn.lock", "Package.JSON")
+        for folder in ("", "app/", "app/scripts/", "App/Scripts/"):
+            for name in names:
+                with self.subTest(folder + name):
+                    self.assertIn("gate-input", gp.path_kinds(folder + name, []))
+        self.assertEqual(self.kinds({"package.json": '{"workspaces": ["app"]}\n'}), {"gate-input"})
+        # the package files of another package stay ordinary: npm ci and node run in app/ and app/scripts/ only
+        for rel in ("app/installer/package.json", "app/connector/package.json", "app/src/package.json", "docs/package.json"):
+            with self.subTest(rel):
+                self.assertNotIn("gate-input", gp.path_kinds(rel, []))
+
+    def test_app_package_has_no_workspace_or_local_dependency(self):   # round 2, L-b: the exclusion of app/installer holds
+        pkg = REPO / "app" / "package.json"
+        if not (REPO / "app" / "scripts" / "privilege-catalog.mjs").is_file(): self.skipTest("no catalog scripts here: a project that installs the kit")
+        import json
+        data = json.loads(pkg.read_text(encoding="utf-8"))
+        self.assertNotIn("workspaces", data, "a workspace makes npm ci in app/ install another package: extend RESOLUTION_DIRS")
+        for field in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides"):
+            for name, spec in (data.get(field) or {}).items():
+                if isinstance(spec, str):
+                    with self.subTest(field=field, name=name):
+                        self.assertFalse(spec.startswith(("file:", "link:", "workspace:", "portal:")), spec)
+        self.assertFalse((REPO / "package.json").exists() or (REPO / "pnpm-workspace.yaml").exists())
+
+    def test_the_catalog_scripts_imports_are_tool_paths(self):   # review of 1ff41a9e6, L5: as WATCHED follows the Python imports
+        scripts = REPO / "app" / "scripts"
+        if not (scripts / "privilege-catalog.mjs").is_file(): self.skipTest("no app/scripts here: a project that installs the kit")
+        found = sorted(p for p in scripts.iterdir() if p.name.startswith("privilege-catalog") and p.name.endswith(".mjs"))
+        self.assertGreaterEqual(len(found), 2)
+        for p in found:
+            self.assertTrue(gp.tool_path(f"app/scripts/{p.name}"), p.name)
+            text = p.read_text(encoding="utf-8")   # a from import, a side-effect import and a dynamic import (round 2, L-c)
+            for rel in re.findall(r"""(?:\bfrom\s+|\bimport\s*\(?\s*)["'](\.{1,2}/[^"']+)["']""", text):
+                target = (scripts / rel).resolve().relative_to(REPO.resolve()).as_posix()
+                with self.subTest(script=p.name, imports=target):
+                    self.assertTrue(gp.tool_path(target))
+        # the catalog the reader runs is a tool path too
+        reader = (scripts / "privilege-catalog.mjs").read_text(encoding="utf-8")
+        self.assertIn('"..", "supabase", "privilege-catalog.ts"', reader)
+        self.assertTrue(gp.tool_path("app/supabase/privilege-catalog.ts"))
 
     def test_kind_nosem_in_any_letter_case(self):   # (g) an added line that contains nosem
         for text in ("x = 1  # nosemgrep\n", "// NOSEM\n", "/* NoSemGrep: rule */\n"):

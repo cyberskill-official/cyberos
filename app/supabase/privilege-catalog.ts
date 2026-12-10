@@ -1,10 +1,14 @@
 // Declared privilege catalog — the single authoritative allow-list of what PUBLIC, `anon` and `authenticated` may hold
-// in schema public (ADR-008 §5, REQ-SEC-03, AC-39). The catalog sweep in privileges.test.ts imports this file and fails
+// in schema public (ADR-008 §5, REQ-SEC-03, AC-39). The catalog sweep in tests/privileges.test.ts imports this file and fails
 // on any privilege or default privilege those grantees hold that is not declared here, and on any declared entry that
 // the database does not hold. service_role is outside this catalog: it holds UPDATE and DELETE on every table (0011), and
 // the immutability of history and log tables against it is enforced by triggers, not grants (0016 onward, 0039, 0056; TRUNCATE revoked and refused by a statement trigger since 0064,
 // tests/audit4_immutability.test.ts, tests/audit4_history.test.ts). Change it only through a reviewed pull request; every entry names grantee, object,
 // privilege and the reason it is granted. Migration 0025 (T-SEC01-05) re-grants exactly the non-platform entries.
+// Its place is app/supabase/, not app/tests/ (DEC-477). The release build runs it through scripts/privilege-catalog-json.mjs.
+// After the split of DEC-475, the build job runs no test code before it signs. A change of this file is a dangerous change.
+// A change of app/scripts/privilege-catalog*.mjs is a dangerous change too (governed_paths.py TOOL_RUN_FILES and
+// TOOL_RUN_SCRIPTS). The reader runs this file only while it is data (scripts/privilege-catalog.mjs).
 //
 // Object names:
 //   table / view / sequence  public.<relation>
@@ -473,6 +477,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "S registers an identity with its purpose, agent or job (ADR-019 point 1); the service role's, as the form without the purpose" },
   { kind: "function", object: "public.agent_account_current(uuid)", since: "0165",
     reason: "whether a user is an agent account in the place of admission: purpose agent, not retired, a current credential (ADR-019 point 1); the service role's for the memberships trigger" },
+  { kind: "function", object: "public.agent_account_not_current_detail(uuid)", since: "0172",
+    reason: "why an agent account is not current, retired or no current credential (DEC-468 A1); the service role's for the memberships trigger, as agent_account_current" },
   { kind: "function", object: "public.service_identities_purpose_at_insert()", since: "0165",
     reason: "the trigger function that sets an identity's purpose from its registration (ADR-019 point 1)" },
   { kind: "function", object: "public.service_identity_retired_memberships()", since: "0165",

@@ -11,7 +11,7 @@ import { DIAGNOSTICS_FORMAT, DiagnosticsError, diagnose, diagnosticsText } from 
 import { receiptBytes, receiptPath } from "../../installer/god-anchor.mjs";
 import { configDigest } from "../../installer/report.mjs";
 import { readOnly } from "../../installer/verify.mjs";
-import { PRIVILEGE_CATALOG } from "../privilege-catalog";
+import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { AUTH_STAND_IN, seed } from "../db";
 import { MIGRATIONS, archiveOf, makeSigner, release } from "./_release";
 import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world } from "./_world";

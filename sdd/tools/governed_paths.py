@@ -98,6 +98,18 @@ KIT_COPY = ".sdd/kit/"
 GATE_TOOLS = ("governed_paths.py", "sdd_config.py", "records_grammar.py", "review_evidence.py", "kit.py", "status.py",
               "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py")
 TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
+# the files outside a tools directory that a tool runs (DEC-477). The release checks read the privilege catalog, so a change
+# to it changes what a required check judges. sdd_release.py runs app/scripts/privilege-catalog-json.mjs. That script loads
+# app/scripts/privilege-catalog.mjs, and that script runs the catalog app/supabase/privilege-catalog.ts. This occurs before
+# the release key signs the archive. The comparison is casefolded. TOOL_RUN_SCRIPTS holds the folder and the start and the end
+# of the file's name, so a new app/scripts/privilege-catalog-x.mjs counts too. The application's source that `vercel build`
+# runs stays an ordinary change (REQ-MERGE-01: source files stay ordinary).
+# A residual risk stays open (review round 2 of the catalog, M-2). In the release job, `vercel build` runs the application's
+# source before sdd_release.py runs. That source can change ignored files that the tool then runs: app/node_modules and
+# sdd/tools/__pycache__. These rules judge only tracked paths. The workflow change of DEC-475 closes this. It runs vercel build
+# in its own job, or it runs the release tool first. It runs Python with -I -B. Only Stephen commits a workflow change (DEC-440).
+TOOL_RUN_FILES = ("app/supabase/privilege-catalog.ts",)
+TOOL_RUN_SCRIPTS = ("app/scripts", "privilege-catalog", ".mjs")
 # sdd/kit.py: the installer of a project that installs the kit; its gate and review-evidence workflows run it
 WATCHED = (tuple(f"sdd/tools/{n}" for n in GATE_TOOLS) + tuple(f"{KIT_COPY}sdd/tools/{n}" for n in GATE_TOOLS)
            + ("sdd/kit.py",))
@@ -394,11 +406,12 @@ DANGER_KINDS = {
     "gate-rule": "an enforcement change of the gate (the set that needs the [gate-change] token)",
     "github": "a path under .github/",
     "config": "sdd/sdd.toml, any part of it",
-    "tool": "a WATCHED tool, or any other file in a tools directory except a test module and fixtures/ (tool_path)",
+    "tool": "a WATCHED tool, any other file in a tools directory except a test module and fixtures/, or a file outside it "
+            "that a tool runs (tool_path)",
     "approved-text": "an approved text, by [approved] paths of the base branch",
     "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
-    "gate-input": "a file that decides what the gate job runs",
+    "gate-input": "a file that decides what the gate job runs. A tracked file under a node_modules folder is such a file. A package or lock file in the root, app/ or app/scripts/ is such a file too",
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API",
@@ -412,6 +425,17 @@ DISCIPLINE_FILES = ("sdd/tools/cloud_session_start.sh", "docs/guide/agent.md")
 GATE_INPUT_FILES = ("app/package.json", "app/package-lock.json", "app/vitest.config.mts", "app/eslint.config.mjs",
                     "app/tsconfig.json", "app/scripts/schema-snapshot.mjs")
 GATE_INPUT_NAMES = (".npmrc", ".semgrepignore")   # compared casefolded, at any depth
+# a tracked file under a node_modules folder, at any depth, compared casefolded: Node finds a package there before the one that
+# npm installs, so it can replace a package that the gate job or the release build runs (review of 1ff41a9e6, M1)
+GATE_INPUT_DIR = "node_modules"
+# the files that change how npm installs and how Node resolves a module, in each folder from app/scripts up to the root of the
+# repository, compared casefolded (security review of c902a1ea4). The gate job and the release job run `npm ci` in app/, and
+# npm looks up to the root for a workspace root: a root package.json with "workspaces" and its lock file change what npm ci
+# installs, and then Node finds typescript in the root node_modules. Node reads the nearest package.json for each module.
+# The package files of another package (app/installer, app/connector) stay ordinary: these jobs do not install or run it.
+RESOLUTION_DIRS = ("", "app", "app/scripts")
+RESOLUTION_NAMES = ("package.json", "package-lock.json", "npm-shrinkwrap.json", ".pnp.cjs", ".pnp.loader.mjs", ".yarnrc",
+                    ".yarnrc.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml", "yarn.lock")
 NOSEM = "nosem"   # an added line that contains it, casefolded, turns off a Semgrep finding
 # the inbox's grant functions and their tables (ADR-019 point 2). who_grants reads org_admins, request_project_approver,
 # approver_assignments and is_current_approver. raise_request reads is_org_admin for a GOD act's party. request_decide is the
@@ -531,10 +555,16 @@ def records_act(kind, line, people):
 
 
 def tool_path(path):
-    """True when a change of `path` is a change of the gate's tools: a WATCHED file, or any file in a tools directory
-    (TOOL_DIRS) other than a test module (test_*.py) or a file under fixtures/. Python finds a module in the tools
-    directory before the standard library, so any new module there can change what a tool runs."""
+    """True when a change of `path` is a change of the gate's tools: a WATCHED file, any file in a tools directory
+    (TOOL_DIRS) other than a test module (test_*.py) or a file under fixtures/, or a file outside a tools directory that
+    a tool runs (TOOL_RUN_FILES, TOOL_RUN_SCRIPTS). Python finds a module in the tools directory before the standard
+    library, so any new module there can change what a tool runs."""
     if path in WATCHED:
+        return True
+    low = path.casefold()
+    folder, _, name = low.rpartition("/")
+    if low in TOOL_RUN_FILES or (folder == TOOL_RUN_SCRIPTS[0] and name.startswith(TOOL_RUN_SCRIPTS[1])
+                                 and name.endswith(TOOL_RUN_SCRIPTS[2])):
         return True
     root = next((d for d in TOOL_DIRS if path.startswith(d + "/")), None)
     if root is None:
@@ -553,7 +583,8 @@ def path_kinds(path, approved):
     if any(under(path, a) for a in approved): out.append("approved-text")
     if parts[-1] in DISCIPLINE_NAMES or DISCIPLINE_DIR in parts[:-1] or parts[-1] == DISCIPLINE_DIR or path in DISCIPLINE_FILES:
         out.append("discipline")
-    if path in GATE_INPUT_FILES or parts[-1] in GATE_INPUT_NAMES: out.append("gate-input")
+    if (path in GATE_INPUT_FILES or parts[-1] in GATE_INPUT_NAMES or GATE_INPUT_DIR in parts
+            or ("/".join(parts[:-1]) in RESOLUTION_DIRS and parts[-1] in RESOLUTION_NAMES)): out.append("gate-input")
     folder, _, name = path.rpartition("/")
     if (folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES): out.append("grant-file")
     return out

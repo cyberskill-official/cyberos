@@ -2,7 +2,8 @@
 // 1, 2 and 4): a paired credential made in two steps signs its person in on the application's routes; pairing the same device
 // again revokes the earlier credential; a revoked one, one past its expiry and one of a person no longer admitted are refused 401
 // `channel:credential_invalid` at their next request; the person and S revoke a credential during a maintenance window too
-// (DEC-452, migration 0170); a remote MCP one while S's switch is off is refused 403
+// (DEC-452, migration 0170); revoke_paired_credential refuses a missing credential, then an actor not admitted, then one who is
+// not a party (DEC-468 C1, migration 0173); a remote MCP one while S's switch is off is refused 403
 // `channel:remote_mcp_off`; one function gives the reason of each refusal; every approval route refuses any
 // bearer 403 `channel:approval_needs_session`, and every approval function refuses every channel but session, at the function too,
 // grant_god, revoke_god, correct_god_entry and set_answerable_person with `god:session_only`; a paired credential is never a GOD
@@ -16,6 +17,7 @@ import { U, withSessions } from "../db";
 import { APPROVAL_FUNCTIONS, CHANNEL_CODES, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
 import { approvalMark, isApprovalRoute, MODULES } from "@/domain/modules";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
+import { DomainError, fromPostgres } from "@/domain/errors";
 vi.mock("@/db/server", () => serverMock());
 import { GET as turn } from "@/app/api/v1/me/turn/route";
 import { GET as godRecord } from "@/app/api/v1/god/record/route";
@@ -102,6 +104,32 @@ describe("pairing makes a credential that signs its person in (REQ-CH-03; ADR-01
     expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(401);
     const [again] = await q<{ r: { status: string } }>(`select revoke_paired_credential($1, $2, $3) as r`, [id, U.demo, randomUUID()]);
     expect(again.r.status).toBe("unchanged");
+  });
+  it("revoke_paired_credential refuses in the order of DEC-461: record_missing 404, then not_admitted 403, then not_credential_party 404 with no reason (DEC-468 C1, 0173)", async () => {
+    const { credential, id } = await pair(U.demo, "phone");
+    const revoke = (cred: string, actor: string | null) => q(`select revoke_paired_credential($1, $2, $3)`, [cred, actor, randomUUID()]);
+    const MISSING = /^ERR_NOT_FOUND: \[core:record_missing\] The record named does not exist\.$/;
+    // 1. the fact first: a credential that does not exist, for an admitted person and for one who is not admitted
+    await expect(revoke(randomUUID(), U.outsider)).rejects.toThrow(MISSING);
+    await expect(revoke(randomUUID(), U.pending)).rejects.toThrow(MISSING);
+    // 2. an actor who is not admitted, or none
+    for (const actor of [U.pending, null]) {
+      await expect(revoke(id, actor)).rejects.toThrow(/^ERR_FORBIDDEN: \[core:not_admitted\] Only an admitted person does this\.$/);
+    }
+    // 3. an admitted person who is neither the credential's person nor S: the code's sentence, and no detail
+    await expect(revoke(id, U.outsider)).rejects.toThrow(
+      /^ERR_NOT_FOUND: \[channel:not_credential_party\] This is refused because only the credential's person and the organization owner see it\.$/);
+    expect(CHANNEL_CODES.not_credential_party).toEqual({ sentence: "This is refused because only the credential's person and the organization owner see it.",
+      clears: "The credential's person or the organization owner revokes it." });
+    // the answer to the caller is the answer for a credential that does not exist: 404, no reason (DEC-160)
+    const answer = async (cred: string, actor: string) => { try { await revoke(cred, actor); return null; } catch (e) { return fromPostgres(e as { message: string }) as DomainError; } };
+    const [notParty, missing] = [await answer(id, U.outsider), await answer(randomUUID(), U.outsider)];
+    expect([notParty?.status, notParty?.message, notParty?.reason]).toEqual([404, "NOT_FOUND", undefined]);
+    expect([missing?.status, missing?.message, missing?.reason]).toEqual([404, "NOT_FOUND", undefined]);
+    // none of the refusals revoked it; its person still revokes it
+    expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(200);
+    const [r] = await q<{ r: { status: string } }>(`select revoke_paired_credential($1, $2, $3) as r`, [id, U.demo, randomUUID()]);
+    expect(r.r.status).toBe("revoked");
   });
   it("during an open maintenance window the person and S each revoke a credential, and it is refused at its next request (DEC-452, 0170)", async () => {
     const own = await pair(U.demo, "window phone"), byS = await pair(U.demo, "window desk");

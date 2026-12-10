@@ -1,12 +1,12 @@
 // Installer verify (T-DIST01-05; AC-DIST-03, plan §6 DIST-03): on PGlite with every migration applied, the checks pass on a
 // fresh installation, and a seeded table without row-level security, a seeded undeclared grant, a function made executable
 // by anon, a migration list that differs from the release's and a missing first owner each fail their own check. The
-// catalog the installer reads is the release's privilege-catalog.json, generated from tests/privilege-catalog.ts.
+// catalog the installer reads is the release's privilege-catalog.json, generated from supabase/privilege-catalog.ts.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { PRIVILEGE_CATALOG } from "../privilege-catalog";
+import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { parseCatalog, readOnly, verifyDatabase, verifySignIn, type Check } from "../../installer/verify.mjs";
 import { APP, OWNER, RELEASE_MIGRATIONS, installed } from "./_installed";
 import { REF, jwt } from "./_world";

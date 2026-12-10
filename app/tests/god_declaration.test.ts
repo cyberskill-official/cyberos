@@ -433,6 +433,32 @@ describe("every function a route calls is declared, as an operation or outside (
       expect([fn, /maintenance_guard\(/.test(forms[0])]).toEqual([fn, ["raise_request", "withdraw_request", "request_decide"].includes(fn)]);
     }
   });
+  it("the guards of the paired credential's functions are listed by function: no GOD act runs them, so none calls god_set_aside (plan row 89; revisions v0.27.5 and v0.27.6)", async () => {
+    // AC-89's exception (revision v0.27.5): the paired credential's functions stay outside the GOD act. Their rule codes stay
+    // settable (not on the never list) until a revision settles ch01-session-setaside-mechanism (manifest v0.27.6, risk R2). A
+    // refusal in status form or in a result column (channel:credential_invalid, remote_mcp_off) is not a raise, so not listed.
+    const rules = new Set((await db.query<{ code: string }>(`select code from god_rule_texts()`)).rows.map((r) => r.code));
+    const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
+    const guards: Record<string, string[]> = {
+      resolve_paired_credential: [],
+      approve_pairing: ["channel:approval_needs_session", "core:not_admitted"],
+      redeem_pairing_code: [],
+      revoke_paired_credential: ["channel:not_credential_party", "core:not_admitted"],
+    };
+    for (const [fn, codes] of Object.entries(guards)) {
+      const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$`, "gm"))].map((m) => m[1].replace(/--.*$/gm, ""));
+      expect(forms.length, fn).toBeGreaterThan(0);
+      for (const form of forms) {
+        expect(form, fn).not.toMatch(/god_set_aside/);
+        const raised = [...new Set([...form.matchAll(/raise exception '[A-Z_]+: \[([A-Za-z_0-9:-]+)\]/g)].map((m) => m[1]))].filter((c) => rules.has(c)).sort();
+        expect([fn, raised]).toEqual([fn, codes]);
+      }
+      for (const c of codes) expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
+      expect(ops.has(fn), fn).toBe(false);
+      expect(GOD_OUTSIDE_OPERATIONS.credential, fn).toContain(fn);
+    }
+    expect(CHANNEL_RULE_CODES).toContain("not_credential_party");
+  });
   it("pair_device uses the act before it locks the code's row, so use_god_act's shared lock comes first (T-GOD02-04a review round 12, L1)", () => {
     const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device).replace(/--.*$/gm, "");
     const use = pair.indexOf("use_god_act("), lock = pair.search(/\bfor update\b/);
@@ -649,6 +675,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "approve_pairing#1": "pairing_authorizations",
       "redeem_pairing_code#1": "paired_credentials",
       "revoke_paired_credential#1": "paired_credentials",
+      "revoke_paired_credential#2": "paired_credentials",   // the same fact after the lock (0173, review L1 of 69655c9ca)
       "set_answerable_person#1": "service_identities",
       "set_answerable_person#2": "users",   // the same fact (T-GOD02-08, audit M-4)
       "set_first_owner_email#1": "installation_settings",

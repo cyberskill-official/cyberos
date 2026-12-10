@@ -30,7 +30,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { as, boot, ctx, req, res, serverMock, state } from "./api/_harness";
 import { U } from "./db";
 import { MemoryExportStore } from "./mirror-fakes";
-import { PRIVILEGE_CATALOG } from "./privilege-catalog";
+import { PRIVILEGE_CATALOG } from "../supabase/privilege-catalog";
 import { forms, KEK_ENV, KEY_MEMBER, KEY_ORG, scan, type Output } from "./keys_seed";
 import { startStubProvider, type StubProvider } from "@/domain/providers/stub";
 import { runExport, SCHEMA_MIGRATION } from "@/domain/export";

@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad/wt-staging-0171/app
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 48 skipped (49)
+   Start at  01:37:25
+   Duration  510ms (transform 72ms, setup 0ms, import 108ms, tests 331ms, environment 0ms)
+

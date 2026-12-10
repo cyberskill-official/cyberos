@@ -368,7 +368,7 @@ class Builder(unittest.TestCase):
                 return real(*a)
             sdd_release.git = g
             self.assertRegex(sdd_release.clean_checkout(), r"^[0-9a-f]{40}$")
-            for key, value, why in (("status", " M app/tests/privilege-catalog.ts\n", "changes or untracked"),
+            for key, value, why in (("status", " M app/supabase/privilege-catalog.ts\n", "changes or untracked"),
                                     ("status", "?? app/src/app/extra/page.tsx\n", "changes or untracked"),
                                     ("ls-files -v", "h app/src/app/page.tsx\n", "assume-unchanged"),
                                     ("ls-files -v", "S app/src/app/page.tsx\n", "skip-worktree"),
@@ -697,6 +697,14 @@ class Workflow(unittest.TestCase):
         fp = "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(keys[0].split()[1])).digest()).decode().rstrip("=")
         self.assertEqual(fp, "SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac")
         self.assertIn(fp, (self.ROOT / "sdd/plan/ops/environment.md").read_text())   # the read-back of PRG-1776
+
+class GeneratedCatalog(unittest.TestCase):   # review round 2 of the catalog, M-2: a catalog run that does not stop is refused
+    def test_a_run_that_does_not_stop_is_refused(self):
+        with mock.patch.object(sdd_release.subprocess, "run", side_effect=subprocess.TimeoutExpired(["node"], 1)) as run:
+            with self.assertRaisesRegex(ReleaseError, r"did not stop in \d+ seconds"):
+                sdd_release.generated_catalog()
+        self.assertEqual(run.call_args.kwargs["timeout"], sdd_release.CATALOG_TIMEOUT)
+
 
 if __name__ == "__main__":
     unittest.main()

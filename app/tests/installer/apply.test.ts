@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { cliResult, main } from "../../installer/cli.mjs";
 import { ApplyError, cliTarget, listedFiles, stageMigrations } from "../../installer/apply.mjs";
-import { PRIVILEGE_CATALOG } from "../privilege-catalog";
+import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
 import { CA_FILE, DB_PASSWORD, configFile, scanReports, tmp, values, world, type World } from "./_world";
 import { RELEASE_MIGRATIONS, installed } from "./_installed";
