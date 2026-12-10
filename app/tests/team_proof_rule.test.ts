@@ -28,7 +28,7 @@ const proofItem = async (project: string, run: string, actor: string) => {
 };
 
 describe("one rule for who may prove a run now (M-1)", () => {
-  it("a run named by versions of packages in different cases: the screens follow the guard's case, the current members'", async () => {
+  it("a run named by versions of packages in different cases: the guard follows the current members' case; the full package's row offers the run's creator nothing (row 61, 0142)", async () => {
     const A = await t.person(); const B = await t.person(); const C = await t.person();
     const { project, pkg } = await t.project(A, [B]);
     await t.designate(project, B);
