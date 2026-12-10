@@ -131,6 +131,13 @@ def unset_god_key(root):
     return git("rev-parse", "HEAD").decode().strip() != old_head
 
 
+def without_commit_subjects(out):
+    """status.py's output without the lines that show commit subjects: the HEAD line and the "recent commits:" block.
+    A subject is free text, not a finding. The first line of the block has no indent, because status.py strips the git output."""
+    out = re.sub(r"(?m)^branch: .*\| HEAD: .*\n?", "", out)
+    return re.sub(r"recent commits:\n.*\n?(?:  .*\n?)*", "", out)
+
+
 class StatusCheck(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1503,9 +1510,18 @@ class StatusCheck(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
         self.assertIn(f"last session closed: {e}", out)
+        body = without_commit_subjects(out)   # a commit subject is not a finding (PR #688 CI: a subject named the session lock)
         for needle in (r"characters, over enforcement", r"session lock", r"one row per session", r"session:end row without", r"actor cell names",
                        r"after the last session row", r"in its actor cell, but", r"a session stopped without its row"):
-            self.assertNotRegex(out, needle)
+            self.assertNotRegex(body, needle)
+
+    def test_a_commit_subject_is_not_read_as_a_finding(self):   # PR #688 CI: the needles above read only the findings
+        with self.fixture_branch():
+            g, _ = self.git_checkout_saved()
+            g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "--no-verify", "-m", "records: fixture names the session lock")
+            _, out = run(self.root)
+        self.assertRegex(out, r"recent commits:\n\S+ .*fixture names the session lock")
+        self.assertNotIn("fixture names the session lock", without_commit_subjects(out))
 
     # AC-87 (plan §6 row 87; T-GOD02-07; constitution v0.11 C-32 and C-37 as drafted): GOD rows of this repository
     def god_dec(self, text, t="2099-01-01 10:05 +07"):
