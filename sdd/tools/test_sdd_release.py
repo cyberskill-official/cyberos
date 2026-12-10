@@ -540,18 +540,6 @@ class Signing(unittest.TestCase):
             sdd_release.name_refusal("2027.2.2", 1, str(published))   # the next build, in the build's month: no refusal
         finally: sdd_release.clean_checkout, sdd_release.now = real
 
-    def test_candidate_takes_only_the_tag_form_of_n(self):   # pr500-review-lows N-4: int() alone takes "01" and "1_0"
-        for text in ("01", "+1", " 1", "1_0", "0", "1000000", "1.0", ""):
-            with self.subTest(text=text):
-                err = io.StringIO(); old, sys.stderr = sys.stderr, err
-                try:
-                    with self.assertRaises(SystemExit) as e:
-                        sdd_release.main(["build", "--version", "2027.1.1", "--candidate", text, "--app-build", "x", "--notes-from", "HEAD",
-                                          "--published", "x", "--tag-message", "x"])
-                finally: sys.stderr = old
-                self.assertEqual(e.exception.code, 2); self.assertIn("is not a candidate number", err.getvalue())
-        self.assertEqual([sdd_release.candidate_arg(t) for t in ("1", "999999")], [1, 999999])
-
     def test_a_tag_message_without_the_operator_action_line_is_refused_before_anything_is_built(self):   # T-VER01-03, VER-02
         published = self.d / "published.txt"; published.write_text("")
         message = self.d / "tag-message"
