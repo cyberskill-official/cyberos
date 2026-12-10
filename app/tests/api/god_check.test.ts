@@ -44,7 +44,7 @@ import { GOD_RECORD_COLUMNS, GOD_RECORD_SQL, READ_CONCURRENCY, RESTORE_STATEMENT
 import { exportReportAlert, planRetention, runExport } from "@/domain/export";
 import { MemoryExportStore, plainRead } from "../mirror-fakes";
 import { diagnose } from "../../installer/diagnostics.mjs";
-import { PRIVILEGE_CATALOG } from "../privilege-catalog";
+import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { RELEASE_MIGRATIONS } from "../installer/_installed";
 
 const SECRET = "a-scheduler-secret-of-32-characters!";

@@ -32,7 +32,7 @@ The archive (ADR-009 Decision 1):
                            the set equal to the functions' filePathMap paths (T-DIST01-09 first run, PRG-1402)
   migrations/NNNN_*.sql    every file of app/supabase/migrations, in order
   schema.snapshot.sql      app/supabase/schema.snapshot.sql
-  privilege-catalog.json   generated from app/tests/privilege-catalog.ts (ADR-008 point 5)
+  privilege-catalog.json   generated from app/supabase/privilege-catalog.ts (ADR-008 point 5)
   kit.json                 the pinned kit release (name and version; the channel is the installer's pinned configuration)
   installer/...            app/installer (T-DIST01-04)
   guide/operator.md        docs/guide/operator.md (T-DIST01-08)
@@ -470,10 +470,14 @@ def clean_checkout():
     return git("rev-parse", "--verify", "HEAD^{commit}").strip()
 
 
+CATALOG_TIMEOUT = 120   # seconds; the catalog is data, so a run that does not stop is refused (review round 2 of the catalog, M-2)
+
+
 def generated_catalog():
-    """PRIVILEGE_CATALOG as JSON, generated from the checkout's app/tests/privilege-catalog.ts (HEAD, by clean_checkout)."""
-    try: r = subprocess.run(["node", "scripts/privilege-catalog-json.mjs"], cwd=ROOT / "app", capture_output=True)
+    """PRIVILEGE_CATALOG as JSON, generated from the checkout's app/supabase/privilege-catalog.ts (HEAD, by clean_checkout)."""
+    try: r = subprocess.run(["node", "scripts/privilege-catalog-json.mjs"], cwd=ROOT / "app", capture_output=True, timeout=CATALOG_TIMEOUT)
     except OSError as e: raise ReleaseError(f"privilege-catalog-json needs node: {e}") from None
+    except subprocess.TimeoutExpired: raise ReleaseError(f"privilege-catalog-json did not stop in {CATALOG_TIMEOUT} seconds") from None
     if r.returncode: raise ReleaseError(f"privilege-catalog-json: {r.stderr.decode(errors='replace').strip() or 'failed'}")
     return r.stdout
 

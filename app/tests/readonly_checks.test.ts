@@ -1,12 +1,12 @@
 // scripts/readonly-checks.mjs (RW-SAFE-07) allows a public function to be executable by anon or authenticated exactly as the
-// privilege catalog declares it, read from tests/privilege-catalog.ts through scripts/privilege-catalog.mjs, not from a
+// privilege catalog declares it, read from supabase/privilege-catalog.ts through scripts/privilege-catalog.mjs, not from a
 // second hand-written list: 0144's module_readable(text) grant to authenticated is declared and passes; an undeclared
 // grant fails. The query and the verdict are the script's own (EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors).
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { open, withRollback, type Db } from "./db";
-import { PRIVILEGE_CATALOG } from "./privilege-catalog";
+import { PRIVILEGE_CATALOG } from "../supabase/privilege-catalog";
 import { loadPrivilegeCatalog, executableBy, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors, type ExecutableFunction,
   serviceRoleForbiddenKnown, serviceRoleForbiddenTableGrants, serviceRoleForbiddenDefaults } from "../scripts/privilege-catalog.mjs";
 

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { openLocalAt, seed, U } from "../db";
-import { PRIVILEGE_CATALOG } from "../privilege-catalog";
+import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { main } from "../../installer/cli.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";

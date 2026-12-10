@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asRole, authStandIn, open, seed, U, withRollback, withSessions, type Db } from "./db";
-import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "./privilege-catalog";
+import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "../supabase/privilege-catalog";
 import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;

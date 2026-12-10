@@ -1,13 +1,13 @@
 // T-SEC01-04 — catalog sweep (AC-39 sweep part; REQ-SEC-03; ADR-008 §4–5; REC-AUDIT-002 F-09).
 // The sweep itself is installer/sweep.mjs, one implementation for this suite and the installer's verify step (T-DIST01-05):
 // it lists every privilege PUBLIC, anon and authenticated hold in schema public, effectively and by default, and compares
-// them with the declared catalog app/tests/privilege-catalog.ts: any privilege outside it, and any declared privilege the
+// them with the declared catalog app/supabase/privilege-catalog.ts: any privilege outside it, and any declared privilege the
 // database does not hold, fails. Also: role changes in the tests happen only inside asRole (tests/db.ts).
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { open, withRollback, type Db } from "./db";
-import { PRIVILEGE_CATALOG, type CatalogEntry } from "./privilege-catalog";
+import { PRIVILEGE_CATALOG, type CatalogEntry } from "../supabase/privilege-catalog";
 import { key, sweep as sweepWith, sweepReport as report, type SweepResult } from "../installer/sweep.mjs";
 
 const GRANTEES = ["PUBLIC", "anon", "authenticated"] as const;
@@ -37,7 +37,7 @@ describe("privilege catalog (ADR-008 §5)", () => {
 describe("AC-39 catalog sweep", () => {
   it("PUBLIC, anon and authenticated hold exactly the declared catalog — no trigger or internal function executable, no default privilege", async () => {
     const r = await sweep(db);
-    expect(report(r), "privileges outside (or missing from) app/tests/privilege-catalog.ts").toEqual([]);
+    expect(report(r), "privileges outside (or missing from) app/supabase/privilege-catalog.ts").toEqual([]);
   });
 
   const seeds: Array<[label: string, sql: string, expected: string]> = [

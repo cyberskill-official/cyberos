@@ -1,4 +1,4 @@
-// The privilege catalog for the scripts: reads the ONE catalog, tests/privilege-catalog.ts, that the catalog sweep imports,
+// The privilege catalog for the scripts: reads the ONE catalog, supabase/privilege-catalog.ts, that the catalog sweep imports,
 // so privilege-catalog-json.mjs (the release's privilege-catalog.json) and readonly-checks.mjs read one source and keep no
 // hand-written list of their own. The TypeScript file is compiled in memory with the project's own typescript (no build
 // step, nothing written); it may import nothing, so the compiled module runs alone.
@@ -7,17 +7,129 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-export const CATALOG_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "tests", "privilege-catalog.ts");
+export const CATALOG_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "supabase", "privilege-catalog.ts");
 
-/** PRIVILEGE_CATALOG of tests/privilege-catalog.ts. Throws when the file imports another module or the list is empty. */
+/** The syntax the catalog may use: declarations of data and types, literals, and `.map` or `.flatMap` with an arrow function. Any
+ *  other syntax (an import, `import.meta`, an element access, `new`, a tagged template, a class) makes the catalog not data. */
+const ALLOWED_KINDS = new Set([
+  "SourceFile", "EndOfFileToken", "VariableStatement", "VariableDeclarationList", "VariableDeclaration", "ExportKeyword",
+  "TypeAliasDeclaration", "UnionType", "LiteralType", "TypeLiteral", "PropertySignature", "TypeReference", "StringKeyword",
+  "NumberKeyword", "BooleanKeyword", "QuestionToken", "TupleType", "NamedTupleMember", "ArrayType", "TypeOperator",
+  "Identifier", "StringLiteral", "NumericLiteral", "TrueKeyword", "FalseKeyword", "NullKeyword", "NoSubstitutionTemplateLiteral",
+  "TemplateExpression", "TemplateHead", "TemplateMiddle", "TemplateTail", "TemplateSpan",
+  "ArrayLiteralExpression", "ObjectLiteralExpression", "PropertyAssignment", "ShorthandPropertyAssignment", "SpreadElement",
+  "ParenthesizedExpression", "AsExpression", "ArrowFunction", "Parameter", "EqualsGreaterThanToken", "ArrayBindingPattern",
+  "BindingElement", "CallExpression", "PropertyAccessExpression",
+].map((k) => ts.SyntaxKind[k]));
+/** The only methods the catalog calls. Each call has one arrow function as its argument, and the object of the call is a list
+ *  that the catalog declares (listSource). */
+const ALLOWED_METHODS = new Set(["map", "flatMap"]);
+/** The names that the catalog may not give to a property or to a constant: the runtime calls a method with such a name without
+ *  a call in the source (`then` on a module, `toJSON` in JSON.stringify, `toString` in a template), or the name changes the
+ *  prototype of an object. */
+const DENIED_KEYS = new Set(["__proto__", "constructor", "prototype", "then", "toJSON", "toString", "valueOf", "toLocaleString",
+  "get", "set"]);
+
+/** The expression without parentheses and without `as`. */
+const bare = (e) => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) ? bare(e.expression) : e);
+/** The text of a property name, or null when the name is not a plain identifier or string. */
+const keyText = (name) => (ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : null);
+
+/** Why `source` is not data only, or null when it is. The TypeScript parser reads the file, so a comment or a string that holds
+ *  a word such as "from" is not an import (mod01-catalog-loader-lows; review of 1ff41a9e6, M2; review round 2 of the catalog,
+ *  M-1). The rules:
+ *  - ts.preProcessFile finds no import. It finds static, re-exported and dynamic imports, require and import type.
+ *  - Each node of the syntax tree is of a kind in ALLOWED_KINDS.
+ *  - Each statement is a type or a `const`.
+ *  - Each name of a value is a top-level constant, or a parameter of an arrow function that holds it. No global is in scope.
+ *  - Each property access is `.map` or `.flatMap` on a list that the catalog declares, and each call is such an access.
+ *  - Each call has one argument, an arrow function, and an arrow function occurs only in that place.
+ *  - Each property access is the function of a call. A parameter has no default value and no name of a top-level constant.
+ *  - No property name and no constant name is in DENIED_KEYS. */
+export function catalogStandaloneProblem(source) {
+  const imported = ts.preProcessFile(source, true, true).importedFiles;
+  if (imported.length > 0) return `it imports ${imported.map((f) => f.fileName).join(", ")}`;
+  const file = ts.createSourceFile("privilege-catalog.ts", source, ts.ScriptTarget.ES2022, true);
+  const consts = new Map();   // the top-level constants and their values
+  for (const st of file.statements) {
+    if (ts.isTypeAliasDeclaration(st)) continue;
+    if (!ts.isVariableStatement(st) || !(st.declarationList.flags & ts.NodeFlags.Const)) return "it has a statement that is not a type or a const";
+    for (const d of st.declarationList.declarations) {
+      if (!ts.isIdentifier(d.name) || !d.initializer) return "it declares a constant without a plain name and a value";
+      if (DENIED_KEYS.has(d.name.text)) return `it declares the constant ${d.name.text}`;
+      consts.set(d.name.text, d.initializer);
+    }
+  }
+  /** True when `e` is a list that the catalog declares: an array literal, a constant whose value is such a list, or a call of
+   *  .map or .flatMap on such a list. */
+  const listSource = (e, seen = new Set()) => {
+    e = bare(e);
+    if (ts.isArrayLiteralExpression(e)) return true;
+    if (ts.isIdentifier(e)) return !seen.has(e.text) && consts.has(e.text) && listSource(consts.get(e.text), new Set([...seen, e.text]));
+    return ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ALLOWED_METHODS.has(e.expression.name.text)
+      && listSource(e.expression.expression, seen);
+  };
+  /** The names that the parameters of `fn` bind. */
+  const bound = (fn) => {
+    const out = new Set();
+    const add = (n) => { if (ts.isIdentifier(n)) out.add(n.text); else n.elements.forEach((el) => { if (ts.isBindingElement(el)) add(el.name); }); };
+    fn.parameters.forEach((p) => add(p.name));
+    return out;
+  };
+  /** True when the identifier `node` is not a value: a type, or the name of a declaration, property or property access. */
+  const notAValue = (node) => {
+    const p = node.parent;
+    return ts.isTypeReferenceNode(p) || ts.isTypeAliasDeclaration(p) || ts.isNamedTupleMember(p) || ts.isPropertySignature(p)
+      || (ts.isPropertyAssignment(p) && p.name === node) || (ts.isPropertyAccessExpression(p) && p.name === node)
+      || (ts.isVariableDeclaration(p) && p.name === node) || (ts.isParameter(p) && p.name === node)
+      || (ts.isBindingElement(p) && p.name === node);
+  };
+  let problem = null;
+  const visit = (node, scope) => {
+    if (problem) return;
+    if (!ALLOWED_KINDS.has(node.kind)) problem = `it uses the syntax ${ts.SyntaxKind[node.kind]}`;
+    else if (ts.isPropertyAccessExpression(node) && !(ALLOWED_METHODS.has(node.name.text) && listSource(node.expression)))
+      problem = `it reads the property ${node.name.text} of something that is not a list it declares`;
+    else if (ts.isPropertyAccessExpression(node) && !(ts.isCallExpression(node.parent) && node.parent.expression === node))
+      problem = `it uses .${node.name.text} as a value, not as a call`;   // review round 3 of the catalog, M-1
+    else if ((ts.isParameter(node) || ts.isBindingElement(node)) && node.initializer) problem = "it gives a parameter a default value";
+    else if ((ts.isParameter(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name) && consts.has(node.name.text))
+      problem = `it has a parameter with the name of the constant ${node.name.text}`;
+    else if (ts.isCallExpression(node) && !(ts.isPropertyAccessExpression(node.expression) && node.arguments.length === 1
+             && ts.isArrowFunction(node.arguments[0]))) problem = "it calls a function that is not .map or .flatMap with one arrow function";
+    else if (ts.isArrowFunction(node) && !(ts.isCallExpression(node.parent) && node.parent.arguments[0] === node))
+      problem = "it has an arrow function that is not the argument of .map or .flatMap";
+    else if ((ts.isPropertyAssignment(node) || ts.isPropertySignature(node)) && DENIED_KEYS.has(keyText(node.name) ?? ""))
+      problem = `it uses the property name ${keyText(node.name)}`;
+    else if ((ts.isPropertyAssignment(node) || ts.isPropertySignature(node)) && keyText(node.name) === null)
+      problem = "it uses a property name that is not a plain name or string";
+    else if (ts.isShorthandPropertyAssignment(node) && DENIED_KEYS.has(node.name.text)) problem = `it uses the property name ${node.name.text}`;
+    else if (ts.isIdentifier(node) && !notAValue(node) && !consts.has(node.text) && !scope.has(node.text))
+      problem = `it uses ${node.text}, which it does not declare`;
+    if (problem) return;
+    const inner = ts.isArrowFunction(node) ? new Set([...scope, ...bound(node)]) : scope;
+    ts.forEachChild(node, (c) => visit(c, inner));
+  };
+  visit(file, new Set());
+  return problem;
+}
+
+/** PRIVILEGE_CATALOG of supabase/privilege-catalog.ts. Throws when the file does not stand alone or the list is empty. */
 export async function loadPrivilegeCatalog(file = CATALOG_FILE) {
   const source = readFileSync(file, "utf8");
-  if (/^\s*import\s|^\s*export\s[^;]*\sfrom\s|\bimport\s*\(|\brequire\s*\(/m.test(source))   // a static, re-exported or dynamic import (review L6)
-    throw new Error("tests/privilege-catalog.ts imports another module; the catalog must stand alone");
+  const problem = catalogStandaloneProblem(source);
+  if (problem) throw new Error(`supabase/privilege-catalog.ts does not stand alone: ${problem}. The catalog is data only`);
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
   const mod = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
   const entries = mod.PRIVILEGE_CATALOG;
   if (!Array.isArray(entries) || entries.length === 0) throw new Error("PRIVILEGE_CATALOG is missing or empty");
+  // a second check, on the result: each entry is a plain object, and each value is a string or true (review round 3, M-1)
+  for (const [i, e] of entries.entries()) {
+    if (e === null || typeof e !== "object" || Object.getPrototypeOf(e) !== Object.prototype)
+      throw new Error(`PRIVILEGE_CATALOG entry ${i} is not a plain object`);
+    for (const [k, v] of Object.entries(e))
+      if (typeof v !== "string" && v !== true) throw new Error(`PRIVILEGE_CATALOG entry ${i} has the field ${k}, which is not a string or true`);
+  }
   return entries;
 }
 

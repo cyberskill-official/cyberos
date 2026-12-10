@@ -36,8 +36,9 @@ export const isCredentialSource = (s: unknown): s is CredentialSource => typeof 
  *  `remote_mcp_off` (403). It answers `remote_mcp_off` when resolve_paired_credential gives that reason: the credential is
  *  valid in every other way, and S's switch is off. `approval_needs_session` is
  *  answered by the reader on an approval route and raised by the functions behind those routes as `[channel:approval_needs_session]`.
- *  `paired_not_god` is the answer of the two-argument is_current_god for a paired credential: it raises nothing. The two last codes
- *  are rule codes (v0.8 proposal 12): only a used GOD act sets one aside (god.ts godRuleCodes). */
+ *  `paired_not_god` is the answer of the two-argument is_current_god for a paired credential: it raises nothing.
+ *  revoke_paired_credential raises `not_credential_party` (revision v0.27.6). These three are rule codes (v0.8 proposal 12):
+ *  only a used GOD act sets one aside (god.ts godRuleCodes). */
 export const CHANNEL_CODES = {
   credential_invalid: { sentence: "This credential is not valid: it is unknown, expired or revoked, or its person is no longer admitted.",
     clears: "The person pairs the device again, signed in in the browser." },
@@ -49,11 +50,15 @@ export const CHANNEL_CODES = {
     clears: "The person signs in in the browser and gives the approval there." },
   paired_not_god: { sentence: "A paired credential is never a GOD holding.",
     clears: "The GOD holder acts in their signed-in browser session." },
+  /** revision v0.27.6 (DEC-468 C1; migration revoke_credential_refusals): revoke_paired_credential refuses an actor who is neither
+   *  the credential's person nor S, 404 with this sentence and no detail, as for a credential that does not exist (DEC-160). */
+  not_credential_party: { sentence: "This is refused because only the credential's person and the organization owner see it.",
+    clears: "The credential's person or the organization owner revokes it." },
 } as const satisfies Record<string, { sentence: string; clears: string }>;
 export type ChannelCode = keyof typeof CHANNEL_CODES;
 export const isChannelCode = (c: unknown): c is ChannelCode => typeof c === "string" && Object.hasOwn(CHANNEL_CODES, c);
 /** The channel codes that are rule codes, qualified as a GOD act names them (ADR-017 point 4). */
-export const CHANNEL_RULE_CODES = ["approval_needs_session", "paired_not_god"] as const satisfies readonly ChannelCode[];
+export const CHANNEL_RULE_CODES = ["approval_needs_session", "paired_not_god", "not_credential_party"] as const satisfies readonly ChannelCode[];
 /** A channel refusal as the reader and the database write it: `[channel:<code>] <sentence>`. */
 export const channelRefusal = (c: ChannelCode) => `[channel:${c}] ${CHANNEL_CODES[c].sentence}`;
 

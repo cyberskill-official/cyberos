@@ -558,13 +558,15 @@ export const coreRefusalAnswer = (c: GodCoreCode) =>
  *  `connector:pair_person_only`: create_pairing_code and pair_device refuse an owner of kind service (migration 0147), pair_device
  *  before the owner's admission. `job:scheduler_only`: the shared job gate (app/src/app/api/_jobGate.ts) refuses a service
  *  credential on every job route. `inference:identity_unattested`: create_inference_request refuses an identity a local job whose
- *  tier needs an attestation (T-GOD02-05). They join the rule codes a GOD act names (godRuleCodes, god_rule_texts in 0148) with the
- *  operations that set them aside by using an applied act: `run_job` (T-GOD02-03), the pairing act (T-GOD02-04a) and
- *  `queue_inference` (T-GOD02-05); until then no act names them. */
+ *  tier needs an attestation (T-GOD02-05). `inference:agent_needs_god`: create_inference_request refuses a local job of an agent
+ *  account that holds no GOD (revision v0.27.6, DEC-468 A2; migration agent_account_refusals). They join the rule codes a GOD
+ *  act names (godRuleCodes, god_rule_texts in 0148) with the operations that set them aside by using an applied act: `run_job`
+ *  (T-GOD02-03), the pairing act (T-GOD02-04a) and `queue_inference` (T-GOD02-05); until then no act names them. */
 export const GOD_ROUTE_CODES = {
   "connector:pair_person_only": { sentence: "Only a person pairs a workstation; an agent or service identity is its own connector.", undo: GOD_UNDO_RECORDED },
   "job:scheduler_only": { sentence: "Only the scheduler runs a scheduled job.", undo: GOD_UNDO_RECORDED },
   "inference:identity_unattested": { sentence: "A job that needs an attested workstation never runs on an agent or service identity.", undo: GOD_UNDO_RECORDED },
+  "inference:agent_needs_god": { sentence: "A local AI job of an agent account runs only through a GOD act that the account holds.", undo: GOD_UNDO_RECORDED },
 } as const satisfies Record<string, RuleText>;
 export type GodRouteCode = keyof typeof GOD_ROUTE_CODES;
 export const isGodRouteCode = (c: unknown): c is GodRouteCode => typeof c === "string" && Object.hasOwn(GOD_ROUTE_CODES, c);

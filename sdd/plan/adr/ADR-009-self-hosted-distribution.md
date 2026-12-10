@@ -1,8 +1,8 @@
 ---
 id: ADR-009
 title: Self-hosted distribution — release package, installer, upgrade and first owner
-status: proposed (revision v0.12; point 5 qualified by revision v0.27; point 3 qualified by revision v0.27.2, DEC-452)
-derives_from: baseline v0.3 D-027 to D-035, §3 to §10, §12 AC-DIST-01 to 09, U-07 to U-19 (DEC-157, DEC-162, DEC-165, DEC-166); spec §18 REQ-DIST-01…13 (v0.8); ADR-007; ADR-008; DEC-066, DEC-103, DEC-105, DEC-107, DEC-108, DEC-112, DEC-123, DEC-126; OPS-PILOT-0083-0085-20261019; plan §12; DEC-452 (revision v0.27.2)
+status: proposed (revision v0.12; point 5 qualified by revision v0.27; point 3 qualified by revision v0.27.2, DEC-452; revision v0.28.1, DEC-477, changes the catalog path)
+derives_from: baseline v0.3 D-027 to D-035, §3 to §10, §12 AC-DIST-01 to 09, U-07 to U-19 (DEC-157, DEC-162, DEC-165, DEC-166); spec §18 REQ-DIST-01 to 13 (v0.8); ADR-007; ADR-008; DEC-066, DEC-103, DEC-105, DEC-107, DEC-108, DEC-112, DEC-123, DEC-126; OPS-PILOT-0083-0085-20261019; plan §12; DEC-452 (revision v0.27.2); DEC-477 (revision v0.28.1)
 ---
 
 # ADR-009 — Self-hosted distribution
@@ -11,13 +11,13 @@ derives_from: baseline v0.3 D-027 to D-035, §3 to §10, §12 AC-DIST-01 to 09, 
 - The first organization admin is created by running `app/scripts/bootstrap-s.sql` in the Supabase SQL editor; the script hard-codes an address and a project name.
 - Sign-in defaults its Google Workspace domain to `cyberskill.world` (`app/src/app/auth/signin/route.ts`).
 - Migrations reach each database by hand, under per-push authorization, through a guard adapted by hand for each target (DEC-066, DEC-159; OPS-PILOT-0083-0085-20261019 "Exact bytes and guard").
-- The read-only checks (`app/scripts/readonly-checks.mjs`) and the privilege sweep (`app/tests/privilege-catalog.ts`, ADR-008) run only from this repository's test harness.
+- The read-only checks (`app/scripts/readonly-checks.mjs`) and the privilege sweep (`app/tests/privilege-catalog.ts` at that time, `app/supabase/privilege-catalog.ts` since DEC-477, ADR-008) run only from this repository's test harness.
 
 The kit already has a private, signed, pinned release line (DEC-105, DEC-107, DEC-108; `sdd/tools/kit_release.py`, `.github/workflows/kit-release.yml`), with tags restricted to a holder Stephen names (DEC-112). Its signing-key custody is still open (`kit-key-custody`, DEC-123); it has since been decided by DEC-225 and DEC-242 (the protected environment `release` and the team `sdd-release`; restated by revision v0.23).
 
 **Decision (proposed).**
 1. **One release archive per version (REQ-DIST-03, REQ-DIST-04; AC-DIST-05, AC-DIST-06).**
-   - Contents: the built web application (a prebuilt Vercel deployment output, built output only, U-08 A); `migrations/` with every file of `app/supabase/migrations` in order; `schema.snapshot.sql`; the privilege catalog as data (`privilege-catalog.json`, generated from `app/tests/privilege-catalog.ts` so the sweep and the release read one source, ADR-008 point 5); the pinned kit release reference; the installer; the operator guide; the release notes generated from the records (T-QUAL01-05); the licence notice; `release.json`, the manifest listing every file with its SHA-256, the release version and the schema version.
+   - Contents: the built web application (a prebuilt Vercel deployment output, built output only, U-08 A); `migrations/` with every file of `app/supabase/migrations` in order; `schema.snapshot.sql`; the privilege catalog as data (`privilege-catalog.json`, generated from `app/supabase/privilege-catalog.ts` (DEC-477) so the sweep and the release read one source, ADR-008 point 5); the pinned kit release reference; the installer; the operator guide; the release notes generated from the records (T-QUAL01-05); the licence notice; `release.json`, the manifest listing every file with its SHA-256, the release version and the schema version.
    - Built by one tool from a tagged commit. The build fails when any file outside an allow-list of release paths enters the archive, and when the archive contains `sdd/records/`, approved-subject files, repository history, `.env` files, other modules, or a CyberSkill value from a deny-list (the `cyberskill.world` domain, CyberSkill's Supabase project references, its addresses). The manifest diff against the allow-list is AC-DIST-06's check.
    - Signed in CI by the same procedure as the kit: a key held in a protected GitHub environment, signature verified offline by the installer against a signer public key pinned in the installer. Published to a private OCI repository by grant, beside the kit's. Release tags (`sdd-v<semver>`) are created only by the holder Stephen names, under a tag ruleset; the ruleset and the environment are settings changes with a decision row before and a read-back after (DEC-122).
 2. **One installer, two modes (REQ-DIST-05, REQ-DIST-06; AC-DIST-02 to 05).** A Node command-line tool shipped in the release (`install` and `upgrade`), written next to the app because it reuses the app's connection helper and checks (`app/scripts/pg-connect.mjs`, `readonly-checks.mjs`):
