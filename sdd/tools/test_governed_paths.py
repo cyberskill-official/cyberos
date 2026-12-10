@@ -1254,6 +1254,16 @@ class DangerousChanges(unittest.TestCase):
             with self.subTest(rel):
                 self.assertEqual(gp.path_kinds(rel, []), [])
 
+    def test_kind_gate_input_required_workflows(self):   # T-MERGE01-15: the copy of the required workflows decides what the gate runs
+        for rel in ("sdd/required-workflows/gate.yml", "sdd/required-workflows/review-evidence.yml", "sdd/required-workflows/README.md",
+                    "sdd/required-workflows/sub/new.yml"):
+            with self.subTest(rel):
+                self.assertEqual(self.kinds({rel: "x\n"}), {"gate-input"})
+        self.assertEqual(gp.path_kinds("SDD/Required-Workflows/gate.yml", []), ["gate-input"])
+        for rel in ("sdd/required-workflows.md", "sdd/required-workflows-x/gate.yml", "docs/sdd/required-workflows/gate.yml"):
+            with self.subTest(rel):
+                self.assertEqual(gp.path_kinds(rel, []), [])
+
     def test_kind_gate_input_module_resolution(self):   # security review of c902a1ea4: a workspace root changes what npm ci installs
         names = ("package.json", "package-lock.json", "npm-shrinkwrap.json", ".pnp.cjs", ".pnp.loader.mjs", ".yarnrc",
                  ".yarnrc.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml", "yarn.lock", "Package.JSON")
