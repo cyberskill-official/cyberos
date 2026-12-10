@@ -1469,6 +1469,13 @@ class RequiredWorkflowCopy(unittest.TestCase):
         self.assertEqual(len(jobs), 8)
         self.assertEqual(copy.count("github.repository != format('{0}/.github', github.repository_owner)"), 8)
 
+    def test_each_copy_runs_on_pull_request_only_with_no_concurrency_group(self):   # T-MERGE01-15 review round 14, L2
+        for path in (self.COPY, REPO / "sdd/required-workflows/review-evidence.yml"):
+            with self.subTest(path.name):
+                lines = path.read_text(encoding="utf-8").splitlines()
+                self.assertEqual([l for l in lines if l.startswith("on:")], ["on: pull_request   # only pull_request (plan §31 item 3)"])
+                self.assertEqual([l for l in lines if l.lstrip().startswith("concurrency:")], [])
+
     def test_codeowners_names_the_required_workflows_folder(self):
         lines = (REPO / ".github/CODEOWNERS").read_text(encoding="utf-8").splitlines()
         self.assertIn(f"/{gp.REQUIRED_WORKFLOWS}/ @zintaen @Justin-CyberSkill @Ryan-LT", lines)

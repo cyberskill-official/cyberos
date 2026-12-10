@@ -13,7 +13,7 @@
 # The text below is the text of sdd-gate.yml. Some comments below describe sdd-gate.yml of cyberos, not this file: the
 # push runs, the cancelled pull-request runs, a pull request that runs its own copy of the workflow, and the
 # [gate-change] rule for a change of this workflow. Until T-MERGE01-18, governed_paths.py compares sdd-gate.yml. Push
-# runs stay in sdd-gate.yml of cyberos. No run of this file is cancelled. GitHub reads this file from the default branch
+# runs stay in sdd-gate.yml of cyberos. GitHub cancels no run of this file. GitHub reads this file from the default branch
 # of the .github repository, so a pull request of cyberos cannot change it. The ruleset of the .github repository and
 # its CODEOWNERS control a change of it. A holder of a bypass actor of that ruleset can merge a change of it by the
 # bypass, with no code owner's approval. A read-back row records each such merge after it occurs (C-37 v0.14; plan §31
