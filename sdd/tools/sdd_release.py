@@ -13,8 +13,12 @@ CyberOS only: an installation never runs this.
       catalog (app/scripts/privilege-catalog-json.mjs, from the checkout, which is HEAD) and the release notes
       (release_notes.build over REV..HEAD with the ledger at HEAD, its tested set included: the kit version kit.json
       carries and the shells' release it was tested with, T-MOD01-07). The one input built outside it, the application
-      output (DIR, the Vercel build output, built in the same job from this checkout), is refused when any file in it is
+      output (DIR, the Vercel build output, built by the workflow's build job from the same commit), is refused when any file in it is
       older than HEAD's commit (a stale build output; review M1 of 141c5907).
+  python3 sdd/tools/sdd_release.py unpack-app --tar T --project DIR
+      unpack T, the application build that the workflow's build job packed (.vercel/output and .next of DIR), into DIR.
+      The job that runs vercel build also runs the application's source, which is an ordinary change. So the archive job
+      gets only this file from it, and no member of it may change anything else in DIR (unpack_app).
   python3 sdd/tools/sdd_release.py verify --archive A --signature S --signer PUB
       verify S (an SSH signature, namespace sdd-release) over A against the public key line PUB, then every member of A
       against the allow-list and against release.json (name, SHA-256 and size; none missing, none extra), and the manifest's
@@ -658,12 +662,84 @@ def read_archive(archive):
     return out, links
 
 
+APP_TOPS = (".vercel/output", ".next")   # the parts of the project that `vercel build` writes and that the release reads
+
+
+def unpack_app(tar_path, project):
+    """Unpack the application build `tar_path` into the project folder `project` (review round 2 of the catalog, M-2).
+    The tar comes from a job that ran the application's source, so each member is checked before anything is written:
+    - its name is a plain relative path under one of APP_TOPS, with no `..`, no absolute path and no name twice;
+    - it is a folder, a regular file, a symbolic link or a hard link. A hard link names a regular file that comes before
+      it in the tar (vercel build hard-links static files to .next: LINKED_FROM). A special file is refused;
+    - a symbolic link has a relative target. Resolved through the links of the tar, it stays inside the project;
+    - no member lies under a symbolic link of the tar, so no member writes through a link;
+    - .vercel and .next do not exist in the project yet, not even as a link.
+    Returns the number of members."""
+    project = Path(project)
+    if not hasattr(tarfile, "tar_filter"):   # the extraction filters: Python 3.12, 3.11.4 or 3.10.12 and later
+        raise ReleaseError("unpack-app needs the tarfile extraction filters: Python 3.12, or 3.11.4 or 3.10.12 and later")
+    for top in (".vercel", ".next"):   # also not as a link: a tracked link would send the members to another folder
+        if os.path.lexists(project / top):
+            raise ReleaseError(f"{project / top} exists already: the application build is unpacked only into a new checkout")
+    try:
+        with tarfile.open(tar_path, "r:*") as tar:
+            members = tar.getmembers()
+            names, links, files = set(), {}, set()
+            for m in members:
+                name = m.name[2:] if m.name.startswith("./") else m.name
+                parts = name.split("/")
+                if (not name or name.startswith("/") or "\\" in name or any(p in ("", ".", "..") for p in parts)
+                        or not (name == ".vercel" or any(name == t or name.startswith(t + "/") for t in APP_TOPS))):
+                    raise ReleaseError(f"the application build holds {m.name!r}, which is not a path under {' or '.join(APP_TOPS)}")
+                if name == ".vercel" and not m.isdir(): raise ReleaseError("the application build holds .vercel, which is not a folder")
+                if name in names: raise ReleaseError(f"the application build holds {name} twice")
+                names.add(name)
+                if m.issym():
+                    if m.linkname.startswith("/"): raise ReleaseError(f"the application build links {name} to {m.linkname}, outside the project")
+                    links[name] = m.linkname
+                elif m.islnk():
+                    target = m.linkname[2:] if m.linkname.startswith("./") else m.linkname
+                    if target not in files:
+                        raise ReleaseError(f"the application build hard-links {name} to {m.linkname}, which is not a file before it in the tar")
+                    m.linkname = target
+                elif m.isreg(): files.add(name)
+                elif not m.isdir(): raise ReleaseError(f"the application build holds {name}, which is not a folder, a file or a link")
+                m.name = name
+
+            def outside(path):
+                """Why `path`, resolved through the links of the tar, does not stay inside the project, or None when it
+                stays inside (review of f49a6da75, L-1)."""
+                todo, out = path.split("/"), []
+                for _ in range(1000):
+                    if not todo: return None
+                    p = todo.pop(0)
+                    if p in ("", "."): continue
+                    if p == "..":
+                        if not out: return "outside the project"
+                        out.pop(); continue
+                    out.append(p)
+                    if "/".join(out) in links: todo = links["/".join(out)].split("/") + todo; out.pop()
+                return "in a loop of links"
+            for name, target in links.items():
+                why = outside(name)
+                if why: raise ReleaseError(f"the application build links {name} to {target}, {why}")
+            for name in names:
+                parts = name.split("/")
+                for i in range(1, len(parts)):
+                    if "/".join(parts[:i]) in links: raise ReleaseError(f"the application build holds {name}, under the symbolic link {'/'.join(parts[:i])}")
+            tar.extractall(project, members, filter="tar")
+    except (OSError, EOFError, tarfile.TarError, zlib.error) as e: raise ReleaseError(f"the application build is not a tar: {e}") from None
+    return len(members)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Build or verify an SDD self-hosted release.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
     for k in ("--version", "--app-build", "--notes-from", "--published", "--tag-message"): b.add_argument(k, required=True)
     b.add_argument("--candidate", type=int, default=False, metavar="N"); b.add_argument("--out", default=".sdd-release")
+    u = sub.add_parser("unpack-app")
+    for k in ("--tar", "--project"): u.add_argument(k, required=True)
     v = sub.add_parser("verify")
     for k in ("--archive", "--signature", "--signer"): v.add_argument(k, required=True)
     a = ap.parse_args(argv)
@@ -678,6 +754,8 @@ def main(argv=None):
             out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
             (out / f"sdd-{a.version}.tar.gz").write_bytes(data)
             print(f"sdd-{a.version}.tar.gz sha256 {hashlib.sha256(data).hexdigest()}")
+        elif a.cmd == "unpack-app":
+            print(f"unpacked {unpack_app(a.tar, a.project)} members of the application build into {a.project}")
         else:
             try: archive, sig, keys = Path(a.archive).read_bytes(), Path(a.signature).read_bytes(), Path(a.signer).read_text(encoding="utf-8-sig")
             except OSError as e: raise ReleaseError(str(e)) from None

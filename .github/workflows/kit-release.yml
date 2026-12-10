@@ -28,16 +28,41 @@ permissions: {}
 concurrency:
   group: sdd-kit-release
   cancel-in-progress: false
-# Three jobs, so the one that holds the signing key runs no code from the repository (H-1, review 6086357463): `build`
-# runs the tests, the records check and the build of the tagged commit, with no secret; `sign` gets the archive as an
-# artifact, checks its SHA-256 against build's, and signs it with /usr/bin/ssh-keygen by absolute path, with no checkout,
-# so nothing a merged change could put on PATH reaches the key; `publish` verifies and pushes, with no access to the key
-# and no checkout of the repository's code (audit4-F067): it reads only kit-signer.pub, checks the archive's SHA-256
-# against build's, verifies the signature with /usr/bin/ssh-keygen, and only then runs the installer from inside that
-# verified archive (kit.publish_release), so the job that may write packages runs nothing the signature does not cover.
+# Four jobs. The job that holds the signing key runs no code from the repository (H-1, review 6086357463).
+# - `test` runs the kit tests and the records check of the tagged commit, on a hosted runner of its own, with no secret.
+#   A test file is an ordinary change (REQ-MERGE-01). For this reason, no test code runs on the runner that builds the
+#   archive (DEC-471, PRG-2972). `test` runs before the tag and ancestor checks of `build`. It has contents: read only.
+#   `sign` and `publish` check the archive's SHA-256 against build's output. Thus an artifact or output of `test` can
+#   only stop the run.
+# - `build` starts only after `test` passes. It makes its own checkout of the tagged commit and runs no test code. It
+#   checks the tag and the name, and builds the archive, with no secret.
+# - `sign` gets the archive as an artifact and checks its SHA-256 against build's. It signs the archive with
+#   /usr/bin/ssh-keygen by absolute path, with no checkout. Thus nothing that a merged change could put on PATH
+#   reaches the key.
+# - `publish` verifies and pushes, with no access to the key and no checkout of the repository's code (audit4-F067). It
+#   reads only kit-signer.pub, checks the archive's SHA-256 against build's, and verifies the signature with
+#   /usr/bin/ssh-keygen. Only then does it run the installer from inside that verified archive (kit.publish_release).
+#   Thus the job that may write packages runs nothing that the signature does not cover.
 jobs:
+  test:
+    name: kit release tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Kit tests and records check on the tagged commit (a job of its own, on a runner of its own)
+        run: |
+          set -euo pipefail
+          python3 -m unittest sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_kit.py sdd/tools/test_status.py sdd/tools/test_release_names.py sdd/tools/test_release_notes.py
+          python3 sdd/tools/status.py --check
   build:
     name: kit release build
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -109,11 +134,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt" --message "$RUNNER_TEMP/tag-message.txt"
-      - name: Kit tests and records check on the tagged commit
-        run: |
-          set -euo pipefail
-          python3 -m unittest sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_kit.py sdd/tools/test_status.py sdd/tools/test_release_names.py sdd/tools/test_release_notes.py
-          python3 sdd/tools/status.py --check
       - name: Build the archive
         id: build
         env:
@@ -130,7 +150,7 @@ jobs:
           retention-days: 1
   sign:
     name: kit release sign
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-24.04
     environment: kit-release   # holds SDD_KIT_SIGNING_KEY; deployments only from kit-v* tags (tag-type policy)
     timeout-minutes: 5
