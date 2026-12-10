@@ -9,7 +9,7 @@ import { Panel, sha } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
 import { normCommit, sameCommit } from "@/ui/outcomes";
 import { parseResultFile, type ResultFill } from "@/handoff/result";
-import { ZONE, fromZoneInput, when } from "@/ui/ItemList";
+import { ZONE, badTimeRefusal, fromZoneInput, when } from "@/ui/ItemList";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
@@ -84,7 +84,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   async function submit() {
     s.begin();
     const badTime = ev.find((e) => e.summary.trim() && e.observed_at && !fromZoneInput(e.observed_at));
-    if (badTime) { s.fail(`Not submitted: the observation time for ${badTime.criterion_id} is not a valid time.`); return; }
+    if (badTime) { s.fail(badTimeRefusal(badTime.criterion_id)); return; }
     setSending(true);
     const r = await api(`/api/v1/packages/${packageId}/deliveries`, {
       deliveryId: delivery?.id ?? null, title: delivery ? null : title, revisionId, revisionSha256: revisionSha, outputRef, outputSha256: outputSha || null, toolLabel: tool || null, note: note || null,

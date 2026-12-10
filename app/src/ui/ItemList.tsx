@@ -18,11 +18,14 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const when = (at?: string | null) => {
   if (!at) return "";
   const d = new Date(Date.parse(at) + 7 * 3600_000);
-  if (Number.isNaN(d.getTime())) return at;
+  if (Number.isNaN(d.getTime())) return `${at} (unreadable time)`;   // marked, never shown as if it were a time in the zone (pr440-review-lows L4)
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} ${ZONE}`;
 };
 /** A datetime-local value ("2026-11-02T15:05") read in the zone the app shows, not the browser's; null when it is not a time. */
 export const fromZoneInput = (local: string) => { const d = new Date(`${local}+07:00`); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
+/** The refusal when an observation time is not a time: it says what to do (REQ-UI-02; pr440-review-lows L3). */
+export const badTimeRefusal = (criterion: string) =>
+  `Not submitted: the observation time for ${criterion} is not a valid time. Enter a full date and time, or clear the field.`;
 
 export const ItemList = ({ items }: { items: Item[] }) => (
   <ul>{items.map((w, i) => { const href = w.href ?? ADMIN_HREF[w.kind]; return <li key={i}>{href ? <Link href={href}>{w.label}</Link> : w.label}<TeamLabel pending={w.team_case} />{w.at ? <small> — {when(w.at)}</small> : null}</li>; })}</ul>
