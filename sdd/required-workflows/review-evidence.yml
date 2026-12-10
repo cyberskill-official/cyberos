@@ -15,9 +15,9 @@
 # branch of the .github repository, so a pull request of cyberos cannot change it. The ruleset of the .github
 # repository and its CODEOWNERS control a change of it. A holder of a bypass actor of that ruleset can merge a change
 # of it by the bypass, with no code owner's approval. A read-back row records each such merge after it occurs (C-37
-# v0.14; plan §31 item 4, revision v0.28.2). Residual (3) below has an answer. PRG-2991 showed that a workflow on an
-# unmerged branch can create a check run of this name. This required workflow is to answer it (DEC-479). The probe of
-# T-MERGE01-17 shows whether it does.
+# v0.14; plan §31 item 4, revision v0.28.2). Residual (3) below is true: PRG-2991 showed that a workflow on an
+# unmerged branch can create a check run of this name. This required workflow is the planned answer (DEC-479). The
+# probe of T-MERGE01-17 shows whether it closes the residual.
 #
 # Required check `review-evidence`: a pull request whose author is listed
 # under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only when an

@@ -158,7 +158,7 @@ jobs:
           sys.exit(1) if not isinstance(v, str) else print(v)'
           }
           tip="$(read_tip HEAD)" || { echo "repository.legacy_tip could not be read from sdd/sdd.toml"; exit 1; }
-          # shellcheck disable=SC2337 # grep -x reads all of its input before it can match, so printf ends first
+          # shellcheck disable=SC2337 # printf writes one short line with no newline, so grep reads all of it and printf ends first
           if [ -n "$tip" ] && ! printf '%s' "$tip" | grep -Eqx '[0-9a-f]{40}'; then
             echo "repository.legacy_tip ${tip} is not a full 40-digit commit id"; exit 1   # a short id can be shadowed by a tag (nit d)
           fi
