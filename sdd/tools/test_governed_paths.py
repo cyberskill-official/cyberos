@@ -1422,9 +1422,10 @@ SKIP_DOTGITHUB = "    if: github.repository != format('{0}/.github', github.repo
 
 
 def gate_text(text, copy):
-    """The text of sdd-gate.yml or of its copy sdd/required-workflows/gate.yml with the differences removed that the
-    header of the copy lists: the header itself, the `on:` and `concurrency:` blocks, the condition that skips the .github
-    repository, the shellcheck directives and the path of the app job (T-MERGE01-15 review round 12, L4)."""
+    """Return the lines of sdd-gate.yml or of its copy sdd/required-workflows/gate.yml. The function removes the
+    differences that the header of the copy lists. These are the header itself, the `on:` block, the `concurrency:`
+    block, the condition that skips the .github repository, the shellcheck directives and the path of the app job
+    (T-MERGE01-15 review round 12, L4; round 13, L6)."""
     lines = text.splitlines()
     if copy:
         lines = lines[lines.index("#") + 1:]   # the header ends at its first line "#"
@@ -1470,7 +1471,28 @@ class RequiredWorkflowCopy(unittest.TestCase):
 
     def test_codeowners_names_the_required_workflows_folder(self):
         lines = (REPO / ".github/CODEOWNERS").read_text(encoding="utf-8").splitlines()
-        self.assertIn("/sdd/required-workflows/ @zintaen @Justin-CyberSkill @Ryan-LT", lines)
+        self.assertIn(f"/{gp.REQUIRED_WORKFLOWS}/ @zintaen @Justin-CyberSkill @Ryan-LT", lines)
+
+    def test_the_review_evidence_copy_has_the_text_of_review_evidence_yml(self):   # T-MERGE01-15 review round 13, L8
+        def text(path, copy):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            if copy:
+                lines = lines[lines.index("#") + 1:]   # the header ends at its first line "#"
+            out, block = [], False
+            for line in lines:
+                if line.startswith("on:"):
+                    block = True
+                    continue
+                if block and line.startswith(" "):
+                    continue
+                block = False
+                if copy and line == SKIP_DOTGITHUB:
+                    continue
+                out.append(line)
+            return out
+        src, cp = REPO / ".github/workflows/review-evidence.yml", REPO / "sdd/required-workflows/review-evidence.yml"
+        self.assertEqual(text(cp, True), text(src, False))
+        self.assertEqual(cp.read_text(encoding="utf-8").count(SKIP_DOTGITHUB), 1)
 
 
 class Watched(unittest.TestCase):
