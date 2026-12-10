@@ -1,8 +1,8 @@
 # Required workflow of the organization (revision v0.28.1, DEC-479; plan §31 "Required workflows"; T-MERGE01-15).
-# This file is in .github/workflows/ of the organization's .github repository. A new organization ruleset requires it on
-# the integration branch of cyberos ("Require workflows to pass before merging"). cyberos keeps a copy of it under
-# sdd/required-workflows/. Each change of this file changes the copy in the same step. The read-back compares the two
-# files by blob SHA. The job names do not change: the branch ruleset requires the check run `gate`.
+# This file is in .github/workflows/ of the organization's .github repository. From T-MERGE01-17, a new organization
+# ruleset requires it on the integration branch of cyberos ("Require workflows to pass before merging"). cyberos keeps a
+# copy of it under sdd/required-workflows/. Each change of this file changes the copy in the same step. The read-back
+# compares the two files by blob SHA. The job names do not change: the branch ruleset requires the check run `gate`.
 # Changes from .github/workflows/sdd-gate.yml of cyberos:
 #   - The file lists only pull_request. GitHub runs a required workflow on pull_request events only. The event types
 #     are opened, synchronize and reopened. GitHub ignores the branch and type filters of the file (plan §31 item 3).
