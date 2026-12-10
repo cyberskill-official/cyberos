@@ -609,7 +609,14 @@ class Workflow(unittest.TestCase):
         flows = sorted([*(self.ROOT / ".github/workflows").glob("*.y*ml")])
         self.assertEqual([p.name for p in flows if "SDD_RELEASE_SIGNING_KEY" in p.read_text()], ["sdd-release.yml"])
         # an environment secret reaches any job naming the environment, through toJSON(secrets) too
-        self.assertEqual([p.name for p in flows if re.search(r"(?m)environment: release\s*(#|$)", p.read_text())], ["sdd-release.yml"])
+        # in each form YAML gives it: a scalar, quoted or not, a block mapping and a flow mapping with name (pr493-review-lows L-4)
+        env = re.compile(r"""(?m)environment:[ \t]*(?:["']?release["']?[ \t]*(?:#|$)|\{[^}\n]*\bname:[ \t]*["']?release["']?|\n[ \t]+name:[ \t]*["']?release["']?[ \t]*(?:#|$))""")
+        for form in ("environment: release", "environment: 'release'", 'environment: "release" # key', "environment:\n      name: release",
+                     "environment: { name: release, url: x }", "environment: {name: 'release'}"):
+            self.assertRegex(form, env)
+        for form in ("environment: releases", "environment: staging", "environment:\n      name: release-notes"): self.assertNotRegex(form, env)
+        self.assertEqual([p.name for p in flows if env.search(p.read_text())], ["sdd-release.yml"])
+        self.assertEqual(len(env.findall(self.rel)), 1)
         self.assertIn('tags: ["sdd-v*"]', self.rel)
         self.assertIn("permissions: {}\nconcurrency:", self.rel)   # nothing by default; each job names its own
         self.assertEqual(self.rel.count("environment: release"), 1); self.assertIn("    environment: release", self.sign)
