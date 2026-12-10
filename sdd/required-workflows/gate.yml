@@ -10,11 +10,12 @@
 #   - Each job skips its run in the .github repository itself.
 #   - The path condition of the app job names the copy of this file, sdd/required-workflows/gate.yml.
 #   - Five lines have a shellcheck directive (SC2016, SC2337) for the actionlint of the .github repository.
-# The text below is the text of sdd-gate.yml. Some comments below describe sdd-gate.yml of cyberos, not this file:
-# the push runs, the cancelled pull-request runs, and a pull request that runs its own copy of the workflow. Push runs
-# stay in sdd-gate.yml of cyberos. No run of this file is cancelled. GitHub reads this file from the default branch of
-# the .github repository, so a pull request of cyberos cannot change it. The ruleset and the CODEOWNERS of the .github
-# repository control a change of it (plan §31 item 4).
+# The text below is the text of sdd-gate.yml. Some comments below describe sdd-gate.yml of cyberos, not this file: the
+# push runs, the cancelled pull-request runs, a pull request that runs its own copy of the workflow, and the
+# [gate-change] rule for a change of this workflow. Until T-MERGE01-18, governed_paths.py compares sdd-gate.yml. Push
+# runs stay in sdd-gate.yml of cyberos. No run of this file is cancelled. GitHub reads this file from the default branch
+# of the .github repository, so a pull request of cyberos cannot change it. The ruleset and the CODEOWNERS of the
+# .github repository control a change of it (plan §31 item 4).
 #
 # SDD gate (PLAN-RW-001: RW-SAFE-04, RW-ENF-01; cost changes 2026-10-04, Stephen's choice B; split into parallel jobs
 # 2026-10-19 on Stephen's authorization in session, since the two serial Python passes dominated gate's runtime).
@@ -155,7 +156,7 @@ jobs:
           sys.exit(1) if not isinstance(v, str) else print(v)'
           }
           tip="$(read_tip HEAD)" || { echo "repository.legacy_tip could not be read from sdd/sdd.toml"; exit 1; }
-          # shellcheck disable=SC2337 # this step does not set pipefail
+          # shellcheck disable=SC2337 # grep -x reads all of its input before it can match, so printf ends first
           if [ -n "$tip" ] && ! printf '%s' "$tip" | grep -Eqx '[0-9a-f]{40}'; then
             echo "repository.legacy_tip ${tip} is not a full 40-digit commit id"; exit 1   # a short id can be shadowed by a tag (nit d)
           fi
