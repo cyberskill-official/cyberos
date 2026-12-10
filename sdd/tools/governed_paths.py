@@ -438,8 +438,8 @@ RESOLUTION_NAMES = ("package.json", "package-lock.json", "npm-shrinkwrap.json", 
                     ".yarnrc.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml", "yarn.lock")
 # the copy of the required workflows of the organization's .github repository (plan §31 "Required workflows" item 2,
 # T-MERGE01-15). It decides what the gate job runs. From T-MERGE01-18, this module will read the gate job from it. The
-# read-back compares it with the .github repository by blob SHA. Each path under it is a gate input. The comparison is
-# casefolded.
+# read-back compares it with the .github repository by blob SHA. Each path under it is a gate input. The check compares
+# casefolded paths.
 REQUIRED_WORKFLOWS = "sdd/required-workflows"
 NOSEM = "nosem"   # an added line that contains it, casefolded, turns off a Semgrep finding
 # the inbox's grant functions and their tables (ADR-019 point 2). who_grants reads org_admins, request_project_approver,
