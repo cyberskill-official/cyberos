@@ -4,7 +4,7 @@
 The archive's list equals the allow-list; a seeded sdd/records/ file, approved-subject file, .env file, .git directory or
 deny-listed value fails the build; release.json's digests match the files; a test key signs, the verifier accepts, and a
 changed byte is refused. The builds read this repository's own migrations at HEAD, as a release candidate."""
-import base64, gzip, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
+import base64, gzip, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, unittest
 from unittest import mock
 from datetime import datetime, timezone
 from pathlib import Path
@@ -610,14 +610,17 @@ class Workflow(unittest.TestCase):
         self.assertEqual([p.name for p in flows if "SDD_RELEASE_SIGNING_KEY" in p.read_text()], ["sdd-release.yml"])
         # an environment secret reaches any job naming the environment, through toJSON(secrets) too
         # in each form YAML gives it: a scalar, quoted or not, a block mapping and a flow mapping with name (pr493-review-lows L-4)
-        env = re.compile(r"""(?m)^(?P<k>[ \t]*)environment:[ \t]*(?:["']?release["']?[ \t]*(?:#|$)|\{[^}\n]*\bname:[ \t]*["']?release["']?|[ \t]*(?:#[^\n]*)?\n(?:(?P=k)[ \t]+[^\n]*\n|[ \t]*(?:#[^\n]*)?\n)*?(?P=k)[ \t]+name:[ \t]*["']?release["']?[ \t]*(?:#|$))""")   # inside the mapping only
+        env = re.compile(r"""(?m)^(?P<k>[ \t]*)environment:[ \t]*(?:["']?release["']?[ \t]*(?:#|$)|\{[^}\n]*\bname:[ \t]*["']?release["']?|[ \t]*(?:#[^\n]*)?\n(?:(?P=k)[ \t]+[^#\s][^\n]*\n|[ \t]*(?:#[^\n]*)?\n)*?(?P=k)[ \t]+name:[ \t]*["']?release["']?[ \t]*(?:#|$))""")   # inside the mapping only
         for form in ("environment: release", "environment: 'release'", 'environment: "release" # key', "environment:\n      name: release", "environment:\n      url: https://x\n      name: release",
-                     "environment: # the key\n\n      name: release",
+                     "environment: # the key\n\n      name: release", "    environment:\n      # c\n      url: x\n\n      name: release\n",
                      "environment: { name: release, url: x }", "environment: {name: 'release'}"):
             self.assertRegex(form, env)
         for form in ("environment: releases", "environment: staging", "environment:\n      name: release-notes",
                      "jobs:\n  build:\n    environment:\n      name: staging\n    steps:\n      - uses: actions/upload-artifact@v4\n        with:\n          name: release\n",
                      "jobs:\n  a:\n    environment:\n      name: staging\n  b:\n    name: release\n"): self.assertNotRegex(form, env)
+        # comment and blank lines each match one branch only, so a long block with no match ends at once (re-review L-C)
+        slow = time.monotonic(); self.assertNotRegex("    environment:\n" + "      # c\n\n" * 30 + "      name: staging\n", env)
+        self.assertLess(time.monotonic() - slow, 1.0)
         self.assertEqual([p.name for p in flows if env.search(p.read_text())], ["sdd-release.yml"])
         self.assertEqual(len(env.findall(self.rel)), 1)
         self.assertIn('tags: ["sdd-v*"]', self.rel)
