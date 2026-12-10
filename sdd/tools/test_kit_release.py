@@ -393,6 +393,37 @@ class Release(unittest.TestCase):
         self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", build)
         self.assertIn('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c', build)
 
+    def test_the_tests_run_in_a_job_of_their_own_and_the_build_runs_no_test_code(self):   # DEC-471, batch 13 K1 A (PRG-2972)
+        """A test file is an ordinary change (REQ-MERGE-01). So the kit tests run in the job test, on a hosted runner of
+        their own. The job test declares no artifact, no output and no cache. The job build starts only after test
+        passes. It makes its own checkout of the tagged commit, reads nothing from test and runs no test code. The job
+        sign needs both jobs. An artifact of test can only stop the run, because sign and publish check the SHA-256."""
+        rel = (HERE.parents[1] / ".github/workflows/kit-release.yml").read_text()
+        jobs = rel[rel.index("\njobs:\n"):]
+        self.assertEqual(re.findall(r"(?m)^  ([a-z]+):$", jobs), ["test", "build", "sign", "publish"])
+        test = jobs[jobs.index("\n  test:\n"):jobs.index("\n  build:\n")]
+        build = jobs[jobs.index("\n  build:\n"):jobs.index("\n  sign:\n")]
+        sign = jobs[jobs.index("\n  sign:\n"):jobs.index("\n  publish:\n")]
+        units = ("python3 -m unittest sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_kit.py"
+                 " sdd/tools/test_status.py sdd/tools/test_release_names.py sdd/tools/test_release_notes.py")
+        self.assertIn(units, test); self.assertIn("python3 sdd/tools/status.py --check", test)
+        self.assertIn("    permissions:\n      contents: read\n    steps:", test)   # contents: read only. No step gets a token.
+        self.assertIn("persist-credentials: false", test)
+        for absent in ("upload-artifact", "actions/cache", "outputs:", "environment:", "secrets.", "github.token", "GITHUB_OUTPUT", "needs:"):
+            self.assertNotIn(absent, test, absent)
+        self.assertIn("\n    needs: test\n", build)
+        for job in (test, build): self.assertIn("\n    runs-on: ubuntu-24.04\n", job)   # hosted: a fresh runner for each job
+        for absent in ("download-artifact", "actions/cache", "needs.test"):
+            self.assertNotIn(absent, build, absent)
+        self.assertEqual(build.count("uses: actions/checkout@"), 1)   # a checkout of its own, on a new runner
+        for absent in ("unittest", "test_", "status.py", "pytest"):
+            self.assertNotIn(absent, build, absent)
+        self.assertIn("\n    needs: [test, build]\n", sign)
+        # No condition lets build or sign run after test fails. test cannot pass when a step fails.
+        for job in (build, sign): self.assertNotRegex(job, r"(?m)^    if:", job[:40])
+        self.assertNotIn("continue-on-error", test + build)
+        self.assertEqual(rel.count("name: kit-archive\n"), 3)   # build uploads it. sign and publish download it.
+
     def test_the_kit_workflow_checks_name_and_tag_message_before_building_and_passes_them_on(self):   # T-VER01-02, -03
         rel = (HERE.parents[1] / ".github/workflows/kit-release.yml").read_text()
         jobs = rel[rel.index("\njobs:\n"):]
@@ -401,7 +432,7 @@ class Release(unittest.TestCase):
         self.assertIn('actions/workflows/kit-release.yml/runs?event=push&status=success"', build)
         check = ('python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt"'
                  ' --message "$RUNNER_TEMP/tag-message.txt"')
-        self.assertIn(check, build); self.assertLess(build.index(check), build.index("python3 -m unittest"))
+        self.assertIn(check, build); self.assertLess(build.index(check), build.index("kit_release.py build"))   # the name before the build
         step = build[build.rindex("      - name:", 0, build.index(check)):build.index(check)]   # L-9: no token beside the tagged commit's code
         self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
         self.assertIn('git/ref/tags/$GITHUB_REF_NAME', build); self.assertIn("is not an annotated tag", build)

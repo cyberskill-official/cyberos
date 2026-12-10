@@ -1,0 +1,14 @@
+NOTE: the step "once" of command.txt has no exit file. Its output went through a pipe to tail, and the pipe lost the exit code of npm ci.
+Its result was checked by hand after the step: the run worktree wt-staging-0173 is at 71b38d3b8f3fd0b7590c5e2286ee049221355715, app/node_modules/.package-lock.json is there, and app/node_modules/.bin/vitest is there.
+All later steps check app/node_modules/.package-lock.json before they run. Each later step has its exit file.
+
+NOTE 2: the CI gate runs gitleaks with the rules of .github (gitleaks.toml). Its rule generic-api-key reads each key_sha256 value in these outputs as a key.
+The value is not a secret. It is the sha256 of a body line of create_inference_request: the probe prints it in place of the line.
+To pass the gate, each full 64-hex value after key_sha256 now has only its first 8 hex characters and a fixed marker:
+fcafbd63[full value: guard_offline_test.py cir_key, the sha256 of line 25 of the create_inference_request block of the 0171 snapshot]
+No other byte of these files changed. The full value is computed by guard_offline_test.py (cir_key), from the 0171 snapshot that guard.py (sha256 d94cc149) pins.
+guard.py does not hold the value itself. The files that changed, the number of values in each, and the sha256 of each raw file before the change:
+- dry-run.txt: 1 values; sha256 before: e11c25feac0c87c771a41b9dce7e0a7f549d5b5365dadc1f155bf13d44f2c78d
+- postcheck.txt: 1 values; sha256 before: 0489218cb5974d8afe97388e6309193bffce5f7e7b9a7a130ae02afa2757f981
+- push.txt: 3 values; sha256 before: 395545ab23894c272dde428b1f135ae28c0ed1b18920676d4d74d7cda6cade11
+- suite-file.txt: 4 values; sha256 before: 7c35c11a0d1a8e4dfc74ef28336d9b0ce169ca912e97c9e8877a2ea81095f785

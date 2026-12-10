@@ -569,9 +569,41 @@ class Workflow(unittest.TestCase):
     def setUp(self):
         self.rel = (self.ROOT / ".github/workflows/sdd-release.yml").read_text()
         jobs = self.rel[self.rel.index("\njobs:\n"):]
-        self.build = jobs[jobs.index("\n  build:\n"):jobs.index("\n  sign:\n")]
+        self.test = jobs[jobs.index("\n  test:\n"):jobs.index("\n  names:\n")]
+        self.names = jobs[jobs.index("\n  names:\n"):jobs.index("\n  build:\n")]
+        self.build = jobs[jobs.index("\n  build:\n"):jobs.index("\n  archive:\n")]
+        self.archive = jobs[jobs.index("\n  archive:\n"):jobs.index("\n  sign:\n")]
         self.sign = jobs[jobs.index("\n  sign:\n"):jobs.index("\n  verify:\n")]
         self.verify = jobs[jobs.index("\n  verify:\n"):]
+
+    def test_the_tests_run_in_a_job_of_their_own_and_the_build_runs_no_unit_test(self):   # Stephen's answer of 2026-12-10, as DEC-471
+        """A test file is an ordinary change (REQ-MERGE-01). So the release tests run in the job test, on a hosted runner of
+        their own. The job test declares no artifact, no output and no cache. The job names starts only after test
+        passes, and build only after names. Each job makes its own checkout of the tagged commit. It reads nothing from
+        test. It runs no unit test. The job sign needs test, names and archive. An artifact of test can only stop the
+        run, because sign and verify check the SHA-256."""
+        jobs = self.rel[self.rel.index("\njobs:\n"):]
+        self.assertEqual(re.findall(r"(?m)^  ([a-z]+):$", jobs), ["test", "names", "build", "archive", "sign", "verify"])
+        units = "python3 -m unittest sdd/tools/test_sdd_release.py sdd/tools/test_release_notes.py sdd/tools/test_release_names.py"
+        self.assertIn(units, self.test); self.assertIn("python3 sdd/tools/status.py --check", self.test)
+        self.assertIn("    permissions:\n      contents: read\n    steps:", self.test)   # contents: read only. No step gets a token.
+        self.assertIn("persist-credentials: false", self.test)
+        for absent in ("upload-artifact", "actions/cache", "outputs:", "environment:", "secrets.", "github.token", "GITHUB_OUTPUT", "needs:"):
+            self.assertNotIn(absent, self.test, absent)
+        self.assertIn("\n    needs: test\n", self.names); self.assertIn("\n    needs: names\n", self.build)
+        for job in (self.test, self.names, self.build, self.archive): self.assertIn("\n    runs-on: ubuntu-24.04\n", job)   # a fresh runner each
+        for job in (self.names, self.build, self.archive): self.assertEqual(job.count("uses: actions/checkout@"), 1)   # a checkout of its own
+        for absent in ("unittest", "test_", "status.py", "pytest", "download-artifact", "actions/cache", "needs.test"):
+            for job in (self.names, self.build): self.assertNotIn(absent, job, absent)
+        for absent in ("unittest", "test_", "status.py", "pytest", "actions/cache", "needs.test"): self.assertNotIn(absent, self.archive, absent)
+        self.assertIn("\n    needs: [test, names, build]\n", self.archive)
+        self.assertIn("\n    needs: [test, names, archive]\n", self.sign)
+        # No condition lets a later job run after test fails. test cannot pass when a step fails.
+        for job in (self.names, self.build, self.archive, self.sign): self.assertNotRegex(job, r"(?m)^    if:", job[:40])
+        self.assertNotIn("continue-on-error", self.test + self.names + self.build + self.archive)
+        self.assertNotIn("One exception stays open", self.rel)   # the move of the catalog closed sdd-release-privilege-catalog
+        self.assertIn("This closed the exception sdd-release-privilege-catalog", self.rel)
+        self.assertEqual(self.rel.count("name: sdd-archive\n"), 3)   # archive uploads it. sign and verify download it.
 
     def test_only_the_sign_job_holds_the_release_key_through_its_environment(self):
         flows = sorted([*(self.ROOT / ".github/workflows").glob("*.y*ml")])
@@ -590,32 +622,73 @@ class Workflow(unittest.TestCase):
         for no in ("actions/checkout", "python3", "sdd/tools", "npm", "npx", "node "): self.assertNotIn(no, sign)
         self.assertEqual(sorted(set(re.findall(r"uses: (\S+)", sign))), ["actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
                          "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"])
-        self.assertIn("/usr/bin/ssh-keygen -Y sign -n sdd-release -f", sign); self.assertIn("needs.build.outputs.sha256", sign)
+        self.assertIn("/usr/bin/ssh-keygen -Y sign -n sdd-release -f", sign); self.assertIn("needs.archive.outputs.sha256", sign)
         self.assertLess(sign.index('rm -f "$a.sig"'), sign.index("ssh-keygen -Y sign"))   # a .sig from the artifact is never kept
         self.assertIn('"$a" </dev/null', sign)
         self.assertIn("umask 077", sign); self.assertLess(sign.index("trap '/usr/bin/rm -f \"$key\"' EXIT"), sign.index('> "$key"'))
         self.assertLess(sign.index("/usr/bin/grep -Eqx"), sign.index('a="$RUNNER_TEMP'))   # the version is checked before any path
 
     def test_the_build_is_from_a_full_clone_of_a_commit_of_impl_first_wave(self):
-        b = self.build
-        self.assertIn("fetch-depth: 0", b); self.assertIn("persist-credentials: false", b); self.assertNotIn("git fetch", b)
+        b, n = self.build, self.names
+        self.assertIn("fetch-depth: 0", n); self.assertNotIn("git fetch", n)
+        for job in (n, b, self.archive): self.assertIn("persist-credentials: false", job)
         # the full ref, so a tag named origin/<branch> cannot shadow the branch; the branch is the repository's default
         # branch, and the tagged commit's sdd.toml lists it (DEC-453)
-        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"', b)
-        self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", b)
-        self.assertIn('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c', b)
-        self.assertNotIn("sdd/tools/sdd_config.py", b)
-        self.assertIn("python3 sdd/tools/sdd_release.py build --version", b); self.assertIn("--app-build app/.vercel/output", b)
+        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"', n)
+        self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", n)
+        self.assertIn('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c', n)
+        self.assertNotIn("sdd/tools/sdd_config.py", n)
+        a = self.archive
+        self.assertIn("python3 -I -B sdd/tools/sdd_release.py build --version", a); self.assertIn("--app-build app/.vercel/output", a)
+        self.assertIn("fetch-depth: 0", a); self.assertIn("persist-credentials: false", a)
         self.assertIn("vercel@58.5.1 build", b)   # the version the installer's preflight pins (app/installer/preflight.mjs)
         self.assertIn('"installCommand":""', b)   # vercel's own install rewrites package-lock.json; the build needs a clean checkout
-        self.assertLess(b.index("vercel@58.5.1 build"), b.index("sdd_release.py build"))
+        self.assertNotIn("sdd_release.py", b)   # the job that runs the application's source makes no part of the archive
         # the notes start at the previous sdd-v* tag, or at the Gate 1 subject that authorized SDD-DIST-01 (DEC-180)
-        self.assertIn("tags=$(git tag -l 'sdd-v*' --merged \"$GITHUB_SHA^\" --sort=-v:refname)\n", b)   # its own assignment: a failure fails
-        self.assertNotIn("|| echo ef1722a7", b); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", b); self.assertNotIn("head -n", b)
-        self.assertIn('flag=; if [ -n "$CANDIDATE" ]; then flag="--candidate $CANDIDATE"; fi', b)
+        self.assertIn("tags=$(git tag -l 'sdd-v*' --merged \"$GITHUB_SHA^\" --sort=-v:refname)\n", n)   # its own assignment: a failure fails
+        self.assertNotIn("|| echo ef1722a7", n); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", n); self.assertNotIn("head -n", n)
+        self.assertIn('flag=; if [ -n "$CANDIDATE" ]; then flag="--candidate $CANDIDATE"; fi', a)
+
+    def test_the_archive_job_runs_no_application_code_before_the_catalog(self):   # review round 2 of the catalog, M-2
+        """vercel build runs the application's source, an ordinary change. It runs in build, which passes only a tar of
+        .vercel/output and .next to archive. archive installs the locked packages, checks that typescript resolves to the
+        installed package, checks the inputs that build kept before any application code ran, unpacks the tar with
+        unpack-app and runs sdd_release.py with python3 -I -B."""
+        n, b, a = self.names, self.build, self.archive
+        for absent in ("vercel@", "vercel build", "npx", "npm run", "next build"): self.assertNotIn(absent, a, absent)
+        self.assertIn('tar -cf "$RUNNER_TEMP/app-build.tar" --exclude=.next/cache .vercel/output .next', b)
+        self.assertLess(b.index("vercel@58.5.1 build"), b.index("app-build.tar"))
+        # the inputs are kept, with their SHA-256 as a step output, before setup-node and before any application code
+        # names runs no application code, and it gives every value that archive uses (review of f49a6da75, M-1)
+        for absent in ("setup-node", "npm", "npx", "node ", "vercel"): self.assertNotIn(absent, n, absent)
+        self.assertNotIn("outputs:", b); self.assertNotIn("needs.build.", self.rel)
+        self.assertLess(n.index("release_names.py check"), n.index("id: inputs"))
+        for out in ("version", "candidate", "notes_from", "inputs_sha256"): self.assertIn(f"      {out}: ${{{{ steps.", n)
+        self.assertIn("INPUTS: ${{ needs.names.outputs.inputs_sha256 }}", a)
+        for key in ("VERSION", "CANDIDATE", "NOTES_FROM"): self.assertIn(f"{key}: ${{{{ needs.names.outputs.", a)
+        # build checks that vercel build left the checkout clean (review of f49a6da75, M-2)
+        self.assertLess(b.index("vercel@58.5.1 build"), b.index("git status --porcelain --untracked-files=all"))
+        self.assertLess(b.index("git ls-files --others --ignored --exclude-standard"), b.index("app-build.tar"))
+        # build runs application code: no token and contents: read only (review round 2 of f49a6da75, L-a)
+        self.assertIn("    permissions:\n      contents: read\n    steps:", b)
+        for absent in ("github.token", "secrets.", "environment:", "actions: ", "GH_TOKEN"): self.assertNotIn(absent, b, absent)
+        self.assertIn('if [ -n "$envs" ]; then echo "::error::the checkout holds ignored .env files: $envs"; exit 1; fi', b)
+        # archive: no token, no secret, contents: read only, and .vercel/ excluded before the clean-checkout check (L-4)
+        self.assertIn("    permissions:\n      contents: read\n    outputs:", a)
+        for absent in ("github.token", "secrets.", "environment:", "actions: ", "GH_TOKEN"): self.assertNotIn(absent, a, absent)
+        self.assertLess(a.index("echo '.vercel/' >> \"$(git rev-parse --git-path info/exclude)\""), a.index("sdd_release.py unpack-app"))
+        order = ["npm ci --no-audit --no-fund", 'require.resolve("typescript")', "name: sdd-release-inputs", "name: sdd-app-build",
+                 'if [ "$got" != "$INPUTS" ]', "sdd_release.py unpack-app", "sdd_release.py build"]
+        self.assertEqual([a.index(x) for x in order], sorted(a.index(x) for x in order))
+        self.assertIn('case "$got" in "$want"*) ;;', a); self.assertIn('want="$PWD/node_modules/typescript/"', a)
+        self.assertEqual(a.count("python3 "), a.count("python3 -I -B "))
+        self.assertIn('--published "$RUNNER_TEMP/inputs/published.txt" --tag-message "$RUNNER_TEMP/inputs/tag-message.txt"', a)
+        self.assertIn("sha256: ${{ steps.archive.outputs.sha256 }}", a)
+        for job in (self.sign, self.verify):
+            self.assertIn("WANT: ${{ needs.archive.outputs.sha256 }}", job); self.assertNotIn("needs.build.outputs.sha256", job)
 
     def test_the_notes_start_at_the_newest_release_tag_never_a_candidate_or_stray_tag(self):
-        b = self.build
+        b = self.names
         script = b[b.index("tags=$(git tag -l"):b.index('          { echo "version=$v"')]
         repo = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, repo)
         g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True).stdout.strip()
@@ -633,7 +706,7 @@ class Workflow(unittest.TestCase):
 
     def test_the_tag_names_a_release_or_a_numbered_candidate(self):
         # DEC-247: sdd-vX.Y.Z or sdd-vX.Y.Z-candidate.N (N 1 to 999999, no leading zero); the step's own parsing, run
-        b = self.build
+        b = self.names
         script = b[b.index('v="${GITHUB_REF_NAME#sdd-v}"'):b.index("# no fetch")]
         def parse(tag):
             r = subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$v|$candidate"'], env={**os.environ, "GITHUB_REF_NAME": tag},
@@ -650,21 +723,21 @@ class Workflow(unittest.TestCase):
             with self.subTest(tag=tag): self.assertIsNone(parse(tag))
 
     def test_the_name_is_checked_against_published_releases_before_anything_is_built(self):   # T-VER01-01
-        b = self.build
+        b = self.names
         self.assertIn("      actions: read", b)
         self.assertIn('actions/workflows/sdd-release.yml/runs?event=push&status=success"', b)   # published = a run that succeeded
         self.assertIn("--jq '.workflow_runs[].head_branch' > \"$RUNNER_TEMP/published.txt\"", b)
         check = ('python3 sdd/tools/release_names.py check --module sdd --name "${GITHUB_REF_NAME#sdd-v}" --published "$RUNNER_TEMP/published.txt"'
                  ' --message "$RUNNER_TEMP/tag-message.txt"')
         self.assertIn(check, b)
-        self.assertLess(b.index(check), b.index("actions/setup-node")); self.assertLess(b.index(check), b.index("npm ci"))
-        self.assertIn('--published "$RUNNER_TEMP/published.txt"', b[b.index("sdd_release.py build"):])
+        self.assertIn("\n    needs: names\n", self.build)   # nothing is built before names passes
+        self.assertIn('--published "$RUNNER_TEMP/inputs/published.txt"', self.archive[self.archive.index("sdd_release.py build"):])
         self.assertIn("GH_TOKEN: ${{ github.token }}", b); self.assertNotIn("github.token", self.sign)
         step = b[b.rindex("      - name:", 0, b.index(check)):b.index(check)]   # L-9: the step running the tagged commit's code has no token
         self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
 
     def test_the_tag_message_is_read_from_the_annotated_tag_and_passed_to_the_notes(self):   # T-VER01-03
-        b = self.build
+        b = self.names
         script = b[b.index('ref=$(gh api'):b.index("gh api --paginate")]
         bindir = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, bindir)
         (bindir / "gh").write_text('#!/bin/bash\ncase "$2" in\n  */git/ref/tags/*) echo "$REF" ;;\n'
@@ -679,8 +752,8 @@ class Workflow(unittest.TestCase):
         self.assertEqual(rc, 0, out); self.assertEqual((bindir / "tag-message.txt").read_text(), "Operator action: none.\n")
         rc, out = run("commit " + "c" * 40, ""); self.assertEqual(rc, 1); self.assertIn("is not an annotated tag", out)
         rc, out = run("tag " + "a" * 40, "commit " + "d" * 40); self.assertEqual(rc, 1); self.assertIn("not commit", out)
-        self.assertLess(b.index("tag-message.txt"), b.index("npm ci"))
-        self.assertIn('--tag-message "$RUNNER_TEMP/tag-message.txt"', b[b.index("sdd_release.py build"):])
+        self.assertNotIn("npm ci", b)
+        self.assertIn('--tag-message "$RUNNER_TEMP/inputs/tag-message.txt"', self.archive[self.archive.index("sdd_release.py build"):])
 
     def test_verify_checks_the_pinned_signer_and_publishes_nothing(self):
         v = self.verify
@@ -688,7 +761,7 @@ class Workflow(unittest.TestCase):
         self.assertIn("persist-credentials: false", v); self.assertIn("sparse-checkout: app/installer/signer.pub", v); self.assertIn("sparse-checkout-cone-mode: false", v)
         self.assertNotRegex(v, r"(?m)^\s+(/usr/bin/)?python3 "); self.assertNotIn("sdd/tools", v)
         self.assertIn("/usr/bin/ssh-keygen -Y verify -f \"$allowed\" -I sdd-release -n sdd-release", v)
-        self.assertIn("needs.build.outputs.sha256", v)
+        self.assertIn("needs.archive.outputs.sha256", v)
         self.assertLess(v.index("ssh-keygen -Y verify"), v.index("retention-days: 90"))
 
     def test_the_installer_pins_the_release_key_of_dec_242(self):
@@ -697,6 +770,87 @@ class Workflow(unittest.TestCase):
         fp = "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(keys[0].split()[1])).digest()).decode().rstrip("=")
         self.assertEqual(fp, "SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac")
         self.assertIn(fp, (self.ROOT / "sdd/plan/ops/environment.md").read_text())   # the read-back of PRG-1776
+
+class UnpackApp(unittest.TestCase):   # review round 2 of the catalog, M-2: the archive job unpacks what vercel build made
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()); self.project = self.tmp / "app"; self.project.mkdir()
+        (self.project / "src.ts").write_text("x")
+
+    def tearDown(self): shutil.rmtree(self.tmp)
+
+    def tar(self, entries):
+        """entries: (name, kind, data): kind 'f' file, 'd' folder, 'l' symlink (data = target), 'h' hard link, 'c' device."""
+        p = self.tmp / f"app-{len(list(self.tmp.iterdir()))}.tar"
+        with tarfile.open(p, "w") as t:
+            for name, kind, data in entries:
+                i = tarfile.TarInfo(name); i.mtime = 2_000_000_000
+                if kind == "f": i.size = len(data); i.mode = 0o4755; t.addfile(i, io.BytesIO(data)); continue   # setuid: stripped
+                i.mode = 0o755; i.type = {"d": tarfile.DIRTYPE, "l": tarfile.SYMTYPE, "h": tarfile.LNKTYPE, "c": tarfile.CHRTYPE}[kind]
+                if kind in "lh": i.linkname = data
+                t.addfile(i)
+        return p
+
+    GOOD = [(".vercel", "d", None), (".vercel/output", "d", None), (".vercel/output/config.json", "f", b'{"version": 3}'),
+            (".vercel/output/functions/a.func", "d", None), (".vercel/output/functions/a.func/index.js", "f", b"x"),
+            (".vercel/output/functions/b.func", "l", "a.func"), (".next", "d", None), (".next/server/page.js", "f", b"y"),
+            (".next/link", "l", "../node_modules/x"), (".vercel/output/static/p.js", "h", ".next/server/page.js")]
+
+    def test_a_build_is_unpacked_with_its_links_modes_and_times(self):
+        self.assertEqual(sdd_release.unpack_app(self.tar(self.GOOD), self.project), len(self.GOOD))
+        out = self.project / ".vercel/output"
+        self.assertEqual((out / "config.json").read_bytes(), b'{"version": 3}')
+        self.assertEqual(os.readlink(out / "functions/b.func"), "a.func")
+        self.assertTrue(os.access(out / "functions/a.func/index.js", os.X_OK))
+        self.assertEqual(int((out / "config.json").stat().st_mtime), 2_000_000_000)   # the stale-build check reads the times
+        self.assertEqual((self.project / ".next/server/page.js").read_bytes(), b"y")
+        self.assertEqual((out / "static/p.js").stat().st_ino, (self.project / ".next/server/page.js").stat().st_ino)   # LINKED_FROM
+        # the high mode bits go, and a ./ name is the same name (review of f49a6da75, L-4)
+        p = self.tmp / "app3"
+        sdd_release.unpack_app(self.tar([("./.next", "d", None), ("./.next/s", "f", b"z")]), p)
+        sdd_release.unpack_app(self.tar([(".next/s", "f", b"z")]), self.tmp / "app4")
+        self.assertEqual((p / ".next/s").read_bytes(), b"z")
+        mode = (p / ".next/s").stat().st_mode
+        self.assertTrue(mode & 0o100); self.assertFalse(mode & 0o4000)
+        self.assertEqual(sdd_release.main(["unpack-app", "--tar", str(self.tar(self.GOOD)), "--project", str(self.tmp / "app2")]), 0)   # the command
+        self.assertTrue((self.tmp / "app2/.vercel/output/config.json").is_file())
+
+    def test_a_member_that_writes_outside_its_place_is_refused_and_nothing_is_written(self):
+        for entries, why in (
+                ([("src.ts", "f", b"evil")], "not a path under"),                                # a project file
+                ([("../sdd/tools/kit.py", "f", b"evil")], "not a path under"),
+                ([("/etc/x", "f", b"evil")], "not a path under"),
+                ([(".vercel/output/../../node_modules/typescript/x.js", "f", b"evil")], "not a path under"),
+                ([("node_modules/typescript/lib/typescript.js", "f", b"evil")], "not a path under"),
+                ([(".vercel/project.json", "f", b"{}")], "not a path under"),
+                ([(".vercel", "f", b"x")], "not a folder"),
+                ([(".next/a", "f", b"1"), (".next/a", "f", b"2")], "twice"),
+                ([(".next/l", "l", "../../sdd/tools")], "outside the project"),
+                ([(".next/l", "l", "/usr/lib")], "outside the project"),
+                ([(".next/l", "l", "../node_modules"), (".next/l/typescript/lib/typescript.js", "f", b"evil")], "under the symbolic link"),
+                ([(".next/h", "h", "src.ts")], "not a file before it"),                        # a project file
+                ([(".next/h", "h", "../node_modules/typescript/lib/typescript.js")], "not a file before it"),
+                ([(".next/d", "d", None), (".next/h", "h", ".next/d")], "not a file before it"),
+                ([(".next/h", "h", ".next/f"), (".next/f", "f", b"x")], "not a file before it"),   # review of f49a6da75, L-2
+                # review of f49a6da75, L-1: a target that leaves the project only through another link of the tar
+                ([(".next/a/b/c/up", "l", "../../../.."), (".next/esc", "l", "a/b/c/up/../..")], "outside the project"),
+                ([(".next/x", "l", "y"), (".next/y", "l", "x")], "in a loop of links"),
+                ([(".next/x", "l", "x")], "in a loop of links"),
+                ([("./.next/f", "f", b"x"), ("./.next/f", "f", b"y")], "twice"),                   # the ./ form is the same name
+                ([(".next/c", "c", None)], "not a folder, a file or a link")):
+            with self.subTest(why=why, first=entries[0][0]):
+                with self.assertRaisesRegex(ReleaseError, why): sdd_release.unpack_app(self.tar(entries), self.project)
+                self.assertEqual(sorted(p.name for p in self.project.iterdir()), ["src.ts"])
+                self.assertEqual((self.project / "src.ts").read_text(), "x")
+
+    def test_it_unpacks_only_into_a_new_checkout(self):
+        for top in (".vercel", ".next"):
+            with self.subTest(top):
+                (self.project / top).symlink_to(self.tmp)   # a tracked link would send the members to another folder
+                with self.assertRaisesRegex(ReleaseError, "exists already"): sdd_release.unpack_app(self.tar(self.GOOD), self.project)
+                (self.project / top).unlink()
+        bad = self.tmp / "bad.tar"; bad.write_bytes(b"not a tar")
+        with self.assertRaisesRegex(ReleaseError, "not a tar"): sdd_release.unpack_app(bad, self.project)
+
 
 class GeneratedCatalog(unittest.TestCase):   # review round 2 of the catalog, M-2: a catalog run that does not stop is refused
     def test_a_run_that_does_not_stop_is_refused(self):

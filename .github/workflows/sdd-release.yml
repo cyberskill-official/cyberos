@@ -2,7 +2,7 @@
 # pushes a tag sdd-vX.Y.Z (a release) or sdd-vX.Y.Z-candidate.N (release candidate N, numbered so in release.json,
 # DEC-247), X.Y.Z being YEAR.MONTH.BUILD (spec §22; he runs `release_names.py check` on it first, since a tag cannot be
 # moved), on a commit of the working branch (DEC-453); this workflow builds the archive from that commit
-# (sdd/tools/sdd_release.py, over a vercel build made in the same job), signs it with the release key and verifies the
+# (sdd/tools/sdd_release.py, over a vercel build made in the build job), signs it with the release key and verifies the
 # signature against the signer pinned in app/installer/signer.pub. The signed archive is kept as this run's artifact;
 # publishing it to the release channel comes with that channel (T-DIST01-12), under its own decision rows.
 # The signing key (OpenSSH ed25519, no passphrase, namespace sdd-release) is the secret SDD_RELEASE_SIGNING_KEY of the
@@ -25,24 +25,64 @@ permissions: {}
 concurrency:   # one run at a time; GitHub keeps one pending run per group, so a third tag pushed meanwhile cancels the
   group: sdd-release   # second one's pending run: re-run it
   cancel-in-progress: false
-# Three jobs, as kit-release.yml, so the one that holds the signing key runs no code from the repository: `build` runs the
-# tests, the records check, the application build and the release build of the tagged commit, with no secret; `sign` gets
-# the archive as an artifact, checks its SHA-256 against build's and signs it with /usr/bin/ssh-keygen by absolute path,
-# with no checkout; `verify` reads only app/installer/signer.pub, checks the archive's SHA-256 against build's, verifies
-# the signature with /usr/bin/ssh-keygen and only then stores the archive and its signature as the run's artifact. The
-# members themselves (allow-list, release.json digests and sizes) are checked by sdd_release.py at build and by the
-# installer before it extracts anything; verify checks only who signed which bytes.
+# This workflow has six jobs. The job that holds the signing key runs no code from the repository.
+# - `test` runs the release tests and the records check of the tagged commit, on a hosted runner of its own, with no
+#   secret. A test file is an ordinary change (REQ-MERGE-01). For this reason, no unit test runs on the runners that
+#   build the archive (Stephen's answer of 2026-12-10, as DEC-471 for the kit). `test` runs before the tag and ancestor
+#   checks of `names`. It has contents: read only. `sign` and `verify` check the archive's SHA-256 against the output
+#   of the archive job. Thus an artifact or output of `test` can only stop the run. A bad tag is now refused only after
+#   `test` ends, some minutes later than before. This cost is accepted, because no unit test may run on the build runner.
+# - `names` starts only after `test` passes. It checks the tag and the name before anything is built (T-VER01-01). It
+#   keeps the release inputs (the published releases and the tag message) as an artifact, and their SHA-256, the version,
+#   the candidate number and the start of the notes as outputs. It runs no application code. A job that runs
+#   application code can change its own outputs (a hosted runner gives it sudo), so no such job gives an output that
+#   the archive uses.
+# - `build` starts only after `names` passes. It makes the application build. vercel build runs the application's
+#   source, which is an ordinary change (REQ-MERGE-01). So this job gives the archive only the application build: a tar
+#   of .vercel/output and .next. It has no secret.
+# - `archive` makes its own checkout of the tagged commit and installs the locked packages. It runs no application
+#   code. It checks that typescript resolves to the package that npm ci installed. It checks the inputs' SHA-256
+#   against the output of `names`. sdd_release.py unpack-app checks each member of the application build before it
+#   writes it. Then sdd_release.py builds the archive with python3 -I -B. The archive's privilege-catalog.json comes
+#   from app/supabase/privilege-catalog.ts, a dangerous path (DEC-477), and no ordinary change runs before it in this
+#   job. This closed the exception sdd-release-privilege-catalog (review round 2 of the catalog, M-2).
+# - `sign` gets the archive as an artifact and checks its SHA-256 against the output of the archive job. It signs the
+#   archive with /usr/bin/ssh-keygen by absolute path, with no checkout.
+# - `verify` reads only app/installer/signer.pub and checks the archive's SHA-256 against the output of the archive job.
+#   It verifies the signature with /usr/bin/ssh-keygen. Only then does it store the archive and its signature as the
+#   run's artifact.
+# sdd_release.py checks the members themselves (allow-list, release.json digests and sizes) at build. The installer
+# checks them again before it extracts anything. verify checks only who signed which bytes.
 jobs:
-  build:
-    name: sdd release build
+  test:
+    name: sdd release tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Release tests and records check on the tagged commit (a job of its own, on a runner of its own)
+        run: |
+          set -euo pipefail
+          python3 -m unittest sdd/tools/test_sdd_release.py sdd/tools/test_release_notes.py sdd/tools/test_release_names.py
+          python3 sdd/tools/status.py --check
+  names:
+    name: sdd release names
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read   # the list of this workflow's successful runs: the published releases the name is counted from
     outputs:
       version: ${{ steps.tag.outputs.version }}
-      sha256: ${{ steps.build.outputs.sha256 }}
+      candidate: ${{ steps.tag.outputs.candidate }}
+      notes_from: ${{ steps.tag.outputs.notes_from }}
+      inputs_sha256: ${{ steps.inputs.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -111,14 +151,32 @@ jobs:
         run: |
           set -euo pipefail
           python3 sdd/tools/release_names.py check --module sdd --name "${GITHUB_REF_NAME#sdd-v}" --published "$RUNNER_TEMP/published.txt" --message "$RUNNER_TEMP/tag-message.txt"
+      - name: Keep the release inputs (this job runs no application code)
+        id: inputs
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/inputs"
+          cp "$RUNNER_TEMP/published.txt" "$RUNNER_TEMP/tag-message.txt" "$RUNNER_TEMP/inputs/"
+          echo "sha256=$(cd "$RUNNER_TEMP/inputs" && sha256sum published.txt tag-message.txt | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: sdd-release-inputs
+          path: ${{ runner.temp }}/inputs/
+          retention-days: 1
+  build:
+    name: sdd release build
+    needs: names
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Release tests and records check on the tagged commit
-        run: |
-          set -euo pipefail
-          python3 -m unittest sdd/tools/test_sdd_release.py sdd/tools/test_release_notes.py sdd/tools/test_release_names.py
-          python3 sdd/tools/status.py --check
       - name: Build the application output (vercel build, offline, nothing deployed)
         working-directory: app
         run: |
@@ -130,25 +188,74 @@ jobs:
           mkdir -p .vercel
           printf '{"projectId":"_","orgId":"_","settings":{"framework":"nextjs","installCommand":""}}\n' > .vercel/project.json
           VERCEL_TELEMETRY_DISABLED=1 npx --yes vercel@58.5.1 build --yes
-      - name: Build the archive
-        id: build
-        env:
-          VERSION: ${{ steps.tag.outputs.version }}
-          CANDIDATE: ${{ steps.tag.outputs.candidate }}
-          NOTES_FROM: ${{ steps.tag.outputs.notes_from }}
+          # the build leaves the checkout clean: no rewritten lock file, no new file, no ignored .env file it read
+          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then git status --short; echo "::error::vercel build left the checkout unclean"; exit 1; fi
+          envs=$(git ls-files --others --ignored --exclude-standard | grep -v -e '^node_modules/' -e '/node_modules/' | grep -E '(^|/)\.env' || true)
+          if [ -n "$envs" ]; then echo "::error::the checkout holds ignored .env files: $envs"; exit 1; fi
+          # a tar keeps the links and the modes that an artifact drops; .next/cache is not part of the build
+          tar -cf "$RUNNER_TEMP/app-build.tar" --exclude=.next/cache .vercel/output .next
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: sdd-app-build
+          path: ${{ runner.temp }}/app-build.tar
+          retention-days: 1
+  archive:
+    name: sdd release archive
+    needs: [test, names, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.archive.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0   # every commit and tag: a shallow clone drops commits from the release notes
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Install the locked packages. typescript must resolve to the package that npm ci installed (no application code)
+        working-directory: app
         run: |
           set -euo pipefail
+          npm ci --no-audit --no-fund
+          want="$PWD/node_modules/typescript/"
+          got=$(cd scripts && node -p 'require.resolve("typescript")')
+          case "$got" in "$want"*) ;; *) echo "::error::typescript resolves to $got, not to the package under $want"; exit 1 ;; esac
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: sdd-release-inputs
+          path: ${{ runner.temp }}/inputs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: sdd-app-build
+          path: ${{ runner.temp }}/app-build
+      - name: Build the archive
+        id: archive
+        env:
+          VERSION: ${{ needs.names.outputs.version }}
+          CANDIDATE: ${{ needs.names.outputs.candidate }}
+          NOTES_FROM: ${{ needs.names.outputs.notes_from }}
+          INPUTS: ${{ needs.names.outputs.inputs_sha256 }}
+        run: |
+          set -euo pipefail
+          got=$(cd "$RUNNER_TEMP/inputs" && sha256sum published.txt tag-message.txt | sha256sum | cut -d' ' -f1)
+          if [ "$got" != "$INPUTS" ]; then echo "::error::the release inputs are not the ones that the names job kept ($got, not $INPUTS)"; exit 1; fi
+          echo '.vercel/' >> "$(git rev-parse --git-path info/exclude)"
+          python3 -I -B sdd/tools/sdd_release.py unpack-app --tar "$RUNNER_TEMP/app-build/app-build.tar" --project app
           flag=; if [ -n "$CANDIDATE" ]; then flag="--candidate $CANDIDATE"; fi
-          python3 sdd/tools/sdd_release.py build --version "$VERSION" --app-build app/.vercel/output --notes-from "$NOTES_FROM" --published "$RUNNER_TEMP/published.txt" --tag-message "$RUNNER_TEMP/tag-message.txt" $flag --out "$RUNNER_TEMP/release"
+          python3 -I -B sdd/tools/sdd_release.py build --version "$VERSION" --app-build app/.vercel/output --notes-from "$NOTES_FROM" --published "$RUNNER_TEMP/inputs/published.txt" --tag-message "$RUNNER_TEMP/inputs/tag-message.txt" $flag --out "$RUNNER_TEMP/release"
           echo "sha256=$(sha256sum "$RUNNER_TEMP/release/sdd-$VERSION.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: sdd-archive
-          path: ${{ runner.temp }}/release/sdd-${{ steps.tag.outputs.version }}.tar.gz
+          path: ${{ runner.temp }}/release/sdd-${{ needs.names.outputs.version }}.tar.gz
           retention-days: 1
   sign:
     name: sdd release sign
-    needs: build
+    needs: [test, names, archive]
     runs-on: ubuntu-24.04
     environment: release   # holds SDD_RELEASE_SIGNING_KEY; deployments only from sdd-v* tags (DEC-242)
     timeout-minutes: 5
@@ -161,14 +268,14 @@ jobs:
       - name: Sign the archive with the release key (no repository code in this job)
         env:
           SIGNING_KEY: ${{ secrets.SDD_RELEASE_SIGNING_KEY }}
-          VERSION: ${{ needs.build.outputs.version }}
-          WANT: ${{ needs.build.outputs.sha256 }}
+          VERSION: ${{ needs.names.outputs.version }}
+          WANT: ${{ needs.archive.outputs.sha256 }}
         run: |
           set -euo pipefail
           printf '%s' "$VERSION" | /usr/bin/grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || { echo "::error::bad version"; exit 1; }
           a="$RUNNER_TEMP/release/sdd-$VERSION.tar.gz"
           got=$(/usr/bin/sha256sum "$a" | /usr/bin/cut -d' ' -f1)
-          if [ "$got" != "$WANT" ]; then echo "::error::the archive is not the one build made ($got, not $WANT)"; exit 1; fi
+          if [ "$got" != "$WANT" ]; then echo "::error::the archive is not the one that the archive job made ($got, not $WANT)"; exit 1; fi
           if [ -z "$SIGNING_KEY" ]; then echo "::error::secret SDD_RELEASE_SIGNING_KEY is not set"; exit 1; fi
           umask 077
           key="$RUNNER_TEMP/signing-key"
@@ -179,11 +286,11 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: sdd-signature
-          path: ${{ runner.temp }}/release/sdd-${{ needs.build.outputs.version }}.tar.gz.sig
+          path: ${{ runner.temp }}/release/sdd-${{ needs.names.outputs.version }}.tar.gz.sig
           retention-days: 1
   verify:
     name: sdd release verify
-    needs: [build, sign]
+    needs: [names, archive, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -204,14 +311,14 @@ jobs:
           path: ${{ runner.temp }}/release
       - name: Verify against the pinned signer (app/installer/signer.pub)
         env:
-          VERSION: ${{ needs.build.outputs.version }}
-          WANT: ${{ needs.build.outputs.sha256 }}
+          VERSION: ${{ needs.names.outputs.version }}
+          WANT: ${{ needs.archive.outputs.sha256 }}
         run: |
           set -euo pipefail
           printf '%s' "$VERSION" | /usr/bin/grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || { echo "::error::bad version"; exit 1; }
           a="$RUNNER_TEMP/release/sdd-$VERSION.tar.gz"
           got=$(/usr/bin/sha256sum "$a" | /usr/bin/cut -d' ' -f1)
-          if [ "$got" != "$WANT" ]; then echo "::error::the archive is not the one build made ($got, not $WANT)"; exit 1; fi
+          if [ "$got" != "$WANT" ]; then echo "::error::the archive is not the one that the archive job made ($got, not $WANT)"; exit 1; fi
           # one key line; comment lines skipped, as the installer reads it (app/installer/signature.mjs)
           n=$(/usr/bin/grep -c -v -e '^#' -e '^[[:space:]]*$' app/installer/signer.pub || true)
           if [ "$n" != 1 ]; then echo "::error::signer.pub must hold exactly one key line ($n)"; exit 1; fi
@@ -224,6 +331,6 @@ jobs:
         with:
           name: ${{ github.ref_name }}
           path: |
-            ${{ runner.temp }}/release/sdd-${{ needs.build.outputs.version }}.tar.gz
-            ${{ runner.temp }}/release/sdd-${{ needs.build.outputs.version }}.tar.gz.sig
+            ${{ runner.temp }}/release/sdd-${{ needs.names.outputs.version }}.tar.gz
+            ${{ runner.temp }}/release/sdd-${{ needs.names.outputs.version }}.tar.gz.sig
           retention-days: 90

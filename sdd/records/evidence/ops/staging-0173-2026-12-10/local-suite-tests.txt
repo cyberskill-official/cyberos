@@ -1,0 +1,33 @@
+LOCAL TEST FILE: tests/api/paired_credentials.test.ts
+
+ RUN  v4.1.12 /private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad/wt-staging-0173-guard/app
+
+
+ Test Files  1 passed (1)
+      Tests  25 passed | 3 skipped (28)
+   Start at  07:49:35
+   Duration  2.76s (transform 200ms, setup 0ms, import 295ms, tests 2.39s, environment 0ms)
+
+local exit 0 for tests/api/paired_credentials.test.ts
+LOCAL TEST FILE: tests/agent_membership.test.ts -t agent:account_not_current|agent_needs_god|profile_unavailable|C-06-membership|job_held and job_renew
+
+ RUN  v4.1.12 /private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad/wt-staging-0173-guard/app
+
+
+ Test Files  1 passed (1)
+      Tests  9 passed | 24 skipped (33)
+   Start at  07:49:38
+   Duration  587ms (transform 56ms, setup 0ms, import 86ms, tests 435ms, environment 0ms)
+
+local exit 0 for tests/agent_membership.test.ts
+LOCAL TEST FILE: tests/service_role_grants.test.ts
+
+ RUN  v4.1.12 /private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad/wt-staging-0173-guard/app
+
+
+ Test Files  1 passed (1)
+      Tests  14 passed (14)
+   Start at  07:49:39
+   Duration  565ms (transform 43ms, setup 0ms, import 155ms, tests 342ms, environment 0ms)
+
+local exit 0 for tests/service_role_grants.test.ts
