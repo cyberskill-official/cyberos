@@ -6,8 +6,8 @@
 # `review-evidence`, and review-evidence-rerun.yml of cyberos finds the runs by the workflow name.
 # Changes from .github/workflows/review-evidence.yml of cyberos:
 #   - The file lists only pull_request. GitHub runs a required workflow on pull_request events only. The event types
-#     are opened, synchronize and reopened. GitHub ignores the branch and type filters of the file. So the file loses
-#     the edited and ready_for_review runs. A pull request that moves its base to the integration branch has no required run
+#     are opened, synchronize and reopened. GitHub ignores the branch and type filters of the file. So GitHub starts no
+#     required run for the types edited and ready_for_review. A pull request that moves its base to the integration branch has no required run
 #     until a push or a reopen (plan §31 item 3).
 #   - The job skips its run in the .github repository itself.
 # The text below is the text of review-evidence.yml. Some comments below describe review-evidence.yml of cyberos, not
