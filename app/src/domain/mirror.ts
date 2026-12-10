@@ -116,7 +116,8 @@ async function listAll(store: SourceStore, prefix: string): Promise<Map<string, 
 }
 
 /** The stores with every call bounded: by the per-call timeout, and by the time left before the deadline (DeadlineReached). The
- *  underlying call is not cancelled here (the real adapters abort their own requests); the sweep just stops waiting for it. */
+ *  underlying call is not cancelled: no abort signal reaches it, so it can go on after the sweep stops waiting for it
+ *  (pr351-review-lows N-2). */
 function bounded(stores: MirrorStores, callTimeoutMs: number, deadlineAt: number, clockMs: () => number): MirrorStores {
   const timed = <T>(p: Promise<T>, what: string): Promise<T> => {
     const left = deadlineAt - clockMs();

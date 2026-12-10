@@ -10,7 +10,8 @@
 // EXPORT_MAX_AGE_MINUTES (default 45: one late run passes, a missed one does not, and the alarm fires before D-025's 1 h of lost
 // changes is reached), or none exists. The external uptime monitor then sees 503 whatever stopped the 30-minute schedule (a missing
 // secret or token, a window left open, a killed function, a removed cron). One indexed read (ops_freshness); when nothing in the
-// environment expects an export and that read fails, the check is left out (the database check reports the failure); the body
+// environment expects an export and that read returns an error, the check is left out (the database check reports the failure);
+// a read that does not answer in time fails the check, as runProbe's timeout does for every check (pr357-review-lows N-9); the body
 // still names only ok/fail.
 // The scheduler's secret (revision v0.26.2; ADR-016 point 1a): the `scheduler_secret` check fails when CRON_SECRET is shorter than
 // 16 characters or starts with a service credential's prefix (cronAuthorized then authorizes nothing, so every job route answers
