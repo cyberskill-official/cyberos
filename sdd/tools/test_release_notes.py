@@ -120,6 +120,18 @@ class ReleaseNotes(unittest.TestCase):
         for text in ("a@a.test", "Seeded", "seeded choice", "Gate 1 approved", "gate:1", "verdict:", "SDD-AAA-01"):
             self.assertNotIn(text, note)
 
+    def test_a_decision_id_that_is_not_dec_nnn_is_not_printed(self):   # pr496-review-lows L-2: the DEC_ID guard of the decisions list
+        self.git("checkout", "-q", "-b", "bad-id")
+        try:
+            with open(self.root / "sdd/records/decisions.md", "a") as f:
+                f.write("| DEC-9 (per x@y.z) | 2026-10-03 11:00 +07 | **A row with a bad id** | S | x |\n")
+            self.commit("records: a row with a bad id")
+            note = self.run_tool(f"{self.base}..{self.head()}")
+            self.assertIn("- (an id that is not DEC-nnn) (2026-10-03 11:00 +07)\n", note)
+            self.assertNotIn("x@y.z", note)
+        finally:
+            self.git("checkout", "-q", "main"); self.git("branch", "-q", "-D", "bad-id")
+
     def test_gate_range_uses_the_verdict_subjects(self):
         with open(self.root / "sdd/records/decisions.md", "a") as f:
             f.write(f"| DEC-004 | 2026-10-03 11:00 +07 | **Gate 1 again** gate:1 verdict:approve subject:{self.end} | S | x |\n")
