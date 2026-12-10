@@ -14,8 +14,10 @@
 # push runs, the cancelled pull-request runs, a pull request that runs its own copy of the workflow, and the
 # [gate-change] rule for a change of this workflow. Until T-MERGE01-18, governed_paths.py compares sdd-gate.yml. Push
 # runs stay in sdd-gate.yml of cyberos. No run of this file is cancelled. GitHub reads this file from the default branch
-# of the .github repository, so a pull request of cyberos cannot change it. The ruleset and the CODEOWNERS of the
-# .github repository control a change of it (plan §31 item 4).
+# of the .github repository, so a pull request of cyberos cannot change it. The ruleset of the .github repository and
+# its CODEOWNERS control a change of it. A holder of a bypass actor of that ruleset can merge a change of it by the
+# bypass, with no code owner's approval. A read-back row records each such merge after it occurs (C-37 v0.14; plan §31
+# item 4, revision v0.28.2).
 #
 # SDD gate (PLAN-RW-001: RW-SAFE-04, RW-ENF-01; cost changes 2026-10-04, Stephen's choice B; split into parallel jobs
 # 2026-10-19 on Stephen's authorization in session, since the two serial Python passes dominated gate's runtime).
