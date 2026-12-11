@@ -1,10 +1,10 @@
 # Rule insights of the `.github` repository, reading of 2026-12-12 - classification
 
-Reading: `2026-12-12.json` in this folder (SHA-256 84a10d75072f1407f80dc34e08716b64ce09ef9c3dfc9ce22b66836b21a8868d). Stephen ran it from his terminal (account zintaen); the coordinator received the output on 2026-12-12 at 01:13 +07. Command: `gh api --paginate --slurp "repos/cyberskill-official/.github/rulesets/rule-suites?rule_suite_result=bypass&time_period=month&per_page=100"`. One page, 11 rule suites. The file holds no token or other secret.
+Reading: `2026-12-12.json` in this folder (SHA-256 84a10d75072f1407f80dc34e08716b64ce09ef9c3dfc9ce22b66836b21a8868d). Stephen ran it from his terminal (account zintaen). The coordinator received the output on 2026-12-12 at 01:13 +07. Command: `gh api --paginate --slurp "repos/cyberskill-official/.github/rulesets/rule-suites?rule_suite_result=bypass&time_period=month&per_page=100"`. One page, 11 rule suites. The file holds no token or other secret.
 
 Rule (plan section 31 "Required workflows" item 4, DEC-491): a rule suite on `refs/heads/main` whose `after_sha` is the merge commit of a merged pull request, and whose `before_sha` is the first parent of that commit, is a bypass merge. Each other rule suite with the result `bypass` is a bypass outside a pull request. The agent token checked the parents with `gh api repos/cyberskill-official/.github/commits/<after_sha>` and the pull request with `gh api repos/cyberskill-official/.github/commits/<after_sha>/pulls` on 2026-12-12. The commands and their output, read again at 01:33 +07, are in 2026-12-12-commits-0133.txt in this folder.
 
-Window: `time_period` `month`. The earliest rule suite is 2026-11-17 10:58:44 +07. This is the first reading. The reading before it is the change of the mode at 2026-12-11 12:26:34 +07 (version 62187106), less than 28 days before, so no gap item opens.
+Window: `time_period` `month`. The earliest rule suite is 2026-11-17 10:58:44 +07. This is the first reading. The reading before it is the change of the mode at 2026-12-11 12:26:34 +07 (version 62187106). That is less than 28 days before. So no gap item opens.
 
 | Rule suite id | Pushed at (+07) | Actor | Ref | before_sha | after_sha | Parents of after_sha | Pull request (merge_commit_sha) | Class |
 |---|---|---|---|---|---|---|---|---|
