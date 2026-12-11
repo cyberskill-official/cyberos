@@ -2,6 +2,11 @@
 # pull-request run of `review evidence` for the PR's head commit (an edited pull request adds a run on the same head),
 # so the required check `review-evidence` re-reads the reviews and updates in place. This job's own name is not a
 # required check.
+# The job finds the runs by the runs API: the head_sha of the pull request, the event pull_request and the exact
+# workflow name `review evidence`. It does not use --workflow, because --workflow names one local file only. So the
+# lookup also finds a required workflow with the same name. The log shows the kind of each run:
+# "required" when its workflow_url contains /actions/required_workflows/, else "local". A re-run uses the same commit
+# and event as the first run. It reads the reviews again, but it does not test a new merge commit.
 name: review evidence (re-evaluate)
 on:
   pull_request_review:
@@ -13,7 +18,7 @@ jobs:
   rerun:
     name: re-evaluate review evidence
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10   # each run that is in progress can make the job wait 2 minutes
     steps:
       - name: Re-run the review-evidence check of the head commit
         env:
@@ -21,20 +26,31 @@ jobs:
           GH_REPO: ${{ github.repository }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          # every pull-request run of the head: an edited pull request (title, description or base) starts another run
-          # on the same commit, and a stale failed run would keep the required check failing
-          ids=$(gh run list --workflow review-evidence.yml --event pull_request --commit "$HEAD" --limit 50 --json databaseId --jq '.[].databaseId')
-          if [ -z "$ids" ]; then echo "no review-evidence run for $HEAD yet — it will read the reviews when it runs"; exit 0; fi
+          # Every pull-request run named `review evidence` of the head gets a re-run, local and required. An edited pull
+          # request (title, description or base) starts another local run on the same commit. A stale failed run would
+          # keep the required check failing. The name must be exactly equal, so the runs of this workflow do not match.
+          runs=$(gh api --paginate "repos/$GH_REPO/actions/runs?head_sha=$HEAD&event=pull_request&per_page=100" \
+            --jq '.workflow_runs[] | select(.name == "review evidence") | "\(.id) \(if (.workflow_url | contains("/actions/required_workflows/")) then "required" else "local" end)"')
+          if [ -z "$runs" ]; then echo "no review-evidence run for $HEAD yet — it will read the reviews when it runs"; exit 0; fi
+          echo "$runs" | while read -r id kind; do echo "run $id: $kind"; done
+          ids=$(echo "$runs" | cut -d' ' -f1)
+          # The status read and the re-run use the REST endpoints of the run itself. So the same calls work for a run of
+          # a local workflow and for a run of a required workflow. A failure for one run does not stop the loop. The loop
+          # records the failure, and the job fails at the end.
+          bad=0
           for id in $ids; do
-            for i in $(seq 1 20); do
-              status=$(gh run view "$id" --json status --jq .status)
+            status=unreadable
+            for _ in $(seq 1 20); do
+              status=$(gh api "repos/$GH_REPO/actions/runs/$id" --jq .status) || { status=unreadable; break; }
               [ "$status" = completed ] && break
               echo "run $id is $status; waiting"; sleep 6
             done
+            if [ "$status" = unreadable ]; then echo "::error::could not read the status of review-evidence run $id"; bad=1; continue; fi
+            if gh api -X POST "repos/$GH_REPO/actions/runs/$id/rerun" --silent; then echo "re-ran review-evidence run $id for $HEAD"; continue; fi
             # a run still going after the wait reads the reviews itself when it finishes;
             # any other refusal (no actions: write, an API error) fails this job, the only signal there is
-            if gh run rerun "$id"; then echo "re-ran review-evidence run $id for $HEAD"; continue; fi
-            status=$(gh run view "$id" --json status --jq .status)   # unreadable: bash -e fails the job
-            if [ "$status" != completed ]; then echo "::warning::run $id is still running; it reads the reviews itself when it finishes"
-            else echo "::error::could not re-run review-evidence run $id"; exit 1; fi
+            status=$(gh api "repos/$GH_REPO/actions/runs/$id" --jq .status) || status=unreadable
+            if [ "$status" != completed ] && [ "$status" != unreadable ]; then echo "::warning::run $id is still running; it reads the reviews itself when it finishes"
+            else echo "::error::could not re-run review-evidence run $id"; bad=1; fi
           done
+          exit "$bad"
