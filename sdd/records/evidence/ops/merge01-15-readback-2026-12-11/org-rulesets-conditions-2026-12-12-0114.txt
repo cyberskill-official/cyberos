@@ -24,3 +24,7 @@ $ gh api repos/cyberskill-official/.github/rulesets/27428207 --jq '{id,name,cond
 {"bypass_actors":null,"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/main","refs/heads/staging","~DEFAULT_BRANCH"]}},"id":27433105,"name":"org-commit-identity","rules":["pull_request","workflows"]}
 {"bypass_actors":null,"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/main","refs/heads/staging","~DEFAULT_BRANCH"]}},"id":27428207,"name":"org-require-signed-commits","rules":["required_signatures"]}
 The agent token reads bypass_actors as null (no admin). The organization endpoint orgs/cyberskill-official/rulesets/<id> gives HTTP 403 for this token (above); the repository endpoint gives the conditions.
+
+Read by the agent token, 2026-12-12 01:27:02 +0700, read-only.
+$ gh api repos/cyberskill-official/.github/rulesets/27176482 --jq '{id,name,target,conditions}'
+{"conditions":{"ref_name":{"exclude":[],"include":["~ALL"]}},"id":27176482,"name":"lock-tags","target":"tag"}
