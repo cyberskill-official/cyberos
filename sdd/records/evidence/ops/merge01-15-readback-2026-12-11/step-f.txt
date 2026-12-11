@@ -1,0 +1,13 @@
+Read-back of step (f) and the merge, T-MERGE01-15, analyst session 2026-12-11 12:52 +07, read-only.
+$ git log -1 --format="%H %P" 2789b89ef
+2789b89efc4493bdb13feeface73eb406e4b4178 792ac9709040ae2e3b5d5206a838f36573fd7032 3b27766facc9a48f5f4858f2e9406f3dbb610bf4
+$ git show --stat --format="%an %cn" 3b27766fa
+Stephen Cheng Stephen Cheng
+ .github/workflows/review-evidence-rerun.yml | 38 ++++++++++++++++++++---------
+ 1 file changed, 27 insertions(+), 11 deletions(-)
+$ gh pr view 692 --json mergedBy,mergedAt,mergeCommit,headRefOid,reviews (jq: login, time, oid, head, reviews)
+{"at":"2026-12-11T05:49:07Z","h":"3b27766facc9a48f5f4858f2e9406f3dbb610bf4","m":"cyberskill-agent","mc":"2789b89efc4493bdb13feeface73eb406e4b4178","r":[{"a":"zintaen","b":"Checked: the head is my own commit C of review-evidence-rerun.yml (step (c)), an","c":"3b27766facc9a48f5f4858f2e9406f3dbb610bf4","s":"APPROVED"}]}
+$ gh run view 48723329141 --json name,conclusion,headSha,event
+{"conclusion":"success","event":"pull_request_review","headSha":"3b27766facc9a48f5f4858f2e9406f3dbb610bf4","name":"review evidence (re-evaluate)"}
+$ gh api repos/cyberskill-official/cyberos/commits/3b27766fa (jq: author, committer, verification, parent)
+{"a":"zintaen","c":"zintaen","p":["618730fae3363ff1216393aefee73f4abdde012f"],"r":"valid","v":true}

@@ -1,0 +1,36 @@
+Read-back of .github PRs #20, #22 and #24, analyst session 2026-12-11 13:17 +07, read-only gh as cyberskill-agent. Times in UTC from the API; +07 in brackets.
+$ gh pr view <n> -R cyberskill-official/.github --json author,mergedBy,mergedAt,mergeCommit,headRefOid,reviews,commits,files
+#20 author zintaen, mergedBy zintaen, mergedAt 2026-12-11T02:17:32Z (09:17:32 +07), merge commit fe9bb2c83f34b143b48b07c83416799465a03b1d, head 53ea6574bbaeedb1799570fa940404dd2c906aac, reviews []. One commit 53ea6574b, author zintaen. Files: .claude-plugin/marketplace.json, docs/standards/ai-agents.md, docs/standards/new-repo-bootstrap.md, plugins/cyberskill-org-standards/.claude-plugin/plugin.json, plugins/cyberskill-org-standards/README.md. Comments: CI summary only.
+#22 author zintaen, mergedBy zintaen, mergedAt 2026-12-11T05:27:30Z (12:27:30 +07), merge commit b30430dbf698f1dd62781141ae8dd94fa54cfbbc, head 61a52216d6aad1487977eec43964c3a6df73dc40, reviews []. One commit 61a52216d, author zintaen, verified, parent 0100db92d. Comments: CI summary only (no agent review). Requested reviewers: Ryan-LT, Justin-CyberSkill; team internal-products.
+#24 author zintaen, mergedBy zintaen, mergedAt 2026-12-11T05:33:39Z (12:33:39 +07), merge commit 7b0a0c6fa436abf2b8c6007b22612ffea458487c, head f06b23f4bedb159a41b7f6f0e08681f4c24e5103, reviews []. One commit f06b23f4b, author zintaen, verified, parent b30430dbf. Comments: CI summary only (no agent review). Requested reviewers: Ryan-LT, Justin-CyberSkill; team internal-products.
+$ gh api repos/cyberskill-official/.github/commits/<merge sha> (jq: parents, author, committer, verification, subject)
+fe9bb2c83 parents [29a593839445ead473687afa417fccafa0bdd236] author zintaen committer web-flow verified valid "docs(agents): document audit-org-repo CLI usage and bump plugin to 2026.12.2 (#20)"
+b30430dbf parents [0100db92def6e2712a6484d2c42dec87c77772a4] author zintaen committer web-flow verified valid "feat(plugins): dispatch instant hub sync on plugin updates and clarify install docs (#22)"
+7b0a0c6fa parents [b30430dbf698f1dd62781141ae8dd94fa54cfbbc] author zintaen committer web-flow verified valid "fix(ci): replace deprecated app-id input with client-id in sync workflow and template (#24)"
+514177115 parents [7b0a0c6fa436abf2b8c6007b22612ffea458487c, 9ded8f05da65699cdc0d316b4b65dd523cb2fc69] "Merge pull request #23 ..."
+So #20, #22 and #24 are squash merges (one parent, subject with the pull request number); #23 is a merge commit.
+$ gh api "repos/cyberskill-official/.github/contents/<path>?ref=<merge sha>" --jq .sha
+#22 at b30430dbf:
+.claude-plugin/marketplace.json 5b71f92fc05ee4c1ce32fa2ce51a16a160cf6123
+.github/workflows/sync-org-standards-plugin.yml e2d85448c5feb95a4be2f88ff969e38f02fcce88 (+60, added)
+AGENTS.md bf79c341c81d66188b34f8b02ab6cb4e410313b4
+docs/README.md df017f48cae28f080b0fcec2bdcd2c66d36c120e
+docs/standards/ai-agents.md d2b091384b272ce8723becb63ba44fba67a001d2
+plugins/cyberskill-org-standards/.claude-plugin/plugin.json 2ac20dd98d085c0be777bc79d0f26a9424343b69
+plugins/cyberskill-org-standards/README.md 29b38113fc2f1781cd9f43c59e33d56e3378cbdb
+#24 at 7b0a0c6fa:
+.github/workflows/sync-org-standards-plugin.yml 812c087662bbf40cf96829dba3c0b34e2534d7e7
+workflow-templates/publish-calver.yml de74d2cc26ca8cda7aa434e9692ec49f6daaa807
+Ruleset 29248426: enforcement active from 09:19:01 +07 (step-a.txt a4), so #20 merged before it was active. The ruleset requires code-owner review, and CODEOWNERS names code owners for /.github/workflows/; #22 and #24 change that path with 0 reviews, so both merged by the bypass. The bypass mode was "always" from 12:26:34 +07 (ruleset-1311.md), before both merges.
+$ gh api repos/cyberskill-official/.github/rulesets/29248426 --jq '{updated_at,bypass_actors,current_user_can_bypass}' (agent token)
+{"bypass_actors":null,"current_user_can_bypass":"never","updated_at":"2026-12-11T12:26:34.429+07:00"}
+$ gh api "repos/cyberskill-official/.github/contents/settings.yml?ref=main" (main = 514177115, blob bf0cac3c26e2a5f395a24ac09bf5b613cfc8755b)
+line 9: "#   Roles: 4=Write, 5=Maintain, 6=Admin"
+line 25: "        actor_type: RepositoryRole  # Maintainer role" (actor_id 5 on line 24)
+Added 2026-12-11 14:00 +07 (round-2 review L-3, L-4), read-only gh as cyberskill-agent:
+$ gh pr view 20 -R cyberskill-official/.github --json createdAt,mergedAt (read 14:00:48 +07)
+{"createdAt":"2026-12-11T02:16:28Z","mergedAt":"2026-12-11T02:17:32Z"}
+So zintaen opened #20 at 09:16:28 +07 and merged it at 09:17:32 +07. C-37 v0.14 came into force at 792ac9709 (merge of #691, carrying DEC-487), committed 2026-12-11 01:38:07 +07, before #20.
+$ gh api repos/cyberskill-official/.github/rulesets/29248426 --jq '{updated_at,enforcement,conditions,rules}' (read 2026-12-11 14:00:27 +07)
+{"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/main"]}},"enforcement":"active","rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"parameters":{"allowed_merge_methods":["merge","squash","rebase"],"dismiss_stale_reviews_on_push":true,"dismissal_restriction":{"allowed_actors":[],"enabled":false},"require_code_owner_review":true,"require_extra_approval_for_unattributed_changes":true,"require_last_push_approval":false,"required_approving_review_count":0,"required_review_thread_resolution":false,"required_reviewers":[]},"type":"pull_request"}],"updated_at":"2026-12-11T12:26:34.429+07:00"}
+The conditions and rules are those of a5 (step-a.txt); only the bypass mode changed at 12:26:34 +07 (ruleset-1311.md, ruleset-history-1359.md).
