@@ -1,0 +1,30 @@
+Read by the agent token, 2026-12-12 01:14:50 +0700, read-only.
+$ gh api orgs/cyberskill-official/rulesets/27043586 --jq '{id, name, target, enforcement, conditions, bypass_actors}'
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/orgs/rules#get-an-organization-repository-ruleset","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+$ gh api orgs/cyberskill-official/rulesets/27176481 --jq '{id, name, target, enforcement, conditions, bypass_actors}'
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/orgs/rules#get-an-organization-repository-ruleset","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+
+Read by the agent token, 2026-12-12 01:14:56 +0700, read-only, through the repository endpoint.
+$ gh api repos/cyberskill-official/.github/rulesets/27043586 --jq '{id, name, source_type, target, enforcement, conditions, bypass_actors}'
+{"bypass_actors":null,"conditions":{"ref_name":{"exclude":[],"include":["~DEFAULT_BRANCH"]}},"enforcement":"active","id":27043586,"name":"baseline-default-branch","source_type":"Organization","target":"branch"}
+$ gh api repos/cyberskill-official/.github/rulesets/27176481 --jq '{id, name, source_type, target, enforcement, conditions, bypass_actors}'
+{"bypass_actors":null,"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/main","refs/heads/master","refs/heads/develop","refs/heads/next","refs/heads/release/**","refs/heads/backup*","refs/heads/legacy","refs/heads/legacy/**","refs/heads/main-*"]}},"enforcement":"active","id":27176481,"name":"protect-long-lived-branches","source_type":"Organization","target":"branch"}
+
+Read by the agent token, 2026-12-12 01:15:32 +0700, read-only: the rulesets that apply to the .github repository, and the conditions of 27433105 and 27428207.
+$ gh api "repos/cyberskill-official/.github/rulesets?includes_parents=true" --jq '.[] | {id,name,source_type,created_at,updated_at}'
+$ gh api repos/cyberskill-official/.github/rulesets/27433105 --jq '{id,name,conditions,rules:[.rules[].type],bypass_actors}'
+$ gh api repos/cyberskill-official/.github/rulesets/27428207 --jq '{id,name,conditions,rules:[.rules[].type],bypass_actors}'
+(output of the three commands, in that order:)
+{"created_at":"2026-11-11T22:44:45.275+07:00","id":27043586,"name":"baseline-default-branch","source_type":"Organization","updated_at":"2026-12-03T17:28:18.192+07:00"}
+{"created_at":"2026-11-13T11:17:48.314+07:00","id":27176482,"name":"lock-tags","source_type":"Organization","updated_at":"2026-12-03T17:28:22.266+07:00"}
+{"created_at":"2026-11-17T11:57:51.254+07:00","id":27433105,"name":"org-commit-identity","source_type":"Organization","updated_at":"2026-12-11T13:54:39.169+07:00"}
+{"created_at":"2026-11-17T09:55:42.827+07:00","id":27428207,"name":"org-require-signed-commits","source_type":"Organization","updated_at":"2026-12-03T17:28:16.054+07:00"}
+{"created_at":"2026-11-13T11:17:47.620+07:00","id":27176481,"name":"protect-long-lived-branches","source_type":"Organization","updated_at":"2026-12-03T17:28:20.230+07:00"}
+{"created_at":"2026-12-11T09:15:29.068+07:00","id":29248426,"name":"protect-dotgithub-main","source_type":"Repository","updated_at":"2026-12-11T12:26:34.429+07:00"}
+{"bypass_actors":null,"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/main","refs/heads/staging","~DEFAULT_BRANCH"]}},"id":27433105,"name":"org-commit-identity","rules":["pull_request","workflows"]}
+{"bypass_actors":null,"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/main","refs/heads/staging","~DEFAULT_BRANCH"]}},"id":27428207,"name":"org-require-signed-commits","rules":["required_signatures"]}
+The agent token reads bypass_actors as null (no admin). The organization endpoint orgs/cyberskill-official/rulesets/<id> gives HTTP 403 for this token (above); the repository endpoint gives the conditions.
+
+Read by the agent token, 2026-12-12 01:27:02 +0700, read-only.
+$ gh api repos/cyberskill-official/.github/rulesets/27176482 --jq '{id,name,target,conditions}'
+{"conditions":{"ref_name":{"exclude":[],"include":["~ALL"]}},"id":27176482,"name":"lock-tags","target":"tag"}
