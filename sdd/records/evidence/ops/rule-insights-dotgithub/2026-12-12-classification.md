@@ -30,7 +30,7 @@ The six rulesets that apply to the `.github` repository today, read by the agent
 - org-require-signed-commits (27428207) includes `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`. It was last updated on 2026-12-03.
 - protect-long-lived-branches (27176481) includes `main` and other long-lived names, but no `ci/` name. It was last updated on 2026-12-03.
 - baseline-default-branch (27043586) includes `~DEFAULT_BRANCH` only. It was last updated on 2026-12-03.
-- lock-tags (27176482) applies to tags (`target` `tag`, include `~ALL`), not to branches (read at about 01:25 +07, same evidence file). It was last updated on 2026-12-03.
+- lock-tags (27176482) applies to tags (`target` `tag`, include `~ALL`), not to branches (read at 01:27 +07, same evidence file). It was last updated on 2026-12-03.
 - protect-dotgithub-main (29248426) includes `refs/heads/main` only (evidence/ops/merge01-15-readback-2026-12-11/ruleset-conditions-1610.txt). It was created on 2026-12-11.
 
 So today no ruleset that applies to that repository includes `refs/heads/ci/*`. Their conditions on 2026-11-17 may have differed. Stephen can read each rule suite with `gh api repos/cyberskill-official/.github/rulesets/rule-suites/<id>`.
