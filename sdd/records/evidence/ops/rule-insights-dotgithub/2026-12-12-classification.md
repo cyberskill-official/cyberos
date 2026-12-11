@@ -26,7 +26,7 @@ The four rule suites of 2026-11-17 are pushes to branches that are not `main`. T
 
 The six rulesets that apply to the `.github` repository today, read by the agent token on 2026-12-12 at about 01:15 +07 (evidence/ops/merge01-15-readback-2026-12-11/org-rulesets-conditions-2026-12-12-0114.txt):
 
-- org-commit-identity (27433105) includes `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`. It was last updated on 2026-12-11 at 13:54:39 +07. This update came after the last read-back of its rules and bypass list (step-a.txt, Stephen's terminal, 09:19 +07; PRG-3394). No record names it. The agent token cannot read its bypass actors. Item org-commit-identity-1354 (PRG-3437) asks Stephen to read it back.
+- org-commit-identity (27433105) includes `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`. It was last updated on 2026-12-11 at 13:54:39 +07. This update came after the last read-back of its rules and bypass list (step-a.txt, Stephen's terminal, 09:19 +07; PRG-3394). No record names it. Plan section 31 item 4 and T-MERGE01-15 say that `org-commit-identity` does not change. `.github` #25 changed commit-identity.yml at 13:33 +07 (PRG-3419). The agent token cannot read its bypass actors. Item org-commit-identity-1354 (PRG-3437) asks Stephen to read it back.
 - org-require-signed-commits (27428207) includes `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`. It was last updated on 2026-12-03.
 - protect-long-lived-branches (27176481) includes `main` and other long-lived names, but no `ci/` name. It was last updated on 2026-12-03.
 - baseline-default-branch (27043586) includes `~DEFAULT_BRANCH` only. It was last updated on 2026-12-03.
