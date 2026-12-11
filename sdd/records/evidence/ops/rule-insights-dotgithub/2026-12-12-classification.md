@@ -2,7 +2,7 @@
 
 Reading: `2026-12-12.json` in this folder (SHA-256 84a10d75072f1407f80dc34e08716b64ce09ef9c3dfc9ce22b66836b21a8868d). Stephen ran it from his terminal (account zintaen); the coordinator received the output on 2026-12-12 at 01:13 +07. Command: `gh api --paginate --slurp "repos/cyberskill-official/.github/rulesets/rule-suites?rule_suite_result=bypass&time_period=month&per_page=100"`. One page, 11 rule suites. The file holds no token or other secret.
 
-Rule (plan section 31 "Required workflows" item 4, DEC-491): a rule suite on `refs/heads/main` whose `after_sha` is the merge commit of a merged pull request, and whose `before_sha` is the first parent of that commit, is a bypass merge. Each other rule suite with the result `bypass` is a bypass outside a pull request. The agent token checked the parents with `gh api repos/cyberskill-official/.github/commits/<after_sha>` and the pull request with `gh api repos/cyberskill-official/.github/commits/<after_sha>/pulls` on 2026-12-12 at about 01:14 +07.
+Rule (plan section 31 "Required workflows" item 4, DEC-491): a rule suite on `refs/heads/main` whose `after_sha` is the merge commit of a merged pull request, and whose `before_sha` is the first parent of that commit, is a bypass merge. Each other rule suite with the result `bypass` is a bypass outside a pull request. The agent token checked the parents with `gh api repos/cyberskill-official/.github/commits/<after_sha>` and the pull request with `gh api repos/cyberskill-official/.github/commits/<after_sha>/pulls` on 2026-12-12. The commands and their output, read again at 01:33 +07, are in 2026-12-12-commits-0133.txt in this folder.
 
 Window: `time_period` `month`. The earliest rule suite is 2026-11-17 10:58:44 +07. This is the first reading. The reading before it is the change of the mode at 2026-12-11 12:26:34 +07 (version 62187106), less than 28 days before, so no gap item opens.
 
@@ -22,11 +22,11 @@ Window: `time_period` `month`. The earliest rule suite is 2026-11-17 10:58:44 +0
 
 For #22 and #24 (squash merges), the merge commit has one parent, and `before_sha` is that parent. So the rule counts them as bypass merges.
 
-The four rule suites of 2026-11-17 are pushes to branches that are not `main`. They came before ruleset 29248426 existed (created 2026-12-11 09:15:29 +07). The agent token cannot read which ruleset each one bypassed: `gh api repos/cyberskill-official/.github/rulesets/rule-suites/5166336769` gives HTTP 403 ("Resource not accessible by personal access token").
+The four rule suites of 2026-11-17 are pushes to branches that are not `main`. They came before ruleset 29248426 existed (created 2026-12-11 09:15:29 +07). The agent token cannot read which ruleset each one bypassed: `gh api repos/cyberskill-official/.github/rulesets/rule-suites/5166336769` gives HTTP 403 ("Resource not accessible by personal access token"; 2026-12-12-commits-0133.txt).
 
 The six rulesets that apply to the `.github` repository today, read by the agent token on 2026-12-12 at about 01:15 +07 (evidence/ops/merge01-15-readback-2026-12-11/org-rulesets-conditions-2026-12-12-0114.txt):
 
-- org-commit-identity (27433105) includes `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`. It was last updated on 2026-12-11 at 13:54:39 +07.
+- org-commit-identity (27433105) includes `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`. It was last updated on 2026-12-11 at 13:54:39 +07. This update came after the last read-back of its rules and bypass list (step-a.txt, Stephen's terminal, 09:19 +07; PRG-3394). No record names it. The agent token cannot read its bypass actors. Item org-commit-identity-1354 (PRG-3437) asks Stephen to read it back.
 - org-require-signed-commits (27428207) includes `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`. It was last updated on 2026-12-03.
 - protect-long-lived-branches (27176481) includes `main` and other long-lived names, but no `ci/` name. It was last updated on 2026-12-03.
 - baseline-default-branch (27043586) includes `~DEFAULT_BRANCH` only. It was last updated on 2026-12-03.

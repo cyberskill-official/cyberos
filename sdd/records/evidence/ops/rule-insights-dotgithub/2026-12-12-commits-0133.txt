@@ -1,0 +1,47 @@
+Read by the agent token, 2026-12-12 01:33:43 +0700, read-only. The parents and the pull requests of each after_sha of the reading 2026-12-12.json, and the rule-suite detail call.
+$ gh api repos/cyberskill-official/.github/commits/d0e2bbd61236c4fb7c2749e7ac0c28b2e53c1617 --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["152027f15","2ca442ac1"],"sha":"d0e2bbd61"}
+$ gh api repos/cyberskill-official/.github/commits/d0e2bbd61236c4fb7c2749e7ac0c28b2e53c1617/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"d0e2bbd61","merged_at":"2026-12-11T08:40:27Z","number":26}]
+$ gh api repos/cyberskill-official/.github/commits/152027f15e468c3e940786179064745748a9cfad --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["6d1760b1a","da4b6fdee"],"sha":"152027f15"}
+$ gh api repos/cyberskill-official/.github/commits/152027f15e468c3e940786179064745748a9cfad/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"152027f15","merged_at":"2026-12-11T08:35:41Z","number":27}]
+$ gh api repos/cyberskill-official/.github/commits/6d1760b1a4ee2c3d987d350358ce02a45c378bba --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["514177115","4dacd12a3"],"sha":"6d1760b1a"}
+$ gh api repos/cyberskill-official/.github/commits/6d1760b1a4ee2c3d987d350358ce02a45c378bba/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"6d1760b1a","merged_at":"2026-12-11T06:33:25Z","number":25}]
+$ gh api repos/cyberskill-official/.github/commits/514177115bbe2cb5a7a12efaeed90cd240b1dca7 --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["7b0a0c6fa","9ded8f05d"],"sha":"514177115"}
+$ gh api repos/cyberskill-official/.github/commits/514177115bbe2cb5a7a12efaeed90cd240b1dca7/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"514177115","merged_at":"2026-12-11T05:45:00Z","number":23}]
+$ gh api repos/cyberskill-official/.github/commits/7b0a0c6fa436abf2b8c6007b22612ffea458487c --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["b30430dbf"],"sha":"7b0a0c6fa"}
+$ gh api repos/cyberskill-official/.github/commits/7b0a0c6fa436abf2b8c6007b22612ffea458487c/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"7b0a0c6fa","merged_at":"2026-12-11T05:33:39Z","number":24}]
+$ gh api repos/cyberskill-official/.github/commits/b30430dbf698f1dd62781141ae8dd94fa54cfbbc --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["0100db92d"],"sha":"b30430dbf"}
+$ gh api repos/cyberskill-official/.github/commits/b30430dbf698f1dd62781141ae8dd94fa54cfbbc/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"b30430dbf","merged_at":"2026-12-11T05:27:30Z","number":22}]
+$ gh api repos/cyberskill-official/.github/commits/0100db92def6e2712a6484d2c42dec87c77772a4 --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["fe9bb2c83","28f6e6e18"],"sha":"0100db92d"}
+$ gh api repos/cyberskill-official/.github/commits/0100db92def6e2712a6484d2c42dec87c77772a4/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"0100db92d","merged_at":"2026-12-11T04:21:17Z","number":21}]
+$ gh api repos/cyberskill-official/.github/commits/3899d017f36b9aa249bb0c2b95566c259205ba71 --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["debedd80d"],"sha":"3899d017f"}
+$ gh api repos/cyberskill-official/.github/commits/3899d017f36b9aa249bb0c2b95566c259205ba71/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"b40fbbed2","merged_at":"2026-11-17T06:10:40Z","number":14}]
+$ gh api repos/cyberskill-official/.github/commits/33f42fde0cc7d896937d17e018b0131221e118d0 --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["014af53f1"],"sha":"33f42fde0"}
+$ gh api repos/cyberskill-official/.github/commits/33f42fde0cc7d896937d17e018b0131221e118d0/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"debedd80d","merged_at":"2026-11-17T04:56:30Z","number":4}]
+$ gh api repos/cyberskill-official/.github/commits/9b86198122fcb560dc93a6f600856e203d354155 --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["773847af3"],"sha":"9b8619812"}
+$ gh api repos/cyberskill-official/.github/commits/9b86198122fcb560dc93a6f600856e203d354155/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[{"merge_commit_sha":"014af53f1","merged_at":"2026-11-17T04:35:56Z","number":3}]
+$ gh api repos/cyberskill-official/.github/commits/7201f36af8497d53f4a55087305b18ff81c3f2ed --jq '{sha: .sha[0:9], parents: [.parents[].sha[0:9]]}'
+{"parents":["773847af3"],"sha":"7201f36af"}
+$ gh api repos/cyberskill-official/.github/commits/7201f36af8497d53f4a55087305b18ff81c3f2ed/pulls --jq '[.[] | {number, merged_at, merge_commit_sha: .merge_commit_sha[0:9]}]'
+[]
+$ gh api repos/cyberskill-official/.github/rulesets/rule-suites/5166336769
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/repos/rule-suites#get-a-repository-rule-suite","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
