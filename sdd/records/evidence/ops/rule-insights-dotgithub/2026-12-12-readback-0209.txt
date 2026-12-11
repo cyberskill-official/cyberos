@@ -1,0 +1,12 @@
+{"bypass_actors":[],"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/main","refs/heads/staging","~DEFAULT_BRANCH"]},"repository_name":{"exclude":["homebrew-cask","winget-pkgs"],"include":["~ALL"]}},"enforcement":"active","id":27433105,"name":"org-commit-identity","rules":[{"parameters":{"allowed_merge_methods":["merge"],"dismiss_stale_reviews_on_push":false,"require_code_owner_review":false,"require_extra_approval_for_unattributed_changes":true,"require_last_push_approval":false,"required_approving_review_count":0,"required_review_thread_resolution":false,"required_reviewers":[]},"type":"pull_request"},{"parameters":{"do_not_enforce_on_create":true,"workflows":[{"path":".github/workflows/commit-identity.yml","ref":"refs/heads/main","repository_id":1221811660}]},"type":"workflows"}],"updated_at":"2026-12-11T13:54:39.169+07:00"}
+62194789	9297971	2026-12-11T13:54:39.323+07:00
+60860743	17776040	2026-12-03T17:28:14.403+07:00
+60860281	17776040	2026-12-03T17:25:02.877+07:00
+58131621	339043721	2026-11-17T14:18:34.360+07:00
+58126797	339043721	2026-11-17T13:24:56.337+07:00
+58123744	339043721	2026-11-17T12:45:57.477+07:00
+58119702	339043721	2026-11-17T11:57:51.692+07:00
+{"actor_name":"Justin-CyberSkill","id":5166336769,"pushed_at":"2026-11-17T10:58:44+07:00","ref":"refs/heads/ci/commit-identity","result":"bypass","rules":[{"enf":"active","result":"fail","src":{"id":27135947,"name":"owners-only-workflow-changes","type":"ruleset"},"type":"file_path_restriction"}]}
+{"actor_name":"Justin-CyberSkill","id":5166798229,"pushed_at":"2026-11-17T11:28:23+07:00","ref":"refs/heads/ci/commit-identity-signed","result":"bypass","rules":[{"enf":"active","result":"fail","src":{"id":27135947,"name":"owners-only-workflow-changes","type":"ruleset"},"type":"file_path_restriction"}]}
+{"actor_name":"Justin-CyberSkill","id":5167193682,"pushed_at":"2026-11-17T11:54:02+07:00","ref":"refs/heads/ci/commit-identity-app","result":"bypass","rules":[{"enf":"active","result":"fail","src":{"id":27135947,"name":"owners-only-workflow-changes","type":"ruleset"},"type":"file_path_restriction"}]}
+{"actor_name":"Justin-CyberSkill","id":5168385313,"pushed_at":"2026-11-17T13:08:51+07:00","ref":"refs/heads/ci/commit-identity-fix","result":"bypass","rules":[{"enf":"active","result":"fail","src":{"id":27135947,"name":"owners-only-workflow-changes","type":"ruleset"},"type":"file_path_restriction"}]}
