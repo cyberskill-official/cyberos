@@ -1,0 +1,6 @@
+Read from the analyst session as cyberskill-agent, 2026-12-11 15:34 +0700:
+$ gh api user --jq .login
+cyberskill-agent
+$ gh api repos/cyberskill-official/.github --jq '{allow_merge_commit,allow_squash_merge,allow_rebase_merge}'
+{"allow_merge_commit":null,"allow_rebase_merge":null,"allow_squash_merge":null}
+The agent token has no admin right on the .github repository, so GitHub returns these three fields as null. Only Stephen's read (dec490-readback-1519.md) is evidence of the setting.

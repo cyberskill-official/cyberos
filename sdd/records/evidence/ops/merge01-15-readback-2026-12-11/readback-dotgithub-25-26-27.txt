@@ -1,0 +1,29 @@
+Agent-token read-back of .github PRs #25, #26, #27, read 2026-12-11 15:41:03 +0700
+merge parents: 514177115bbe2cb5a7a12efaeed90cd240b1dca7 4dacd12a3a1c8f9c2bb6c6c9c1ed593d17129357
+blob .claude-plugin/marketplace.json 9ee1d94bdae357166b3cfd314b3b001149f3fdd1
+blob .github/workflows/commit-identity.yml 8cefad407eff290b058138a877ef93ffaf8166da
+blob AGENTS.md b260c2ff62c5562a9d132724848bcb46d1b8b34f
+blob docs/standards/ai-agents.md ccbcef512067b9390b891d274f8334d90c3b80e4
+blob docs/standards/commit-identity.md 6e27f771f1c02b9f9c6b0adadc1cf09244d18a26
+blob docs/standards/release.md f5b51e93e7274ba9ff058f84744075f01e68cfb6
+blob plugins/cyberskill-org-standards/.claude-plugin/plugin.json 2d68ae08a374ec7a4054539c5330f00f7cf5091b
+blob plugins/cyberskill-org-standards/README.md 5c533268d116d5149660af24d7b8e5b2414f8d90
+blob plugins/cyberskill-org-standards/skills/cyberskill-org-standards/SKILL.md 5b25c0def242d5df36bb4693b834ad17485588b5
+blob plugins/cyberskill-org-standards/skills/cyberskill-org-standards/references/repo-matrix.md 97b177ebc2bfc6055e5e0abedfc64b06aa523e9c
+blob plugins/cyberskill-org-standards/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs 10b39a2f4c50cf3dbd3a6c261c2a2e8f6bad1d8c
+blob templates/AGENTS.md 10f354859fdb271e897dc208c9e35812ea40c5e7
+merge parents: 152027f15e468c3e940786179064745748a9cfad 2ca442ac19c8493c75822bf0c7e13ac665c08e8b
+blob CODEOWNERS 1cdd9e0ad2963cce2d637448db7a6b8fc9592a85
+blob settings.yml c7de74380c01d8808cfe8a1bbe88644a794cb40a
+https://github.com/cyberskill-official/.github/pull/26#issuecomment-7614668837
+merge parents: 6d1760b1a4ee2c3d987d350358ce02a45c378bba da4b6fdee51bdce0350f59263ebcc8931fa051c4
+blob .claude-plugin/marketplace.json 1ab4157fd8474da6e1d95e3a2685ddce431fce9e
+blob docs/standards/ai-agents.md e7806132278bf09dcfc3d9473a36550c6ffc0b5c
+blob docs/standards/new-repo-bootstrap.md 067076160e572ff80fe4e4c7fb674955b0194830
+blob docs/standards/release.md 58ae75be44ccc16fd7bafd5e43261f553f305779
+blob plugins/cyberskill-org-standards/.claude-plugin/plugin.json 23d77a5726b711c90b2edf2038d414bfd0771dbf
+blob plugins/cyberskill-org-standards/README.md f91f55782060c98008e16d639f4e86854331c3e6
+blob workflow-templates/publish-calver.yml ea811554814a3949206820a77b53699c280c1a69
+{"commits":[{"author":"zintaen","oid":"4dacd12a3a1c8f9c2bb6c6c9c1ed593d17129357"}],"createdAt":"2026-12-11T06:32:15Z","merge":"6d1760b1a4ee2c3d987d350358ce02a45c378bba","mergedAt":"2026-12-11T06:33:25Z","merger":"zintaen","n":25,"opener":"zintaen","reviews":[],"title":"feat(governance): standardize merge-commits-only org-wide and bump plugin to 2026.12.4"}
+{"commits":[{"author":"zintaen","oid":"2ca442ac19c8493c75822bf0c7e13ac665c08e8b"}],"createdAt":"2026-12-11T08:27:42Z","merge":"d0e2bbd61236c4fb7c2749e7ac0c28b2e53c1617","mergedAt":"2026-12-11T08:40:27Z","merger":"zintaen","n":26,"opener":"zintaen","reviews":[],"title":"chore(codeowners): order /.github/ before /.github/workflows/, fix role comments"}
+{"commits":[{"author":"zintaen","oid":"da4b6fdee51bdce0350f59263ebcc8931fa051c4"}],"createdAt":"2026-12-11T08:33:54Z","merge":"152027f15e468c3e940786179064745748a9cfad","mergedAt":"2026-12-11T08:35:41Z","merger":"zintaen","n":27,"opener":"zintaen","reviews":[],"title":"chore: use chore/release- branch prefix and document unified cyberskill plugin"}

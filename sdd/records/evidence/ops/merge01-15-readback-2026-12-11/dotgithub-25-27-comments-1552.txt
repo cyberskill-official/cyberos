@@ -1,0 +1,6 @@
+Read from the analyst session as cyberskill-agent, 2026-12-11 15:52:32 +0700:
+$ gh api repos/cyberskill-official/.github/issues/25/comments --jq '.[] | [.user.login, .created_at] | @tsv'
+github-actions[bot]	2026-12-11T06:32:48Z
+$ gh api repos/cyberskill-official/.github/issues/27/comments --jq '.[] | [.user.login, .created_at] | @tsv'
+github-actions[bot]	2026-12-11T08:34:30Z
+Each pull request has one comment, by github-actions[bot]; neither has an agent review comment.
