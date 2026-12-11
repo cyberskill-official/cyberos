@@ -411,7 +411,7 @@ DANGER_KINDS = {
     "approved-text": "an approved text, by [approved] paths of the base branch",
     "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
-    "gate-input": "a file that decides what the gate job runs. A tracked file under a node_modules folder is such a file. A package or lock file in the root, app/ or app/scripts/ is such a file too",
+    "gate-input": "a file that decides what the gate job runs. A tracked file under a node_modules folder is such a file. A package or lock file in the root, app/ or app/scripts/ is such a file too. So is each file under sdd/required-workflows/",
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API",
@@ -436,6 +436,11 @@ GATE_INPUT_DIR = "node_modules"
 RESOLUTION_DIRS = ("", "app", "app/scripts")
 RESOLUTION_NAMES = ("package.json", "package-lock.json", "npm-shrinkwrap.json", ".pnp.cjs", ".pnp.loader.mjs", ".yarnrc",
                     ".yarnrc.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml", "yarn.lock")
+# the copy of the required workflows of the organization's .github repository (plan §31 "Required workflows" item 2,
+# T-MERGE01-15). It decides what the gate job runs. From T-MERGE01-18, this module will read the gate job from it. The
+# read-back compares it with the .github repository by blob SHA. Each path under it is a gate input. The check compares
+# casefolded paths.
+REQUIRED_WORKFLOWS = "sdd/required-workflows"
 NOSEM = "nosem"   # an added line that contains it, casefolded, turns off a Semgrep finding
 # the inbox's grant functions and their tables (ADR-019 point 2). who_grants reads org_admins, request_project_approver,
 # approver_assignments and is_current_approver. raise_request reads is_org_admin for a GOD act's party. request_decide is the
@@ -584,7 +589,8 @@ def path_kinds(path, approved):
     if parts[-1] in DISCIPLINE_NAMES or DISCIPLINE_DIR in parts[:-1] or parts[-1] == DISCIPLINE_DIR or path in DISCIPLINE_FILES:
         out.append("discipline")
     if (path in GATE_INPUT_FILES or parts[-1] in GATE_INPUT_NAMES or GATE_INPUT_DIR in parts
-            or ("/".join(parts[:-1]) in RESOLUTION_DIRS and parts[-1] in RESOLUTION_NAMES)): out.append("gate-input")
+            or ("/".join(parts[:-1]) in RESOLUTION_DIRS and parts[-1] in RESOLUTION_NAMES)
+            or under(low, REQUIRED_WORKFLOWS)): out.append("gate-input")
     folder, _, name = path.rpartition("/")
     if (folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES): out.append("grant-file")
     return out

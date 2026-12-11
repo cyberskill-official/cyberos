@@ -1254,6 +1254,16 @@ class DangerousChanges(unittest.TestCase):
             with self.subTest(rel):
                 self.assertEqual(gp.path_kinds(rel, []), [])
 
+    def test_kind_gate_input_required_workflows(self):   # T-MERGE01-15: the copy of the required workflows decides what the gate runs
+        for rel in ("sdd/required-workflows/gate.yml", "sdd/required-workflows/review-evidence.yml", "sdd/required-workflows/README.md",
+                    "sdd/required-workflows/sub/new.yml"):
+            with self.subTest(rel):
+                self.assertEqual(self.kinds({rel: "x\n"}), {"gate-input"})
+        self.assertEqual(gp.path_kinds("SDD/Required-Workflows/gate.yml", []), ["gate-input"])
+        for rel in ("sdd/required-workflows.md", "sdd/required-workflows-x/gate.yml", "docs/sdd/required-workflows/gate.yml"):
+            with self.subTest(rel):
+                self.assertEqual(gp.path_kinds(rel, []), [])
+
     def test_kind_gate_input_module_resolution(self):   # security review of c902a1ea4: a workspace root changes what npm ci installs
         names = ("package.json", "package-lock.json", "npm-shrinkwrap.json", ".pnp.cjs", ".pnp.loader.mjs", ".yarnrc",
                  ".yarnrc.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml", "yarn.lock", "Package.JSON")
@@ -1406,6 +1416,90 @@ def local_imports(name, seen=None):
         for m in mods:
             if (HERE / f"{m}.py").is_file(): local_imports(f"{m}.py", seen)
     return seen
+
+
+SKIP_DOTGITHUB = "    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself"
+
+
+def gate_text(text, copy):
+    """Return the lines of sdd-gate.yml or of its copy sdd/required-workflows/gate.yml. The function removes the
+    differences that the header of the copy lists. These are the header itself, the `on:` block, the `concurrency:`
+    block, the condition that skips the .github repository, the shellcheck directives and the path of the app job
+    (T-MERGE01-15 review round 12, L4; round 13, L6)."""
+    lines = text.splitlines()
+    if copy:
+        lines = lines[lines.index("#") + 1:]   # the header ends at its first line "#"
+    out, block = [], False
+    for line in lines:
+        if line.startswith(("on:", "concurrency:")):
+            block = True
+            continue
+        if block and line.startswith(" "):
+            continue
+        block = False
+        if line.lstrip().startswith("# shellcheck disable="):   # the copy adds five; sdd-gate.yml has its own
+            continue
+        if copy:
+            if line == "# No concurrency group (plan §31 item 1)." or line == SKIP_DOTGITHUB:
+                continue
+            line = line.replace("if: always() && github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself",
+                                "if: always()").replace(r"sdd/required-workflows/gate\.yml$", r"\.github/workflows/sdd-gate\.yml$")
+        out.append(line)
+    return out
+
+
+class RequiredWorkflowCopy(unittest.TestCase):
+    """The copy of the required gate workflow has the text of sdd-gate.yml, apart from the listed differences, until
+    T-MERGE01-18 makes one file of the two. CODEOWNERS names the folder of the copy (T-MERGE01-15 review round 12, L4)."""
+    SRC = REPO / ".github/workflows/sdd-gate.yml"
+    COPY = REPO / "sdd/required-workflows/gate.yml"
+
+    def test_the_copy_has_the_text_of_sdd_gate_yml(self):
+        self.assertEqual(gate_text(self.COPY.read_text(encoding="utf-8"), True), gate_text(self.SRC.read_text(encoding="utf-8"), False))
+
+    def test_a_change_of_one_file_only_fails(self):
+        src = self.SRC.read_text(encoding="utf-8")
+        copy = self.COPY.read_text(encoding="utf-8")
+        self.assertNotEqual(gate_text(copy, True), gate_text(src.replace("timeout-minutes:", "timeout-minutes: 1 #", 1), False))
+        self.assertNotEqual(gate_text(copy.replace(SKIP_DOTGITHUB + "\n", "", 1) + "    if: false\n", True), gate_text(src, False))
+
+    def test_each_job_of_the_copy_skips_the_dotgithub_repository(self):
+        copy = self.COPY.read_text(encoding="utf-8")
+        jobs = re.findall(r"(?m)^  [a-z][a-z0-9-]*:\n", copy[copy.index("\njobs:\n"):])
+        self.assertEqual(len(jobs), 8)
+        self.assertEqual(copy.count("github.repository != format('{0}/.github', github.repository_owner)"), 8)
+
+    def test_each_copy_runs_on_pull_request_only_with_no_concurrency_group(self):   # T-MERGE01-15 review round 14, L2
+        for path in (self.COPY, REPO / "sdd/required-workflows/review-evidence.yml"):
+            with self.subTest(path.name):
+                lines = path.read_text(encoding="utf-8").splitlines()
+                self.assertEqual([l for l in lines if l.startswith("on:")], ["on: pull_request   # only pull_request (plan §31 item 3)"])
+                self.assertEqual([l for l in lines if l.lstrip().startswith("concurrency:")], [])
+
+    def test_codeowners_names_the_required_workflows_folder(self):
+        lines = (REPO / ".github/CODEOWNERS").read_text(encoding="utf-8").splitlines()
+        self.assertIn(f"/{gp.REQUIRED_WORKFLOWS}/ @zintaen @Justin-CyberSkill @Ryan-LT", lines)
+
+    def test_the_review_evidence_copy_has_the_text_of_review_evidence_yml(self):   # T-MERGE01-15 review round 13, L8
+        def text(path, copy):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            if copy:
+                lines = lines[lines.index("#") + 1:]   # the header ends at its first line "#"
+            out, block = [], False
+            for line in lines:
+                if line.startswith("on:"):
+                    block = True
+                    continue
+                if block and line.startswith(" "):
+                    continue
+                block = False
+                if copy and line == SKIP_DOTGITHUB:
+                    continue
+                out.append(line)
+            return out
+        src, cp = REPO / ".github/workflows/review-evidence.yml", REPO / "sdd/required-workflows/review-evidence.yml"
+        self.assertEqual(text(cp, True), text(src, False))
+        self.assertEqual(cp.read_text(encoding="utf-8").count(SKIP_DOTGITHUB), 1)
 
 
 class Watched(unittest.TestCase):

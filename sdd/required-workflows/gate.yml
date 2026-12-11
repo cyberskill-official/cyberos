@@ -1,0 +1,631 @@
+# Required workflow of the organization (revision v0.28.1, DEC-479; plan §31 "Required workflows"; T-MERGE01-15).
+# This file is in .github/workflows/ of the organization's .github repository. From T-MERGE01-17, a new organization
+# ruleset requires it on the integration branch of cyberos ("Require workflows to pass before merging"). cyberos keeps a
+# copy of it under sdd/required-workflows/. Each change of this file changes the copy in the same step. The read-back
+# compares the two files by blob SHA. The job names do not change: the branch ruleset requires the check run `gate`.
+# Changes from .github/workflows/sdd-gate.yml of cyberos:
+#   - The file lists only pull_request. GitHub runs a required workflow on pull_request events only. The event types
+#     are opened, synchronize and reopened. GitHub ignores the branch and type filters of the file (plan §31 item 3).
+#   - The file has no concurrency group. No job uses a cancel-in-progress group (plan §31 item 1).
+#   - Each job skips its run in the .github repository itself.
+#   - The path condition of the app job names the copy of this file, sdd/required-workflows/gate.yml.
+#   - Five lines have a shellcheck directive (SC2016, SC2337) for the actionlint of the .github repository.
+# The text below is the text of sdd-gate.yml. Some comments below describe sdd-gate.yml of cyberos, not this file: the
+# push runs, the cancelled pull-request runs, a pull request that runs its own copy of the workflow, and the
+# [gate-change] rule for a change of this workflow. Until T-MERGE01-18, governed_paths.py compares sdd-gate.yml. Push
+# runs stay in sdd-gate.yml of cyberos. GitHub cancels no run of this file. GitHub reads this file from the default branch
+# of the .github repository, so a pull request of cyberos cannot change it. The ruleset of the .github repository and
+# its CODEOWNERS control a change of it. A holder of a bypass actor of that ruleset can merge a change of it by the
+# bypass, with no code owner's approval. A read-back row records each such merge after it occurs (C-37 v0.14; plan §31
+# item 4, revision v0.28.2).
+#
+# SDD gate (PLAN-RW-001: RW-SAFE-04, RW-ENF-01; cost changes 2026-10-04, Stephen's choice B; split into parallel jobs
+# 2026-10-19 on Stephen's authorization in session, since the two serial Python passes dominated gate's runtime).
+# Eight jobs (GitHub bills each job rounded up to a whole minute; tool-tests and tools-py310 each run on four runners):
+#   governed-paths   — the governed-paths check (DEC-116) alone on its own runner: a checkout, then the check, nothing
+#                      else (review 6138206684 M1).
+#   secret-preflight — needs governed-paths; the complete secret scan, before any code of the pull request runs on any
+#                      runner: only git, the gitleaks release and an isolated python3 -I reading sdd/sdd.toml as data.
+#   then, each needing secret-preflight (no job runs repository code before the scan passed), in parallel:
+#   app              — dependency audit, ESLint and the schema snapshot always (T-QUAL01-01, T-QUAL01-02); typecheck,
+#                      Vitest (PGlite, the checksum-verified gitleaks on PATH) and the SHA-bound report only when the
+#                      change touches app/ or this workflow.
+#   records          - backup files, ignore rules, records check, generated docs, stored reports, on every change.
+#   tool-tests       - the ten tool-test modules on the runner's python3 with the checksum-verified gitleaks on PATH:
+#                      four runners, two test processes on each (CI speed, 2026-12-06). A pull request that changes
+#                      nothing but app/ files the tests do not read skips them; a push runs them always.
+#   tools-py310      - the records check on Python 3.10, the kit's floor (LSN-015), and the same tool tests there on
+#                      four runners, unless the change touches nothing but app/ files the tests do not read; gitleaks
+#                      on PATH too.
+#   semgrep          — Semgrep (DEC-071; T-QUAL01-01).
+#   gate             — if: always(), needs every job above; its first and only step fails unless each of them reported
+#                      exactly success (a failure, a cancellation, a skip or a missing result all fail it). gate is the
+#                      required status check of the branch ruleset (RW-ENF-03), with review-evidence; the other jobs
+#                      reach the ruleset only through gate.
+# Superseded pull-request runs are cancelled. Push runs on the working branch are never cancelled: they are the
+# evidence for the merged commit. The working branch is impl/first-wave, or main after its rename (DEC-453).
+# Actions are pinned by commit SHA. Nothing deploys, provisions or reads secrets.
+# Local rehearsal: sdd/tools/precheck.sh (fast, no Docker) or `act` (docs/guide/local-ci.md).
+name: sdd gate
+on: pull_request   # only pull_request (plan §31 item 3)
+permissions:
+  contents: read
+# No concurrency group (plan §31 item 1).
+jobs:
+  # SDD governs only the paths [repository] governed and [implementation] dir list in sdd/sdd.toml (DEC-116;
+  # REC-AUDIT-004 F-002, F-064): a change that adds or modifies a file anywhere else (ai/, a new root file) fails here,
+  # since nothing in this gate tests, lints, audits or reviews it. The list is read from the base commit and the base
+  # commit's copy of the check runs; a base that is not a readable commit, or governs paths but has no checker, fails
+  # closed rather than run the change's own copy (whether it lists [repository] governed is read by parsing the base's sdd/sdd.toml as data; review
+  # 6131483403 low 3). A change to the checker or sdd_config.py, the [repository], [implementation] or [kit] table, the
+  # workflow's top-level settings, this whole job, or the gate job's keys and its steps up to the one that requires this
+  # job fails unless the pull request title or head commit message carries [gate-change].
+  # The isolation (review 6138206684 M1): this job runs on its own runner with a checkout and the check only, so no other
+  # step of this workflow runs before it there (a step of the gate job could otherwise plant a usercustomize.py in the
+  # user site, a git or python3 earlier on PATH, or a ~/.gitconfig); the checkout keeps no credentials; every python3
+  # runs with -I (no user site, no PYTHON* variable, no script or working directory on sys.path). gate requires this job
+  # as its first step, before its own checkout, so nothing of the pull request has run on gate's runner when it reads the
+  # result. What the isolation cannot do: a pull request runs its own copy of this workflow, so it can drop this job, its
+  # step or gate's requirement of it, and then nothing here runs at all. The [gate-change] comparison makes that visible
+  # and deliberate; the control is who may push and merge (DEC-117, then the code-owner rule of revision v0.8, DEC-097;
+  # review 6130228167 M1, review4-ruleset-prt).
+  governed-paths:
+    name: governed paths
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0        # the base commit and the whole range
+          persist-credentials: false
+      - name: Governed paths (the change stays inside the paths SDD governs)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          tools=sdd/tools
+          # a base that is not a commit here (a push whose before was force-pushed away, a missing or zero id) fails
+          # closed: nothing could say whether it had the checker, so this change's own copy may not run (review8-notes N-3)
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "governed paths: the base '${base}' is not a readable commit; failing closed rather than running this change's own copy (a branch's first push or a force push: the next push to the branch runs the check against a readable base)"
+            exit 1
+          fi
+          if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
+            # blob by blob, so no .gitattributes of the base tree (export-ignore) drops a file (review 6138206684 low 3)
+            tools="$(mktemp -d)"
+            git show "$base:sdd/tools/governed_paths.py" > "$tools/governed_paths.py"
+            git show "$base:sdd/tools/sdd_config.py" > "$tools/sdd_config.py"
+          # fail closed when the base once had the checker (deleted since: whatever its sdd.toml now says, the checker
+          # would govern by the kit's defaults, review 6139737039 L-3) or lists [repository] governed; only a base that
+          # never had it (the bootstrap) runs this change's own copy. --full-history, since a checker a merge dropped
+          # lies on a parent that history simplification does not follow (review8-L2)
+          elif [ -n "$(git log -1 --full-history --format=%H "$base" -- sdd/tools/governed_paths.py)" ] || git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'try: import sys, tomllib; t = tomllib.load(sys.stdin.buffer)
+          except Exception: raise SystemExit(0)   # not TOML, or no tomllib: taken as listing it, so this fails closed
+          raise SystemExit(0 if isinstance(t.get("repository"), dict) and "governed" in t["repository"] else 1)'; then
+            echo "governed paths: the base ${base:0:12} lists [repository] governed or once had the checker, but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
+            exit 1
+          fi
+          SDD_ROOT="$PWD" SDD_GATE_DECLARED="$PR_TITLE" python3 -I "$tools/governed_paths.py" --base "$base"
+
+  # The complete secret scan, unchanged from the step it was in gate. Every job that runs code of the repository needs
+  # this job, so nothing of the pull request runs on any runner before the scan passed (R-L1, review 6056200062).
+  secret-preflight:
+    name: secret preflight
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    needs: [governed-paths]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0        # gitleaks reads history
+          persist-credentials: false
+      # Next, before any step runs code from the pull request (R-L1, review 6056200062): only git, the gitleaks
+      # release and an isolated python3 -I that parses sdd/sdd.toml as data run here; gitleaks takes its rules from
+      # .github/gitleaks.toml and none of its configuration from the rest of the tree (S-M1, T-L1).
+      - name: Secret scan (gitleaks, checksum-verified release binary)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -o pipefail   # nit a, review 6064260444: a failing git log may not hand gitleaks a partial stream
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
+          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
+          tar xzf "${f}" gitleaks
+          # Every commit of the SDD era: from repository.legacy_tip in sdd/sdd.toml (one place, also read by precheck.sh)
+          # to HEAD; "" scans the whole history. The legacy CyberOS v1 history below it is triaged separately (open item
+          # legacy-secret-triage). The tip must be a commit and an ancestor of the commit the scan starts from: on a pull
+          # request of its base, so every commit of the pull request stays in the range and a value that could block
+          # later merges never merges (N-M1, review 6053628761); on a push of HEAD. On a pull request it also may not
+          # move past the base's own value, so no pull request narrows later scans (P-L3, review 6054409610). Both values
+          # are read as data from the commits' trees by an isolated python3 -I, never by the repository's own tools
+          # (Q-L1, review 6055432905; R-L1, review 6056200062). The comparison is skipped only when the base's file
+          # cannot be read, so a broken value can still be repaired; status.py --check judges the value's form.
+          read_tip() {   # the legacy_tip of sdd/sdd.toml at commit $1; exit 1 when absent, not a string or unreadable
+            git show "$1:sdd/sdd.toml" | python3 -I -c 'import sys, tomllib
+          v = tomllib.load(sys.stdin.buffer).get("repository", {}).get("legacy_tip")
+          sys.exit(1) if not isinstance(v, str) else print(v)'
+          }
+          tip="$(read_tip HEAD)" || { echo "repository.legacy_tip could not be read from sdd/sdd.toml"; exit 1; }
+          # shellcheck disable=SC2337 # printf writes one short line with no newline, so grep reads all of it and printf ends first
+          if [ -n "$tip" ] && ! printf '%s' "$tip" | grep -Eqx '[0-9a-f]{40}'; then
+            echo "repository.legacy_tip ${tip} is not a full 40-digit commit id"; exit 1   # a short id can be shadowed by a tag (nit d)
+          fi
+          if [ -n "$tip" ] && ! git cat-file -e "${tip}^{commit}" 2>/dev/null; then
+            echo "repository.legacy_tip ${tip} is not a commit in this repository"; exit 1
+          fi
+          if [ "$EVENT" = pull_request ]; then
+            anchor="$PR_BASE"
+            if base_tip="$(read_tip "$PR_BASE" 2>/dev/null)" \
+               && { [ -z "$base_tip" ] || git merge-base --is-ancestor "$base_tip" "$PR_BASE" 2>/dev/null; }; then
+              if [ -z "$base_tip" ] && [ -n "$tip" ]; then
+                echo "repository.legacy_tip: the base scans the whole history; this pull request may not narrow it to ${tip}"; exit 1
+              fi
+              if [ -n "$base_tip" ] && [ -n "$tip" ] && ! git merge-base --is-ancestor "$tip" "$base_tip"; then
+                echo "repository.legacy_tip ${tip} moves past the base's value ${base_tip}; later scans would skip that history"; exit 1
+              fi
+            else
+              echo "::warning::the base's repository.legacy_tip is unusable; this pull request's value is checked against the base commit only"
+            fi
+          else
+            anchor=HEAD
+          fi
+          if [ -n "$tip" ]; then
+            git merge-base --is-ancestor "$tip" "$anchor" || { echo "repository.legacy_tip ${tip} is not an ancestor of ${anchor}"; exit 1; }
+            # --diff-merges=first-parent: a merge commit's own resolution is scanned too (T-M1, review 6059142156)
+            range="--log-opts=--diff-merges=first-parent ${tip}..HEAD"; echo "secret scan range: ${tip}..HEAD"
+          else
+            range="--log-opts=--diff-merges=first-parent HEAD"; echo "secret scan range: the whole history"
+          fi
+          # Scan a bare clone, so the pull request's .gitleaks.toml, .gitleaksignore and .gitattributes are not read;
+          # make every file diff as text, so a NUL byte does not hide one; ignore inline gitleaks:allow (S-M1, review
+          # 6057732754). The rules are .github/gitleaks.toml: gitleaks' default rules without the global path
+          # allow-list and without any per-rule allow-list keyed on a path, the line or the match (T-L1, review
+          # 6059142156; U-L1, review 6063180672; V-L2, review 6064260444). No gitleaks configuration comes from the pull
+          # request. Scanned: the lines each commit of the range adds (a merge's own diff too), each commit object of
+          # the range as stored (every header, the author, committer and any extra header, and the message) and the
+          # range's file names. Not scanned: content Git LFS keeps outside
+          # the repository, and text the regexes cannot read (UTF-16 without a byte-order mark, UTF-32, compressed or
+          # encoded data); a file that starts with a UTF-16 byte-order mark is refused below.
+          scan="$(mktemp -d)"; git clone -q --bare --no-local . "$scan/r.git"
+          cp .github/gitleaks.toml "$scan/gitleaks.toml"
+          mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
+          ./gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
+            --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow ${range:+"$range"}
+          # Commit objects and file names are history too (U-L3, review 6063180672; V-L4, review 6064260444): each
+          # commit of the range is scanned raw, as git cat-file --batch prints it, so a header beyond the author and
+          # committer is read as well (L2, review 6066329394), then each commit's id, identities and message as git
+          # log re-encodes them to UTF-8 (a message stored in another encoding, EBCDIC say, is unreadable raw; L2-R,
+          # review 6078274992) and its file names. gitleaks stdin
+          # skips the whole stream when its first 100,000 bytes look like a binary file type (tar's "ustar" at byte
+          # 257, for one), so 101,000 bytes of fixed text with newlines come first (V-L1)
+          { printf '%0999d\n' $(seq 101)
+            git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch
+            git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B' ${tip:+"${tip}..HEAD"}; } \
+            | ./gitleaks stdin --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
+                --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
+          # The regexes cannot read UTF-16: refuse each file the range adds or changes that starts with a UTF-16
+          # byte-order mark, FF FE or FE FF (V-L4, review 6064260444)
+          git -C "$scan/r.git" log --diff-merges=first-parent --no-renames --raw --no-abbrev --format= ${tip:+"${tip}..HEAD"} \
+            | python3 -I -c 'import subprocess, sys
+          blobs = {}   # each added or changed blob once, with a path that holds it; a submodule (160000) is no blob
+          for ln in sys.stdin:
+              meta, _, path = ln.rstrip("\n").partition("\t"); f = meta.split()
+              if len(f) == 5 and f[1] != "160000" and f[4] != "D": blobs.setdefault(f[3], path)
+          cat, bad = subprocess.Popen(["git", "-C", sys.argv[1], "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE), []
+          for blob, path in blobs.items():
+              cat.stdin.write(blob.encode() + b"\n"); cat.stdin.flush()
+              if cat.stdout.read(int(cat.stdout.readline().split()[2]) + 1)[:2] in (b"\xff\xfe", b"\xfe\xff"): bad.append(path)
+          for path in bad: print(f"{path}: UTF-16 (it starts with a byte-order mark); the secret scan cannot read it, save it as UTF-8")
+          sys.exit(1 if bad else 0)' "$scan/r.git"
+          # A commit object that is not UTF-8 is refused, whatever its encoding header says: raw, gitleaks cannot read
+          # it, and git log's re-encoding is no control (a one-paragraph message re-encodes to an empty %B; no header,
+          # a header git does not honour or an unknown name leaves the raw bytes) (L2-R of 6078274992, L2-R2 of
+          # 6083604295). So is a commit with an encoding header other than UTF-8, or with more than one
+          git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch \
+            | python3 -I -c 'import re, sys
+          data, bad, i = sys.stdin.buffer.read(), [], 0
+          while i < len(data):   # git cat-file --batch: "<sha> commit <size>", the object, a newline
+              nl = data.index(b"\n", i); sha, _, size = data[i:nl].split(); end = nl + 1 + int(size)
+              obj = data[nl + 1:end]; enc = re.findall(rb"(?m)^encoding (.*)$", obj.partition(b"\n\n")[0])
+              try: obj.decode("utf-8"); text = True
+              except UnicodeDecodeError: text = False   # no header, or one git does not honour, over bytes that are not UTF-8
+              named = enc[0].decode("latin-1") if enc else ""
+              why = ("bytes that are not UTF-8" if not text else "more than one encoding header" if len(enc) > 1
+                     else f"encoding {named!r}" if enc and enc[0].lower() not in (b"utf-8", b"utf8") else "")
+              if why: bad.append((sha.decode(), why))
+              i = end + 1
+          for sha, e in bad: print(f"{sha}: commit object holds {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
+          sys.exit(1 if bad else 0)'
+
+  app:
+    name: app and quality checks
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    needs: [secret-preflight]
+    runs-on: ubuntu-24.04   # pinned: the ubuntu-latest label moves to Ubuntu 26 on 2026-10-19
+    timeout-minutes: 15
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Did the change touch app/ or this workflow?
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "app=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the app checks"; exit 0
+          fi
+          # shellcheck disable=SC2337 # this step does not set pipefail
+          if git diff --name-only "$base" HEAD | grep -qE '^(app/|sdd/required-workflows/gate\.yml$)'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"; echo "skipped: no app/ change since $base"
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Dependency audit (high and critical fail; one named, expiring exception, PRG-2094)
+        run: python3 -I sdd/tools/audit_exception.py
+      - name: Install (one npm ci for every check below)
+        id: install
+        if: ${{ !cancelled() }}
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      # each check runs once the install succeeded, whatever an earlier check did, so one failure hides no other
+      - name: ESLint (warnings fail; T-QUAL01-01)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: app
+        run: npm run lint
+      - name: Schema snapshot is current (migrations on PGlite; T-QUAL01-02)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: app
+        run: npm run schema:check   # stale → regenerate with `npm run schema:snapshot` and commit
+      # the installer tests scan every install report they write with the gate's gitleaks rules (plan §6 DIST-02);
+      # without gitleaks on PATH that scan was local only (ci-gitleaks-reports, EV-DIST01-01)
+      - name: gitleaks for the report scan (checksum-verified release binary), when the change touches app/ or this workflow
+        if: ${{ !cancelled() && steps.changes.outputs.app == 'true' }}
+        run: |
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; mkdir -p "$RUNNER_TEMP/gitleaks"; cd "$RUNNER_TEMP/gitleaks"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
+          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
+          tar xzf "${f}" gitleaks && ./gitleaks version
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+      - name: Typecheck and Vitest (PGlite), when the change touches app/ or this workflow
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.changes.outputs.app == 'true' }}
+        working-directory: app
+        run: npm run typecheck && npm test
+      - name: Report
+        if: always() && steps.changes.outputs.app == 'true'
+        working-directory: app
+        run: |
+          # shellcheck disable=SC2016 # the JavaScript template text is in single quotes on purpose (actionlint of the .github repository)
+          node -e '
+            const r = require("./tests/reports/vitest.json");
+            console.log(`tests: ${r.numPassedTests} passed, ${r.numFailedTests} failed, ${r.numTotalTests} total`);
+            console.log(`commit: ${process.env.GITHUB_SHA}`);
+          '
+          sha256sum tests/reports/vitest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.changes.outputs.app == 'true'
+        with:
+          name: vitest-report-${{ github.sha }}
+          path: app/tests/reports/vitest.json
+          retention-days: 90   # gate evidence outlives a wave (REC-AUDIT-002 F-06); custody copy is RW-SAFE-03
+
+  # The records checks, on every change; the tool tests are in tool-tests (CI speed, 2026-12-06).
+  records:
+    name: records
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    needs: [secret-preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit
+          fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
+      # CyberOS does not use the kit's off setting (proposal 33, REQ-KITOFF-06, T-KITOFF01-04): SDD's checks here are the
+      # constitution's required checks (C-37), and turning them off is a constitution change, not a setting. A step of
+      # this repository's workflow only, never of the kit's template or tools, so other projects keep the setting. It
+      # reads sdd/sdd.toml with tomllib, as the kit does, so any way TOML writes the key counts (a bare or quoted key
+      # under [kit], a dotted kit.off, an inline table, a [kit.off] sub-table, an off key in any [[kit]] element), with
+      # any value; a file that does not parse fails closed, since nothing could say the key is absent. The refusal is
+      # also printed as an ::error:: annotation, and the value as kit.py prints one (JSON for a scalar).
+      - name: CyberOS refuses the kit's off setting (proposal 33)
+        run: |
+          python3 -I -c 'import json, sys
+          def refuse(msg): print(f"::error::{msg}"); sys.exit(msg)
+          try:
+              import tomllib
+              with open("sdd/sdd.toml", "rb") as f: t = tomllib.load(f)
+          except FileNotFoundError: t = {}
+          except Exception as e: refuse(f"sdd/sdd.toml could not be read as TOML ({e}); whether [kit] carries an off key is unknown, so this fails closed (proposal 33)")
+          kit = t.get("kit")
+          tables = [kit] if isinstance(kit, dict) else [k for k in kit if isinstance(k, dict)] if isinstance(kit, list) else []
+          for k in tables:
+              if "off" in k:
+                  v = k["off"]; shown = json.dumps(v) if isinstance(v, (bool, int, float, str)) else f"a {type(v).__name__}"
+                  refuse(f"sdd/sdd.toml: [kit] has an off key (off = {shown}); CyberOS refuses the kit off setting (proposal 33, REQ-KITOFF-06): its SDD checks are the constitution required checks (C-37), and turning them off is a constitution change, not a setting. Remove the key.")
+          print("sdd/sdd.toml: [kit] has no off key (proposal 33)")'
+      - name: No backup files (T-QUAL01-03; the same find as sdd/tools/precheck.sh, REC-AUDIT-004 F-069)
+        run: |
+          backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"
+          if [ -n "$backups" ]; then printf '%s\n' "$backups"; echo "backup files in the tree — delete them (REC-AUDIT-002 F-12)"; exit 1; fi
+          echo "none"
+      - name: No tracked source file is matched by an ignore rule (LSN-002; precheck.sh also checks untracked ones)
+        run: |
+          hidden="$(git ls-files -ci --exclude-standard -- app sdd docs .github)"
+          if [ -n "$hidden" ]; then printf '%s\n' "$hidden"; echo "an ignore rule matches these tracked files, so a new file beside them would be hidden from git: anchor the rule (LSN-002)"; exit 1; fi
+          echo "none"
+      - name: Records check
+        run: python3 sdd/tools/status.py --check
+      - name: Generated status blocks are current
+        run: python3 sdd/tools/sdd_docs.py --check
+      - name: Stored test reports verify (ADR-007 §8, T-EVID01-02)
+        run: python3 sdd/tools/archive_evidence.py verify
+
+  # The tool tests on the runner's python3 (CI speed, 2026-12-06, levers 1 and 2 that Stephen approved). Four runners
+  # run two test processes each, so the tests are in eight parts. Each runner has its own checkout, since the status
+  # tests share one mutable fixture. test_status.py is sliced (SDD_TEST_SHARD, test_status.shard); each other module
+  # runs whole in one part. Measured durations set the parts, and the job fails when a part fails. A pull request
+  # that changes nothing but files under app/ that the tool tests do not read skips the tests; a change to
+  # sdd/records/ runs them, since the tests read the records. A push runs them always. test_governed_paths.py pins
+  # this job and tools-py310: the same parts, every module once, every slice of test_status.py once.
+  tool-tests:
+    name: tool tests ${{ matrix.part }} of 4
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    needs: [secret-preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false   # every part reports, so one failure hides no other
+      matrix:
+        include:
+          - part: 1
+            shard_a: "6,13,18,19/24"
+            tests_a: sdd/tools/test_kit_release.py sdd/tools/test_status.py
+            shard_b: "9,15/24"
+            tests_b: sdd/tools/test_audit_exception.py sdd/tools/test_status.py
+          - part: 2
+            shard_a: "4,11,17/24"
+            tests_a: sdd/tools/test_archive_evidence.py sdd/tools/test_status.py
+            shard_b: "1,12,16/24"
+            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
+          - part: 3
+            shard_a: "2,8,10,22,23/24"
+            tests_a: sdd/tools/test_status.py
+            shard_b: "3/24"
+            tests_b: sdd/tools/test_kit.py sdd/tools/test_kit_install.py sdd/tools/test_status.py
+          - part: 4
+            shard_a: "0,5/24"
+            tests_a: sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py
+            shard_b: "7,14,20,21/24"
+            tests_b: sdd/tools/test_status.py
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0        # the status tests diff against the approved Gate 1 commit
+          fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
+      # the gitleaks-backed scan tests run instead of skipping (T-1, review 6083604295): the checksum-verified release
+      # goes outside the checkout and onto the tests' PATH
+      - name: gitleaks for the scan tests (checksum-verified release binary)
+        run: |
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; mkdir -p "$RUNNER_TEMP/gitleaks"; cd "$RUNNER_TEMP/gitleaks"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
+          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
+          tar xzf "${f}" gitleaks && ./gitleaks version
+      # the same rule as in tools-py310, but a push always runs the tests (test_governed_paths.py pins these steps)
+      - name: Did the change touch more than app/, or a file under app/ that the tool tests read?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then echo "tools=true" >> "$GITHUB_OUTPUT"; echo "a push run: running the tool tests"; exit 0; fi
+          base="$PR_BASE"
+          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0
+          fi
+          files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
+          # the tool tests read these files under app/, so a change to one of them runs the tests:
+          #   app/installer/ (test_sdd_release: signer.pub and the installer files of a release)
+          #   app/supabase/ (test_sdd_release: the migrations and the schema snapshot; test_status copies the migrations)
+          #   app/tests/no_cyberskill_values.test.ts (test_sdd_release reads it)
+          #   app/README.md (test_status copies it into its fixture)
+          read='^app/(installer/|supabase/|tests/no_cyberskill_values\.test\.ts$|README\.md$)'
+          # shellcheck disable=SC2337 # this step does not set pipefail
+          if printf '%s\n' "$files" | grep -qvE '^(app/|$)' || printf '%s\n' "$files" | grep -qE "$read"; then
+            echo "tools=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped: only app/ changed since $base, and no file under app/ that the tool tests read"
+          fi
+      # the two processes of this runner's part of the plan above; the step fails when either fails
+      - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
+        if: steps.scope.outputs.tools == 'true'
+        env:
+          SHARD_A: ${{ matrix.shard_a }}
+          TESTS_A: ${{ matrix.tests_a }}
+          SHARD_B: ${{ matrix.shard_b }}
+          TESTS_B: ${{ matrix.tests_b }}
+        run: |
+          # shellcheck disable=SC2086   # TESTS_A and TESTS_B are lists of paths, split into words on purpose
+          SDD_TEST_SHARD="$SHARD_A" PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 $TESTS_A & a=$!
+          # shellcheck disable=SC2086
+          SDD_TEST_SHARD="$SHARD_B" PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 $TESTS_B || bad=1
+          wait "$a" || bad=1
+          exit "${bad:-0}"
+
+  # The kit's floor is Python 3.10 (kit.md section 2), where there is no tomllib; the runner's python3 is newer, so the
+  # same tests run again under 3.10 (LSN-015: a 3.11-only tool change once reached Stephen's 3.10 machine unseen), in the
+  # same eight parts as tool-tests, each runner with its own checkout, since the status tests share one mutable fixture.
+  tools-py310:
+    name: tool tests on Python 3.10, ${{ matrix.part }} of 4
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    needs: [secret-preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false   # every part reports, so one failure hides no other
+      matrix:
+        include:
+          - part: 1
+            shard_a: "6,13,18,19/24"
+            tests_a: sdd/tools/test_kit_release.py sdd/tools/test_status.py
+            shard_b: "9,15/24"
+            tests_b: sdd/tools/test_audit_exception.py sdd/tools/test_status.py
+          - part: 2
+            shard_a: "4,11,17/24"
+            tests_a: sdd/tools/test_archive_evidence.py sdd/tools/test_status.py
+            shard_b: "1,12,16/24"
+            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
+          - part: 3
+            shard_a: "2,8,10,22,23/24"
+            tests_a: sdd/tools/test_status.py
+            shard_b: "3/24"
+            tests_b: sdd/tools/test_kit.py sdd/tools/test_kit_install.py sdd/tools/test_status.py
+          - part: 4
+            shard_a: "0,5/24"
+            tests_a: sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py
+            shard_b: "7,14,20,21/24"
+            tests_b: sdd/tools/test_status.py
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: gitleaks for the scan tests (checksum-verified release binary)
+        run: |
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; mkdir -p "$RUNNER_TEMP/gitleaks"; cd "$RUNNER_TEMP/gitleaks"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
+          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
+          tar xzf "${f}" gitleaks && ./gitleaks version
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: py310
+        with:
+          python-version: "3.10"
+          update-environment: false
+      # Python 3.10 matters for tool code (LSN-015), so a change to nothing but app/ files the tool tests do not read runs
+      # only the records check here, the same rule as in tool-tests (test_governed_paths.py pins these steps)
+      - name: Did the change touch more than app/, or a file under app/ that the tool tests read?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0
+          fi
+          files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
+          # the tool tests read these files under app/, so a change to one of them runs the tests:
+          #   app/installer/ (test_sdd_release: signer.pub and the installer files of a release)
+          #   app/supabase/ (test_sdd_release: the migrations and the schema snapshot; test_status copies the migrations)
+          #   app/tests/no_cyberskill_values.test.ts (test_sdd_release reads it)
+          #   app/README.md (test_status copies it into its fixture)
+          read='^app/(installer/|supabase/|tests/no_cyberskill_values\.test\.ts$|README\.md$)'
+          # shellcheck disable=SC2337 # this step does not set pipefail
+          if printf '%s\n' "$files" | grep -qvE '^(app/|$)' || printf '%s\n' "$files" | grep -qE "$read"; then
+            echo "tools=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only app/ changed since $base, and no file under app/ that the tool tests read"
+          fi
+      - name: Records check on Python 3.10
+        run: '"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check'
+      # the two processes of this runner's part, as in tool-tests
+      - name: The same tests under Python 3.10, the kit's floor (LSN-015)
+        if: steps.scope.outputs.tools == 'true'
+        env:
+          SHARD_A: ${{ matrix.shard_a }}
+          TESTS_A: ${{ matrix.tests_a }}
+          SHARD_B: ${{ matrix.shard_b }}
+          TESTS_B: ${{ matrix.tests_b }}
+        run: |
+          # shellcheck disable=SC2086   # TESTS_A and TESTS_B are lists of paths, split into words on purpose
+          SDD_TEST_SHARD="$SHARD_A" PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest $TESTS_A & a=$!
+          # shellcheck disable=SC2086
+          SDD_TEST_SHARD="$SHARD_B" PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest $TESTS_B || bad=1
+          wait "$a" || bad=1
+          exit "${bad:-0}"
+
+  semgrep:
+    name: semgrep
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    needs: [secret-preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - name: Semgrep (free OSS engine and community rules, no account; DEC-071; T-QUAL01-01)
+        env:
+          SEMGREP_VERSION: 1.179.0
+        # Same command as sdd/tools/precheck.sh. Project rules in .github/semgrep.yml; any finding fails (--error).
+        # --disable-nosem: a nosem comment does not turn a finding off (REQ-MERGE-01, T-MERGE01-06).
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep" && "$RUNNER_TEMP/semgrep/bin/pip" install --quiet "semgrep==${SEMGREP_VERSION}"
+          "$RUNNER_TEMP/semgrep/bin/semgrep" scan --metrics=off --error --disable-version-check --disable-nosem \
+            --config .github/semgrep.yml --config p/typescript --config p/react --config p/nextjs --config p/secrets \
+            --config p/python app sdd/tools
+
+  # The required check. It runs whatever happened above (if: always()), needs every other job of this workflow, and its
+  # first and only step, with no checkout and no code of the pull request on this runner, fails unless each of them
+  # reported exactly success: a failed, cancelled or skipped job, or one missing from needs (an empty result), fails it.
+  # It reads the governed-paths job's result in that first step, so governed_paths.py compares the whole of it.
+  # A matrix job (tool-tests, tools-py310) reports success only when each of its four runners succeeded.
+  gate:
+    name: gate
+    if: always() && github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    needs: [governed-paths, secret-preflight, app, records, tool-tests, tools-py310, semgrep]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every required job succeeded
+        env:
+          GOVERNED: ${{ needs.governed-paths.result }}
+          PREFLIGHT: ${{ needs.secret-preflight.result }}
+          APP: ${{ needs.app.result }}
+          RECORDS: ${{ needs.records.result }}
+          TOOLS: ${{ needs.tool-tests.result }}
+          PY310: ${{ needs.tools-py310.result }}
+          SEMGREP: ${{ needs.semgrep.result }}
+        run: |
+          bad=0
+          check() { echo "$1: ${2:-no result}"; [ "$2" = success ] || { echo "the $1 job did not succeed"; bad=1; }; }
+          check governed-paths "$GOVERNED"
+          check secret-preflight "$PREFLIGHT"
+          check app "$APP"
+          check records "$RECORDS"
+          check tool-tests "$TOOLS"
+          check tools-py310 "$PY310"
+          check semgrep "$SEMGREP"
+          exit "$bad"

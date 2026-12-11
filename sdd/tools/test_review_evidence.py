@@ -309,23 +309,25 @@ class Workflows(unittest.TestCase):
         body = wf[wf.index("        run: |\n") + len("        run: |\n"):]
         return "\n".join(l[10:] for l in body.splitlines())
 
-    def run_with_stub(self, runs, refused=(), view_once=()):
+    def run_with_stub(self, runs, refused=(), view_once=(), kinds=None):
         """Run the step under bash -e with a stub gh; runs maps run id -> status, `refused` lists completed runs whose
-        re-run the API refuses. Returns (exit code, re-run ids)."""
+        re-run the API refuses, `kinds` maps run id -> "required" (default "local"). Returns (exit code, re-run ids)."""
         import tempfile
         with tempfile.TemporaryDirectory() as t:
-            return self._run(Path(t), runs, refused, view_once)
+            return self._run(Path(t), runs, refused, view_once, kinds or {})
 
-    def _run(self, d, runs, refused, view_once):
+    def _run(self, d, runs, refused, view_once, kinds):
         import os, subprocess
         log = d / "reruns"
-        (d / "gh").write_text("#!/bin/bash\n"
+        listed = " ".join(f"'{i} {kinds.get(i, 'local')}'" for i in runs)   # one "<id> <kind>" line for each run
+        (d / "gh").write_text("#!/bin/bash\n"   # the step calls the REST endpoints of each run (review round 12, L3)
             'case "$1 $2" in\n'
-            f'  "run list") printf "%s\\n" {" ".join(runs)} ;;\n'
-            '  "run view") case "$3" in ' + " ".join(  # view_once: the status reads once, then the API fails
+            f'  "api --paginate") printf "%s\\n" {listed} ;;\n'
+            '  "api -X") id=${4#*/runs/}; case "${id%/rerun}" in ' + " ".join(f'{i}) {"exit 1" if st != "completed" or i in refused else "echo " + i + " >> " + str(log)} ;;' for i, st in runs.items()) + ' esac ;;\n'
+            '  "api repos/"*) case "${2##*/}" in ' + " ".join(  # view_once: the status reads once, then the API fails
                 (f'{i}) if [ -e {d}/viewed-{i} ]; then exit 1; fi; touch {d}/viewed-{i}; echo {st} ;;' if i in view_once
                  else f'{i}) echo {st} ;;') for i, st in runs.items()) + ' esac ;;\n'
-            f'  "run rerun") case "$3" in ' + " ".join(f'{i}) {"exit 1" if st != "completed" or i in refused else "echo $3 >> " + str(log)} ;;' for i, st in runs.items()) + ' esac ;;\n'
+            "  *) exit 2 ;;\n"
             "esac\n")
         (d / "gh").chmod(0o700)
         (d / "sleep").write_text("#!/bin/bash\n"); (d / "sleep").chmod(0o700)
@@ -335,6 +337,24 @@ class Workflows(unittest.TestCase):
 
     def test_every_run_of_the_head_is_re_run(self):
         self.assertEqual(self.run_with_stub({"11": "completed", "10": "completed"}), (0, ["11", "10"]))
+
+    def test_local_and_required_runs_are_re_run(self):   # T-MERGE01-15: the required workflow's runs have the same name
+        self.assertEqual(self.run_with_stub({"21": "completed", "20": "completed"}, kinds={"21": "required"}), (0, ["21", "20"]))
+
+    def test_the_lookup_selects_runs_named_review_evidence_by_name(self):   # T-MERGE01-15: by name, not by --workflow
+        import json, shutil, subprocess
+        if not shutil.which("jq"): self.skipTest("jq is not installed")
+        script = self.rerun_script()
+        self.assertNotIn("--workflow", script)
+        self.assertIn("head_sha=$HEAD&event=pull_request", script)
+        jq = re.search(r"--jq '([^']+)'", script)[1]
+        runs = {"workflow_runs": [
+            {"id": 1, "name": "review evidence", "workflow_url": "https://api.github.com/repos/o/r/actions/workflows/9"},
+            {"id": 2, "name": "review evidence", "workflow_url": "https://api.github.com/repos/o/r/actions/required_workflows/5"},
+            {"id": 3, "name": "review evidence (re-evaluate)", "workflow_url": "https://api.github.com/repos/o/r/actions/workflows/10"},
+            {"id": 4, "name": "sdd gate", "workflow_url": "https://api.github.com/repos/o/r/actions/required_workflows/6"}]}
+        out = subprocess.run(["jq", "-r", jq], input=json.dumps(runs), capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out.splitlines(), ["1 local", "2 required"])
 
     def test_a_run_still_going_does_not_stop_the_others(self):
         self.assertEqual(self.run_with_stub({"12": "completed", "11": "in_progress", "10": "completed"}), (0, ["12", "10"]))
@@ -346,6 +366,21 @@ class Workflows(unittest.TestCase):
     def test_an_unreadable_status_after_a_refused_re_run_fails_the_job(self):   # review 6078274992, R4-1-R
         code, _ = self.run_with_stub({"12": "completed", "11": "completed"}, refused=("12",), view_once=("12",))
         self.assertNotEqual(code, 0)
+
+    def test_a_failure_does_not_stop_the_other_runs(self):   # T-MERGE01-15 review round 12, L3: the job fails at the end
+        self.assertEqual(self.run_with_stub({"12": "completed", "11": "completed"}, refused=("12",)), (1, ["11"]))
+        self.assertEqual(self.run_with_stub({"12": "completed", "11": "completed"}, view_once=("12",), refused=("12",)), (1, ["11"]))
+
+    def test_an_unreadable_status_before_the_re_run_fails_the_job(self):   # T-MERGE01-15 review round 12, H1: fail closed
+        code, done = self.run_with_stub({"12": "gone", "11": "completed"}, view_once=("12",))
+        self.assertEqual(done, ["11"])
+        self.assertNotEqual(code, 0)
+
+    def test_the_step_uses_the_rest_endpoints_of_the_run(self):   # T-MERGE01-15 review round 12, H1 and L3
+        script = self.rerun_script()
+        self.assertNotIn("gh run ", script)
+        self.assertIn('gh api "repos/$GH_REPO/actions/runs/$id" --jq .status', script)
+        self.assertIn('gh api -X POST "repos/$GH_REPO/actions/runs/$id/rerun"', script)
 
     def test_no_concurrency_group_cancels_a_re_run(self):
         for p in (".github/workflows/review-evidence.yml", "sdd/tools/templates/review-evidence-installed.yml"):

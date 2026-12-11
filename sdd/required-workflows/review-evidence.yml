@@ -1,0 +1,85 @@
+# Required workflow of the organization (revision v0.28.1, DEC-479; plan §31 "Required workflows"; T-MERGE01-15).
+# This file is in .github/workflows/ of the organization's .github repository. From T-MERGE01-17, a new organization
+# ruleset requires it on the integration branch of cyberos. cyberos keeps a copy of it under sdd/required-workflows/.
+# Each change of this file changes the copy in the same step. The read-back compares the two files by blob SHA. The job
+# name review-evidence and the workflow name `review evidence` do not change: the branch ruleset requires the check run
+# `review-evidence`, and review-evidence-rerun.yml of cyberos finds the runs by the workflow name.
+# Changes from .github/workflows/review-evidence.yml of cyberos:
+#   - The file lists only pull_request. GitHub runs a required workflow on pull_request events only. The event types
+#     are opened, synchronize and reopened. GitHub ignores the branch and type filters of the file. So GitHub starts no
+#     required run for the types edited and ready_for_review.
+#     A pull request that moves its base to the integration branch has no required run until a push or a reopen
+#     (plan §31 item 3).
+#   - The job skips its run in the .github repository itself.
+# The text below is the text of review-evidence.yml. Some comments below describe review-evidence.yml of cyberos, not
+# this file: the edited runs, and a pull request that edits this workflow. GitHub reads this file from the default
+# branch of the .github repository, so a pull request of cyberos cannot change it. The ruleset of the .github
+# repository and its CODEOWNERS control a change of it. A holder of a bypass actor of that ruleset can merge a change
+# of it by the bypass, with no code owner's approval. A read-back row records each such merge after it occurs (C-37
+# v0.14; plan §31 item 4, revision v0.28.2). Residual (3) below is true: PRG-2991 showed that a workflow on an
+# unmerged branch can create a check run of this name. This required workflow is the planned answer (DEC-479). The
+# probe of T-MERGE01-17 shows whether it closes the residual.
+#
+# Required check `review-evidence`: a pull request whose author is listed
+# under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only when an
+# account listed under [review] approvers, other than its author, has approved its current head commit (constitution
+# v0.7 C-36, DEC-099). The rule and the lists run from the BASE branch's copies of sdd/tools/review_evidence.py and
+# sdd/sdd.toml. A pull request cannot change the rule that judges it, short of editing this workflow itself. Against
+# that, protect-impl-first-wave requires code-owner review (DEC-150, active since its read-back, PRG-947) and
+# .github/CODEOWNERS owns /.github/, so a pull request that edits this file is to need the approval of a code owner other
+# than its author (DEC-097, ADR-007 Decision 4). Residuals, not closed: (1) that GitHub enforces it with 0 required
+# approvals is shown only by the REV-SDD-008 step 4 probe (v08-probe); (2) the ruleset dismisses stale approvals on push
+# (DEC-151), so a code owner's approval of an earlier commit does not survive a later push; it does not require
+# approval of the last push, so the approval of the head commit is the one that counts; (3) whether a workflow on an
+# unmerged branch can create a check run of this name through the Checks API is not verified (T-MERGE01-10 (b)).
+# The agent account ([roles] agent_account, REQ-MERGE-01): its pull request is exempt only when it is not dangerous.
+# The check asks governed_paths.dangerous_changes() about the merge of the head commit into the base branch. For this,
+# it fetches the base branch's whole history and the head commit. When it cannot tell, the pull request needs an approval.
+# An exempt author is exempt only when each commit of the pull request is that author's signed commit (REQ-MERGE-02).
+# It runs only for pull requests into the working branch, and again when a pull request is edited, so a changed base is
+# judged again. Before an approval it fails on purpose ("waiting for …").
+# It runs only on pull-request events; each edit adds one more run on the same head commit, and
+# review-evidence-rerun.yml re-runs every pull-request run of the head when a review is submitted, edited or
+# dismissed, so no stale failed run remains beside the current one.
+name: review evidence
+on: pull_request   # only pull_request (plan §31 item 3)
+permissions:
+  contents: read
+  pull-requests: read
+# No concurrency group: every run of a head reads the same reviews and finishes on its own; a per-pull-request
+# cancel-in-progress group made re-run attempts cancel each other, leaving a cancelled required check.
+jobs:
+  review-evidence:
+    name: review-evidence
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10   # the base branch's whole history and the head commit are fetched (T-MERGE01-06)
+    steps:
+      - name: The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          case "$BASE_REF" in impl/first-wave|main) ;; *) echo "::error::base is $BASE_REF, not impl/first-wave or main"; exit 1 ;; esac
+          test "$BASE_REF" = "$DEFAULT_BRANCH" || { echo "::error::base is $BASE_REF, not the default branch ${DEFAULT_BRANCH:-(none)}"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 0   # the merge of the head into the base is judged (governed_paths.dangerous_changes)
+          sparse-checkout: |
+            /sdd/tools/
+            /sdd/sdd.toml
+          sparse-checkout-cone-mode: false
+      - name: The pull request's head commit (what its merge would land decides whether it is dangerous)
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags -q origin "$HEAD" || echo "::warning::could not fetch $HEAD: a pull request of the agent account then needs an approval"
+      - name: Approval on the head commit, unless the author's approval is optional
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 sdd/tools/review_evidence.py
