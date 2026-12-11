@@ -22,4 +22,15 @@ Window: `time_period` `month`. The earliest rule suite is 2026-11-17 10:58:44 +0
 
 For #22 and #24 (squash merges), the merge commit has one parent, and `before_sha` is that parent. So the rule counts them as bypass merges.
 
-The four rule suites of 2026-11-17 are pushes to branches that are not `main`, before ruleset 29248426 existed (created 2026-12-11 09:15:29 +07). The agent token cannot read which ruleset each one bypassed: `gh api repos/cyberskill-official/.github/rulesets/rule-suites/5166336769` gives HTTP 403 ("Resource not accessible by personal access token"). Today no ruleset that applies to the `.github` repository includes `refs/heads/ci/*`: org-commit-identity and org-require-signed-commits include `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`; protect-long-lived-branches does not include `ci/`; baseline-default-branch includes `~DEFAULT_BRANCH` only (read by the agent token on 2026-12-12 at about 01:15 +07; see evidence/ops/merge01-15-readback-2026-12-11/org-rulesets-conditions-2026-12-12-0114.txt). The organization rulesets were last updated on 2026-12-03, so their conditions on 2026-11-17 may have differed. Stephen can read each rule suite with `gh api repos/cyberskill-official/.github/rulesets/rule-suites/<id>`.
+The four rule suites of 2026-11-17 are pushes to branches that are not `main`. They came before ruleset 29248426 existed (created 2026-12-11 09:15:29 +07). The agent token cannot read which ruleset each one bypassed: `gh api repos/cyberskill-official/.github/rulesets/rule-suites/5166336769` gives HTTP 403 ("Resource not accessible by personal access token").
+
+The six rulesets that apply to the `.github` repository today, read by the agent token on 2026-12-12 at about 01:15 +07 (evidence/ops/merge01-15-readback-2026-12-11/org-rulesets-conditions-2026-12-12-0114.txt):
+
+- org-commit-identity (27433105) includes `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`. It was last updated on 2026-12-11 at 13:54:39 +07.
+- org-require-signed-commits (27428207) includes `refs/heads/main`, `refs/heads/staging` and `~DEFAULT_BRANCH`. It was last updated on 2026-12-03.
+- protect-long-lived-branches (27176481) includes `main` and other long-lived names, but no `ci/` name. It was last updated on 2026-12-03.
+- baseline-default-branch (27043586) includes `~DEFAULT_BRANCH` only. It was last updated on 2026-12-03.
+- lock-tags (27176482) applies to tags, not to branches. It was last updated on 2026-12-03.
+- protect-dotgithub-main (29248426) includes `refs/heads/main` only. It was created on 2026-12-11.
+
+So today no ruleset that applies to that repository includes `refs/heads/ci/*`. Their conditions on 2026-11-17 may have differed. Stephen can read each rule suite with `gh api repos/cyberskill-official/.github/rulesets/rule-suites/<id>`.
