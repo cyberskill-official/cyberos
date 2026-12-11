@@ -27,3 +27,10 @@ $ gh api repos/cyberskill-official/.github/rulesets/29248426 --jq '{updated_at,b
 $ gh api "repos/cyberskill-official/.github/contents/settings.yml?ref=main" (main = 514177115, blob bf0cac3c26e2a5f395a24ac09bf5b613cfc8755b)
 line 9: "#   Roles: 4=Write, 5=Maintain, 6=Admin"
 line 25: "        actor_type: RepositoryRole  # Maintainer role" (actor_id 5 on line 24)
+Added 2026-12-11 14:00 +07 (round-2 review L-3, L-4), read-only gh as cyberskill-agent:
+$ gh pr view 20 -R cyberskill-official/.github --json createdAt,mergedAt (read 14:00:48 +07)
+{"createdAt":"2026-12-11T02:16:28Z","mergedAt":"2026-12-11T02:17:32Z"}
+So #20 was opened 09:16:28 +07 and merged 09:17:32 +07. C-37 v0.14 came into force at 792ac9709 (merge of #691, carrying DEC-487), committed 2026-12-11 01:38:07 +07, before #20.
+$ gh api repos/cyberskill-official/.github/rulesets/29248426 --jq '{updated_at,enforcement,conditions,rules}' (read 2026-12-11 14:00:27 +07)
+{"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/main"]}},"enforcement":"active","rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"parameters":{"allowed_merge_methods":["merge","squash","rebase"],"dismiss_stale_reviews_on_push":true,"dismissal_restriction":{"allowed_actors":[],"enabled":false},"require_code_owner_review":true,"require_extra_approval_for_unattributed_changes":true,"require_last_push_approval":false,"required_approving_review_count":0,"required_review_thread_resolution":false,"required_reviewers":[]},"type":"pull_request"}],"updated_at":"2026-12-11T12:26:34.429+07:00"}
+The conditions and rules are those of a5 (step-a.txt); only the bypass mode changed at 12:26:34 +07 (ruleset-1311.md, ruleset-history-1359.md).
