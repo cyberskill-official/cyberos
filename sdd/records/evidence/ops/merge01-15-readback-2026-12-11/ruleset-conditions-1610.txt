@@ -2,3 +2,7 @@ Read by the agent token, 2026-12-11 16:10:50 +0700, read-only.
 $ gh api repos/cyberskill-official/.github/rulesets/29248426 --jq "{id, name, target, enforcement, conditions, rules: [.rules[].type], bypass_actors}"
 {"bypass_actors":null,"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/main"]}},"enforcement":"active","id":29248426,"name":"protect-dotgithub-main","rules":["deletion","non_fast_forward","pull_request"],"target":"branch"}
 The agent token reads bypass_actors as null (it has no admin on that repository); the bypass actors are in ruleset-1311.md. The condition includes refs/heads/main by name, so the deletion rule of this ruleset applies to `main` also after a change of the default branch.
+
+Read by the agent token, 2026-12-11 16:20:42 +0700, read-only.
+$ gh api "repos/cyberskill-official/.github/rulesets/rule-suites?rule_suite_result=bypass&time_period=month"
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/repos/rule-suites#list-repository-rule-suites","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
