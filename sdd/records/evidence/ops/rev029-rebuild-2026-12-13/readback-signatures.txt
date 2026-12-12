@@ -1,0 +1,9 @@
+# Read-back of commit signatures and raw messages, revision v0.29 rebuild (DEC-502)
+# Taken 2026-12-13 01:03 +07 by Claude (analyst) with read-only git in the analyst worktree.
+# Command per range: for each commit of git rev-list <range>, git cat-file -p <commit> | grep -c '^gpgsig'
+021da2eca..f611c8169 signed=68 unsigned=0
+021da2eca..e4af05340 signed=0 unsigned=68
+# Raw message ends (last 3 bytes, Python repr):
+f611c8169: b'm>\n'
+e4af05340: b'>\n\n'
+# Pairs in order: 68; pairs whose rebuilt message, less its last line, equals the original message byte for byte: 68
