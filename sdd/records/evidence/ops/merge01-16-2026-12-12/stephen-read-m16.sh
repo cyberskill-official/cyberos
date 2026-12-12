@@ -19,7 +19,8 @@ run "repos/$R/actions/permissions/workflow"
 run "repos/$R/actions/secrets" --jq '{total_count,names:[.secrets[].name]}'
 run "repos/$R/actions/organization-secrets" --jq '{total_count,secrets:[.secrets[]|{name,visibility}]}'
 run "orgs/$O/actions/secrets" --jq '{total_count,secrets:[.secrets[]|{name,visibility}]}'
-for s in $(gh api "orgs/$O/actions/secrets" --jq '.secrets[]|select(.visibility=="selected")|.name' 2>/dev/null); do
+secrets=$(gh api "orgs/$O/actions/secrets" --jq '.secrets[]|select(.visibility=="selected")|.name' 2>/dev/null) || secrets=
+for s in $secrets; do
   run "orgs/$O/actions/secrets/$s/repositories" --jq "{secret:\"$s\",repositories:[.repositories[].full_name]}"
 done
 for e in copilot Preview Production kit-release release; do
@@ -32,8 +33,11 @@ for id in 26925953 24803762; do
   run "repos/$R/rulesets/$id" --jq '{id,name,conditions,bypass_actors}'
 done
 run "orgs/$O/teams?per_page=100" --jq '.[]|[.id,.slug]|@tsv'
-for t in $(gh api "repos/$R/rulesets/26925953" --jq '.bypass_actors[]?|select(.actor_type=="Team")|.actor_id' 2>/dev/null) $(gh api "repos/$R/rulesets/24803762" --jq '.bypass_actors[]?|select(.actor_type=="Team")|.actor_id' 2>/dev/null); do
-  slug=$(gh api "orgs/$O/teams?per_page=100" --jq ".[]|select(.id==$t)|.slug" 2>/dev/null)
+a=$(gh api "repos/$R/rulesets/26925953" --jq '.bypass_actors[]?|select(.actor_type=="Team")|.actor_id' 2>/dev/null) || a=
+b=$(gh api "repos/$R/rulesets/24803762" --jq '.bypass_actors[]?|select(.actor_type=="Team")|.actor_id' 2>/dev/null) || b=
+for t in $a $b; do
+  slug=$(gh api "orgs/$O/teams?per_page=100" --jq ".[]|select(.id==$t)|.slug" 2>/dev/null) || slug=
+  [ -n "$slug" ] || continue
   run "orgs/$O/teams/$slug/members?per_page=100" --jq "{team:\"$slug\",members:[.[].login]}"
 done
 # 5. App of COMMIT_IDENTITY_APP_KEY (cyberskill-commit-identity): installation permissions
@@ -49,8 +53,10 @@ done
 run "repos/$R/rulesets?includes_parents=true&per_page=100" --jq '.[]|[.id,.name,.target,.source_type,.enforcement]|@tsv'
 } > "$OUT" 2>&1 || { echo "not written: $OUT"; exit 1; }
 echo "written: $OUT"
-# 8. Cloud identity trusts (OIDC): not readable through the GitHub API. In each cloud account that CyberSkill uses
-#    (for example Vercel, Supabase, Google Cloud, AWS), check whether any identity provider or trust policy
-#    accepts tokens from token.actions.githubusercontent.com that can come from cyberskill-official/cyberos: an exact
-#    subject, a wildcard (for example repo:cyberskill-official/*), a condition on repository_owner only, or no subject condition,
-#    and write the answer (account, result) at the end of the output file.
+# 8. Cloud identity trusts (OIDC). The GitHub API cannot read them.
+#    Check each cloud account that CyberSkill uses (for example Vercel, Supabase, Google Cloud, AWS).
+#    Find each identity provider or trust policy that accepts tokens from token.actions.githubusercontent.com.
+#    Record if it can accept a token of cyberskill-official/cyberos.
+#    It can when it has an exact subject, a wildcard (for example repo:cyberskill-official/*),
+#    a condition on repository_owner only, or no subject condition.
+#    Write the answer (account, result) at the end of the output file.
