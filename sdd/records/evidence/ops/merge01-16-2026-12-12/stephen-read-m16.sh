@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # T-MERGE01-16 read-back, run by Stephen (zintaen, organization owner) from his terminal.
-# It writes ONE file and prints nothing else. Every call returns names and settings only:
+# It writes ONE file and prints its path. Every call returns names and settings only:
 # the secret calls list secret NAMES; GitHub never returns a secret value through these endpoints.
 set -u
 OUT=/private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad/m16/stephen-read-m16.txt
 O=cyberskill-official
 R=cyberskill-official/cyberos
+mkdir -p "$(dirname "$OUT")" || exit 1
 run() { echo "## $(date '+%Y-%m-%d %H:%M:%S %z')"; echo "\$ gh api $*"; gh api "$@" 2>&1; echo "rc=$?"; echo; }
 {
 run user --jq '{login,id}'
@@ -46,9 +47,10 @@ for id in 5736780984 5737772929 5737865997 5738039640 5738831490 5741065617; do
   run "repos/$O/.github/rulesets/rule-suites/$id" --jq '{id,ref,after_sha,result,rule_evaluations}'
 done
 run "repos/$R/rulesets?includes_parents=true&per_page=100" --jq '.[]|[.id,.name,.target,.source_type,.enforcement]|@tsv'
-} > "$OUT" 2>&1
+} > "$OUT" 2>&1 || { echo "not written: $OUT"; exit 1; }
 echo "written: $OUT"
 # 8. Cloud identity trusts (OIDC): not readable through the GitHub API. In each cloud account that CyberSkill uses
 #    (for example Vercel, Supabase, Google Cloud, AWS), check whether any identity provider or trust policy
-#    accepts tokens from token.actions.githubusercontent.com with a subject or repository of cyberskill-official/cyberos,
+#    accepts tokens from token.actions.githubusercontent.com that can come from cyberskill-official/cyberos: an exact
+#    subject, a wildcard (for example repo:cyberskill-official/*), a condition on repository_owner only, or no subject condition,
 #    and write the answer (account, result) at the end of the output file.
