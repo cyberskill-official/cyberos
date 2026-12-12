@@ -55,7 +55,7 @@ From the workflow files of cyberos at 107ee41fb: only `kit-release.yml` (environ
 
 Files in this folder:
 
-- `stephen-read-m16-2209.txt`: a byte copy of the output of `stephen-read-m16.sh`, run by Stephen as zintaen on 2026-12-12 from 22:08:39 to about 22:09 +07. SHA-256 df3b813958b7f35cbeb5ca4dc51d97b1301847ae88942bdcf6485d23c3808062. It holds secret names and repository names only, no secret value or token.
+- `stephen-read-m16-2209-redacted.txt`: the output of `stephen-read-m16.sh`, run by Stephen as zintaen on 2026-12-12 from 22:08:39 to about 22:09 +07, with one change: the name of a client repository (five organization secrets are selected for it) is replaced by `[client repository, name redacted]`. SHA-256 of this copy 23085e584a0319c4b067deb1554c3219782ce9c2eb055d3d985e6c7ffa4f2b47. The unredacted output (SHA-256 df3b813958b7f35cbeb5ca4dc51d97b1301847ae88942bdcf6485d23c3808062) stays outside the repository. It holds no secret value or token.
 - `answers-2216.md`: the read results and Stephen's answers as the coordinator relayed them. SHA-256 2fa9fe3b0f9bf54cfc5043acd0ee53ffabe4d9a90a2e3442388f9d05ccbf7af5.
 
 What the read shows:
@@ -64,5 +64,8 @@ What the read shows:
 - T16-Q2: the environments copilot, Preview and Production have 0 secrets each, no protection rule and no branch policy. Nothing to remove. A read-back only.
 - T16-Q3: the teams sdd-release (bypass of ruleset 26925953) and kit-release (bypass of ruleset 24803762) each hold one member, zintaen. cyberskill-agent is in neither. A read-back only.
 - T16-Q4: the App cyberskill-commit-identity (app_id 5795040) has the permission Members: read only. A read-back only.
+- The organization's plan: Team, 13 seats, 12 filled.
+- The secrets that a branch workflow of cyberos can read: no repository secret; the organization secrets `COMMIT_IDENTITY_APP_KEY`, `PLUGINS_SYNC_APP_ID` and `PLUGINS_SYNC_APP_PRIVATE_KEY`, each with the visibility "all". Plan section 31 "Required workflows" item 6 accepts only the first. The App cyberskill-plugins-sync is on all repositories with contents, actions and pull_requests write. Q31 of the v0.29 manifest asks Stephen about the two plugins-sync secrets.
+- Ruleset 27135947: it is in no rule evaluation of the six `.github` rule suites (5736780984, 5737772929, 5737865997, 5738039640, 5738831490, 5741065617), although each of those merges changed a path that it restricts, and it is in no ruleset list of cyberos (`targets=branch,tag,push`, `includes_parents=true`). On 2026-11-17 it was evaluated (PRG-3440). So the read supports the inference of PRG-3444: while both repositories are public, 27135947 does not apply to them.
 - T16-Q5: the cyberos OIDC subject claim is the default (`use_default` true, prefix `repo:cyberskill-official/cyberos`); the organization has no custom template (HTTP 404). Stephen states that no cloud trust (AWS, GCP or Azure) accepts a cyberos token. Closed.
 - New item, outside the text of T-MERGE01-16: third-party Apps are installed on all repositories of the organization with wide write permissions (for example antigravity-for-github: administration, secrets and workflows write; vercel and cloudflare-workers-and-pages: administration write; several others: workflows write). Stephen's answer: open item app-permissions-review, for the next revision of SDD-MERGE-01; no change today.
