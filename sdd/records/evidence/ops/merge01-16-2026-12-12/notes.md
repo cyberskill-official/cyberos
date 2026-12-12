@@ -50,3 +50,19 @@ Read:
 Not readable by the agent token (HTTP 403): the Actions workflow permissions of the organization and of cyberos (`can_approve_pull_request_reviews`), the Actions permissions of cyberos, the repository, organization and environment secrets, the repository variables, the organization rulesets, the App installations, the teams, the organization membership of the agent, and the rule suites of cyberos. The organization plan reads as null.
 
 From the workflow files of cyberos at 107ee41fb: only `kit-release.yml` (environment `kit-release`) and `sdd-release.yml` (environment `release`) name an environment. No workflow asks for `id-token`. This describes only the workflow files. It does not read the cloud identity trusts. Each cloud account holds its own trusts. A branch workflow of any writer can ask for `id-token`. The required `commit-identity.yml` of the `.github` repository (blob 8cefad407eff290b058138a877ef93ffaf8166da) says that its App `cyberskill-commit-identity` has "Members: read only" and asks for `permission-members: read`.
+
+## Stephen's read of 2026-12-12 22:08 +07 and his answers (DEC-501)
+
+Files in this folder:
+
+- `stephen-read-m16-2209.txt`: a byte copy of the output of `stephen-read-m16.sh`, run by Stephen as zintaen on 2026-12-12 from 22:08:39 to about 22:09 +07. SHA-256 df3b813958b7f35cbeb5ca4dc51d97b1301847ae88942bdcf6485d23c3808062. It holds secret names and repository names only, no secret value or token.
+- `answers-2216.md`: the read results and Stephen's answers as the coordinator relayed them. SHA-256 2fa9fe3b0f9bf54cfc5043acd0ee53ffabe4d9a90a2e3442388f9d05ccbf7af5.
+
+What the read shows:
+
+- T16-Q1: "Allow GitHub Actions to create and approve pull requests" is already off at organization level and at cyberos level (`can_approve_pull_request_reviews` false). A read-back only.
+- T16-Q2: the environments copilot, Preview and Production have 0 secrets each, no protection rule and no branch policy. Nothing to remove. A read-back only.
+- T16-Q3: the teams sdd-release (bypass of ruleset 26925953) and kit-release (bypass of ruleset 24803762) each hold one member, zintaen. cyberskill-agent is in neither. A read-back only.
+- T16-Q4: the App cyberskill-commit-identity (app_id 5795040) has the permission Members: read only. A read-back only.
+- T16-Q5: the cyberos OIDC subject claim is the default (`use_default` true, prefix `repo:cyberskill-official/cyberos`); the organization has no custom template (HTTP 404). Stephen states that no cloud trust (AWS, GCP or Azure) accepts a cyberos token. Closed.
+- New item, outside the text of T-MERGE01-16: third-party Apps are installed on all repositories of the organization with wide write permissions (for example antigravity-for-github: administration, secrets and workflows write; vercel and cloudflare-workers-and-pages: administration write; several others: workflows write). Stephen's answer: open item app-permissions-review, for the next revision of SDD-MERGE-01; no change today.
