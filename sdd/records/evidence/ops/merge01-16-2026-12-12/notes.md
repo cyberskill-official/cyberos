@@ -24,7 +24,7 @@ This section tells to which repositories the ruleset applies. GitHub Docs say th
 - 27135947 is not in the rulesets list (`includes_parents=true`) of either repository. The repository endpoint gives HTTP 404 for it.
 - `.github` became public on 2026-12-05 (DEC-390). The four rule suites of 2026-11-17 that bypassed 27135947 (02:09 read-back; PRG-3432, PRG-3440) are from a time when that repository was private or internal (less visible than cyberos; DEC-390).
 
-So, from the docs and these reads, 27135947 does not stop a push to these two repositories while they are public. It is not a second reason, next to DEC-440, that stops the agent account from pushing a workflow change today. The read-back of T-MERGE01-18 (a push of a workflow change to a test branch by the agent account) can pass while `cyberskill-official/cyberos` is public. If that repository becomes private or internal, 27135947 refuses each push that changes those paths by an account that is not an organization owner. Then that read-back cannot pass, and the agent cannot push its own workflow changes after DEC-440 ends. This is an inference from the docs. A direct read can test it. On 2026-12-11, after `.github` became public, six bypass merges on its `main` changed paths that 27135947 restricts:
+So, from the docs and these reads, 27135947 does not stop a push to these two repositories while they are public. It is not a second reason, next to DEC-440, that stops the agent account from pushing a workflow change today. The read-back of T-MERGE01-18 (a push of a workflow change to a test branch by the agent account) can pass while `cyberskill-official/cyberos` is public. If that repository becomes private or internal, 27135947 refuses each push that changes those paths by an account that is not an organization owner. Then that read-back cannot pass, and the agent cannot push its own workflow changes after DEC-440 ends. This is an inference from the docs. A direct read can test it. On 2026-12-11, after `.github` became public, six bypass merges on its `main` changed paths that 27135947 restricts (rule suites and pull requests: `../rule-insights-dotgithub/2026-12-12-classification.md`; changed files: `dotgithub-merge-files-1213.txt` in this folder, agent-token read of 2026-12-12 12:13 +07):
 
 - rule suites 5736780984 (#21) and 5741065617 (#26): `CODEOWNERS`;
 - rule suites 5737772929 (#22) and 5737865997 (#24): `.github/workflows/sync-org-standards-plugin.yml`;
@@ -37,7 +37,7 @@ The change that the approved texts need (item ruleset-27135947-texts): plan sect
 
 ## Agent-token reads for T-MERGE01-16 (2026-12-12 11:43 to 11:44 +07)
 
-File: `agent-token-reads-1143.txt` in this folder: each command, its time and its full output. The token is the token of `cyberskill-agent` (write role on cyberos). It holds no secret value: the secret-list calls gave HTTP 403.
+File: `agent-token-reads-1143.txt` in this folder: each command, its time and its full output. The token is the token of `cyberskill-agent` (write role on cyberos). The file holds no secret value. The secret-list calls gave HTTP 403.
 
 Read:
 

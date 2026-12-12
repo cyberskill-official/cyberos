@@ -1,0 +1,30 @@
+## 2026-12-12 12:13:01 +0700
+$ gh api repos/cyberskill-official/.github/pulls/21/files --jq '[.[].filename]'
+["CODEOWNERS"]
+rc=0
+
+## 2026-12-12 12:13:02 +0700
+$ gh api repos/cyberskill-official/.github/pulls/22/files --jq '[.[].filename]'
+[".claude-plugin/marketplace.json",".github/workflows/sync-org-standards-plugin.yml","AGENTS.md","docs/README.md","docs/standards/ai-agents.md","plugins/cyberskill-org-standards/.claude-plugin/plugin.json","plugins/cyberskill-org-standards/README.md"]
+rc=0
+
+## 2026-12-12 12:13:03 +0700
+$ gh api repos/cyberskill-official/.github/pulls/24/files --jq '[.[].filename]'
+[".github/workflows/sync-org-standards-plugin.yml","workflow-templates/publish-calver.yml"]
+rc=0
+
+## 2026-12-12 12:13:03 +0700
+$ gh api repos/cyberskill-official/.github/pulls/23/files --jq '[.[].filename]'
+[".github/workflows/gate.yml",".github/workflows/review-evidence.yml"]
+rc=0
+
+## 2026-12-12 12:13:04 +0700
+$ gh api repos/cyberskill-official/.github/pulls/25/files --jq '[.[].filename]'
+[".claude-plugin/marketplace.json",".github/workflows/commit-identity.yml","AGENTS.md","docs/standards/ai-agents.md","docs/standards/commit-identity.md","docs/standards/release.md","plugins/cyberskill-org-standards/.claude-plugin/plugin.json","plugins/cyberskill-org-standards/README.md","plugins/cyberskill-org-standards/skills/cyberskill-org-standards/SKILL.md","plugins/cyberskill-org-standards/skills/cyberskill-org-standards/references/repo-matrix.md","plugins/cyberskill-org-standards/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs","templates/AGENTS.md"]
+rc=0
+
+## 2026-12-12 12:13:05 +0700
+$ gh api repos/cyberskill-official/.github/pulls/26/files --jq '[.[].filename]'
+["CODEOWNERS","settings.yml"]
+rc=0
+
