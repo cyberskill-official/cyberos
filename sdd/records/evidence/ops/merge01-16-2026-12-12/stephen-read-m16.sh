@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T-MERGE01-16 read-back, run by Stephen (zintaen, organization owner) from his terminal.
-# It writes ONE file and prints its path. Every call returns names and settings only:
-# the secret calls list secret NAMES; GitHub never returns a secret value through these endpoints.
+# It writes one file and prints its path. Every call returns names and settings only.
+# The secret calls list secret names. GitHub does not return a secret value through these endpoints.
 set -u
 OUT=/private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad/m16/stephen-read-m16.txt
 O=cyberskill-official
@@ -16,16 +16,16 @@ run "orgs/$O" --jq '{plan:.plan.name,seats:.plan.seats,filled_seats:.plan.filled
 run "orgs/$O/actions/permissions/workflow"
 run "repos/$R/actions/permissions/workflow"
 # 3. Secrets that a branch workflow of cyberos can read (names only)
-run "repos/$R/actions/secrets" --jq '{total_count,names:[.secrets[].name]}'
-run "repos/$R/actions/organization-secrets" --jq '{total_count,secrets:[.secrets[]|{name,visibility}]}'
-run "orgs/$O/actions/secrets" --jq '{total_count,secrets:[.secrets[]|{name,visibility}]}'
-secrets=$(gh api "orgs/$O/actions/secrets" --jq '.secrets[]|select(.visibility=="selected")|.name' 2>/dev/null) || secrets=
+run "repos/$R/actions/secrets?per_page=100" --jq '{total_count,names:[.secrets[].name]}'
+run "repos/$R/actions/organization-secrets?per_page=100" --jq '{total_count,secrets:[.secrets[]|{name,visibility}]}'
+run "orgs/$O/actions/secrets?per_page=100" --jq '{total_count,secrets:[.secrets[]|{name,visibility}]}'
+secrets=$(gh api "orgs/$O/actions/secrets?per_page=100" --jq '.secrets[]|select(.visibility=="selected")|.name' 2>/dev/null) || secrets=
 for s in $secrets; do
-  run "orgs/$O/actions/secrets/$s/repositories" --jq "{secret:\"$s\",repositories:[.repositories[].full_name]}"
+  run "orgs/$O/actions/secrets/$s/repositories?per_page=100" --jq "{secret:\"$s\",total_count,repositories:[.repositories[].full_name]}"
 done
 for e in copilot Preview Production kit-release release; do
   run "repos/$R/environments/$e" --jq '{name,deployment_branch_policy,protection_rules}'
-  run "repos/$R/environments/$e/secrets" --jq '{total_count,names:[.secrets[].name]}'
+  run "repos/$R/environments/$e/secrets?per_page=100" --jq '{total_count,names:[.secrets[].name]}'
   run "repos/$R/environments/$e/deployment-branch-policies" --jq '[.branch_policies[]|{name,type}]'
 done
 # 4. Tag rulesets and their bypass teams; members of each bypass team
@@ -42,7 +42,7 @@ for t in $a $b; do
 done
 # 5. App of COMMIT_IDENTITY_APP_KEY (cyberskill-commit-identity): installation permissions
 run "orgs/$O/installations?per_page=100" --jq '.installations[]|{app_slug,app_id,repository_selection,permissions}'
-# 6. OIDC: subject claim templates (the cloud side is read in each cloud console, not here)
+# 6. OIDC: subject claim templates (Stephen reads the cloud side in each cloud console, as part 8 says)
 run "orgs/$O/actions/oidc/customization/sub"
 run "repos/$R/actions/oidc/customization/sub"
 # 7. Push rulesets seen by an owner on cyberos (does 27135947 apply to this public repository?)
