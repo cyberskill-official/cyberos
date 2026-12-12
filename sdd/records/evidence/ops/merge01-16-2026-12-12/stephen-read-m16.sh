@@ -17,7 +17,7 @@ run "orgs/$O/actions/permissions/workflow"
 run "repos/$R/actions/permissions/workflow"
 # 3. Secrets that a branch workflow of cyberos can read (names only)
 run "repos/$R/actions/secrets?per_page=100" --jq '{total_count,names:[.secrets[].name]}'
-run "repos/$R/actions/organization-secrets?per_page=100" --jq '{total_count,secrets:[.secrets[]|{name,visibility}]}'
+run "repos/$R/actions/organization-secrets?per_page=100" --jq '{total_count,names:[.secrets[].name]}'
 run "orgs/$O/actions/secrets?per_page=100" --jq '{total_count,secrets:[.secrets[]|{name,visibility}]}'
 secrets=$(gh api "orgs/$O/actions/secrets?per_page=100" --jq '.secrets[]|select(.visibility=="selected")|.name' 2>/dev/null) || secrets=
 for s in $secrets; do
@@ -50,7 +50,7 @@ run "repos/$R/actions/oidc/customization/sub"
 for id in 5736780984 5737772929 5737865997 5738039640 5738831490 5741065617; do
   run "repos/$O/.github/rulesets/rule-suites/$id" --jq '{id,ref,after_sha,result,rule_evaluations}'
 done
-run "repos/$R/rulesets?includes_parents=true&per_page=100" --jq '.[]|[.id,.name,.target,.source_type,.enforcement]|@tsv'
+run "repos/$R/rulesets?includes_parents=true&targets=branch,tag,push&per_page=100" --jq '.[]|[.id,.name,.target,.source_type,.enforcement]|@tsv'
 } > "$OUT" 2>&1 || { echo "not written: $OUT"; exit 1; }
 echo "written: $OUT"
 # 8. Cloud identity trusts (OIDC). The GitHub API cannot read them.
