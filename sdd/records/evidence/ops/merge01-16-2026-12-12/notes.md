@@ -55,7 +55,7 @@ From the workflow files of cyberos at 107ee41fb: only `kit-release.yml` (environ
 
 Files in this folder:
 
-- `stephen-read-m16-2209-redacted.txt`: the output of `stephen-read-m16.sh`, run by Stephen as zintaen on 2026-12-12 from 22:08:39 to about 22:09 +07, with one change: the name of a client repository (five organization secrets are selected for it) is replaced by `[client repository, name redacted]`. SHA-256 of this copy 23085e584a0319c4b067deb1554c3219782ce9c2eb055d3d985e6c7ffa4f2b47. The unredacted output (SHA-256 df3b813958b7f35cbeb5ca4dc51d97b1301847ae88942bdcf6485d23c3808062) stays outside the repository. It holds no secret value or token.
+- `stephen-read-m16-2209-redacted.txt`: the output of `stephen-read-m16.sh`, run by Stephen as zintaen on 2026-12-12 from 22:08:39 to about 22:09 +07, with two changes: the name of a client repository (five organization secrets are selected for it) is replaced by `[client repository, name redacted]`, and two team names that hold a client name are replaced by `[team name redacted]` (their team ids stay). SHA-256 of this copy aed06f5651d6801a12d6db7b63df1328f4371266a503170c7834146bfbcc9a80. The unredacted output stays outside the repository, with its hash. It holds no secret value or token.
 - `answers-2216.md`: the read results and Stephen's answers as the coordinator relayed them. SHA-256 2fa9fe3b0f9bf54cfc5043acd0ee53ffabe4d9a90a2e3442388f9d05ccbf7af5.
 
 What the read shows:

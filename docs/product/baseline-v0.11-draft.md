@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.11
-status: draft delta, candidate 26; not ready for acceptance. Part A (a GOD holder acts as Stephen, D-080 and D-081) is written. Part B (GOD as developer mode, REV-SDD-GOD-DEV-MODE-DRAFT, folded in by DEC-499 Q16 = C) waits for Stephen's answers to Q21 and Q22 of sdd/plan/ops/revision-v0.29.md section 7a. Where part A depends on an open question of section 7a, the text has the recommended option and says "(open: Qnn)". The merged text docs/product/baseline-v0.11.md and the SHA-256 of its subject are built when both parts are final, by a merge script like sdd/records/evidence/baseline/v010-merge-2026-12-07/merge_v010.py
+status: draft delta, candidate 27; not ready for acceptance. Part A (a GOD holder acts as Stephen, D-080 and D-081) is written. Part B (GOD as developer mode, REV-SDD-GOD-DEV-MODE-DRAFT, folded in by DEC-499 Q16 = C) waits for Stephen's answers to Q21 and Q22 of sdd/plan/ops/revision-v0.29.md section 7a. Where part A depends on an open question of section 7a, the text has the recommended option and says "(open: Qnn)". The merged text docs/product/baseline-v0.11.md and the SHA-256 of its subject are built when both parts are final, by a merge script like sdd/records/evidence/baseline/v010-merge-2026-12-07/merge_v010.py
 derives_from: v0.10 accepted subject sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437 (docs/product/baseline-v0.10.md, DEC-431)
 revision_scope: part A - DEC-497 and DEC-499, a GOD holder acts as Stephen in this repository; part B - DEC-427, DEC-429 and DEC-430, GOD as developer mode
 open_item: rev029-baseline (owner analyst for the draft, Stephen for acceptance); plan sdd/plan/ops/revision-v0.29.md (REV-SDD-029)
@@ -19,7 +19,8 @@ prepared: 2026-12-12 (Claude, analyst)
 
 - **H - DEC-497 (2026-12-12):** an account that Stephen grants GOD acts with authority equal to his own, and asks him first only about spending or a logic conflict.
 - **H - DEC-499 (2026-12-12):** his answers Q1 to Q20 of revision v0.29: the scope, the sessions, the credentials, the dangerous pull request of a holder, gate verdicts, decisions, spending, irreversible acts, revocation, the kept rows, the safeguards, his own owner role, database pushes and release tags, and one revision for both parts.
-- **H - DEC-500 (2026-12-12):** Stephen removes the Organization admin bypass actor of ruleset 24409527 before any grant row, and turns off "Allow GitHub Actions to create and approve pull requests".
+- **H - DEC-500 (2026-12-12):** Stephen removes the Organization admin bypass actor of ruleset 24409527 before any grant row, and turns off "Allow GitHub Actions to create and approve pull requests" (already off, DEC-501).
+- **H - DEC-501 (2026-12-12):** Stephen's T-MERGE01-16 read: the Actions approval setting is already off, and copilot, Preview and Production hold no secret; read-backs only.
 - **H - DEC-427, DEC-429, DEC-430 (2026-12-07), part B:** GOD is developer mode: every limit goes, except the terms that Stephen kept.
 
 v0.10 says that the agent account never holds GOD in CyberSkill's own installation or in this repository (D-075), that it never approves (D-004, D-075, D-078), that it never changes a setting, a ruleset or a protection (D-078), and that its dangerous pull request needs Stephen's approval (D-078, D-079). The approved texts cannot differ from the baseline, so these departures need a baseline delta before the Gate 1 of revision v0.29. Until Stephen accepts v0.11, baseline v0.10 governs; until he adopts constitution v0.16, v0.15 governs; DEC-440 holds until T-MERGE01-18 (proposal 12); before the grant row no account other than Stephen holds GOD here.
