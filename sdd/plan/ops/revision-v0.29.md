@@ -3,7 +3,7 @@ id: REV-SDD-029
 title: Revision v0.29 - change manifest (a GOD grant to an agent account whose acts count as Stephen's own acts; what still goes to Stephen)
 date: 2026-12-12
 status: manifest with open questions for Stephen; no approved text and no baseline is changed yet; candidate 1 of the text changes follows his answers, as the outline of revision v0.26 did (REV-SDD-026-OUTLINE)
-derives_from: DEC-497 (Stephen's direction, his answers in AskUserQuestion received 2026-12-12 at 14:42 and about 14:50 +07, as the coordinator relayed them); DEC-498 (his answers to the T-MERGE01-16 questions of the same messages); baseline v0.10 D-004, D-065, D-075, D-076, D-077, D-078, D-079, U-60 A; DEC-282, DEC-283, DEC-342, DEC-350, DEC-352, DEC-357, DEC-389, DEC-424 to DEC-430, DEC-440, DEC-479, DEC-441, DEC-445, DEC-489 to DEC-492, DEC-496; PRG-3443 to PRG-3447; constitution v0.15 C-05a, C-08, C-11, C-14, C-26, C-31, C-32, C-34, C-35, C-37, C-39, C-40, C-41; spec v0.37 REQ-AGT-03, REQ-RUN-02, REQ-MERGE-01 to REQ-MERGE-04; plan v0.42 section 31; tasks v0.42 T-MERGE01-15 to T-MERGE01-18; ADR-007, ADR-019; REV-SDD-GOD-DEV-MODE-DRAFT
+derives_from: DEC-497 (Stephen's direction, his answers in AskUserQuestion received 2026-12-12 at 14:42 and about 14:50 +07, as the coordinator relayed them); DEC-498 (his answers to the T-MERGE01-16 questions of the same messages); baseline v0.10 D-004, D-065, D-075, D-076, D-077, D-078, D-079, U-59 A, U-60 A; DEC-282, DEC-283, DEC-342, DEC-350, DEC-352, DEC-357, DEC-389, DEC-424 to DEC-430, DEC-440, DEC-479, DEC-441, DEC-445, DEC-489 to DEC-492, DEC-496; DEC-066, DEC-067, DEC-122, DEC-150, DEC-362; PRG-3001, PRG-3014, PRG-3015, PRG-3394, PRG-3443 to PRG-3447; constitution v0.15 C-05a, C-08, C-11, C-14, C-26, C-31, C-32, C-34, C-35, C-37, C-39, C-40, C-41; spec v0.37 REQ-AGT-03, REQ-RUN-02, REQ-MERGE-01 to REQ-MERGE-04; plan v0.42 section 31; tasks v0.42 T-MERGE01-15 to T-MERGE01-18; ADR-007, ADR-019; REV-SDD-GOD-DEV-MODE-DRAFT
 owner: Stephen Cheng (answers, acceptance of the baseline delta, Gate 1, adoption of constitution v0.16); Claude (analyst, draft)
 branch: analyst/god-role-2026-12-12
 ---
@@ -95,6 +95,8 @@ Q10 asks whether irreversible acts also go to him.
 
 ## 6. What must change (by place)
 
+If Q6 = C, read each condition on Q5 in this section as if Q5 = C.
+
 Baseline (v0.11 delta, accepted by Stephen before Gate 1). In every case: D-075 (the account never holds GOD here; its rationale "never invoke, assume or anticipate a GOD override"). In every case: D-078. Its rationale says "What stays with a person: gate verdicts, database pushes, spending, tags and releases, approved-text changes and open choices". Another sentence says that the agent "never changes a setting, a ruleset or a protection". A holder makes setting changes in every option. The D-078 sentence on Stephen's approval changes if Q4 is not D, and its gate-verdict text if Q5 is not C. In every case: the section "GOD over every rule - v0.7" proposal 1 ("there is no narrower grant") and proposal 6 (the agent account never holds GOD here). D-077 (the runner holds only its own tokens, with no administration right, and never changes rulesets), if Q2 = A or a runner uses the holder's credentials. In every case: D-065 ("The role carries no restriction"), because the limits of this manifest restrict the role (section 3 item 1). D-004 (its v0.6 clause: never gives an approval that the code host, the rules file or SDD asks of a person; its v0.9 clause: never approves) and the D-075 sentence "It never approves anything a person must approve", if Q4 is not D or Q5 is not C. If Q19 = B: the D-077 sentence "a database push is always an approval request a person carries out". D-076, if Q5 is not C, Q6 is not C, Q8 = B or Q19 = B. Then a holder records verdicts or decisions, grants spending under the amount of Q8 B, or authorizes a database push or a release tag in this repository. D-076 names these as request kinds that Stephen grants. Two sentences change: "How this repository records a grant: for work here, the analyst session quotes the grant" and "The agent account never grants". The installation sentences of D-076 ("Stephen for every kind") change only if Q1 = B. Section 3 item 4 says that the kind (a) acts of a holder in this repository are not inbox requests. D-079 (Stephen's approval when a commit is not the author's), if Q4 is not D. U-60 A (the statement before each act; only S grants and revokes), if Q7 = A or Q14 = B.
 
 Constitution (v0.16):
@@ -181,6 +183,8 @@ Each question has options, the trade-offs and a recommendation. None is decided 
 ## 9. Review history
 
 Candidate 1 (ef56313b7): drafted by the analyst session of 2026-12-12 that starts at 14:51 +07.
+
+Round 12 (independent agent, on 462f1f85d): 0 high, 0 medium, 3 low. Candidate 13 fixes the three lows: the Q5 conditions read as Q5 = C when Q6 = C; `derives_from` names U-59 A and the DEC and PRG rows the body cites; PRG-3461 names all three findings of round 11. No review round ran on candidate 13.
 
 Round 11 (independent agent, on a52676c8f): 0 high, 1 medium, 2 low. Candidate 12 answers them: M-1 Q6 C states its effect on Q5; L-1 "in this repository"; L-2 `derives_from` completed.
 
