@@ -1,0 +1,52 @@
+# Ruleset 27135947 and the agent-token reads for T-MERGE01-16 (2026-12-12)
+
+## Ruleset 27135947 (owners-only-workflow-changes)
+
+File: `readback-27135947-1140.txt` in this folder. It is a byte copy of the output that Stephen saved from his terminal (account zintaen) on 2026-12-12 at 11:40 +07. SHA-256 ef3f95e10dac4ca1bfb9c01fb609eaf5df26dc4124dc04b4faf0403ad4ca7a46. It holds no token or other secret.
+
+Commands, as the coordinator reports them:
+
+```
+gh api orgs/cyberskill-official/rulesets/27135947 --jq '{id,name,target,source_type,enforcement,updated_at,bypass_actors,conditions,rules:[.rules[]|{type,parameters}]}'
+gh api orgs/cyberskill-official/rulesets/27135947/history --jq '.[]|[.version_id,.actor.id,.updated_at]|@tsv'
+```
+
+What it shows:
+
+- An organization ruleset with the target `push`. Enforcement is active. The condition includes `~ALL` repositories and excludes none.
+- One rule, `file_path_restriction`, on `.github/workflows/**`, `.github/actions/**`, `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`.
+- One bypass actor: `OrganizationAdmin`, mode `always`.
+- One version, 57511500, by user 339043721, on 2026-11-12 at 23:29:25 +07. The ruleset has not changed since.
+
+This section tells to which repositories the ruleset applies. GitHub Docs say that a push ruleset blocks pushes "to a private or internal repository and that repository's entire fork network" (about-rulesets, "Push rulesets"; creating-rulesets-for-repositories-in-your-organization: "You can create a push ruleset for private or internal repositories in your organization"). The docs do not say what a push ruleset that targets all repositories does in a public repository. Agent-token reads of 2026-12-12 (`agent-token-reads-1143.txt` for the visibility of both repositories and for cyberos; `../rule-insights-dotgithub/2026-12-12-readback-0209.md` for the rulesets of `.github`):
+
+- `cyberskill-official/cyberos` and `cyberskill-official/.github` are both public.
+- 27135947 is not in the rulesets list (`includes_parents=true`) of either repository. The repository endpoint gives HTTP 404 for it.
+- `.github` became public on 2026-12-05 (DEC-390). The four rule suites of 2026-11-17 that bypassed 27135947 (02:09 read-back; PRG-3432, PRG-3440) are from a time when that repository was private or internal (less visible than cyberos; DEC-390).
+
+So, from the docs and these reads, 27135947 does not stop a push to these two repositories while they are public. It is not a second reason, next to DEC-440, that stops the agent account from pushing a workflow change today. The read-back of T-MERGE01-18 (a push of a workflow change to a test branch by the agent account) can pass while `cyberskill-official/cyberos` is public. If that repository becomes private or internal, 27135947 refuses each push that changes those paths by an account that is not an organization owner. Then that read-back cannot pass, and the agent cannot push its own workflow changes after DEC-440 ends. This is an inference from the docs. A direct read can test it. On 2026-12-11, after `.github` became public, six bypass merges on its `main` changed paths that 27135947 restricts (rule suites and pull requests: `../rule-insights-dotgithub/2026-12-12-classification.md`; changed files: `dotgithub-merge-files-1213.txt` in this folder, agent-token read of 2026-12-12 12:13 +07):
+
+- rule suites 5736780984 (#21) and 5741065617 (#26): `CODEOWNERS`;
+- rule suites 5737772929 (#22) and 5737865997 (#24): `.github/workflows/sync-org-standards-plugin.yml`;
+- rule suite 5738039640 (#23): `gate.yml` and `review-evidence.yml`;
+- rule suite 5738831490 (#25): `commit-identity.yml`.
+
+The `rule_evaluations` of these rule suites show whether GitHub evaluated 27135947 there. The agent token gets HTTP 403 on them, so Stephen's read script (`stephen-read-m16.sh` in this folder, part 7) reads them.
+
+The change that the approved texts need (item ruleset-27135947-texts): plan section 31 item 4 and ADR-007 Decision 10 name the organization rulesets that apply to `main` of the `.github` repository. If the inference holds, they are correct today. The next revision adds one sentence that names 27135947, says that it applies only while a repository is private or internal, and gives the risk for T-MERGE01-18 if cyberos becomes private. If Stephen's read shows that 27135947 applies to public repositories, the texts miss it, and T-MERGE01-18 cannot pass while 27135947 applies to cyberos.
+
+## Agent-token reads for T-MERGE01-16 (2026-12-12 11:43 to 11:44 +07)
+
+File: `agent-token-reads-1143.txt` in this folder: each command, its time and its full output. The token is the token of `cyberskill-agent` (write role on cyberos). The file holds no secret value. The secret-list calls gave HTTP 403.
+
+Read:
+
+- The rulesets of cyberos with their source (`includes_parents=true`): five organization rulesets (27043586, 27176482, 27433105, 27428207, 27176481) and five repository rulesets (24664780, 24409527, 24803762, 24664981, 26925953).
+- The rules on `impl/first-wave` and their rulesets.
+- The environments of cyberos and their branch policies. `copilot`, `Preview` and `Production` have no deployment branch policy and no protection rule. `kit-release` and `release` have custom branch policies.
+- The tag rulesets `protect-sdd-release-tags` (26925953, `refs/tags/sdd-v*`) and `protect-kit-release-tags` (24803762, `refs/tags/kit-v*`): rules creation, update and deletion, enforcement active. The token cannot read their bypass actors (`bypass_actors` null).
+- The copy under `sdd/required-workflows/` on `impl/first-wave` has the same blob SHAs as the files in `.github/workflows/` on `main` of the `.github` repository: `gate.yml` 9059cc7fe7804dae3ea3ca6ea1c2bdd20522c7e4 and `review-evidence.yml` 2918168921b405c10452764064f30052931bd34e.
+
+Not readable by the agent token (HTTP 403): the Actions workflow permissions of the organization and of cyberos (`can_approve_pull_request_reviews`), the Actions permissions of cyberos, the repository, organization and environment secrets, the repository variables, the organization rulesets, the App installations, the teams, the organization membership of the agent, and the rule suites of cyberos. The organization plan reads as null.
+
+From the workflow files of cyberos at 107ee41fb: only `kit-release.yml` (environment `kit-release`) and `sdd-release.yml` (environment `release`) name an environment. No workflow asks for `id-token`. This describes only the workflow files. It does not read the cloud identity trusts. Each cloud account holds its own trusts. A branch workflow of any writer can ask for `id-token`. The required `commit-identity.yml` of the `.github` repository (blob 8cefad407eff290b058138a877ef93ffaf8166da) says that its App `cyberskill-commit-identity` has "Members: read only" and asks for `permission-members: read`.

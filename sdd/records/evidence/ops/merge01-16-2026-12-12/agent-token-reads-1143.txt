@@ -1,0 +1,179 @@
+## 2026-12-12 11:43:21 +0700
+$ gh api user --jq {login,id,type}
+{"id":364269161,"login":"cyberskill-agent","type":"User"}
+rc=0
+
+## 2026-12-12 11:43:21 +0700
+$ gh api repos/cyberskill-official/cyberos/rulesets?includes_parents=true&per_page=100 --jq .[]|[.id,.name,.target,.source_type,.source,.enforcement]|@tsv
+27043586	baseline-default-branch	branch	Organization	cyberskill-official	active
+27176482	lock-tags	tag	Organization	cyberskill-official	active
+27433105	org-commit-identity	branch	Organization	cyberskill-official	active
+27428207	org-require-signed-commits	branch	Organization	cyberskill-official	active
+27176481	protect-long-lived-branches	branch	Organization	cyberskill-official	active
+24664780	protect-custody-tags	tag	Repository	cyberskill-official/cyberos	active
+24409527	protect-impl-first-wave	branch	Repository	cyberskill-official/cyberos	active
+24803762	protect-kit-release-tags	tag	Repository	cyberskill-official/cyberos	active
+24664981	protect-legacy-v1	branch	Repository	cyberskill-official/cyberos	active
+26925953	protect-sdd-release-tags	tag	Repository	cyberskill-official/cyberos	active
+rc=0
+
+## 2026-12-12 11:43:22 +0700
+$ gh api repos/cyberskill-official/cyberos/rules/branches/impl/first-wave --jq .[]|[.type,.ruleset_source_type,.ruleset_source,.ruleset_id]|@tsv
+deletion	Organization	cyberskill-official	27043586
+non_fast_forward	Organization	cyberskill-official	27043586
+pull_request	Organization	cyberskill-official	27433105
+workflows	Organization	cyberskill-official	27433105
+required_signatures	Organization	cyberskill-official	27428207
+deletion	Repository	cyberskill-official/cyberos	24409527
+non_fast_forward	Repository	cyberskill-official/cyberos	24409527
+required_status_checks	Repository	cyberskill-official/cyberos	24409527
+pull_request	Repository	cyberskill-official/cyberos	24409527
+rc=0
+
+## 2026-12-12 11:43:23 +0700
+$ gh api repos/cyberskill-official/cyberos/rules/branches/test-probe-x --jq .[]|[.type,.ruleset_source_type,.ruleset_source,.ruleset_id]|@tsv
+rc=0
+
+## 2026-12-12 11:43:23 +0700
+$ gh api repos/cyberskill-official/cyberos/rulesets/27135947
+{"message":"Not Found","documentation_url":"https://docs.github.com/rest/repos/rules#get-a-repository-ruleset","status":"404"}gh: Not Found (HTTP 404)
+rc=1
+
+## 2026-12-12 11:43:24 +0700
+$ gh api orgs/cyberskill-official --jq {login,plan:.plan.name,two_factor_requirement_enabled,members_can_create_repositories,default_repository_permission}
+{"default_repository_permission":null,"login":"cyberskill-official","members_can_create_repositories":null,"plan":null,"two_factor_requirement_enabled":null}
+rc=0
+
+## 2026-12-12 11:43:24 +0700
+$ gh api orgs/cyberskill-official/actions/permissions/workflow
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/actions/permissions#get-default-workflow-permissions-for-an-organization","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:25 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/permissions/workflow
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/actions/permissions#get-default-workflow-permissions-for-a-repository","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:25 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/permissions
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/actions/permissions#get-github-actions-permissions-for-a-repository","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:26 +0700
+$ gh api repos/cyberskill-official/cyberos/environments --jq .environments[]|{name,id,deployment_branch_policy,protection_rules:[.protection_rules[]?|{type,wait_timer,prevent_self_review,reviewers:[.reviewers[]?|{type,login:(.reviewer.login//.reviewer.slug)}]}]}
+{"deployment_branch_policy":null,"id":26023275550,"name":"copilot","protection_rules":[]}
+{"deployment_branch_policy":{"custom_branch_policies":true,"protected_branches":false},"id":23899588617,"name":"kit-release","protection_rules":[{"prevent_self_review":null,"reviewers":[],"type":"branch_policy","wait_timer":null}]}
+{"deployment_branch_policy":null,"id":16691445946,"name":"Preview","protection_rules":[]}
+{"deployment_branch_policy":null,"id":15454448505,"name":"Production","protection_rules":[]}
+{"deployment_branch_policy":{"custom_branch_policies":true,"protected_branches":false},"id":26803741002,"name":"release","protection_rules":[{"prevent_self_review":null,"reviewers":[],"type":"branch_policy","wait_timer":null}]}
+rc=0
+
+## 2026-12-12 11:43:27 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/secrets --jq {total_count,names:[.secrets[].name]}
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/actions/secrets#list-repository-secrets","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:27 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/organization-secrets --jq {total_count,secrets:[.secrets[]|{name,visibility}]}
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/actions/secrets#list-repository-organization-secrets","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:28 +0700
+$ gh api orgs/cyberskill-official/actions/secrets --jq {total_count,secrets:[.secrets[]|{name,visibility}]}
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/actions/secrets#list-organization-secrets","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:29 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/variables --jq {total_count,names:[.variables[].name]}
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/actions/variables#list-repository-variables","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:29 +0700
+$ gh api repos/cyberskill-official/cyberos/contents/sdd/required-workflows?ref=impl/first-wave --jq .[]|[.name,.sha,.size]|@tsv
+gate.yml	9059cc7fe7804dae3ea3ca6ea1c2bdd20522c7e4	44446
+review-evidence.yml	2918168921b405c10452764064f30052931bd34e	6759
+rc=0
+
+## 2026-12-12 11:43:30 +0700
+$ gh api repos/cyberskill-official/.github/contents/.github/workflows?ref=main --jq .[]|[.name,.sha,.size]|@tsv
+ci.yml	f89a5496dcda09aaf21632c395762daf22fbf63d	13137
+cla-check.yml	c58d6e220ebb4c7787eaedd00e720ac8d2550546	4376
+commit-identity.yml	8cefad407eff290b058138a877ef93ffaf8166da	6686
+gate.yml	9059cc7fe7804dae3ea3ca6ea1c2bdd20522c7e4	44446
+review-evidence.yml	2918168921b405c10452764064f30052931bd34e	6759
+sync-org-standards-plugin.yml	812c087662bbf40cf96829dba3c0b34e2534d7e7	2188
+rc=0
+
+## 2026-12-12 11:43:30 +0700
+$ gh api orgs/cyberskill-official/rulesets?per_page=100
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/orgs/rules#get-all-organization-repository-rulesets","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:31 +0700
+$ gh api repos/cyberskill-official/cyberos/rulesets?per_page=100&includes_parents=false --jq .[]|[.id,.name,.target,.enforcement]|@tsv
+24664780	protect-custody-tags	tag	active
+24409527	protect-impl-first-wave	branch	active
+24803762	protect-kit-release-tags	tag	active
+24664981	protect-legacy-v1	branch	active
+26925953	protect-sdd-release-tags	tag	active
+rc=0
+
+## 2026-12-12 11:43:32 +0700
+$ gh api orgs/cyberskill-official/installations --jq .installations[]|{app_slug,app_id,permissions}
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/orgs/orgs#list-app-installations-for-an-organization","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:33 +0700
+$ gh api orgs/cyberskill-official/teams?per_page=100 --jq .[]|[.slug,.privacy]|@tsv
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/teams/teams#list-teams","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:46 +0700
+$ gh api repos/cyberskill-official/cyberos/rulesets/rule-suites?time_period=month&per_page=5 --jq .[]|[.id,.ref,.result]|@tsv
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/repos/rule-suites#list-repository-rule-suites","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:46 +0700
+$ gh api repos/cyberskill-official/cyberos --jq {visibility,private,default_branch}
+{"default_branch":"impl/first-wave","private":false,"visibility":"public"}
+rc=0
+
+## 2026-12-12 11:43:47 +0700
+$ gh api repos/cyberskill-official/.github --jq {visibility,private,default_branch}
+{"default_branch":"main","private":false,"visibility":"public"}
+rc=0
+
+## 2026-12-12 11:43:48 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/permissions/access
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/actions/permissions#get-the-level-of-access-for-workflows-outside-of-the-repository","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:43:48 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/Production/secrets --jq {total_count}
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/reference/actions#list-environment-secrets","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:44:44 +0700
+$ gh api repos/cyberskill-official/cyberos/rulesets/26925953 --jq {id,name,target,enforcement,updated_at,conditions,bypass_actors,rules:[.rules[].type]}
+{"bypass_actors":null,"conditions":{"ref_name":{"exclude":[],"include":["refs/tags/sdd-v*"]}},"enforcement":"active","id":26925953,"name":"protect-sdd-release-tags","rules":["creation","update","deletion"],"target":"tag","updated_at":"2026-11-10T15:24:19.794+07:00"}
+rc=0
+
+## 2026-12-12 11:44:45 +0700
+$ gh api repos/cyberskill-official/cyberos/rulesets/24803762 --jq {id,name,target,enforcement,updated_at,conditions,bypass_actors,rules:[.rules[].type]}
+{"bypass_actors":null,"conditions":{"ref_name":{"exclude":[],"include":["refs/tags/kit-v*"]}},"enforcement":"active","id":24803762,"name":"protect-kit-release-tags","rules":["deletion","update","creation"],"target":"tag","updated_at":"2026-10-10T00:19:09.758+07:00"}
+rc=0
+
+## 2026-12-12 11:44:45 +0700
+$ gh api user/teams --jq .[]|[.organization.login,.slug]|@tsv
+rc=0
+
+## 2026-12-12 11:44:46 +0700
+$ gh api user/memberships/orgs/cyberskill-official --jq {role,state}
+{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest/orgs/members#get-an-organization-membership-for-the-authenticated-user","status":"403"}gh: Resource not accessible by personal access token (HTTP 403)
+rc=1
+
+## 2026-12-12 11:44:46 +0700
+$ gh api repos/cyberskill-official/cyberos/collaborators/cyberskill-agent/permission --jq {permission,role_name}
+{"permission":"write","role_name":"write"}
+rc=0
+

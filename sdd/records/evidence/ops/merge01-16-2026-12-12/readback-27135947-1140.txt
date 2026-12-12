@@ -1,0 +1,2 @@
+{"bypass_actors":[{"actor_id":null,"actor_type":"OrganizationAdmin","bypass_mode":"always"}],"conditions":{"repository_name":{"exclude":[],"include":["~ALL"]}},"enforcement":"active","id":27135947,"name":"owners-only-workflow-changes","rules":[{"parameters":{"ignored_file_paths":[],"restricted_file_paths":[".github/workflows/**",".github/actions/**",".github/CODEOWNERS","CODEOWNERS","docs/CODEOWNERS"]},"type":"file_path_restriction"}],"source_type":"Organization","target":"push","updated_at":"2026-11-12T23:29:25.225+07:00"}
+57511500	339043721	2026-11-12T23:29:25.312+07:00
