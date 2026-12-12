@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.11
-status: draft delta, candidate 14; not ready for acceptance. Part A (a GOD holder acts as Stephen, D-080 and D-081) is written. Part B (GOD as developer mode, REV-SDD-GOD-DEV-MODE-DRAFT, folded in by DEC-499 Q16 = C) waits for Stephen's answers to Q21 and Q22 of sdd/plan/ops/revision-v0.29.md section 7a. Where part A depends on an open question of section 7a, the text has the recommended option and says "(open: Qnn)". The merged text docs/product/baseline-v0.11.md and the SHA-256 of its subject are built when both parts are final, by a merge script like sdd/records/evidence/baseline/v010-merge-2026-12-07/merge_v010.py
+status: draft delta, candidate 15; not ready for acceptance. Part A (a GOD holder acts as Stephen, D-080 and D-081) is written. Part B (GOD as developer mode, REV-SDD-GOD-DEV-MODE-DRAFT, folded in by DEC-499 Q16 = C) waits for Stephen's answers to Q21 and Q22 of sdd/plan/ops/revision-v0.29.md section 7a. Where part A depends on an open question of section 7a, the text has the recommended option and says "(open: Qnn)". The merged text docs/product/baseline-v0.11.md and the SHA-256 of its subject are built when both parts are final, by a merge script like sdd/records/evidence/baseline/v010-merge-2026-12-07/merge_v010.py
 derives_from: v0.10 accepted subject sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437 (docs/product/baseline-v0.10.md, DEC-431)
 revision_scope: part A - DEC-497 and DEC-499, a GOD holder acts as Stephen in this repository; part B - DEC-427, DEC-429 and DEC-430, GOD as developer mode
 open_item: rev029-baseline (owner analyst for the draft, Stephen for acceptance); plan sdd/plan/ops/revision-v0.29.md (REV-SDD-029)
