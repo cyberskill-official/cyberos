@@ -244,6 +244,9 @@ export const GOD_CODES = {
     { sentence: "A GOD act does not change or delete a decision of the first owner, of a handover or of the owner recovery. It does not change the method, the time or the GOD act of a decision, and it adds no decision of the first owner or of the owner recovery.",
       clears: "Nobody: the decisions of the owner's role are kept as made." },
     { sentence: "A GOD act does not change or delete the pending owner recovery in the installation settings.",
+      clears: "The person the recovery names signs in, or the organization owner cancels the recovery." },
+    // the review of 0175, M-1 (D-082): the person whom a pending recovery names stays a person
+    { sentence: "A GOD act does not change whether the person whom a pending owner recovery names is a person or an identity.",
       clears: "The person the recovery names signs in, or the organization owner cancels the recovery." }] },
   token_created_fixed: { sentence: "The time when a direction token was made is never changed, also not by a GOD act.",
     clears: "Nobody: revoke the token, and make a new one." },
