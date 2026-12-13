@@ -172,13 +172,20 @@ export async function revokeCredential({ origin, credential, credentialId, fetch
   throw new CliError("not_revoked", `The installation did not revoke the credential: ${refusalText({ status: r.status, ok: r.ok, data })}.`);
 }
 
-/** Before a new login: the credential that the settings name is revoked, so that one device holds one credential. If that
- *  cannot be done, the person is told to revoke it in the browser; the new login goes on. */
-async function revokeEarlier({ keychain, settingsFile, fetchImpl, say }) {
+/** Reads the credential that the settings name, before a new login can replace it in the keychain. */
+async function earlierCredential({ keychain, settingsFile }) {
   const prior = readSettings(settingsFile);
-  if (!prior.installation || !prior.credentialId) return;
+  if (!prior.installation || !prior.credentialId) return null;
+  return { prior, credential: await keychain.get(prior.installation).catch(() => null) };
+}
+
+/** After the keychain holds the new credential: the earlier credential is revoked, so that one device holds one credential.
+ *  If that cannot be done, the person is told to revoke it in the browser; the new login goes on. A login that fails before
+ *  this step keeps the earlier credential valid. */
+async function revokeEarlier(earlier, { fetchImpl, say }) {
+  if (!earlier) return;
+  const { prior, credential } = earlier;
   const where = `Revoke it in the browser at ${prior.installation}/connect.`;
-  const credential = await keychain.get(prior.installation).catch(() => null);
   if (!credential) { say(`Warning: the earlier credential of this device (${prior.installation}) is not in the keychain, so it is not revoked. ${where}`); return; }
   try {
     const r = await revokeCredential({ origin: prior.installation, credential, credentialId: prior.credentialId, fetchImpl });
@@ -189,7 +196,7 @@ async function revokeEarlier({ keychain, settingsFile, fetchImpl, say }) {
 /** `cyberos login`: the whole flow. Returns the settings written. `say` prints a line for the person. */
 export async function login({ installation, device = hostname(), keychain, fetchImpl = globalThis.fetch, open = openBrowser, say = console.log, waitMs, settingsFile = settingsPath() }) {
   const origin = installationOrigin(installation);
-  await revokeEarlier({ keychain, settingsFile, fetchImpl, say });
+  const earlier = await earlierCredential({ keychain, settingsFile });
   const { verifier, challenge } = pkce();
   const state = base64url(randomBytes(16));
   let redirect = "";
@@ -210,6 +217,7 @@ export async function login({ installation, device = hostname(), keychain, fetch
     catch { throw new CliError("keychain_unavailable", `${why} The new credential could not be revoked. Revoke the device in the browser at ${origin}/connect.`); }
     throw new CliError("keychain_unavailable", `${why} The new credential is revoked. Make the keychain available, then run cyberos login again.`);
   }
+  await revokeEarlier(earlier, { fetchImpl, say });
   const settings = { installation: origin, credentialId: r.credentialId ?? null, device };
   writeSettings(settings, settingsFile);
   say(`Paired with ${origin} as device "${device}". The credential is in the keychain and lasts ${Math.round((r.expiresIn ?? 0) / 86400)} days.`);
