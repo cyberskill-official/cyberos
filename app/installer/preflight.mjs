@@ -207,9 +207,9 @@ export function verifyRelease(archive, signature, signer) {
   if (manifest.candidate === true) {
     // JSON.parse reads 1.0 and 1e0 as the integer 1, and the Python tools refuse them. The text must write each
     // candidate_number as an integer (candidate-numbering-lows)
-    // A wrong value shows as JSON.stringify gives it, or as Infinity when it is too large, as Python shows it. A float with an
-    // integer value (0.0, 1e7) shows here without ".0", and Python shows it with ".0". A good value in a wrong text form
-    // shows as the text writes it. (review round 3 L-1, review round 4 F-2)
+    // A wrong value shows as JSON.stringify gives it. A value that is too large shows as Infinity, as in Python. Python's
+    // json.dumps can show other wrong values in a different text form, for example 0.0 or {"a": 1}. A good value in a wrong
+    // text form shows as the text writes it. (review round 3 L-1, review round 4 F-2, review round 5 L-4, L-5)
     if (!("candidate_number" in manifest)) throw new PreflightError("release.json marks a candidate without its candidate_number");
     const n = manifest.candidate_number;
     if (!Number.isInteger(n) || n < 1 || n > 999999)
