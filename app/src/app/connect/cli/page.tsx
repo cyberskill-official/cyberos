@@ -20,7 +20,7 @@ export default async function PairCliPage({ searchParams }: { searchParams?: Pro
   return (
     <Shell frame={frame}>
       <h1>Pair the CLI</h1>
-      <p data-purpose>The CyberOS CLI on a device asks for a credential that acts with your rights for at most 90 days. It can never approve anything for you: each approval stays in your browser.</p>
+      <p data-purpose>The CyberOS CLI on a device asks for a credential that acts with your rights for at most 90 days. It can never approve anything for you. You approve only in the browser, when you are signed in.</p>
       {"invalid" in r ? <p data-refusal="pairing_request_invalid">This pairing request is not valid: {r.invalid}. Run <code>cyberos login</code> again.</p> : (
         <Panel title="Approve a pairing you started">
           <p>Device: <strong>{r.deviceLabel}</strong>. The one-time code goes to <code>{new URL(r.redirectUri).host}</code> on this device.</p>

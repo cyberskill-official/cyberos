@@ -109,7 +109,7 @@ export function pairingRequestOf(p: FlowParams): PairingRequest | { invalid: str
   if (clientId !== CLI_CLIENT_ID) return { invalid: `the client is not the CyberOS CLI (${CLI_CLIENT_ID})` };
   if (!redirectUri || !isLoopbackRedirect(redirectUri)) return { invalid: "the address that gets the code is not a loopback address on this device" };
   if (codeChallengeMethod !== "S256" || !codeChallenge || !CHALLENGE_SHAPE.test(codeChallenge)) return { invalid: "the request has no S256 PKCE challenge" };
-  if (state !== null && (state.length < 1 || state.length > STATE_MAX)) return { invalid: `the state has 1 to ${STATE_MAX} characters` };
+  if (state !== null && (state.length < 1 || state.length > STATE_MAX)) return { invalid: `the state does not have 1 to ${STATE_MAX} characters` };
   return { clientId, redirectUri, codeChallenge, codeChallengeMethod: "S256", state, deviceLabel: device.slice(0, 120) || "CLI" };
 }
 

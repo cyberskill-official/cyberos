@@ -12,7 +12,7 @@ import { createElement, type ReactElement } from "react";
 import { boot, as, ctx, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 import { CHANNEL_CODES } from "@/domain/channels";
-import { CLI_CLIENT_ID, isLoopbackRedirect, pairingRequestOf, secretDigest } from "@/domain/pairing";
+import { CLI_CLIENT_ID, isLoopbackRedirect, pairingRequestOf, secretDigest, STATE_MAX } from "@/domain/pairing";
 import { isApprovalRoute } from "@/domain/modules";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
@@ -286,6 +286,14 @@ describe("the approval screen /connect/cli (ADR-017 point 5)", () => {
     expect(await page(PairCliPage({ searchParams: Promise.resolve(good) }))).toContain("Sign in");
     as(U.stephen);
     expect(pairingRequestOf({ ...good, device: undefined })).toMatchObject({ deviceLabel: "CLI" });
+  });
+  it("a state of STATE_MAX + 1 characters shows why the request is not valid", async () => {
+    as(U.demo);
+    const html = await page(PairCliPage({ searchParams: Promise.resolve({ ...good, state: "s".repeat(STATE_MAX + 1) }) }));
+    as(U.stephen);
+    expect(html).toContain('data-refusal="pairing_request_invalid"');
+    expect(html).toContain(`the state does not have 1 to ${STATE_MAX} characters`);
+    expect(html).not.toContain("Approve the pairing");
   });
   it("the controls render with their labels (the shared action hook)", () => {
     const req = pairingRequestOf(good);
