@@ -22,8 +22,11 @@ there were before, in order. A failed verification and a run stopped between wri
 the tool puts back the bytes that each file had before the run. It removes the files and the empty folders that the
 run created. It names each path that it could not restore. When it cannot move a whole temporary file onto its
 path, it keeps the temporary file (<file>.<random>.restore) and names it. It never writes over or removes a file that
-the run did not touch. An interrupt inside mkstemp can leave an empty <file>.<random>.restore that the tool does not
-name. --dry-run runs the same verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
+the run did not touch. An interrupt inside new_temp can leave an empty <file>.<random>.restore that the tool does
+not name. A second interrupt while the tool checks a temporary file can leave that file without its name in the
+message. A second interrupt at another point of the restore can stop the restore.
+--dry-run runs the same verification on the planned files in memory, prints the plan and writes nothing. An archived
+file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
 """
 import argparse, datetime, hashlib, os, re, stat, sys, tempfile
@@ -194,13 +197,15 @@ def standing(root, cfg, month, now, planned):
 
 def new_temp(path):
     """Make a new empty file beside path and return its path. mkstemp gives a name that no other file has. Thus the
-    restore never writes over or removes a file that the run did not touch (review round 3 L-2). The temporary file
-    gets the mode of path, because mkstemp makes it with mode 0600 (review round 4 F-1)."""
+    restore never writes over or removes a file that the run did not touch (review round 3 L-2). If a step after
+    mkstemp fails, new_temp removes the file (review round 5 L-1)."""
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".restore")
-    os.close(fd)
-    tmp = path.parent / os.path.basename(name)   # path.parent keeps a relative root relative (review round 4 F-6)
-    if path.exists(): os.chmod(tmp, stat.S_IMODE(path.stat().st_mode))
-    return tmp
+    try:
+        os.close(fd)
+        return path.parent / os.path.basename(name)   # path.parent keeps a relative root relative (review round 4 F-6)
+    except BaseException:
+        os.unlink(name)
+        raise
 
 
 def main(argv=None, root=None, now=None):
@@ -225,6 +230,9 @@ def main(argv=None, root=None, now=None):
     if a.dry_run: print("dry run: the plan verifies in memory; nothing written"); return 0
     rel = lambda p: p.relative_to(root).as_posix()
     original, touched = {p: p.read_bytes() for p in planned if p.exists()}, []
+    # mkstemp makes a file with mode 0600, so the restore sets the old mode after it writes the bytes (review round 4 F-1,
+    # review round 5 M-1: after the write, so a read-only mode does not stop the write)
+    modes = {p: stat.S_IMODE(p.stat().st_mode) for p in original}
     # the folders this run creates, so that a restore removes them again when they are empty (sm-mediums-c-review-lows 5)
     created = sorted({d for p in planned for d in [p.parent, *p.parent.parents] if not d.exists()}, key=lambda d: len(d.parts), reverse=True)
 
@@ -239,18 +247,20 @@ def main(argv=None, root=None, now=None):
         for p in touched:
             tmp = None
             try:
-                if p in original: tmp = new_temp(p); tmp.write_bytes(original[p]); os.replace(tmp, p)
+                if p in original: tmp = new_temp(p); tmp.write_bytes(original[p]); os.chmod(tmp, modes[p]); os.replace(tmp, p)
                 else: p.unlink(missing_ok=True)
             except BaseException as x:
                 # A whole temporary file holds the only copy of the old bytes. It stays, and the line names it. A part of a
                 # temporary file is removed. The bytes decide, not the step. Thus an interrupt at any point of the write or
-                # the move gives the same result. A second interrupt here does not stop the other paths. (review round 2
-                # F-5, review round 3 L-2, review round 4 F-3)
+                # the move gives the same result. A second interrupt during this check does not stop the other paths.
+                # Until the check ends, the line says that the old bytes may be in the temporary file. (review round 2
+                # F-5, review round 3 L-2, review round 4 F-3, review round 5 L-2)
                 kept = ""
                 try:
                     if tmp is not None and tmp.exists():
+                        kept = f"; the old bytes may be in {rel(tmp)}"
                         if tmp.read_bytes() == original[p]: kept = f"; the old bytes are in {rel(tmp)}"
-                        else: tmp.unlink()
+                        else: tmp.unlink(); kept = ""
                 except BaseException: pass
                 lost.append(f"{rel(p)} ({type(x).__name__}: {x}{kept})")
         for d in created:

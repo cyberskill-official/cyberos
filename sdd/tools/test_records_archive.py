@@ -208,6 +208,58 @@ class Archive(unittest.TestCase):
         self.assertIn(f"sdd/records/progress.md (KeyboardInterrupt: ; the old bytes are in sdd/records/{kept[0].name})", out)
         self.assertEqual(kept[0].read_bytes(), before)
 
+    def test_a_restore_puts_back_a_read_only_file_with_its_mode(self):   # review round 5 M-1
+        self.move("2026-08")
+        manifest = self.arch / "MANIFEST.md"; manifest.chmod(0o444)
+        before = self.snapshot()
+        try:
+            code, out = self.run_tool("progress", "--month", "2026-09", "--actor", ACTOR, now=NOW + datetime.timedelta(hours=1))
+            self.assertEqual(code, 1, out)
+            self.assertIn("FAIL — stopped while writing sdd/records/archive/MANIFEST.md (PermissionError", out)
+            self.assertIn("the files are as they were before this run", out)
+            self.assertEqual(self.snapshot(), before)
+            self.assertEqual(manifest.stat().st_mode & 0o777, 0o444)
+        finally:
+            manifest.chmod(0o644)
+
+    def test_a_second_interrupt_while_the_restore_checks_a_temporary_file_does_not_stop_the_other_paths(self):   # review round 5 L-3
+        self.move("2026-08")
+        before = self.snapshot()
+        real_write, real_replace, real_read = Path.write_bytes, os.replace, Path.read_bytes
+        def failing(p, data):
+            if p.name == "progress.md": real_write(p, data[:10]); raise OSError("disk full")
+            return real_write(p, data)
+        def stop(src, dst):
+            if Path(dst).name == "MANIFEST.md": raise KeyboardInterrupt()
+            return real_replace(src, dst)
+        def read(p):
+            if p.name.endswith(".restore"): raise KeyboardInterrupt()
+            return real_read(p)
+        with mock.patch.object(Path, "write_bytes", failing), mock.patch.object(ra.os, "replace", stop), mock.patch.object(Path, "read_bytes", read):
+            code, out = self.run_tool("progress", "--month", "2026-09", "--actor", ACTOR, now=NOW + datetime.timedelta(hours=1))
+        self.assertEqual(code, 1, out)
+        self.assertIn("sdd/records/archive/MANIFEST.md (KeyboardInterrupt: ; the old bytes may be in sdd/records/archive/MANIFEST.md.", out)
+        self.assertEqual(self.snapshot()["sdd/records/progress.md"], before["sdd/records/progress.md"])   # the next path is restored
+
+    def test_a_relative_root_names_the_kept_temporary_file(self):   # review round 5 L-3 (round 4 F-6)
+        real, real_replace = Path.write_bytes, os.replace
+        def failing(p, data):
+            if p.name == "progress.md": raise OSError("disk full")
+            return real(p, data)
+        def stop(src, dst):
+            if Path(dst).name == "progress.md": raise KeyboardInterrupt()
+            return real_replace(src, dst)
+        cwd, out = os.getcwd(), io.StringIO()
+        os.chdir(self.tmp)
+        try:
+            with mock.patch.object(Path, "write_bytes", failing), mock.patch.object(ra.os, "replace", stop), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                code = ra.main(["progress", "--month", "2026-08", "--actor", ACTOR], root=Path("repo"), now=NOW)
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn("; the old bytes are in sdd/records/progress.md.", out.getvalue())
+
     def test_an_interrupted_second_move_keeps_the_first_moves_uncommitted_rows(self):   # REC-AUDIT-005 review round 1 #2
         self.move("2026-08")   # not committed: git checkout would drop its MANIFEST.md row and carry row
         before = self.snapshot()
