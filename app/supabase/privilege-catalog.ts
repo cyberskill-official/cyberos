@@ -519,8 +519,11 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
   { kind: "function", object: "public.approval_requests_close_by_god_act()", since: "0166",
     reason: "the trigger function: a decided GOD act closes its requests (ADR-019 point 3)" },
   // 0176 (T-GOD03-03): the rows that ADR-016 point 4 keeps out of a GOD change or delete. god_owner_record_kinds() went in 0176
-  { kind: "function", object: "public.god_direction_tokens_created_fixed()", since: "0176",
-    reason: "the trigger function that refuses a change of a direction token's created_at, also by a GOD act (god:token_created_fixed)" },
+  // 0177 (T-GOD03-03, the review fixes of 0176): god_direction_tokens_fixed replaces 0176's god_direction_tokens_created_fixed
+  { kind: "function", object: "public.god_direction_tokens_fixed()", since: "0177",
+    reason: "the trigger function that refuses a change of a direction token's created_at (god:token_created_fixed), and of what it names or a revocation once made (god:direction_missing), also by a GOD act" },
+  { kind: "function", object: "public.god_acts_changed(god_acts, god_acts, text[])", since: "0177",
+    reason: "whether a GOD change of another act changes a column of the act's own mechanism; read only by god_acts_guard" },
   { kind: "function", object: "public.installation_settings_recovery_fixed()", since: "0176",
     reason: "the trigger function that refuses, inside a GOD act, a change or delete of the pending owner recovery (REQ-DIST-15)" },
 ];

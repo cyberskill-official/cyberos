@@ -824,6 +824,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "god_acts_guard#5": "god_acts",
       "god_acts_guard#6": "god_acts",
       "god_acts_guard#7": "god_acts",   // 0176 (T-GOD03-03): the act being applied does not change its own row
+      "god_acts_guard#8": "god_acts",   // 0177 (the review of 0176, M-1): a GOD change of another act changes only its request_id
       "god_acts_no_truncate#1": "god_acts",
       "profile_enable_guard#1": "profiles",
       "god_run_operation#3": "god_acts",                  // T-GOD02-04c: a reason no declaration holds

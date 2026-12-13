@@ -899,10 +899,11 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
   it("another act's row is changed and deleted by an act that names core:record_immutable on it; without it the refusal is core:record_immutable (DEC-430)", async () => {
     await withRollback(db, async () => {
       const other = await propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder });
-      await refusedAt(await propose({ op: "god_change", codes: ["C-26"], kind: "god_acts", id: other.act_id, actor: holder, args: { p_fields: { holder_ref: "changed" } } }), IMMUTABLE);
+      const changed = randomUUID();
+      await refusedAt(await propose({ op: "god_change", codes: ["C-26"], kind: "god_acts", id: other.act_id, actor: holder, args: { p_fields: { request_id: changed } } }), IMMUTABLE);
       expect(await applied(await propose({ op: "god_change", codes: ["core:record_immutable"], kind: "god_acts", id: other.act_id, actor: holder,
-        args: { p_fields: { holder_ref: "changed" } } }))).toMatchObject({ status: "applied", result: { status: "changed", kind: "god_acts" } });
-      expect((await q<{ r: string }>(`select holder_ref as r from god_acts where id = $1`, [other.act_id]))[0].r).toBe("changed");
+        args: { p_fields: { request_id: changed } } }))).toMatchObject({ status: "applied", result: { status: "changed", kind: "god_acts" } });
+      expect((await q<{ r: string }>(`select request_id as r from god_acts where id = $1`, [other.act_id]))[0].r).toBe(changed);
       expect(await applied(await propose({ op: "god_delete", codes: ["core:record_immutable"], kind: "god_acts", id: other.act_id, actor: holder })))
         .toMatchObject({ status: "applied", result: { status: "deleted", kind: "god_acts" } });
       expect(await q(`select 1 from god_acts where id = $1`, [other.act_id])).toEqual([]);
@@ -943,9 +944,69 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
       const a = await propose({ op: "god_change", codes: ["core:range_ended_once"], kind: "god_direction_tokens", id: t, actor: holder,
         args: { p_fields: { created_at: "2020-01-01T00:00:00+00:00" } } });
       await refusedAt(a, `ERR_FORBIDDEN: [god:token_created_fixed] ${GOD_CODES.token_created_fixed.sentence}`);
-      // another field of the token is changed with the token's own code
+      // an earlier expiry of the token is changed with the token's own code
       expect(await applied(await propose({ op: "god_change", codes: ["core:range_ended_once"], kind: "god_direction_tokens", id: t, actor: holder,
-        args: { p_fields: { session_id: "s-changed" } } }))).toMatchObject({ status: "applied" });
+        args: { p_fields: { expires_at: new Date(Date.now() + 3_600_000).toISOString() } } }))).toMatchObject({ status: "applied" });
+    });
+  });
+  // the review of 0176 (security, H-1, M-1, M-2): the act's own mechanism stays on the never list in each row that is a subject
+  /** Each update is refused with its code inside the act; a savepoint keeps the transaction usable. */
+  const refusedEach = async (cases: [string, unknown[], string][]) => {
+    for (const [sql, params, code] of cases) {
+      await db.exec("savepoint e");
+      await expect(q(sql, params), sql).rejects.toThrow(new RegExp(`^ERR_[A-Z_]+: \\[${code}\\] `));
+      await db.exec("rollback to savepoint e");
+    }
+  };
+  it("a GOD change of a service holding keeps its standing statement: a removed or changed statement is refused god:standing_statement_missing (H-1)", async () => {
+    await withRollback(db, async () => {
+      const agent = (await q<{ r: { identity_id: string } }>(`select register_service_identity($1, $2, false, now() + interval '30 days', $3, $2, $4) as r`,
+        [`agent-${randomUUID().slice(0, 8)}`, U.stephen, (randomUUID() + randomUUID()).replace(/-/g, ""), rid()]))[0].r.identity_id;
+      const [{ id: gh }] = await q<{ id: string }>(`insert into god_holders (user_id, granted_by, standing_statement, standing_statement_sha256)
+        values ($1, $2, 'The standing statement.', encode(sha256(convert_to('The standing statement.', 'UTF8')), 'hex')) returning id`, [agent, U.stephen]);
+      await applyingFixture(["core:range_ended_once", "core:record_immutable"], "god_holders", gh);
+      await refusedEach([
+        [`update god_holders set standing_statement = null, standing_statement_sha256 = null where id = $1`, [gh], "god:standing_statement_missing"],
+        [`update god_holders set standing_statement = 'Another.', standing_statement_sha256 = encode(sha256(convert_to('Another.', 'UTF8')), 'hex') where id = $1`, [gh], "god:standing_statement_missing"],
+      ]);
+      // another column of the holding changes with the row's own code
+      expect(await q(`update god_holders set effective_from = effective_from - interval '1 second' where id = $1 returning id`, [gh])).toHaveLength(1);
+    });
+  });
+  it("a GOD change of another act's row changes no column of the act's mechanism: each is refused with the never-list code that fits (M-1)", async () => {
+    await withRollback(db, async () => {
+      const other = await propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder });
+      await applyingFixture(["core:record_immutable"], "god_acts", other.act_id);
+      const id = other.act_id;
+      await refusedEach([
+        [`update god_acts set state = 'cancelled', decided_at = now() where id = $1`, [id], "god:act_not_proposed"],
+        [`update god_acts set applying_txid = txid_current() where id = $1`, [id], "god:act_not_proposed"],
+        [`update god_acts set approved_by = $2 where id = $1`, [id, U.stephen], "god:statement_not_approved"],
+        [`update god_acts set statement = 'x', statement_sha256 = encode(sha256('x'::bytea), 'hex') where id = $1`, [id], "god:statement_not_approved"],
+        [`update god_acts set rule_codes = '{C-27}' where id = $1`, [id], "god:statement_not_approved"],
+        [`update god_acts set subject_id = $2 where id = $1`, [id, member], "god:statement_not_approved"],
+        [`update god_acts set args = '{"p_x": 1}' where id = $1`, [id], "god:statement_not_approved"],
+        [`update god_acts set holder = $2 where id = $1`, [id, U.stephen], "god:not_god_holder"],
+        [`update god_acts set holder_ref = 'x' where id = $1`, [id], "god:not_god_holder"],
+        [`update god_acts set used_at = now(), used_txid = txid_current() where id = $1`, [id], "god:act_not_usable"],
+        [`update god_acts set session_id = 's' where id = $1`, [id], "god:direction_missing"],
+      ]);
+      // the one column outside the mechanism changes
+      expect(await q(`update god_acts set request_id = gen_random_uuid() where id = $1 returning id`, [id])).toHaveLength(1);
+    });
+  });
+  it("a GOD change of a direction token changes neither whom and what it names nor its revocation once made (M-2)", async () => {
+    await withRollback(db, async () => {
+      const t = await token();
+      await applyingFixture(["core:range_ended_once", "core:record_immutable"], "god_direction_tokens", t);
+      await refusedEach([
+        [`update god_direction_tokens set person = $2 where id = $1`, [t, U.stephen], "god:direction_missing"],
+        [`update god_direction_tokens set token_sha256 = $2 where id = $1`, [t, sha(randomUUID())], "god:direction_missing"],
+        [`update god_direction_tokens set session_id = 's-other' where id = $1`, [t], "god:direction_missing"],
+      ]);
+      // the revocation is made, and is then not unmade
+      expect(await q(`update god_direction_tokens set revoked_at = now(), revoked_by = $2 where id = $1 returning id`, [t, U.stephen])).toHaveLength(1);
+      await refusedEach([[`update god_direction_tokens set revoked_at = null, revoked_by = null where id = $1`, [t], "god:direction_missing"]]);
     });
   });
   it("inside a GOD act the pending owner recovery's columns, and the decisions of the owner's role, refuse a change or delete with the cancel's code", async () => {
