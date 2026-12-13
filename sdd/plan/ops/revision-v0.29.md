@@ -434,6 +434,8 @@ Text review round 73 (independent, on 88eed413d) found 0 high, 0 medium and 2 lo
 
 Text review round 74 (independent, on e45c77bf7) found 0 high, 0 medium and 2 low (the order of item (3a); item (8) named row 89, and row CH-01 had no P mark); candidate 78 fixes them (PRG-3571).
 
+Text review round 75 (independent, on 3db65298f) found 0 high, 0 medium and 0 low. The package commit is 3db65298f86d5513062095265eb12136a99e998c (candidate 78). The SHA-256 of each file at that commit, with its bytes, is in sdd/records/evidence/ops/rev029-package-2026-12-13/package-hashes.txt; the subject of docs/product/baseline-v0.11.md between its markers has SHA-256 a608461626b402cf656a7ff42c2bf9e0484344e4a19499dd827afb913b0f5d65 (480052 bytes) (PRG-3572).
+
 Manifest candidate 1 (ef56313b7): drafted by the analyst session of 2026-12-12 that starts at 14:51 +07.
 
 Round 12 (independent agent, on 462f1f85d): 0 high, 0 medium, 3 low. Candidate 13 fixes the three lows: the Q5 conditions read as Q5 = C when Q6 = C; `derives_from` names U-59 A and the DEC and PRG rows the body cites; PRG-3461 names all three findings of round 11. No review round ran on candidate 13.
