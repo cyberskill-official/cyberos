@@ -278,6 +278,8 @@ The order after the answers (plan §31 "A GOD holder acting as Stephen" item 1; 
 
 ## 9. Review history
 
+The commit ids in this section are of the old branch analyst/god-role-2026-12-12 or of the unsigned rebuild of DEC-502. sdd/records/evidence/ops/rev029-rebuild-2026-12-13/commit-map-2026-12-13.txt gives the id of each commit on the signed branch (DEC-504).
+
 Manifest candidate 14, after the answers: section 7 answers (DEC-499), section 0 for Q16 = C, section 6 note, section 7a (Q21 to Q27), section 8 state; with the baseline v0.11 delta draft (part A) and candidate 1 of the part A texts. Review rounds on candidate 1 follow below.
 
 Text review round 1 (independent sdd-reviewer, on candidate 1, 435f00538): 1 high, 8 medium, 14 low. H-1: the tools changed every installation (kit terms now: `[roles] approver` and a holder other than it, each check active only when such a holder is listed; the product meaning is open, Q22). M-1: eight baseline clauses added (D-076 twice, D-077, D-078, §4, merge path proposals 4 and 11, AC-MOD-07). M-2 and M-3: section 8 order and the alert before the grant. M-4: open flags for Q22 to Q25. M-5: no runner under a holder's login (ADR-019 point 5, REQ-RUN-02, R-72). M-6: the C-37 exception for the review comment. M-7: kept rows widened (an unattended run, token permissions, `[roles]` and `[review]` of `sdd/sdd.toml`). M-8: the C-32 sentence "In this repository" qualified. Lows L-1 to L-14 fixed. All in candidate 2.
