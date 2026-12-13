@@ -29,9 +29,9 @@ export function spendingLines(r: Pick<Runner, "spending" | "refused_spend">): st
 /** The message for a settled act on a runner or a work item, from the server's answer (DEC-248 clause 4): `unchanged` says that
  *  nothing changed and gives the state the server has now. */
 export function doneWords(r: ApiResult, done: string): string {
-  const body = r.data as { status?: string; runner?: { state?: string; refusal?: string | null }; work_item?: { state?: string } } | null;
+  const body = r.data as { status?: string; runner?: { state?: string; write_refusal?: string | null }; work_item?: { state?: string } } | null;
   if (body?.status === "unchanged") {
-    const now = body.runner?.state ? runnerStateWordsOf({ state: body.runner.state, refusal: body.runner.refusal }) : body.work_item?.state ? workItemStateWords(body.work_item.state) : null;
+    const now = body.runner?.state ? runnerStateWordsOf({ state: body.runner.state, write_refusal: body.runner.write_refusal }) : body.work_item?.state ? workItemStateWords(body.work_item.state) : null;
     return now ? `Nothing changed. It is now: ${now}.` : "Nothing changed.";
   }
   return done;

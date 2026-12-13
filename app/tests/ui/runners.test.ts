@@ -17,7 +17,7 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/serve
 const runner = (state: RunnerState, o: Partial<Runner> = {}): Runner => ({
   id: `r-${state}`, agent_account: `a-${state}`, agent_account_name: "Build agent", name: `Runner ${state}`, profile_id: "p1",
   profile_name: "Local model", profile_enabled: true, daily_cap_usd: 10, monthly_cap_usd: 100, profile_limit_confirmed_at: "2026-12-14T08:00:00Z",
-  stop_set_at: null, stop_set_by: null, last_seen_at: "2026-12-14T09:00:00Z", state, refusal: null,
+  stop_set_at: null, stop_set_by: null, last_seen_at: "2026-12-14T09:00:00Z", state, refusal: null, write_refusal: null,
   spending: { day: "2026-12-14", month: "2026-12", day_usd: 2.5, month_usd: 40, day_allowance_usd: 0, month_allowance_usd: 0, daily_cap_usd: 10, monthly_cap_usd: 100 },
   current_work: [], refused_spend: { month_count: 0, month_usd: 0, last_at: null }, ...o });
 const work = (state: WorkItem["state"], o: Partial<WorkItem> = {}): WorkItem => ({
@@ -49,7 +49,7 @@ describe("each runner: its state, its work and its spending against its caps (RE
     expect(item(h, "data-runner-state", "not_heard_from")).toContain(`Not heard from for ${RUNNER_SILENT_MINUTES} minutes or more`);
   });
   it("shows the refusal's sentence, the current work and the spending against the caps and the granted allowances", () => {
-    const r = runner("paused_at_cap", { refusal: "agent:runner_cap_reached",
+    const r = runner("paused_at_cap", { refusal: "agent:runner_cap_reached", write_refusal: "agent:runner_cap_reached",
       current_work: [{ id: "w1", project_id: "p1", task_ref: "T-EX-01", state: "working", light: false, lease_until: "2026-12-14T09:10:00Z" }],
       spending: { day: "2026-12-14", month: "2026-12", day_usd: 12, month_usd: 40, day_allowance_usd: 5, month_allowance_usd: 0, daily_cap_usd: 10, monthly_cap_usd: 100 } });
     const h = html(createElement(RunnerList, { runners: [r], owner: false }));
@@ -78,11 +78,14 @@ describe("each runner: its state, its work and its spending against its caps (RE
     expect(h).toContain('value="10"'); expect(h).toContain('value="100"');
     expect(h).toContain('<option value="">None</option>');
   });
-  it("paused_at_cap follows the refusal: a write refusal stops claims and writes, a cap not set or a profile not enabled stops claims only (review of 8ed0ce58e, M-4)", () => {
+  it("paused_at_cap follows the write refusal: set, the runner may not claim or write; null, it may not claim only (reviews of 8ed0ce58e M-4, ee5acfc74 M-1)", () => {
     for (const refusal of ["agent:runner_cap_reached", "agent:runner_budget_reached"] as const)
-      expect(runnerStateWordsOf(runner("paused_at_cap", { refusal })), refusal).toBe("Paused: it may not claim work or write now");
+      expect(runnerStateWordsOf(runner("paused_at_cap", { refusal, write_refusal: refusal })), refusal).toBe("Paused: it may not claim work or write now");
     for (const refusal of ["agent:runner_caps_unset", "agent:runner_profile_not_enabled"] as const)
       expect(runnerStateWordsOf(runner("paused_at_cap", { refusal })), refusal).toBe("Paused: it may not claim work now");
+    // two refusals: the claim refusal comes first, but the write refusal holds too
+    expect(runnerStateWordsOf(runner("paused_at_cap", { refusal: "agent:runner_profile_not_enabled", write_refusal: "agent:runner_cap_reached" })))
+      .toBe("Paused: it may not claim work or write now");
     expect(runnerStateWordsOf(runner("working"))).toBe("Working");
     expect(html(createElement(RunnerList, { runners: [runner("paused_at_cap", { refusal: "agent:runner_profile_not_enabled" })], owner: true })))
       .toContain("Paused: it may not claim work now");
