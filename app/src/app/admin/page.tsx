@@ -53,7 +53,7 @@ const outcomes = (i: RecoveryImport): string => OUTCOMES.flatMap(([group, names]
 }).join("; ") || "nothing kept, held or missing";
 /** The Modules tab's read of the entitlement (entitlement_view, migration 0174; T-ENT01-03): every value is the server's. */
 type EntitlementView = { file: { serial: number; modules: string[]; not_after: string; issued_at: string; key_current: boolean; installed_at: string; source: string } | null;
-  installation_id: string | null; modules: Record<string, EntitlementState>; ending_soon: boolean; fetch: "on" | "off" };
+  file_other_installation: boolean; installation_id: string | null; modules: Record<string, EntitlementState>; ending_soon: boolean; fetch: "on" | "off" };
 type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; source_commit: string; project: string; rows: Record<string, number>; loaded_at: string; loaded_by: string };
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
@@ -293,13 +293,16 @@ export default async function AdminPage(props?: AdminProps) {
         </Panel>
         <Panel title="Entitlement">
           {!ent ? <p>The entitlement is unavailable right now; try again shortly.</p> : <>
-            {/* the 30-day notice (REQ-ENT-04): shown from 30 days before the end, as the server decides at its own time */}
-            {ent.ending_soon && ent.file ? <p role="status"><strong>The entitlement ends on {when(ent.file.not_after)}.</strong> At its end each module it names turns off, and every record is kept. Ask the issuer of your entitlement for a new file, and install it with the installer or the fetch below.</p> : null}
+            {/* the 30-day notice (REQ-ENT-04): shown from 30 days before the end, as the server decides at its own time; a page
+                state the server renders, not an action result, so it is no live region */}
+            {ent.ending_soon && ent.file ? <p><strong>The entitlement ends on {when(ent.file.not_after)}.</strong> At its end each module it names turns off, and every record is kept. Ask the issuer of your entitlement for a new file, and install it with the installer or the fetch below.</p> : null}
             <p>Installation id: <code>{ent.installation_id ?? "none yet"}</code></p>
-            {ent.file ? <p>The entitlement file, serial {ent.file.serial}, names {ent.file.modules.join(", ") || "no module"} until {when(ent.file.not_after)}{ent.file.key_current ? "" : "; it is not signed by this release's key"}.</p>
+            {ent.file && ent.file_other_installation
+              ? <p>The current file, serial {ent.file.serial}, names another installation, so it entitles nothing here: only the core is on. Ask the issuer of your entitlement for a file for the installation id above.</p>
+              : ent.file ? <p>The current file, serial {ent.file.serial}, names {ent.file.modules.join(", ") || "no module"} until {when(ent.file.not_after)}{ent.file.key_current ? "" : "; it is not signed by this release's key"}.</p>
               : <p>No entitlement file is installed: only the core is on. Ask the issuer of your entitlement for a file for the installation id above.</p>}
-            {/* the fetch (REQ-UPD-02, REQ-UPD-03): off by default; once a day it sends only the installation id and the held serial */}
-            <p>The entitlement fetch is <strong>{ent.fetch}</strong>. While it is on, once a day this installation asks the issuer's endpoint for a newer file, and sends only the installation id and the serial of the file it holds. A new file never switches a module on: you do that.</p>
+            {/* the fetch (REQ-UPD-02, REQ-UPD-03): off by default; once a day it sends only the installation id and the serial of the current file */}
+            <p>The entitlement fetch is <strong>{ent.fetch}</strong>. While it is on, once a day this installation asks the issuer's endpoint for a newer file, and sends only the installation id and the serial of the current file. A new file never switches a module on: you do that.</p>
             <EntitlementFetchSwitch state={ent.fetch} />
           </>}
         </Panel>

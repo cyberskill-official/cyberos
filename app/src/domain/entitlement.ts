@@ -2,7 +2,7 @@
 // T-ENT01-01). The database decides it in one place, entitlement_state (migration entitlement), and module_status folds it into a
 // module's state with the lapse derivation; the route guard (app/src/app/api/_lib.ts), the record-kind trigger and
 // set_module_state refuse a module that is not entitled with the code declared here, which no GOD act sets aside.
-// tests/channels_declaration.test.ts checks the states, the reasons and the codes against the database.
+// tests/entitlement_switch.test.ts checks the states, the reasons and the codes against the database.
 import { moduleLabel, type ModuleEntry } from "./modules";
 
 /** A module's entitlement (ADR-018 point 2), as entitlement_state answers it: `entitled`, or the reason it is not. */

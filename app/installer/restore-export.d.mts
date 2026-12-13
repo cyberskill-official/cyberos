@@ -3,7 +3,7 @@ export declare const EXPORT_FORMAT: string;
 export declare const MIGRATION_SEEDED: Record<string, number>;
 export declare const MIGRATION_DECLARED: readonly string[];
 export declare const INSTALLATION_OWN: readonly string[];
-export declare const ENTITLEMENT_REPLACED: readonly string[];
+export declare const ENTITLEMENT_MERGED: string;
 export declare const CORE_WRITER: string;
 export declare class RestoreRefused extends Error {}
 export type ExportSource = { read(rel: string): Promise<Uint8Array | null>; dir?: string };

@@ -102,7 +102,7 @@ describe("installing (AC-ENT-02; ADR-018 point 3)", () => {
   const current = async () => (await q<{ c: { serial: number; key_current: boolean } | null }>(`select current_entitlement() as c`))[0].c;
   const reason = async (p: Promise<unknown>) => { try { await p; return "accepted"; } catch (e) { return e instanceof DomainError ? e.reason : (e as Error).message; } };
 
-  it("a verified file of this installation is installed; the held file is the one with the highest serial", async () => {
+  it("a verified file of this installation is installed; the current file is the one with the highest serial", async () => {
     expect((await current())?.key_current).toBe(false);   // the harness's file: another key, so not current
     const r = await installEntitlement(client(), verifyEntitlementFile(signed(release, { serial: 10 }), release.line), "installer");
     expect(r).toMatchObject({ status: "installed", serial: 10, modules: ["sdd"] });

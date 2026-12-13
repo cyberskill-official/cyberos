@@ -34,7 +34,7 @@ function realRelease(): Release {
 }
 const recordTable = (db: PGlite) => db.exec(`create schema if not exists supabase_migrations;
   create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text)`);
-function onPglite(db: PGlite, w: World) {
+function onPglite(db: PGlite, w: World, after: (f: string) => Promise<void> = async () => {}) {
   w.io.connect = () => ({ connect: async () => {}, query: (sql: string, params?: unknown[]) => db.query(sql, params) as never, end: async () => {} });
   w.io.runCli = async (args, { cwd }) => {
     await recordTable(db);
@@ -45,11 +45,25 @@ function onPglite(db: PGlite, w: World) {
     for (const f of pending) {
       await db.exec(readFileSync(join(cwd, "supabase", "migrations", f), "utf8"));
       await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [f.slice(0, 4), f.slice(5, -4)]);
+      await after(f);
     }
     return { status: 0, stdout: "Finished supabase db push." };
   };
   w.io.signer = SIGNER.line;
   return w;
+}
+
+async function restoreOnto(target: PGlite, after?: (f: string) => Promise<void>) {
+  const source = await openLocalAt(LAST); await seed(source);
+  const backup = join(tmp(), "backup");
+  const b = await takeBackup(source, { dir: backup, migration: LAST, sourceIdentity: SRC });
+  const w = onPglite(target, world(), after);
+  w.io.godStore = new MemoryStore();
+  const r = realRelease(); const dir = tmp(), a = join(dir, "sdd.tar.gz"), bytes = archiveOf(r);
+  writeFileSync(a, bytes); writeFileSync(`${a}.sig`, sshsig(bytes, SIGNER));
+  const code = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Test Operator",
+    "--backup", backup, "--manifest-sha256", b.manifestSha256, "--report", join(dir, "restore-report.json")], w.io);
+  return { code, out: w.output(), source };
 }
 
 describe("a restore into a new project makes a new installation id (REQ-ENT-02)", () => {
@@ -88,5 +102,32 @@ describe("a restore into a new project makes a new installation id (REQ-ENT-02)"
     expect((await target.query(`select module_state('sdd') as state`)).rows[0]).toEqual({ state: "off" });   // never on by itself
     await target.query(`select set_module_state('sdd', 'on', $1, $2)`, [U.stephen, randomUUID()]);
     expect((await target.query(`select module_state('sdd') as state`)).rows[0]).toEqual({ state: "on" });
+  });
+
+  it("the entitlement tables are append-only: the target keeps its release's key, gains the export's keys and files, and nothing is deleted", async () => {
+    const own = makeSigner("the target release's key");
+    const target = await openLocalAt("0000");
+    const r = await restoreOnto(target, async (f) => {   // the target's release adds its key with the entitlement migration
+      if (/^[0-9]{4}_entitlement\.sql$/.test(f)) await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'target release')`, [keyFingerprint(own.line)]);
+    });
+    expect(r.code, r.out).toBe(0);
+    const keys = (await target.query<{ fingerprint: string; release: string }>(`select fingerprint, release from entitlement_signers order by seq`)).rows;
+    expect(keys[0]).toEqual({ fingerprint: keyFingerprint(own.line), release: "target release" });   // kept, first, as it was
+    const exported = (await r.source.query<{ fingerprint: string }>(`select fingerprint from entitlement_signers`)).rows.map((x) => x.fingerprint);
+    for (const f of exported) expect(keys.map((k) => k.fingerprint)).toContain(f);
+    expect(keys).toHaveLength(1 + new Set(exported).size);
+    const files = async (db: PGlite) => (await db.query<{ serial: number }>(`select serial::int as serial from entitlement_files order by seq`)).rows;
+    expect(await files(target)).toEqual(await files(r.source));
+  });
+
+  it("a target that already holds an accepted file is not empty: the restore refuses and changes nothing", async () => {
+    const target = await openLocalAt("0000");
+    const r = await restoreOnto(target, async (f) => {
+      if (/^[0-9]{4}_entitlement\.sql$/.test(f)) {
+        await target.query(`insert into entitlement_files (serial, body, key_fingerprint, source) values (1, '{"installation_id": "x"}', $1, 'installer')`, ["0".repeat(64)]);
+      }
+    });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("the target is not empty: entitlement_files holds 1 rows");
   });
 });

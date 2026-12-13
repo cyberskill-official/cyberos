@@ -172,13 +172,13 @@ describe("record kinds, event kinds and core writers (ADR-014 points 1 and 4, AD
       "membership_started", "membership_ended", "approver_assigned", "evidence_reviewer_designated", "evidence_reviewer_ended"]) expect(sdd).toContain(k);
     expect(sdd).not.toContain("approver_ended");   // an approver change is approver_assigned (T-MOD01-05)
   });
-  it("the core writers are the core's alone: end_admission, the owner's handover and the retirement (functions), the restore and the upgrade (owner sessions), each existing", () => {
+  it("the core writers are the core's alone: end_admission, the owner's handover, the retirement (functions), the export log's entitlement trigger (a row trigger), the restore and the upgrade (owner sessions), each existing", () => {
     expect(MODULES.filter((m) => m.coreWriters?.length).map((m) => m.id)).toEqual(["core"]);
     const w = MODULES.find((m) => m.id === "core")!.coreWriters!;
     expect(w.map((x) => [x.name, x.by])).toEqual([["end_admission", "function"], ["hand_over_org_admin", "function"],
-      ["service_identity_retired_memberships", "function"], ["restore", "owner session"], ["upgrade", "owner session"]]);
+      ["service_identity_retired_memberships", "function"], ["exports_entitled_export", "row trigger"], ["restore", "owner session"], ["upgrade", "owner session"]]);
     expect(w.filter((x) => x.by === "owner session").map((x) => x.path)).toEqual(["installer/restore-export.mjs", "installer/apply.mjs"]);
-    for (const x of w) if (x.by === "function") expect(functions.has(x.name), x.name).toBe(true); else expect(existsSync(join(APP, x.path)), x.path).toBe(true);
+    for (const x of w) if (x.by !== "owner session") expect(functions.has(x.name), x.name).toBe(true); else expect(existsSync(join(APP, x.path)), x.path).toBe(true);
   });
 });
 

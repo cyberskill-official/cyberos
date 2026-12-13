@@ -45,7 +45,7 @@ import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.m
 export { readAppliedMigrations };
 
 const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
-              "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z[-candidate.N] --backup NEW-DIR [--resume RUN-ID] [--entitlement FILE|core] [--config FILE] [--report FILE]\n" +
+              "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z[-candidate.N] --backup NEW-DIR [--resume RUN-ID] [--installation-id ID --entitlement FILE|core] [--config FILE] [--report FILE]\n" +
               "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--objects DIR] [--accept-missing N] [--config FILE] [--report FILE]\n" +
               "       cli.mjs diagnostics --archive FILE --signature FILE [--config FILE]\n" +
               "       cli.mjs recover-owner --email ADDRESS --operator NAME --reason TEXT [--config FILE] [--report FILE]\n" +
@@ -94,9 +94,9 @@ function terminalAsk() {
 
 const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config": "config", "--operator": "operator", "--report": "report",
   "--target": "target", "--backup": "backup", "--manifest-sha256": "manifestSha256", "--resume": "resume", "--objects": "objects", "--accept-missing": "acceptMissing",
-  "--email": "email", "--reason": "reason", "--entitlement": "entitlement" };
+  "--email": "email", "--reason": "reason", "--entitlement": "entitlement", "--installation-id": "installationId" };
 // options a mode may take but does not require
-const MODE_OPTIONAL = { install: [], upgrade: ["resume", "entitlement"], restore: ["objects", "acceptMissing"], diagnostics: [], "recover-owner": [] };
+const MODE_OPTIONAL = { install: [], upgrade: ["resume", "entitlement", "installationId"], restore: ["objects", "acceptMissing"], diagnostics: [], "recover-owner": [] };
 // the options each mode takes beyond --archive, --signature, --config and --report, all required
 const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"], diagnostics: [], "recover-owner": ["email", "operator", "reason"] };
 export function parseArgs(argv) {
@@ -121,6 +121,8 @@ export function parseArgs(argv) {
   if ((opts.email !== undefined && opts.email.length > 320) || (opts.reason !== undefined && opts.reason.length > 1000) || /[\u0000-\u001f\u007f]/.test(`${opts.email ?? ""}${opts.reason ?? ""}`)) return null;
   if (opts.target && !RELEASE_NAME.test(opts.target)) return null;
   if (opts.manifestSha256 && !/^[0-9a-f]{64}$/.test(opts.manifestSha256)) return null;
+  // the installation id the upgrade's first step showed: a UUID in its lower-case form (REQ-ENT-02)
+  if (opts.installationId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(opts.installationId)) return null;
   if (opts.acceptMissing !== undefined && !/^[1-9][0-9]{0,6}$/.test(opts.acceptMissing)) return null;
   return opts;
 }
@@ -309,26 +311,36 @@ export async function main(argv, io = {}) {
     const at = applied.length ? applied[applied.length - 1].version : "none";
     if (!pending.length) out(`database: at ${at}, the same migrations as this release; none pending`);
     else out(`database: at ${at}; ${pending.length} migrations of this release pending (${pending[0].version} to ${pending[pending.length - 1].version})`);
-    // the upgrade that brings entitlement (REQ-ENT-06; ADR-018 point 2): its first step makes the installation id when the database
-    // holds none, shows it, and waits for the operator's file for it (--entitlement FILE, verified here before anything changes) or the
-    // choice to go on with only the core (--entitlement core). Without either it stops here, changing nothing
+    // the upgrade that brings entitlement (REQ-ENT-02, REQ-ENT-06; ADR-018 point 2): when the database holds no installation id, the
+    // first run shows a new id X and stops, changing nothing and storing nothing. The operator asks for a file for X and runs the
+    // upgrade again with --installation-id X and --entitlement FILE (verified here, and refused unless it names X) or
+    // --entitlement core (go on with only the core). The upgrade then stores X (make_installation). A resumed run waits the same way
+    // while the database still holds no id
     let entitlement = null;
-    // a resumed run waits the same way while the database still holds no id
     if (opts.mode === "upgrade" && release.migrations.some((m) => m.name === "entitlement") && !(await withClient(installationIdOf))) {
-      if (!opts.entitlement) {
-        throw new PreflightError(`this release brings entitlement and the installation has no installation id yet. Its id is made now: ${randomUUID()}. `
-          + "Ask CyberSkill for an entitlement file for that id, then run this upgrade again with --entitlement FILE; or run it with --entitlement core to go on with only the core (nothing was changed)");
+      if (!opts.entitlement && !opts.installationId) {
+        const id = randomUUID();
+        throw new PreflightError(`this release brings entitlement and the installation has no installation id yet. Its new id is ${id}; it is stored only when the upgrade runs. `
+          + `Ask CyberSkill for an entitlement file for that id, then run this upgrade again with --installation-id ${id} --entitlement FILE; `
+          + `or run it with --installation-id ${id} --entitlement core to go on with only the core (nothing was changed)`);
       }
-      if (opts.entitlement === "core") entitlement = { id: randomUUID(), verified: null };
+      if (!opts.entitlement || !opts.installationId) {
+        throw new PreflightError("--installation-id and --entitlement go together: give the id the first run showed and the file for it, or core (nothing was changed)");
+      }
+      const id = opts.installationId;
+      if (opts.entitlement === "core") entitlement = { id, verified: null };
       else {
         let verified;
         try { verified = verifyEntitlementFile(readEntitlementPath(opts.entitlement), io.entitlementSigner !== undefined ? io.entitlementSigner : entitlementSigner()); }
         catch (e) { if (e instanceof EntitlementFileError) throw new PreflightError(`--entitlement: ${e.message} (nothing was changed)`); throw e; }
-        entitlement = { id: verified.file.installation_id, verified };
+        if (verified.file.installation_id !== id) {
+          throw new PreflightError(`--entitlement: [entitlement:wrong_installation] The entitlement file names another installation id. Detail: the file names ${verified.file.installation_id}, this installation is ${id} (nothing was changed)`);
+        }
+        entitlement = { id, verified };
       }
-      out(`installation id: ${entitlement.id}${entitlement.verified ? `, from the entitlement file (serial ${entitlement.verified.file.serial})` : "; only the core goes on until an entitlement file for it is installed"}`);
-    } else if (opts.mode === "upgrade" && opts.entitlement) {
-      throw new PreflightError("--entitlement is for the upgrade that brings entitlement, while the installation has no id; use cli.mjs entitlement FILE");
+      out(`installation id: ${id}${entitlement.verified ? `; the entitlement file for it (serial ${entitlement.verified.file.serial}) is installed after the upgrade` : "; only the core goes on until an entitlement file for it is installed"}`);
+    } else if (opts.mode === "upgrade" && (opts.entitlement || opts.installationId)) {
+      throw new PreflightError("--installation-id and --entitlement are for the upgrade that brings entitlement, while the installation has no id; use cli.mjs entitlement FILE");
     }
 
     // (5) apply, (6) verify, (7) report

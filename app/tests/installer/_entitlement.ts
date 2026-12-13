@@ -34,7 +34,7 @@ export async function afterMigration(db: PGlite, f: string): Promise<void> {
  *  the release's), written to `dir`. */
 export function entitlementOptions(dir: string, w: World, modules = ["sdd", "evolve"]): string[] {
   w.io.entitlementSigner = ENT_KEY.line;
-  return ["--entitlement", entitlementFile(dir, { modules })];
+  return ["--installation-id", ENT_ID, "--entitlement", entitlementFile(dir, { modules })];
 }
 
 /** The upgrade's entitlement options (T-ENT01-02): the operator's file naming both modules, while the release brings the

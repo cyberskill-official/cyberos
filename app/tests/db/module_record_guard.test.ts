@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, withSessions, type Db } from "../db";
+import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, withSessions, type Db, openRestoreTarget } from "../db";
 import { MODULES, switchableIds, type CoreWriter } from "@/domain/modules";
 import { fromPostgres } from "@/domain/errors";
 import { buildExport, type Snapshot } from "@/domain/export";
@@ -246,7 +246,7 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
       const at = e.files[0].path.indexOf("tables/");
       for (const f of e.files) { const p = join(dir, f.path.slice(at)); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, f.bytes); }
       writeFileSync(join(dir, "manifest.json"), e.manifestBytes);
-      const target = await openLocal(); const seen: Array<[string, unknown]> = [];
+      const target = await openRestoreTarget(); const seen: Array<[string, unknown]> = [];
       const traced = { query: (sql: string, p?: unknown[]) => { seen.push([sql, p]); return target.query(sql, p); } };
       await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: traced, log: () => {} });
       const begin = seen.findIndex(([s]) => s === "begin"), mark = seen.findIndex(([s]) => /set_config\('cyberos\.core_write'/.test(s));

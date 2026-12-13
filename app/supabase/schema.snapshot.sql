@@ -1359,7 +1359,7 @@ CREATE TABLE public.module_core_writers (
   name text NOT NULL,
   does text NOT NULL,
   kind text NOT NULL,
-  CONSTRAINT module_core_writers_kind_check CHECK ((kind = ANY (ARRAY['function'::text, 'owner session'::text]))),
+  CONSTRAINT module_core_writers_kind_check CHECK ((kind = ANY (ARRAY['function'::text, 'owner session'::text, 'row trigger'::text]))),
   CONSTRAINT module_core_writers_pkey PRIMARY KEY (name)
 );
 ALTER TABLE public.module_core_writers ENABLE ROW LEVEL SECURITY;
@@ -5724,13 +5724,21 @@ CREATE OR REPLACE FUNCTION public.entitlement_view(p_modules jsonb, p_actor uuid
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_file jsonb := current_entitlement(); v_end timestamptz;
+declare v_file jsonb := current_entitlement(); v_end timestamptz; v_id uuid := installation_id();
+        v_other boolean;
 begin
-  if not is_org_admin(p_actor) then if not god_set_aside('core:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if; end if;
-  begin v_end := (v_file ->> 'not_after')::timestamptz; exception when others then v_end := null; end;
+  -- only S; the entitlement is outside GOD acts (REQ-ENT-04), so no GOD act sets this refusal aside
+  if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001';
+  end if;
+  -- the current file names another installation (a restore into a new project, REQ-ENT-02): it entitles nothing here, so the
+  -- page says so and shows no 30-day notice for it
+  v_other := v_file is not null and (v_id is null or (v_file ->> 'installation_id') is distinct from v_id::text);
+  if not v_other then begin v_end := (v_file ->> 'not_after')::timestamptz; exception when others then v_end := null; end; end if;
   return jsonb_build_object(
     'file', case when v_file is null then null else v_file - 'installation_id' - 'key_fingerprint' end,
-    'installation_id', installation_id(),
+    'file_other_installation', v_other,
+    'installation_id', v_id,
     'modules', coalesce((select jsonb_object_agg(m, entitlement_state(m))
                            from jsonb_array_elements_text(case when jsonb_typeof(p_modules) = 'array' then p_modules else '[]'::jsonb end) m), '{}'::jsonb),
     'ending_soon', v_end is not null and clock_timestamp() >= v_end - interval '30 days' and clock_timestamp() < v_end,
@@ -6223,9 +6231,11 @@ CREATE OR REPLACE FUNCTION public.exports_entitled_export()
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+declare v_module text;
 begin
-  if not is_entitled('sdd') and not (new.created_by is not null and is_admitted(new.created_by) and is_org_admin(new.created_by)) then
-    perform entitlement_refuse('sdd');
+  select module into v_module from module_record_kinds where record_kind = tg_table_name;   -- the module the declaration names
+  if v_module is not null and not is_entitled(v_module) and not (new.created_by is not null and is_admitted(new.created_by) and is_org_admin(new.created_by)) then
+    perform entitlement_refuse(v_module);
   end if;
   return new;
 end $function$;
@@ -9735,7 +9745,7 @@ begin
   if p_key_fingerprint is null or p_key_fingerprint is distinct from entitlement_signer_at(clock_timestamp()) then
     raise exception 'ERR_UNPROCESSABLE: [entitlement:key_not_current] The entitlement file was not verified with the key this release holds.' using errcode = 'P0001';
   end if;
-  -- the held file of this installation (a restore into a new project holds files of the old id, which do not count here)
+  -- the current file of this installation (a restore into a new project holds files of the old id, which do not count here)
   select max(serial) into v_held from entitlement_files where body ->> 'installation_id' = v_installation::text;
   if v_held is not null and v_serial <= v_held then
     raise exception 'ERR_UNPROCESSABLE: [entitlement:serial_not_newer] The entitlement file''s serial is not newer than the installed file''s.' using errcode = 'P0001';
@@ -10502,10 +10512,15 @@ begin
   -- the branch applies only while the declaration lists such a writer (DEC-248 clause 1)
   if exists (select 1 from module_core_writers where kind = 'owner session')
      and pg_has_role(v_role, (select relowner from pg_class where oid = p_table), 'MEMBER') then return true; end if;
-  -- a module that is not entitled (ADR-018 points 5 and 5a; T-ENT01-01): S's export log entry is stored (the row trigger
-  -- exports_entitled_export lets only S's through), and no GOD act lets any other write through
+  -- a module that is not entitled (ADR-018 points 5 and 5a; T-ENT01-01): an insert passes only into a table that a declared core
+  -- writer of kind row trigger guards (exports_entitled_export on the export log: it keeps only S's rows), and no GOD act lets any
+  -- other write through
   if not is_entitled(p_module) then
-    return p_table = 'public.exports'::regclass and coalesce(current_setting('cyberos.module_guard_op', true), '') = 'INSERT';
+    return coalesce(current_setting('cyberos.module_guard_op', true), '') = 'INSERT'
+       and exists (select 1 from module_core_writers w
+                     join pg_proc f on f.proname = w.name and f.pronamespace = 'public'::regnamespace
+                     join pg_trigger t on t.tgfoid = f.oid and t.tgrelid = p_table and not t.tgisinternal
+                    where w.kind = 'row trigger');
   end if;
   -- a GOD act that sets the switch aside is applying in this transaction (ADR-014 point 4, ADR-016; T-GOD02-04b, migration
   -- god_core_guards): it names module:module_off, and god_set_aside answers for that code and the act's own subject. The trigger
@@ -14858,8 +14873,9 @@ begin
   end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'set_entitlement_fetch', p_actor); if v_resp is not null then return v_resp; end if;
+  -- only S; the entitlement is outside GOD acts (REQ-ENT-04), so no GOD act sets this refusal aside
   if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
-    if not god_set_aside('core:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if;
+    raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001';
   end if;
   if p_state is null or p_state not in ('on', 'off') then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: state must be on or off' using errcode = 'P0001';

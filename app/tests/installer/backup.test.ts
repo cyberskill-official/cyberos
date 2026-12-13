@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SCHEMA_MIGRATION, buildExport, type Snapshot } from "@/domain/export";
-import { openLocal, seed, U } from "../db";
+import { openLocal, seed, U, openRestoreTarget } from "../db";
 import { buildBackup, changedTables, fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
 import { restoredTableRows, tableRows } from "./_installed";
@@ -24,7 +24,7 @@ describe("the installer's backup", () => {
     const dir = join(tmp(), "backup");
     const b = await takeBackup(db, { dir, migration: "0094" });
     expect(b.rows).toBeGreaterThan(0);
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
     expect(await restoredTableRows(target)).toEqual(await tableRows(db));   // besides the restore's own GOD record entry (T-GOD02-06)
   });
@@ -65,7 +65,7 @@ describe("the installer's backup holds no provider key", () => {
     const { readdirSync, readFileSync } = await import("node:fs");
     expect(readdirSync(join(dir, "tables"))).not.toContain("provider_keys.ndjson");
     expect(readdirSync(join(dir, "tables")).map((f) => readFileSync(join(dir, "tables", f), "utf8")).join("")).not.toContain("CCCCCCCC");
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
     expect(await restoredTableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));

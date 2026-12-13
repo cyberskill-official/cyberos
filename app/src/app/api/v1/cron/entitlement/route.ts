@@ -3,17 +3,19 @@
 // `Authorization: Bearer <CRON_SECRET>`, anyone else is 401, and a service identity is 403 `[job:scheduler_only]` with or without
 // a GOD act (the job is not one of god.ts GOD_JOB_ROUTES: the entitlement is outside a GOD act, REQ-ENT-04).
 //
-// While S's switch is off (entitlement_fetch_state, migration 0174) no request leaves: the run answers `skipped`. While it is on,
-// the job sends `POST {endpoint}/v1/entitlement` with `{installation_id, serial}` only (the serial of the file this installation
-// holds, null when none), and nothing else. The endpoint's address is installation configuration (ENTITLEMENT_ENDPOINT, an https
-// address), never a value in this source (AC-DIST-06); without it the run answers `skipped` and nothing leaves. The answer is 204
-// or `{"status":"unchanged"}` (nothing changes), or the file itself: its signature is verified against the release's key before
-// install_entitlement stores it with its other checks (REQ-ENT-03). A failed request, a refused file or any other failure changes
-// nothing and the held file stays; the run answers `failed` with the reason. The log line names the outcome, the serials and the
-// reason, never the body (ADR-018 point 6).
+// While S's switch is off (entitlement_fetch_state, migration 0174), no request leaves: the run answers `skipped`. While it is
+// on, the job sends `POST {endpoint}/v1/entitlement` with `{installation_id, serial}` only. The serial is the current file's when
+// that file names this installation, else null. The endpoint's address is installation configuration (ENTITLEMENT_ENDPOINT, an
+// https address, read through src/config/installation.ts), never a value in this source (AC-DIST-06). Without it, the run answers
+// `skipped` and nothing leaves. The answer is 204 or `{"status":"unchanged"}` (nothing changes), or the file itself. The job reads
+// at most the file's size limit, verifies the signature against the release's key, and then install_entitlement stores the file
+// with its other checks (REQ-ENT-03). A failed request, a refused file or any other failure changes nothing, and the current file
+// stays; the run answers `failed` with the reason. The log line names the outcome, the serials and the reason, never the body
+// (ADR-018 point 6).
 // Security-sensitive (key handling, sign-in and access rules): reviewed at high effort.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
+import { entitlementEndpoint, InstallationConfigError } from "@/config/installation";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { routeRefusalMessage } from "@/domain/god";
 import { ENTITLEMENT_FILE_MAX_BYTES, EntitlementFileError, installEntitlement, verifyEntitlementFile } from "@/security/entitlement";
@@ -31,13 +33,19 @@ const done = (o: Outcome) => {
   return NextResponse.json(o, { headers: { "cache-control": "no-store" } });
 };
 
-/** The configured endpoint as an https address with no user, query or fragment; null when unset or of another form. */
-function endpointOf(raw: string | undefined): URL | null {
-  if (!raw || raw.trim() === "") return null;
-  try {
-    const u = new URL(raw.trim());
-    return u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash ? u : null;
-  } catch { return null; }
+/** The answer's body, read only up to `limit` + 1 bytes: null when it is longer than `limit` (L-1). */
+async function boundedText(res: Response, limit: number): Promise<string | null> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) { await res.body?.cancel().catch(() => undefined); return null; }
+  if (!res.body) return "";
+  const reader = res.body.getReader(); const parts: Uint8Array[] = []; let size = 0;
+  for (;;) {
+    const { done: end, value } = await reader.read();
+    if (end) break;
+    parts.push(value); size += value.byteLength;
+    if (size > limit) { await reader.cancel().catch(() => undefined); return null; }
+  }
+  return Buffer.concat(parts).toString("utf8");
 }
 
 export const GET = (req: Request) => handle(req, async () => {
@@ -47,27 +55,31 @@ export const GET = (req: Request) => handle(req, async () => {
   const { data: state, error: se } = await db.rpc("entitlement_fetch_state", {});
   if (se) throw fromPostgres(se);
   if (state !== "on") return done({ outcome: "skipped", reason: "the entitlement fetch is off" });
-  const configured = process.env.ENTITLEMENT_ENDPOINT;
-  const endpoint = endpointOf(configured);
-  if (!endpoint) return done({ outcome: "skipped", reason: configured ? "ENTITLEMENT_ENDPOINT is not an https address" : "ENTITLEMENT_ENDPOINT is not set" });
+  let endpoint: URL | null;
+  try { endpoint = entitlementEndpoint(); }
+  catch (e) { if (e instanceof InstallationConfigError) return done({ outcome: "skipped", reason: "ENTITLEMENT_ENDPOINT is not an https address" }); throw e; }
+  if (!endpoint) return done({ outcome: "skipped", reason: "ENTITLEMENT_ENDPOINT is not set" });
   const [{ data: id, error: ie }, { data: held, error: he }] = await Promise.all([db.rpc("installation_id", {}), db.rpc("current_entitlement", {})]);
   if (ie) throw fromPostgres(ie);
   if (he) throw fromPostgres(he);
   if (typeof id !== "string") return done({ outcome: "skipped", reason: "this installation has no installation id" });
-  const heldSerial = held && typeof (held as { serial?: unknown }).serial === "number" ? (held as { serial: number }).serial : null;
+  // the serial of the current file, only when that file names this installation: a file restored from another installation
+  // (REQ-ENT-02) is not this installation's, so the request sends null for it
+  const h = held as { serial?: unknown; installation_id?: unknown } | null;
+  const heldSerial = h && h.installation_id === id && typeof h.serial === "number" ? h.serial : null;
 
-  let text: string;
+  let text: string | null;
   try {
     const url = new URL("v1/entitlement", endpoint.href.endsWith("/") ? endpoint.href : `${endpoint.href}/`);
     const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, redirect: "error",
       body: JSON.stringify({ installation_id: id, serial: heldSerial }), signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (res.status === 204) return done({ outcome: "unchanged", held_serial: heldSerial });
     if (!res.ok) return done({ outcome: "failed", reason: `the endpoint answered ${res.status}`, held_serial: heldSerial });
-    text = await res.text();
+    text = await boundedText(res, ENTITLEMENT_FILE_MAX_BYTES);
   } catch (e) {
     return done({ outcome: "failed", reason: e instanceof Error && e.name === "TimeoutError" ? "the endpoint did not answer in time" : "the request failed", held_serial: heldSerial });
   }
-  if (Buffer.byteLength(text, "utf8") > ENTITLEMENT_FILE_MAX_BYTES) return done({ outcome: "failed", reason: "the answer is too large", held_serial: heldSerial });
+  if (text === null) return done({ outcome: "failed", reason: "the answer is too large", held_serial: heldSerial });
   try { if ((JSON.parse(text) as { status?: unknown })?.status === "unchanged") return done({ outcome: "unchanged", held_serial: heldSerial }); }
   catch { /* not JSON: verifyEntitlementFile refuses it below */ }
   try {

@@ -81,14 +81,38 @@ const ent = async (db: PGlite) => (await db.query<{ sdd: string; evolve: string 
 const set = (db: PGlite, m: string, s: string) => db.query(`select set_module_state($1, $2, $3, $4)`, [m, s, U.stephen, randomUUID()]);
 
 describe("the upgrade that brings the entitlement (REQ-ENT-02, REQ-ENT-06; ADR-018 point 2)", () => {
-  it("without a file or a choice: it stops at its first step, shows a fresh id, and changes nothing", async () => {
+  it("without a file or a choice: it stops at its first step, shows a new id X, stores nothing, and changes nothing", async () => {
     const db = await installationBefore();
     const before = await applied(db);
     const r = await runUpgrade(db, () => []);
     expect(r.code).not.toBe(0);
-    expect(r.out).toMatch(new RegExp(`no installation id yet\\. Its id is made now: ${UUID.source}`));
-    expect(r.out).toContain("--entitlement FILE");
-    expect(r.out).toContain("--entitlement core");
+    const m = new RegExp(`no installation id yet\\. Its new id is (${UUID.source}); it is stored only when the upgrade runs`).exec(r.out);
+    expect(m, r.out).not.toBeNull();
+    const x = m![1];
+    expect(r.out).toContain(`--installation-id ${x} --entitlement FILE`);
+    expect(r.out).toContain(`--installation-id ${x} --entitlement core`);
+    expect(await applied(db)).toBe(before);
+    expect(await hasTable(db)).toBe(false);
+  });
+
+  it("--entitlement without --installation-id, or the id without --entitlement, is refused before anything changes", async () => {
+    const db = await installationBefore();
+    const before = await applied(db);
+    for (const extra of [(dir: string) => ["--entitlement", entitlementFile(dir)], () => ["--installation-id", ENT_ID]]) {
+      const r = await runUpgrade(db, extra);
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("--installation-id and --entitlement go together");
+    }
+    expect(await applied(db)).toBe(before);
+  });
+
+  it("a valid file for another installation B is refused on A, before anything changes (REQ-ENT-02)", async () => {
+    const db = await installationBefore();
+    const before = await applied(db);
+    const a = "00000000-0000-4000-8000-00000000000a";
+    const r = await runUpgrade(db, (dir) => ["--installation-id", a, "--entitlement", entitlementFile(dir)]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain(`[entitlement:wrong_installation] The entitlement file names another installation id. Detail: the file names ${ENT_ID}, this installation is ${a}`);
     expect(await applied(db)).toBe(before);
     expect(await hasTable(db)).toBe(false);
   });
@@ -96,17 +120,17 @@ describe("the upgrade that brings the entitlement (REQ-ENT-02, REQ-ENT-06; ADR-0
   it("a file that does not verify is refused at that step, before anything changes", async () => {
     const db = await installationBefore();
     const before = await applied(db);
-    const r = await runUpgrade(db, (dir) => ["--entitlement", entitlementFile(dir, { key: makeSigner("not the release key") })]);
+    const r = await runUpgrade(db, (dir) => ["--installation-id", ENT_ID, "--entitlement", entitlementFile(dir, { key: makeSigner("not the release key") })]);
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("[entitlement:signature_invalid]");
     expect(await applied(db)).toBe(before);
   });
 
-  it("with the operator's file: the file's id, the file installed after writes resume, and S's states kept (sdd on, evolve off)", async () => {
+  it("with X and the operator's file for X: X stored, the file installed after writes resume, and S's states kept (sdd on, evolve off)", async () => {
     const db = await installationBefore();
-    const r = await runUpgrade(db, (dir) => ["--entitlement", entitlementFile(dir)]);
+    const r = await runUpgrade(db, (dir) => ["--installation-id", ENT_ID, "--entitlement", entitlementFile(dir)]);
     expect([r.code, r.report?.outcome], r.out).toEqual([0, "upgraded"]);
-    expect(r.out).toContain(`installation id: ${ENT_ID}, from the entitlement file (serial 1)`);
+    expect(r.out).toContain(`installation id: ${ENT_ID}; the entitlement file for it (serial 1) is installed after the upgrade`);
     expect((await db.query<{ id: string }>(`select id::text as id from installation`)).rows).toEqual([{ id: ENT_ID }]);
     expect((await db.query(`select serial::int as serial, source from entitlement_files`)).rows).toEqual([{ serial: 1, source: "installer" }]);
     const steps = r.report!.steps!.map((s) => s.step);
@@ -120,19 +144,18 @@ describe("the upgrade that brings the entitlement (REQ-ENT-02, REQ-ENT-06; ADR-0
   it("with S's switch of SDD off before: SDD stays off under a file naming it (AC-ENT-01 upgrade part)", async () => {
     const db = await installationBefore();
     await set(db, "sdd", "off");
-    const r = await runUpgrade(db, (dir) => ["--entitlement", entitlementFile(dir, { modules: ["sdd"] })]);
+    const r = await runUpgrade(db, (dir) => ["--installation-id", ENT_ID, "--entitlement", entitlementFile(dir, { modules: ["sdd"] })]);
     expect([r.code, r.report?.outcome], r.out).toEqual([0, "upgraded"]);
     expect(await states(db)).toEqual({ sdd: "off", evolve: "off" });
     expect(await ent(db)).toEqual({ sdd: "entitled", evolve: "not_named" });
   });
 
-  it("with the choice to go on with only the core: an id is made, no file is held, each module is off with the reason missing", async () => {
+  it("with X and the choice to go on with only the core: X stored, no file is held, each module is off with the reason missing", async () => {
     const db = await installationBefore();
-    const r = await runUpgrade(db, () => ["--entitlement", "core"]);
+    const r = await runUpgrade(db, () => ["--installation-id", ENT_ID, "--entitlement", "core"]);
     expect([r.code, r.report?.outcome], r.out).toEqual([0, "upgraded"]);
-    const [{ id }] = (await db.query<{ id: string }>(`select id::text as id from installation`)).rows;
-    expect(id).toMatch(UUID);
-    expect(r.out).toContain(`installation id: ${id}; only the core goes on`);
+    expect((await db.query<{ id: string }>(`select id::text as id from installation`)).rows).toEqual([{ id: ENT_ID }]);
+    expect(r.out).toContain(`installation id: ${ENT_ID}; only the core goes on`);
     expect((await db.query(`select 1 from entitlement_files`)).rows).toEqual([]);
     expect(await ent(db)).toEqual({ sdd: "missing", evolve: "missing" });
     expect(await states(db)).toEqual({ sdd: "off", evolve: "off" });
@@ -141,8 +164,8 @@ describe("the upgrade that brings the entitlement (REQ-ENT-02, REQ-ENT-06; ADR-0
 
   it("a second --entitlement once the installation holds an id is refused: the file is installed with cli.mjs entitlement FILE", async () => {
     const db = await installationBefore();
-    expect((await runUpgrade(db, () => ["--entitlement", "core"])).code).toBe(0);
-    const r = await runUpgrade(db, (dir) => ["--entitlement", entitlementFile(dir)]);
+    expect((await runUpgrade(db, () => ["--installation-id", ENT_ID, "--entitlement", "core"])).code).toBe(0);
+    const r = await runUpgrade(db, (dir) => ["--installation-id", ENT_ID, "--entitlement", entitlementFile(dir)]);
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("use cli.mjs entitlement FILE");
   });

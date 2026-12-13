@@ -1,7 +1,7 @@
 // T-ENT01-03 deciding evidence, plan §6 row ENT-03 (spec §29 REQ-UPD-02, REQ-UPD-03, AC-ENT-03, REQ-CH-06; ADR-018 point 6;
 // ADR-017 point 4): S's switch of the entitlement fetch, PUT /api/v1/admin/entitlement/fetch, and the daily job,
 // GET /api/v1/cron/entitlement. With the fetch off no request leaves; only S turns it on, in the session only; the request carries
-// only the installation id and the held serial; an "unchanged" answer changes nothing; a newer valid file is installed, and switches
+// only the installation id and the serial of the current file; an "unchanged" answer changes nothing; a newer valid file is installed, and switches
 // no module on; a refused file or a failed request changes nothing. The endpoint is a test double (a stubbed fetch); the release
 // key a throwaway test key in place of the release's (none exists until entitlement-issuer closes). Real routes on a local PGlite:
 // the accepted files are append-only, so this test never writes them to the staging database.
@@ -19,7 +19,7 @@ vi.mock("@/security/entitlement", async (orig) => {
 });
 import * as Cron from "@/app/api/v1/cron/entitlement/route";
 import * as Switch from "@/app/api/v1/admin/entitlement/fetch/route";
-import { canonicalBytes, ENTITLEMENT_NAMESPACE, keyFingerprint } from "@/security/entitlement";
+import { canonicalBytes, ENTITLEMENT_FILE_MAX_BYTES, ENTITLEMENT_NAMESPACE, keyFingerprint } from "@/security/entitlement";
 
 const SECRET = ["entitlement", "job", "bearer", "value"].join("-");   // built at runtime: no key-like literal in the source
 const ENDPOINT = "https://entitlement.example.test/";
@@ -91,7 +91,7 @@ describe("GET /api/v1/cron/entitlement (REQ-UPD-02, AC-ENT-03)", () => {
     for (const auth of [null, "Bearer wrong", SECRET]) expect((await run(auth)).status, String(auth)).toBe(401);
     expect(calls).toEqual([]);
   });
-  it("sends one POST to {endpoint}/v1/entitlement carrying only the installation id and the held serial; 204 changes nothing", async () => {
+  it("sends one POST to {endpoint}/v1/entitlement carrying only the installation id and the serial of the current file; 204 changes nothing", async () => {
     const files = await count("entitlement_files");
     const r = await run();
     expect([r.status, r.body]).toEqual([200, { outcome: "unchanged", held_serial: 100 }]);
@@ -106,7 +106,7 @@ describe("GET /api/v1/cron/entitlement (REQ-UPD-02, AC-ENT-03)", () => {
     expect((await run()).body).toEqual({ outcome: "unchanged", held_serial: 100 });
     expect(await count("entitlement_files")).toBe(files);
   });
-  it("a refused file, a failed answer or a failed request changes nothing; the held file stays", async () => {
+  it("a refused file, a failed answer or a failed request changes nothing; the current file stays", async () => {
     const files = await count("entitlement_files");
     answer = () => new Response(signed({ serial: 101 }, makeSigner("not the release key")));
     expect((await run()).body).toEqual({ outcome: "failed", reason: "entitlement:signature_invalid", held_serial: 100 });
@@ -120,6 +120,13 @@ describe("GET /api/v1/cron/entitlement (REQ-UPD-02, AC-ENT-03)", () => {
     expect((await run()).body).toEqual({ outcome: "failed", reason: "the endpoint answered 503", held_serial: 100 });
     answer = () => { throw new TypeError("fetch failed"); };
     expect((await run()).body).toEqual({ outcome: "failed", reason: "the request failed", held_serial: 100 });
+    // an answer over the file's size limit: refused by its declared length, or by the bytes read (at most the limit and one)
+    answer = () => new Response("x", { headers: { "content-length": String(ENTITLEMENT_FILE_MAX_BYTES + 1) } });
+    expect((await run()).body).toEqual({ outcome: "failed", reason: "the answer is too large", held_serial: 100 });
+    let pulled = 0;
+    answer = () => new Response(new ReadableStream({ pull(c) { pulled++; c.enqueue(new Uint8Array(4096).fill(32)); } }));
+    expect((await run()).body).toEqual({ outcome: "failed", reason: "the answer is too large", held_serial: 100 });
+    expect(pulled * 4096).toBeLessThanOrEqual(ENTITLEMENT_FILE_MAX_BYTES + 2 * 4096);   // the read stopped near the limit
     expect(await count("entitlement_files")).toBe(files);
     expect(await held()).toBe(100);
   });
@@ -148,5 +155,46 @@ describe("GET /api/v1/cron/entitlement (REQ-UPD-02, AC-ENT-03)", () => {
     expect((await turn("off")).body).toMatchObject({ status: "set", state: "off" });
     expect((await run()).body).toEqual({ outcome: "skipped", reason: "the entitlement fetch is off" });
     expect(calls).toEqual([]);
+  });
+});
+
+describe("the Modules tab's read and a current file of another installation (REQ-ENT-02, REQ-ENT-04; review M-2, M-5)", () => {
+  // a database of this describe's own: its current file changes in each case
+  let main: typeof state.db;
+  const view = async (actor = U.stephen) => (await q<{ v: { ending_soon: boolean; file_other_installation: boolean; file: { serial: number } | null } }>(
+    `select entitlement_view('["sdd"]'::jsonb, $1) as v`, [actor]))[0].v;
+  /** A current file of this installation that ends at `end`, inside a transaction the case rolls back. */
+  const endingAt = async (end: string, body: () => Promise<void>) => {
+    await q("begin");
+    try {
+      await q(`insert into entitlement_files (serial, body, key_fingerprint, source) values (900, $1::jsonb, (select key_fingerprint from entitlement_files order by seq desc limit 1), 'installer')`,
+        [JSON.stringify({ format: "cyberos-entitlement/1", installation_id: TEST_INSTALLATION, modules: ["sdd"], serial: 900, issued_at: "2026-01-01T00:00:00Z", not_after: end, signature: "test" })]);
+      await body();
+    } finally { await q("rollback"); }
+  };
+  const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+  beforeAll(async () => { main = state.db; state.db = await openLocal(); await seed(state.db); });
+  afterAll(() => { state.db = main; });
+
+  it("ending_soon: true 29 days before the end, false 31 days before it, false after it", async () => {
+    await endingAt(days(29), async () => expect(await view()).toMatchObject({ ending_soon: true, file_other_installation: false, file: { serial: 900 } }));
+    await endingAt(days(31), async () => expect((await view()).ending_soon).toBe(false));
+    await endingAt(days(-1), async () => expect((await view()).ending_soon).toBe(false));
+  });
+  it("anyone but S is refused core:not_owner", async () => {
+    for (const who of [U.demo, U.pending, U.outsider]) await expect(view(who), who).rejects.toThrow(/\[core:not_owner\]/);
+  });
+  it("after a restore into a new project the current file names the old id: the view says so with no notice, and the fetch sends serial null", async () => {
+    // a restore's outcome (installer/restore-export.mjs): the new project's own id, the export's files naming the old one. The
+    // installation row is replaced here by the tables' owner with triggers off, as no route can do
+    const other = "00000000-0000-4000-8000-00000000a002";
+    await q("begin"); await q("set local session_replication_role = replica");
+    await q("delete from installation"); await q("insert into installation (id) values ($1)", [other]); await q("commit");
+    await endingAt(days(29), async () => {
+      expect(await view()).toMatchObject({ file_other_installation: true, ending_soon: false });
+    });
+    await q(`select set_entitlement_fetch('on', $1, $2)`, [U.stephen, randomUUID()]);
+    expect((await run()).body).toEqual({ outcome: "unchanged", held_serial: null });
+    expect(calls).toEqual([expect.objectContaining({ body: { installation_id: other, serial: null } })]);
   });
 });

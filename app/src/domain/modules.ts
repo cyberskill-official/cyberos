@@ -103,7 +103,9 @@ const longTextIn = (description: string): ToolInputField => ({ type: "string", d
 const input = (properties: Record<string, ToolInputField>, required: readonly string[] = Object.keys(properties)): ToolInputSchema =>
   ({ type: "object", properties, required, additionalProperties: false });
 
-export type CoreWriter = { name: string; does: string; by: "function" } | { name: string; does: string; by: "owner session"; path: string };
+// "row trigger": a function that is a row trigger on a module's table; while the module is not entitled, module_write_allowed lets
+// an insert into that table pass, and the trigger keeps only the rows it allows (ADR-018 point 5a; migration entitlement)
+export type CoreWriter = { name: string; does: string; by: "function" | "row trigger" } | { name: string; does: string; by: "owner session"; path: string };
 
 export type ModuleEntry = {
   /** The identifier: the name in lower case, never changed (REQ-MOD-01). */
@@ -233,6 +235,9 @@ const CORE: ModuleEntry = {
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
     // the trigger of 0165 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
     { name: "service_identity_retired_memberships", does: "the end of a retired identity's memberships", by: "function" },
+    // the export log's row trigger of migration entitlement (ADR-018 point 5a; T-ENT01-01): while a module is not entitled, S's
+    // export of it is stored and no other write
+    { name: "exports_entitled_export", does: "S's export of a module that is not entitled", by: "row trigger" },
     { name: "restore", does: "the restore of a backup", by: "owner session", path: "installer/restore-export.mjs" },
     // the upgrade's migrations, pushed by the installer's apply step through the Supabase CLI (revision v0.26.1)
     { name: "upgrade", does: "the upgrade's migrations", by: "owner session", path: "installer/apply.mjs" },

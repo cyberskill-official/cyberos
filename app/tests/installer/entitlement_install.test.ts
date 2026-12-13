@@ -1,7 +1,7 @@
 // T-ENT01-02: the operator's `cli.mjs entitlement FILE` and `cli.mjs entitlement id` (spec §29 REQ-ENT-02, REQ-ENT-03, AC-ENT-02;
 // ADR-018 points 1 to 3). On PGlite at every migration, through installer/cli.mjs main with the test world's configuration:
 // the file's form and signature are checked before any configuration or connection; the database checks the id, the key and the
-// serial; an accepted file is stored with its source, and a refusal names its code and leaves the held file. The release key is a
+// serial; an accepted file is stored with its source, and a refusal names its code and leaves the current file. The release key is a
 // throwaway test key (tests/installer/_entitlement.ts), added as the release migration of entitlement-issuer will add the real one.
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -54,7 +54,7 @@ describe("cli.mjs entitlement (REQ-ENT-02, REQ-ENT-03)", () => {
     expect((await db.query(`select entitlement_state('sdd') as sdd, entitlement_state('evolve') as evolve`)).rows[0]).toEqual({ sdd: "entitled", evolve: "not_named" });
   });
 
-  it("refuses, naming the code, a file for another installation, an older serial, and keeps the held file", async () => {
+  it("refuses, naming the code, a file for another installation, an older serial, and keeps the current file", async () => {
     const before = await files();
     const other = await run((dir) => [entitlementFile(dir, { id: "00000000-0000-4000-8000-00000000beef", serial: 2000 })]);
     expect([other.code, other.out]).toEqual([1, expect.stringContaining("[entitlement:wrong_installation]")]);

@@ -27,7 +27,7 @@ export const verifyEntitlementFile = (text: string, signer: string | null = ENTI
 export type InstalledEntitlement = { status: "installed"; serial: number; installed_at: string; not_after: string; modules: string[] };
 
 /** Stores a file that verifyEntitlementFile accepted (install_entitlement, the service role's; ADR-018 point 3). The database checks
- *  the installation id, the fingerprint and the serial; a refusal throws its DomainError (`[entitlement:<code>]`), and the held file
+ *  the installation id, the fingerprint and the serial; a refusal throws its DomainError (`[entitlement:<code>]`), and the current file
  *  stays. */
 export async function installEntitlement(db: SupabaseClient, verified: VerifiedEntitlement, source: EntitlementSource): Promise<InstalledEntitlement> {
   const { data, error } = await db.rpc("install_entitlement", { p_body: verified.file, p_key_fingerprint: verified.keyFingerprint, p_source: source });

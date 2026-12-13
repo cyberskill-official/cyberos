@@ -11,7 +11,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { SCHEMA_MIGRATION } from "@/domain/export";
 import { MODULES } from "@/domain/modules";
-import { asRole, openLocal, seed, U } from "../db";
+import { asRole, openLocal, seed, U, openRestoreTarget } from "../db";
 import { fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, excludedTables, restoreExport } from "../../installer/restore-export.mjs";
 import { restoredTableRows, tableRows } from "./_installed";
@@ -78,7 +78,7 @@ describe.each([
     await set(db, "sdd", "off"); if (evolve === "on") await set(db, "evolve", "on");
     const dir = join(tmp(), "backup");
     const b = await takeBackup(db, { dir, migration: SCHEMA_MIGRATION });
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
     // besides the restore's own GOD record entry and its event (T-GOD02-06)
     expect(await restoredTableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));

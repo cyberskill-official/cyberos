@@ -7,7 +7,7 @@
 //   cli.mjs entitlement FILE [--config FILE]
 //       verifies FILE's signature against the release's entitlement key (installer/entitlement-signer.pub) before any connection,
 //       then installs it through install_entitlement, which checks the installation id, the key's fingerprint and the serial. A refused
-//       file stores nothing and the held file stays. It prints the installation id, the serial, the end and the modules.
+//       file stores nothing and the current file stays. It prints the installation id, the serial, the end and the modules.
 //   cli.mjs entitlement id [--config FILE]
 //       prints this installation's id (REQ-ENT-02), for the operator to ask CyberSkill for a file.
 // The release holds no entitlement key until the open item entitlement-issuer closes: entitlement-signer.pub then holds comment lines
