@@ -44,6 +44,7 @@ describe("what the pairing code part shows (UI-6)", () => {
     // review M-1: a replay keeps the first send's time until the intent settles, so the shown deadline is never late
     expect(s).toMatch(/const sentAt = Date\.now\(\); firstSent\.current \?\?= sentAt;/);
     expect(s).toMatch(/const from = firstSent\.current \?\? sentAt; firstSent\.current = null;/);
+    expect(s).toMatch(/\} else \{\s*if \(r\.status !== 0\) firstSent\.current = null;/);   // round 2, L-1
     expect(s).toMatch(/codeDeadline\(from, Number\(r\.data\.expires_in_seconds\) \|\| 600\), issuedRead: readId, base: undefined \}\)/);
     expect(s).toMatch(/if \(code && code\.base === undefined\) \{ const base = codeBase\(code, \{ readId, paired \}\); if \(base !== undefined\) setCode\(\{ \.\.\.code, base \}\); \}/);
     expect(s).toMatch(/useEffect\(\(\) => refreshOnReturn\(\{ doc: document, win: window, refresh: \(\) => setNow\(Date\.now\(\)\), minGapMs: 0 \}\), \[\]\);/);

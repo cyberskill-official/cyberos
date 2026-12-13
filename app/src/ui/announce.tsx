@@ -65,6 +65,15 @@ export type Tone = "status" | "alert";
 type Shown = { message: ReactNode; tone: Tone; seq: number };
 type PageRegion = { adopt: (message: ReactNode, tone: Tone) => void; clear: () => void };
 const PageStatusContext = createContext<PageRegion | null>(null);
+const PageReadContext = createContext<string | null>(null);
+/** The default version of an action's intent: the page's read id and the count of the area's successes. */
+export const areaVersion = (readId: string | null, successes: number) => `${readId ?? ""}:${successes}`;
+/** The id of one server read of the page: the Shell gives a new one each time the server renders the page. An action area that
+ *  shows what this read showed gives it in the version of each intent, so a change that another area makes starts new intents
+ *  (T-STATE02-02 review M-1). */
+export function PageRead({ id, children }: { id: string; children: ReactNode }) {
+  return <PageReadContext.Provider value={id}>{children}</PageReadContext.Provider>;
+}
 
 /** One action area's live regions and focus return. `begin()` first in each action handler (before any await; pass the event when
  *  there is one) remembers the control the person used; `say(message)` shows the result (`tone: "alert"` for a refusal or error)
@@ -159,14 +168,17 @@ export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
  *  showed has changed (a refusal naming a newer state). `guard(f)` keeps the area busy around an action with its own handling (a stale
  *  decision, an export, a download, a navigation). Render `region` where the messages belong. `send(call)` sends one request with
  *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). With
- *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). `changes()`
- *  is the count of the area's successes, for a call's `version` (outcomes.ts IntentCall). */
+ *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). Each call's
+ *  intent has a default version: the page's read id (PageRead) and the count of the area's successes. */
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
-  const [pending, setPending] = useState(false); const send = useIntentSend();
-  // the count of the area's successes: a call gives it as its `version`, so its intent after another change is new (review M-2)
-  // a box kept by useState, not a ref: the count changes on each success, and no render reads it
-  const [changed] = useState(() => ({ n: 0 })); const changes = useCallback(() => changed.n, [changed]);
+  const [pending, setPending] = useState(false); const sendIntent = useIntentSend();
+  // The default version of each intent: the page's read id and the count of the area's successes (review rounds 1 and 2, M-2 and
+  // M-1). A success in this area or a new read of the page (after a change in another area) starts a new intent. A call that
+  // gives its own version keeps it. The count is in a box that useState keeps, not a ref: no render reads it.
+  const readId = useContext(PageReadContext);
+  const [changed] = useState(() => ({ n: 0 }));
+  const send = useCallback((c: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(readId, changed.n) }), [sendIntent, readId, changed]);
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
   const { leaving, leave } = useLeaving();
   const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };
@@ -182,7 +194,7 @@ export function useAction(o: { lead?: string } = {}) {
     } catch { s.fail(refusal(null, lead)); return null; }
   });
   // leave(): an action with its own handling inside guard calls it when it navigates after a success (UI-4)
-  return { run, guard, send, leave, changes, busy: pending || s.refreshing || leaving, region: s.region, s };
+  return { run, guard, send, leave, busy: pending || s.refreshing || leaving, region: s.region, s };
 }
 
 /** The page's own result region, which outlives every action area below it (M-1): the Shell renders it above the page content. */

@@ -6,7 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useActionStatus, useIntentSend, useLeaving } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
-import { normCommit, sameCommit } from "@/ui/outcomes";
+import { normCommit, putStored, sameCommit } from "@/ui/outcomes";
 import { parseResultFile, type ResultFill } from "@/handoff/result";
 import { ZONE, badTimeRefusal, fromZoneInput, when } from "@/ui/ItemList";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
@@ -70,7 +70,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       if (s.data.status === "staged") {
         say("uploading…");
         const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
-        if (!put.ok) { say(`Not attached: upload failed (${put.status})`); return; }
+        if (!putStored(put)) { say(`Not attached: upload failed (${put.status})`); return; }
         const b = await send({ url: `/api/v1/attachments/${s.data.upload_id}/bind`, body: {} });
         if (!b.ok) { say(refusal(b, "Not attached: ")); return; }
       }

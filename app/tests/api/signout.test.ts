@@ -1,5 +1,7 @@
 // REC-AUDIT-004 F-039: sign-out was a GET with SameSite=Lax cookies, so any site could end a session by a top-level navigation (and a
-// prefetch once did, PRG-267). Sign-out is a POST from a same-origin form now; a GET signs nobody out.
+// prefetch once did, PRG-267). Sign-out is a same-origin POST through the action hook now; a GET signs nobody out.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
@@ -33,10 +35,14 @@ describe("sign-out is a POST (audit4-F039)", () => {
   it("a GET (a cross-site link or a prefetch) signs nobody out", async () => {
     expect(routes.GET).toBeUndefined();   // Next.js answers 405 for a method the route does not export
   });
-  it("the sign-out control is a same-origin POST form", () => {
+  it("the sign-out control is a same-origin POST through the action hook (T-STATE02-02 review round 2)", () => {
     const html = renderToStaticMarkup(Shell({ crumbs: [], children: null }));
-    const form = /<form[^>]*>/.exec(html)?.[0] ?? "";
-    expect(form).toContain(`method="post"`); expect(form).toContain(`action="/auth/signout"`);
+    expect(html).toMatch(/<div[^>]*data-sign-out[^>]*><button type="button"[^>]*>Sign out<\/button>/);
+    expect(html).not.toMatch(/<form/);
     expect(html).not.toMatch(/<a[^>]*href="\/auth\/signout"/);
+    const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "SignOut.tsx"), "utf8");
+    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*if \(r\.ok\) \{ s\.say\("Signed out\."\); window\.location\.assign\("\/"\); return; \}/);
+    expect(src).toMatch(/const send = useIntentSend\(\); const s = useActionStatus\(\);/);
+    expect(src).not.toMatch(/<form|fetch\(/);
   });
 });

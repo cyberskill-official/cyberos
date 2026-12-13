@@ -10,7 +10,8 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { intentIds, intentSender } from "@/ui/outcomes";
+import { intentIds, intentSender, putStored } from "@/ui/outcomes";
+import { areaVersion } from "@/ui/announce";
 import { CREDENTIAL_LOST, credentialShown } from "@/app/admin/AdminActions";
 
 const SRC = join(__dirname, "..", "..", "src");
@@ -36,16 +37,27 @@ function callAt(src: string, open: number): { text: string; second: boolean } {
   }
   return { text: src.slice(open, i + 1), second };
 }
-/** Each place of a module that sends a body or writes a request id outside the hook, as "line: kind text". */
+/** Each place of a module that sends a request or writes a request id outside the hook, as "line: kind text":
+ *  - api(), call() or d.call() with a second argument (a body);
+ *  - fetch() with a second argument, with or without a receiver (window.fetch, globalThis.fetch), unless the method is a literal
+ *    GET (review round 2, M-2);
+ *  - an alias of api or fetch (`const send = api`), which a call could then use;
+ *  - a form that posts (`<form method="post"`), which the browser sends without the hook;
+ *  - each request id that a module writes (requestId, rid()). */
 function outsideIntent(src: string): string[] {
   const found: string[] = [];
   const line = (at: number) => src.slice(0, at).split("\n").length;
-  for (const m of src.matchAll(/(?<![\w$.])(function\s+)?(d\.call|api|call|fetch)\(/g)) {
+  for (const m of src.matchAll(/(?<![\w$.])(function\s+)?(d\.call|api|call)\(|(?<![\w$])((?:[\w$]+\.)*fetch)\(/g)) {
     if (m[1]) continue;   // a definition, not a call
+    const kind = m[2] ?? "fetch";
     const c = callAt(src, m.index! + m[0].length - 1);
     const text = c.text.replace(/\s+/g, " ");
-    if (m[2] === "fetch" ? /\bmethod\b(?!\s*:\s*"GET")/.test(c.text) : c.second) found.push(`${line(m.index!)}: ${m[2]} ${text}`);
+    const write = kind === "fetch" ? c.second && !/\bmethod\s*:\s*"GET"/.test(c.text) : c.second;
+    if (write) found.push(`${line(m.index!)}: ${kind} ${text}`);
   }
+  for (const m of src.matchAll(/\b(?:const|let|var)\s+[\w$]+\s*=\s*(?:(?:window|globalThis|self)\.)?(api|fetch)\b(?!\s*\()/g))
+    found.push(`${line(m.index!)}: alias ${m[0]}`);
+  for (const m of src.matchAll(/<form\b[^>]*\bmethod=\{?["'`]post["'`]/gi)) found.push(`${line(m.index!)}: form ${m[0]}`);
   for (const m of src.matchAll(/\brequestId\b|\brid\(\)/g)) {
     const at = m.index!; const lineText = src.split("\n")[line(at) - 1];
     if (!/^\s*(\/\/|\*|\/\*\*)/.test(lineText)) found.push(`${line(at)}: id ${lineText.trim()}`);
@@ -56,7 +68,9 @@ function outsideIntent(src: string): string[] {
 /** The named exceptions, by module: each one is the only finding of its kind in its line.
  *  - The two saves of a provider key: the promise form with a new id for each save (the task's own exception; a code comment says
  *    why), so the hook keeps no typed key.
- *  - The upload of the bytes to the storage bucket's signed address (a PUT to storage, not to a route of the application).
+ *  - The PUT of the bytes to the storage bucket's signed upload address. It is outside REQ-UI-03 (7) by reading: uploads go
+ *    directly to storage (spec.md:227, spec.md:325; ADR-011-application-shells.md:12). The application requests of an upload
+ *    (stage, bind) use the hook. A retried PUT after a lost answer gets 409 and counts as stored (putStored).
  *  - ui/api.ts, the transport that the hook sends through. */
 const ALLOWED: Record<string, RegExp[]> = {
   "app/keys/KeyActions.tsx": [/: (api |id const save = \(\) => \{ const k = key; setKey\(""\); void run\(api)\("\/api\/v1\/keys", \{ profileId, key: k, requestId: rid\(\) \}\)/],
@@ -95,23 +109,38 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
     expect(one("const r = await api(`/api/v1/x`); const g = await fetch(u, { method: \"GET\" });")).toBe(0);   // reads pass
     expect(one("function api(url: string, body?: unknown) {}")).toBe(0);                                 // a definition passes
     expect(one("void run({ url: \"/api/v1/x\", body: { a: 1 } }, \"Done.\");")).toBe(0);                // the intent form passes
+    // review round 2, M-2
+    expect(one("const r = await window.fetch(u, { method: \"POST\", body });")).toBe(1);               // a receiver
+    expect(one("const r = await globalThis.fetch(u, { body });")).toBe(1);                              // no method: not a literal GET
+    expect(one("const r = await fetch(u, { method: m });")).toBe(1);                                    // a method that is not a literal
+    expect(one("const r = await fetch(u, { cache: \"no-store\", method: \"GET\" });")).toBe(0);          // a read passes
+    expect(one("const r = await fetch(u);")).toBe(0);
+    expect(one("const post = api; void post(\"/api/v1/x\");")).toBeGreaterThan(0);                      // an alias of api
+    expect(one("const f = window.fetch;")).toBe(1);                                                     // an alias of fetch
+    expect(one("<form method=\"post\" action=\"/auth/signout\"><button>Go</button></form>")).toBe(1);   // a form that posts
+    expect(one("<form method=\"get\" action=\"/search\"></form>")).toBe(0);
   });
-  it("each key save has a code comment that says why, and its removal uses the intent form with the area's version", () => {
+  it("each key save has a code comment that says why, and its removal uses the intent form", () => {
     for (const rel of ["app/keys/KeyActions.tsx", "app/admin/AdminActions.tsx"]) {
       expect(readFileSync(join(SRC, rel), "utf8"), rel).toMatch(/\/\/ This save uses the promise form and a new request id for each save, by design \(spec REQ-UI-03 \(7\), AC-93\)\.[^\n]*\n[^\n]*\n\s*const save = \(\) => \{ const k = key; setKey\(""\);/);
     }
-    expect(readFileSync(join(SRC, "app/keys/KeyActions.tsx"), "utf8")).toMatch(/run\(\{ url: "\/api\/v1\/keys", body: \{ profileId \}, method: "DELETE", version: changes\(\) \}/);
-    expect(readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8")).toMatch(/run\(\{ url: `\/api\/v1\/admin\/profiles\/\$\{profileId\}\/organization-key`, body: \{\}, method: "DELETE", version: changes\(\) \}/);
+    expect(readFileSync(join(SRC, "app/keys/KeyActions.tsx"), "utf8")).toMatch(/run\(\{ url: "\/api\/v1\/keys", body: \{ profileId \}, method: "DELETE" \}/);
+    expect(readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8")).toMatch(/run\(\{ url: `\/api\/v1\/admin\/profiles\/\$\{profileId\}\/organization-key`, body: \{\}, method: "DELETE" \}/);
   });
-  it("the actions that come back to the same body after another change give the area's version (review M-2)", () => {
-    const admin = readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8");
-    for (const url of ["/ai-pause`, body: { paused: false }", "/ai-pause`, body: { paused: true, reason }", "\"/api/v1/admin/maintenance\", body: { active: on, reason: reason.trim() || null }",
-      "/enablement`, body: { enabled: on, conditionsSha256: on && confirmed ? conditionsSha256 : null }", "/member-keys`, body: { allowed: on, statementSha256: on && confirmed ? statementSha256 : null }"])
-      expect(admin, url).toContain(`${url}, version: changes() }`);
+  it("every send of useAction has a default version: the page's read id and the area's successes (review round 2, M-1)", () => {
     const hook = readFileSync(join(SRC, "ui/announce.tsx"), "utf8");
+    expect(hook).toMatch(/const send = useCallback\(\(c: ActionCall\) => sendIntent\(\{ \.\.\.c, version: c\.version \?\? areaVersion\(readId, changed\.n\) \}\)/);
+    expect(hook).toMatch(/const readId = useContext\(PageReadContext\);/);
     expect(hook).toMatch(/if \(r\.ok\) \{ if \(opt\.leaves\) leave\(\); opt\.onOk\?\.\(r\); changed\.n \+= 1;/);
+    expect(hook).toMatch(/const r = c instanceof Promise \? await c : await send\(c\);/);
     expect(hook).toMatch(/export function useIntentSend\(\)[\s\S]*intentSender\(intentIds\(rid\), api\)/);
-    expect(hook).toMatch(/export function useAction[^\n]*\n[^\n]*\n[^\n]*const send = useIntentSend\(\);/);
+    // the Shell and the home page give a new read id at each server read of the page
+    expect(readFileSync(join(SRC, "ui/Shell.tsx"), "utf8")).toMatch(/<PageRead id=\{crypto\.randomUUID\(\)\}><PageStatus>\{children\}<\/PageStatus><\/PageRead>/);
+    expect(readFileSync(join(SRC, "app/page.tsx"), "utf8")).toMatch(/return \(<PageRead id=\{crypto\.randomUUID\(\)\}>\{frame\}/);
+    // no screen gives a hand-written version, except the propose step of discovery (one intent across the chain)
+    const versions = MODULES.filter((f) => !HOOK.has(relative(SRC, f)))
+      .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\burl: [^;]*?\bversion: ([\w.]+)/g)].map((m) => `${relative(SRC, f)} ${m[1]}`));
+    expect(versions).toEqual(["app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx decided.current"]);
   });
 });
 
@@ -147,13 +176,42 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
       return { ok: true, status: 200, data: stored.get(id) };
     };
     let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), fetcher);
-    const remove = (version: number) => send({ url: "/api/v1/keys", body: { profileId: "p" }, method: "DELETE", version });
+    const remove = (successes: number) => send({ url: "/api/v1/keys", body: { profileId: "p" }, method: "DELETE", version: areaVersion("read-1", successes) });
     expect((await remove(0)).status).toBe(0);   // removed on the server, the answer lost
-    key = true;                                 // the save (the promise form) succeeds: the area's version is now 1
+    key = true;                                 // the save (the promise form) succeeds: the area's count is now 1
     expect(await remove(1)).toEqual({ ok: true, status: 200, data: { removed: true } });
     expect(key).toBe(false);                    // the saved key is removed, not a replay of the first removal
     expect(stored.size).toBe(2);
-    expect((await remove(1)).data).toEqual({ removed: false });   // the same version after its success is new again
+    expect((await remove(2)).data).toEqual({ removed: false });   // after its success the count is 2: a new intent again
+  });
+  it("cross-area: after another area changes the state and the page is read again, the same body is a new intent (round 2, M-1)", async () => {
+    // AdmissionList admits a person; AdmissionEnd (another area) ends the admission; the page is read again (a new read id); the
+    // same admit in the first area is a new intent, so the server admits again and does not replay the first admit
+    const stored = new Map<string, unknown>(); let admitted = false; let lose = true;
+    const fetcher = async (url: string, body?: unknown) => {
+      const id = (body as { requestId: string }).requestId;
+      if (!stored.has(id)) { const was = admitted; admitted = url.endsWith("/admit"); stored.set(id, { was }); }
+      if (lose) { lose = false; return { ok: false, status: 0, data: null }; }
+      return { ok: true, status: 200, data: stored.get(id) };
+    };
+    let n = 0; const ids = intentIds(() => `id-${++n}`); const send = intentSender(ids, fetcher);
+    const admit = (readId: string) => send({ url: "/api/v1/admin/users/u/admit", body: {}, version: areaVersion(readId, 0) });
+    expect((await admit("read-1")).status).toBe(0);                                      // admitted; the answer lost
+    expect((await send({ url: "/api/v1/admin/users/u/end", body: {}, version: areaVersion("read-1", 0) })).ok).toBe(true);   // area 2 ends it
+    expect(admitted).toBe(false);
+    expect((await admit("read-2")).data).toEqual({ was: false });                        // a new intent: admitted again
+    expect(admitted).toBe(true);
+    expect(stored.size).toBe(3);
+  });
+  it("a retried storage PUT after a lost answer gets 409 and counts as stored; the forms then bind (round 2, M-3)", () => {
+    expect(putStored({ ok: true, status: 200 })).toBe(true);
+    expect(putStored({ ok: false, status: 409 })).toBe(true);    // the content-addressed object exists: x-upsert false refuses it
+    expect(putStored({ ok: false, status: 403 })).toBe(false);
+    expect(putStored({ ok: false, status: 0 })).toBe(false);
+    for (const rel of ["app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx", "ui/IndependentReviewForm.tsx"]) {
+      const f = readFileSync(join(SRC, rel), "utf8");
+      expect(f, rel).toMatch(/"x-upsert": "false" \}, body: file \}\);\s*if \(!putStored\(put\)\)/);
+    }
   });
   it("a retried register or rotate gets the stored answer without the credential; the screen says so and offers a rotation", () => {
     expect(credentialShown({ data: { credential: "cyos_svc_" + "a".repeat(40) } })).toBe("cyos_svc_" + "a".repeat(40));

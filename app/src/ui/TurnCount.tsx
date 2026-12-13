@@ -27,7 +27,7 @@ export const countText = (n: number | null) => (n === null ? "not known" : Strin
  *  module; null on any other failure. */
 export async function readTurn(): Promise<TurnRead> {
   try {
-    const r = await fetch("/api/v1/me/turn", { cache: "no-store", credentials: "same-origin" });
+    const r = await fetch("/api/v1/me/turn", { method: "GET", cache: "no-store", credentials: "same-origin" });
     if (r.status === 401) return TURN_SIGNED_OUT;
     if (!r.ok) {
       const e = (await r.json().catch(() => null)) as { message?: unknown } | null;

@@ -85,7 +85,10 @@ export function PairingCode({ primary = false, open = null, paired = null, readI
       const from = firstSent.current ?? sentAt; firstSent.current = null;   // the success ends the intent; the next code counts anew
       setCode({ code: r.data.code as string, deadline: codeDeadline(from, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
       s.say("Pairing code issued, valid for 10 minutes.", { refresh: true });
-    } else s.fail(refusal(r, "No code: "));
+    } else {
+      if (r.status !== 0) firstSent.current = null;   // an answered refusal: the next send is a new code, so it counts anew (round 2, L-1)
+      s.fail(refusal(r, "No code: "));
+    }
     setBusy(false);
   }
   return <div><button {...(primary ? PRIMARY : {})} disabled={busy} onClick={() => void issue()}>Get a pairing code</button>

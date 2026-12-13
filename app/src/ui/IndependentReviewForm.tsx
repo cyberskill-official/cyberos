@@ -10,6 +10,7 @@ import { when } from "@/ui/ItemList";
 import { refusal } from "@/ui/refusal";
 import { downloadZip } from "@/ui/zip";
 import { EXAMINED_MAX, IDENTITY_MAX, REVIEWER_KINDS, type IndependentReview, type SubjectKind } from "@/domain/independentReviews";
+import { putStored } from "@/ui/outcomes";
 
 /** The report as the form holds it: none, uploading, or bound (its upload id and SHA-256). */
 type Report = { state: "none" } | { state: "uploading" } | { state: "bound"; uploadId: string; sha256: string; size: number };
@@ -47,7 +48,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
         setReport({ state: "none" }); status.fail("Report not attached: this exact file is already in the project, and you did not upload it. Attach the report as a new file (for example with its date in it)."); return;
       }
       const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
-      if (!put.ok) { setReport({ state: "none" }); status.fail(`Report not attached: upload failed (${put.status})`); return; }
+      if (!putStored(put)) { setReport({ state: "none" }); status.fail(`Report not attached: upload failed (${put.status})`); return; }
       const b = await act.send({ url: `/api/v1/attachments/${s.data.upload_id}/bind`, body: {} });
       if (!b.ok) { setReport({ state: "none" }); status.fail(refusal(b, "Report not attached: ")); return; }
       setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size });

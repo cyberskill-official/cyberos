@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
 import { Frame, Gate, Panel } from "@/ui/Shell";
+import { PageRead } from "@/ui/announce";
 import { admissionEndsNow, FRAME_ENTRIES, hiddenWhy, moduleStatesNow, offered, resumeViewOf, workstationSelected } from "@/ui/load";
 import { PART_OPERATIONS, moduleOf } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
@@ -89,7 +90,8 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     // a decide or accept item shows the case its gate will apply, in the label's words (REQ-TEAM-06)
     return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />{w.building ? <> <small>{w.building}</small></> : null}
       {primary && i === 0 && href ? <> <Link href={href} className="cs-button" data-variant="primary" data-primary-action>{w.act}</Link></> : null}</li>; })}</ul>;
-  return (<>{frame}
+  // a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1)
+  return (<PageRead id={crypto.randomUUID()}>{frame}
     <main>
       <h1>My work</h1>
       <p data-purpose>{TERMS.find((t) => t.term === "My work")?.explain}</p>
@@ -114,6 +116,6 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
               {recent.length > 0 && <div><small>Your last actions: {recent.map((r, k) => { const t = `${actionPhrase(r.operation)} (${when(r.at)})`;
                 return <span key={k}>{k > 0 ? " · " : ""}{r.href ? <Link href={r.href}>{t}</Link> : t}</span>; })}</small></div>}</li>; })}</ul>}
       </Panel>}
-    </main></>
+    </main></PageRead>
   );
 }

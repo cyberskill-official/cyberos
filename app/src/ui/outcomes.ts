@@ -119,10 +119,10 @@ export function intentIds(fresh: () => string) {
  *  `settled(r)` says that the server recorded the request under its id, so the intent ends; the default is `r.ok`. A route that
  *  stores a refusal under the request id (a refused AI request, REQ-AI-13) gives its own test: otherwise the next click replays the
  *  old refusal after the cause is gone (REC-AUDIT-006 review round 1, H-1).
- *  `version`: the version of the state that the screen showed when the person clicked (useAction's `changes()`). It is a part of
- *  the intent. Give it to an action that can come back to the same body after another action changed the state (a removal, a
- *  switch on or off). Then a retry after that change is a new intent, and the server does not replay an old answer as a false
- *  success (T-STATE02-02 review round 1, M-2).
+ *  `version`: the version of the state that the screen showed when the person clicked. It is a part of the intent. useAction
+ *  gives each call a default version: the page's read id and the count of the area's successes. After a change in this area or
+ *  in another area, the same body is a new intent, and the server does not replay an old answer as a false success (T-STATE02-02
+ *  review rounds 1 and 2). A call gives its own version only when one intent spans more than one success (a chain).
  *  `key`: what names the intent in place of the body. Give it when the body changes for one intent (a form that a person edits
  *  after a lost answer) or when the body is too large to keep (an archive: a digest of it). */
 export type IntentCall = { url: string; body: Record<string, unknown>; method?: string; idIn?: "query";
@@ -206,3 +206,8 @@ export function proofBlockers(o: { changed: readonly string[]; contract: { id: s
   else if (r.assessment.verdict !== "pass") out.push("the independent assessment of the run failed");
   return out;
 }
+
+/** True when the storage PUT of an upload put the bytes in place. The upload address is content-addressed (the object's SHA-256)
+ *  and the PUT does not overwrite (`x-upsert: false`). A retry after a lost answer gets 409 because the object exists: the bytes
+ *  are already stored, so the form goes on to bind (T-STATE02-02 review round 2). The bind checks the stored bytes. */
+export const putStored = (r: { ok: boolean; status: number }) => r.ok || r.status === 409;

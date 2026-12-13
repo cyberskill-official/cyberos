@@ -3,7 +3,8 @@ import { forbidden, notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
-import { PageStatus } from "@/ui/announce";
+import { PageRead, PageStatus } from "@/ui/announce";
+import { SignOut } from "@/ui/SignOut";
 import { InstallationConfigError, organizationName } from "@/config/installation";
 import { when } from "@/ui/ItemList";
 import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
@@ -11,10 +12,9 @@ import { arrange } from "@/ui/roles";
 import { More } from "@/ui/More";
 import { TurnCount } from "@/ui/TurnCount";
 import { PART_OPERATIONS, offeredIn } from "@/domain/modules";
-/** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
-export const SignOut = () => (
-  <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
-);
+/** Sign-out is a same-origin POST through the shared action hook: a link, a prefetch or a cross-site navigation cannot end the
+ *  session (REC-AUDIT-004 F-039; ui/SignOut.tsx). */
+export { SignOut };
 /** The frame of every signed-in screen (REQ-UI-03 (1); T-UX01-03): the product name, My work, My workstation, for the
  *  organization owner Organization, while an enabled profile allows member keys My AI keys (REQ-KEY-03; T-KEYS01-03), for every
  *  signed-in person the Approval inbox (/inbox; REQ-INB-01; revision v0.27.4, T-AGT01-03), the signed-in account, which opens
@@ -60,7 +60,8 @@ export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; f
       {trail.length > 0 && <nav aria-label="Trail" className="app-crumbs"><ol>{trail.map((c, i) =>
         <li key={i}><Link href={c.href} aria-current={i === trail.length - 1 ? "page" : undefined}>{c.label}</Link></li>)}</ol></nav>}
       {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}
-      <PageStatus>{children}</PageStatus>
+      {/* a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1) */}
+      <PageRead id={crypto.randomUUID()}><PageStatus>{children}</PageStatus></PageRead>
     </main></>
   );
 }
