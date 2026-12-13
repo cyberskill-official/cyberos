@@ -10,16 +10,25 @@ import { moduleOffIn } from "@/domain/modules";
 // is off (T-MOD01-08 audit, L-5); the part keeps asking every 60 seconds, so once the module is on again the next numeric answer
 // shows the count again without a reload (review round 10, M1). A changed number the server renders (router.refresh) replaces the
 // shown one at once; an equal one does not, and the next poll corrects the shown number within 60 s (review round 11, L-b).
+// When the route answers 401 (the session ended), the part shows "Signed out. Sign in again." with a link to the sign-in screen
+// and stops the reads: a signed-out person gets no count until they sign in again. "not known" is only for another failed read
+// (spec REQ-DAY-04, AC-94; revision v0.26.8, R3; T-STATE02-03).
 export const TURN_INTERVAL_MS = 60_000;
 /** The read's answer when the count's module is off. */
 export const TURN_OFF = "module_off" as const;
-export type TurnRead = number | null | typeof TURN_OFF;
+/** The read's answer when the session has ended (a 401 answer). */
+export const TURN_SIGNED_OUT = "signed_out" as const;
+export type TurnRead = number | null | typeof TURN_OFF | typeof TURN_SIGNED_OUT;
+/** Where the signed-out text links: the sign-in screen, with the reason the session ended (Shell.tsx SIGNIN_REASONS). */
+export const SIGN_IN_HREF = "/?signin=ended";
 export const countText = (n: number | null) => (n === null ? "not known" : String(n));
 
-/** One read of the route: the count; TURN_OFF when the answer is the refusal of an off module; null on any other failure. */
+/** One read of the route: the count; TURN_SIGNED_OUT when the answer is 401; TURN_OFF when the answer is the refusal of an off
+ *  module; null on any other failure. */
 export async function readTurn(): Promise<TurnRead> {
   try {
     const r = await fetch("/api/v1/me/turn", { cache: "no-store", credentials: "same-origin" });
+    if (r.status === 401) return TURN_SIGNED_OUT;
     if (!r.ok) {
       const e = (await r.json().catch(() => null)) as { message?: unknown } | null;
       return typeof e?.message === "string" && moduleOffIn(e.message) ? TURN_OFF : null;
@@ -31,7 +40,7 @@ export async function readTurn(): Promise<TurnRead> {
 
 /** The refresh, apart from React so a fake clock can drive it: every interval, and when the page becomes visible again, one read
  *  while the page is visible; the answer goes to `set`. A TURN_OFF answer hides the count but does not stop the refresh: a later
- *  numeric answer shows it again. Returns the stop function. */
+ *  numeric answer shows it again. A TURN_SIGNED_OUT answer is handed on and stops the refresh. Returns the stop function. */
 export function startTurnRefresh(o: { doc: { visibilityState: string; addEventListener(t: "visibilitychange", f: () => void): void; removeEventListener(t: "visibilitychange", f: () => void): void }; read: () => Promise<TurnRead>;
   set: (n: TurnRead) => void; interval?: number }): () => void {
   let stopped = false;
@@ -46,6 +55,7 @@ export function startTurnRefresh(o: { doc: { visibilityState: string; addEventLi
     if (stopped || seq < shown) return;
     shown = seq;
     o.set(n);
+    if (n === TURN_SIGNED_OUT) stop();   // the session ended: no more reads until the person signs in again
   };
   const id = setInterval(() => { void tick(); }, o.interval ?? TURN_INTERVAL_MS);
   const onVisible = () => { void tick(); };
@@ -53,9 +63,11 @@ export function startTurnRefresh(o: { doc: { visibilityState: string; addEventLi
   return stop;
 }
 
-/** What the frame shows for one read: nothing while the count's module is off, else the number or "not known". */
+/** What the frame shows for one read: nothing while the count's module is off; the signed-out text with a link to the sign-in
+ *  screen after a 401; else the number or "not known". */
 export function TurnCountView({ n }: { n: TurnRead }) {
   if (n === TURN_OFF) return null;
+  if (n === TURN_SIGNED_OUT) return <span className="app-turn-count" data-turn-count="signed-out" role="status">Signed out. <a href={SIGN_IN_HREF}>Sign in again.</a></span>;
   return <span className="app-turn-count" data-turn-count={n === null ? "unknown" : n} aria-label={`Waiting on you: ${countText(n)}`}>{countText(n)}</span>;
 }
 
@@ -65,7 +77,7 @@ export function TurnCount({ initial, poll = true }: { initial: number | null; po
   const [shownInitial, setShownInitial] = useState(initial);
   if (initial !== shownInitial) { setShownInitial(initial); setN(initial); }
   useEffect(() => {
-    document.title = n === TURN_OFF ? TITLE : titleFor(n);
+    document.title = n === TURN_OFF || n === TURN_SIGNED_OUT ? TITLE : titleFor(n);
   }, [n]);
   useEffect(() => {
     if (!poll) return;
