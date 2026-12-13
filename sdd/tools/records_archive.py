@@ -24,7 +24,7 @@ any path it could not restore. --dry-run runs the same
 verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
 """
-import argparse, datetime, hashlib, re, sys
+import argparse, datetime, hashlib, os, re, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -212,26 +212,41 @@ def main(argv=None, root=None, now=None):
     if a.dry_run: print("dry run: the plan verifies in memory; nothing written"); return 0
     rel = lambda p: p.relative_to(root).as_posix()
     original, touched = {p: p.read_bytes() for p in planned if p.exists()}, []
+    # the folders this run creates, so that a restore removes them again when they are empty (sm-mediums-c-review-lows 5)
+    created = sorted({d for p in planned for d in [p.parent, *p.parent.parents] if not d.exists()}, key=lambda d: len(d.parts), reverse=True)
+
+    def restore(cause):
+        # REC-AUDIT-005 tools-ci-2#1, review round 1 #2: put back the bytes from before this run (not git's HEAD, which would
+        # drop uncommitted work such as an earlier move's manifest row) and remove the files and folders it created. A restored
+        # file is written beside its path and then moved onto it, so a restore that stops never leaves the file cut short; an
+        # interrupt during the restore of one path does not stop the restore of the others (sm-mediums-c-review-lows 1, 2)
+        print(cause, file=sys.stderr)
+        lost = []
+        for p in touched:
+            tmp = p.with_name(p.name + ".restore")
+            try:
+                if p in original: tmp.write_bytes(original[p]); os.replace(tmp, p)
+                else: p.unlink(missing_ok=True)
+            except BaseException as x:
+                lost.append(f"{rel(p)} ({type(x).__name__}: {x})")
+                try: tmp.unlink(missing_ok=True)
+                except OSError: pass
+        for d in created:
+            try: d.rmdir()
+            except OSError: pass   # not empty or not there: leave it
+        if not lost: print("the files are as they were before this run", file=sys.stderr)
+        else: print("could not restore, check by hand: " + "; ".join(lost) + "; the other files are as they were before this run", file=sys.stderr)
+        return 1
+
     try:
         for path, text in planned.items():   # archive file, then MANIFEST.md, then the live file
             touched.append(path)   # before the write: a write that raises can leave the file cut short
             path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(text.encode("utf-8"))
     except BaseException as e:
-        # REC-AUDIT-005 tools-ci-2#1, review round 1 #2: put back the bytes from before this run (not git's HEAD, which
-        # would drop uncommitted work such as an earlier move's manifest row) and remove the files it created
-        print(f"FAIL — stopped while writing {rel(touched[-1])} ({type(e).__name__}: {e})", file=sys.stderr)
-        lost = []
-        for p in touched:
-            try:
-                if p in original: p.write_bytes(original[p])
-                else: p.unlink(missing_ok=True)
-            except Exception as x: lost.append(f"{rel(p)} ({type(x).__name__}: {x})")
-        if not lost: print("the files are as they were before this run", file=sys.stderr)
-        else: print("could not restore, check by hand: " + "; ".join(lost) + "; the other files are as they were before this run", file=sys.stderr)
-        return 1
+        return restore(f"FAIL — stopped while writing {rel(touched[-1])} ({type(e).__name__}: {e})")
     failed = check({})
-    for x in failed: print("FAIL —", x, file=sys.stderr)
-    if failed: print("restore the written files with git before anything else", file=sys.stderr); return 1
+    if failed:   # the written files do not verify: put back the files from before this run (sm-mediums-c-review-lows 3)
+        return restore("\n".join(f"FAIL — {x}" for x in failed))
     print(f"written and verified (re-read; manifest digests match): {', '.join(p.relative_to(root).as_posix() for p in planned)}")
     return 0
 

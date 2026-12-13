@@ -63,10 +63,11 @@ def tables(text):
     return out
 
 
-def load_index(manifest, evidence_dir):
+def load_index(manifest, evidence_dir, listed=None):
     """(index, problems). index: digest -> [stored file paths]; problems: custody failures — a manifest row whose file
-    is missing or whose bytes no longer have the recorded digest, a stored file without a manifest row."""
-    index, problems, listed = {}, [], set()
+    is missing or whose bytes no longer have the recorded digest, a stored file without a manifest row. When a set is
+    given as listed, it receives every stored file that a manifest row names, whatever digest the row records."""
+    index, problems, listed = {}, [], set() if listed is None else listed
     if manifest is None or not manifest.exists():
         stored = [p for sub in ("ci", "staging") for p in (evidence_dir / sub).rglob("*") if p.is_file()] if evidence_dir.exists() else []
         if stored: problems.append(f"{len(stored)} stored report(s) under {evidence_dir.name}/ but no manifest")
@@ -151,8 +152,14 @@ def archive(kind, commit, report, *, root=None, run_id="", artifact_id="", run_c
             raise SystemExit(f"{dest} exists with other bytes — archived files are never edited; a correction is a new file and a new manifest row")
         # REC-AUDIT-005 tools-ci-2#2: identical bytes are a no-op only when the manifest lists this file under this
         # digest; otherwise (a run stopped after the copy, the manifest perhaps not yet created) the rerun adds the row
-        if dest.resolve() in [p.resolve() for p in load_index(manifest, evidence_dir)[0].get(digest, [])]:
+        listed = set()
+        if dest.resolve() in [p.resolve() for p in load_index(manifest, evidence_dir, listed)[0].get(digest, [])]:
             return dest, digest, False   # already archived, identical bytes
+        # a row names the file under another digest: custody is broken, and a second row would hide it
+        # (sm-mediums-c-review-lows 6)
+        if dest.resolve() in listed:
+            raise SystemExit(f"{dest}: a manifest row names this file under another digest — custody is broken; "
+                             "fix the record by hand before archiving again")
     tests, passed, failed, success = counts(report)
     if not stored:
         dest.parent.mkdir(parents=True, exist_ok=True)
