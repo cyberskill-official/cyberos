@@ -113,7 +113,7 @@ class AuditException(unittest.TestCase):
                 contextlib.redirect_stdout(out):
             code = ae.main()
         self.assertEqual(code, 1, out.getvalue())
-        self.assertIn("FAIL npm audit gave no version 2 report: {'error': 'npm audit gave no JSON'}", out.getvalue())
+        self.assertIn("FAIL npm audit gave no version 2 report: {'error': 'npm audit gave no JSON: npm ERR! network'}", out.getvalue())
         fails, _ = ae.judge(full(), CLEAN, None, DAY - datetime.timedelta(days=30))
         self.assertIn("the registry could not be read", " ".join(fails)); self.assertNotIn("a patched version may exist", " ".join(fails))
 

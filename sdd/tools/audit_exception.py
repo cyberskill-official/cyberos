@@ -87,7 +87,7 @@ def main():
         # an answer that is not JSON is a failed report with a FAIL line, never a traceback (audit-picomatch-exception-lows)
         text = npm(app, "audit", "--package-lock-only", "--json", *extra)
         try: return json.loads(text or '{"error": "no output"}')
-        except json.JSONDecodeError: return {"error": "npm audit gave no JSON"}
+        except json.JSONDecodeError: return {"error": "npm audit gave no JSON: " + text[:200]}
     latest = npm(app, "view", PACKAGE, "version").strip() or None
     today = utc_today()
     fails, excepted = judge(audit(), audit("--omit=dev"), latest, today)
