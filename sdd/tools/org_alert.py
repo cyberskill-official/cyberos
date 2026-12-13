@@ -18,10 +18,14 @@ ARTIFACT of the run. The next run uses the newest artifact of that name whose ru
 file, on the default branch, started by a schedule or by hand. It ignores an artifact of any other run.
 
 Fail closed. When a read, a check of an answer or the opening of an issue fails, the run opens a "read-failed" issue
-and ends with exit code 1, and it writes no last read. The next run then compares with the earlier good read, so it
+and ends with exit code 1, and it writes no last read. When a read-failed issue is open, the run adds a comment to it
+and opens no second one. The next run then compares with the earlier good read, so it
 finds every change again. When there is no earlier read (the first run, or an expired artifact), the run opens one
 "first-read" issue that lists what it read, and this read becomes the last read. The issues and the log never show a
 token: the tool replaces each token value with "[token]".
+
+No second issue. A run opens no issue for a change when an open issue has the same title and the same detail: the
+change is open from an earlier run (for example, an earlier run failed after it opened that issue).
 
 What it cannot see (Q24 A): it shows the state, not who changed it. It does not see a change that is undone between two
 reads. A person who can change the workflow, the artifacts or the secret can stop the alert (residual R-74).
@@ -307,14 +311,42 @@ def run_url(repo):
     return f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/{rid}" if rid else "unknown"
 
 
+def _cut(detail):
+    """`detail` as an issue body holds it. A last guard: compare() already keeps each detail below MAX_BODY."""
+    return detail[:MAX_BODY] + "\n\n... (cut; the artifact of the run holds the full read)" if len(detail) > MAX_BODY else detail
+
+
 def body(notify, detail, read_line, url):
     """The issue body: the mentions first, then the change, then which reads it compares and the run."""
-    if len(detail) > MAX_BODY:   # a last guard; compare() already keeps each detail below MAX_BODY
-        detail = detail[:MAX_BODY] + "\n\n... (cut; the artifact of the run holds the full read)"
+    detail = _cut(detail)
     head = " ".join(f"@{n}" for n in notify)
     return (f"{head} The organization alert found this (plan section 31 \"A GOD holder acting as Stephen\" item 3).\n\n"
             f"{detail}\n\n{read_line} Run: {url}.\n\n"
             "The alert shows the state, not who changed it. It does not see a change that was undone between two reads.")
+
+
+def open_alerts(api, repo):
+    """[(number, title, body)] of each open issue in `repo` whose title starts "org alert [". A pull request is not an
+    issue here."""
+    out = []
+    for i in api.get_list(f"repos/{repo}/issues?state=open&per_page=100"):
+        _need(isinstance(i, dict) and isinstance(i.get("number"), int) and isinstance(i.get("title"), str),
+              "an open issue has no number or title")
+        if "pull_request" not in i and i["title"].startswith("org alert ["):
+            out.append((i["number"], i["title"], i.get("body") if isinstance(i.get("body"), str) else ""))
+    return out
+
+
+def already_open(alerts, title, detail):
+    """The number of an open alert issue with the title `title` whose body holds `detail`, else None. The rest of the
+    body (the reads it compares, the run) differs from run to run, so it is not compared."""
+    return next((n for n, t, b in alerts if t == title and f"\n\n{_cut(detail)}\n\n" in b), None)
+
+
+def comment(api, repo, number, text):
+    r = api.post(f"repos/{repo}/issues/{number}/comments", {"body": text})
+    _need(isinstance(r, dict) and isinstance(r.get("id"), int), f"the new comment on issue #{number} has no id")
+    return r["id"]
 
 
 def open_issue(api, repo, title, text):
@@ -326,20 +358,25 @@ def open_issue(api, repo, title, text):
 # --- the run ----------------------------------------------------------------------------------------------------------
 
 def run(args, branch, repo_api, org_api, log=print, now=None):
-    """One run on the default branch `branch`. It returns the number of issues it opened; a ReadError when anything
-    fails. It writes the read only after it opened every issue, so a failed run keeps no read."""
+    """One run on the default branch `branch`. It returns the number of changes it found; a ReadError when anything
+    fails. It opens no issue for a change whose issue, with the same title and the same detail, is open. It writes the
+    read only after it opened every issue, so a failed run keeps no read."""
     last, last_run = last_read(repo_api, args.repo, args.workflow, args.artifact, branch, args.org, log)
     current = read_org(org_api, args.org, now)
     found = compare(last, current) if last else first_read(current)
     since = f"the last read {last['read_at']} (run {last_run})" if last else "no earlier read"
+    alerts = open_alerts(repo_api, args.repo) if found else []
     for _, title, detail in found:
+        if (n := already_open(alerts, title, detail)) is not None:   # the same change is open: no second issue
+            log(f"issue #{n} is open for the same change: {title}")
+            continue
         n = open_issue(repo_api, args.repo, title, body(args.notify, detail, f"This read: {current['read_at']}; compared with {since}.",
                                                         run_url(args.repo)))
         log(f"issue #{n}: {title}")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / STATE_FILE).write_text(json.dumps(current, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    log(f"{len(found)} issue(s); {len(current['rulesets'])} rulesets, {len(current['owners'])} owners, "
+    log(f"{len(found)} change(s); {len(current['rulesets'])} rulesets, {len(current['owners'])} owners, "
         f"{len(current['members'])} members, {len(current['repositories'])} repositories; the read is in {out / STATE_FILE}")
     return len(found)
 
@@ -382,11 +419,21 @@ def main(argv=None, make_api=Gh, log=print):
     except Exception as e:   # fail closed: any failure opens an issue and fails the run
         why = scrub(str(e) if isinstance(e, ReadError) else f"{type(e).__name__}: {e}")[:1500]
         log(f"::error::the organization alert failed: {why}")
+        title = _title("read-failed", f"the run could not read or compare {args.org}")
+        text = body(args.notify, "The run failed, so it compared nothing and kept no read. The next run compares "
+                    f"with the last good read. Reason:\n\n{_block(why)}", "This run kept no read.", run_url(args.repo))
         try:
-            n = open_issue(repo_api, args.repo, _title("read-failed", f"the run could not read or compare {args.org}"),
-                           body(args.notify, "The run failed, so it compared nothing and kept no read. The next run compares "
-                                f"with the last good read. Reason:\n\n{_block(why)}", "This run kept no read.", run_url(args.repo)))
-            log(f"issue #{n}: the read failed")
+            try:   # an open read-failed issue gets a comment, not a second issue
+                n = next((n for n, t, _ in open_alerts(repo_api, args.repo) if t == title), None)
+            except Exception as e3:
+                log(f"::warning::the run could not list the open issues: {scrub(e3)[:500]}")
+                n = None
+            if n is not None:
+                comment(repo_api, args.repo, n, text)
+                log(f"issue #{n}: the read failed again (a comment)")
+            else:
+                n = open_issue(repo_api, args.repo, title, text)
+                log(f"issue #{n}: the read failed")
         except Exception as e2:
             log(f"::error::the run could not open the read-failed issue either: {scrub(e2)[:500]}")
         return 1
