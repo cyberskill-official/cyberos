@@ -71,7 +71,7 @@ export const exec = (cmd, args, stdin) => new Promise((resolve, reject) => {
   p.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
   p.stdin.end(stdin ?? "");
 });
-const checkCredential = (c) => { if (!CREDENTIAL_RE.test(c)) throw new CliError("bad_credential", "Refusing to store a value that is not a paired credential."); };
+const checkCredential = (c) => { if (!CREDENTIAL_RE.test(c)) throw new CliError("bad_credential", "The keychain stores only a paired credential."); };
 const quoted = (s) => `"${s.replace(/["\\]/g, "")}"`;   // `security -i` reads one command per line; the account is quoted
 
 export function macKeychain(run = exec) {
@@ -105,7 +105,7 @@ export function secretService(run = exec) {
 export function platformKeychain(platform = process.platform, run = exec) {
   if (platform === "darwin") return macKeychain(run);
   if (platform === "linux") return secretService(run);
-  throw new CliError("keychain_unavailable", `No protected credential store on ${platform}. The CLI does not keep a credential in a file.`);
+  throw new CliError("keychain_unavailable", `There is no protected credential store on ${platform}. The CLI does not keep a credential in a file.`);
 }
 
 // ---------- PKCE and the browser ----------
@@ -290,7 +290,7 @@ export function refusalText(r) {
  *  already not valid, for example because S revoked it). If no answer confirms it, logout removes nothing. It throws a
  *  CliError that tells the person to revoke the device in the browser. The settings keep the credential's id until then. */
 export async function logout({ keychain, settings = readSettings(), fetchImpl = globalThis.fetch, say = console.log, settingsFile = settingsPath() }) {
-  if (!settings.installation) { say("No installation is set: nothing to do."); return; }
+  if (!settings.installation) { say("No installation is set, so there is no credential to revoke."); return; }
   const inBrowser = `Revoke this device in the browser at ${settings.installation}/connect, then run cyberos logout again.`;
   const credential = await keychain.get(settings.installation);
   if (!credential) throw new CliError("not_revoked", `The CLI cannot read its credential from the keychain, so it cannot revoke it. ${inBrowser}`);

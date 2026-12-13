@@ -67,7 +67,7 @@ describe("cyberos mcp over stdio (ADR-017 point 5)", () => {
     expect(typeof turn.structuredContent.count).toBe("number");
     const write = (await resultOf(api, rpc(6, "tools/call", { name: "revision_ready", arguments: { revisionId: randomUUID(), subjectSha256: "a".repeat(64), requestId: randomUUID() } })));
     expect(write.isError).toBe(true);
-    expect(write.content[0].text).toMatch(/^Refused \(404\)/);
+    expect(write.content[0].text).toMatch(/^The installation refused the call \(HTTP 404\)/);
     const unknown = (await resultOf(api, rpc(7, "tools/call", { name: "approve_god_act", arguments: {} })));
     expect([unknown.isError, unknown.content[0].text]).toEqual([true, "No tool approve_god_act is open to you now."]);
     const bad = (await resultOf(api, rpc(8, "tools/call", { name: "my_turn", arguments: { extra: 1 } })));

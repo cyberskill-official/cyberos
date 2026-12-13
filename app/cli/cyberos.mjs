@@ -40,7 +40,7 @@ export async function main(argv, io = {}) {
       if (rest[1] !== undefined) { try { input = JSON.parse(rest[1]); } catch { throw new CliError("bad_input", "The input is not JSON."); } }
       const r = await callTool(await api(), rest[0], input);
       if (r.ok) { say(JSON.stringify(r.data, null, 2)); return 0; }
-      err.write(`Refused (${r.status}): ${refusalText(r)}\n`);
+      err.write(`The installation refused the call (HTTP ${r.status}): ${refusalText(r)}\n`);
       return 1;
     }
     if (cmd === "mcp") { await serveStdio(await api(), io.stdin, out); return 0; }

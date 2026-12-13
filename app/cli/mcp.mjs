@@ -39,7 +39,7 @@ export async function handleMessage(api, msg) {
         try { req = toolRequest(tool, input); } catch (e) { if (e instanceof CliError) return result(id, { content: text(e.message), isError: true }); throw e; }
         const r = await api.call(req.method, req.path, req.body);
         return result(id, r.ok ? { content: text(r.data), structuredContent: r.data && typeof r.data === "object" && !Array.isArray(r.data) ? r.data : undefined }
-          : { content: text(`Refused (${r.status}): ${refusalText(r)}`), isError: true });
+          : { content: text(`The installation refused the call (HTTP ${r.status}): ${refusalText(r)}`), isError: true });
       }
       default:
         return notification ? null : failure(id, -32601, `Method not found: ${msg.method}`);
