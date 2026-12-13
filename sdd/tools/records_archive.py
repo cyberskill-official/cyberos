@@ -21,11 +21,12 @@ has the SHA-256 recorded for it, and the archived rows followed by the live ones
 there were before, in order. A failed verification and a run stopped between writes both exit 1. Before it exits, the
 tool puts back the bytes that each file had before the run. It removes the files and the empty folders that the run
 created. It names each path that it could not restore. When it cannot move a whole temporary file onto its path, it
-keeps the temporary file (<file>.<random>.restore) and names it. When it cannot remove a part of a temporary file, it
-keeps that file and names it. It never writes over or removes a file that the run did not touch. An interrupt inside
-new_temp, or just after it returns, can leave an empty <file>.<random>.restore that the tool does not name. A second
-interrupt while the tool checks a temporary file can leave that file without its name in the message. A second
-interrupt at another point of the restore can stop the restore.
+keeps the temporary file (<file>.<random>.restore) and names it. When a temporary file holds a part of the old bytes
+or none, and the tool cannot remove that file, the tool keeps the file and names it. It never writes over or removes a
+file that the run did not touch. An interrupt inside new_temp, or just after it returns, can leave an empty
+<file>.<random>.restore that the tool does not name. A second interrupt while the tool checks a temporary file can
+leave that file without its name in the message. A second interrupt at another point of the restore can stop the
+restore.
 --dry-run runs the same verification on the planned files in memory, prints the plan and writes nothing. An archived
 file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
@@ -252,9 +253,10 @@ def main(argv=None, root=None, now=None):
                 else: p.unlink(missing_ok=True)
             except BaseException as x:
                 # A whole temporary file holds the only copy of the old bytes. It stays, and the line names it. A part of a
-                # temporary file is removed. The bytes decide, not the step. Thus an interrupt at any point of the write or
-                # the move gives the same result. A second interrupt during this check does not stop the other paths.
-                # Until the check ends, the line says what the temporary file can hold.
+                # temporary file is removed. If the removal fails, the line keeps the name of the file. The bytes decide, not
+                # the step. Thus an interrupt at any point of the write or the move gives the same result. A second interrupt
+                # during this check does not stop the other paths. Until the check ends, the line says what the temporary
+                # file can hold.
                 # (review round 2 F-5, review round 3 L-2, review round 4 F-3, review round 5 L-2, review round 6 finding 1)
                 kept = ""
                 try:

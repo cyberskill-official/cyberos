@@ -255,6 +255,7 @@ class Archive(unittest.TestCase):
             code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"sdd/records/progress\.md \(KeyboardInterrupt: ; sdd/records/progress\.md\.\S+\.restore holds a part of the old bytes or none\)")
+        self.assertEqual(len(list((self.root / "sdd/records").glob("progress.md.*.restore"))), 1)   # the tool keeps the file (review round 8 A-L3)
 
     def test_a_relative_root_names_the_kept_temporary_file(self):   # review round 5 L-3 (round 4 F-6)
         real, real_replace = Path.write_bytes, os.replace
