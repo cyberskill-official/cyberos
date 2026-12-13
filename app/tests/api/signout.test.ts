@@ -9,6 +9,7 @@ import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_
 import { LAST_USE_COOKIE, signLastUse } from "@/db/server";
 import * as signoutRoute from "@/app/auth/signout/route";
 import { Shell } from "@/ui/Shell";
+import { signedOut } from "@/ui/SignOut";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const DEMO = "00000000-0000-4000-8000-000000000002"; const SID = "44444444-4444-4444-8444-444444444444";
@@ -32,6 +33,24 @@ describe("sign-out is a POST (audit4-F039)", () => {
     const set = res.headers.getSetCookie().join("\n");
     for (const name of [AUTH_COOKIE, LAST_USE_COOKIE]) expect(set).toMatch(new RegExp(`${name}=;[^\\n]*Max-Age=0`, "i"));
   });
+  it("the hook's POST (Accept: application/json) gets 200 and signed_out, clears the cookies, and a repeat gets the same (security review)", async () => {
+    for (let i = 0; i < 2; i++) {
+      const plain = await request("POST");
+      const res = await routes.POST!(new Request(plain.url, { method: "POST", headers: { cookie: plain.headers.get("cookie")!, accept: "application/json", "content-type": "application/json" }, body: "{}" }));
+      expect(res.status).toBe(200); expect(await res.json()).toEqual({ signed_out: true });
+      expect(auth.calls).toContain("POST /auth/v1/logout");
+      const set = res.headers.getSetCookie().join("\n");
+      for (const name of [AUTH_COOKIE, LAST_USE_COOKIE]) expect(set).toMatch(new RegExp(`${name}=;[^\\n]*Max-Age=0`, "i"));
+    }
+  });
+  it("the client counts a sign-out only on 200 with signed_out; a 500, a 403 or no answer is not one (security review)", () => {
+    expect(signedOut({ ok: true, data: { signed_out: true } })).toBe(true);
+    expect(signedOut({ ok: true, data: null })).toBe(false);              // a 200 with another body (the home page after a 303)
+    expect(signedOut({ ok: false, data: { signed_out: true } })).toBe(false);
+    expect(signedOut({ ok: false, data: { error: "INTERNAL" } })).toBe(false);   // 500
+    expect(signedOut({ ok: false, data: { error: "FORBIDDEN" } })).toBe(false);  // 403
+    expect(signedOut({ ok: false, data: null })).toBe(false);             // status 0, no answer
+  });
   it("a GET (a cross-site link or a prefetch) signs nobody out", async () => {
     expect(routes.GET).toBeUndefined();   // Next.js answers 405 for a method the route does not export
   });
@@ -42,7 +61,7 @@ describe("sign-out is a POST (audit4-F039)", () => {
     expect(form).toContain(`method="post"`); expect(form).toContain(`action="/auth/signout"`); expect(form).toContain("data-sign-out");
     expect(html).not.toMatch(/<a[^>]*href="\/auth\/signout"/);
     const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "SignOut.tsx"), "utf8");
-    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*if \(r\.status !== 0\) \{ s\.say\("Signed out\."\); window\.location\.assign\("\/"\); return; \}/);
+    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*if \(signedOut\(r\)\) \{ s\.say\("Signed out\."\); window\.location\.assign\("\/"\); return; \}[^\n]*\n\s*s\.fail\(refusal\(r, "Not signed out: "\)\); setBusy\(false\);/);
     expect(src).toMatch(/onSubmit=\{\(e\) => \{ e\.preventDefault\(\); void signOut\(\); \}\}/);
     expect(src).toMatch(/const send = useIntentSend\(\); const s = useActionStatus\(\);/);
     expect(src).not.toMatch(/fetch\(/);
