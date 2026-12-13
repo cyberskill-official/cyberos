@@ -1078,8 +1078,9 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
  *  audit of T-GOD02-08, L-4): the GOD record, the acts and the direction tokens. Equal to the list in the database's god_kind_named()
  *  (tests/god_declaration.test.ts). REQ-GOD-05's list of excepted kinds does not name god_acts or god_direction_tokens: spec debt for
  *  the next revision. The installation id, the release's entitlement keys and the accepted entitlement files join them (REQ-ENT-04,
- *  ADR-018 point 5; migration entitlement, T-ENT01-01). */
-export const GOD_KINDS_NEVER_NAMED = ["god_record", "god_acts", "god_direction_tokens", "installation", "entitlement_signers", "entitlement_files"] as const;
+ *  ADR-018 point 5; migration entitlement, T-ENT01-01), and the history of S's switch of the entitlement fetch (REQ-UPD-02, T-ENT01-03). */
+export const GOD_KINDS_NEVER_NAMED = ["god_record", "god_acts", "god_direction_tokens", "installation", "entitlement_signers", "entitlement_files",
+  "entitlement_fetch_switches"] as const;
 /** The record kinds no GOD act changes or deletes (review round 1, M2, narrowed by DEC-402): the holdings, the owner's record and
  *  the credentials. A change or delete proposed on one is refused `[god:not_owner]` with the cause `holding-record`. Equal to the
  *  database's god_owner_record_kinds() (tests/god_acts.test.ts). The users row of S, of a current holder or of an identity is
@@ -1206,9 +1207,10 @@ export const GOD_OUTSIDE_OPERATIONS = {
   // them: a request names its own subject, and only the person who_grants names grants or declines it. So their guards do not
   // call god_set_aside until a revision settles agt01-inbox-setaside (revision v0.27.4 Q10; tests/god_declaration lists them)
   inbox: ["raise_request", "withdraw_request", "grant_request", "decline_request", "requests_view", "request_view", "requests_waiting"],
-  // the entitlement (REQ-ENT-04; ADR-018 points 3 to 5; T-ENT01-01): the vendor's licence term, outside a GOD act. The installer
-  // installs a file and reads the installation's id; the route guard reads a module's entitlement
-  entitlement: ["install_entitlement", "installation_id", "current_entitlement", "entitlement_state"],
+  // the entitlement (REQ-ENT-04; ADR-018 points 3 to 6; T-ENT01-01 and -03): the vendor's licence term, outside a GOD act. The
+  // installer and the fetch job install a file; the Modules tab reads it; S alone turns the fetch on or off, in the session only
+  entitlement: ["install_entitlement", "installation_id", "current_entitlement", "entitlement_state", "entitlement_view",
+    "entitlement_fetch_state", "set_entitlement_fetch"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job

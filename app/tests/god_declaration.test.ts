@@ -1052,7 +1052,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "raise_request#10": "god_acts", "raise_request#11": "approval_requests", "raise_request#12": "approval_requests",
       "raise_request#13": "approval_requests", "raise_request#14": "approval_requests", "raise_request#15": "projects",
       "raise_request#16": "approval_requests",
-      "install_entitlement#1": "entitlement_files",   // T-ENT01-01
+      "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);

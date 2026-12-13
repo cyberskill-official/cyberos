@@ -13,7 +13,8 @@ import { admissionCount } from "@/ui/steps";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { DirectionTokenList } from "@/ui/DirectionTokens";
 import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
-import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
+import { ENTITLEMENT_REASON_TEXT, isEntitlementState, type EntitlementState } from "@/domain/entitlement";
+import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
@@ -50,6 +51,9 @@ const outcomes = (i: RecoveryImport): string => OUTCOMES.flatMap(([group, names]
   const n = i[group] as Record<string, number>; const said = names.filter(([k]) => n[k] > 0).map(([k, w]) => `${n[k]} ${w}`);
   return said.length ? [`${group}: ${said.join(", ")}`] : [];
 }).join("; ") || "nothing kept, held or missing";
+/** The Modules tab's read of the entitlement (entitlement_view, migration 0174; T-ENT01-03): every value is the server's. */
+type EntitlementView = { file: { serial: number; modules: string[]; not_after: string; issued_at: string; key_current: boolean; installed_at: string; source: string } | null;
+  installation_id: string | null; modules: Record<string, EntitlementState>; ending_soon: boolean; fetch: "on" | "off" };
 type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; source_commit: string; project: string; rows: Record<string, number>; loaded_at: string; loaded_by: string };
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
@@ -90,6 +94,10 @@ export default async function AdminPage(props?: AdminProps) {
   const kv = await loadView<KeysAdminView>("provider_keys_admin_view", {});
   const keys = "data" in kv ? kv.data : null;
   const switchable = MODULES.filter((m) => m.switchable);
+  // the entitlement as the server decides it (REQ-ENT-04; DEC-248 clause 2): a read that fails shows that it failed, never a guess
+  const ev = await loadView<EntitlementView>("entitlement_view", { p_modules: switchable.map((m) => m.id) });
+  const ent = "data" in ev ? ev.data : null;
+  const entitlementOf = (id: string): EntitlementState | null => { const st = ent?.modules?.[id]; return isEntitlementState(st) ? st : null; };
   // the seed load is a record of SDD's (bootstrap_loads): while its module is off it is neither read nor shown (review round 1, L1)
   const seedModule = MODULES.find((x) => x.recordKinds.includes("bootstrap_loads"));
   const seedOff = !!seedModule && shownState(states, seedModule.id) === "off";
@@ -275,9 +283,25 @@ export default async function AdminPage(props?: AdminProps) {
           <ul aria-label="Modules">{switchable.map((m) => {
             // the declared deciders (T-MOD01-08 audit, L-3): a state not read is hiddenWhy's "unread"; otherwise the state held
             const name = moduleLabel(m);
-            return hiddenWhy(states, m)?.why === "unread" ? <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>
-              : <li key={m.id}>{name}: <strong>{shownState(states, m.id)}</strong> <ModuleSwitch id={m.id} name={m.name} state={shownState(states, m.id)} /></li>;
+            if (hiddenWhy(states, m)?.why === "unread") return <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>;
+            // a module that is not entitled names the reason; S switches it off but not on (REQ-ENT-04): the server refuses that too
+            const e = entitlementOf(m.id); const st = shownState(states, m.id);
+            return <li key={m.id}>{name}: <strong>{st}</strong>
+              {e && e !== "entitled" ? <> (not entitled: {ENTITLEMENT_REASON_TEXT[e]})</> : null}
+              {e === "entitled" || st === "on" ? <ModuleSwitch id={m.id} name={m.name} state={st} /> : null}</li>;
           })}</ul>
+        </Panel>
+        <Panel title="Entitlement">
+          {!ent ? <p>The entitlement is unavailable right now; try again shortly.</p> : <>
+            {/* the 30-day notice (REQ-ENT-04): shown from 30 days before the end, as the server decides at its own time */}
+            {ent.ending_soon && ent.file ? <p role="status"><strong>The entitlement ends on {when(ent.file.not_after)}.</strong> At its end each module it names turns off, and every record is kept. Ask the issuer of your entitlement for a new file, and install it with the installer or the fetch below.</p> : null}
+            <p>Installation id: <code>{ent.installation_id ?? "none yet"}</code></p>
+            {ent.file ? <p>The entitlement file, serial {ent.file.serial}, names {ent.file.modules.join(", ") || "no module"} until {when(ent.file.not_after)}{ent.file.key_current ? "" : "; it is not signed by this release's key"}.</p>
+              : <p>No entitlement file is installed: only the core is on. Ask the issuer of your entitlement for a file for the installation id above.</p>}
+            {/* the fetch (REQ-UPD-02, REQ-UPD-03): off by default; once a day it sends only the installation id and the held serial */}
+            <p>The entitlement fetch is <strong>{ent.fetch}</strong>. While it is on, once a day this installation asks the issuer's endpoint for a newer file, and sends only the installation id and the serial of the file it holds. A new file never switches a module on: you do that.</p>
+            <EntitlementFetchSwitch state={ent.fetch} />
+          </>}
         </Panel>
       </section>
       </>)}

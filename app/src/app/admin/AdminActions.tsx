@@ -263,6 +263,28 @@ export function ModuleSwitch({ id, name, state }: { id: string; name: string; st
   );
 }
 
+/** The answer of S's switch of the entitlement fetch in words (REQ-UPD-02; T-ENT01-03): the state the route answers. Exported for
+ *  the test. */
+export function fetchSwitched(data: unknown): string {
+  const d = (data ?? {}) as { status?: unknown; state?: unknown };
+  if (d.state !== "on" && d.state !== "off") return "The entitlement fetch: the server did not say its state; the page shows it as stored.";
+  return d.status === "unchanged" ? `The entitlement fetch was already ${d.state}; nothing changed.` : `The entitlement fetch is now ${d.state}.`;
+}
+
+/** S turns the daily entitlement fetch on or off (REQ-UPD-02, REQ-UPD-03; T-ENT01-03) on the Modules tab, its state loaded from the
+ *  server (entitlement_view); a session-only act (REQ-CH-06), through the shared action hook as ModuleSwitch. */
+export function EntitlementFetchSwitch({ state }: { state: "on" | "off" }) {
+  const { run, region, busy } = useAdminAction();
+  const next = state === "on" ? "off" : "on";
+  return (
+    <div>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/entitlement/fetch", body: { state: next }, method: "PUT" }, (r) => fetchSwitched(r.data))}>
+        {`Turn the entitlement fetch ${next}`}</button>
+      {region}
+    </div>
+  );
+}
+
 /** The words of a role change, shown before it is sent (W1-F1, DEC-346, DEC-347), as the server does it (appoint_approver,
  *  designate_evidence_reviewer): who takes the role, who it replaces, that the person replaced stays a member, and that a chosen
  *  approver who is not a member becomes one. Exported for the test. */

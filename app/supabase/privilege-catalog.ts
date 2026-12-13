@@ -553,4 +553,12 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the governing file's fields for the Modules tab, the installer and the fetch job; the service role's" },
   { kind: "function", object: "public.exports_entitled_export()", since: "0174",
     reason: "the trigger function that keeps only S's export log entries while SDD is not entitled (REQ-ENT-05, ADR-018 point 5a)" },
+  { kind: "table", object: "public.entitlement_fetch_switches", since: "0174",
+    reason: "the history of S's switch of the entitlement fetch (REQ-UPD-02); append-only, read only by entitlement_fetch_state and written only by set_entitlement_fetch" },
+  { kind: "function", object: "public.entitlement_fetch_state()", since: "0174",
+    reason: "the fetch switch's state, read by the fetch job and the Modules tab as the service role (REQ-UPD-02)" },
+  { kind: "function", object: "public.entitlement_view(jsonb, uuid)", since: "0174",
+    reason: "the Modules tab's read of the entitlement, the 30-day notice and the fetch switch, for S only, called as the service role" },
+  { kind: "function", object: "public.set_entitlement_fetch(text, uuid, uuid, text)", since: "0174",
+    reason: "S's switch of the entitlement fetch, session-only (REQ-UPD-02, REQ-CH-06); called by the route as the service role" },
 ];

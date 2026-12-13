@@ -165,6 +165,7 @@ const CORE: ModuleEntry = {
     "/api/v1/god/*",                    // GOD acts, their statement, approval and cancellation, and direction tokens (REQ-GOD-04, REQ-GOD-09); the GOD record, its export and a project's entries (REQ-GOD-08)
     "/api/v1/admin/maintenance",
     "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
+    "/api/v1/admin/entitlement/*",      // S's switch of the entitlement fetch (the Modules tab; REQ-UPD-02, T-ENT01-03)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
     "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
@@ -185,6 +186,7 @@ const CORE: ModuleEntry = {
     "POST /api/v1/admin/users",                                             // admit_user
     "DELETE /api/v1/admin/users/[userId]/admission",                        // end_admission
     "PUT /api/v1/admin/modules/[module]",                                   // set_module_state
+    "PUT /api/v1/admin/entitlement/fetch",                                  // set_entitlement_fetch (REQ-UPD-02; T-ENT01-03)
     "POST /api/v1/requests/[requestId]/grant",                              // grant_request (ADR-019 point 3; T-AGT01-02)
     "POST /api/v1/requests/[requestId]/decline",                            // decline_request
   ],
@@ -197,7 +199,8 @@ const CORE: ModuleEntry = {
       inputSchema: input({ actId: uuidIn("The GOD act."), requestId: REQUEST_ID }) },
   ],
   // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
-  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check"],
+  // the daily entitlement fetch (REQ-UPD-02; T-ENT01-03): the core's, so it runs whatever a module's state
+  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check", "/api/v1/cron/entitlement"],
   recordKinds: [
     "users", "org_admins", "god_holders", "installation_settings", "installation_decisions", "shell_handovers", "maintenance_windows",
     "org_policy", "profiles", "profile_enablements", "request_log", "export_runs", "export_files", "objects", "object_mirror_log",
@@ -215,6 +218,7 @@ const CORE: ModuleEntry = {
     "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
     "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
     "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
+    "entitlement_fetch_switches",                                // S's switch of the entitlement fetch (T-ENT01-03)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },

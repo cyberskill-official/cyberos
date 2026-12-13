@@ -256,7 +256,7 @@ describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 
   });
 
   it("the declaration marks each approval route of REQ-CH-06 and of revision v0.27.1 by its method, and each mark names a route file", () => {
-    expect(routes.length).toBe(24);   // 12, the ten session-only acts of revision v0.27.1 (DEC-448, DEC-449), and the grant and decline of a request (T-AGT01-02)
+    expect(routes.length).toBe(25);   // 12, the ten session-only acts of revision v0.27.1 (DEC-448, DEC-449), the grant and decline of a request (T-AGT01-02), and S's switch of the entitlement fetch (T-ENT01-03)
     for (const r of routes) expect(r.file, `${r.method} ${r.path}`).toBeDefined();
     for (const r of routes) expect(isApprovalRoute(r.method, r.path), `${r.method} ${r.path}`).toBe(true);
   });

@@ -16,6 +16,7 @@ describe("app/vercel.json: every scheduled job on Vercel Cron (DEC-179)", () => 
       { path: "/api/v1/cron/mirror", schedule: expect.stringMatching(/^\d{1,2} \* \* \* \*$/) },
       { path: "/api/v1/cron/inference", schedule: "* * * * *" },   // queued cloud jobs left unsent, every minute (T-KEYS01-04; ADR-010 point 5)
       { path: "/api/v1/cron/notices", schedule: "*/15 * * * *" },   // the notice job (T-DAY01-05; ADR-012 point 3)
+      { path: "/api/v1/cron/entitlement", schedule: expect.stringMatching(/^\d{1,2} \d{1,2} \* \* \*$/) },   // the entitlement fetch, daily at a fixed time (T-ENT01-03; REQ-UPD-02)
       { path: "/api/v1/ops/health-check", schedule: "*/15 * * * *" },
       { path: "/api/v1/ops/journal-check", schedule: "0 19 * * *" },   // 02:00 Saigon (UTC+7)
       { path: "/api/v1/ops/god-check", schedule: "30 19 * * *" },   // the GOD record check, nightly at 19:30 UTC, 02:30 Saigon (T-GOD02-06; ADR-016 point 5; questions batch 7 A7, DEC-376)
@@ -30,6 +31,7 @@ describe("app/vercel.json: every scheduled job on Vercel Cron (DEC-179)", () => 
       "/api/v1/cron/mirror": () => import("@/app/api/v1/cron/mirror/route"),
       "/api/v1/cron/inference": () => import("@/app/api/v1/cron/inference/route"),
       "/api/v1/cron/notices": () => import("@/app/api/v1/cron/notices/route"),
+      "/api/v1/cron/entitlement": () => import("@/app/api/v1/cron/entitlement/route"),
       "/api/v1/ops/health-check": () => import("@/app/api/v1/ops/health-check/route"),
       "/api/v1/ops/journal-check": () => import("@/app/api/v1/ops/journal-check/route"),
       "/api/v1/ops/god-check": () => import("@/app/api/v1/ops/god-check/route"),
