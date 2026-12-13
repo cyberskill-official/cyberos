@@ -12,7 +12,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import { POST as applyRoute } from "@/app/api/v1/proposals/[proposalId]/apply/route";
 import { POST as proposeRoute } from "@/app/api/v1/conversations/[conversationId]/proposals/route";
-import { intentRequest } from "@/ui/outcomes";
+import { intentIds, intentSender } from "@/ui/outcomes";
 
 const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]", "Discovery.tsx"), "utf8");
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function
@@ -37,26 +37,38 @@ describe("Re-apply mine applies on the current version (#4)", () => {
 
 describe("a retried apply replays, it does not propose and apply a second time (#7)", () => {
   it("the screen keeps one request id per call of an intent and drops them once the server decided the apply", () => {
-    expect(src).toMatch(/proposeIntent\.current = intentRequest\(proposeIntent\.current, JSON\.stringify\(\[base, content\]\), rid\);/);
-    expect(src).toMatch(/requestId: proposeIntent\.current\.id/);
-    expect(src).toMatch(/applyIntent\.current = intentRequest\(applyIntent\.current, JSON\.stringify\(\[id, c\.body\]\), rid\);/);
-    expect(src).toMatch(/requestId: applyIntent\.current\.id/);
-    expect(src).toMatch(/if \(a\?\.ok \|\| a\?\.status === 409\) \{ proposeIntent\.current = null; applyIntent\.current = null; \}/);
+    // both calls go through the hook's intent form (T-STATE02-02 review M-3): the propose intent does not end on its own success,
+    // and its version is the count of decided applies; the apply intent ends when the server decided it (applied or conflicted)
+    expect(src).toMatch(/const p = await send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/proposals`, body: \{ baseVersion: base, content, source: "manual" \},\s*version: decided\.current, settled: \(\) => false \}\);/);
+    expect(src).toMatch(/const a = await send\(\{ url: `\/api\/v1\/proposals\/\$\{id\}\/apply`, body: c\.body, settled: \(x\) => x\.ok \|\| x\.status === 409 \}\);/);
+    expect(src).toMatch(/if \(a\?\.ok \|\| a\?\.status === 409\) decided\.current \+= 1;/);
     expect(src).toMatch(/if \(a && a\.status !== 0\) setAiLoaded\(null\);/);
+    expect(src).not.toMatch(/requestId/);
   });
   it("the same calls sent again after a lost answer: one proposal, applied once, no conflict version", async () => {
     as(U.demo);
     const content = { intent: "mine" }; let n = 0; const fresh = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
-    const send = async (pi: { key: string; id: string } | null, ai: { key: string; id: string } | null) => {
-      const p = intentRequest(pi, JSON.stringify([1, content]), fresh);
-      const proposed = await res(proposeRoute(req("POST", { baseVersion: 1, content, source: "manual", requestId: p.id }), ctx({ conversationId: conversation })));
-      const a = intentRequest(ai, JSON.stringify([proposed.body.proposal_id, {}]), fresh);
-      return { p, a, proposalId: proposed.body.proposal_id as string, applied: await res(applyRoute(req("POST", { requestId: a.id }), ctx({ proposalId: proposed.body.proposal_id }))) };
+    // the routes as the hook's fetcher; the answers are kept, as a lost answer is still recorded on the server
+    const ids: string[] = [];
+    const fetcher = async (url: string, body?: unknown) => {
+      const b = body as Record<string, unknown>; ids.push(b.requestId as string);
+      const r = url.endsWith("/proposals")
+        ? await res(proposeRoute(req("POST", b), ctx({ conversationId: conversation })))
+        : await res(applyRoute(req("POST", b), ctx({ proposalId: url.split("/")[4] })));
+      return { ok: r.status < 300, status: r.status, data: r.body };
     };
-    const first = await send(null, null);                     // applied on the server; the answer is lost
+    const send = intentSender(intentIds(fresh), fetcher); const decided = 0;
+    const attempt = async () => {
+      const p = await send({ url: `/api/v1/conversations/${conversation}/proposals`, body: { baseVersion: 1, content, source: "manual" }, version: decided, settled: () => false });
+      const proposalId = (p.data as { proposal_id: string }).proposal_id;
+      // the first apply's answer is lost: the screen does not see it, so its intent stays open
+      const applied = await send({ url: `/api/v1/proposals/${proposalId}/apply`, body: {}, settled: () => ids.length > 2 });
+      return { proposalId, applied: { status: applied.status, body: applied.data as { version: number } } };
+    };
+    const first = await attempt();                            // applied on the server; the answer is lost
     expect(first.applied.status).toBe(200);
-    const retry = await send(first.p, first.a);                // same intent: same ids
-    expect(retry.p.id).toBe(first.p.id); expect(retry.a.id).toBe(first.a.id);
+    const retry = await attempt();                            // same intent: same ids
+    expect(ids.slice(2)).toEqual(ids.slice(0, 2));
     expect(retry.proposalId).toBe(first.proposalId);
     expect(retry.applied.status).toBe(200); expect(retry.applied.body.version).toBe(first.applied.body.version);
     const kinds = (await state.db!.query<{ kind: string }>(`select kind from draft_versions where draft_id = $1 order by created_at`, [draft])).rows.map((r) => r.kind);

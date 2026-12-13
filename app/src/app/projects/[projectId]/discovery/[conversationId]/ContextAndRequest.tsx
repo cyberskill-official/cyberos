@@ -14,7 +14,7 @@ import { refusal } from "@/ui/refusal";
 import { sha } from "@/ui/Shell";
 
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
-const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method);
+const call = (url: string): Promise<Resp> => api(url);   // the reads; every write goes through the hook's send
 
 const FINAL: readonly JobView["state"][] = ["completed", "failed", "expired", "cancelled", "refused"];
 /** The job state to show after a read (L-10): a non-final state of the same job never replaces a final one — a poll sent before the

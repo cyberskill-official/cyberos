@@ -141,6 +141,14 @@ export function useLeaving() {
   return { leaving, leave: useCallback(() => setLeaving(true), []) };
 }
 
+/** The intent form of the shared action hook alone (spec REQ-UI-03 (7), AC-93): it sends each request with the request id of its
+ *  intent (outcomes.ts intentSender), so a retry of the same intent after a lost answer gets the first answer. useAction uses it.
+ *  A screen with its own busy state and result region (useActionStatus) sends through it too. */
+export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
+  const [send] = useState(() => intentSender(intentIds(rid), api));
+  return send;
+}
+
 /** One action area's requests (DEC-248 clause 5; REC-AUDIT-005 db-delivery-2#5). `busy` is true from the click until the result and
  *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
  *  click no longer records twice. `run(call, ok)` sends one request: a call given as `{ url, body }` gets one request id per intent
@@ -151,17 +159,14 @@ export function useLeaving() {
  *  showed has changed (a refusal naming a newer state). `guard(f)` keeps the area busy around an action with its own handling (a stale
  *  decision, an export, a download, a navigation). Render `region` where the messages belong. `send(call)` sends one request with
  *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). With
- *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). */
-/** The intent form of the shared action hook alone (spec REQ-UI-03 (7), AC-93): it sends each request with the request id of its
- *  intent (outcomes.ts intentSender), so a retry of the same intent after a lost answer gets the first answer. useAction uses it.
- *  A screen with its own busy state and result region (useActionStatus) sends through it too. */
-export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
-  const [send] = useState(() => intentSender(intentIds(rid), api));
-  return send;
-}
+ *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). `changes()`
+ *  is the count of the area's successes, for a call's `version` (outcomes.ts IntentCall). */
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const send = useIntentSend();
+  // the count of the area's successes: a call gives it as its `version`, so its intent after another change is new (review M-2)
+  // a box kept by useState, not a ref: the count changes on each success, and no render reads it
+  const [changed] = useState(() => ({ n: 0 })); const changes = useCallback(() => changed.n, [changed]);
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
   const { leaving, leave } = useLeaving();
   const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };
@@ -171,13 +176,13 @@ export function useAction(o: { lead?: string } = {}) {
     const lead = opt.lead ?? o.lead ?? "";
     try {
       const r = c instanceof Promise ? await c : await send(c);
-      if (r.ok) { if (opt.leaves) leave(); opt.onOk?.(r); s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
+      if (r.ok) { if (opt.leaves) leave(); opt.onOk?.(r); changed.n += 1; s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
       else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });
       return r;
     } catch { s.fail(refusal(null, lead)); return null; }
   });
   // leave(): an action with its own handling inside guard calls it when it navigates after a success (UI-4)
-  return { run, guard, send, leave, busy: pending || s.refreshing || leaving, region: s.region, s };
+  return { run, guard, send, leave, changes, busy: pending || s.refreshing || leaving, region: s.region, s };
 }
 
 /** The page's own result region, which outlives every action area below it (M-1): the Shell renders it above the page content. */

@@ -373,8 +373,8 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
 /** S starts or ends recovery (spec section 13 "Recovery in progress", DEC-126): while it runs every write is refused and every
  *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. */
 export function MaintenanceControl({ active }: { active: boolean }) {
-  const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState("");
-  const send = (on: boolean) => void run({ url: "/api/v1/admin/maintenance", body: { active: on, reason: reason.trim() || null } }, on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) setReason(""); });
+  const { run, changes, region, busy } = useAdminAction(); const [reason, setReason] = useState("");
+  const send = (on: boolean) => void run({ url: "/api/v1/admin/maintenance", body: { active: on, reason: reason.trim() || null }, version: changes() }, on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) setReason(""); });
   return (
     <div>
       <input aria-label={active ? "Note on ending recovery" : "Recovery reason"} value={reason} onChange={(e) => setReason(e.target.value)}
@@ -392,7 +392,7 @@ export function ProjectAdminPanel({ projectId, members, candidates, ai }: {
   projectId: string; members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>;
   ai: { paused: boolean; reason: string | null; updated_by: string | null };
 }) {
-  const { run, region, busy } = useAdminAction(); const [picked, setAdd] = useState(candidates[0]?.user_id ?? "");
+  const { run, changes, region, busy } = useAdminAction(); const [picked, setAdd] = useState(candidates[0]?.user_id ?? "");
   // the member added is the one shown: the pick while it is still a candidate, else the first (an added one leaves the list)
   const add = selectedDraft(picked, candidates.map((c) => ({ id: c.user_id }))); const [reason, setReason] = useState("");
   return (
@@ -402,9 +402,9 @@ export function ProjectAdminPanel({ projectId, members, candidates, ai }: {
         <button disabled={busy || !add} onClick={() => void run({ url: `/api/v1/projects/${projectId}/members`, body: { userId: add } }, `${candidates.find((c) => c.user_id === add)?.email ?? "Member"} added to the project.`)}>Add member</button></p>
       <p>AI assistance: {ai.paused ? `paused (${ai.reason ?? "no reason given"})${ai.updated_by ? ` by ${ai.updated_by}` : ""}` : "active"}{" "}
         {ai.paused
-          ? <button disabled={busy} onClick={() => void run({ url: `/api/v1/projects/${projectId}/ai-pause`, body: { paused: false } }, "AI assistance resumed.")}>Resume AI</button>
+          ? <button disabled={busy} onClick={() => void run({ url: `/api/v1/projects/${projectId}/ai-pause`, body: { paused: false }, version: changes() }, "AI assistance resumed.")}>Resume AI</button>
           : <><input aria-label="Pause reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="reason (shown to members)" />{" "}
-              <button disabled={busy || !reason.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/ai-pause`, body: { paused: true, reason } }, "AI assistance paused.")}>Pause AI</button></>}</p>
+              <button disabled={busy || !reason.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/ai-pause`, body: { paused: true, reason }, version: changes() }, "AI assistance paused.")}>Pause AI</button></>}</p>
       {region}
     </div>
   );
@@ -440,7 +440,10 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
     // while a large file is encoded (REC-AUDIT-006 UI-3); run keeps it off until the answer and the refreshed page are shown
     await guard(async () => {
       const archive = await base64Of(file);
-      await run({ url: "/api/v1/admin/recovery-imports", body: { projectId, archive, identityMap, origin: origin.trim() || null } },
+      // the intent is named by a digest of the archive, not by the archive itself, so the hook keeps no copy of it (review L-5)
+      const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(archive)))).map((b) => b.toString(16).padStart(2, "0")).join("");
+      const body = { projectId, archive, identityMap, origin: origin.trim() || null };
+      await run({ url: "/api/v1/admin/recovery-imports", body, key: JSON.stringify([projectId, digest, identityMap, body.origin]) },
         `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.`);
     });
   };
@@ -491,8 +494,8 @@ export function AddProfileForm() {
 /** S enables or disables one inference profile (REQ-DIST-08, REQ-AI-01; 0095). AI is off until then: before the Enable control S
  *  reads the D-022 conditions (the server's text) and confirms them; the server refuses an enable without that confirmation. */
 export function ProfileControl({ profileId, name, enabled, conditions, conditionsSha256 }: { profileId: string; name: string; enabled: boolean; conditions: string; conditionsSha256: string }) {
-  const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
-  const send = (on: boolean) => void run({ url: `/api/v1/admin/profiles/${profileId}/enablement`, body: { enabled: on, conditionsSha256: on && confirmed ? conditionsSha256 : null } },
+  const { run, changes, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
+  const send = (on: boolean) => void run({ url: `/api/v1/admin/profiles/${profileId}/enablement`, body: { enabled: on, conditionsSha256: on && confirmed ? conditionsSha256 : null }, version: changes() },
     on ? `Profile ${name} enabled.` : `Profile ${name} disabled.`).then((r) => { if (r?.ok) setConfirmed(false); });
   // one wrapper in both states, so the result region stays mounted when the state flips and its announcement is read
   return (
@@ -511,9 +514,9 @@ export function ProfileControl({ profileId, name, enabled, conditions, condition
  *  into a password field with autocomplete off, sent once in the body of one request and cleared from the field after sending; the
  *  screen shows only the slot's state and time, loaded from the server (provider_keys_admin_view). */
 export function OrganizationKeyControl({ profileId, name, state }: { profileId: string; name: string; state: "none" | "saved" | "invalid" | "removed" }) {
-  const { run, region, busy } = useAdminAction(); const [key, setKey] = useState("");
-  // The promise form with a new request id for each save, by design (spec REQ-UI-03 (7), AC-93): the intent form keys a retry by
-  // the body, so it would keep the typed key in the hook's state after the send. The field is cleared as the key is sent.
+  const { run, changes, region, busy } = useAdminAction(); const [key, setKey] = useState("");
+  // This save uses the promise form and a new request id for each save, by design (spec REQ-UI-03 (7), AC-93). The intent form
+  // keys a retry by the body, so the hook would keep the typed key after the send. The save clears the field as it sends the key.
   const save = () => { const k = key; setKey(""); void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { key: k, requestId: rid() }), `Organization key for ${name} saved; it is never shown again.`); };
   const has = state === "saved" || state === "invalid";
   return (
@@ -521,7 +524,7 @@ export function OrganizationKeyControl({ profileId, name, state }: { profileId: 
       <label>{has ? "Replace the organization key" : "Organization key"} <input type="password" autoComplete="off" spellCheck={false} value={key}
         onChange={(e) => setKey(e.target.value)} /></label>{" "}
       <button type="submit" disabled={busy || key.length < 20}>{has ? "Replace key" : "Save key"}</button>{" "}
-      {has && <button type="button" disabled={busy} onClick={() => void run({ url: `/api/v1/admin/profiles/${profileId}/organization-key`, body: {}, method: "DELETE" }, `Organization key for ${name} removed.`)}>Remove key</button>}
+      {has && <button type="button" disabled={busy} onClick={() => void run({ url: `/api/v1/admin/profiles/${profileId}/organization-key`, body: {}, method: "DELETE", version: changes() }, `Organization key for ${name} removed.`)}>Remove key</button>}
       {region}
     </form>
   );
@@ -531,8 +534,8 @@ export function OrganizationKeyControl({ profileId, name, state }: { profileId: 
  *  statement (the server's text) and confirms it; its SHA-256 is recorded with the decision. Withdrawing removes every member key of
  *  the profile; the control says so before S confirms. */
 export function MemberKeysControl({ profileId, name, allowed, statement, statementSha256 }: { profileId: string; name: string; allowed: boolean; statement: string; statementSha256: string }) {
-  const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
-  const send = (on: boolean) => void run({ url: `/api/v1/admin/profiles/${profileId}/member-keys`, body: { allowed: on, statementSha256: on && confirmed ? statementSha256 : null } },
+  const { run, changes, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
+  const send = (on: boolean) => void run({ url: `/api/v1/admin/profiles/${profileId}/member-keys`, body: { allowed: on, statementSha256: on && confirmed ? statementSha256 : null }, version: changes() },
     on ? `Members' own keys allowed for ${name}.` : `Members' own keys withdrawn for ${name}; every member key of this profile was removed.`).then((r) => { if (r?.ok) setConfirmed(false); });
   return (
     <div>

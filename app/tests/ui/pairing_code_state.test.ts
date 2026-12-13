@@ -41,7 +41,10 @@ describe("what the pairing code part shows (UI-6)", () => {
   it("the part keeps the count at the issue, compares it with the page's count, and reads the clock again on return (L-c)", () => {
     const s = src("DeviceActions.tsx");
     expect(s).toMatch(/const pairedGrew = code !== null && typeof code\.base === "number" && paired !== null && paired > code\.base;/);
-    expect(s).toMatch(/codeDeadline\(sentAt, Number\(r\.data\.expires_in_seconds\) \|\| 600\), issuedRead: readId, base: undefined \}\)/);
+    // review M-1: a replay keeps the first send's time until the intent settles, so the shown deadline is never late
+    expect(s).toMatch(/const sentAt = Date\.now\(\); firstSent\.current \?\?= sentAt;/);
+    expect(s).toMatch(/const from = firstSent\.current \?\? sentAt; firstSent\.current = null;/);
+    expect(s).toMatch(/codeDeadline\(from, Number\(r\.data\.expires_in_seconds\) \|\| 600\), issuedRead: readId, base: undefined \}\)/);
     expect(s).toMatch(/if \(code && code\.base === undefined\) \{ const base = codeBase\(code, \{ readId, paired \}\); if \(base !== undefined\) setCode\(\{ \.\.\.code, base \}\); \}/);
     expect(s).toMatch(/useEffect\(\(\) => refreshOnReturn\(\{ doc: document, win: window, refresh: \(\) => setNow\(Date\.now\(\)\), minGapMs: 0 \}\), \[\]\);/);
   });

@@ -3,7 +3,7 @@
 // statement must be ticked and the configuration digest printed by `npm run connector -- inspect` given before the attestation can
 // be sent; the server checks the same (record_attestation) and binds the attestation to that digest for at most 30 days (DEC-083).
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
 import { attestationStatements, type Runtime } from "@/ui/attestation";
@@ -74,12 +74,16 @@ export function PairingCode({ primary = false, open = null, paired = null, readI
     const t = setTimeout(() => { setNow(Date.now()); router.refresh(); }, Math.max(0, code.deadline - Date.now()));
     return () => clearTimeout(t);
   }, [code, router]);
+  // the time of the first send of the open intent: a retry after a lost answer gets the stored code, which the server issued no
+  // earlier than this first send, so the deadline counts from it and is never later than the real one (review round 1, M-1)
+  const firstSent = useRef<number | null>(null);
   async function issue() {
     s.begin(); setBusy(true);
-    const sentAt = Date.now();
+    const sentAt = Date.now(); firstSent.current ??= sentAt;
     const r = await sendIntent({ url: "/api/v1/devices/pairing-codes", body: {} });
     if (r.ok) {
-      setCode({ code: r.data.code as string, deadline: codeDeadline(sentAt, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
+      const from = firstSent.current ?? sentAt; firstSent.current = null;   // the success ends the intent; the next code counts anew
+      setCode({ code: r.data.code as string, deadline: codeDeadline(from, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
       s.say("Pairing code issued, valid for 10 minutes.", { refresh: true });
     } else s.fail(refusal(r, "No code: "));
     setBusy(false);
