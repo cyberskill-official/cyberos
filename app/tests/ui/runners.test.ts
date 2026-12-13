@@ -83,9 +83,19 @@ describe("each runner: its state, its work and its spending against its caps (RE
       expect(runnerStateWordsOf(runner("paused_at_cap", { refusal, write_refusal: refusal })), refusal).toBe("Paused: it may not claim work or write now");
     for (const refusal of ["agent:runner_caps_unset", "agent:runner_profile_not_enabled"] as const)
       expect(runnerStateWordsOf(runner("paused_at_cap", { refusal })), refusal).toBe("Paused: it may not claim work now");
-    // two refusals: the claim refusal comes first, but the write refusal holds too
-    expect(runnerStateWordsOf(runner("paused_at_cap", { refusal: "agent:runner_profile_not_enabled", write_refusal: "agent:runner_cap_reached" })))
-      .toBe("Paused: it may not claim work or write now");
+    // two refusals: the claim refusal comes first, but the write refusal holds too, and the list says why the writes stop
+    // (reviews of ee5acfc74 M-1, 352b5ca75 L-1)
+    for (const write of ["agent:runner_cap_reached", "agent:runner_budget_reached"] as const) {
+      const two = runner("paused_at_cap", { refusal: "agent:runner_profile_not_enabled", write_refusal: write });
+      expect(runnerStateWordsOf(two), write).toBe("Paused: it may not claim work or write now");
+      const h = html(createElement(RunnerList, { runners: [two], owner: true }));
+      expect(h, write).toContain(`data-runner-write-refusal="${write}"`);
+      // the server render escapes an apostrophe of the sentence
+      expect(h, write).toContain(`Writes: ${refusalWords(write)!.replaceAll("'", "&#x27;")}`);
+    }
+    // one refusal that is also the write refusal: no second line
+    expect(html(createElement(RunnerList, { runners: [runner("paused_at_cap", { refusal: "agent:runner_cap_reached", write_refusal: "agent:runner_cap_reached" })], owner: true })))
+      .not.toContain("data-runner-write-refusal");
     expect(runnerStateWordsOf(runner("working"))).toBe("Working");
     expect(html(createElement(RunnerList, { runners: [runner("paused_at_cap", { refusal: "agent:runner_profile_not_enabled" })], owner: true })))
       .toContain("Paused: it may not claim work now");

@@ -47,10 +47,13 @@ export function RunnerList({ runners, owner }: { runners: Runner[]; owner: boole
       <ul data-runners>{runners.map((r) => {
         const about = { "aria-describedby": `runner-${r.id}` };
         const refusal = refusalWords(r.refusal);
+        // a second refusal that stops the writes too, when the claim refusal is another one (ADR-019 point 4)
+        const writeRefusal = r.write_refusal && r.write_refusal !== r.refusal ? refusalWords(r.write_refusal) : null;
         return (
           <li key={r.id} data-runner-state={r.state}>
             <span id={`runner-${r.id}`}><strong>{r.name}</strong> ({r.agent_account_name ?? "an agent account"}): {runnerStateWordsOf(r)}</span>
             {refusal ? <p data-runner-refusal={r.refusal}>Why: {refusal}</p> : null}
+            {writeRefusal ? <p data-runner-write-refusal={r.write_refusal}>Writes: {writeRefusal}</p> : null}
             <p>Last heard from: {r.last_seen_at ? when(r.last_seen_at) : "never"}.</p>
             <p>AI profile: {r.profile_name ?? "none named"}{r.profile_name && !r.profile_enabled ? " (not enabled)" : ""}.</p>
             <ul data-spending>{spendingLines(r).map((l) => <li key={l}>{l}</li>)}</ul>
