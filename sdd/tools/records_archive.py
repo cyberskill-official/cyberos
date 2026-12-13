@@ -20,11 +20,13 @@ is created when absent) and the live file changed; then everything is re-read an
 has the SHA-256 recorded for it, and the archived rows followed by the live ones (less the carry row) are the rows
 there were before, in order. A failed verification and a run stopped between writes both exit 1. Before it exits,
 the tool puts back the bytes that each file had before the run. It removes the files and the empty folders that the
-run created. It names each path that it could not restore. --dry-run runs the same
+run created. It names each path that it could not restore. When it cannot move a whole temporary copy onto its
+path, it keeps the copy (<file>.<random>.restore) and names it. It never writes over a file from before the run.
+--dry-run runs the same
 verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
 """
-import argparse, datetime, hashlib, os, re, sys
+import argparse, datetime, hashlib, os, re, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -190,10 +192,12 @@ def standing(root, cfg, month, now, planned):
                 f"  MANIFEST.md row: {entry}"], check
 
 
-def write_new(path, data):
-    """Write data to a new file. Mode "x" refuses a file that is there already, so the restore never writes over a file
-    that this run did not create (sm-mediums-c-review-lows, review round 2 F-5)."""
-    with open(path, "xb") as f: f.write(data)
+def new_temp(path):
+    """Make a new empty file beside path and return its path. mkstemp gives a name that no other file has. Thus the
+    restore never writes over or removes a file from before the run (review round 3 L-2)."""
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".restore")
+    os.close(fd)
+    return Path(name)
 
 
 def main(argv=None, root=None, now=None):
@@ -230,18 +234,21 @@ def main(argv=None, root=None, now=None):
         print(cause, file=sys.stderr)
         lost = []
         for p in touched:
-            tmp, step = p.with_name(p.name + ".restore"), ""
+            tmp = None
             try:
-                if p in original: step = "writing"; write_new(tmp, original[p]); step = "written"; os.replace(tmp, p)
+                if p in original: tmp = new_temp(p); tmp.write_bytes(original[p]); os.replace(tmp, p)
                 else: p.unlink(missing_ok=True)
             except BaseException as x:
-                # A whole temporary file holds the only copy of the old bytes, so it stays and the line names it. A part of
-                # one is removed. A file that was there before the run is never written or removed. (review round 2 F-5)
-                kept = f"; the old bytes are in {rel(tmp)}" if step == "written" and tmp.exists() else ""
+                # A whole temporary file holds the only copy of the old bytes. It stays, and the line names it. A part of a
+                # temporary file is removed. The bytes decide, not the step, so an interrupt at any point gives the same
+                # result. (review round 2 F-5, review round 3 L-2)
+                kept = ""
+                try:
+                    if tmp is not None and tmp.exists():
+                        if tmp.read_bytes() == original[p]: kept = f"; the old bytes are in {rel(tmp)}"
+                        else: tmp.unlink()
+                except OSError: pass
                 lost.append(f"{rel(p)} ({type(x).__name__}: {x}{kept})")
-                if step == "writing" and not isinstance(x, FileExistsError):
-                    try: tmp.unlink(missing_ok=True)
-                    except OSError: pass
         for d in created:
             try: d.rmdir()
             except OSError: pass   # not empty or not there: leave it
