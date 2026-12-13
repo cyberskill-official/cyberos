@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
-import { RunnerList, RunnerSet, WorkItemForm, WorkItemList, doneWords, runnerBody, spendingLines, workItemBody } from "@/app/runners/RunnerList";
+import { RunnerList, RunnerSet, WorkItemForm, WorkItemList, doneWords, runnerBody, runnerFormFor, spendingLines, workItemBody } from "@/app/runners/RunnerList";
 import { RUNNER_STATE_WORDS, WORK_ITEM_STATE_WORDS, refusalWords, usd } from "@/app/runners/words";
 import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_STATES, WORK_ITEM_STATES, type RunnerState } from "@/domain/agents";
 import type { Runner, WorkItem } from "@/app/api/v1/runners/_runners";
@@ -67,6 +67,16 @@ describe("each runner: its state, its work and its spending against its caps (RE
     expect(lines[2]).toMatch(/^Refused this month: 2 spending reports for \$100009\.00, the last .+\. They do not count against the caps or the shared budget\.$/);
     expect(html(createElement(RunnerList, { runners: [r], owner: true }))).toContain("Refused this month: 2 spending reports");
     expect(spendingLines(runner("working"))).toHaveLength(2);
+  });
+  it("the form keeps the profile and the caps of the runner it changes; S removes a profile only by choosing None (review of 64814ecab, M6)", () => {
+    const r = runner("working", { agent_account: "a1", profile_id: "p1", daily_cap_usd: 10, monthly_cap_usd: 100 });
+    expect(runnerFormFor(r)).toEqual({ profile: "p1", daily: "10", monthly: "100" });
+    expect(runnerFormFor(undefined)).toEqual({ profile: "", daily: "", monthly: "" });
+    const h = html(createElement(RunnerSet, { accounts: [{ id: "a1", name: "Build agent" }], runners: [r],
+      profiles: [{ id: "p1", name: "Local model", enabled: true }] }));
+    expect(h).toMatch(/<option value="p1" selected="">Local model<\/option>/);
+    expect(h).toContain('value="10"'); expect(h).toContain('value="100"');
+    expect(h).toContain('<option value="">None</option>');
   });
   it("an empty list says so", () => {
     expect(html(createElement(RunnerList, { runners: [], owner: true }))).toContain("No runner is set");

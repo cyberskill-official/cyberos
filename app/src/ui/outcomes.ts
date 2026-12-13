@@ -3,6 +3,7 @@
 // (T-PILOT01-09, AC-55): one sentence saying what to do, the code in a detail.
 import type { ReactNode } from "react";
 import { refusal } from "@/ui/refusal";
+import type { InferenceAllowance } from "@/domain/inference";
 
 // ---------- AI unavailable states (F-055) ----------
 export type AiReason = "profile_unavailable" | "cap" | "paused" | null;
@@ -199,4 +200,11 @@ export function proofBlockers(o: { changed: readonly string[]; contract: { id: s
   if (!r.assessment) out.push("the run's checks lack an independent assessment by the evidence reviewer");
   else if (r.assessment.verdict !== "pass") out.push("the independent assessment of the run failed");
   return out;
+}
+
+/** The budget sentence of the discovery screen, from the allowance of a result. It names all runners' spending of the period when
+ *  the result gives it (REQ-RUN-04: the runners' spending counts against the shared budget). */
+export function allowanceWords(a: InferenceAllowance): string {
+  const runners = a.runner_usd !== undefined ? `, runners USD ${a.runner_usd}` : "";
+  return `Cap USD ${a.cap_usd}, resets ${a.reset_period}; reserved USD ${a.reserved_usd}, settled USD ${a.settled_usd}${runners} this period.`;
 }

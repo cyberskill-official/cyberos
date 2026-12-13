@@ -120,9 +120,9 @@ export const RUNNER_CHECK_EXEMPT: readonly string[] = ["/api/v1/runners/me/spend
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /** The reader's runner check (T-RUN01-01; ADR-019 point 4; REQ-RUN-07): before each write of an agent account signed in by its
- *  credential, the reader asks runner_write_check, which gives may_runner_write (ADR-019 point 4) and runner_refusal's code.
- *  While the runner is stopped, has a cap unset or reached, has no enabled profile or meets the shared budget, the write is
- *  refused 403 with the refusal's code. An agent account that has no runner passes. A read passes. */
+ *  credential, the reader asks runner_write_check. It gives may_runner_write and runner_write_refusal's code (ADR-019 point 4).
+ *  The write is refused 403 with the refusal's code while the stop switch is set, a cap is reached or the shared budget is
+ *  reached. An agent account that has no runner passes. A read passes. */
 async function runnerWriteGuard(req: Request): Promise<void> {
   if (!actorIsService() || !WRITE_METHODS.has(req.method)) return;
   const path = servedPath(req.url);

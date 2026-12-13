@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));   // the section uses the shared action hook (REC-AUDIT-006 UI-1)
-import { composeOutcome } from "@/ui/outcomes";
+import { allowanceWords, composeOutcome } from "@/ui/outcomes";
 import { ContextAndRequest } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import { refusal } from "@/ui/refusal";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -15,6 +15,14 @@ const kept = " Your text is still here.";
 
 const captured = { status: "refused", reason: "sdd:profile_unavailable", job_id: "j", request: {}, request_sha256: "a".repeat(64),
   allowance: { cap_usd: "0", reset_period: "month", period: "2026-10", reserved_usd: "0", settled_usd: "0" } };
+
+describe("the budget sentence names the runners' spending of the period (REQ-RUN-04; review of 64814ecab, M7)", () => {
+  it("with runner_usd it names it; a result stored before the runners migration has none and is worded as before", () => {
+    expect(allowanceWords({ ...captured.allowance, cap_usd: "50", reserved_usd: "1", settled_usd: "2", runner_usd: "40" }))
+      .toBe("Cap USD 50, resets month; reserved USD 1, settled USD 2, runners USD 40 this period.");
+    expect(allowanceWords(captured.allowance)).toBe("Cap USD 0, resets month; reserved USD 0, settled USD 0 this period.");
+  });
+});
 
 describe("composing an AI request never renders an error body as a result (audit4-F056)", () => {
   it("a captured request (202, 402, 423) is a result", () => {

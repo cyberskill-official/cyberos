@@ -2290,7 +2290,7 @@ CREATE TABLE public.runner_spend_refused (
   usd numeric(12,4) NOT NULL,
   work_item_id uuid,
   cause text NOT NULL,
-  CONSTRAINT runner_spend_refused_cause_check CHECK ((cause = ANY (ARRAY['above_daily_cap'::text, 'cap_reached'::text, 'caps_unset'::text]))),
+  CONSTRAINT runner_spend_refused_cause_check CHECK ((cause = ANY (ARRAY['stopped'::text, 'caps_unset'::text, 'above_daily_cap'::text, 'cap_reached'::text]))),
   CONSTRAINT runner_spend_refused_usd_check CHECK (((usd >= (0)::numeric) AND (usd <= (100000)::numeric) AND (usd <> 'NaN'::numeric))),
   CONSTRAINT runner_spend_refused_runner_id_fkey FOREIGN KEY (runner_id) REFERENCES runners(id),
   CONSTRAINT runner_spend_refused_work_item_id_fkey FOREIGN KEY (work_item_id) REFERENCES work_items(id),
@@ -2626,7 +2626,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (482 names, 496 signatures): final definitions after all migrations
+-- Functions (483 names, 497 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -3109,21 +3109,24 @@ CREATE OR REPLACE FUNCTION public.approval_requests_runner_spending_shape()
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_day date;
+declare v_day date; v_amount numeric;
 begin
   if new.kind = 'spending' and new.subject ? 'runner' then
+    -- the amount is a number above 0 and at most 100000 USD, as a spending report is
+    if jsonb_typeof(new.subject->'amount_usd') = 'number' then v_amount := (new.subject->>'amount_usd')::numeric; end if;
     -- a day that is not in the calendar (2026-02-30) is refused as a wrong shape, not as a database error
     if new.subject ? 'day' and jsonb_typeof(new.subject->'day') = 'string'
        and new.subject->>'day' ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' then
       begin v_day := (new.subject->>'day')::date; exception when others then v_day := null; end;
     end if;
     if new.subject - array['amount_usd', 'runner', 'day', 'month'] <> '{}'::jsonb
+       or v_amount is null or v_amount <= 0 or v_amount > 100000
        or try_uuid(new.subject->>'runner') is null or not exists (select 1 from runners r where r.id = try_uuid(new.subject->>'runner'))
        or (new.subject ? 'day') = (new.subject ? 'month')
        or (new.subject ? 'day' and (v_day is null or to_char(v_day, 'YYYY-MM-DD') <> new.subject->>'day'))
        or (new.subject ? 'month' and (jsonb_typeof(new.subject->'month') is distinct from 'string'
                                        or coalesce(new.subject->>'month', '') !~ '^[0-9]{4}-(0[1-9]|1[0-2])$')) then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a spending subject that names a runner is {amount_usd, runner, day} or {amount_usd, runner, month}, day as YYYY-MM-DD and month as YYYY-MM in UTC' using errcode = 'P0001';
+      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a spending subject that names a runner is {amount_usd, runner, day} or {amount_usd, runner, month}, amount_usd above 0 and at most 100000, day as YYYY-MM-DD and month as YYYY-MM in UTC' using errcode = 'P0001';
     end if;
   end if;
   return new;
@@ -4133,26 +4136,28 @@ CREATE OR REPLACE FUNCTION public.claim_work_item(p_actor uuid, p_request_id uui
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; r runners; w work_items; v_heavy boolean;
+declare v_resp jsonb; r runners; w work_items; v_heavy boolean; v_refusal text;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'claim_work_item', p_actor); if v_resp is not null then return v_resp; end if;
   r := runner_of_actor(p_actor);   -- the runner's row locked: one claim of a runner at a time
-  perform runner_refuse(runner_refusal(r));
+  v_refusal := runner_refusal(r);
+  if v_refusal is not null and not god_set_aside(v_refusal, 'users', p_actor) then perform runner_refuse(v_refusal); end if;
   update runners set last_seen_at = now() where id = r.id returning * into r;
+  -- only the heavy items of the projects where the account is still a current member count (the heartbeat renews only those)
   v_heavy := exists (select 1 from work_items x where x.claimed_by = r.id and not x.light
-                       and work_item_state(x) in ('claimed', 'working', 'waiting_on_request'));
+                       and work_item_state(x) in ('claimed', 'working', 'waiting_on_request') and is_current_member(x.project_id, p_actor));
   select * into w from work_items x
    where x.agent_account = p_actor and work_item_state(x) = 'queued' and is_current_member(x.project_id, p_actor)
      and (x.light or not v_heavy)
    order by x.created_at, x.id limit 1 for update skip locked;
   if not found then
-    return log_and_return(p_request_id, 'claim_work_item', p_actor, jsonb_build_object('status', 'none', 'runner', runner_json(r)));
+    return log_and_return(p_request_id, 'claim_work_item', p_actor, jsonb_build_object('status', 'none', 'runner', runner_json(r, p_actor)));
   end if;
   update work_items set state = 'claimed', claimed_by = r.id, lease_until = now() + interval '15 minutes', updated_at = now()
    where id = w.id returning * into w;
   return log_and_return(p_request_id, 'claim_work_item', p_actor,
-    jsonb_build_object('status', 'claimed', 'work_item', work_item_json(w), 'runner', runner_json(r)));
+    jsonb_build_object('status', 'claimed', 'work_item', work_item_json(w), 'runner', runner_json(r, p_actor)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.claim_work_item(p_actor uuid, p_request_id uuid) TO service_role;
 
@@ -4171,17 +4176,21 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'clear_runner_stop', p_actor); if v_resp is not null then return v_resp; end if;
   select * into r from runners where id = p_runner for update;
-  if not found or not runner_reader(r, p_actor) then
+  if not found then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such runner' using errcode = 'P0002';
   end if;
-  if not is_org_admin(p_actor) or not is_admitted(p_actor) then
+  if (not is_org_admin(p_actor) or not is_admitted(p_actor)) and not god_set_aside('core:not_owner', 'runners', p_runner) then
+    -- anyone who does not read the runner is told only that it does not exist (DEC-160)
+    if not runner_reader(r, p_actor) then
+      raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such runner' using errcode = 'P0002';
+    end if;
     raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this: only the organization owner clears a runner''s stop switch.' using errcode = 'P0001';
   end if;
   if r.stop_set_at is null then
-    return log_and_return(p_request_id, 'clear_runner_stop', p_actor, jsonb_build_object('status', 'unchanged', 'runner', runner_json(r)));
+    return log_and_return(p_request_id, 'clear_runner_stop', p_actor, jsonb_build_object('status', 'unchanged', 'runner', runner_json(r, p_actor)));
   end if;
   update runners set stop_set_at = null, stop_set_by = null where id = p_runner returning * into r;
-  return log_and_return(p_request_id, 'clear_runner_stop', p_actor, jsonb_build_object('status', 'cleared', 'runner', runner_json(r)));
+  return log_and_return(p_request_id, 'clear_runner_stop', p_actor, jsonb_build_object('status', 'cleared', 'runner', runner_json(r, p_actor)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.clear_runner_stop(p_runner uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
@@ -5176,15 +5185,20 @@ CREATE OR REPLACE FUNCTION public.create_work_item(p_project uuid, p_agent_accou
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; w work_items;
+declare v_resp jsonb; w work_items; v_found boolean;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'create_work_item', p_actor); if v_resp is not null then return v_resp; end if;
   perform 1 from projects where id = p_project for key share;   -- before the membership checks: remove_member locks it for update
-  if not found or p_actor is null or (not is_current_member(p_project, p_actor) and not is_org_admin(p_actor)) then
-    raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002';
+  v_found := found;
+  -- a project that does not exist is never set aside
+  if not v_found or p_actor is null or (not is_current_member(p_project, p_actor) and not is_org_admin(p_actor)) then
+    if not (v_found and god_set_aside('C-06-membership', 'projects', p_project)) then
+      raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002';
+    end if;
   end if;
-  if not is_admitted(p_actor) or not (is_org_admin(p_actor) or is_current_approver(p_project, p_actor)) then
+  if (not is_admitted(p_actor) or not (is_org_admin(p_actor) or is_current_approver(p_project, p_actor)))
+     and not god_set_aside('agent:not_runner_manager', 'projects', p_project) then
     raise exception 'ERR_FORBIDDEN: [agent:not_runner_manager] This is refused because only the organization owner, or the approver of a project where the runner''s agent account works, does this.' using errcode = 'P0001';
   end if;
   if coalesce(length(btrim(p_repository)), 0) not between 1 and 200 or coalesce(length(btrim(p_base_branch)), 0) not between 1 and 200
@@ -8286,6 +8300,33 @@ AS $function$
      'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.'),
     ('submit_delivery', 'submit_delivery', 'packages', 'p_package', null, 'none',
      'Submits the delivered version below for the package named as the subject.',
+     'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.'),
+    ('set_runner', 'set_runner', 'users', 'p_agent_account', null, 'none',
+     'Sets the runner of the agent account named as the subject: its name, its AI profile and its daily and monthly caps below.',
+     'It is not undone by this act: the runner is set again, as a new record; this one stays.'),
+    ('set_runner_stop', 'set_runner_stop', 'runners', 'p_runner', null, 'none',
+     'Sets the stop switch of the runner named as the subject.',
+     'It is not undone by this act: the organization owner clears the stop switch, as a new record; this one stays.'),
+    ('clear_runner_stop', 'clear_runner_stop', 'runners', 'p_runner', null, 'none',
+     'Clears the stop switch of the runner named as the subject.',
+     'It is not undone by this act: the stop switch is set again, as a new record; this one stays.'),
+    ('create_work_item', 'create_work_item', 'projects', 'p_project', null, 'none',
+     'Makes the work item below for the agent account named in the inputs, in the project named as the subject.',
+     'It is not undone by this act: the work item is stopped, as a new record; this one stays.'),
+    ('stop_work_item', 'stop_work_item', 'work_items', 'p_work_item', null, 'none',
+     'Stops the work item named as the subject. The runner that holds it loses it.',
+     'It cannot be undone in the application: a stopped work item stays stopped, and a new one is made instead.'),
+    ('claim_work_item', 'claim_work_item', 'users', null, null, 'none',
+     'Claims the next queued work item for the runner of the agent account named as the subject.',
+     'It is not undone by this act: the runner reports the work item, or the work item is stopped, as a new record; this one stays.'),
+    ('heartbeat_runner', 'heartbeat_runner', 'users', null, null, 'none',
+     'Records that the runner of the agent account named as the subject lives, and renews the lease of each work item it holds.',
+     'It is not undone by this act: a lease ends by itself 15 minutes after its last renewal; this record stays.'),
+    ('report_work_item', 'report_work_item', 'work_items', 'p_work_item', null, 'none',
+     'Reports the state and the progress below for the work item named as the subject.',
+     'It is not undone by this act: the runner reports the work item again, as a new record; this one stays.'),
+    ('report_runner_spend', 'report_runner_spend', 'users', null, null, 'none',
+     'Records the spending below for the runner of the agent account named as the subject.',
      'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_operations()
@@ -9261,16 +9302,18 @@ CREATE OR REPLACE FUNCTION public.heartbeat_runner(p_actor uuid, p_request_id uu
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; r runners;
+declare v_resp jsonb; r runners; v_refusal text;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'heartbeat_runner', p_actor); if v_resp is not null then return v_resp; end if;
   r := runner_of_actor(p_actor);
-  perform runner_refuse(runner_refusal(r));
+  v_refusal := runner_refusal(r);
+  if v_refusal is not null and not god_set_aside(v_refusal, 'users', p_actor) then perform runner_refuse(v_refusal); end if;
   update runners set last_seen_at = now() where id = r.id returning * into r;
+  -- the heartbeat does not renew a work item of a project the account left, so its lease ends
   update work_items x set lease_until = now() + interval '15 minutes', updated_at = now()
-   where x.claimed_by = r.id and work_item_state(x) in ('claimed', 'working', 'waiting_on_request');
-  return log_and_return(p_request_id, 'heartbeat_runner', p_actor, jsonb_build_object('status', 'renewed', 'runner', runner_json(r)));
+   where x.claimed_by = r.id and work_item_state(x) in ('claimed', 'working', 'waiting_on_request') and is_current_member(x.project_id, p_actor);
+  return log_and_return(p_request_id, 'heartbeat_runner', p_actor, jsonb_build_object('status', 'renewed', 'runner', runner_json(r, p_actor)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.heartbeat_runner(p_actor uuid, p_request_id uuid) TO service_role;
 
@@ -10155,7 +10198,7 @@ CREATE OR REPLACE FUNCTION public.may_runner_write(p_runner uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select exists (select 1 from runners r where r.id = p_runner and runner_refusal(r) is null)
+  select exists (select 1 from runners r where r.id = p_runner and runner_write_refusal(r) is null)
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.may_runner_write(p_runner uuid)
 
@@ -13198,6 +13241,7 @@ begin
   end if;
   s := runner_spending(r);
   v_cause := case
+    when r.stop_set_at is not null then 'stopped'
     when r.daily_cap_usd is null or r.monthly_cap_usd is null then 'caps_unset'
     when p_usd > r.daily_cap_usd then 'above_daily_cap'
     when (s->>'day_usd')::numeric >= r.daily_cap_usd + (s->>'day_allowance_usd')::numeric
@@ -13207,12 +13251,12 @@ begin
     update runners set last_seen_at = now() where id = r.id returning * into r;
     return log_and_return(p_request_id, 'report_runner_spend', p_actor,
       jsonb_build_object('status', 'refused', 'reason', 'agent:runner_spend_refused', 'cause', v_cause,
-                         'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r)));
+                         'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r, p_actor)));
   end if;
   insert into runner_spend (runner_id, usd, work_item_id) values (r.id, p_usd, p_work_item);
   update runners set last_seen_at = now() where id = r.id returning * into r;
   return log_and_return(p_request_id, 'report_runner_spend', p_actor,
-    jsonb_build_object('status', 'recorded', 'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r)));
+    jsonb_build_object('status', 'recorded', 'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r, p_actor)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.report_runner_spend(p_usd numeric, p_work_item uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
@@ -13223,7 +13267,7 @@ CREATE OR REPLACE FUNCTION public.report_work_item(p_work_item uuid, p_state tex
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; r runners; w work_items;
+declare v_resp jsonb; r runners; w work_items; v_refusal text;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'report_work_item', p_actor); if v_resp is not null then return v_resp; end if;
@@ -13235,15 +13279,17 @@ begin
   if not found or w.agent_account <> p_actor then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such work item' using errcode = 'P0002';
   end if;
-  perform runner_refuse(runner_refusal(r));
+  v_refusal := runner_refusal(r);
+  if v_refusal is not null and not god_set_aside(v_refusal, 'work_items', p_work_item) then perform runner_refuse(v_refusal); end if;
   -- the rule of the claim, checked again where the item is used (DEC-248 clause 3): the runner holds it under a lease that has
   -- not ended, and its account is still a current member of the project
-  if w.claimed_by is distinct from r.id or work_item_state(w) not in ('claimed', 'working', 'waiting_on_request')
-     or not is_current_member(w.project_id, p_actor) then
+  if (w.claimed_by is distinct from r.id or work_item_state(w) not in ('claimed', 'working', 'waiting_on_request')
+      or not is_current_member(w.project_id, p_actor)) and not god_set_aside('agent:lease_lost', 'work_items', p_work_item) then
     raise exception 'ERR_CONFLICT: [agent:lease_lost] This is refused because the runner no longer holds the work item: its lease ended, it was stopped or it is done. The runner claims work again.' using errcode = 'P0001';
   end if;
+  -- the runner holds the item it reports, also when a GOD act set agent:lease_lost aside
   update work_items set state = p_state, progress = coalesce(p_progress, progress), updated_at = now(),
-         claimed_by = case when p_state = 'done' then null else claimed_by end,
+         claimed_by = case when p_state = 'done' then null else r.id end,
          lease_until = case when p_state = 'done' then null else now() + interval '15 minutes' end,
          closed_by = case when p_state = 'done' then p_actor end
    where id = p_work_item returning * into w;
@@ -14418,7 +14464,7 @@ $function$;
 GRANT EXECUTE ON FUNCTION public.run_reviewer_proof(p_run uuid) TO service_role;
 
 -- runner_json
-CREATE OR REPLACE FUNCTION public.runner_json(r runners)
+CREATE OR REPLACE FUNCTION public.runner_json(r runners, p_actor uuid)
  RETURNS jsonb
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -14432,17 +14478,18 @@ AS $function$
     'profile_limit_confirmed_at', r.profile_limit_confirmed_at,
     'stop_set_at', r.stop_set_at, 'stop_set_by', r.stop_set_by, 'last_seen_at', r.last_seen_at,
     'state', runner_state(r), 'refusal', runner_refusal(r), 'spending', runner_spending(r),
-    -- the refused spending reports of the UTC month, so S sees them (security review of T-RUN01-01)
+    -- the refused spending reports of the UTC month. S sees them (security review of T-RUN01-01).
     'refused_spend', (select jsonb_build_object('month_count', count(*), 'month_usd', coalesce(sum(x.usd), 0), 'last_at', max(x.at))
                         from runner_spend_refused x where x.runner_id = r.id
-                         and to_char(x.at at time zone 'utc', 'YYYY-MM') = to_char(now() at time zone 'utc', 'YYYY-MM')),
+                         and x.at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'),
     'current_work', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'project_id', w.project_id, 'task_ref', w.task_ref,
                                                                  'state', work_item_state(w), 'light', w.light, 'lease_until', w.lease_until)
                                                order by w.created_at, w.id)
-                                from work_items w where w.claimed_by = r.id and work_item_state(w) in ('claimed', 'working', 'waiting_on_request')),
+                                from work_items w where w.claimed_by = r.id and work_item_state(w) in ('claimed', 'working', 'waiting_on_request')
+                                 and work_item_reader(w, p_actor)),
                              '[]'::jsonb))
 $function$;
--- no EXECUTE beyond the owner: FUNCTION public.runner_json(r runners)
+-- no EXECUTE beyond the owner: FUNCTION public.runner_json(r runners, p_actor uuid)
 
 -- runner_manager
 CREATE OR REPLACE FUNCTION public.runner_manager(r runners, p_actor uuid)
@@ -14492,20 +14539,13 @@ CREATE OR REPLACE FUNCTION public.runner_refusal(r runners)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare s jsonb;
 begin
   if r.stop_set_at is not null then return 'agent:runner_stopped'; end if;
   if r.daily_cap_usd is null or r.monthly_cap_usd is null then return 'agent:runner_caps_unset'; end if;
   if r.profile_id is null or not coalesce((select p.enabled from profiles p where p.id = r.profile_id), false) then
     return 'agent:runner_profile_not_enabled';
   end if;
-  s := runner_spending(r);
-  if (s->>'day_usd')::numeric >= r.daily_cap_usd + (s->>'day_allowance_usd')::numeric
-     or (s->>'month_usd')::numeric >= r.monthly_cap_usd + (s->>'month_allowance_usd')::numeric then
-    return 'agent:runner_cap_reached';
-  end if;
-  if shared_ai_budget_reached() then return 'agent:runner_budget_reached'; end if;
-  return null;
+  return runner_write_refusal(r);
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.runner_refusal(r runners)
 
@@ -14534,6 +14574,7 @@ CREATE OR REPLACE FUNCTION public.runner_refuse(p_code text)
  SET search_path TO 'public'
 AS $function$
 begin
+  if p_code is null then return; end if;
   if p_code = 'agent:runner_stopped' then
     raise exception 'ERR_FORBIDDEN: [agent:runner_stopped] This is refused because the runner''s stop switch is set. The organization owner clears it.' using errcode = 'P0001';
   elsif p_code = 'agent:runner_caps_unset' then
@@ -14544,7 +14585,7 @@ begin
     raise exception 'ERR_FORBIDDEN: [agent:runner_cap_reached] This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.' using errcode = 'P0001';
   elsif p_code = 'agent:runner_budget_reached' then
     raise exception 'ERR_FORBIDDEN: [agent:runner_budget_reached] This is refused because the organization''s shared AI budget for this month is reached. The organization owner raises the budget, or the runner waits for the next month.' using errcode = 'P0001';
-  elsif p_code is not null then
+  else
     raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: an unknown runner refusal' using errcode = 'P0001';
   end if;
 end $function$;
@@ -14557,7 +14598,9 @@ CREATE OR REPLACE FUNCTION public.runner_spend_in_period(p_period text)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select coalesce(sum(usd), 0) from runner_spend where to_char(at at time zone 'utc', 'YYYY-MM') = p_period
+  select coalesce(sum(usd), 0) from runner_spend
+   where at >= (p_period || '-01')::timestamp at time zone 'utc'
+     and at < ((p_period || '-01')::timestamp + interval '1 month') at time zone 'utc'
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.runner_spend_in_period(p_period text)
 
@@ -14571,9 +14614,11 @@ AS $function$
   select jsonb_build_object(
     'day', (now() at time zone 'utc')::date, 'month', to_char(now() at time zone 'utc', 'YYYY-MM'),
     'day_usd', coalesce((select sum(s.usd) from runner_spend s where s.runner_id = r.id
-                           and (s.at at time zone 'utc')::date = (now() at time zone 'utc')::date), 0),
+                           and s.at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
+                           and s.at < (date_trunc('day', now() at time zone 'utc') + interval '1 day') at time zone 'utc'), 0),
     'month_usd', coalesce((select sum(s.usd) from runner_spend s where s.runner_id = r.id
-                             and to_char(s.at at time zone 'utc', 'YYYY-MM') = to_char(now() at time zone 'utc', 'YYYY-MM')), 0),
+                             and s.at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'
+                             and s.at < (date_trunc('month', now() at time zone 'utc') + interval '1 month') at time zone 'utc'), 0),
     'day_allowance_usd', coalesce((select sum(a.usd) from runner_allowances a where a.runner_id = r.id
                                      and a.applies_to_day = (now() at time zone 'utc')::date), 0),
     'month_allowance_usd', coalesce((select sum(a.usd) from runner_allowances a where a.runner_id = r.id
@@ -14603,11 +14648,31 @@ CREATE OR REPLACE FUNCTION public.runner_write_check(p_actor uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select coalesce((select jsonb_build_object('runner', r.id, 'may_write', may_runner_write(r.id), 'refusal', runner_refusal(r))
+  select coalesce((select jsonb_build_object('runner', r.id, 'may_write', may_runner_write(r.id), 'refusal', runner_write_refusal(r))
                      from runners r where r.agent_account = p_actor),
                   jsonb_build_object('runner', null, 'may_write', true, 'refusal', null))
 $function$;
 GRANT EXECUTE ON FUNCTION public.runner_write_check(p_actor uuid) TO service_role;
+
+-- runner_write_refusal
+CREATE OR REPLACE FUNCTION public.runner_write_refusal(r runners)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare s jsonb;
+begin
+  if r.stop_set_at is not null then return 'agent:runner_stopped'; end if;
+  s := runner_spending(r);
+  if (s->>'day_usd')::numeric >= r.daily_cap_usd + (s->>'day_allowance_usd')::numeric
+     or (s->>'month_usd')::numeric >= r.monthly_cap_usd + (s->>'month_allowance_usd')::numeric then
+    return 'agent:runner_cap_reached';
+  end if;
+  if shared_ai_budget_reached() then return 'agent:runner_budget_reached'; end if;
+  return null;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.runner_write_refusal(r runners)
 
 -- runners_view
 CREATE OR REPLACE FUNCTION public.runners_view(p_actor uuid)
@@ -14617,7 +14682,7 @@ CREATE OR REPLACE FUNCTION public.runners_view(p_actor uuid)
  SET search_path TO 'public'
 AS $function$
   select jsonb_build_object(
-    'runners', coalesce((select jsonb_agg(runner_json(r) order by r.name, r.id) from runners r where runner_reader(r, p_actor)), '[]'::jsonb),
+    'runners', coalesce((select jsonb_agg(runner_json(r, p_actor) order by r.name, r.id) from runners r where runner_reader(r, p_actor)), '[]'::jsonb),
     'can_set_runners', coalesce(is_org_admin(p_actor) and is_admitted(p_actor), false),
     -- for S's form: each agent account that is not retired, and each profile of the catalog
     'agent_accounts', case when coalesce(is_org_admin(p_actor) and is_admitted(p_actor), false) then
@@ -15333,12 +15398,15 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'set_runner', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_org_admin(p_actor) or not is_admitted(p_actor) then
-    raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this: only the organization owner sets a runner and its caps.' using errcode = 'P0001';
+    if not god_set_aside('core:not_owner', 'users', p_agent_account) then
+      raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this: only the organization owner sets a runner and its caps.' using errcode = 'P0001';
+    end if;
   end if;
   if not exists (select 1 from service_identities s where s.user_id = p_agent_account and s.purpose = 'agent') then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such agent account' using errcode = 'P0002';
   end if;
-  if exists (select 1 from service_identities s where s.user_id = p_agent_account and s.retired_at is not null) then
+  if exists (select 1 from service_identities s where s.user_id = p_agent_account and s.retired_at is not null)
+     and not god_set_aside('core:identity_retired', 'users', p_agent_account) then
     raise exception 'ERR_UNPROCESSABLE: [core:identity_retired] This is refused because this agent or service identity is retired, and a retired identity is never used again. Register a new identity instead.' using errcode = 'P0001';
   end if;
   if coalesce(length(btrim(p_name)), 0) not between 1 and 200
@@ -15351,7 +15419,8 @@ begin
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such AI profile in the catalog' using errcode = 'P0002';
   end if;
   -- REQ-RUN-04: S names a profile for the runner only after confirming the provider's own limit on its key
-  if p_profile is not null and p_provider_limit_confirmed is distinct from true then
+  if p_profile is not null and p_provider_limit_confirmed is distinct from true
+     and not god_set_aside('agent:runner_limit_not_confirmed', 'users', p_agent_account) then
     raise exception 'ERR_UNPROCESSABLE: [agent:runner_limit_not_confirmed] This is refused because the organization owner names an AI profile for a runner only after confirming that the provider''s own spending limit on the runner''s key is no higher than its daily cap. Confirm it.' using errcode = 'P0001';
   end if;
   select * into r from runners where agent_account = p_agent_account for update;
@@ -15364,7 +15433,7 @@ begin
          profile_limit_confirmed_by = case when p_profile is null then null else p_actor end
    where id = r.id returning * into r;
   return log_and_return(p_request_id, 'set_runner', p_actor,
-    jsonb_build_object('status', case when v_new then 'created' else 'changed' end, 'runner', runner_json(r)));
+    jsonb_build_object('status', case when v_new then 'created' else 'changed' end, 'runner', runner_json(r, p_actor)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.set_runner(p_agent_account uuid, p_name text, p_profile uuid, p_daily_cap_usd numeric, p_monthly_cap_usd numeric, p_provider_limit_confirmed boolean, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
@@ -15380,18 +15449,21 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'set_runner_stop', p_actor); if v_resp is not null then return v_resp; end if;
   select * into r from runners where id = p_runner for update;
-  -- anyone who does not read the runner is told only that it does not exist (DEC-160)
-  if not found or not runner_reader(r, p_actor) then
+  if not found then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such runner' using errcode = 'P0002';
   end if;
-  if not runner_manager(r, p_actor) then
+  if not runner_manager(r, p_actor) and not god_set_aside('agent:not_runner_manager', 'runners', p_runner) then
+    -- anyone who does not read the runner is told only that it does not exist (DEC-160)
+    if not runner_reader(r, p_actor) then
+      raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such runner' using errcode = 'P0002';
+    end if;
     raise exception 'ERR_FORBIDDEN: [agent:not_runner_manager] This is refused because only the organization owner, or the approver of a project where the runner''s agent account works, does this.' using errcode = 'P0001';
   end if;
   if r.stop_set_at is not null then
-    return log_and_return(p_request_id, 'set_runner_stop', p_actor, jsonb_build_object('status', 'unchanged', 'runner', runner_json(r)));
+    return log_and_return(p_request_id, 'set_runner_stop', p_actor, jsonb_build_object('status', 'unchanged', 'runner', runner_json(r, p_actor)));
   end if;
   update runners set stop_set_at = now(), stop_set_by = p_actor where id = p_runner returning * into r;
-  return log_and_return(p_request_id, 'set_runner_stop', p_actor, jsonb_build_object('status', 'stopped', 'runner', runner_json(r)));
+  return log_and_return(p_request_id, 'set_runner_stop', p_actor, jsonb_build_object('status', 'stopped', 'runner', runner_json(r, p_actor)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.set_runner_stop(p_runner uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
@@ -15626,10 +15698,15 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'stop_work_item', p_actor); if v_resp is not null then return v_resp; end if;
   select * into w from work_items where id = p_work_item for update;
-  if not found or not work_item_reader(w, p_actor) then
+  if not found then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such work item' using errcode = 'P0002';
   end if;
-  if not is_admitted(p_actor) or not (is_org_admin(p_actor) or is_current_approver(w.project_id, p_actor)) then
+  if (not is_admitted(p_actor) or not (is_org_admin(p_actor) or is_current_approver(w.project_id, p_actor)))
+     and not god_set_aside('agent:not_runner_manager', 'work_items', p_work_item) then
+    -- anyone who does not read the work item is told only that it does not exist (DEC-160)
+    if not work_item_reader(w, p_actor) then
+      raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such work item' using errcode = 'P0002';
+    end if;
     raise exception 'ERR_FORBIDDEN: [agent:not_runner_manager] This is refused because only the organization owner, or the approver of a project where the runner''s agent account works, does this.' using errcode = 'P0001';
   end if;
   if w.state in ('done', 'stopped') then

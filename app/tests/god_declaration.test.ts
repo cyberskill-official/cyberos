@@ -435,9 +435,10 @@ describe("every function a route calls is declared, as an operation or outside (
       expect([fn, /maintenance_guard\(/.test(forms[0])]).toEqual([fn, ["raise_request", "withdraw_request", "request_decide"].includes(fn)]);
     }
   });
-  it("the guards of the runner's functions are listed by function: no GOD act runs them, so none calls god_set_aside (plan row 89; T-RUN01-01)", async () => {
-    // As the inbox's: REQ-AGT-03 lets a GOD act set aside the runner's rules, but no approved text says how yet
-    // (pending:run01-god-setaside). Their rule codes stay settable (not on the never list) until a revision settles it.
+  it("the guards of the runner's functions are listed by function: each asks god_set_aside for its rule code (AC-89; T-RUN01-01; review of 64814ecab, H2)", async () => {
+    // ADR-019 makes agent:runner_stopped and agent:runner_cap_reached settable; REQ-AGT-03 lets a GOD act set aside the runner's
+    // rules. So god_operations() declares the runner's acts, and each guard that raises a rule code asks god_set_aside first. The
+    // channel guard does not (ADR-017 point 4): god_run_operation sets it aside by the channel it gives.
     const rules = new Set((await db.query<{ code: string }>(`select code from god_rule_texts()`)).rows.map((r) => r.code));
     const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
     const guards: Record<string, string[]> = {
@@ -448,19 +449,30 @@ describe("every function a route calls is declared, as an operation or outside (
       stop_work_item: ["agent:not_runner_manager"],
       claim_work_item: [], heartbeat_runner: [], report_runner_spend: [],
       report_work_item: ["agent:lease_lost"],
-      // the runner's refusals, raised for claim_work_item, heartbeat_runner and report_work_item; no role calls it
+      // the runner's refusals, raised for claim_work_item, heartbeat_runner and report_work_item; no role calls it. Each of the three
+      // asks god_set_aside with the refusal and its own subject before it calls runner_refuse.
       runner_refuse: ["agent:runner_budget_reached", "agent:runner_cap_reached", "agent:runner_caps_unset", "agent:runner_profile_not_enabled", "agent:runner_stopped"],
     };
     for (const [fn, codes] of Object.entries(guards)) {
       const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$`, "gm"))].map((m) => m[1].replace(/--.*$/gm, ""));
       expect(forms.length, fn).toBe(1);
-      expect(forms[0], fn).not.toMatch(/god_set_aside/);
       const raised = [...new Set([...forms[0].matchAll(/raise exception '[A-Z_]+: \[([A-Za-z_0-9:-]+)\]/g)].map((m) => m[1]))].filter((c) => rules.has(c)).sort();
       expect([fn, raised]).toEqual([fn, codes]);
-      for (const c of codes) expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
-      expect(ops.has(fn), fn).toBe(false);
-      if (fn !== "runner_refuse") expect(GOD_OUTSIDE_OPERATIONS.runner, fn).toContain(fn);
+      for (const c of codes) {
+        expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
+        if (c.startsWith("channel:")) continue;
+        if (fn !== "runner_refuse") expect(forms[0], `${fn}: ${c}`).toContain(`god_set_aside('${c}', `);
+      }
+      if (fn !== "runner_refuse") expect(ops.has(fn), fn).toBe(true);
     }
+    for (const [fn, subject] of [["claim_work_item", "'users', p_actor"], ["heartbeat_runner", "'users', p_actor"], ["report_work_item", "'work_items', p_work_item"]]) {
+      const b = functionSource(fn).replace(/--.*$/gm, "");
+      expect(b, fn).toContain(`if v_refusal is not null and not god_set_aside(v_refusal, ${subject}) then perform runner_refuse(v_refusal); end if;`);
+      expect(b, fn).not.toMatch(/perform runner_refuse\(runner_refusal/);
+    }
+    // the reads and the reader's write check are declared outside, as reads
+    for (const fn of ["runners_view", "work_items_view", "work_item_view", "runner_write_check"]) expect(GOD_OUTSIDE_OPERATIONS.read, fn).toContain(fn);
+    expect(Object.keys(GOD_OUTSIDE_OPERATIONS)).not.toContain("runner");
   });
   it("the guards of the paired credential's functions are listed by function: no GOD act runs them, so none calls god_set_aside (plan row 89; revisions v0.27.5 and v0.27.6)", async () => {
     // AC-89's exception (revision v0.27.5): the paired credential's functions stay outside the GOD act. Their rule codes stay
@@ -1084,6 +1096,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "report_runner_spend#2": "work_items", "report_work_item#1": "work_items", "report_work_item#2": "work_items",
       "runner_of_actor#1": "runners", "runner_refuse#1": "runners", "set_runner#1": "service_identities", "set_runner#2": "runners",
       "set_runner#3": "profiles", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
+      // the not-found answer to a person who does not read the record, after the set-aside check (review of 64814ecab, H2)
+      "clear_runner_stop#2": "runners", "set_runner_stop#2": "runners", "stop_work_item#2": "work_items",
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);

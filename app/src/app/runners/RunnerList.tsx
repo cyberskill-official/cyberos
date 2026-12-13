@@ -79,17 +79,29 @@ export function runnerBody(f: { agentAccount: string; name: string; profileId: s
 
 /** S sets a runner for an agent account, or changes it: its name, its profile and both caps (REQ-RUN-03, REQ-RUN-04). A profile is
  *  named only with S's confirmation that the provider's own limit on the runner's key is no higher than the daily cap. */
+/** The profile and the caps the form starts with for an agent account: those of its runner, or empty for a new runner. So a change
+ *  of a runner keeps its profile and caps unless S changes them. S removes a profile only by choosing "None". */
+export function runnerFormFor(existing: Pick<Runner, "profile_id" | "daily_cap_usd" | "monthly_cap_usd"> | undefined) {
+  return { profile: existing?.profile_id ?? "", daily: existing?.daily_cap_usd != null ? String(existing.daily_cap_usd) : "",
+    monthly: existing?.monthly_cap_usd != null ? String(existing.monthly_cap_usd) : "" };
+}
+
 export function RunnerSet({ accounts, profiles, runners }: Pick<RunnersView, "profiles" | "runners"> & { accounts: RunnersView["agent_accounts"] }) {
   const { run, region, busy } = useAction({ lead: "Not set: " });
   const [account, setAccount] = useState(accounts[0]?.id ?? "");
   const existing = runners.find((r) => r.agent_account === account);
-  const [name, setName] = useState(""); const [profile, setProfile] = useState("");
-  const [daily, setDaily] = useState(""); const [monthly, setMonthly] = useState(""); const [confirmed, setConfirmed] = useState(false);
+  const start = runnerFormFor(existing);
+  const [name, setName] = useState(""); const [profile, setProfile] = useState(start.profile);
+  const [daily, setDaily] = useState(start.daily); const [monthly, setMonthly] = useState(start.monthly); const [confirmed, setConfirmed] = useState(false);
+  const pick = (id: string) => {
+    const f = runnerFormFor(runners.find((r) => r.agent_account === id));
+    setAccount(id); setName(""); setProfile(f.profile); setDaily(f.daily); setMonthly(f.monthly); setConfirmed(false);
+  };
   if (accounts.length === 0) return <p>No agent account is registered. Register one on the Organization screen first.</p>;
   const shown = name || existing?.name || "";
   return (
     <div>
-      <p><label>Agent account <select value={account} onChange={(e) => setAccount(e.target.value)}>
+      <p><label>Agent account <select value={account} onChange={(e) => pick(e.target.value)}>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>{" "}
         <label>Runner name <input value={shown} maxLength={200} onChange={(e) => setName(e.target.value)} /></label>{" "}
         <label>AI profile <select value={profile} onChange={(e) => setProfile(e.target.value)}>

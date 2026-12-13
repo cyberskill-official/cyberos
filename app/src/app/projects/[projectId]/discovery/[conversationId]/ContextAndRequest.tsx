@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
+import { allowanceWords } from "@/ui/outcomes";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
 import { aiRefusalText, applyRemoval, composeOutcome, inferenceSettled, refusalPausedReason, type Resp } from "@/ui/outcomes";
@@ -186,7 +187,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
       {result && (
         <div className="cs-card app-flat app-box">
           {/* "Queued" gives way to the job's own state once it is read, so the two never disagree */}
-          <p>{!(result.status === "queued" && job) && <><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. </>}Cap USD {result.allowance.cap_usd}, resets {result.allowance.reset_period}; reserved USD {result.allowance.reserved_usd}, settled USD {result.allowance.settled_usd} this period. Manual editing stays fully available.</p>
+          <p>{!(result.status === "queued" && job) && <><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. </>}{allowanceWords(result.allowance)} Manual editing stays fully available.</p>
           <details><summary>Captured request</summary>fingerprint <code title={result.request_sha256}>{result.request_sha256.slice(0, 12)}…</code><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
         </div>
       )}

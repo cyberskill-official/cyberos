@@ -2,7 +2,8 @@
 // session-only acts; spec SPEC v0.23 §31 REQ-RUN-01 to REQ-RUN-08, AC-RUN-01, AC-91; REQ-CH-06; ADR-019 points 4 and 6; DEC-248).
 // S sets a runner, its profile and its caps, only in a browser session. A run without both caps set, or without an enabled profile,
 // is refused. While the stop switch is set or a cap is reached, the API refuses the runner's claims and every write of its agent
-// account (the reader's check), and the spending report still counts. S, or the approver of a project where the runner's agent
+// account (the reader's check). A spending report counts only while the runner is not stopped, has both caps, stays within its
+// daily cap and has not reached a cap; the database records every other report as refused. S, or the approver of a project where the runner's agent
 // account works, sets the stop switch; only S clears it, in a session. A granted spending request that names the runner adds an
 // allowance. The runner's spending counts against the shared AI budget. The runner's states and refusal codes equal agents.ts's.
 // Security-sensitive (access rules and spending): reviewed at high effort.
@@ -10,7 +11,7 @@ import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
-import { U } from "../db";
+import { U, withRollback } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_STATES, WORK_ITEM_LEASE_MINUTES } from "@/domain/agents";
@@ -66,6 +67,19 @@ const raiseAs = (a: Agent, subject: Record<string, unknown> = { amount_usd: 1 })
 const workItem = async (a: Agent, light = false) =>
   (await rpc("create_work_item", [project, a.id, "example-org/example-repo", "main", "T-EX-01", "Do the work.", light, U.stephen, rid()])).work_item.id as string;
 const runnerOf = async (a: Agent) => (await q<{ id: string }>(`select id from runners where agent_account = $1`, [a.id]))[0].id;
+/** Runs `fn` in a transaction that is rolled back, inside a fixture GOD act applying in it that names `codes` and the subject (as
+ *  tests/god_set_aside_core.test.ts writes one; cyberos.god_act names it, as god_run_operation does). */
+const inAct = (codes: string[], kind: string, id: string, fn: () => Promise<void>) => withRollback(state.db!, async () => {
+  const act = randomUUID();
+  await q(`select set_config('cyberos.core_write', 'restore', true)`);
+  await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+             state, applying_txid, approved_by, request_id)
+           values ($1, $2, 'owner:fixture', 'gate2_accept', $3, $4, $5, $6, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, $7)`,
+    [act, U.stephen, codes, kind, id, "0".repeat(64), randomUUID()]);
+  await q(`select set_config('cyberos.core_write', '', true)`);
+  await q(`select set_config('cyberos.god_act', $1, true)`, [act]);
+  await fn();
+});
 const stateOf = async (runner: string) => (await q<{ s: string }>(`select runner_state(r) as s from runners r where id = $1`, [runner]))[0].s;
 
 beforeAll(async () => {
@@ -83,7 +97,7 @@ describe("the declaration equals the database (plan §6 row 91, the runner's par
       // the refusal the claim, the heartbeat and the report raise carries the same code and sentence
       await expect(q(`select runner_refuse($1)`, [`agent:${code}`])).rejects.toThrow(`ERR_FORBIDDEN: [agent:${code}] ${AGENT_CODES[code]}`);
     }
-    for (const code of [...RUNNER_REFUSALS, "runner_limit_not_confirmed", "not_runner_manager", "lease_lost"] as const) {
+    for (const code of [...RUNNER_REFUSALS, "runner_limit_not_confirmed", "not_runner_manager", "lease_lost", "runner_spend_refused"] as const) {
       const rows = await q<{ s: string }>(`select sentence as s from god_rule_texts() where code = $1`, [`agent:${code}`]);
       expect([code, rows.map((r) => r.s)]).toEqual([code, [AGENT_CODES[code]]]);
     }
@@ -163,6 +177,17 @@ describe("a run needs both caps and an enabled profile (REQ-RUN-03, REQ-RUN-04, 
     await setReady(a.id);
     expect((await claimAs(a)).status).toBe(200);
   });
+  it("the reader's write check reads only the stop switch, a cap reached and the shared budget (ADR-019 point 4)", async () => {
+    // a cap not set and a profile not enabled refuse the claim only
+    const a = await newAgent("Write unset agent");
+    await q(`insert into runners (agent_account, name, created_by) values ($1, 'Unset', $2)`, [a.id, U.stephen]);
+    expect((await raiseAs(a)).status).toBe(200);
+    expect(await rpc("runner_write_check", [a.id])).toMatchObject({ may_write: true, refusal: null });
+    const b = await newAgent("Write profile agent");
+    await setReady(b.id, { profileId: null });
+    expect((await raiseAs(b)).status).toBe(200);
+    expect((await claimAs(b)).body.reason).toBe("agent:runner_profile_not_enabled");
+  });
   it("an agent account that has no runner gets 404 at the claim", async () => {
     const a = await newAgent("No runner agent");
     expect((await claimAs(a)).status).toBe(404);
@@ -179,8 +204,12 @@ describe("the stop switch (REQ-RUN-07; AC-RUN-01)", () => {
     // a write on another route: the reader refuses it before the route runs
     const write = await raiseAs(a);
     expect([write.status, write.body.reason]).toEqual([403, "agent:runner_stopped"]);
-    // the spending report still counts
-    expect((await spendAs(a, 0.5)).body).toMatchObject({ status: "recorded", may_write: false, refusal: "agent:runner_stopped" });
+    // a spending report of a stopped runner is recorded as refused and never counts (REQ-RUN-07; review of 64814ecab, H1)
+    const spent = await spendAs(a, 0.5);
+    expect([spent.status, spent.body]).toEqual([403, expect.objectContaining({ reason: "agent:runner_spend_refused", cause: "stopped",
+      may_write: false, refusal: "agent:runner_stopped" })]);
+    expect(await q(`select usd::text, cause from runner_spend_refused where runner_id = $1`, [r])).toEqual([{ usd: "0.5000", cause: "stopped" }]);
+    expect(await q(`select 1 from runner_spend where runner_id = $1`, [r])).toEqual([]);
   });
   it("a member who is not an approver does not see the runner (404); the agent account itself is refused agent:not_runner_manager", async () => {
     const a = await newAgent("Manager agent");
@@ -253,7 +282,10 @@ describe("the caps and the shared budget (REQ-RUN-03, REQ-RUN-04; ADR-019 point 
     const r = (await setReady(a.id)).body.runner.id as string;
     for (const subject of [{ amount_usd: 1, runner: r }, { amount_usd: 1, runner: r, day: "2026-02-30" }, { amount_usd: 1, runner: r, month: "2026-13" },
       { amount_usd: 1, runner: r, day: "2026-12-01", month: "2026-12" }, { amount_usd: 1, runner: randomUUID(), month: "2026-12" },
-      { amount_usd: 1, runner: r, month: "2026-12", extra: 1 }]) {
+      { amount_usd: 1, runner: r, month: "2026-12", extra: 1 },
+      // the amount: a number above 0 and at most 100000 (review of 64814ecab, M5)
+      { amount_usd: 100001, runner: r, month: "2026-12" }, { amount_usd: 0, runner: r, month: "2026-12" },
+      { amount_usd: "5", runner: r, month: "2026-12" }, { runner: r, month: "2026-12" }]) {
       const x = await asPerson(approver, () => res(raise(send("POST", "/api/v1/requests", { kind: "spending", projectId: project, subject,
         reason: "r", ifGranted: "g", ifDeclined: "d", requestId: randomUUID() }))));
       expect([JSON.stringify(subject), x.status, x.body.reason]).toEqual([JSON.stringify(subject), 422, "core:input_shape"]);
@@ -275,16 +307,33 @@ describe("the caps and the shared budget (REQ-RUN-03, REQ-RUN-04; ADR-019 point 
     const big = await spendAs(a, 99999);
     expect([big.status, big.body.reason]).toEqual([403, "agent:runner_spend_refused"]);
     expect(await shared()).toBeCloseTo(before);
-    // the report that reaches the cap counts; each report after it, also from a stopped runner, is refused
+    // the report that reaches the cap counts. Each report after it is refused, and so is each report of a stopped runner.
     expect((await spendAs(a, 10)).body).toMatchObject({ status: "recorded", may_write: false, refusal: "agent:runner_cap_reached" });
+    expect((await spendAs(a, 10)).body).toMatchObject({ reason: "agent:runner_spend_refused", cause: "cap_reached", refusal: "agent:runner_cap_reached" });
     await rpc("set_runner_stop", [r, U.stephen, rid()]);
-    for (let i = 0; i < 3; i++) expect((await spendAs(a, 10)).body.reason).toBe("agent:runner_spend_refused");
+    for (let i = 0; i < 2; i++) expect((await spendAs(a, 10)).body).toMatchObject({ reason: "agent:runner_spend_refused", cause: "stopped" });
     expect(await shared()).toBeCloseTo(before + 10);
     // every refused report is recorded, and the owner sees it on the runner
     expect(await q(`select usd::text, cause from runner_spend_refused where runner_id = $1 order by at, usd`, [r]))
-      .toEqual([{ usd: "99999.0000", cause: "above_daily_cap" }, ...Array(3).fill({ usd: "10.0000", cause: "cap_reached" })]);
+      .toEqual([{ usd: "99999.0000", cause: "above_daily_cap" }, { usd: "10.0000", cause: "cap_reached" }, ...Array(2).fill({ usd: "10.0000", cause: "stopped" })]);
     const v = (await res(listRunners(new Request("http://test.local/api/v1/runners")))).body.runners.find((x: { id: string }) => x.id === r);
     expect([v.refused_spend.month_count, Number(v.refused_spend.month_usd)]).toEqual([4, 100029]);
+  });
+  it("the sums of the day and of the month count from the start of the UTC day and month (ranges on `at`)", async () => {
+    const a = await newAgent("Range agent");
+    const r = (await setReady(a.id, { dailyCapUsd: 50, monthlyCapUsd: 500 })).body.runner.id as string;
+    await q(`insert into runner_spend (runner_id, usd, at) values ($1, 1, date_trunc('day', now() at time zone 'utc') at time zone 'utc'),
+               ($1, 2, (date_trunc('day', now() at time zone 'utc') at time zone 'utc') - interval '1 microsecond'),
+               ($1, 4, date_trunc('month', now() at time zone 'utc') at time zone 'utc'),
+               ($1, 8, (date_trunc('month', now() at time zone 'utc') at time zone 'utc') - interval '1 microsecond')`, [r]);
+    const s = (await q<{ s: { day_usd: number; month_usd: number } }>(`select runner_spending(x) as s from runners x where id = $1`, [r]))[0].s;
+    // the start of the day counts, the moment before it does not; the same for the month (on the first day of a month both
+    // starts are the same moment)
+    const first = (await q<{ f: boolean }>(`select extract(day from now() at time zone 'utc') = 1 as f`))[0].f;
+    expect([Number(s.day_usd), Number(s.month_usd)]).toEqual(first ? [5, 5] : [1, 7]);
+    // the shared budget's sum gives what the month's text compare gave before the ranges
+    expect((await q<{ same: boolean }>(`select runner_spend_in_period(current_period()) = (select coalesce(sum(usd), 0) from runner_spend
+      where to_char(at at time zone 'utc', 'YYYY-MM') = current_period()) as same`))[0].same).toBe(true);
   });
 });
 
@@ -313,6 +362,36 @@ describe("heard from, and the reads (REQ-RUN-05)", () => {
     const bySelf = await asAgent(() => res(listRunners(new Request("http://test.local/api/v1/runners", { headers: bearer(a.credential) }))));
     expect(ids(bySelf.body)).toEqual([a.id]);
   });
+  it("the current work of a runner lists only the work items the reader reads (review of 64814ecab, M3)", async () => {
+    const other = await f.project(await f.person("Work other approver"), []);
+    const a = await newAgent("Two project agent");
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [other.project, a.id, U.stephen]);
+    await setReady(a.id);
+    const w = (await rpc("create_work_item", [other.project, a.id, "example-org/example-repo", "main", "T-EX-09", "Do it.", false, U.stephen, rid()])).work_item.id;
+    expect((await claimAs(a)).body.work_item.id).toBe(w);
+    const work = (b: { runners: { agent_account: string; current_work: { id: string }[] }[] }) =>
+      b.runners.find((x) => x.agent_account === a.id)!.current_work.map((x) => x.id);
+    expect(work((await res(listRunners(new Request("http://test.local/api/v1/runners")))).body)).toEqual([w]);
+    // the approver of the first project reads the runner but not the work item of the other project
+    expect(work((await asPerson(approver, () => res(listRunners(new Request("http://test.local/api/v1/runners"))))).body)).toEqual([]);
+  });
+  it("the heartbeat and the heavy count leave out the work items of a project the account left (review of 64814ecab, M4)", async () => {
+    const other = await f.project(await f.person("Left approver"), []);
+    const a = await newAgent("Leaving agent");
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [other.project, a.id, U.stephen]);
+    await setReady(a.id);
+    const left = (await rpc("create_work_item", [other.project, a.id, "example-org/example-repo", "main", "T-EX-10", "Do it.", false, U.stephen, rid()])).work_item.id;
+    expect((await claimAs(a)).body.work_item.id).toBe(left);
+    const here = await workItem(a);
+    await q(`update memberships set effective_to = now() where project_id = $1 and user_id = $2`, [other.project, a.id]);
+    await q(`update work_items set lease_until = now() + interval '1 minute' where id = $1`, [left]);
+    const lease = async (id: string) => (await q<{ l: string }>(`select lease_until::text as l from work_items where id = $1`, [id]))[0].l;
+    const before = await lease(left);
+    expect((await asAgent(() => res(heartbeat(send("POST", "/api/v1/runners/me/heartbeat", { requestId: randomUUID() }, bearer(a.credential)))))).status).toBe(200);
+    expect(await lease(left)).toBe(before);
+    // the heavy item of the project it left does not hold back a heavy item of a project where it is a member
+    expect((await claimAs(a)).body.work_item.id).toBe(here);
+  });
   it("the reader passes an agent account that has no runner, and reads of a refused runner", async () => {
     const a = await newAgent("Free agent");
     expect((await raiseAs(a)).status).toBe(200);
@@ -334,5 +413,47 @@ describe("a work item heavy or light; the second heavy one waits (REQ-RUN-07; AC
     expect((await claimAs(a)).body.status).toBe("none");
     await rpc("report_work_item", [h1, "done", "Finished.", a.id, rid()]);
     expect((await claimAs(a)).body.work_item.id).toBe(h2);
+  });
+});
+
+describe("a GOD act that names a runner's rule code sets it aside (AC-89; ADR-019; REQ-AGT-03; review of 64814ecab, H2)", () => {
+  it("agent:not_runner_manager: an act on the runner lets a member set its stop switch; another subject or code does not", async () => {
+    const a = await newAgent("GOD stop agent");
+    const r = (await setReady(a.id)).body.runner.id as string;
+    await inAct(["agent:not_runner_manager"], "runners", r, async () => {
+      expect((await rpc("set_runner_stop", [r, member, rid()])).status).toBe("stopped");
+    });
+    await inAct(["agent:not_runner_manager"], "runners", randomUUID(), async () => {
+      await expect(rpc("set_runner_stop", [r, member, rid()])).rejects.toThrow(/\[core:record_missing\]/);
+    });
+    await inAct(["C-26"], "runners", r, async () => {
+      await expect(rpc("set_runner_stop", [r, member, rid()])).rejects.toThrow(/\[core:record_missing\]/);
+    });
+  });
+  it("agent:runner_stopped and agent:runner_cap_reached: an act on the agent account's own record lets the claim through", async () => {
+    const a = await newAgent("GOD claim agent");
+    const r = (await setReady(a.id, { dailyCapUsd: 1, monthlyCapUsd: 10 })).body.runner.id as string;
+    await rpc("set_runner_stop", [r, U.stephen, rid()]);
+    await inAct(["agent:runner_stopped"], "users", a.id, async () => {
+      expect((await rpc("claim_work_item", [a.id, rid()])).status).toBe("none");
+    });
+    await inAct(["agent:runner_stopped"], "users", randomUUID(), async () => {
+      await expect(rpc("claim_work_item", [a.id, rid()])).rejects.toThrow(/\[agent:runner_stopped\]/);
+    });
+    await rpc("clear_runner_stop", [r, U.stephen, rid()]);
+    await spendAs(a, 1);
+    await inAct(["agent:runner_cap_reached"], "users", a.id, async () => {
+      expect((await rpc("heartbeat_runner", [a.id, rid()])).status).toBe("renewed");
+    });
+    await expect(rpc("heartbeat_runner", [a.id, rid()])).rejects.toThrow(/\[agent:runner_cap_reached\]/);
+  });
+  it("agent:lease_lost: an act on the work item lets the runner report a work item it does not hold", async () => {
+    const a = await newAgent("GOD lease agent");
+    await setReady(a.id);
+    const w = await workItem(a);
+    await inAct(["agent:lease_lost"], "work_items", w, async () => {
+      expect((await rpc("report_work_item", [w, "working", "Started.", a.id, rid()])).status).toBe("working");
+    });
+    await expect(rpc("report_work_item", [w, "working", "Started.", a.id, rid()])).rejects.toThrow(/\[agent:lease_lost\]/);
   });
 });

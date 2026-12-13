@@ -1,12 +1,13 @@
 // The runner contract on the server (T-RUN01-01; spec SPEC v0.23 §31 REQ-RUN-01 to REQ-RUN-08; ADR-019 point 4; migration runners).
-// Every check is the database function's: runner_refusal decides whether a runner may claim and write, runner_state and
-// work_item_state give the derived states, and set_runner and clear_runner_stop refuse every channel but the session. This
-// file only shapes the calls. Security-sensitive (access rules and spending).
+// Every check is the database function's. runner_refusal decides whether a runner may claim. runner_write_refusal decides whether
+// it may write. runner_state and work_item_state give the derived states. set_runner and clear_runner_stop refuse every channel
+// but the session. This file only shapes the calls. Security-sensitive (access rules and spending).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AgentCode, RunnerRefusal, RunnerState, WorkItemState } from "@/domain/agents";
 import { fromPostgres } from "@/domain/errors";
 
-/** A runner as runner_json gives it. `state` is runner_state, `refusal` runner_refusal (null when the runner may claim and write). */
+/** A runner as runner_json gives it. `state` is runner_state. `refusal` is runner_refusal, null when the runner may claim.
+ *  `current_work` lists only the work items that the reader reads. */
 export type Runner = {
   id: string; agent_account: string; agent_account_name: string | null; name: string;
   profile_id: string | null; profile_name: string | null; profile_enabled: boolean;
@@ -29,7 +30,9 @@ export type WorkItem = {
   task_ref: string; instructions: string; light: boolean; state: WorkItemState; claimed_by: string | null; lease_until: string | null;
   progress: string | null; created_by: string; created_at: string; updated_at: string; closed_by: string | null;
 };
-type Answer = { status: string; runner?: Runner; work_item?: WorkItem; may_write?: boolean; refusal?: `agent:${AgentCode}` | null };
+type Answer = { status: string; runner?: Runner; work_item?: WorkItem; may_write?: boolean; refusal?: `agent:${AgentCode}` | null;
+  /** A refused spending report only: why it does not count (runner_spend_refused.cause). */
+  cause?: "stopped" | "caps_unset" | "above_daily_cap" | "cap_reached" };
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
