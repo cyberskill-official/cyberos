@@ -207,11 +207,12 @@ export function verifyRelease(archive, signature, signer) {
   if (manifest.candidate === true) {
     // JSON.parse reads 1.0 and 1e0 as the integer 1, and the Python tools refuse them. The text must write each
     // candidate_number as an integer (candidate-numbering-lows)
-    // A wrong value shows as JSON.stringify gives it. A good value in a wrong text form shows as the text writes it.
+    // A wrong value shows as Python's json.dumps gives it: JSON.stringify, but Infinity for a number that is too large. A good
+    // value in a wrong text form shows as the text writes it. (review round 3 L-1)
     if (!("candidate_number" in manifest)) throw new PreflightError("release.json marks a candidate without its candidate_number");
     const n = manifest.candidate_number;
     if (!Number.isInteger(n) || n < 1 || n > 999999)
-      throw new PreflightError(`release.json writes candidate_number as ${JSON.stringify(n)}; write it as an integer from 1 to 999999`);
+      throw new PreflightError(`release.json writes candidate_number as ${typeof n === "number" && !Number.isFinite(n) ? String(n) : JSON.stringify(n)}; write it as an integer from 1 to 999999`);
     const written = [...manifestText.matchAll(/"candidate_number"\s*:\s*([^,}\s]*)/g)].map((m) => m[1]);
     if (!written.length) throw new PreflightError("release.json writes the candidate_number key in an escaped form; write the key as plain text");
     const bad = written.find((w) => !/^[1-9][0-9]{0,5}$/.test(w));
