@@ -183,6 +183,14 @@ describe("a release or numbered candidate N (DEC-247)", () => {
       (r: Release) => { r.manifest.candidate = 1; }, (r: Release) => { delete r.manifest.candidate; delete r.manifest.candidate_number; }])
       expect(signed(edit)).toThrow(/candidate/);
   });
+  it("refuses a candidate number written as 1.0 or 1e0, which the Python tools refuse too (candidate-numbering-lows)", () => {
+    for (const w of ["1.0", "1e0"]) {
+      let edited = 0;
+      const a = archiveOf(release(), (t) => { const r = t.replace(/"candidate_number": 1\b/, `"candidate_number": ${w}`); edited += Number(r !== t); return r; });
+      expect(edited, w).toBe(1);
+      expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line), w).toThrow(/candidate_number/);
+    }
+  });
 });
 
 describe("the version comparison with the database (read only, after every other check)", () => {
