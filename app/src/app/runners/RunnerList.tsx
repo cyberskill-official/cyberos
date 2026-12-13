@@ -9,14 +9,14 @@ import { useAction } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
 import type { Runner, RunnersView, WorkItem } from "@/app/api/v1/runners/_runners";
-import { refusalWords, runnerStateWords, usd, workItemStateWords } from "./words";
+import { refusalWords, runnerStateWordsOf, usd, workItemStateWords } from "./words";
 
 /** The spending lines of a runner (REQ-RUN-05): what it spent in the UTC day and month, against the cap and the allowances that
  *  granted spending requests added. */
 export function spendingLines(r: Pick<Runner, "spending" | "refused_spend">): string[] {
   const s = r.spending;
   const x = r.refused_spend;
-  // the refused spending reports of the month (security review of T-RUN01-01): they do not count, and the owner sees them
+  // the refused spending reports of the month (security review of T-RUN01-01): they do not count, and each reader of the runner sees them
   const refused = Number(x.month_count) > 0
     ? [`Refused this month: ${x.month_count} spending report${Number(x.month_count) === 1 ? "" : "s"} for ${usd(x.month_usd)}, the last ${when(x.last_at)}. They do not count against the caps or the shared budget.`]
     : [];
@@ -29,9 +29,9 @@ export function spendingLines(r: Pick<Runner, "spending" | "refused_spend">): st
 /** The message for a settled act on a runner or a work item, from the server's answer (DEC-248 clause 4): `unchanged` says that
  *  nothing changed and gives the state the server has now. */
 export function doneWords(r: ApiResult, done: string): string {
-  const body = r.data as { status?: string; runner?: { state?: string }; work_item?: { state?: string } } | null;
+  const body = r.data as { status?: string; runner?: { state?: string; refusal?: string | null }; work_item?: { state?: string } } | null;
   if (body?.status === "unchanged") {
-    const now = body.runner?.state ? runnerStateWords(body.runner.state) : body.work_item?.state ? workItemStateWords(body.work_item.state) : null;
+    const now = body.runner?.state ? runnerStateWordsOf({ state: body.runner.state, refusal: body.runner.refusal }) : body.work_item?.state ? workItemStateWords(body.work_item.state) : null;
     return now ? `Nothing changed. It is now: ${now}.` : "Nothing changed.";
   }
   return done;
@@ -49,7 +49,7 @@ export function RunnerList({ runners, owner }: { runners: Runner[]; owner: boole
         const refusal = refusalWords(r.refusal);
         return (
           <li key={r.id} data-runner-state={r.state}>
-            <span id={`runner-${r.id}`}><strong>{r.name}</strong> ({r.agent_account_name ?? "an agent account"}): {runnerStateWords(r.state)}</span>
+            <span id={`runner-${r.id}`}><strong>{r.name}</strong> ({r.agent_account_name ?? "an agent account"}): {runnerStateWordsOf(r)}</span>
             {refusal ? <p data-runner-refusal={r.refusal}>Why: {refusal}</p> : null}
             <p>Last heard from: {r.last_seen_at ? when(r.last_seen_at) : "never"}.</p>
             <p>AI profile: {r.profile_name ?? "none named"}{r.profile_name && !r.profile_enabled ? " (not enabled)" : ""}.</p>
@@ -77,8 +77,6 @@ export function runnerBody(f: { agentAccount: string; name: string; profileId: s
     dailyCapUsd: Number(f.daily), monthlyCapUsd: Number(f.monthly), providerLimitConfirmed: f.confirmed };
 }
 
-/** S sets a runner for an agent account, or changes it: its name, its profile and both caps (REQ-RUN-03, REQ-RUN-04). A profile is
- *  named only with S's confirmation that the provider's own limit on the runner's key is no higher than the daily cap. */
 /** The profile and the caps the form starts with for an agent account: those of its runner, or empty for a new runner. So a change
  *  of a runner keeps its profile and caps unless S changes them. S removes a profile only by choosing "None". */
 export function runnerFormFor(existing: Pick<Runner, "profile_id" | "daily_cap_usd" | "monthly_cap_usd"> | undefined) {
@@ -86,6 +84,8 @@ export function runnerFormFor(existing: Pick<Runner, "profile_id" | "daily_cap_u
     monthly: existing?.monthly_cap_usd != null ? String(existing.monthly_cap_usd) : "" };
 }
 
+/** S sets a runner for an agent account, or changes it: its name, its profile and both caps (REQ-RUN-03, REQ-RUN-04). A profile is
+ *  named only with S's confirmation that the provider's own limit on the runner's key is no higher than the daily cap. */
 export function RunnerSet({ accounts, profiles, runners }: Pick<RunnersView, "profiles" | "runners"> & { accounts: RunnersView["agent_accounts"] }) {
   const { run, region, busy } = useAction({ lead: "Not set: " });
   const [account, setAccount] = useState(accounts[0]?.id ?? "");

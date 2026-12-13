@@ -7,10 +7,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
-import { allowanceWords } from "@/ui/outcomes";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
-import { aiRefusalText, applyRemoval, composeOutcome, inferenceSettled, refusalPausedReason, type Resp } from "@/ui/outcomes";
+import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, refusalPausedReason, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 import { sha } from "@/ui/Shell";
 

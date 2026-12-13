@@ -4,10 +4,10 @@
 // refusal (runner_refusal): this file does not compute them.
 import { AGENT_CODES, isAgentCode, RUNNER_SILENT_MINUTES, type RunnerState, type WorkItemState } from "@/domain/agents";
 
-/** Each runner state, in plain words (REQ-RUN-05). */
+/** Each runner state, in plain words (REQ-RUN-05). runnerStateWordsOf words paused_at_cap by the refusal. */
 export const RUNNER_STATE_WORDS = {
   working: "Working",
-  paused_at_cap: "Paused: it may not claim work or write now",
+  paused_at_cap: "Paused: it may not claim work now",
   stopped: "Stopped: its stop switch is set",
   not_heard_from: `Not heard from for ${RUNNER_SILENT_MINUTES} minutes or more`,
 } as const satisfies Record<RunnerState, string>;
@@ -23,6 +23,17 @@ export const WORK_ITEM_STATE_WORDS = {
 } as const satisfies Record<WorkItemState, string>;
 
 export const runnerStateWords = (s: string) => (RUNNER_STATE_WORDS as Record<string, string>)[s] ?? s;
+
+/** The refusals that also stop the runner's writes (ADR-019 point 4; runner_write_refusal). A cap not set and a profile not enabled
+ *  stop only its claims. */
+const WRITE_REFUSALS: readonly string[] = ["agent:runner_stopped", "agent:runner_cap_reached", "agent:runner_budget_reached"];
+
+/** A runner's state in plain words. For paused_at_cap the words follow the server's refusal: a write refusal stops claims and
+ *  writes, another refusal stops claims only. */
+export function runnerStateWordsOf(r: { state: string; refusal?: string | null }): string {
+  if (r.state === "paused_at_cap" && r.refusal && WRITE_REFUSALS.includes(r.refusal)) return "Paused: it may not claim work or write now";
+  return runnerStateWords(r.state);
+}
 export const workItemStateWords = (s: string) => (WORK_ITEM_STATE_WORDS as Record<string, string>)[s] ?? s;
 
 /** The sentence of the runner's refusal (`agent:<code>`), as agents.ts declares it; null when there is none. */

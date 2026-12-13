@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { RunnerList, RunnerSet, WorkItemForm, WorkItemList, doneWords, runnerBody, runnerFormFor, spendingLines, workItemBody } from "@/app/runners/RunnerList";
-import { RUNNER_STATE_WORDS, WORK_ITEM_STATE_WORDS, refusalWords, usd } from "@/app/runners/words";
+import { RUNNER_STATE_WORDS, WORK_ITEM_STATE_WORDS, refusalWords, runnerStateWordsOf, usd } from "@/app/runners/words";
 import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_STATES, WORK_ITEM_STATES, type RunnerState } from "@/domain/agents";
 import type { Runner, WorkItem } from "@/app/api/v1/runners/_runners";
 
@@ -77,6 +77,15 @@ describe("each runner: its state, its work and its spending against its caps (RE
     expect(h).toMatch(/<option value="p1" selected="">Local model<\/option>/);
     expect(h).toContain('value="10"'); expect(h).toContain('value="100"');
     expect(h).toContain('<option value="">None</option>');
+  });
+  it("paused_at_cap follows the refusal: a write refusal stops claims and writes, a cap not set or a profile not enabled stops claims only (review of 8ed0ce58e, M-4)", () => {
+    for (const refusal of ["agent:runner_cap_reached", "agent:runner_budget_reached"] as const)
+      expect(runnerStateWordsOf(runner("paused_at_cap", { refusal })), refusal).toBe("Paused: it may not claim work or write now");
+    for (const refusal of ["agent:runner_caps_unset", "agent:runner_profile_not_enabled"] as const)
+      expect(runnerStateWordsOf(runner("paused_at_cap", { refusal })), refusal).toBe("Paused: it may not claim work now");
+    expect(runnerStateWordsOf(runner("working"))).toBe("Working");
+    expect(html(createElement(RunnerList, { runners: [runner("paused_at_cap", { refusal: "agent:runner_profile_not_enabled" })], owner: true })))
+      .toContain("Paused: it may not claim work now");
   });
   it("an empty list says so", () => {
     expect(html(createElement(RunnerList, { runners: [], owner: true }))).toContain("No runner is set");
