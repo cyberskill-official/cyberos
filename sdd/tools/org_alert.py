@@ -18,14 +18,18 @@ ARTIFACT of the run. The next run uses the newest artifact of that name whose ru
 file, on the default branch, started by a schedule or by hand. It ignores an artifact of any other run.
 
 Fail closed. When a read, a check of an answer or the opening of an issue fails, the run opens a "read-failed" issue
-and ends with exit code 1, and it writes no last read. When a read-failed issue is open, the run adds a comment to it
-and opens no second one. The next run then compares with the earlier good read, so it
+and ends with exit code 1, and it writes no last read. When a read-failed issue that BOT opened is open, the run adds a
+comment to it and opens no second one. The next run then compares with the earlier good read, so it
 finds every change again. When there is no earlier read (the first run, or an expired artifact), the run opens one
 "first-read" issue that lists what it read, and this read becomes the last read. The issues and the log never show a
 token: the tool replaces each token value with "[token]".
 
-No second issue. A run opens no issue for a change when an open issue has the same title and the same detail: the
-change is open from an earlier run (for example, an earlier run failed after it opened that issue).
+No second issue. The last read also lists the issues that the good runs opened ("opened": number, title and the
+SHA-256 of the body). A run opens no issue for a change when one of those issues is open, has the same title and the
+same detail, has BOT as its author, and has a body with the same SHA-256 (not edited). Another issue never stops an
+issue, so an issue that a person opens with the same title cannot hide a change. With no last read, the run opens
+each issue. A failed run keeps no read, so the next run can open an issue again for a change that a failed run opened
+(the alert is sent twice, never zero times).
 
 What it cannot see (Q24 A): it shows the state, not who changed it. It does not see a change that is undone between two
 reads. A person who can change the workflow, the artifacts or the secret can stop the alert (residual R-74).
@@ -36,7 +40,7 @@ reads. A person who can change the workflow, the artifacts or the secret can sto
 Standard library and the gh command only. Exit codes: 0 the read is compared and each issue is open; 1 the run failed
 (a read-failed issue is open when the tool could open it); 2 bad arguments, or the run is not on the default branch.
 """
-import argparse, datetime, io, json, os, re, subprocess, sys, time, zipfile
+import argparse, datetime, hashlib, io, json, os, re, subprocess, sys, time, zipfile
 from pathlib import Path
 
 VERSION = 1
@@ -55,6 +59,7 @@ CODES = ("first-read", "read-failed",
 # The fields of a ruleset that the alert compares. The other fields (times, links, node ids, whether the reader can
 # bypass) change with no change of the rule.
 RULESET_FIELDS = ("id", "name", "target", "source_type", "source", "enforcement", "conditions", "rules", "bypass_actors")
+BOT = "github-actions[bot]"   # the author of the issues that the workflow token opens
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 
@@ -184,7 +189,11 @@ def check_read(state, org):
           and isinstance(state.get("owners"), list) and all(isinstance(v, str) for v in state["owners"])
           and isinstance(state.get("members"), list) and all(isinstance(v, str) for v in state["members"])
           and isinstance(state.get("repositories"), dict)
-          and all(isinstance(v, str) for v in state["repositories"].values()))
+          and all(isinstance(v, str) for v in state["repositories"].values())
+          and isinstance(state.get("opened", []), list)
+          and all(isinstance(o, dict) and isinstance(o.get("number"), int) and not isinstance(o.get("number"), bool)
+                  and isinstance(o.get("title"), str) and isinstance(o.get("sha256"), str)
+                  for o in state.get("opened", [])))
     _need(ok, f"the last read is not a version {VERSION} read of the organization {org}")
     return state
 
@@ -325,22 +334,35 @@ def body(notify, detail, read_line, url):
             "The alert shows the state, not who changed it. It does not see a change that was undone between two reads.")
 
 
+def sha256(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def open_alerts(api, repo):
-    """[(number, title, body)] of each open issue in `repo` whose title starts "org alert [". A pull request is not an
-    issue here."""
-    out = []
+    """{number: (title, body, author login)} of each open issue in `repo` whose title starts "org alert [". A pull
+    request is not an issue here."""
+    out = {}
     for i in api.get_list(f"repos/{repo}/issues?state=open&per_page=100"):
         _need(isinstance(i, dict) and isinstance(i.get("number"), int) and isinstance(i.get("title"), str),
               "an open issue has no number or title")
         if "pull_request" not in i and i["title"].startswith("org alert ["):
-            out.append((i["number"], i["title"], i.get("body") if isinstance(i.get("body"), str) else ""))
+            out[i["number"]] = (i["title"], i.get("body") if isinstance(i.get("body"), str) else "",
+                                (i.get("user") or {}).get("login") if isinstance(i.get("user"), dict) else None)
     return out
 
 
-def already_open(alerts, title, detail):
-    """The number of an open alert issue with the title `title` whose body holds `detail`, else None. The rest of the
-    body (the reads it compares, the run) differs from run to run, so it is not compared."""
-    return next((n for n, t, b in alerts if t == title and f"\n\n{_cut(detail)}\n\n" in b), None)
+def own_open(alerts, opened):
+    """The entries of `opened` (the issues that the good runs opened, from the last read) whose issue is open, has BOT
+    as its author, the same title, and a body with the same SHA-256 (not edited)."""
+    return [o for o in opened if o["number"] in alerts and alerts[o["number"]][2] == BOT
+            and alerts[o["number"]][0] == o["title"] and sha256(alerts[o["number"]][1]) == o["sha256"]]
+
+
+def already_open(alerts, own, title, detail):
+    """The number of an issue of `own` (own_open()) with the title `title` whose body holds `detail`, else None. The
+    rest of the body (the reads it compares, the run) differs from run to run, so it is not compared."""
+    held = f"\n\n{_cut(detail)}\n\n"
+    return next((o["number"] for o in own if o["title"] == title and held in alerts[o["number"]][1]), None)
 
 
 def comment(api, repo, number, text):
@@ -359,20 +381,25 @@ def open_issue(api, repo, title, text):
 
 def run(args, branch, repo_api, org_api, log=print, now=None):
     """One run on the default branch `branch`. It returns the number of changes it found; a ReadError when anything
-    fails. It opens no issue for a change whose issue, with the same title and the same detail, is open. It writes the
-    read only after it opened every issue, so a failed run keeps no read."""
+    fails. It opens no issue for a change whose own issue (own_open()), with the same title and the same detail, is
+    open. It writes the read, with the own issues that are open and the issues it opened, only after it opened every
+    issue, so a failed run keeps no read."""
     last, last_run = last_read(repo_api, args.repo, args.workflow, args.artifact, branch, args.org, log)
     current = read_org(org_api, args.org, now)
     found = compare(last, current) if last else first_read(current)
     since = f"the last read {last['read_at']} (run {last_run})" if last else "no earlier read"
-    alerts = open_alerts(repo_api, args.repo) if found else []
+    opened = last.get("opened", []) if last else []
+    alerts = open_alerts(repo_api, args.repo) if opened else {}
+    own = own_open(alerts, opened)
     for _, title, detail in found:
-        if (n := already_open(alerts, title, detail)) is not None:   # the same change is open: no second issue
+        if (n := already_open(alerts, own, title, detail)) is not None:   # the same change is open: no second issue
             log(f"issue #{n} is open for the same change: {title}")
             continue
-        n = open_issue(repo_api, args.repo, title, body(args.notify, detail, f"This read: {current['read_at']}; compared with {since}.",
-                                                        run_url(args.repo)))
+        text = body(args.notify, detail, f"This read: {current['read_at']}; compared with {since}.", run_url(args.repo))
+        n = open_issue(repo_api, args.repo, title, text)
+        own.append({"number": n, "title": title, "sha256": sha256(text)})
         log(f"issue #{n}: {title}")
+    current["opened"] = own
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / STATE_FILE).write_text(json.dumps(current, indent=1, sort_keys=True) + "\n", encoding="utf-8")
@@ -423,8 +450,9 @@ def main(argv=None, make_api=Gh, log=print):
         text = body(args.notify, "The run failed, so it compared nothing and kept no read. The next run compares "
                     f"with the last good read. Reason:\n\n{_block(why)}", "This run kept no read.", run_url(args.repo))
         try:
-            try:   # an open read-failed issue gets a comment, not a second issue
-                n = next((n for n, t, _ in open_alerts(repo_api, args.repo) if t == title), None)
+            try:   # an open read-failed issue of BOT gets a comment, not a second issue
+                n = next((n for n, (t, _, a) in open_alerts(repo_api, args.repo).items() if t == title and a == BOT),
+                         None)
             except Exception as e3:
                 log(f"::warning::the run could not list the open issues: {scrub(e3)[:500]}")
                 n = None

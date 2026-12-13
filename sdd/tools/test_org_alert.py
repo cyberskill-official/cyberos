@@ -30,6 +30,7 @@ class FakeApi:
 
     def __init__(self, answers=None, fail_on=None, fail_post_after=None):
         self.answers, self.posts, self.fail_on, self.fail_post_after = dict(answers or {}), [], fail_on, fail_post_after
+        self.first = 1   # the number of the first issue it opens
 
     def _answer(self, path):
         if self.fail_on and self.fail_on in path:
@@ -48,7 +49,7 @@ class FakeApi:
         if self.fail_post_after is not None and len(self.posts) >= self.fail_post_after:
             raise oa.ReadError(f"gh api {path}: HTTP 403: Resource not accessible by integration")
         self.posts.append((path, body))
-        return {"id": len(self.posts)} if path.endswith("/comments") else {"number": len(self.posts)}
+        return {"id": len(self.posts)} if path.endswith("/comments") else {"number": self.first + len(self.posts) - 1}
 
 
 def state_zip(state, extra=None):
@@ -246,31 +247,51 @@ class Run(unittest.TestCase):
         self.assertIn("[token]", issue["body"])
         self.assertIsNone(self.saved())
 
-    def test_an_open_issue_for_the_same_change_is_not_opened_again(self):
-        """Review of 2d119b94e, M-1: an earlier run opened issues and then failed, so this run finds the same changes. It
-        opens no second issue for a change that is open with the same title and detail, and it opens the others."""
+    def issue(self, number, post, **over):
+        """An open issue as GitHub lists it, from a post of FakeApi: by BOT unless `over` says otherwise."""
+        return {"number": number, "title": post["title"], "body": post["body"], "user": {"login": oa.BOT}, **over}
+
+    def test_an_open_own_issue_for_the_same_change_is_not_opened_again(self):
+        """Review of 2d119b94e, M-1, and its security review: a run that finds a change again opens no second issue when
+        the issue that a good run opened for it is open, by BOT, with the same title, detail and body. A look-alike issue
+        by another author, an edited issue, a pull request, or an issue the last read does not list does not stop it."""
         one = oa.read_org(FakeApi(recorded("read-1")), ORG)
         first = FakeApi(repo_answers([(55, good_run(900), state_zip(one))]))
         self.assertEqual(self.main(first, FakeApi(recorded("read-2")))[0], 0)
+        posts = [b for _, b in first.posts]
+        opened = self.saved()["opened"]
+        self.assertEqual([(o["number"], o["title"]) for o in opened], [(k + 1, b["title"]) for k, b in enumerate(posts)])
         (self.tmp / "out" / oa.STATE_FILE).unlink()
-        open_issues = [{"number": 10 + k, "title": b["title"], "body": b["body"].replace("run 900", "run 899")}
-                       for k, (_, b) in enumerate(first.posts[:3])]
-        open_issues[2]["body"] = open_issues[2]["body"].replace("` changed in ", "` changed at ")   # the same title, another detail
-        open_issues += [{"number": 40, "title": first.posts[3][1]["title"], "body": first.posts[3][1]["body"], "pull_request": {}},
-                        {"number": 41, "title": "another issue", "body": first.posts[4][1]["body"]}]
-        self.assertNotEqual(open_issues[2]["body"], first.posts[2][1]["body"].replace("run 900", "run 899"))
-        repo = FakeApi(repo_answers([(55, good_run(900), state_zip(one))], open_issues))
+        open_issues = [self.issue(1, posts[0]),                                              # own, not edited: stops
+                       self.issue(2, posts[1], body=posts[1]["body"] + "\nedited"),         # edited
+                       self.issue(3, posts[2], user={"login": "someone"}),                   # another author
+                       self.issue(4, posts[3], pull_request={}),                              # a pull request
+                       self.issue(50, posts[4], user={"login": "someone"}),                  # a look-alike, not listed
+                       self.issue(51, posts[5])]                                              # by BOT, not listed
+        repo = FakeApi(repo_answers([(55, good_run(900), state_zip({**one, "opened": opened}))], open_issues))
+        repo.first = 100
         code, log = self.main(repo, FakeApi(recorded("read-2")))
         self.assertEqual(code, 0, log)
-        self.assertEqual([b["title"] for _, b in repo.posts], [b["title"] for _, b in first.posts[2:]])
-        for n in (10, 11):
-            self.assertIn(f"issue #{n} is open for the same change", log)
-        self.assertEqual(self.saved()["members"], ["member-two", "new-member", "owner-one"])
+        self.assertEqual([b["title"] for _, b in repo.posts], [b["title"] for b in posts[1:]])
+        self.assertIn("issue #1 is open for the same change", log)
+        self.assertEqual([o["number"] for o in self.saved()["opened"]], [1] + list(range(100, 100 + len(posts) - 1)))
 
-    def test_an_open_read_failed_issue_gets_a_comment(self):
+    def test_with_no_last_read_each_issue_opens(self):
+        """With no last read (no artifact), the run opens each issue, an open issue of BOT with the same title and body
+        included: it fails toward an alert, never toward silence."""
+        first = FakeApi(repo_answers())
+        self.assertEqual(self.main(first, FakeApi(recorded("read-1")))[0], 0)
+        (self.tmp / "out" / oa.STATE_FILE).unlink()
+        repo = FakeApi(repo_answers(open_issues=[self.issue(1, first.posts[0][1])]))
+        code, log = self.main(repo, FakeApi(recorded("read-1")))
+        self.assertEqual(code, 0, log)
+        self.assertEqual([b["title"] for _, b in repo.posts], [first.posts[0][1]["title"]])
+
+    def test_an_open_read_failed_issue_of_the_bot_gets_a_comment(self):
         title = oa._title("read-failed", f"the run could not read or compare {ORG}")
-        repo = FakeApi(repo_answers(open_issues=[{"number": 7, "title": title, "body": "earlier"},
-                                                 {"number": 8, "title": "org alert [owner-added]: owner x", "body": ""}]))
+        repo = FakeApi(repo_answers(open_issues=[{"number": 6, "title": title, "body": "", "user": {"login": "someone"}},
+                                                 {"number": 7, "title": title, "body": "earlier", "user": {"login": oa.BOT}},
+                                                 {"number": 8, "title": "org alert [owner-added]: owner x", "body": "", "user": {"login": oa.BOT}}]))
         code, log = self.main(repo, FakeApi(recorded("read-1"), fail_on="/members"))
         self.assertEqual(code, 1)
         [(path, text)] = repo.posts
@@ -279,6 +300,11 @@ class Run(unittest.TestCase):
         self.assertIn("HTTP 401", text["body"])
         self.assertNotIn(READ_TOKEN, text["body"] + log)
         self.assertIn("issue #7: the read failed again (a comment)", log)
+        with self.subTest("a look-alike by another author does not get the comment"):
+            repo = FakeApi(repo_answers(open_issues=[{"number": 6, "title": title, "body": "", "user": {"login": "someone"}}]))
+            code, log = self.main(repo, FakeApi(recorded("read-1"), fail_on="/members"))
+            self.assertEqual(code, 1)
+            self.assertEqual([p for p, _ in repo.posts], [f"repos/{REPO}/issues"])
         with self.subTest("the list of open issues fails"):
             repo = FakeApi(repo_answers())
             del repo.answers[OPEN]
@@ -298,7 +324,8 @@ class Run(unittest.TestCase):
 
     def test_a_bad_last_read_fails_closed(self):
         one = oa.read_org(FakeApi(recorded("read-1")), ORG)
-        for data in (state_zip(one, extra="other.txt"), b"not a zip", state_zip({**one, "org": "other-org"})):
+        for data in (state_zip(one, extra="other.txt"), b"not a zip", state_zip({**one, "org": "other-org"}),
+                     state_zip({**one, "opened": [{"number": "1", "title": "t", "sha256": "x"}]})):
             with self.subTest(data=data[:10]):
                 repo = FakeApi(repo_answers([(55, good_run(900), data)]))
                 code, log = self.main(repo, FakeApi(recorded("read-2")))
