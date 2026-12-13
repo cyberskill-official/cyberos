@@ -4418,6 +4418,16 @@ class GodHolderRecords(unittest.TestCase):
         self.assertTrue(listed, out[-3000:])
         self.assertEqual(re.findall(r"^    (\S+)", listed.group(1), re.M), ["DEC-002", "PRG-005", "PRG-006"])
 
+    def test_with_no_progress_row_after_the_grant_every_holder_row_is_listed(self):
+        """Round 3 security review, S-2: with no progress row dated at or after the grant, the list cannot place the
+        progress rows, so it lists each progress row of the holder (fail closed)."""
+        progress = [f"| PRG-003 | 2099-01-01 09:00 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                    "| PRG-004 | 2099-01-01 09:10 +0700 | other work | reported complete | Claude (analyst) | f |"]
+        code, out = self.records([self.GRANT], progress, session=False)
+        listed = re.search(r"kit-agent: granted by DEC-001 .*?\n((?:    .*\n)*)", out)
+        self.assertTrue(listed, out[-3000:])
+        self.assertEqual(re.findall(r"^    (\S+)", listed.group(1), re.M), ["PRG-003"])
+
     def revoke(self, until="2099-01-01 10:30 +0700"):
         """Moves the holder to [[roles.former]] with `until` (M-2, round 3)."""
         self.set_god('["Kit Tester"]')
@@ -4452,6 +4462,22 @@ class GodHolderRecords(unittest.TestCase):
                 else:
                     self.assertEqual(code, 1, out[-3000:])
                     self.assertIn(f"{late} carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until 2099-01-01 10:30 +0700", out)
+        # round 3 security review, S-1: a row appended after the god-revoke: row fails, whatever time it states
+        late_dec = self.holder_dec(5, f"**Back-dated.** override:C-12 subject:{'d' * 40}", 20)
+        late_prg = [f"| PRG-004 | 2099-01-01 10:35 +0700 | other work | reported complete | Claude (analyst) | f |",
+                    f"| PRG-005 | 2099-01-01 10:20 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |"]
+        for name, (decs, progress, late) in {"a back-dated decision row after the revoke row": (old_rows + [late_dec], [], "DEC-005"),
+                                             "a back-dated progress row after the revocation": (old_rows, late_prg, "PRG-005")}.items():
+            with self.subTest(name):
+                self.setUp(); self.revoke()
+                code, out = self.records(decs, late_prg if progress else (), docs=True)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertIn(f"{late} carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until", out)
+                self.assertNotIn("DEC-003 carries the label", out)
+        # a former holder with no god-revoke: row cannot be placed: each of its rows fails
+        self.setUp(); self.revoke()
+        code, out = self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}")])
+        self.assertEqual(code, 1, out[-3000:]); self.assertIn("DEC-002 carries the label kit-agent for Kit Tester", out)
         # an until that cannot be read fails closed (sdd_config reports it too)
         self.setUp(); self.revoke("later")
         code, out = self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}"), revoked])

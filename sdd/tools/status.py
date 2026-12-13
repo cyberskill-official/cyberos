@@ -677,29 +677,48 @@ def held_by(role, cell, t):
 # token's <login> as exact text, case ignored.
 GOD_TOKEN = re.compile(r"(?<![\w-])god-(grant|renew|revoke):(" + sdd_config.LOGIN.pattern + r")(?![\w-])")
 HOLDERS = sdd_config.holders(ROLES)
-GOD_TOKENS = {}   # login, casefolded -> [(kind, row id, row time, position in decs)] in log order
-if HOLDERS:
-    for k_, (i, c, line) in enumerate(decs):
-        if not sdd_config.names_approver_unlabelled(c[3], ROLES["approver"], HOLDERS): continue
-        for m in GOD_TOKEN.finditer(line): GOD_TOKENS.setdefault(m.group(2).casefold(), []).append((m.group(1), i, when(c[1]), k_))
 FORMER_HOLDERS = [f for f in ROLES["former"] if f["role"] == "god" and str(f["name"]).strip()
                   and sdd_config.person(f["name"]) != sdd_config.person(ROLES["approver"])]
+GOD_TOKENS = {}   # login, casefolded -> [(kind, row id, row time, position in decs)] in log order
+if HOLDERS or FORMER_HOLDERS:
+    labels_ = list(HOLDERS) + [f["name"] for f in FORMER_HOLDERS]
+    for k_, (i, c, line) in enumerate(decs):
+        if not sdd_config.names_approver_unlabelled(c[3], ROLES["approver"], labels_): continue
+        for m in GOD_TOKEN.finditer(line): GOD_TOKENS.setdefault(m.group(2).casefold(), []).append((m.group(1), i, when(c[1]), k_))
+def rows_since(dpos, t):
+    """The ids of the rows after an event, by position in the log, not by the time a row states (round 3 security
+    review, S-1 and S-2). The event is the decision row at position `dpos` of decs, with the time `t`. The set holds each
+    decision row after that position. It holds each progress row from the first progress row dated at or after `t`, and
+    each progress row whose time cannot be read. When `t` cannot be read, or when no progress row is dated at or after
+    `t`, it holds every progress row (fail closed)."""
+    out = {i for i, _, _ in decs[dpos + 1:]}
+    first = next((k_ for k_, (_, c, _) in enumerate(prg) if t and when(c[1]) and when(c[1]) >= t), None)
+    return out | {i for k_, (i, c, _) in enumerate(prg) if first is None or k_ >= first or not when(c[1])}
+# The rows written after the revocation of each former holder: the rows after its latest god-revoke: row. A former
+# holder with no god-revoke: row cannot be placed, so each of its rows is late (fail closed).
+FORMER_LATE = {}
+for f in FORMER_HOLDERS:
+    revokes_ = [r for r in GOD_TOKENS.get(f["name"].casefold(), []) if r[0] == "revoke"]
+    FORMER_LATE[f["name"]] = (rows_since(revokes_[-1][3], revokes_[-1][2]) if revokes_
+                              else {i for i, _, _ in decs + prg})
 def former_label(cell):
     """The [[roles.former]] god entry other than the approver whose label "<holder> for <approver>" the actor cell `cell`
     carries, else None."""
     for f in FORMER_HOLDERS:
         if sdd_config.holder_label(cell, ROLES["approver"], [f["name"]]): return f
     return None
-def holder_of(cell, t=None):
+def holder_of(cell, t=None, row=None):
     """The holder whose label "<holder> for <approver>" the actor cell `cell` carries, else None. A current holder of
-    roles.god counts at any time. A former holder ([[roles.former]], role god) counts only when the row's time `t` is
-    not after its `until`, as in held_by(). With no time, or an `until` that cannot be read, a former holder does not
-    count (fail closed). This is the analyst reading P of M-2, round 3 of T-MERGE01-19; T-MERGE01-21 adds the sentence
-    to the texts."""
+    roles.god counts at any time. A former holder ([[roles.former]], role god) counts only when both of these are true:
+    the row's time `t` is not after its `until`, as in held_by(); and the row `row` (its id) is not in the log after the
+    former holder's god-revoke: row (FORMER_LATE). With no time, no row id, or an `until` that cannot be read, a former
+    holder does not count (fail closed). This is the analyst reading P of M-2, round 3 of T-MERGE01-19; T-MERGE01-21
+    adds the sentence to the texts."""
     if HOLDERS and (h_ := sdd_config.holder_label(cell, ROLES["approver"], HOLDERS)): return h_
     f = former_label(cell)
     until = sdd_config.parse_time(f["until"]) if f else None
-    return f["name"] if f and t and until and t <= until else None
+    return (f["name"] if f and t and until and t <= until and row is not None and row not in FORMER_LATE[f["name"]]
+            else None)
 # the review a holder's gate verdict row names (DEC-499 Q5 B): kind and identity are single tokens, then the reviewed
 # commit, the SHA-256 of the report and the three counts
 HOLDER_REVIEW = re.compile(r"review: (\S+) (\S+) reviewed:([0-9a-f]{40}) sha256:([0-9a-f]{64}) findings: (\d+) high, (\d+) medium, (\d+) low")
@@ -732,7 +751,7 @@ def holder_verdict_problem(line):
 if ROLES["approver"].strip():
     for i, c, line in decs:
         if not re.search(r"gate:[12]\s+verdict:", line): continue
-        holder = holder_of(c[3], when(c[1]))
+        holder = holder_of(c[3], when(c[1]), i)
         if holder:   # DEC-499 Q5 B: a holder's verdict only with an independent review of the exact subject, no finding
             why = holder_verdict_problem(line)
             if why: fail(f"{i} records a gate verdict of {holder} for {ROLES['approver']} without {why} (REQ-MERGE-06, Q5 B)")
@@ -742,21 +761,22 @@ if ROLES["approver"].strip():
                  f" [[roles.former]] approver at that time) — its author cell reads {short(c[3], 60)!r}")
 
 # A former holder (M-2, round 3 of T-MERGE01-19): a row that carries the label of a [[roles.former]] god entry counts
-# only up to its `until`. A later row, or a row whose time or `until` cannot be read, fails.
+# only up to its `until`, and only when it is in the log before the god-revoke: row (rows_since()). A later row, or a
+# row whose time or `until` cannot be read, fails.
 for i, c, line in decs + prg:
     k_ = 3 if i.startswith("DEC") else 4
     by = c[k_] if len(c) > k_ else ""
     f = former_label(by)
-    if f and not holder_of(by, when(c[1])):
+    if f and not holder_of(by, when(c[1]), i):
         fail(f"{i} carries the label {f['name']} for {ROLES['approver']}, but {f['name']} held roles.god only until "
-             f"{f['until']} ([[roles.former]]); a row after that time, or with a time that cannot be read, does not count (REQ-MERGE-06)")
+             f"{f['until']} ([[roles.former]]); a row after that time, a row after the god-revoke:{f['name']} row in the "
+             "log, or a row with a time that cannot be read, does not count (REQ-MERGE-06)")
 
 # The grant of GOD to a holder (REQ-MERGE-06): each holder of roles.god needs a god-grant: row, and its latest
 # god-grant:, god-renew: or god-revoke: row is not a god-revoke: row. On arrival, each row of a holder since its latest
 # god-grant: row is listed (a renewal does not restart the list; a row of the holder cannot shorten it). The list goes
-# by position in the log, not by the time a row states (round 3, M-1): each decision row after the grant row; each
-# progress row from the first progress row dated at or after the grant row, and each progress row whose time cannot be
-# read. A back-dated row of the holder is listed too.
+# by position in the log, not by the time a row states (round 3, M-1; rows_since()). A back-dated row of the holder is
+# listed too. With no progress row dated at or after the grant, each progress row of the holder is listed (S-2).
 if HOLDERS:
     h("GOD holders other than the approver (REQ-MERGE-06)")
     for holder in HOLDERS:
@@ -769,11 +789,9 @@ if HOLDERS:
             fail(f"roles.god lists {holder}, but its latest grant token row {rows_[-1][1]} is god-revoke:{holder} — move it to [[roles.former]] (REQ-MERGE-06)")
         _, gi, gt, gpos = grants[-1]
         name_re = re.compile(sdd_config.name_re(holder), re.I)
-        # with no readable grant time, every progress row is listed (fail closed: a longer list)
-        first = next((k_ for k_, (_, c, _) in enumerate(prg) if when(c[1]) and when(c[1]) >= gt), len(prg)) if gt else 0
-        mine = ([(i, c) for i, c, _ in decs[gpos + 1:] if name_re.search(c[3])]
-                + [(i, c) for k_, (i, c, _) in enumerate(prg) if (k_ >= first or not when(c[1]))
-                   and name_re.search(c[4] if len(c) > 4 else "")])
+        since_ = rows_since(gpos, gt)
+        mine = [(i, c) for i, c, _ in decs + prg if i in since_
+                and name_re.search(c[3] if i.startswith("DEC") else c[4] if len(c) > 4 else "")]
         print(f"  {holder}: granted by {gi} ({str(gt)[:16]}); {len(mine)} row(s) of the holder since then:")
         for i, c in mine: print(f"    {i} {c[1][:16]} {short(c[2], 100)}")
 
@@ -800,7 +818,7 @@ for i, c, line in decs + prg:
         ovs.append((i, rule, sub.group(1)[:12] if sub else "?", c[1][:16]))
         k_ = 3 if i.startswith("DEC") else 4
         by = c[k_] if len(c) > k_ else ""   # a malformed row (failed above) names nobody
-        if not (held_by("god", by, when(c[1])) or holder_of(by, when(c[1]))):   # REQ-MERGE-06: "<holder> for <approver>"
+        if not (held_by("god", by, when(c[1])) or holder_of(by, when(c[1]), i)):   # REQ-MERGE-06: "<holder> for <approver>"
             fail(f"{i} records override:{rule} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
 if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in the app's overrides table and its views)")
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
@@ -2296,7 +2314,7 @@ spans = sessions + ([["lock", max(locked[1], prev_row[1]) if prev_row and prev_r
                     if locked and locked[0] == "analyst" and (NOW - locked[1]).total_seconds() < LIVE_SESSION_HOURS * 3600 else [])
 for i, c, line in decs:
     t = when(c[1])
-    holder = holder_of(c[3], t)
+    holder = holder_of(c[3], t, i)
     if holder:   # REQ-MERGE-06 (C-35): a holder's decision row is recorded in an analyst session, whatever the cut-over
         if not any(x[2] == "analyst" and x[1] and t and x[1] <= t and (x[3] is None or t <= x[3]) for x in spans):
             fail(f"{i} is a decision row of {holder} for {ROLES['approver']} outside an analyst session (C-35, REQ-MERGE-06)")
