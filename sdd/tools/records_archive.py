@@ -18,9 +18,9 @@
 A refusal exits 2 and writes nothing. Otherwise the archive file is written, its MANIFEST.md row appended (the file
 is created when absent) and the live file changed; then everything is re-read and verified: every manifest row's file
 has the SHA-256 recorded for it, and the archived rows followed by the live ones (less the carry row) are the rows
-there were before, in order. A failed verification and a run stopped between writes both exit 1. The tool first puts
-back the bytes that every file had before the run, removes the files and the empty folders that the run created, and
-names each path that it could not restore. --dry-run runs the same
+there were before, in order. A failed verification and a run stopped between writes both exit 1. Before it exits,
+the tool puts back the bytes that each file had before the run. It removes the files and the empty folders that the
+run created. It names each path that it could not restore. --dry-run runs the same
 verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
 """
@@ -190,6 +190,12 @@ def standing(root, cfg, month, now, planned):
                 f"  MANIFEST.md row: {entry}"], check
 
 
+def write_new(path, data):
+    """Write data to a new file. Mode "x" refuses a file that is there already, so the restore never writes over a file
+    that this run did not create (sm-mediums-c-review-lows, review round 2 F-5)."""
+    with open(path, "xb") as f: f.write(data)
+
+
 def main(argv=None, root=None, now=None):
     ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/records_archive.py",
                                  description="Move closed records verbatim into the records archive with their SHA-256 (DEC-155).")
@@ -218,19 +224,22 @@ def main(argv=None, root=None, now=None):
     def restore(cause):
         # REC-AUDIT-005 tools-ci-2#1, review round 1 #2: put back the bytes from before this run, not git's HEAD. Git's HEAD
         # would drop uncommitted work, such as the manifest row of an earlier move. Remove the files and folders that the run
-        # created. The restore writes each old file beside its path and then moves it onto the path. Thus a stopped restore
-        # never leaves a file cut short. An interrupt during one path does not stop the other paths (sm-mediums-c-review-lows
-        # 1, 2).
+        # created. The restore writes the old bytes of each file beside its path and then moves them onto the path. Thus a
+        # stopped restore never leaves a file cut short. An interrupt during one path does not stop the other paths.
+        # (sm-mediums-c-review-lows 1, 2)
         print(cause, file=sys.stderr)
         lost = []
         for p in touched:
-            tmp, wrote = p.with_name(p.name + ".restore"), False
+            tmp, step = p.with_name(p.name + ".restore"), ""
             try:
-                if p in original: wrote = True; tmp.write_bytes(original[p]); os.replace(tmp, p)
+                if p in original: step = "writing"; write_new(tmp, original[p]); step = "written"; os.replace(tmp, p)
                 else: p.unlink(missing_ok=True)
             except BaseException as x:
-                lost.append(f"{rel(p)} ({type(x).__name__}: {x})")
-                if wrote:   # remove only a temporary file that this run started to write
+                # A whole temporary file holds the only copy of the old bytes, so it stays and the line names it. A part of
+                # one is removed. A file that was there before the run is never written or removed. (review round 2 F-5)
+                kept = f"; the old bytes are in {rel(tmp)}" if step == "written" and tmp.exists() else ""
+                lost.append(f"{rel(p)} ({type(x).__name__}: {x}{kept})")
+                if step == "writing" and not isinstance(x, FileExistsError):
                     try: tmp.unlink(missing_ok=True)
                     except OSError: pass
         for d in created:

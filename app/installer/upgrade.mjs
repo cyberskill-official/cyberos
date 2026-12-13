@@ -120,7 +120,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
       if (!atRelease) return stopBeforeApply("authorization", `run ${runId} did not finish applying sdd ${target}. If it applied part of the release, restore its backup (operator guide section 7). If it stopped before it applied anything, end its recovery window (Organization, Maintenance, End recovery) and run the upgrade again (operator guide section 6)`,
         `resume refused; nothing was changed by this run; run ${runId}'s recovery window stays open`);
       resumed = true; flagOn = true;
-      ok("authorization", `S names the target, sdd ${target}; resuming run ${runId} under its open recovery flag (its report names its backup)`);
+      ok("authorization", `S names the target, sdd ${target}; resuming run ${runId} in its open recovery window (its report names its backup)`);
     } else if (open.length) return stopBeforeApply("authorization", "a recovery is already in progress; S ends it first");
     else ok("authorization", `S names the target, sdd ${target}; run ${runId}`);
   } catch (e) { return stopBeforeApply("authorization", `failed (${code(e) || "unexpected"})`); }

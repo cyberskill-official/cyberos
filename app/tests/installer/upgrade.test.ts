@@ -275,7 +275,7 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(existsSync(first.backup)).toBe(true);
     const again = await runUpgrade(db, w, realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", first.report.run], first.backup);
     expect(again.code).toBe(0);
-    expect(again.report.steps[0].detail).toMatch(new RegExp(`resuming run ${first.report.run} under its open recovery flag`));
+    expect(again.report.steps[0].detail).toMatch(new RegExp(`resuming run ${first.report.run} in its open recovery window`));
     expect(again.report.steps.map((s: { step: string }) => s.step)).not.toContain("backup");
     expect(await openWindows(db)).toBe(0);
     expect(w.state.deployed).toBe(true);
