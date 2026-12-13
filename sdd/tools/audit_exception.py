@@ -56,7 +56,9 @@ def judge(full, prod, latest, today):
     if fix is True or (isinstance(fix, dict) and not fix.get("isSemVerMajor")):
         fails.append(f"npm offers a non-breaking fix for {PACKAGE} ({fix}): apply it (npm audit fix)")
     last = version(RANGE.lstrip("<="))
-    if version(latest) is None or version(latest) > last:
+    if latest is None:   # npm view gave nothing (offline, or the registry failed): say so, not "a patch may exist"
+        fails.append(f"the registry could not be read (npm view {PACKAGE} version gave no answer; offline?): whether a patch exists is unknown")
+    elif version(latest) is None or version(latest) > last:
         fails.append(f"registry's latest {PACKAGE} is {latest!r}, outside {RANGE}: a patched version may exist, re-review")
     if today > EXPIRES: fails.append(f"the exception for {ADVISORY} expired: its last day was {EXPIRES}")
     return fails, sorted(excepted)
@@ -81,7 +83,11 @@ def npm(app, *args):
 
 def main():
     app = Path(__file__).resolve().parents[2] / "app"
-    audit = lambda *extra: json.loads(npm(app, "audit", "--package-lock-only", "--json", *extra) or '{"error": "no output"}')
+    def audit(*extra):
+        # an answer that is not JSON is a failed report with a FAIL line, never a traceback (audit-picomatch-exception-lows)
+        text = npm(app, "audit", "--package-lock-only", "--json", *extra)
+        try: return json.loads(text or '{"error": "no output"}')
+        except json.JSONDecodeError: return {"error": "npm audit gave no JSON"}
     latest = npm(app, "view", PACKAGE, "version").strip() or None
     today = utc_today()
     fails, excepted = judge(audit(), audit("--omit=dev"), latest, today)
