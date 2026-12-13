@@ -93,7 +93,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
         <p><strong>Resolve / reopen</strong>{" "}
           <select aria-label="Finding to resolve or reopen" value={finding} onChange={(e) => setFinding(e.target.value)}>{findings.map((f) => <option key={f.id} value={f.id}>{findingLabel(f.code)} ({f.status})</option>)}</select>{" "}
           <input aria-label="Resolution rationale" value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" className="app-w-sm" />{" "}
-          <button disabled={busy || !rText.trim() || !current} onClick={() => void run({ url: `/api/v1/findings/${finding}/resolutions`, body: { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText } }, "Recorded.", () => setRText(""))}>
+          <button disabled={busy || !rText.trim() || !current} onClick={() => void run({ url: `/api/v1/findings/${finding}/resolutions`, stateful: true, body: { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText } }, "Recorded.", () => setRText(""))}>
             {current?.status === "open" ? "Resolve the finding" : "Reopen the finding"}</button></p>
       )}
       {needsReview && (

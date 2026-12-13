@@ -21,7 +21,7 @@ export function KeyControl({ profileId, name, state, allowed, primary = false }:
         <label>{has ? "Replace your key" : "Your key"} <input type="password" autoComplete="off" spellCheck={false} value={key}
           onChange={(e) => setKey(e.target.value)} /></label>{" "}
         <button type="submit" {...(primary ? PRIMARY : {})} disabled={busy || key.length < 20}>{has ? "Replace key" : "Save key"}</button>{" "}</>}
-      {has && <button type="button" disabled={busy} onClick={() => void run({ url: "/api/v1/keys", body: { profileId }, method: "DELETE" }, `Your key for ${name} removed.`)}>Remove key</button>}
+      {has && <button type="button" disabled={busy} onClick={() => void run({ url: "/api/v1/keys", stateful: true, body: { profileId }, method: "DELETE" }, `Your key for ${name} removed.`)}>Remove key</button>}
       {region}
     </form>
   );

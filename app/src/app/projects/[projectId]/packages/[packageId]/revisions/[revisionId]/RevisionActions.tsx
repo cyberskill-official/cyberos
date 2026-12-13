@@ -136,7 +136,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
             {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
-              <button disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
+              <button disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
                 () => setResolutions((cur) => ({ ...cur, [key]: "" })))}>Resolve the finding</button></>}</li>; })}</ul>}</li>; })}</ul>
         {canReview && <p>
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />{" "}

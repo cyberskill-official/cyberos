@@ -43,6 +43,22 @@ describe("sign-out is a POST (audit4-F039)", () => {
       for (const name of [AUTH_COOKIE, LAST_USE_COOKIE]) expect(set).toMatch(new RegExp(`${name}=;[^\\n]*Max-Age=0`, "i"));
     }
   });
+  it("a failing auth server: the hook gets 503 and signed_out false, the form still gets 303; both expire every session cookie by name (round 4, M-2)", async () => {
+    for (const json of [true, false]) {
+      const plain = await request("POST"); auth.logoutFail = true;
+      // the session in chunks, as a large token is stored, and a stale code verifier
+      const cookie = `${plain.headers.get("cookie")!}; ${AUTH_COOKIE}.0=part; ${AUTH_COOKIE}.1=part; ${AUTH_COOKIE}-code-verifier=v; other=keep`;
+      const res = await routes.POST!(new Request(plain.url, { method: "POST", headers: { cookie, ...(json ? { accept: "application/json", "content-type": "application/json" } : {}) }, body: json ? "{}" : undefined }));
+      expect(auth.calls).toContain("POST /auth/v1/logout");
+      if (json) { expect(res.status).toBe(503); expect(await res.json()).toEqual({ signed_out: false }); expect(res.headers.get("cache-control")).toBe("no-store"); }
+      else { expect(res.status).toBe(303); expect(res.headers.get("location")).toBe(`${origin}/`); }
+      const set = res.headers.getSetCookie().join("\n");
+      for (const name of [AUTH_COOKIE, `${AUTH_COOKIE}.0`, `${AUTH_COOKIE}.1`, `${AUTH_COOKIE}-code-verifier`, LAST_USE_COOKIE])
+        expect(set, name).toMatch(new RegExp(`(^|\\n)${name.replace(/[.]/g, "\\.")}=;[^\\n]*Max-Age=0`, "i"));
+      expect(set).not.toMatch(/(^|\n)other=/);
+    }
+    expect(signedOut({ ok: false, data: { signed_out: false } })).toBe(false);   // the 503: the screen says "Not signed out"
+  });
   it("the client counts a sign-out only on 200 with signed_out; a 500, a 403 or no answer is not one (security review)", () => {
     expect(signedOut({ ok: true, data: { signed_out: true } })).toBe(true);
     expect(signedOut({ ok: true, data: null })).toBe(false);              // a 200 with another body (the home page after a 303)

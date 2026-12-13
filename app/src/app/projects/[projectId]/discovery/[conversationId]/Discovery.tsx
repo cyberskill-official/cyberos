@@ -95,7 +95,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   });
   const setAssumption = (id: string, status: "confirmed" | "retracted") => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/assumptions/${id}`, body: { status }, method: "PATCH" });
+    const r = await send({ url: `/api/v1/assumptions/${id}`, stateful: true, body: { status }, method: "PATCH" });
     if (r.ok) await done(`Assumption ${status}.`); else s.fail(refused(`Assumption not ${status}`, r));
   });
   // the button that loads disables itself (the box now holds text), so focus goes to the box and the result is announced (REQ-UI-01)
@@ -129,7 +129,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
       if (!p?.ok) { s.fail(refused("Not proposed", p)); return; }
       id = (p.data as { proposal_id: string }).proposal_id;
     }
-    const a = await send({ url: `/api/v1/proposals/${id}/apply`, body: c.body, areaOnly: true, settled: (x) => x.ok || x.status === 409 });
+    const a = await send({ url: `/api/v1/proposals/${id}/apply`, body: c.body, settled: (x) => x.ok || x.status === 409 });
     // an apply the server answered has ended an AI proposal whatever the answer (applied, conflicted or refused): the id is dropped
     // and the page reads the list again; an apply that got no answer keeps it, so the retry replays the same apply
     if (a && a.status !== 0) setAiLoaded(null);
@@ -143,7 +143,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   // REQ-J02-07: the refreshed page no longer lists it, so focus goes to the message announcing the result (REQ-UI-01)
   const discard = (x: ListedProposal) => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, body: {}, areaOnly: true });
+    const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, body: {} });
     if (r.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
     else { s.fail(refused("Not discarded", r)); if (r.status !== 0) router.refresh(); }   // only an answer refreshes (H-1)
   });

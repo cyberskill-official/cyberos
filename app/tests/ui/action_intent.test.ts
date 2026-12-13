@@ -84,6 +84,43 @@ const ALLOWED: Record<string, RegExp[]> = {
   "ui/SignOut.tsx": [/: form <form method="post"/],
 };
 
+/** The calls that can come back to the same body after a change: toggles, removals, PUT, DELETE and PATCH (T-STATE02-02 review
+ *  round 4, M-1). Their version holds the page's read id. */
+const STATEFUL = [
+  "app/admin/AdminActions.tsx \"/api/v1/admin/users\"",
+  "app/admin/AdminActions.tsx `/api/v1/attestations/${a.id}`",
+  "app/admin/AdminActions.tsx `/api/v1/admin/identities/${identity.user_id}/answerable`",
+  "app/admin/AdminActions.tsx \"/api/v1/admin/god/revocations\"",
+  "app/admin/AdminActions.tsx \"/api/v1/admin/god/grants\"",
+  "app/admin/AdminActions.tsx `/api/v1/admin/god/${isGod ? \"revocations\" : \"grants\"}`",
+  "app/admin/AdminActions.tsx \"/api/v1/admin/separation\"",
+  "app/admin/AdminActions.tsx `/api/v1/admin/modules/${id}`",
+  "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/approver`",
+  "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/evidence-reviewer`",
+  "app/admin/AdminActions.tsx `/api/v1/admin/projects/${projectId}/members/${m.user_id}`",
+  "app/admin/AdminActions.tsx \"/api/v1/admin/maintenance\"",
+  "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/members/${m.user_id}`",
+  "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/members`",
+  "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/ai-pause`",
+  "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/ai-pause`",
+  "app/admin/AdminActions.tsx `/api/v1/admin/profiles/${profileId}/enablement`",
+  "app/admin/AdminActions.tsx `/api/v1/admin/profiles/${profileId}/organization-key`",
+  "app/admin/AdminActions.tsx `/api/v1/admin/profiles/${profileId}/member-keys`",
+  "app/admin/AdminActions.tsx `/api/v1/admin/users/${userId}/admission`",
+  "app/admin/AdminActions.tsx `/api/v1/admin/profiles/${profileId}/member-keys/${userId}`",
+  "app/keys/KeyActions.tsx \"/api/v1/keys\"",
+  "app/projects/[projectId]/AdapterSettings.tsx `/api/v1/projects/${projectId}/adapters`",
+  "app/projects/[projectId]/ProfileSettings.tsx `/api/v1/projects/${projectId}/profiles`",
+  "app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest.tsx `/api/v1/conversations/${conversationId}/context`",
+  "app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest.tsx `/api/v1/conversations/${conversationId}/context/${x}`",
+  "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx `/api/v1/assumptions/${id}`",
+  "app/projects/[projectId]/packages/[packageId]/PackageActions.tsx `/api/v1/packages/${packageId}/authorization`",
+  "app/projects/[projectId]/packages/[packageId]/PackageActions.tsx `/api/v1/packages/${packageId}/authorization`",
+  "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ReviewActions.tsx `/api/v1/findings/${finding}/resolutions`",
+  "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`",
+  "ui/NoticeSetting.tsx \"/api/v1/me/notices\"",
+];
+
 describe("each screen action that sends a request uses the intent form (AC-93)", () => {
   it("the modules of the screens are found, .ts modules too", () => {
     const rel = MODULES.map((f) => relative(SRC, f));
@@ -128,12 +165,12 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
     for (const rel of ["app/keys/KeyActions.tsx", "app/admin/AdminActions.tsx"]) {
       expect(readFileSync(join(SRC, rel), "utf8"), rel).toMatch(/\/\/ This save uses the promise form and a new request id for each save, by design \(spec REQ-UI-03 \(7\), AC-93\)\.[^\n]*\n[^\n]*\n\s*const save = \(\) => \{ const k = key; setKey\(""\);/);
     }
-    expect(readFileSync(join(SRC, "app/keys/KeyActions.tsx"), "utf8")).toMatch(/run\(\{ url: "\/api\/v1\/keys", body: \{ profileId \}, method: "DELETE" \}/);
-    expect(readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8")).toMatch(/run\(\{ url: `\/api\/v1\/admin\/profiles\/\$\{profileId\}\/organization-key`, body: \{\}, method: "DELETE" \}/);
+    expect(readFileSync(join(SRC, "app/keys/KeyActions.tsx"), "utf8")).toMatch(/run\(\{ url: "\/api\/v1\/keys", stateful: true, body: \{ profileId \}, method: "DELETE" \}/);
+    expect(readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8")).toMatch(/run\(\{ url: `\/api\/v1\/admin\/profiles\/\$\{profileId\}\/organization-key`, stateful: true, body: \{\}, method: "DELETE" \}/);
   });
-  it("every send of useAction has a default version: the page's read id and the area's successes (review round 2, M-1)", () => {
+  it("every send of useAction has a default version: the area's successes, and the page's read id for a stateful call (round 4, M-1)", () => {
     const hook = readFileSync(join(SRC, "ui/announce.tsx"), "utf8");
-    expect(hook).toMatch(/const send = useCallback\(\(\{ areaOnly, \.\.\.c \}: ActionCall\) => sendIntent\(\{ \.\.\.c, version: c\.version \?\? areaVersion\(areaOnly \? null : readId, changed\.n\) \}\)/);
+    expect(hook).toMatch(/const send = useCallback\(\(\{ stateful, \.\.\.c \}: ActionCall\) => sendIntent\(\{ \.\.\.c, version: c\.version \?\? areaVersion\(stateful \? readId : null, changed\.n\) \}\)/);
     expect(hook).toMatch(/const readId = useContext\(PageReadContext\);/);
     expect(hook).toMatch(/if \(r\.ok\) \{ if \(opt\.leaves\) leave\(\); opt\.onOk\?\.\(r\); changed\.n \+= 1;/);
     expect(hook).toMatch(/const r = c instanceof Promise \? await c : await send\(c\);/);
@@ -207,31 +244,47 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
     expect(admitted).toBe(true);
     expect(stored.size).toBe(3);
   });
-  it("a create keeps only the area's count: a lost register, a success in another area, the retry gets the stored answer (round 3, M-1)", async () => {
+  it("each useAction call is stateful or not; a stateful-shaped call without `stateful` fails; the list is pinned (round 4, M-1)", () => {
+    // stateful-shaped: a PUT, a DELETE or a PATCH, or a body that sets a switch or a state (a boolean, a negation, or a key
+    // that names a state); such a call can come back to the same body after a change
+    const SHAPED = /method: "(PUT|DELETE|PATCH)"|body: \{[^}]*\b(paused|enabled|allowed|active|selected|required|on|state|status): /;
+    const calls = MODULES.filter((f) => !HOOK.has(relative(SRC, f))).flatMap((f) => {
+      const src = readFileSync(f, "utf8"); const rel = relative(SRC, f);
+      return [...src.matchAll(/(?<![\w$])(?:[\w$]+\.)?(?:run|send)\(\s*\{\s*url: /g)].map((m) => {
+        const text = callAt(src, m.index! + m[0].indexOf("(")).text.replace(/\s+/g, " ");
+        return { at: `${rel} ${/url: ([^,]+),/.exec(text)![1]}`, stateful: /\bstateful: true\b/.test(text), shaped: SHAPED.test(text) };
+      });
+    });
+    expect(calls.filter((c) => c.shaped && !c.stateful).map((c) => c.at)).toEqual([]);
+    expect(calls.filter((c) => c.stateful).map((c) => c.at).sort()).toEqual(STATEFUL.slice().sort());
+    // the creates of the review keep only the area's count
+    for (const create of ["/revisions/${rev.id}/overrides`", "/revisions/${rev.id}/contributions`", "/revisions/${rev.id}/reviews`", "/inference/requests`",
+      "/packages/${packageId}/revisions`", "/projects/${projectId}/drafts`", "/projects/${projectId}/packages`", "/projects/${projectId}/conversations`",
+      "/conversations/${conversationId}/questions`", "/conversations/${conversationId}/assumptions`", "/revisions/${revisionId}/handoffs`",
+      "/projects/${projectId}/releases`", "/projects/${projectId}/lessons`", "/submissions/${submissionId}/findings`", "\"/api/v1/admin/identities\"",
+      "\"/api/v1/projects\"", "\"/api/v1/admin/profiles\"", "\"/api/v1/admin/recovery-imports\"", "/proposals/${id}/apply`", "/proposals/${x.id}/discard`"]) {
+      const found = calls.filter((c) => c.at.endsWith(create));
+      expect(found.length, create).toBeGreaterThan(0);
+      expect(found.filter((c) => c.stateful), create).toEqual([]);
+    }
+  });
+  it("a create keeps its id across another area's success: a register, an override record, an AI request (round 3 M-1, round 4 M-1)", async () => {
     const stored = new Map<string, unknown>(); let lose = true; let made = 0;
     const fetcher = async (_url: string, body?: unknown) => {
       const id = (body as { requestId: string }).requestId;
-      if (!stored.has(id)) { made += 1; stored.set(id, { identity_id: `i-${made}` }); if (lose) { lose = false; return { ok: false, status: 0, data: null }; } return { ok: true, status: 201, data: { identity_id: `i-${made}`, credential: "cyos_svc_" + "a".repeat(40) } }; }
+      if (!stored.has(id)) { made += 1; stored.set(id, { id: `r-${made}` }); if (lose) { lose = false; return { ok: false, status: 0, data: null }; } return { ok: true, status: 201, data: { id: `r-${made}`, credential: "cyos_svc_" + "a".repeat(40) } }; }
       return { ok: true, status: 201, data: stored.get(id) };   // the replay: no log keeps a credential (REQ-GOD-02)
     };
     let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), fetcher);
-    // as useAction builds it for an areaOnly call: the read id is left out
-    const register = (readId: string, areaOnly = true) => send({ url: "/api/v1/admin/identities", body: { name: "job" }, version: areaVersion(areaOnly ? null : readId, 0) });
-    expect((await register("read-1")).status).toBe(0);              // registered; the answer lost
-    const retry = await register("read-2");                          // another area succeeded; the page was read again
-    expect(made).toBe(1);
-    expect(credentialShown(retry as { data?: { credential?: unknown } | null })).toBe(false);                      // the stored answer: the screen offers a rotation
-    // the source: the four creates give areaOnly, and useAction leaves the read id out for them
-    const admin = readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8");
-    for (const url of ['"/api/v1/admin/identities"', '"/api/v1/projects"', '"/api/v1/admin/profiles"', '"/api/v1/admin/recovery-imports"'])
-      expect(admin, url).toContain(`run({ url: ${url}, areaOnly: true,`);
-    expect(readFileSync(join(SRC, "ui/announce.tsx"), "utf8")).toMatch(/version: c\.version \?\? areaVersion\(areaOnly \? null : readId, changed\.n\)/);
-    const uses = MODULES.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/url: ([^,]+),[^;]*?areaOnly: true/g)].map((m) => `${relative(SRC, f)} ${m[1]}`));
-    expect(uses.sort()).toEqual([
-      "app/admin/AdminActions.tsx \"/api/v1/admin/identities\"", "app/admin/AdminActions.tsx \"/api/v1/admin/profiles\"",
-      "app/admin/AdminActions.tsx \"/api/v1/admin/recovery-imports\"", "app/admin/AdminActions.tsx \"/api/v1/projects\"",
-      "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx `/api/v1/proposals/${id}/apply`",
-      "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx `/api/v1/proposals/${x.id}/discard`"].sort());
+    // as useAction builds the version of a call that is not stateful: the read id is left out, so a new read changes nothing
+    const create = (url: string, body: Record<string, unknown>, _readId: string) => send({ url, body, version: areaVersion(null, 0) });
+    for (const [url, body] of [["/api/v1/admin/identities", { name: "job" }], ["/api/v1/revisions/r/overrides", { rule: "C-06-membership" }], ["/api/v1/inference/requests", { conversationId: "c" }]] as const) {
+      lose = true; const before = made;
+      expect((await create(url, body, "read-1")).status).toBe(0);          // made on the server; the answer lost
+      const retry = await create(url, body, "read-2");                      // another area succeeded; the page was read again
+      expect(made, url).toBe(before + 1);                                   // the server gave its first answer, nothing new
+      if (url.endsWith("/identities")) expect(credentialShown(retry as { data?: { credential?: unknown } | null })).toBe(false);
+    }
   });
   it("a lost apply does not refresh the page; after a refresh with a new read id the retry still sends the same id (round 3, H-1)", async () => {
     const d = readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx"), "utf8");
@@ -240,9 +293,9 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
     const ids: string[] = []; let lose = true;
     const fetcher = async (_url: string, body?: unknown) => { ids.push((body as { requestId: string }).requestId); if (lose) { lose = false; return { ok: false, status: 0, data: null }; } return { ok: true, status: 200, data: { version: 2 } }; };
     let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), fetcher);
-    const apply = (readId: string, areaOnly: boolean) => send({ url: "/api/v1/proposals/p/apply", body: {}, version: areaVersion(areaOnly ? null : readId, 0) });
-    expect((await apply("read-1", true)).status).toBe(0);
-    expect((await apply("read-2", true)).ok).toBe(true);
+    const apply = (readId: string, stateful: boolean) => send({ url: "/api/v1/proposals/p/apply", body: {}, version: areaVersion(stateful ? readId : null, 0) });
+    expect((await apply("read-1", false)).status).toBe(0);
+    expect((await apply("read-2", false)).ok).toBe(true);
     expect(ids[1]).toBe(ids[0]);
   });
   it("a retried storage PUT after a lost answer gets 409 and counts as stored; the forms then bind (round 2, M-3)", () => {

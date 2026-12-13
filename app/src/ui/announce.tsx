@@ -66,11 +66,11 @@ type Shown = { message: ReactNode; tone: Tone; seq: number };
 type PageRegion = { adopt: (message: ReactNode, tone: Tone) => void; clear: () => void };
 const PageStatusContext = createContext<PageRegion | null>(null);
 const PageReadContext = createContext<string | null>(null);
-/** The default version of an action's intent: the page's read id and the count of the area's successes. */
+/** The version of an action's intent: the count of the area's successes and, for a stateful call, the page's read id. */
 export const areaVersion = (readId: string | null, successes: number) => `${readId ?? ""}:${successes}`;
 /** The id of one server read of the page. The Shell gives a new id each time that the server renders the page. useAction puts
- *  this id in the version of an intent. After another area changes the state, the page is read again. Then the same body is a
- *  new intent (T-STATE02-02 review round 2, M-1). A call with `areaOnly` leaves the id out. */
+ *  this id in the version of a stateful call. After another area changes the state, the page is read again. Then the same body
+ *  of a stateful call is a new intent (T-STATE02-02 review rounds 2 and 4). */
 export function PageRead({ id, children }: { id: string; children: ReactNode }) {
   return <PageReadContext.Provider value={id}>{children}</PageReadContext.Provider>;
 }
@@ -136,10 +136,11 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
 }
 
 /** A request an action sends: the route, its JSON body without the request id, and the method (POST when not given). */
-/** `areaOnly`: the version leaves out the page's read id and keeps only the area's count. Give it to a create (a register, a new
- *  project, a new profile, an import) and to a call that names its own record (an apply, a discard). A retry of such an intent
- *  after a change in another area still sends the same id, so the server gives its first answer (T-STATE02-02 review round 3). */
-export type ActionCall = IntentCall & { areaOnly?: boolean };
+/** `stateful`: the call can come back to the same body after a change (a toggle, a removal, a PUT or a DELETE). Its version
+ *  also holds the page's read id, so after a change in another area the same body is a new intent. Any other call (a create)
+ *  keeps only the area's count: its retry after a change in another area sends the same id, and the server gives its first
+ *  answer (REQ-UI-03 (7); T-STATE02-02 review round 4). */
+export type ActionCall = IntentCall & { stateful?: boolean };
 
 /** How long an action that navigates on success stays busy when the new page does not open (REC-AUDIT-006 UI-4). Normally the
  *  component leaves the screen first; after this time its triggers are enabled again, so a failed navigation does not lock them. */
@@ -172,16 +173,16 @@ export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
  *  decision, an export, a download, a navigation). Render `region` where the messages belong. `send(call)` sends one request with
  *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). With
  *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). Each call's
- *  intent has a default version: the page's read id (PageRead) and the count of the area's successes. */
+ *  intent has a default version: the count of the area's successes, and for a `stateful` call also the page's read id. */
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const sendIntent = useIntentSend();
-  // The default version of each intent: the page's read id and the count of the area's successes (review rounds 1 and 2, M-2 and
-  // M-1). A success in this area or a new read of the page (after a change in another area) starts a new intent. A call that
-  // gives its own version keeps it. useState keeps the box that holds the count. A ref is not necessary, because no render reads it.
+  // The default version of each intent: the count of the area's successes. A stateful call adds the page's read id (review
+  // round 4, M-1). A success in this area starts a new intent. For a stateful call, a new read of the page (after a change in
+  // another area) starts one too. A call that gives its own version keeps it. useState keeps the box that holds the count. A ref is not necessary, because no render reads it.
   const readId = useContext(PageReadContext);
   const [changed] = useState(() => ({ n: 0 }));
-  const send = useCallback(({ areaOnly, ...c }: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(areaOnly ? null : readId, changed.n) }), [sendIntent, readId, changed]);
+  const send = useCallback(({ stateful, ...c }: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(stateful ? readId : null, changed.n) }), [sendIntent, readId, changed]);
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
   const { leaving, leave } = useLeaving();
   const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };

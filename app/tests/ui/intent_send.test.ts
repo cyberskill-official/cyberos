@@ -81,7 +81,7 @@ describe("the discovery screen sends through the shared hook (UI-1)", () => {
   it("ContextAndRequest: add, remove, request and cancel go through send; remove sends its id in the query", () => {
     const s = src(...DISC, "ContextAndRequest.tsx");
     for (const fn of ["add", "remove", "request", "cancel"]) expect(s, fn).toMatch(new RegExp(`const ${fn} = \\([^)]*\\) => guard\\(async \\(\\) => \\{`));
-    expect(s).toMatch(/send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/context\/\$\{x\}`, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
+    expect(s).toMatch(/send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/context\/\$\{x\}`, stateful: true, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
     expect(s).toMatch(/cancel: \(id\) => send\(\{ url: `\/api\/v1\/inference\/jobs\/\$\{id\}\/cancel`, body: \{\} \}\)/);
   });
 });

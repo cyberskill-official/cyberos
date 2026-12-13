@@ -121,8 +121,8 @@ export function intentIds(fresh: () => string) {
  *  old refusal after the cause is gone (REC-AUDIT-006 review round 1, H-1).
  *  `version`: the version of the state that the screen showed when the person clicked. It is a part of the intent. A retry of
  *  the same intent sends the same id, so the server gives its first answer again (REQ-UI-03 (7)). A new version marks a new
- *  intent: the state that the screen showed has changed. useAction gives each call a default version: the page's read id and
- *  the count of the area's successes. A create, or a call that names its own record, keeps only the area's count (`areaOnly`).
+ *  intent: the state that the screen showed has changed. useAction gives each call a default version: the count of the area's
+ *  successes. A call that can come back to the same body after a change (`stateful`) adds the page's read id.
  *  A call gives its own version only when one intent spans more than one success (a chain).
  *  `key`: what names the intent in place of the body. Give it when the body changes for one intent (a form that a person edits
  *  after a lost answer) or when the body is too large to keep (an archive: a digest of it). */

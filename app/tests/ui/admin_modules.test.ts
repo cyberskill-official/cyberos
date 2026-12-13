@@ -76,7 +76,7 @@ describe("the switch control (DEC-248 clauses 4 and 5)", () => {
   it("goes through the shared action hook: the { url, body } form (one request id per intent), its button disabled while busy", () => {
     expect(control).toContain("useAdminAction()");
     expect(actions).toMatch(/const useAdminAction = \(\) => useAction\(/);
-    expect(control).toMatch(/run\(\{ url: `\/api\/v1\/admin\/modules\/\$\{id\}`, body: \{ state: next \}, method: "PUT" \}/);
+    expect(control).toMatch(/run\(\{ url: `\/api\/v1\/admin\/modules\/\$\{id\}`, stateful: true, body: \{ state: next \}, method: "PUT" \}/);
     expect(control).not.toMatch(/requestId|rid\(\)/);   // the hook gives the request id, kept for a retry of the same intent
     expect(control).toMatch(/<button disabled=\{busy\}/);
     expect(control).toContain("{region}");   // the result and any failure announced in the area's live regions
