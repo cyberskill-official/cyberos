@@ -4452,6 +4452,34 @@ class GodHolderRecords(unittest.TestCase):
         self.assertIn("PRG-004 carries the label kit-agent for Kit Tester", out)
         self.assertNotIn("PRG-003 carries the label", out)   # written before the revocation's commit
 
+    def test_an_end_by_non_renewal(self):
+        """Coordinator decision on merge01-19-nonrenewal-revoke: an end by non-renewal has no god-revoke: row. The commit
+        that moves the holder into [[roles.former]] places its rows: the rows before it count, the rows after it fail,
+        whatever time they state."""
+        override = f"**Set aside.** override:C-12 subject:{'d' * 40}"
+        self.records([self.GRANT, self.holder_dec(2, override)],
+                     [f"| PRG-004 | 2099-01-01 10:15 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |"])
+        self.revoke()   # the move into [[roles.former]], with until 10:30
+        self.records([], ["| PRG-006 | 2099-01-01 10:59 +0700 | Grant DEC-001 not renewed at the monthly review | done | Claude (analyst) | f |"], session=False)
+        code, out = self.records([], session=False)
+        self.assertEqual(code, 0, out[-3000:])   # the rows before the move still count
+        code, out = self.records([self.holder_dec(3, override, 20)],
+                                 [f"| PRG-007 | 2099-01-01 10:20 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        for late in ("DEC-003", "PRG-007"):
+            self.assertIn(f"{late} carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until", out)
+        for old in ("DEC-002", "PRG-004"):
+            self.assertNotIn(f"{old} carries the label", out)
+
+    def test_a_move_git_cannot_place(self):
+        """With no commit that moves the holder into [[roles.former]] (here the move is not committed), no row of the
+        former holder counts (fail closed)."""
+        self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}")])
+        self.revoke(commit=False)
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("DEC-002 carries the label kit-agent for Kit Tester", out)
+
     def test_with_no_commit_of_the_grant_every_holder_row_is_listed(self):
         """When git cannot place the grant row (here it is not committed), every progress row counts as after it."""
         self.records([], [f"| PRG-003 | 2099-01-01 09:00 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |",
@@ -4460,12 +4488,12 @@ class GodHolderRecords(unittest.TestCase):
         with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write("\n- fixture DEC-001\n")
         self.assertEqual(self.listed(run(self.root)[1]), ["PRG-003"])
 
-    def revoke(self, until="2099-01-01 10:30 +0700"):
-        """Moves the holder to [[roles.former]] with `until` (M-2, round 3)."""
+    def revoke(self, until="2099-01-01 10:30 +0700", commit=True):
+        """Moves the holder to [[roles.former]] with `until` (M-2, round 3), in its own commit unless `commit` is False."""
         self.set_god('["Kit Tester"]')
         with open(self.root / "sdd/sdd.toml", "a", encoding="utf-8") as f:
             f.write(f'\n[[roles.former]]\nrole = "god"\nname = "kit-agent"\nuntil = "{until}"\n')
-        self.commit()
+        if commit: self.commit()
 
     def test_a_former_holders_rows(self):
         """M-2 (owner decision, round 3): after the revocation, the rows the holder wrote while it held the role still
@@ -4506,7 +4534,7 @@ class GodHolderRecords(unittest.TestCase):
                 self.assertEqual(code, 1, out[-3000:])
                 self.assertIn(f"{late} carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until", out)
                 self.assertNotIn("DEC-003 carries the label", out)
-        # a former holder with no god-revoke: row cannot be placed: each of its rows fails
+        # with no god-revoke: row, the move into [[roles.former]] places the rows: rows committed after it fail
         self.setUp(); self.revoke()
         code, out = self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}")])
         self.assertEqual(code, 1, out[-3000:]); self.assertIn("DEC-002 carries the label kit-agent for Kit Tester", out)

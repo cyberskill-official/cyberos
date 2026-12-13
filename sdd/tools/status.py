@@ -715,11 +715,50 @@ def rows_since(dpos, t, dec_id):
                   if anchor is None or num(i) > anchor or first is None or k_ >= first or not when(c[1])}
 # The rows written after the revocation of each former holder: the rows after its latest god-revoke: row. A former
 # holder with no god-revoke: row cannot be placed, so each of its rows is late (fail closed).
+def ids_at(rev, path, prefix):
+    """The highest row number with `prefix` (DEC or PRG) in the log `path` at commit `rev`: 0 when the file is not there
+    at `rev`. None when git cannot read the commit."""
+    if git("rev-parse", "--verify", "-q", f"{rev}^{{commit}}") is None: return None
+    text = git("show", f"{rev}:{path.relative_to(ROOT).as_posix()}")
+    return max((int(m) for m in re.findall(rf"(?m)^\| {prefix}-(\d+) \|", text or "")), default=0)
+def former_move_anchor(name):
+    """(highest DEC number, highest PRG number) at the parent of the oldest commit whose sdd/sdd.toml lists `name` in
+    [[roles.former]] with role god: the end of a grant with no god-revoke: row (an end by non-renewal, AGENTS.md "The
+    end"). (0, 0) when that commit has no parent in this clone. None when git cannot place the move (fail closed)."""
+    rel = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
+    # git reads -G as a POSIX pattern: only a name of letters, digits, spaces, dots and "-" is given as it is
+    plain = re.fullmatch(r"[A-Za-z0-9 .-]+", name) and not name.startswith("-")
+    listed = git("log", "--reverse", "--format=%H", "-G", name.replace(".", "[.]"), "--", rel) if rel and plain else None
+    for c_ in (listed or "").split():
+        try:
+            former = sdd_config.loads(git("show", f"{c_}:{rel}") or "").get("roles", {}).get("former", [])
+        except Exception:
+            continue
+        if any(isinstance(e, dict) and e.get("role") == "god" and sdd_config.person(str(e.get("name", ""))) == sdd_config.person(name)
+               for e in (former if isinstance(former, list) else [])):
+            parent = git("rev-parse", "--verify", "-q", c_ + "^")
+            if not parent: return 0, 0
+            d_, p_ = ids_at(parent, DECISIONS, "DEC"), ids_at(parent, PROGRESS, "PRG")
+            return None if d_ is None or p_ is None else (d_, p_)
+    return None
+# The rows written after the end of each former holder's grant. The end is its latest god-revoke: row (rows_since()).
+# With no such row (an end by non-renewal), the end is the commit that moved it into [[roles.former]]
+# (former_move_anchor()): each decision row and each progress row with a higher number than the parent of that commit
+# held, and, as an extra condition, the progress rows from the first one dated at or after `until`. When git cannot place
+# the end, each row of the former holder is late (fail closed).
 FORMER_LATE = {}
 for f in FORMER_HOLDERS:
     revokes_ = [r for r in GOD_TOKENS.get(f["name"].casefold(), []) if r[0] == "revoke"]
-    FORMER_LATE[f["name"]] = (rows_since(revokes_[-1][3], revokes_[-1][2], revokes_[-1][1]) if revokes_
-                              else {i for i, _, _ in decs + prg})
+    if revokes_:
+        FORMER_LATE[f["name"]] = rows_since(revokes_[-1][3], revokes_[-1][2], revokes_[-1][1]); continue
+    moved_ = former_move_anchor(f["name"])
+    if moved_ is None:
+        FORMER_LATE[f["name"]] = {i for i, _, _ in decs + prg}; continue
+    t_ = sdd_config.parse_time(f["until"])
+    first_ = next((k_ for k_, (_, c, _) in enumerate(prg) if t_ and when(c[1]) and when(c[1]) >= t_), None)
+    FORMER_LATE[f["name"]] = ({i for i, _, _ in decs if num(i) > moved_[0]}
+                              | {i for k_, (i, c, _) in enumerate(prg) if num(i) > moved_[1] or first_ is None
+                                 or k_ >= first_ or not when(c[1])})
 def former_label(cell):
     """The [[roles.former]] god entry other than the approver whose label "<holder> for <approver>" the actor cell `cell`
     carries, else None."""

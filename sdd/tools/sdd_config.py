@@ -303,6 +303,12 @@ def _toml_reader():
 
 
 TOML_PARSER = _toml_reader()[1]
+
+
+def loads(text):
+    """The TOML text `text` as a dict, read as load() reads the file (tomllib, else the subset parser). It raises when
+    the text is not TOML. It adds no defaults."""
+    return _toml_reader()[0](text)
 BASELINE_KEYS = {"version": str, "path": str, "tag": str, "marker_id": str, "required": bool, "sha256": str, "bytes": int}
 
 
