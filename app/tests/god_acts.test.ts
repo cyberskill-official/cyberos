@@ -1009,6 +1009,55 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
       await refusedEach([[`update god_direction_tokens set revoked_at = null, revoked_by = null where id = $1`, [t], "god:direction_missing"]]);
     });
   });
+  // the review of 0177 (security): a move of a holding is a grant, and a token's expiry is only made earlier while the token is live
+  it("a GOD change that moves or re-attributes a holding is a grant: god:not_owner unless the act names it, and never to a person not admitted", async () => {
+    await withRollback(db, async () => {
+      const other = await f.person("Moved Holder");
+      await rpc("grant_god", [other, U.stephen, rid()]);
+      const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [other]);
+      await applyingFixture(["core:range_ended_once", "core:record_immutable"], "god_holders", gh);
+      await refusedEach([
+        [`update god_holders set user_id = $2 where id = $1`, [gh, member], "god:not_owner"],
+        [`update god_holders set granted_by = $2 where id = $1`, [gh, holder], "god:not_owner"],
+      ]);
+    });
+    await withRollback(db, async () => {
+      const other = await f.person("Moved Holder");
+      await rpc("grant_god", [other, U.stephen, rid()]);
+      const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [other]);
+      const waiting = randomUUID();
+      await q(`insert into users (id, email) values ($1, $2)`, [waiting, `waiting-${waiting.slice(0, 8)}@example.test`]);
+      // the act names god:not_owner on the holding: the move is made, but never to a person who is not admitted
+      await applyingFixture(["core:range_ended_once", "god:not_owner"], "god_holders", gh);
+      await refusedEach([[`update god_holders set user_id = $2 where id = $1`, [gh, waiting], "god:holder_not_admitted"]]);
+      expect(await q(`update god_holders set user_id = $2, granted_by = $3 where id = $1 returning id`, [gh, member, holder])).toHaveLength(1);
+    });
+  });
+  it("a person who holds GOD without a standing statement does not become an agent, also by an act that names god:not_owner (god:standing_statement_missing)", async () => {
+    await withRollback(db, async () => {
+      const p = randomUUID();
+      await q(`insert into users (id, email) values ($1, $2)`, [p, `kind-${p.slice(0, 8)}@example.test`]);
+      await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [p, U.stephen]);
+      await applyingFixture(["god:not_owner"], "users", p);
+      await refusedEach([[`update users set kind = 'service' where id = $1`, [p], "god:standing_statement_missing"]]);
+    });
+  });
+  it("a GOD change of a token's expiry only makes a live token end earlier: an extension, and any change of an expired or revoked token, is refused god:direction_missing", async () => {
+    await withRollback(db, async () => {
+      const t = await token();
+      const expired = (await q<{ id: string }>(`insert into god_direction_tokens (token_sha256, identity, person, session_id, created_at, expires_at, request_id)
+        select $1, identity, person, 's-old', now() - interval '2 days', now() - interval '1 day', $2 from god_direction_tokens where id = $3 returning id`,
+        [sha(randomUUID()), rid(), t]))[0].id;
+      await applyingFixture(["core:range_ended_once", "core:record_immutable"], "god_direction_tokens", t);
+      await refusedEach([
+        [`update god_direction_tokens set expires_at = expires_at + interval '1 hour' where id = $1`, [t], "god:direction_missing"],
+        [`update god_direction_tokens set expires_at = expires_at - interval '1 hour' where id = $1`, [expired], "god:direction_missing"],
+      ]);
+      expect(await q(`update god_direction_tokens set expires_at = expires_at - interval '1 hour' where id = $1 returning id`, [t])).toHaveLength(1);
+      expect(await q(`update god_direction_tokens set revoked_at = now(), revoked_by = $2 where id = $1 returning id`, [t, U.stephen])).toHaveLength(1);
+      await refusedEach([[`update god_direction_tokens set expires_at = expires_at - interval '1 minute' where id = $1`, [t], "god:direction_missing"]]);
+    });
+  });
   it("inside a GOD act the pending owner recovery's columns, and the decisions of the owner's role, refuse a change or delete with the cancel's code", async () => {
     const CANCEL = /^ERR_FORBIDDEN: \[god:recovery_cancel_not_owner\] /;
     const SETTINGS = GOD_CODES.recovery_cancel_not_owner.also.find((x) => x.sentence.includes("installation settings"))!.sentence;
