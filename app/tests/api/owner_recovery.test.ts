@@ -3,15 +3,20 @@
 // owner recovery, recorded as a decision with the actor and the time; a cancel by anyone else is refused (403) and changes nothing,
 // and with nothing pending the route answers 409 with the state as its reason. The administration screen's read shows S the pending
 // owner recovery with its expiry and nobody else. No route of the application starts an owner recovery: only the operator's
-// installer command calls start_owner_recovery (the source is searched).
+// installer command calls start_owner_recovery (the source is searched). The lock-out drill (T-GOD03-08): a holder's GOD act cancels
+// no pending owner recovery through the cancel route or the routes of a GOD act, whatever code it names.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { boot, as, req, res, state, serverMock } from "./_harness";
+import { boot, as, ctx, req, res, state, serverMock } from "./_harness";
 import { AUTH_STAND_IN, U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import { POST as cancel } from "@/app/api/v1/admin/owner/recovery/cancel/route";
+import { POST as proposeRoute } from "@/app/api/v1/god/acts/route";
+import { POST as approvalRoute } from "@/app/api/v1/god/acts/[actId]/approval/route";
+import { GET as subjectRoute } from "@/app/api/v1/god/subjects/[kind]/[id]/route";
+import { GOD_NEVER_SET_ASIDE, godRuleCodes } from "@/domain/god";
 import { OWNER_RECOVERY_CANCEL_REFUSALS, OWNER_RECOVERY_DAYS } from "@/domain/membership";
 
 const rid = () => randomUUID();
@@ -125,5 +130,39 @@ describe("AC-65 no route of the GUI or API starts an owner recovery", () => {
     const r = await post({ decisionId: rid(), requestId: rid(), email: `someone.${randomUUID().slice(0, 8)}@first-owner.example.test`, operator: "Op", reason: "x" });
     expect(r.status).toBe(409);
     expect(await world()).toEqual(before);
+  });
+});
+
+// T-GOD03-08, the lock-out drill's direct requests (AC-65, AC-GOD-06; DEC-429): a holder who is not S cannot cancel a pending owner
+// recovery through any route, whatever code an act names. PGlite only, as tests/api/god_acts.test.ts: this case grants GOD to a
+// seeded member, and on the staging branch that grant stays after the run.
+describe.skipIf(!!process.env.STAGING_DATABASE_URL)("AC-65 the lock-out drill: no holder's GOD act cancels a pending owner recovery (T-GOD03-08)", () => {
+  const acts = (path: string, body: unknown) => new Request(`http://test.local/api/v1/god/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const REFUSED = { error: "FORBIDDEN", reason: "recovery_cancel_not_owner", message: "[god:recovery_cancel_not_owner] Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act." };
+  it("the cancel route refuses the holder; the act route refuses an act of the cancel, and an act that clears the pending recovery is refused when approved", async () => {
+    await q(`select grant_god($1, $2, $3)`, [U.demo, U.stephen, rid()]);
+    const started = await start();
+    const before = await world();
+    as(U.demo);
+    expect(await post({ decisionId: started.decision_id, requestId: rid() })).toEqual({ status: 403, body: REFUSED });
+    const settable = Object.keys(godRuleCodes()).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(c));
+    for (const ruleCodes of [["core:record_immutable"], settable]) {
+      const label = ruleCodes.length > 1 ? "every settable code" : ruleCodes[0];
+      // the cancel is no operation of an act: 422, and no act is written
+      const p = await res(proposeRoute(acts("acts", { operation: "cancel_owner_recovery", ruleCodes, subjectKind: "installation",
+        subjectId: "00000000-0000-0000-0000-000000000000", subjectSha256: "0".repeat(64), args: { p_decision_id: started.decision_id }, requestId: rid() })));
+      expect(p.status, label).toBe(422);
+      expect(p.body.message, label).toContain("the operation cancel_owner_recovery is not one a GOD act runs");
+      // a GOD change that clears the pending recovery's columns is proposed, and its approval is refused with the cancel's code
+      const subjectSha256 = (await res(subjectRoute(new Request("http://test.local/api/v1/god/subjects/installation_settings/1"), ctx({ kind: "installation_settings", id: "1" })))).body.subject_sha256;
+      const change = await res(proposeRoute(acts("acts", { operation: "god_change", ruleCodes, subjectKind: "installation_settings", subjectId: "1", subjectSha256,
+        args: { p_fields: { owner_recovery_email: null, owner_recovery_started_at: null, owner_recovery_decision_id: null } }, requestId: rid() })));
+      expect(change.status, label).toBe(201);
+      const approved = await res(approvalRoute(acts(`acts/${change.body.act_id}/approval`, { statementSha256: change.body.statement_sha256, requestId: rid() }), ctx({ actId: change.body.act_id })));
+      expect(approved, label).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "recovery_cancel_not_owner", message: expect.stringMatching(/^\[god:recovery_cancel_not_owner\] /) } });
+    }
+    expect(await world()).toEqual(before);
+    as(U.stephen);
+    expect(await view(U.stephen)).toMatchObject({ pending: true, decision_id: started.decision_id });
   });
 });
