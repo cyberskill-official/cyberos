@@ -1,0 +1,52 @@
+#!/usr/bin/env node
+// The CyberOS CLI (T-CH01-04; spec §27 REQ-CH-02, REQ-CH-03; ADR-017 point 5). See USAGE. Exit codes: 0 done, 1 refused or
+// failed, 2 usage. The credential is never printed.
+import { pathToFileURL } from "node:url";
+import { apiClient, callTool, CliError, listTools, login, logout, platformKeychain, readSettings, refusalText } from "./lib.mjs";
+import { serveStdio } from "./mcp.mjs";
+
+export const USAGE = `Usage:
+  cyberos login <installation address> [--device NAME]   pair this device: approve in your browser
+  cyberos logout                                         revoke this device's credential and remove it
+  cyberos tools                                          list the tools open to you now
+  cyberos call <tool> [JSON input]                       call a tool; its answer is printed as JSON
+  cyberos mcp                                            serve local MCP over stdio
+`;
+
+/** Runs the CLI with the arguments; returns the exit code. `io` replaces the world in tests. */
+export async function main(argv, io = {}) {
+  const out = io.stdout ?? process.stdout, err = io.stderr ?? process.stderr;
+  const say = (s) => out.write(`${s}\n`);
+  const keychain = io.keychain ?? (() => platformKeychain())();
+  const fetchImpl = io.fetch ?? globalThis.fetch;
+  const [cmd, ...rest] = argv;
+  try {
+    if (cmd === "login" && rest[0]) {
+      const d = rest.indexOf("--device");
+      await login({ installation: rest[0], device: d >= 0 && rest[d + 1] ? rest[d + 1] : undefined, keychain, fetchImpl, say, open: io.open, waitMs: io.waitMs, settingsFile: io.settingsFile });
+      return 0;
+    }
+    if (cmd === "logout") { await logout({ keychain, fetchImpl, say, settings: readSettings(io.settingsFile), settingsFile: io.settingsFile }); return 0; }
+    const api = () => apiClient({ keychain, fetchImpl, settings: readSettings(io.settingsFile) });
+    if (cmd === "tools") {
+      for (const t of await listTools(await api())) say(`${t.name}\t${t.kind}\t${t.method} ${t.route}\t${t.summary}`);
+      return 0;
+    }
+    if (cmd === "call" && rest[0]) {
+      let input = {};
+      if (rest[1] !== undefined) { try { input = JSON.parse(rest[1]); } catch { throw new CliError("bad_input", "The input is not JSON."); } }
+      const r = await callTool(await api(), rest[0], input);
+      if (r.ok) { say(JSON.stringify(r.data, null, 2)); return 0; }
+      err.write(`Refused (${r.status}): ${refusalText(r)}\n`);
+      return 1;
+    }
+    if (cmd === "mcp") { await serveStdio(await api(), io.stdin, out); return 0; }
+    err.write(USAGE);
+    return 2;
+  } catch (e) {
+    err.write(`${e instanceof CliError ? e.message : `The CLI failed: ${e instanceof Error ? e.message : String(e)}`}\n`);
+    return 1;
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) process.exitCode = await main(process.argv.slice(2));
