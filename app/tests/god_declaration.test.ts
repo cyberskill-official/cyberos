@@ -596,7 +596,7 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     expect([...sessionRaisers].sort()).toEqual(SESSION_CODE_RAISERS);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
     // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), the cancel's
-    // code, which cancel_owner_recovery raises, token_created_fixed, which T-GOD03-03's trigger raises, and the three codes of a
+    // code, which cancel_owner_recovery raises, token_created_fixed, which a trigger function raises (0176, T-GOD03-03), and the three codes of a
     // grant's statement, which grant_god raises: from revision v0.29 a declared operation, no longer a function of the act path
     // (T-GOD03-02); a GOD act names none of the three, as each is on the never list
     expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:standing_statement_missing", "god:statement_stale",
@@ -789,9 +789,11 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "god_change#3": "god_acts",
       "god_change#4": "god_acts",
       "god_change#5": "god_acts",
+      "god_change#6": "god_acts",   // 0176 (T-GOD03-03): a foreign key that the change breaks
       "god_delete#1": "god_acts",
       "god_delete#2": "god_acts",
       "god_delete#3": "god_acts",
+      "god_delete#4": "god_acts",   // 0176 (T-GOD03-03): a foreign key that the delete breaks
       "propose_god_act#1": "god_acts",
       "propose_god_act#2": "god_acts",
       "propose_god_act#3": "god_acts",
@@ -821,6 +823,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "god_acts_guard#4": "god_acts",
       "god_acts_guard#5": "god_acts",
       "god_acts_guard#6": "god_acts",
+      "god_acts_guard#7": "god_acts",   // 0176 (T-GOD03-03): the act being applied does not change its own row
       "god_acts_no_truncate#1": "god_acts",
       "profile_enable_guard#1": "profiles",
       "god_run_operation#3": "god_acts",                  // T-GOD02-04c: a reason no declaration holds

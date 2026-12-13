@@ -75,66 +75,59 @@ describe("god_change: the named fields of the subject, inside the act that names
       expect(await approve(withIt)).toMatchObject({ status: "applied", result: { status: "changed" } });
     });
   });
-  it("a person's address changes only to the account's own sign-in address, lowered and trimmed; on S's row too; a changed address makes the act stale", async () => {
+  // revision v0.29 (DEC-427, DEC-430, DEC-507; T-GOD03-03, migration 0176): the users row of S, of a holder and of an identity, its
+  // address and its admission included (L7), the sign-in handovers and the installation settings are subjects of a GOD change. An
+  // act that changes them names only the rules it sets aside; no cause of god:not_owner refuses it.
+  it("a person's address changes by an act to any address, S's row with other fields too; nothing refuses it at proposal (T-GOD03-03)", async () => {
     await withRollback(db, async () => {
-      await signIn(member, "  Member.SignIn@Example.test ");
-      await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: { email: "other@example.test" } }), notOwner("user-email"));
-      const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { email: "member.signin@example.test" } });
+      await signIn(member, "member.signin@example.test");
+      const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { email: "other@example.test" } });
       expect(await approve(a)).toMatchObject({ status: "applied" });
-      expect((await q<{ email: string }>(`select email from users where id = $1`, [member]))[0].email).toBe("member.signin@example.test");
+      expect((await q<{ email: string }>(`select email from users where id = $1`, [member]))[0].email).toBe("other@example.test");
     });
     await withRollback(db, async () => {
-      // S's own row: the address alone, to S's sign-in address
+      // S's own row, with an address that is not S's sign-in address and another field: a lock-out act (R-78), which only the
+      // statement warns of
       await signIn(U.stephen, "s.owner@example.test");
-      // with another field it is no longer the address alone: S's row is refused
-      await refused(() => propose("god_change", ["C-26"], "users", U.stephen, { p_fields: { email: "s.owner@example.test", display_name: "x" } }), notOwner("owner-row"));
-      const a = await propose("god_change", ["C-26"], "users", U.stephen, { p_fields: { email: "s.owner@example.test" } });
-      // the sign-in address changed since the proposal: no longer the account's own, so the act is stale
-      await signIn(U.stephen, "s.moved@example.test");
-      expect(await approve(a)).toMatchObject({ status: "stale", state: "stale" });
-    });
-    await withRollback(db, async () => {
-      // no sign-in account: no address is the account's own
-      await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: { email: "member@example.test" } }), notOwner("user-email"));
+      const a = await propose("god_change", ["C-26"], "users", U.stephen, { p_fields: { email: "s.elsewhere@example.test", display_name: "Renamed S" } });
+      expect(await approve(a)).toMatchObject({ status: "applied" });
+      expect((await q<{ email: string; display_name: string }>(`select email, display_name from users where id = $1`, [U.stephen]))[0])
+        .toEqual({ email: "s.elsewhere@example.test", display_name: "Renamed S" });
     });
   });
-  it("a change of a person's admitted_at or admitted_by is refused user-admission at proposal, and nothing is written (revision v0.27.3, DEC-457)", async () => {
+  it("a change of a person's admitted_at or admitted_by is applied by an act (L7; before revision v0.29 the cause user-admission refused it)", async () => {
     await withRollback(db, async () => {
-      const acts = async () => Number((await q<{ n: string }>(`select count(*) as n from god_acts`))[0].n);
       const admission = async (id: string) => (await q<{ at: string | null; by: string | null }>(`select admitted_at::text as at, admitted_by::text as by from users where id = $1`, [id]))[0];
       const waiting = randomUUID();
       await q(`insert into users (id, email) values ($1, $2)`, [waiting, `waiting-${waiting.slice(0, 8)}@example.test`]);
-      await signIn(member, "member.admission@example.test");
-      const before = { acts: await acts(), member: await admission(member), waiting: await admission(waiting) };
-      // an end of the admission, a change of who admitted, and both, alone or with other fields, the own address included
-      for (const fields of [{ admitted_at: null }, { admitted_by: null }, { admitted_by: U.stephen }, { admitted_at: null, admitted_by: null },
-        { display_name: "Renamed", admitted_at: null }, { email: "member.admission@example.test", admitted_at: null }])
-        await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: fields }), notOwner("user-admission"));
-      // a start of an admission for a person who waits
-      await refused(() => propose("god_change", ["C-26"], "users", waiting, { p_fields: { admitted_at: new Date().toISOString(), admitted_by: U.stephen } }),
-        notOwner("user-admission"));
-      expect({ acts: await acts(), member: await admission(member), waiting: await admission(waiting) }).toEqual(before);
-      // another field of the same row is still proposed
-      expect(await propose("god_change", ["C-26"], "users", member, { p_fields: { display_name: "Renamed" } })).toMatchObject({ status: "proposed" });
+      // the end of a member's admission, and the start of one for a person who waits
+      const end = await propose("god_change", ["C-26"], "users", member, { p_fields: { admitted_at: null, admitted_by: null } });
+      expect(await approve(end)).toMatchObject({ status: "applied" });
+      expect(await admission(member)).toEqual({ at: null, by: null });
+      const start = await propose("god_change", ["C-26"], "users", waiting, { p_fields: { admitted_at: new Date().toISOString(), admitted_by: U.stephen } });
+      expect(await approve(start)).toMatchObject({ status: "applied" });
+      expect((await admission(waiting)).by).toBe(U.stephen);
     });
   });
-  it("a person who becomes a GOD holder after the proposal makes the act stale (DEC-370)", async () => {
+  it("a person who becomes a GOD holder after the proposal: the act still applies, as a holder's row is a subject (T-GOD03-03)", async () => {
     await withRollback(db, async () => {
       const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { display_name: "Renamed" } });
       await rpc("grant_god", [member, U.stephen, rid()]);
-      expect(await approve(a)).toMatchObject({ status: "stale" });
-      expect((await q<{ d: string }>(`select display_name as d from users where id = $1`, [member]))[0].d).toBe("Member Person");
+      expect(await approve(a)).toMatchObject({ status: "applied" });
+      expect((await q<{ d: string }>(`select display_name as d from users where id = $1`, [member]))[0].d).toBe("Renamed");
     });
   });
-  it("the installation settings, a sign-in handover and an agent are refused at proposal", async () => {
+  it("a sign-in handover is changed by an act, and a person whose rows include one is proposed for a delete (T-GOD03-03)", async () => {
     await withRollback(db, async () => {
       const [{ id: h }] = await q<{ id: string }>(`insert into shell_handovers (code_hash, challenge, user_id, expires_at) values ($1, $2, $3, now() + interval '1 minute') returning id`,
         ["a".repeat(64), "b".repeat(43), member]);
-      await db.exec("savepoint s");
-      await refused(() => propose("god_change", ["C-26"], "shell_handovers", h, { p_fields: { used_at: new Date().toISOString() } }), notOwner("sign-in-handover"));
-      await db.exec("rollback to savepoint s");
-      // a person whose rows include a sign-in handover: their delete is refused, the dependent named
-      await refused(() => propose("god_delete", ["C-26"], "users", member), notOwner("dependent"));
+      const used = new Date().toISOString();
+      const a = await propose("god_change", ["C-26"], "shell_handovers", h, { p_fields: { used_at: used } });
+      expect(await approve(a)).toMatchObject({ status: "applied" });
+      expect((await q<{ u: boolean }>(`select used_at is not null as u from shell_handovers where id = $1`, [h]))[0].u).toBe(true);
+      const d = await propose("god_delete", ["C-26"], "users", member);
+      expect(d).toMatchObject({ status: "proposed" });
+      expect(d.statement).toContain(h);   // the handover is listed among the dependents
     });
   });
 });

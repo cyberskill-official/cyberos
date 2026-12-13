@@ -85,8 +85,9 @@ describe("the core's new rule codes are declared and asked of god_set_aside (DEC
 
 describe("each rule code of the core's guards is set aside in a fixture act and refused without one (REQ-GOD-05, REQ-GOD-11)", () => {
   it("core:record_immutable (forbid_change): a decision row is deleted only inside an act naming it and that row", async () => {
-    const id = (await one<{ id: string }>(`insert into installation_decisions (method, actor_id, email, request_id) values ('handover', $1, 'x@example.test', $2) returning id`,
-      [U.stephen, randomUUID()])).id;
+    // a decision that the recovery does not read: the decisions of the owner's role refuse with the cancel's code (T-GOD03-03)
+    const id = (await one<{ id: string }>(`insert into installation_decisions (method, actor_id, email, request_id, reason, subject_user)
+      values ('admission-ended', $1, 'x@example.test', $2, 'Left the organization', $3) returning id`, [U.stephen, randomUUID(), U.demo])).id;
     const del = () => q(`delete from installation_decisions where id = $1`, [id]);
     await refusedAlways("core:record_immutable", "installation_decisions", id, del);
     await run(async () => {
@@ -256,12 +257,14 @@ describe("read_module_events and the owner's records (review round 1, M2 and L2)
     await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:evolve:off\]/); }, [[STREAM, "C-26"], "installation", INSTALLATION]);
     await run(async () => { await off(); expect(await read("evolve")()).toHaveLength(0); }, [[STREAM, "module:module_off"], "installation", INSTALLATION]);
   });
-  it("range_end_guard asks god_set_aside for no owner record (god_owner_record_kinds): an act naming the row does not let it through", async () => {
+  it("range_end_guard asks god_set_aside for the owner's record too (revision v0.29, T-GOD03-03): only an act naming the code on the row lets it through", async () => {
     const row = await one<{ id: string }>(`select id from org_admins where effective_to is null limit 1`);
     const del = () => q(`delete from org_admins where id = $1`, [row.id]);
     const rewrite = () => q(`update org_admins set effective_from = effective_from - interval '1 second' where id = $1`, [row.id]);
-    await run(async () => { await expect(del()).rejects.toThrow(/\[core:record_immutable\]/); }, [["core:record_immutable"], "org_admins", row.id]);
-    await run(async () => { await expect(rewrite()).rejects.toThrow(/\[core:range_ended_once\]/); }, [["core:range_ended_once"], "org_admins", row.id]);
+    await run(async () => { await expect(del()).rejects.toThrow(/\[core:record_immutable\]/); }, [["core:range_ended_once"], "org_admins", row.id]);
+    await run(async () => { await expect(rewrite()).rejects.toThrow(/\[core:range_ended_once\]/); }, [["core:range_ended_once"], "org_admins", randomUUID()]);
+    await run(async () => { await del(); expect(await q(`select 1 from org_admins where id = $1`, [row.id])).toEqual([]); }, [["core:record_immutable"], "org_admins", row.id]);
+    await run(async () => { await rewrite(); }, [["core:range_ended_once"], "org_admins", row.id]);
   });
 });
 
@@ -504,7 +507,7 @@ describe("who is S, the holdings and the operations of an act: each settable cod
       expect(await q(`select entry_kind from god_record where holder_id = $1 order by seq`, [p.id])).toEqual([{ entry_kind: "grant" }, { entry_kind: "revocation" }]);
     });
   });
-  it("correct_god_entry (god:not_corrector), set_answerable_person (god:not_answerable_changer) and revoke_direction_token (god:not_token_revoker)", async () => {
+  it("correct_god_entry (god:not_corrector), set_answerable_person (god:not_answerable_changer) and revoke_direction_token (god:not_token_revoker, on its token row since T-GOD03-03)", async () => {
     // the entry to correct: S's grant of GOD to a person, in the same transaction
     const entry = async () => {
       await q(`select grant_god($1::uuid, $2::uuid, $3::uuid, 'session')`, [U.demo, U.stephen, rid()]);
@@ -528,7 +531,13 @@ describe("who is S, the holdings and the operations of an act: each settable cod
       await db.exec("savepoint s");
       await expect(q(`select revoke_direction_token($1, $2, $3)`, [token, U.demo, rid()])).rejects.toThrow(/^ERR_NOT_FOUND: \[god:not_token_revoker\] /);
       await db.exec("rollback to savepoint s");
+      // an act on the installation, or on another token, does not set it aside: the token row is the subject (DEC-430)
       await applyingAct(["god:not_token_revoker"], "installation", INSTALLATION);
+      await db.exec("savepoint i");
+      await expect(q(`select revoke_direction_token($1, $2, $3)`, [token, U.demo, rid()])).rejects.toThrow(/^ERR_NOT_FOUND: \[god:not_token_revoker\] /);
+      await db.exec("rollback to savepoint i");
+      await q(`select set_config('cyberos.god_act', '', true)`);
+      await applyingAct(["god:not_token_revoker"], "god_direction_tokens", token);
       expect(await status(`select revoke_direction_token($1, $2, $3) as r`, [token, U.demo, rid()])).toMatchObject({ status: "revoked" });
     });
   });
@@ -656,7 +665,7 @@ describe("who is S, the holdings and the operations of an act: each settable cod
       expect(await xr(`select cancel_owner_recovery($1, $2, $3) as r`, [named.id, again.decision_id, rid()])).toMatchObject({ status: "cancelled" });
     } finally { await x.close(); }
   }, 120_000);
-  it("the decisions of the owner's role: a GOD act changes no method, time or act, deletes no handover by a GOD act, and adds no first-owner or recovery decision; another decision as before", async () => {
+  it("the decisions of the owner's role: a GOD act changes or deletes none of them, changes no method, time or act, and adds no first-owner or recovery decision; another decision as before (T-GOD03-03)", async () => {
     await withRollback(db, async () => {
       // the decision of a handover by a GOD act (written here without one), and one of a handover without an act
       const [{ id: byAct }] = await q<{ id: string }>(`insert into installation_decisions (method, actor_id, email, request_id, god_act_id)
@@ -676,9 +685,17 @@ describe("who is S, the holdings and the operations of an act: each settable cod
           .rejects.toThrow(forbidden("god:recovery_cancel_not_owner"));
         await db.exec("rollback to savepoint s");
       }
-      // the other decision is the act's subject in no way here: forbid_change refuses it, as before (core:record_immutable)
+      // a handover without an act is a decision of the owner's role too: refused with the cancel's code (T-GOD03-03)
+      for (const sql of [`delete from installation_decisions where id = $1`, `update installation_decisions set reason = 'x' where id = $1`]) {
+        await db.exec("savepoint s");
+        await expect(q(sql, [plain]), sql).rejects.toThrow(forbidden("god:recovery_cancel_not_owner"));
+        await db.exec("rollback to savepoint s");
+      }
+      // another decision, the act's subject in no way here: forbid_change refuses it, as before (core:record_immutable)
+      const [{ id: other }] = await q<{ id: string }>(`insert into installation_decisions (method, actor_id, email, request_id, reason, subject_user)
+        values ('admission-ended', $1, 'z@example.test', $2, 'Left the organization', $3) returning id`, [U.stephen, rid(), U.demo]);
       await db.exec("savepoint s");
-      await expect(q(`delete from installation_decisions where id = $1`, [plain])).rejects.toThrow(/\[core:record_immutable\]/);
+      await expect(q(`delete from installation_decisions where id = $1`, [other])).rejects.toThrow(/\[core:record_immutable\]/);
       await db.exec("rollback to savepoint s");
     });
   });

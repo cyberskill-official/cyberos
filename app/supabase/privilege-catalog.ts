@@ -360,8 +360,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "runs an act's declared operation as its holder; called only by god_apply_act" },
   { kind: "function", object: "public.god_apply_act(uuid, uuid, bigint)", since: "0148",
     reason: "applies an act and appends its entry in one transaction; called only by approve_god_act and propose_god_act" },
-  { kind: "function", object: "public.god_owner_record_kinds()", since: "0148",
-    reason: "the record kinds no GOD act changes or deletes (god.ts, review round 1, M2); called only by propose_god_act" },
   { kind: "function", object: "public.god_act_fn_done(jsonb)", since: "0148",
     reason: "clears an act function's flag before it returns (review round 1, L3); called only by the act functions" },
   // 0149 (T-GOD02-06): the readers, the check, the exports' manifests and the restore entry (REQ-GOD-06, -07, -08; ADR-016 points 5 and 6)
@@ -520,4 +518,9 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the trigger function that writes the stale mark on a raiser's pending requests when the raiser stops passing the checks (DEC-248 clause 2); no EXECUTE beyond the owner" },
   { kind: "function", object: "public.approval_requests_close_by_god_act()", since: "0166",
     reason: "the trigger function: a decided GOD act closes its requests (ADR-019 point 3)" },
+  // 0176 (T-GOD03-03): the rows that ADR-016 point 4 keeps out of a GOD change or delete. god_owner_record_kinds() went in 0176
+  { kind: "function", object: "public.god_direction_tokens_created_fixed()", since: "0176",
+    reason: "the trigger function that refuses a change of a direction token's created_at, also by a GOD act (god:token_created_fixed)" },
+  { kind: "function", object: "public.installation_settings_recovery_fixed()", since: "0176",
+    reason: "the trigger function that refuses, inside a GOD act, a change or delete of the pending owner recovery (REQ-DIST-15)" },
 ];
