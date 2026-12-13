@@ -4,7 +4,7 @@
 The archive's list equals the allow-list; a seeded sdd/records/ file, approved-subject file, .env file, .git directory or
 deny-listed value fails the build; release.json's digests match the files; a test key signs, the verifier accepts, and a
 changed byte is refused. The builds read this repository's own migrations at HEAD, as a release candidate."""
-import base64, gzip, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, unittest
+import argparse, base64, gzip, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, unittest
 from unittest import mock
 from datetime import datetime, timezone
 from pathlib import Path
@@ -539,6 +539,11 @@ class Signing(unittest.TestCase):
             with self.assertRaisesRegex(ReleaseError, "--published"): sdd_release.name_refusal("2027.2.2", False, str(self.d / "none"))
             sdd_release.name_refusal("2027.2.2", 1, str(published))   # the next build, in the build's month: no refusal
         finally: sdd_release.clean_checkout, sdd_release.now = real
+
+    def test_candidate_number_takes_no_leading_zero(self):   # pr500-review-lows
+        self.assertEqual(sdd_release.candidate_number("12"), 12)
+        for bad in ("01", "0", "-1", "1.0", "1000000", ""):
+            with self.subTest(bad=bad), self.assertRaises(argparse.ArgumentTypeError): sdd_release.candidate_number(bad)
 
     def test_a_tag_message_without_the_operator_action_line_is_refused_before_anything_is_built(self):   # T-VER01-03, VER-02
         published = self.d / "published.txt"; published.write_text("")
