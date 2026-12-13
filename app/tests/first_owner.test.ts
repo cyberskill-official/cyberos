@@ -1219,6 +1219,35 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.refusal(() => i!.cancel(holder.id, started.decision_id))).toMatch(CANCEL);
   });
 
+  // a reading (migration 0182): a GOD act since the cut on an ended row of the chain counts, also when it changed no column that
+  // says who is S; the rule cannot tell which column an act changed, so the cancel is refused and the owner recovery is the way out
+  it("a GOD change since the cut of an ended org_admins row of the chain refuses the first owner's cancel (the reading of 0182)", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const next = await i.signedIn("next");
+    await i.xr("hand_over_org_admin", [next.id, first.id, rid()]); await i.xr("hand_over_org_admin", [first.id, next.id, rid()]);
+    const [{ id: earlier }] = await i.xq<{ id: string }>(`select id from org_admins where user_id = $1`, [next.id]);
+    expect(await i.act(holder.id, "god_change", ["core:range_ended_once"], "org_admins", earlier, { p_fields: { created_by: holder.id } }))
+      .toMatchObject({ status: "applied", result: { status: "changed" } });
+    const started = await i.start(`someone@${DOMAIN}`);
+    expect(await i.refusal(() => i!.cancel(first.id, started.decision_id))).toMatch(CANCEL);
+  });
+
+  // the review of 0175 by the drill (migration 0182): an S whom a holder's GOD change made S cancels the pending recovery, when the same change also moves the row's
+  // effective_from to before the last first-owner decision, or gives the row a new id (the GOD record's entry then names no row)
+  for (const fields of [{ effective_from: "2000-01-01T00:00:00+00:00" }, { id: "NEWID" }] as Array<Record<string, string>>) {
+    it(`an S made by a GOD change of the current org_admins row that also changes ${Object.keys(fields)[0]} cannot cancel`, async () => {
+      i = await installation();
+      const { holder } = i;
+      const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
+      const f = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v === "NEWID" ? randomUUID() : v]));
+      expect(await i.act(holder.id, "god_change", ["core:range_ended_once"], "org_admins", row, { p_fields: { user_id: holder.id, ...f } }))
+        .toMatchObject({ status: "applied" });
+      expect(await i.owners()).toEqual([holder.id]);
+      const started = await i.start(`someone@${DOMAIN}`);
+      expect(await i.refusal(() => i!.cancel(holder.id, started.decision_id))).toMatch(CANCEL);
+    });
+  }
   it("the first owner, S again by an owner recovery, cancels after a GOD change of an earlier org_admins row: only the rows since the last owner-recovery sign-in or first-owner decision count", async () => {
     i = await installation();
     const { first, holder } = i;
