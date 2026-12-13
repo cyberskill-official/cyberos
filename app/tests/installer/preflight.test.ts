@@ -188,7 +188,7 @@ describe("a release or numbered candidate N (DEC-247)", () => {
       let edited = 0;
       const a = archiveOf(release(), (t) => { const r = t.replace(/"candidate_number": 1\b/, `"candidate_number": ${w}`); edited += Number(r !== t); return r; });
       expect(edited, w).toBe(1);
-      expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line), w).toThrow(/candidate_number/);
+      expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line), w).toThrow(new RegExp(`release.json writes candidate_number as ${w.replace(".", "\\.")}; write it as an integer from 1 to 999999`));
     }
   });
 });

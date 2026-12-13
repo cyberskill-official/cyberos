@@ -441,7 +441,9 @@ class Signing(unittest.TestCase):
                 files["release.json"] = json.dumps(manifest).encode()
                 forged = rebuild(files, {"app/functions/b.func": "a.func"})
                 sig = sign(self.d, self.key, forged, sdd_release.NAMESPACE)
-                with self.assertRaisesRegex(ReleaseError, "candidate"): sdd_release.verify(forged, sig, self.signer)
+                expected = {"None": "without its candidate_number", "0": "writes candidate_number as 0; write it as an integer from 1 to 999999",
+                            "'1'": 'writes candidate_number as "1"; write it as an integer'}.get(repr(edit.get("candidate_number", "-")), "candidate")
+                with self.assertRaisesRegex(ReleaseError, expected): sdd_release.verify(forged, sig, self.signer)
 
     def test_a_changed_byte_another_key_or_the_kit_namespace_is_refused(self):
         sig = sign(self.d, self.key, self.archive, sdd_release.NAMESPACE)

@@ -205,12 +205,13 @@ export function verifyRelease(archive, signature, signer) {
     throw new PreflightError(`release.json is not a ${FORMAT} manifest with a version`);
   // a candidate names its number N (sdd-vX.Y.Z-candidate.N, DEC-247), a release names none
   if (manifest.candidate === true) {
-    // JSON.parse reads 1.0 and 1e0 as the integer 1, which the Python tools refuse: each candidate_number in the text must be
-    // written as an integer (candidate-numbering-lows)
+    // JSON.parse reads 1.0 and 1e0 as the integer 1, and the Python tools refuse them. The text must write each
+    // candidate_number as an integer (candidate-numbering-lows)
     const written = [...manifestText.matchAll(/"candidate_number"\s*:\s*([^,}\s]*)/g)].map((m) => m[1]);
-    if (!Number.isInteger(manifest.candidate_number) || manifest.candidate_number < 1 || manifest.candidate_number > 999999
-      || !written.length || written.some((w) => !/^[1-9][0-9]{0,5}$/.test(w)))
-      throw new PreflightError("release.json marks a candidate without its candidate_number");
+    if (!("candidate_number" in manifest)) throw new PreflightError("release.json marks a candidate without its candidate_number");
+    const bad = written.find((w) => !/^[1-9][0-9]{0,5}$/.test(w));
+    if (!Number.isInteger(manifest.candidate_number) || manifest.candidate_number < 1 || manifest.candidate_number > 999999 || !written.length || bad !== undefined)
+      throw new PreflightError(`release.json writes candidate_number as ${bad ?? JSON.stringify(manifest.candidate_number)}; write it as an integer from 1 to 999999`);
   } else if (manifest.candidate !== false || "candidate_number" in manifest) throw new PreflightError("release.json is neither a release nor a numbered candidate");
   const entries = manifest.files;
   if (!Array.isArray(entries) || entries.some((f) => !f || typeof f !== "object" || typeof f.path !== "string")) throw new PreflightError("release.json lists no files");

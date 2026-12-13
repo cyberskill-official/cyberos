@@ -82,8 +82,8 @@ export function release({ version = "1.0.0", migrations = MIGRATIONS, edit }: { 
   return r;
 }
 
-/** The archive of a release (sorted by name, as the release tool writes it). `text` edits release.json's text after it is
- *  written, for a manifest that JSON.stringify cannot write (a number written as 1.0). */
+/** The archive of a release (sorted by name, as the release tool writes it). `text` edits the text of release.json after
+ *  JSON.stringify writes it, for a manifest that JSON.stringify cannot write (a number written as 1.0). */
 export function archiveOf(r: Release, text: (json: string) => string = (t) => t): Buffer {
   const all = new Map<string, Entry>();
   for (const [name, data] of r.files) all.set(name, { name, data });

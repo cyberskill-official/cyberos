@@ -614,7 +614,9 @@ def verify(archive, signature, signer):
         raise ReleaseError(f"release.json is not a {FORMAT} manifest with a version")
     # a candidate names its number, a release names none (DEC-247)
     if manifest.get("candidate") is True:
-        if not candidate_number_ok(manifest.get("candidate_number")): raise ReleaseError("release.json marks a candidate without its candidate_number")
+        if "candidate_number" not in manifest: raise ReleaseError("release.json marks a candidate without its candidate_number")
+        if not candidate_number_ok(manifest["candidate_number"]):
+            raise ReleaseError(f"release.json writes candidate_number as {json.dumps(manifest['candidate_number'])}; write it as an integer from 1 to 999999")
     elif manifest.get("candidate") is not False or "candidate_number" in manifest:
         raise ReleaseError("release.json is neither a release nor a numbered candidate")
     entries = manifest.get("files")
