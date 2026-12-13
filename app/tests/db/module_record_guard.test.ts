@@ -502,8 +502,12 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     const sw = functionBodies.get("set_module_state")!;
     expect(takes(sw)).toEqual(["pg_advisory_xact_lock module:switch"]);
     expect(sw.indexOf("pg_advisory_xact_lock")).toBeLessThan(sw.indexOf("module_state(p_module)"));
+    // install_entitlement takes it exclusively too: a file that ends a module's entitlement is ordered against writes under way
+    // (ADR-018 point 3; T-ENT01-01)
+    const install = functionBodies.get("install_entitlement")!;
+    expect(takes(install)).toEqual(["pg_advisory_xact_lock module:switch"]);
     expect(functionPairs.filter(([, b]) => b.includes("'module:switch'")).map(([n]) => n).sort())
-      .toEqual(["module_record_guard", "set_module_state", "set_profile_enabled"]);
+      .toEqual(["install_entitlement", "module_record_guard", "set_module_state", "set_profile_enabled"]);
   });
   it("lock order: set_module_state takes the switch's lock before it publishes (the stream's lock); publish_event never takes the switch's", () => {
     const sw = functionBodies.get("set_module_state")!;

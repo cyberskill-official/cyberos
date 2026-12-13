@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import type { ReactElement } from "react";
 import { boot, as, state, serverMock, req, res } from "../api/_harness";
-import { U, withRollback } from "../db";
+import { entitleModules, U, withRollback } from "../db";
 
 const SYNTHETIC = vi.hoisted(() => ({ term: "Rehearsal module term", explain: "A synthetic term of a module added by this test only." }));
 vi.mock("@/domain/modules", async (orig) => {
@@ -41,6 +41,7 @@ const installMirror = async () => {
   await state.db!.exec(withRehearsal);
   await state.db!.exec(`alter table module_switches drop constraint module_switches_module_check,
     add constraint module_switches_module_check check (module in ('sdd', 'evolve', 'rehearsal'))`);
+  await entitleModules(state.db!, ["sdd", "evolve", "rehearsal"]);   // and the entitlement file names it (T-ENT01-01, ADR-018 point 2)
 };
 
 describe("a module added to the declaration, through the real module_status (review round 2, M2)", () => {

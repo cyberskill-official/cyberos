@@ -62,6 +62,13 @@ export const MIGRATION_SEEDED = { org_policy: 1 };
  *  are the migrations' own, whatever their number, and the export's rows, made by the same migrations, replace them as
  *  org_policy's do; step 4 then checks them with every other table. */
 export const MIGRATION_DECLARED = ["module_core_writers", "module_record_kinds"];
+/** The entitlement (migration entitlement; REQ-ENT-02, ADR-018 point 2; T-ENT01-01 and -02). The installation row is the target's
+ *  own: a restore onto a new project is a new install with a new id, under which the export's files do not verify, so the export's
+ *  row is never loaded and step 4 does not compare it; the target keeps its row, or make_installation() makes one after the load.
+ *  The release's key history and the accepted files are the export's: rows the target holds (none on a new project) are replaced,
+ *  as the module declaration's are. */
+export const INSTALLATION_OWN = ["installation"];
+export const ENTITLEMENT_REPLACED = ["entitlement_signers", "entitlement_files"];
 /** The restore path is a declared core writer of kind owner session (app/src/domain/modules.ts, migration 0144; ADR-014 point 4):
  *  it runs as the tables' owner, so a module that is off in the export, or in the target, refuses none of its records. Its load
  *  transaction is still marked with this name, which changes nothing the module guard decides (revision v0.26.1). */
@@ -166,13 +173,14 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   }
   for (const name of cols.keys()) {
     if (MIGRATION_DECLARED.includes(name)) continue;   // the migrations' declaration, replaced in step 3
+    if (INSTALLATION_OWN.includes(name) || ENTITLEMENT_REPLACED.includes(name)) continue;   // the target's own id; replaced in step 3
     const n = Number((await db.query(`select count(*)::int as n from public.${ident(name)}`)).rows[0].n);
     if (n > (MIGRATION_SEEDED[name] ?? 0)) throw new RestoreRefused(`the target is not empty: ${name} holds ${n} rows`);
   }
   const fks = (await db.query(`select cc.relname as child, pc.relname as parent from pg_constraint c
     join pg_class cc on cc.oid = c.conrelid join pg_class pc on pc.oid = c.confrelid join pg_namespace n on n.oid = cc.relnamespace
     where c.contype = 'f' and n.nspname = 'public' and pc.relnamespace = n.oid`)).rows;
-  const order = dependencyOrder([...want.keys()], fks);
+  const order = dependencyOrder([...want.keys()].filter((n) => !INSTALLATION_OWN.includes(n)), fks);
   timings.target_check_ms = ms(T1);
   log(`target: ${cols.size} tables, columns match, empty (checked in ${timings.target_check_ms} ms); load order: ${order.join(", ")}`);
 
@@ -188,7 +196,7 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
     await db.query("set local timezone = 'UTC'");
     await db.query("set local datestyle = 'ISO, YMD'");
     await db.query("set local intervalstyle = 'postgres'");
-    for (const name of [...Object.keys(MIGRATION_SEEDED), ...MIGRATION_DECLARED]) if (want.has(name)) await db.query(`delete from public.${ident(name)}`);
+    for (const name of [...Object.keys(MIGRATION_SEEDED), ...MIGRATION_DECLARED, ...ENTITLEMENT_REPLACED]) if (want.has(name)) await db.query(`delete from public.${ident(name)}`);
     for (const name of order) {
       const t = want.get(name); const data = rows.get(name); const t1 = clock();
       const sql = `insert into public.${ident(name)} (${t.columns.map((c) => ident(c.name)).join(", ")}) select ${
@@ -205,10 +213,13 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
     timings.load_ms = ms(T2);
 
     const T3 = clock();
+    // the target's own installation id (REQ-ENT-02): kept, or made now on a new project
+    if (want.has("installation")) await db.query("select public.make_installation()");
     const snap = (await db.query("select export_snapshot() as r")).rows[0].r;
     const got = new Map(snap.tables.map((t) => [t.name, t]));
     const diffs = [];
     for (const t of manifest.tables) {
+      if (INSTALLATION_OWN.includes(t.name)) continue;   // the target's own id, never the export's
       const g = got.get(t.name); const bytes = renderRows(g?.rows ?? []);
       if (!g || g.rows.length !== t.rows || sha256(bytes) !== t.sha256) diffs.push(`${t.name}: ${g?.rows.length ?? "missing"} rows, SHA-256 ${sha256(bytes)}; the export ${t.rows} rows, ${t.sha256}`);
     }

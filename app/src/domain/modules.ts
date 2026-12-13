@@ -126,6 +126,11 @@ export type ModuleEntry = {
    *  the function behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails
    *  on a route that calls an approval function and is not marked here. */
   approvals?: readonly `${"POST" | "PUT" | "PATCH" | "DELETE"} /${string}`[];
+  /** S's exports of this module (REQ-MOD-04's list; REQ-ENT-05, ADR-018 point 5a; T-ENT01-01), each `<METHOD> <pattern>` of this
+   *  entry's operations. While the module is not entitled, the guard lets these requests of the organization owner through (the
+   *  route then makes its own checks), and the record-kind trigger stores S's export log entry; every other request is refused.
+   *  An entitled module that is off refuses them too (REQ-MOD-04). */
+  exports?: readonly `${"GET" | "POST"} /${string}`[];
   /** The tools this entry offers to the CLI and to MCP (REQ-CH-05; T-CH01-03). None while the module is off. */
   tools?: readonly ToolEntry[];
   jobs: readonly string[];
@@ -209,6 +214,7 @@ const CORE: ModuleEntry = {
     "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
     "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
     "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
+    "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },
@@ -253,6 +259,9 @@ const SDD: ModuleEntry = {
     "POST /api/v1/projects/[projectId]/evidence-reviewer",                  // designate_evidence_reviewer; GET reads the reviewer
     "PUT /api/v1/admin/separation",                                         // set_full_separation
   ],
+  // REQ-MOD-04's exports: the complete project archive, the task bundle and the review bundle (one route), the trace and the
+  // handoff export
+  exports: ["POST /api/v1/exports", "GET /api/v1/revisions/[revisionId]/trace", "GET /api/v1/handoffs/[handoffId]"],
   tools: [
     { name: "my_turn", kind: "read", method: "GET", route: "/api/v1/me/turn", rights: "admitted",
       summary: "Counts the items that wait for you in My work.",
@@ -361,6 +370,12 @@ export const isApprovalRoute = (method: string, path: string, modules: readonly 
     const mark = approvalMark(a);
     return mark.method === method.toUpperCase() && pathMatches(mark.pattern, path);
   }));
+/** Whether a request is one of S's exports of a module (ADR-018 point 5a): its method and its path are one of the entry's exports. */
+export const isExportRoute = (m: Pick<ModuleEntry, "exports">, method: string, path: string): boolean =>
+  (m.exports ?? []).some((e) => {
+    const mark = approvalMark(e);
+    return mark.method === method.toUpperCase() && pathMatches(mark.pattern, path);
+  });
 /** The module a path belongs to, or null for a path no entry declares. */
 export function moduleOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry | null {
   return entriesOf(path, kinds, modules)[0] ?? null;

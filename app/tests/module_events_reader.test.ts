@@ -12,7 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { open, seed, U, withRollback, type Db } from "./db";
+import { entitleModules, open, seed, U, withRollback, type Db } from "./db";
 import { MODULES, type ModuleEntry } from "@/domain/modules";
 import { fromPostgres } from "@/domain/errors";
 
@@ -41,6 +41,7 @@ const probeSwitchable = async () => {
   await db.exec(withProbe);
   await db.exec(`alter table module_switches drop constraint module_switches_module_check,
     add constraint module_switches_module_check check (module in ('sdd', 'evolve', 'probe'))`);
+  await entitleModules(db, ["sdd", "evolve", "probe"]);   // and the entitlement file names it (T-ENT01-01, ADR-018 point 2)
 };
 const setProbe = (state: "on" | "off") => q(`select set_module_state('probe', $1, $2, $3)`, [state, U.stephen, randomUUID()]);
 
