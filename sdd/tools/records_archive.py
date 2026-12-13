@@ -20,13 +20,13 @@ is created when absent) and the live file changed; then everything is re-read an
 has the SHA-256 recorded for it, and the archived rows followed by the live ones (less the carry row) are the rows
 there were before, in order. A failed verification and a run stopped between writes both exit 1. Before it exits,
 the tool puts back the bytes that each file had before the run. It removes the files and the empty folders that the
-run created. It names each path that it could not restore. When it cannot move a whole temporary copy onto its
-path, it keeps the copy (<file>.<random>.restore) and names it. It never writes over a file from before the run.
---dry-run runs the same
-verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
+run created. It names each path that it could not restore. When it cannot move a whole temporary file onto its
+path, it keeps the temporary file (<file>.<random>.restore) and names it. It never writes over or removes a file that
+the run did not touch. An interrupt inside mkstemp can leave an empty <file>.<random>.restore that the tool does not
+name. --dry-run runs the same verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
 """
-import argparse, datetime, hashlib, os, re, sys, tempfile
+import argparse, datetime, hashlib, os, re, stat, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -194,10 +194,13 @@ def standing(root, cfg, month, now, planned):
 
 def new_temp(path):
     """Make a new empty file beside path and return its path. mkstemp gives a name that no other file has. Thus the
-    restore never writes over or removes a file from before the run (review round 3 L-2)."""
+    restore never writes over or removes a file that the run did not touch (review round 3 L-2). The temporary file
+    gets the mode of path, because mkstemp makes it with mode 0600 (review round 4 F-1)."""
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".restore")
     os.close(fd)
-    return Path(name)
+    tmp = path.parent / os.path.basename(name)   # path.parent keeps a relative root relative (review round 4 F-6)
+    if path.exists(): os.chmod(tmp, stat.S_IMODE(path.stat().st_mode))
+    return tmp
 
 
 def main(argv=None, root=None, now=None):
@@ -240,14 +243,15 @@ def main(argv=None, root=None, now=None):
                 else: p.unlink(missing_ok=True)
             except BaseException as x:
                 # A whole temporary file holds the only copy of the old bytes. It stays, and the line names it. A part of a
-                # temporary file is removed. The bytes decide, not the step, so an interrupt at any point gives the same
-                # result. (review round 2 F-5, review round 3 L-2)
+                # temporary file is removed. The bytes decide, not the step. Thus an interrupt at any point of the write or
+                # the move gives the same result. A second interrupt here does not stop the other paths. (review round 2
+                # F-5, review round 3 L-2, review round 4 F-3)
                 kept = ""
                 try:
                     if tmp is not None and tmp.exists():
                         if tmp.read_bytes() == original[p]: kept = f"; the old bytes are in {rel(tmp)}"
                         else: tmp.unlink()
-                except OSError: pass
+                except BaseException: pass
                 lost.append(f"{rel(p)} ({type(x).__name__}: {x}{kept})")
         for d in created:
             try: d.rmdir()

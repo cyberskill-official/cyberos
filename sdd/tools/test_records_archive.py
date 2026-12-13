@@ -161,6 +161,7 @@ class Archive(unittest.TestCase):
     def test_a_restore_moves_each_file_in_place_and_goes_on_after_an_interrupt(self):   # sm-mediums-c-review-lows 1, 2
         self.move("2026-08")
         before = self.snapshot()
+        live = self.root / "sdd/records/progress.md"; live.chmod(0o640)   # review round 4 F-1: the restore keeps the mode
         real, seen = Path.write_bytes, []
         def stop(p, data):
             if p.name == "progress.md": real(p, data[:10]); raise OSError("disk full")   # the run writes part of the live file and then fails
@@ -174,6 +175,7 @@ class Archive(unittest.TestCase):
         self.assertIn("could not restore, check by hand: sdd/records/archive/MANIFEST.md (KeyboardInterrupt: )", out)
         self.assertNotIn("sdd/records/progress.md (", out.split("could not restore")[1])   # the restore went on after the interrupt
         self.assertEqual(self.snapshot()["sdd/records/progress.md"], before["sdd/records/progress.md"])   # the cut file is whole again
+        self.assertEqual(live.stat().st_mode & 0o777, 0o640)
         self.assertFalse((self.arch / "progress-2026-09.md").exists())
 
     def test_a_restore_keeps_a_file_that_was_there_before_the_run(self):   # review round 2 F-4, F-5; round 3 L-2
