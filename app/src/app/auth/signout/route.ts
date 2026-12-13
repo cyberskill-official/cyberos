@@ -12,7 +12,9 @@
 //   A second click after a failed revocation gets this answer, so the screen cannot read it as a revocation.
 // - 503 and `{"signed_out": false, "device_cleared": true}`: the revocation failed. This device has no session cookie now, but
 //   the session can stay live at Supabase Auth until it expires. The screen says so and offers no retry.
-// The form caller gets the 303 on each result.
+// The form caller gets a 303 to the home address. Its address names the same result for the signed-out frame (review round 7,
+// M-1): "/" after a revocation, "/?signout=device" when the request had no session cookie, and "/?signout=unconfirmed" when
+// the revocation failed.
 import { NextResponse } from "next/server";
 import { authClient, authCookieName, parseCookieHeader, sessionCookieOptions } from "@/db/server";
 /** True when the caller asks for a JSON answer (the intent sender), not for a page (the form). */
@@ -39,5 +41,5 @@ export async function POST(req: Request) {
     if (error) return expire(NextResponse.json({ signed_out: false, device_cleared: true }, { status: 503, headers }));
     return expire(NextResponse.json(hadSession ? { signed_out: true } : { signed_out: true, had_session: false }, { headers }));
   }
-  return expire(NextResponse.redirect(`${origin}/`, 303));
+  return expire(NextResponse.redirect(`${origin}/${error ? "?signout=unconfirmed" : hadSession ? "" : "?signout=device"}`, 303));
 }

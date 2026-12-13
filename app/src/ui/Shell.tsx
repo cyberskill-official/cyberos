@@ -101,7 +101,7 @@ const SIGNIN_REASONS: Record<string, string> = {
   ...Object.fromEntries(Object.entries(SHELL_EXCHANGE_REFUSALS).map(([k, v]) => [`shell-${k}`, v])),
 };
 const SignInReason = ({ reason }: { reason?: string }) => {
-  const text = reason ? SIGNIN_REASONS[reason] : undefined;
+  const text = reason && Object.hasOwn(SIGNIN_REASONS, reason) ? SIGNIN_REASONS[reason] : undefined;   // an own key only, so "constructor" shows nothing
   // the shells' exchange refusals name their state as a code too (DEC-248 (4)); a known key only, so the address puts no words here
   return text ? <p role="alert" data-refusal={reason}>{text}{reason!.startsWith("shell-") ? ` (code: ${reason})` : null}</p> : null;
 };

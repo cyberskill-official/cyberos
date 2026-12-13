@@ -54,7 +54,7 @@ describe("sign-out is a POST (audit4-F039)", () => {
       expect(auth.calls).toContain("POST /auth/v1/logout");
       if (json) { expect(res.status).toBe(503); const body = await res.json(); expect(body).toEqual({ signed_out: false, device_cleared: true }); expect(res.headers.get("cache-control")).toBe("no-store");
         expect(signOutSaid({ ok: false, status: 503, data: body })).toBe(NOT_CONFIRMED); }
-      else { expect(res.status).toBe(303); expect(res.headers.get("location")).toBe(`${origin}/`); }
+      else { expect(res.status).toBe(303); expect(res.headers.get("location")).toBe(`${origin}/?signout=unconfirmed`); }
       const set = res.headers.getSetCookie().join("\n");
       for (const name of [AUTH_COOKIE, `${AUTH_COOKIE}.0`, `${AUTH_COOKIE}.1`, `${AUTH_COOKIE}-code-verifier`, LAST_USE_COOKIE])
         expect(set, name).toMatch(new RegExp(`(^|\\n)${name.replace(/[.]/g, "\\.")}=;[^\\n]*Max-Age=0`, "i"));
@@ -89,6 +89,16 @@ describe("sign-out is a POST (audit4-F039)", () => {
     expect(signOutSaid({ ok: false, status: 503, data: { error: "UNAVAILABLE" } })).toBeNull();   // a 503 from elsewhere
     expect(signOutSaid({ ok: false, status: 503, data: { signed_out: false } })).toBeNull();      // no device_cleared
     expect(signOutSaid({ ok: false, status: 0, data: null })).toBeNull();               // no answer
+  });
+  it("the form: no session cookie gets a 303 to /?signout=device; a revocation gets a 303 to / (round 7, M-1)", async () => {
+    auth = new FakeAuth(); vi.stubGlobal("fetch", auth.fetch);
+    for (const cookie of [undefined, `${AUTH_COOKIE}-code-verifier=v`]) {
+      const res = await routes.POST!(new Request(`${origin}/auth/signout`, { method: "POST", headers: cookie ? { cookie } : {} }));
+      expect(res.status).toBe(303); expect(res.headers.get("location"), String(cookie)).toBe(`${origin}/?signout=device`);
+    }
+    expect(auth.calls).not.toContain("POST /auth/v1/logout");
+    const res = await routes.POST!(await request("POST"));
+    expect(res.status).toBe(303); expect(res.headers.get("location")).toBe(`${origin}/`);
   });
   it("a request with only the code verifier has no session: 200 with had_session false, and the verifier is expired (round 6, L-2)", async () => {
     auth = new FakeAuth(); vi.stubGlobal("fetch", auth.fetch);
