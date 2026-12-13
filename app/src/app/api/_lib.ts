@@ -23,11 +23,12 @@ import { refusalWords } from "../../../connector/refusal.ts";
 
 /** How the routes of a switchable module sign their caller in, where it is not the session (the default): the connector's job
  *  routes by the device token (`bearer`) or a service identity's credential (the identity as its own connector; revision v0.26.2,
- *  DEC-367), and pairing, which exchanges a one-time code and has no sign-in of its own (a bearer on it plays no part).
+ *  DEC-367), and pairing, which exchanges a one-time code and has no sign-in of its own (a bearer on it plays no part): the
+ *  connector's pairing and the token endpoint of the paired credential (T-CH01-02).
  *  tests/api/modules_off.test.ts checks these against the route files: a route that never calls actor() is listed here. */
 export const SIGN_IN_BY: { device: readonly string[]; none: readonly string[] } = {
   device: ["/api/v1/connector/claim", "/api/v1/connector/jobs/*"],
-  none: ["/api/v1/connector/pair"],
+  none: ["/api/v1/connector/pair", "/connect/token"],   // the token endpoint of the paired credential: its one-time code proves the approval (T-CH01-02)
 };
 
 /** The request's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. `bearer` is set
