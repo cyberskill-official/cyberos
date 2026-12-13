@@ -119,7 +119,9 @@ describe("the declarations: SDD's codes, the status-form codes and the never lis
   it("the causes of god:not_owner each have a sentence and a remedy, also listed under not_owner (who is or becomes S)", () => {
     const also = GOD_CODES.not_owner.also.map((a) => a.sentence);
     for (const [k, c] of Object.entries(GOD_NOT_OWNER_CAUSES)) {
-      expect(c.sentence, k).toMatch(/also not by a GOD act\.$/);
+      // revision v0.29 (T-GOD03-01): a GOD act sets each cause aside, so no sentence says "also not by a GOD act"
+      expect(c.sentence, k).toMatch(/^[A-Z].*\.$/);
+      expect(c.sentence, k).not.toMatch(/also not by a GOD act/);
       expect(also, k).toContain(c.sentence);
     }
   });

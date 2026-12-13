@@ -27,8 +27,8 @@ const setEmail = (email: string | null) => rpc("set_first_owner_email", [email])
 const count = async (sql: string, params: unknown[] = []) => (await db.query<{ n: number }>(`select count(*)::int as n from ${sql}`, params)).rows[0].n;
 // who is S is never set aside (DEC-370 B1, B3; T-GOD02-04a review round 1, H3): a handover or an owner-recovery cancel by anyone but S
 // is raised as god:not_owner, its "also" sentence after the code; the savepoint keeps the test's transaction usable after the raise
-const HANDOVER_NOT_OWNER = /^ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner hands over the organization owner's role, also not by a GOD act\.$/;
-const CANCEL_NOT_OWNER = /^ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner cancels an owner recovery, also not by a GOD act\.$/;
+const HANDOVER_NOT_OWNER = /^ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner hands over the organization owner's role\.$/;
+const CANCEL_NOT_OWNER = /^ERR_FORBIDDEN: \[god:recovery_cancel_not_owner\] Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act\.$/;   // T-GOD03-01: the cancel's own code (DEC-429)
 async function raised(fn: () => Promise<unknown>): Promise<string> {
   await db.exec("savepoint raised");
   try { await fn(); } catch (e) { await db.exec("rollback to savepoint raised"); return (e as Error).message; }
@@ -189,7 +189,7 @@ describe("existing installations (CyberSkill's main and pilot already have an S)
       const before = await recorded();
       expect(await firstOwner(p)).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       await db.exec("savepoint refused");   // the refusal aborts the transaction up to here
-      await expect(setEmail("first.owner@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act\./);
+      await expect(setEmail("first.owner@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed\./);
       await db.exec("rollback to savepoint refused");
       expect(await firstOwner(p)).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       expect(await recorded()).toEqual(before);
@@ -327,7 +327,7 @@ describe("AC-DIST-08 the first verified sign-in of the configured email admits S
   });
 
   it("the configured email cannot be changed once the step has closed", async () => {
-    await expect(setEmail("someone.new@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act\./);
+    await expect(setEmail("someone.new@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed\./);
     expect(await setEmail("owner@first-owner.example.test")).toEqual({ status: "unchanged", first_owner_email: "owner@first-owner.example.test" });
   });
 

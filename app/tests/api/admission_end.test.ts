@@ -84,7 +84,7 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     as(U.stephen);
     const before = await footprint(U.stephen);
     expect(await end(U.stephen)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_owner",
-      message: "[god:not_owner] The organization owner's own admission is not ended, also not by a GOD act." } });
+      message: "[god:not_owner] The organization owner's own admission is not ended." } });
     expect(await footprint(U.stephen)).toEqual(before);
   });
   it.each([

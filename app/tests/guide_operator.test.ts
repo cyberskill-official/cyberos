@@ -407,7 +407,7 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
       expect(snapshot, c).toContain(`[${c}]`);
     }
     // only the organization owner registers an identity or rotates a credential (god:not_owner, never set aside)
-    expect(snapshot).toContain("[god:not_owner] Only the organization owner rotates the credential of an agent or service identity, also not by a GOD act.");
+    expect(snapshot).toContain("[god:not_owner] Only the organization owner rotates the credential of an agent or service identity.");
     expect(snapshot).toContain("[god:standing_statement_missing] A grant of GOD to an agent or service identity needs the standing statement");
   });
 

@@ -1274,8 +1274,9 @@ describe("the end of an admission and a GOD change of an admission (revision v0.
       const admitted = (await old.query<{ n: string }>(`select count(*) as n from users where id = any($1::uuid[]) and admitted_at is not null`, [[x, y]])).rows[0].n;
       expect(Number(admitted)).toBe(2);
       expect(await approveOld(rename)).toMatchObject({ status: "applied" });
-      // the same change, proposed again, is refused at proposal
-      await expect(proposeChange()).rejects.toThrow(`ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES["user-admission"].sentence}`);
+      // the same change, proposed again, is refused at proposal. The database is at 0168, whose sentence still ends ", also not by a
+      // GOD act." (0174 removes those words), so the test reads the sentence up to its end
+      await expect(proposeChange()).rejects.toThrow(`ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES["user-admission"].sentence.replace(/\.$/, "")}`);
     } finally { await old.close(); }
   }, 120_000);
 });

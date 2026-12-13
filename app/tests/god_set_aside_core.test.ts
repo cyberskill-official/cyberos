@@ -268,7 +268,7 @@ describe("who is S is never set aside: set_first_owner_email's closed step and u
   const every = () => [...Object.keys(godRuleCodes()), "god:not_owner"];
   it("the first-owner step, closed once an organization owner exists, stays closed inside any act", async () => {
     const set = () => q(`select set_first_owner_email($1)`, [`new-${randomUUID().slice(0, 8)}@first-owner.example.test`]);
-    const re = /ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act\./;
+    const re = /ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed\./;
     await run(async () => { await expect(set()).rejects.toThrow(re); });
     await run(async () => { await expect(set()).rejects.toThrow(re); }, [every(), "installation", INSTALLATION]);
   });
@@ -276,7 +276,7 @@ describe("who is S is never set aside: set_first_owner_email's closed step and u
     const id = await identity();
     const toService = () => q(`update users set kind = 'service' where id = $1`, [U.demo]);
     const toPerson = () => q(`update users set kind = 'person' where id = $1`, [id]);
-    const re = /ERR_FORBIDDEN: \[god:not_owner\] A person never becomes an agent or service identity, nor an identity a person, also not by a GOD act\./;
+    const re = /ERR_FORBIDDEN: \[god:not_owner\] A person never becomes an agent or service identity, nor an identity a person\./;
     await run(async () => { await expect(toService()).rejects.toThrow(re); });
     await run(async () => { await expect(toService()).rejects.toThrow(re); }, [every(), "users", U.demo]);
     await run(async () => { await expect(toPerson()).rejects.toThrow(re); }, [every(), "users", id]);

@@ -17,7 +17,7 @@ import { HANDOVER_REFUSALS } from "@/domain/membership";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 const rid = () => randomUUID();
-const HANDOVER_NOT_OWNER = "Only the organization owner hands over the organization owner's role, also not by a GOD act.";
+const HANDOVER_NOT_OWNER = "Only the organization owner hands over the organization owner's role.";
 const q = (sql: string, params: unknown[] = []) => state.db!.query<Record<string, unknown>>(sql, params);
 const ids: string[] = [];
 const unique = (name: string) => `${name}.${randomUUID().slice(0, 8)}@first-owner.example.test`;

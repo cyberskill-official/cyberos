@@ -59,8 +59,8 @@ describe("AC-65 the cancel route", () => {
     for (const who of [U.demo, U.pending, U.outsider]) {
       as(who);
       const r = await post({ decisionId, requestId: rid() });
-      // who is S is never set aside: god:not_owner, raised (DEC-370 B1, B3; T-GOD02-04a review round 1, H3)
-      expect(r, who).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "not_owner", message: "[god:not_owner] Only the organization owner cancels an owner recovery, also not by a GOD act." } });
+      // the cancel's own code, which no GOD act sets aside (DEC-429; T-GOD03-01)
+      expect(r, who).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "recovery_cancel_not_owner", message: "[god:recovery_cancel_not_owner] Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act." } });
     }
     expect(await world()).toEqual(before);
   });

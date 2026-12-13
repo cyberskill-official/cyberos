@@ -101,73 +101,73 @@ export const GOD_CARRIED_OPERATIONS = ["grant", "revocation", "record_override"]
 export const GOD_CODES = {
   god_record_append_only: { sentence: "A GOD record entry is never changed or deleted, also not by a GOD act.",
     clears: "Nobody: a correction is a new entry that cites the entry it corrects." },
-  not_owner: { sentence: "Only the organization owner grants or revokes GOD, also not by a GOD act.",
-    clears: "The organization owner, on the Organization screen.",
-    // the org_admins trigger owner_never_service: an identity is never S, and no GOD act makes one S (DEC-370 B1; T-GOD02-04a)
-    also: [{ sentence: "An agent or service identity is never the organization owner, also not by a GOD act.",
+  // revision v0.29 (DEC-427, DEC-507; T-GOD03-01): every cause of not_owner is a rule that a GOD act sets aside, so its sentences
+  // no longer say "also not by a GOD act". The cancel of a pending owner recovery has its own code, recovery_cancel_not_owner.
+  not_owner: { sentence: "Only the organization owner grants or revokes GOD.",
+    clears: "The organization owner, on the Organization screen; or a GOD act that names this rule.",
+    // the org_admins trigger owner_never_service: an identity is not S (DEC-370 B1; T-GOD02-04a)
+    also: [{ sentence: "An agent or service identity is never the organization owner.",
       clears: "Nobody: the organization owner is a person; the owner hands the role over to an admitted person." },
-    // who is S, never set aside: the refusals T-GOD02-02's row names (revision v0.26.3, DEC-370 B1 and B3; T-GOD02-04a review round 1, H3)
-    { sentence: "Only the organization owner hands over the organization owner's role, also not by a GOD act.",
+    // who is S: the refusals T-GOD02-02's row names (revision v0.26.3, DEC-370 B1 and B3; T-GOD02-04a review round 1, H3)
+    { sentence: "Only the organization owner hands over the organization owner's role.",
       clears: "The organization owner, on the Organization screen." },
-    { sentence: "Only the organization owner cancels an owner recovery, also not by a GOD act.",
-      clears: "The organization owner, signed in, on the Organization screen." },
-    { sentence: "Only the organization owner ends the admission of the organization owner or of a GOD holder, also not by a GOD act.",
+    { sentence: "Only the organization owner ends the admission of the organization owner or of a GOD holder.",
       clears: "The organization owner, on the People tab." },
-    { sentence: "The organization owner's own admission is not ended, also not by a GOD act.",
+    { sentence: "The organization owner's own admission is not ended.",
       clears: "Hand over the role first; the new owner may then end this admission." },
-    { sentence: "Only the organization owner registers an agent or service identity, also not by a GOD act.",
+    { sentence: "Only the organization owner registers an agent or service identity.",
       clears: "The organization owner, on the People tab." },
-    { sentence: "Only the organization owner rotates the credential of an agent or service identity, also not by a GOD act.",
+    { sentence: "Only the organization owner rotates the credential of an agent or service identity.",
       clears: "The organization owner, on the People tab." },
-    { sentence: "Only the organization owner retires an agent or service identity that holds GOD, also not by a GOD act.",
+    { sentence: "Only the organization owner retires an agent or service identity that holds GOD.",
       clears: "The organization owner, on the People tab." },
-    // who is S, never set aside (DEC-370 B3, DEC-395; T-GOD02-04b): set_first_owner_email's closed step and users_kind_fixed
-    { sentence: "The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act.",
+    // who is S (DEC-370 B3, DEC-395; T-GOD02-04b): set_first_owner_email's closed step and users_kind_fixed
+    { sentence: "The first-owner step is closed once an organization owner exists or has existed.",
       clears: "Nobody: the first owner is set once; the organization owner hands the role over on the Organization screen." },
-    { sentence: "A person never becomes an agent or service identity, nor an identity a person, also not by a GOD act.",
+    { sentence: "A person never becomes an agent or service identity, nor an identity a person.",
       clears: "Nobody: register a new agent or service identity, or admit the person." },
     // who is or becomes S in a status-form refusal, answered as `cause` (DEC-403; T-GOD02-04c; GOD_NOT_OWNER_CAUSES)
-    { sentence: "An owner recovery is not started for the current organization owner's address, also not by a GOD act.",
+    { sentence: "An owner recovery is not started for the current organization owner's address.",
       clears: "Nobody: the current owner signs in, or names another address." },
-    { sentence: "The organization owner does not hand the role over to themselves, also not by a GOD act.",
+    { sentence: "The organization owner does not hand the role over to themselves.",
       clears: "The organization owner names another admitted person." },
-    { sentence: "The organization owner's role goes only to an admitted person, also not by a GOD act.",
+    { sentence: "The organization owner's role goes only to an admitted person.",
       clears: "The organization owner admits the person first." },
-    { sentence: "This person is already the organization owner, also not by a GOD act.",
+    { sentence: "This person is already the organization owner.",
       clears: "Nobody: nothing needs to be done." },
-    { sentence: "Only a signed-in person becomes the organization owner, also not by a GOD act.",
+    { sentence: "Only a signed-in person becomes the organization owner.",
       clears: "The person signs in with their own account." },
-    { sentence: "Only an address the identity provider verified becomes the organization owner's, also not by a GOD act.",
+    { sentence: "Only an address the identity provider verified becomes the organization owner's.",
       clears: "The person signs in with a verified Google identity for that address." },
-    { sentence: "The organization owner's address must be the sign-in address of the person, also not by a GOD act.",
+    { sentence: "The organization owner's address must be the sign-in address of the person.",
       clears: "A GOD act sets the person's address to their sign-in address, then the step is tried again." },
-    { sentence: "Only an account whose identities are all Google, with no password, becomes the organization owner, also not by a GOD act.",
+    { sentence: "Only an account whose identities are all Google, with no password, becomes the organization owner.",
       clears: "The person signs in with an account that has only a Google identity." },
-    // the rows no GOD act changes or deletes (DEC-370, DEC-402; T-GOD02-05; GOD_NOT_OWNER_CAUSES)
-    { sentence: "A holding, the organization owner's record and the agents and credentials they name change only through a grant, a revocation, a retirement or the end of an admission, also not by a GOD act.",
+    // the rows that a GOD change or delete does not touch without an act that names the code (DEC-370, DEC-402; T-GOD02-05)
+    { sentence: "A holding, the organization owner's record and the agents and credentials they name change only through a grant, a revocation, a retirement or the end of an admission.",
       clears: "The organization owner, on the People tab or the Organization screen." },
-    { sentence: "The installation settings hold the first owner's address and the pending owner recovery, and they are not changed or deleted, also not by a GOD act.",
+    { sentence: "The installation settings hold the first owner's address and the pending owner recovery, and they are not changed or deleted.",
       clears: "Nobody: the organization owner changes them through the owner's own steps." },
-    { sentence: "A sign-in handover starts a session as the person it names, and it is not changed or deleted, also not by a GOD act.",
+    { sentence: "A sign-in handover starts a session as the person it names, and it is not changed or deleted.",
       clears: "Nobody: a handover ends when it is used or lapses." },
-    { sentence: "The record of the organization owner, of a GOD holder or of an agent or service identity is not changed or deleted, except a person's address to their own sign-in address, also not by a GOD act.",
+    { sentence: "The record of the organization owner, of a GOD holder or of an agent or service identity is not changed or deleted, except a person's address to their own sign-in address.",
       clears: "The organization owner, on the People tab or the Organization screen." },
-    { sentence: "A person's id is never changed, also not by a GOD act.",
+    { sentence: "A person's id is never changed.",
       clears: "Nobody: the id names the person for good." },
-    { sentence: "A person's address changes only to that account's own sign-in address, also not by a GOD act.",
+    { sentence: "A person's address changes only to that account's own sign-in address.",
       clears: "Propose the change with the account's present sign-in address." },
-    { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
+    { sentence: "Only a signed-in account is admitted, under that account's own sign-in address.",
       clears: "The person signs in first; then propose the admission with their sign-in address." },
     // revision v0.27.3 (DEC-457; T-CH01-01): a GOD change never alters a person's admitted_at or admitted_by
-    { sentence: "A change of a person's record never changes their admission, also not by a GOD act.",
+    { sentence: "A change of a person's record never changes their admission.",
       clears: "The organization owner admits the person, or ends the admission, on the People tab. A GOD act can also admit the person or end the admission." },
-    { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
+    { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it.",
       clears: "Delete the other dependent records first, or leave the record as it is." },
     // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted
-    { sentence: "A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person's record is not deleted, also not by a GOD act.",
+    { sentence: "A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person's record is not deleted.",
       clears: "Nobody: the person's record stays. End the person's admission instead." },
     // revision v0.26.8 (T-GOD02-09): the changes of an identity's answerable person are kept as written
-    { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",
+    { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted.",
       clears: "Nobody: the organization owner gives the identity another answerable person, as a new change." }] },
   standing_statement_missing: { sentence: "A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
     clears: "The organization owner approves the standing statement with the grant." },
@@ -230,9 +230,10 @@ export const GOD_CODES = {
   queue_holder_not_identity: { sentence: "Only an agent or service identity queues an AI job by a GOD act.",
     clears: "A member of the project makes the AI request in the project, with no act." },
   // revision v0.26.8 (DEC-414; T-GOD02-09, migration god_state_gaps): the refusals that correct_god_entry, set_answerable_person,
-  // revoke_direction_token and create_direction_token raise themselves, each never set aside (GOD_NEVER_SET_ASIDE). The admission of
-  // the new answerable person is core:answerable_not_admitted, a rule an act sets aside (T-GOD02-08, audit M-4; DEC-433). not_token_revoker
-  // is answered not found, so the answer does not disclose the token; the code is in the raise's message only.
+  // revoke_direction_token and create_direction_token raise themselves. Under revision v0.29 (DEC-427; T-GOD03-01) a GOD act sets
+  // each aside. The admission of the new answerable person is core:answerable_not_admitted, a rule an act sets aside (T-GOD02-08,
+  // audit M-4; DEC-433). not_token_revoker is answered not found, so the answer does not disclose the token; the code is in the
+  // raise's message only.
   not_corrector: { sentence: "Only the organization owner records a correction of a GOD record entry.",
     clears: "The organization owner, signed in, on the override record screen." },
   not_answerable_changer: { sentence: "Only the organization owner gives an agent or service identity another answerable person.",
@@ -242,10 +243,17 @@ export const GOD_CODES = {
   direction_expiry_too_far: { sentence: "A direction token lasts at most 90 days from when it is made.",
     clears: "The person making the token names an expiry at most 90 days ahead." },
   // revision v0.27 (T-CH01-01; REQ-CH-06, ADR-017 point 4, revision v0.26.8): grant_god, revoke_god, correct_god_entry and
-  // set_answerable_person refuse every channel but a browser session. These acts are session-only by the specification, and no
-  // GOD act runs them, so the code is never set aside (GOD_NEVER_SET_ASIDE).
-  session_only: { sentence: "This act is done only in the organization owner's signed-in browser session, also not by a GOD act.",
-    clears: "The organization owner, signed in, in the browser." },
+  // set_answerable_person refuse every channel but a browser session. These acts are session-only by the specification. Under
+  // revision v0.29 (DEC-427; T-GOD03-01) a GOD act that names the code sets it aside.
+  session_only: { sentence: "This act is done only in the organization owner's signed-in browser session.",
+    clears: "The organization owner, signed in, in the browser. A GOD act can do it when it names this code." },
+  // revision v0.29 (DEC-429; T-GOD03-01): two codes that no GOD act sets aside (GOD_NEVER_SET_ASIDE). The cancel of a pending owner
+  // recovery stays the act of the current organization owner who did not get the role by a GOD act (REQ-DIST-15; name provisional).
+  // The time when a direction token was made is fixed, because the 90-day cap of the token counts from it (T-GOD03-03).
+  recovery_cancel_not_owner: { sentence: "Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act.",
+    clears: "The organization owner, signed in, on the Organization screen; or the operator completes the recovery." },
+  token_created_fixed: { sentence: "The time when a direction token was made is never changed, also not by a GOD act.",
+    clears: "Nobody: revoke the token, and make a new one." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
@@ -271,25 +279,45 @@ export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "ca
   // revision v0.27.1 (T-CH01-01): the subject lock of approve_god_act and propose_god_act, once (review of 736ca8df8, L-c)
   "god_act_subject_lock"] as const;
 
-/** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
- *  skips the statement of the risks, and the GOD record is append-only; and, with revision v0.26.7 (DEC-399), every god: code the
- *  act path's functions (GOD_ACT_PATH_FUNCTIONS) raise themselves, wherever else it is raised. Qualified, so team:not_owner and
- *  module:not_owner, which a GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04a;
- *  migration god_core_guards); and credential_expired, which only the credential lookup raises (identities.ts resolveCredential),
- *  outside the declared operations, so no declared operation answers it (REQ-GOD-05, DEC-403; AC-89); and queue_holder_not_identity,
- *  which propose_god_act and queue_inference raise (DEC-422). */
-export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only",
+/** The codes no GOD act ever sets aside (REQ-GOD-05, REQ-GOD-11; revision v0.29, DEC-427, DEC-429; T-GOD03-01). Only these stay:
+ *  the codes of the act's own mechanism (who proposes and who approves, the statement and the standing statement, the act's state,
+ *  its staleness and once-only use, the direction token); god_record_append_only (D-066); credential_expired, a fact that only the
+ *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; and the cancel's own code. Qualified, so
+ *  team:not_owner and module:not_owner are not among them. god_set_aside never answers yes for these (migration god_core_guards).
+ *  queue_holder_not_identity stays here until T-GOD03-05 removes the code. The entitlement's code joins this list when SDD-ENT-01
+ *  declares it. Every other god: code is a rule code of GOD_SETTABLE_CODES. */
+export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_record_append_only",
   "god:standing_statement_missing", "god:statement_stale", "god:not_god_holder", "god:direction_missing", "god:act_not_usable",
   "god:not_act_party", "god:act_not_proposed", "god:subject_stale", "god:holder_not_admitted", "god:statement_not_for_person",
   "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended",
   "god:credential_expired", "god:queue_holder_not_identity",
-  // revision v0.26.8 (T-GOD02-09): the refusals of correct_god_entry, set_answerable_person, revoke_direction_token and
-  // create_direction_token. The admission of the answerable person is
-  // core:answerable_not_admitted, which an act sets aside (T-GOD02-08, audit M-4; DEC-433)
-  "god:not_corrector", "god:not_answerable_changer", "god:not_token_revoker",
-  "god:direction_expiry_too_far",
-  // revision v0.27 (T-CH01-01): S's session-only acts (REQ-CH-06)
-  "god:session_only"] as const satisfies readonly ReturnType<typeof godCode>[];
+  // revision v0.29 (DEC-429; T-GOD03-01)
+  "god:token_created_fixed", "god:recovery_cancel_not_owner"] as const satisfies readonly ReturnType<typeof godCode>[];
+
+/** The undo note of every rule code today: setting a rule aside lets one act through, and the act's result is a record like any
+ *  other, which the statement says before approval (REQ-GOD-04). A later code with a fuller note declares its own. */
+export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this act does not undo it.";
+
+/** The risk sentences of a GOD act (REQ-GOD-04; baseline v0.11 R-78; revision v0.29, T-GOD03-01): the statement of an act that can
+ *  lock the organization owner out, and of an act that removes a part of the audit trail, says each one with its recovery path
+ *  (T-GOD03-06 adds them to the statement). Each is a sentence that ends with a period. */
+export const GOD_RISK_TEXT = {
+  lockOut: "This act can lock the organization owner out of the installation: it changes who is the organization owner, a GOD holding, an admission or a sign-in address. The recovery path is the installer's owner recovery, which the operator runs. It makes the person it names the only organization owner and ends every other GOD holding.",
+  auditLoss: "This act deletes a part of the audit trail: GOD act rows, direction tokens or rows of the request log. The GOD record keeps its entries, with each act's statement and fingerprints, but the deleted rows are gone. The recovery path is a restore from a backup made before the act.",
+} as const;
+
+/** The god: codes that a GOD act sets aside (REQ-GOD-05; revision v0.29, DEC-427, DEC-507; T-GOD03-01), each with the sentence of
+ *  GOD_CODES and its undo note. godRuleCodes() adds them as rule codes, and god_rule_texts() in the database holds the same texts
+ *  (tests/god_declaration.test.ts). Each code of GOD_CODES is in this list or in GOD_NEVER_SET_ASIDE, never in both. */
+export const GOD_SETTABLE_CODES = {
+  "god:not_owner": "It is not undone by this act. The organization owner, or a later GOD act, grants, revokes or hands over the role again; the installer's owner recovery gives the installation an organization owner again.",
+  "god:session_only": GOD_UNDO_RECORDED,
+  "god:not_corrector": "The correction is a new entry of the GOD record. It is never changed or deleted; a later correction cites it.",
+  "god:not_answerable_changer": "The change is kept as written. The organization owner, or a later GOD act, gives the identity another answerable person.",
+  "god:not_token_revoker": "It cannot be undone: a revoked direction token stays revoked. The person who directs the agent makes a new token.",
+  "god:direction_expiry_too_far": "The token is revoked on the Organization screen, or it lapses at its expiry.",
+} as const satisfies Partial<Record<ReturnType<typeof godCode>, string>>;
+export type GodSettableCode = keyof typeof GOD_SETTABLE_CODES;
 
 /** The status-form codes no GOD act sets aside (REQ-GOD-05; revision v0.26.7, DEC-403; T-GOD02-04c): no declared operation answers
  *  them, directly or through a function it calls. The sign-in handover and the pairing are answered with no act in hand, and the
@@ -309,51 +337,52 @@ export const GOD_STATUS_NEVER_CODES = {
 export type GodStatusNeverCode = keyof typeof GOD_STATUS_NEVER_CODES;
 /** The causes of god:not_owner that status-form refusals answer as `cause` (who is or becomes S; DEC-403; T-GOD02-04c). Each has
  *  its sentence and who clears it. They are also in GOD_CODES.not_owner.also. first_owner's `closed` is the first-owner step's
- *  cause, declared there. */
+ *  cause, declared there. Under revision v0.29 (DEC-427, DEC-507; T-GOD03-01) a GOD act that names god:not_owner sets aside each
+ *  cause, `user-admission` and `holding-record` included. */
 export const GOD_NOT_OWNER_CAUSES = {
-  "current-owner": { sentence: "An owner recovery is not started for the current organization owner's address, also not by a GOD act.",
+  "current-owner": { sentence: "An owner recovery is not started for the current organization owner's address.",
     clears: "Nobody: the current owner signs in, or names another address." },
-  "self": { sentence: "The organization owner does not hand the role over to themselves, also not by a GOD act.",
+  "self": { sentence: "The organization owner does not hand the role over to themselves.",
     clears: "The organization owner names another admitted person." },
-  "not-admitted": { sentence: "The organization owner's role goes only to an admitted person, also not by a GOD act.",
+  "not-admitted": { sentence: "The organization owner's role goes only to an admitted person.",
     clears: "The organization owner admits the person first." },
-  "already-owner": { sentence: "This person is already the organization owner, also not by a GOD act.",
+  "already-owner": { sentence: "This person is already the organization owner.",
     clears: "Nobody: nothing needs to be done." },
-  "not-a-person": { sentence: "Only a signed-in person becomes the organization owner, also not by a GOD act.",
+  "not-a-person": { sentence: "Only a signed-in person becomes the organization owner.",
     clears: "The person signs in with their own account." },
-  "unverified": { sentence: "Only an address the identity provider verified becomes the organization owner's, also not by a GOD act.",
+  "unverified": { sentence: "Only an address the identity provider verified becomes the organization owner's.",
     clears: "The person signs in with a verified Google identity for that address." },
-  "other-email": { sentence: "The organization owner's address must be the sign-in address of the person, also not by a GOD act.",
+  "other-email": { sentence: "The organization owner's address must be the sign-in address of the person.",
     clears: "A GOD act sets the person's address to their sign-in address, then the step is tried again." },
-  "other-identity": { sentence: "Only an account whose identities are all Google, with no password, becomes the organization owner, also not by a GOD act.",
+  "other-identity": { sentence: "Only an account whose identities are all Google, with no password, becomes the organization owner.",
     clears: "The person signs in with an account that has only a Google identity." },
   // the rows no GOD act changes or deletes, raised at proposal (revision v0.26.3, DEC-370; DEC-402; T-GOD02-05)
-  "holding-record": { sentence: "A holding, the organization owner's record and the agents and credentials they name change only through a grant, a revocation, a retirement or the end of an admission, also not by a GOD act.",
+  "holding-record": { sentence: "A holding, the organization owner's record and the agents and credentials they name change only through a grant, a revocation, a retirement or the end of an admission.",
     clears: "The organization owner, on the People tab or the Organization screen." },
-  "owner-settings": { sentence: "The installation settings hold the first owner's address and the pending owner recovery, and they are not changed or deleted, also not by a GOD act.",
+  "owner-settings": { sentence: "The installation settings hold the first owner's address and the pending owner recovery, and they are not changed or deleted.",
     clears: "Nobody: the organization owner changes them through the owner's own steps." },
-  "sign-in-handover": { sentence: "A sign-in handover starts a session as the person it names, and it is not changed or deleted, also not by a GOD act.",
+  "sign-in-handover": { sentence: "A sign-in handover starts a session as the person it names, and it is not changed or deleted.",
     clears: "Nobody: a handover ends when it is used or lapses." },
-  "owner-row": { sentence: "The record of the organization owner, of a GOD holder or of an agent or service identity is not changed or deleted, except a person's address to their own sign-in address, also not by a GOD act.",
+  "owner-row": { sentence: "The record of the organization owner, of a GOD holder or of an agent or service identity is not changed or deleted, except a person's address to their own sign-in address.",
     clears: "The organization owner, on the People tab or the Organization screen." },
-  "user-id": { sentence: "A person's id is never changed, also not by a GOD act.",
+  "user-id": { sentence: "A person's id is never changed.",
     clears: "Nobody: the id names the person for good." },
-  "user-email": { sentence: "A person's address changes only to that account's own sign-in address, also not by a GOD act.",
+  "user-email": { sentence: "A person's address changes only to that account's own sign-in address.",
     clears: "Propose the change with the account's present sign-in address." },
-  "admission-account": { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
+  "admission-account": { sentence: "Only a signed-in account is admitted, under that account's own sign-in address.",
     clears: "The person signs in first; then propose the admission with their sign-in address." },
   // revision v0.27.3 (DEC-457; T-CH01-01): a GOD change never alters a person's admitted_at or admitted_by
-  "user-admission": { sentence: "A change of a person's record never changes their admission, also not by a GOD act.",
+  "user-admission": { sentence: "A change of a person's record never changes their admission.",
     clears: "The organization owner admits the person, or ends the admission, on the People tab. A GOD act can also admit the person or end the admission." },
-  "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
+  "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it.",
     clears: "Delete the other dependent records first, or leave the record as it is." },
   // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted. REQ-GOD-05 does not name
   // this refusal yet: a deviation in sdd/records/god02-05-deviations-2026-12-06.md. It is spec debt, together with the debt noted
   // at GOD_KINDS_NEVER_NAMED.
-  "act-party": { sentence: "A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person's record is not deleted, also not by a GOD act.",
+  "act-party": { sentence: "A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person's record is not deleted.",
     clears: "Nobody: the person's record stays. End the person's admission instead." },
   // revision v0.26.8 (T-GOD02-09)
-  "answerable-change": { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",
+  "answerable-change": { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted.",
     clears: "Nobody: the organization owner gives the identity another answerable person, as a new change." },
 } as const satisfies Record<string, { sentence: string; clears: string }>;
 export type GodNotOwnerCause = keyof typeof GOD_NOT_OWNER_CAUSES;
@@ -397,9 +426,6 @@ export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
  *  SQL's god_act_use_window() is tested equal (tests/god_declaration.test.ts). */
 export const GOD_ACT_USE_WINDOW_MINUTES = 15;
 
-/** The undo note of every rule code today: setting a rule aside lets one act through, and the act's result is a record like any
- *  other, which the statement says before approval (REQ-GOD-04). A later code with a fuller note declares its own. */
-export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this act does not undo it.";
 
 /** The rule codes a GOD act may set aside and the record keeps (REQ-GOD-05, REQ-GOD-06), each with its plain sentence and its undo
  *  note, which the statement of the risks shows before approval (REQ-GOD-04): the override rules (override_rules(), the closed list,
@@ -595,6 +621,9 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     // and request_own_grant by 0167 (revision v0.27.4). request_stale is never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
     ...(Object.keys(AGENT_CODES) as AgentCode[]).filter((c) => c !== "request_stale")
       .map((c) => [`agent:${c}`, { sentence: AGENT_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
+    // the god: codes a GOD act sets aside (revision v0.29, DEC-427; T-GOD03-01), with the sentence of GOD_CODES
+    ...(Object.keys(GOD_SETTABLE_CODES) as GodSettableCode[])
+      .map((c): readonly [string, RuleText] => [c, { sentence: GOD_CODES[c.slice(4) as GodCode].sentence, undo: GOD_SETTABLE_CODES[c] }]),
   ]));
   return ruleCodes;
 }

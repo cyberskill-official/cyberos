@@ -15,7 +15,7 @@ import {
   GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_SDD_CODES, GOD_STATUS_NEVER_CODES, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
   GOD_ACT_USE_WINDOW_MINUTES, GOD_DECLARED_EXCEPTIONS, GOD_JOB_ROUTES, GOD_NOT_A_RULE_CODES, GOD_OPERATIONS, GOD_OUTSIDE_OPERATIONS, GOD_RECORD_KIND_NAMES,
   GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS, DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_STATES, GOD_CORRECTION_FIELDS,
-  GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES,
+  GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES, GOD_SETTABLE_CODES, GOD_RISK_TEXT,
 } from "@/domain/god";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
 import { APPROVAL_FUNCTIONS, CHANNEL_RULE_CODES, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
@@ -127,7 +127,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_expiry_too_far", "direction_missing",
       "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended",
       "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
-      "queue_holder_not_identity", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
+      "queue_holder_not_identity", "recovery_cancel_not_owner", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
+      "statement_stale", "subject_stale", "token_created_fixed"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.clears, code).toMatch(/^[A-Z].*\.$/);
@@ -185,12 +186,28 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     for (const r of reasons) expect(isGodCoreCode(r) || Object.hasOwn(GOD_NOT_A_RULE_CODES, `core:${r}`) || Object.hasOwn(GOD_STATUS_NEVER_CODES, `core:${r}`), r).toBe(true);
     expect(isGodCoreCode("not_god_holder")).toBe(false);
   });
-  it("the codes never set aside are U-60 A's two, the record's own and, with revision v0.26.7, every code the act path raises itself, qualified as god: codes (review round 1, M2; DEC-399)", () => {
-    expect(GOD_NEVER_SET_ASIDE.slice(0, 3)).toEqual(["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"]);
+  it("the codes never set aside are the act's own mechanism, the record's own, credential_expired, token_created_fixed and the cancel's code, qualified as god: codes (revision v0.29, DEC-427, DEC-429; T-GOD03-01)", () => {
+    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:act_not_proposed", "god:act_not_usable", "god:credential_expired", "god:direction_missing",
+      "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_retired", "god:identity_unattended",
+      "god:not_act_party", "god:not_direction_maker", "god:not_god_holder",
+      // T-GOD03-05 removes queue_holder_not_identity
+      "god:queue_holder_not_identity", "god:recovery_cancel_not_owner", "god:standing_statement_missing", "god:statement_not_approved",
+      "god:statement_not_for_person", "god:statement_stale", "god:subject_stale", "god:token_created_fixed"]);
     for (const c of GOD_NEVER_SET_ASIDE) expect(isGodCode(c.slice(4)) && c === godCode(c.slice(4) as GodCode), c).toBe(true);
     expect(new Set(GOD_NEVER_SET_ASIDE).size).toBe(GOD_NEVER_SET_ASIDE.length);
-    // every GOD code: the act path's own, and credential_expired, which no declared operation answers (AC-89; DEC-403)
-    expect(Object.keys(GOD_CODES).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(`god:${c}`))).toEqual([]);
+    // every GOD code is on the never list or settable, never both (T-GOD03-01)
+    const settable = Object.keys(GOD_SETTABLE_CODES);
+    expect(settable.sort()).toEqual(["god:direction_expiry_too_far", "god:not_answerable_changer", "god:not_corrector", "god:not_owner",
+      "god:not_token_revoker", "god:session_only"]);
+    expect(Object.keys(GOD_CODES).map((c) => `god:${c}`).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(c) && !settable.includes(c))).toEqual([]);
+    expect(settable.filter((c) => (GOD_NEVER_SET_ASIDE as readonly string[]).includes(c))).toEqual([]);
+    // a settable code's sentence no longer says "also not by a GOD act"; the never list's sentences of god_record_append_only, the
+    // cancel and the fixed time of a token still say it
+    for (const c of settable) {
+      const code = GOD_CODES[c.slice(4) as GodCode] as { sentence: string; also?: readonly { sentence: string }[] };
+      for (const t of [code.sentence, ...(code.also ?? []).map((a) => a.sentence)]) expect(t, c).not.toMatch(/also not by a GOD act/);
+    }
+    for (const c of ["god_record_append_only", "recovery_cancel_not_owner", "token_created_fixed"] as const) expect(GOD_CODES[c].sentence, c).toMatch(/, also not by a GOD act\.$/);
     // the database's list is this one and GOD_STATUS_NEVER_CODES: god_never_set_aside() declares it once (T-GOD02-04c), and
     // god_set_aside and propose_god_act read it
     const body = /^CREATE OR REPLACE FUNCTION public\.god_never_set_aside\(\)[\s\S]*?\$function\$;/m.exec(snapshot)?.[0] ?? "";
@@ -206,7 +223,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(keys).toEqual(expect.arrayContaining(["team:not_owner", "module:not_owner"]));
     for (const k of keys) expect((GOD_NEVER_SET_ASIDE as readonly string[]).includes(k), k).toBe(false);
     // every rule code is qualified by its declaration, except the override rules, kept as recorded; none is a bare code name
-    for (const k of keys) expect(/^(team|module|core|sdd|connector|job|inference|channel|agent):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
+    for (const k of keys) expect(/^(team|module|core|sdd|connector|job|inference|channel|agent|god):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
     expect(keys.filter((k) => k === "not_owner")).toEqual([]);
   });
   it("the act's states are REQ-GOD-11's five, with applying; each declared change leads from one declared state to another", () => {
@@ -244,12 +261,24 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`), ...Object.keys(GOD_ROUTE_CODES), ...Object.keys(GOD_SDD_CODES).map((c) => `sdd:${c}`),
       ...CHANNEL_RULE_CODES.map((c) => `channel:${c}`),
       // agent:request_stale is never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
-      ...Object.keys(AGENT_CODES).filter((c) => c !== "request_stale").map((c) => `agent:${c}`)].sort());
+      ...Object.keys(AGENT_CODES).filter((c) => c !== "request_stale").map((c) => `agent:${c}`),
+      // the settable god: codes (revision v0.29; T-GOD03-01)
+      ...Object.keys(GOD_SETTABLE_CODES)].sort());
     for (const [code, c] of Object.entries(codes)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
-      expect(c.undo, code).toBe(GOD_UNDO_RECORDED);
+      expect(c.undo, code).toBe(Object.hasOwn(GOD_SETTABLE_CODES, code) ? GOD_SETTABLE_CODES[code as keyof typeof GOD_SETTABLE_CODES] : GOD_UNDO_RECORDED);
+      expect(c.undo, code).toMatch(/^[A-Z].*\.$/);
       expect(isGodRuleCode(code)).toBe(true);
     }
+    // a settable god: code's sentence is the sentence of GOD_CODES, and the database's god_rule_texts() holds the same sentence and
+    // undo note (T-GOD03-01)
+    const texts = new Map((await db.query<{ code: string; sentence: string; undo: string }>(`select * from god_rule_texts()`)).rows.map((r) => [r.code, r]));
+    for (const [c, undo] of Object.entries(GOD_SETTABLE_CODES)) {
+      expect(codes[c].sentence, c).toBe(GOD_CODES[c.slice(4) as GodCode].sentence);
+      expect([texts.get(c)?.sentence, texts.get(c)?.undo], c).toEqual([codes[c].sentence, undo]);
+    }
+    // the two risk sentences of REQ-GOD-04 (T-GOD03-06 puts them in the statement)
+    for (const [k, t] of Object.entries(GOD_RISK_TEXT)) expect(t, k).toMatch(/^[A-Z][^]*\.$/);
     expect(GOD_UNDO_RECORDED).toMatch(/stays recorded; this act does not undo it\.$/);
     // team.ts's sentence, except where the statement rewords one to name no glossary term (GOD_TEAM_SENTENCES; review round 7, L3)
     for (const [c, t] of Object.entries(TEAM_CODES)) expect(codes[`team:${c}`].sentence).toBe(GOD_TEAM_SENTENCES[c as keyof typeof TEAM_CODES] ?? t.sentence);
@@ -387,7 +416,7 @@ describe("every function a route calls is declared, as an operation or outside (
   it("the channel guard of an act's operation is listed by its code and by channels.ts's lists; hand_over_org_admin's by function (revision v0.27.1)", async () => {
     // ADR-017 point 4: the guard does not call god_set_aside. god_run_operation sets it aside by the channel it gives: session only
     // when the act names channel:approval_needs_session. The functions of SESSION_ONLY_GOD_FUNCTIONS get agent and refuse
-    // god:session_only, which is on the never list.
+    // god:session_only. Under revision v0.29 the code is settable (T-GOD03-01), and T-GOD03-02 makes the act give its channel.
     const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
     const guarded = APPROVAL_FUNCTIONS.filter((f) => ops.has(f));
     expect(guarded.length).toBeGreaterThan(0);
@@ -406,7 +435,8 @@ describe("every function a route calls is declared, as an operation or outside (
     // hand_over_org_admin: no GOD act runs it, so nothing sets its refusal aside (REQ-GOD-05, DEC-393)
     expect(ops.has("hand_over_org_admin")).toBe(false);
     expect(GOD_OUTSIDE_OPERATIONS.owner).toContain("hand_over_org_admin");
-    expect(GOD_NEVER_SET_ASIDE).toContain("god:session_only");
+    expect(GOD_NEVER_SET_ASIDE).not.toContain("god:session_only");
+    expect(Object.keys(GOD_SETTABLE_CODES)).toContain("god:session_only");
   });
   it("the guards of the approval inbox's functions are listed by function: no GOD act runs them, so none calls god_set_aside (plan row 89; revision v0.27.4 Q10)", async () => {
     // AC-89's exception: raise_request, withdraw_request, grant_request and decline_request, with request_decide, which the grant
@@ -482,7 +512,7 @@ describe("god_set_aside: yes only for the act applying in this transaction (REQ-
     await db.exec("begin");
     try {
       const subject = randomUUID(); const act = randomUUID();
-      const codes = ["C-26", "core:maintenance", "god:not_owner", "core:record_missing", ...GOD_NEVER_SET_ASIDE.filter((c) => c !== "god:not_owner")];
+      const codes = ["C-26", "core:maintenance", "god:not_owner", "core:record_missing", ...GOD_NEVER_SET_ASIDE];
       await db.query(`select set_config('cyberos.core_write', 'restore', true)`);
       await db.query(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
                  state, applying_txid, approved_by, request_id)
@@ -498,7 +528,8 @@ describe("god_set_aside: yes only for the act applying in this transaction (REQ-
       expect(await ask("C-26", "submissions", randomUUID())).toBe(false);       // another subject
       expect(await ask("C-26", "package_revisions")).toBe(false);               // another kind
       expect(await ask("C-11")).toBe(false);                                     // a code the act does not name
-      expect(await ask("god:not_owner")).toBe(false);                            // never set aside, even when named
+      expect(await ask("god:not_owner")).toBe(true);                             // settable under revision v0.29 (T-GOD03-01)
+      expect(await ask("god:god_record_append_only")).toBe(false);               // never set aside, even when named
       expect(await ask("core:record_missing")).toBe(false);                      // not a rule, even when named
       for (const c of [...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_NOT_A_RULE_CODES)]) expect(await ask(c), c).toBe(false);
       // maintenance_guard asks it with the applying act's own subject: an open window passes for this act
@@ -532,20 +563,31 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     // (ch01-session-setaside-mechanism).
     const SESSION_CODE_RAISERS = ["approve_god_act", "create_direction_token", "revoke_direction_token"];
     const sessionRaisers = new Set<string>();
+    // revision v0.29 (T-GOD03-01) makes these codes settable, and T-GOD03-02 makes the functions that raise them ask god_set_aside
+    // and leave the act path. Until then they raise the settable codes here.
+    const SETTABLE_RAISERS: Record<string, readonly string[]> = {
+      grant_god: ["god:not_owner", "god:session_only"], revoke_god: ["god:not_owner", "god:session_only"],
+      correct_god_entry: ["god:not_corrector", "god:session_only"], revoke_direction_token: ["god:not_token_revoker"],
+      create_direction_token: ["god:direction_expiry_too_far"],
+      // the causes of god:not_owner that propose_god_act refuses at proposal (god_not_owner_cause): T-GOD03-02 and -03 change them
+      propose_god_act: ["god:not_owner"],
+    };
     for (const fn of GOD_ACT_PATH_FUNCTIONS) for (const b of bodies(fn)) for (const r of raiseTexts(b)) {
       if (fn === "god_run_operation" && PASSED_ON.includes(r)) continue;
       const code = /^ERR_[A-Z_]+: \[([a-z]+:[a-z_]+)\] /.exec(r)?.[1];
       if (code === undefined) { problems.push(`${fn}: no code: ${r.slice(0, 80)}`); continue; }
       if (code === "channel:approval_needs_session") { sessionRaisers.add(fn); if (SESSION_CODE_RAISERS.includes(fn)) continue; }
       raised.add(code);
+      if (SETTABLE_RAISERS[fn]?.includes(code)) continue;
       if (!(GOD_NEVER_SET_ASIDE as readonly string[]).includes(code) && !Object.hasOwn(GOD_NOT_A_RULE_CODES, code)) problems.push(`${fn}: ${code}`);
     }
     expect(problems).toEqual([]);
     expect([...sessionRaisers].sort()).toEqual(SESSION_CODE_RAISERS);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
-    // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), and
-    // not_answerable_changer, which set_answerable_person raises: that function is a declared operation now, off the act path (audit M-4)
-    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale", "god:credential_expired", "god:not_answerable_changer"]);
+    // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), the cancel's
+    // code, which cancel_owner_recovery raises, and token_created_fixed, which T-GOD03-03's trigger raises
+    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale", "god:credential_expired", "god:token_created_fixed",
+      "god:recovery_cancel_not_owner"]);
     // create_direction_token's two codes before revision v0.26.7 are raised by none of them
     expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
   });
