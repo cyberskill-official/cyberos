@@ -9,7 +9,7 @@ import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_
 import { LAST_USE_COOKIE, signLastUse } from "@/db/server";
 import * as signoutRoute from "@/app/auth/signout/route";
 import { Shell } from "@/ui/Shell";
-import { signedOut } from "@/ui/SignOut";
+import { DEVICE_SIGNED_OUT, NOT_CONFIRMED, SIGNED_OUT, signOutSaid } from "@/ui/SignOut";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const DEMO = "00000000-0000-4000-8000-000000000002"; const SID = "44444444-4444-4444-8444-444444444444";
@@ -43,29 +43,50 @@ describe("sign-out is a POST (audit4-F039)", () => {
       for (const name of [AUTH_COOKIE, LAST_USE_COOKIE]) expect(set).toMatch(new RegExp(`${name}=;[^\\n]*Max-Age=0`, "i"));
     }
   });
-  it("a failing auth server: the hook gets 503 and signed_out false, the form still gets 303; both expire every session cookie by name (round 4, M-2)", async () => {
+  it("a failing auth server: the hook gets 503, signed_out false and device_cleared, the form still gets 303; both expire every session cookie by name (round 4, M-2)", async () => {
     for (const json of [true, false]) {
       const plain = await request("POST"); auth.logoutFail = true;
       // the session in chunks, as a large token is stored, and a stale code verifier
       const cookie = `${plain.headers.get("cookie")!}; ${AUTH_COOKIE}.0=part; ${AUTH_COOKIE}.1=part; ${AUTH_COOKIE}-code-verifier=v; other=keep`;
       const res = await routes.POST!(new Request(plain.url, { method: "POST", headers: { cookie, ...(json ? { accept: "application/json", "content-type": "application/json" } : {}) }, body: json ? "{}" : undefined }));
       expect(auth.calls).toContain("POST /auth/v1/logout");
-      if (json) { expect(res.status).toBe(503); expect(await res.json()).toEqual({ signed_out: false }); expect(res.headers.get("cache-control")).toBe("no-store"); }
+      if (json) { expect(res.status).toBe(503); const body = await res.json(); expect(body).toEqual({ signed_out: false, device_cleared: true }); expect(res.headers.get("cache-control")).toBe("no-store");
+        expect(signOutSaid({ ok: false, status: 503, data: body })).toBe(NOT_CONFIRMED); }
       else { expect(res.status).toBe(303); expect(res.headers.get("location")).toBe(`${origin}/`); }
       const set = res.headers.getSetCookie().join("\n");
       for (const name of [AUTH_COOKIE, `${AUTH_COOKIE}.0`, `${AUTH_COOKIE}.1`, `${AUTH_COOKIE}-code-verifier`, LAST_USE_COOKIE])
         expect(set, name).toMatch(new RegExp(`(^|\\n)${name.replace(/[.]/g, "\\.")}=;[^\\n]*Max-Age=0`, "i"));
       expect(set).not.toMatch(/(^|\n)other=/);
     }
-    expect(signedOut({ ok: false, data: { signed_out: false } })).toBe(false);   // the 503: the screen says "Not signed out"
   });
-  it("the client counts a sign-out only on 200 with signed_out; a 500, a 403 or no answer is not one (security review)", () => {
-    expect(signedOut({ ok: true, data: { signed_out: true } })).toBe(true);
-    expect(signedOut({ ok: true, data: null })).toBe(false);              // a 200 with another body (the home page after a 303)
-    expect(signedOut({ ok: false, data: { signed_out: true } })).toBe(false);
-    expect(signedOut({ ok: false, data: { error: "INTERNAL" } })).toBe(false);   // 500
-    expect(signedOut({ ok: false, data: { error: "FORBIDDEN" } })).toBe(false);  // 403
-    expect(signedOut({ ok: false, data: null })).toBe(false);             // status 0, no answer
+  it("after a failed revocation, the second click has no session cookie: 200 with had_session false, which the screen does not read as a revocation (round 5, M-1)", async () => {
+    const plain = await request("POST"); auth.logoutFail = true;
+    const headers = { accept: "application/json", "content-type": "application/json" };
+    const first = await routes.POST!(new Request(plain.url, { method: "POST", headers: { ...headers, cookie: `${plain.headers.get("cookie")!}; other=keep` }, body: "{}" }));
+    expect(first.status).toBe(503);
+    // the browser keeps only the cookies that the first answer did not expire
+    const expired = new Set(first.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).map((c) => c.slice(0, c.indexOf("="))));
+    const kept = `${plain.headers.get("cookie")!}; other=keep`.split("; ").filter((c) => !expired.has(c.slice(0, c.indexOf("=")))).join("; ");
+    expect(kept).toBe("other=keep");
+    const calls = auth.calls.length;
+    const second = await routes.POST!(new Request(plain.url, { method: "POST", headers: { ...headers, cookie: kept }, body: "{}" }));
+    expect(second.status).toBe(200);
+    const body = await second.json(); expect(body).toEqual({ signed_out: true, had_session: false });
+    expect(auth.calls.slice(calls)).not.toContain("POST /auth/v1/logout");   // nothing to revoke
+    expect(signOutSaid({ ok: true, status: 200, data: body })).toBe(DEVICE_SIGNED_OUT);
+    expect(signOutSaid({ ok: true, status: 200, data: body })).not.toBe(SIGNED_OUT);
+  });
+  it("the client reads only the route's three answers; a 500, a 403, another 503 or no answer is a refusal (security review, round 5)", () => {
+    expect(signOutSaid({ ok: true, status: 200, data: { signed_out: true } })).toBe(SIGNED_OUT);
+    expect(signOutSaid({ ok: true, status: 200, data: { signed_out: true, had_session: false } })).toBe(DEVICE_SIGNED_OUT);
+    expect(signOutSaid({ ok: false, status: 503, data: { signed_out: false, device_cleared: true } })).toBe(NOT_CONFIRMED);
+    expect(signOutSaid({ ok: true, status: 200, data: null })).toBeNull();              // a 200 with another body (the home page after a 303)
+    expect(signOutSaid({ ok: false, status: 500, data: { signed_out: true } })).toBeNull();
+    expect(signOutSaid({ ok: false, status: 500, data: { error: "INTERNAL" } })).toBeNull();
+    expect(signOutSaid({ ok: false, status: 403, data: { error: "FORBIDDEN" } })).toBeNull();
+    expect(signOutSaid({ ok: false, status: 503, data: { error: "UNAVAILABLE" } })).toBeNull();   // a 503 from elsewhere
+    expect(signOutSaid({ ok: false, status: 503, data: { signed_out: false } })).toBeNull();      // no device_cleared
+    expect(signOutSaid({ ok: false, status: 0, data: null })).toBeNull();               // no answer
   });
   it("a GET (a cross-site link or a prefetch) signs nobody out", async () => {
     expect(routes.GET).toBeUndefined();   // Next.js answers 405 for a method the route does not export
@@ -77,7 +98,7 @@ describe("sign-out is a POST (audit4-F039)", () => {
     expect(form).toContain(`method="post"`); expect(form).toContain(`action="/auth/signout"`); expect(form).toContain("data-sign-out");
     expect(html).not.toMatch(/<a[^>]*href="\/auth\/signout"/);
     const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "SignOut.tsx"), "utf8");
-    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*if \(signedOut\(r\)\) \{ s\.say\("Signed out\."\); window\.location\.assign\("\/"\); return; \}[^\n]*\n\s*s\.fail\(refusal\(r, "Not signed out: "\)\); setBusy\(false\);/);
+    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*const said = signOutSaid\(r\);\s*if \(said\) \{ s\.say\(said\); window\.location\.assign\("\/"\); return; \}[^\n]*\n\s*s\.fail\(refusal\(r, "Not signed out: "\)\); setBusy\(false\);/);
     expect(src).toMatch(/onSubmit=\{\(e\) => \{ e\.preventDefault\(\); void signOut\(\); \}\}/);
     expect(src).toMatch(/const send = useIntentSend\(\); const s = useActionStatus\(\);/);
     expect(src).not.toMatch(/fetch\(/);

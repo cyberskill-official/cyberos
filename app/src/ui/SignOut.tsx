@@ -1,9 +1,16 @@
 "use client";
-// Sign-out (REC-AUDIT-004 F-039; T-STATE02-02 review rounds 2 and 3). The control sends a same-origin POST through the shared
-// intent sender. The button is busy until the answer. The live regions announce a refusal or no answer. A GET signs nobody
-// out, because the route has no GET. So a link, a prefetch or a cross-site navigation cannot end the session. The route
-// answers the hook 200 and `{"signed_out": true}`, and a repeated sign-out gets the same answer. Only that answer counts
-// as signed out; then the page goes to "/". Any other answer is a refusal: the button stays enabled, and the page stays.
+// Sign-out (REC-AUDIT-004 F-039; T-STATE02-02 review rounds 2 to 5). The control sends a same-origin POST through the shared
+// intent sender. The button is busy until the answer. The live regions announce the result, a refusal or no answer. A GET signs
+// nobody out, because the route has no GET. So a link, a prefetch or a cross-site navigation cannot end the session.
+// The route answers the hook in one of three ways (auth/signout/route.ts). Each one means that this device has no session now,
+// so the page goes to "/":
+// - 200 and `{"signed_out": true}`: Supabase Auth revoked the session. The screen says "Signed out.".
+// - 200 and `{"signed_out": true, "had_session": false}`: the request had no session cookie, so nothing was revoked. The screen
+//   says only that this device is signed out. A second click after a failed revocation gets this answer, so it cannot claim a
+//   revocation.
+// - 503 and `{"signed_out": false, "device_cleared": true}`: the revocation failed, but the route expired the cookies. The screen
+//   says that the session ends when it expires, and offers no retry: the device has no session to send again.
+// Any other answer is a refusal: the button stays enabled, and the page stays.
 // The form is a fallback: without the script, the browser posts it. With the script, the click goes through the hook.
 // The frame renders on every page, also where no app router is mounted (a server render in a test). So the control uses the
 // parts of useAction that need no router: useIntentSend and useActionStatus.
@@ -11,15 +18,24 @@ import { useState } from "react";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
 
-/** True only for the route's sign-out answer to the hook: 200 and `{"signed_out": true}` (T-STATE02-02 security review). */
-export const signedOut = (r: { ok: boolean; data?: unknown }) => r.ok && (r.data as { signed_out?: unknown } | null)?.signed_out === true;
+export const SIGNED_OUT = "Signed out.";
+export const DEVICE_SIGNED_OUT = "This device is signed out.";
+export const NOT_CONFIRMED = "This device is signed out. The sign-in service did not confirm the end of the session. The session ends when it expires.";
+/** The sentence for the route's answer to the hook, or null for a refusal or no answer (T-STATE02-02 review round 5, M-1). */
+export function signOutSaid(r: { ok: boolean; status: number; data?: unknown }): string | null {
+  const d = (r.data ?? null) as { signed_out?: unknown; had_session?: unknown; device_cleared?: unknown } | null;
+  if (r.ok && d?.signed_out === true) return d.had_session === false ? DEVICE_SIGNED_OUT : SIGNED_OUT;
+  if (r.status === 503 && d?.signed_out === false && d.device_cleared === true) return NOT_CONFIRMED;
+  return null;
+}
 
 export function SignOut() {
   const send = useIntentSend(); const s = useActionStatus(); const [busy, setBusy] = useState(false);
   const signOut = async () => {
     s.begin(); setBusy(true);
     const r = await send({ url: "/auth/signout", body: {} });
-    if (signedOut(r)) { s.say("Signed out."); window.location.assign("/"); return; }   // busy until the page leaves
+    const said = signOutSaid(r);
+    if (said) { s.say(said); window.location.assign("/"); return; }   // busy until the page leaves
     s.fail(refusal(r, "Not signed out: ")); setBusy(false);   // status 0 is no answer; any other status is a refusal
   };
   return <form method="post" action="/auth/signout" className="app-inline" data-sign-out onSubmit={(e) => { e.preventDefault(); void signOut(); }}>

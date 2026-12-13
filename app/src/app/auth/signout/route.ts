@@ -6,10 +6,13 @@
 // `Accept: application/json` (ui/SignOut.tsx). The form fallback (no script) gets a 303 to "/", so the browser follows it with
 // a GET. On each path the route expires every Supabase session cookie that the request carries, by name, and the last-use
 // marker. It does this also when the revocation at Supabase Auth fails, because the client of Supabase then keeps the cookies
-// (T-STATE02-02 review round 4, M-2). The JSON caller gets 200 and `{"signed_out": true}` only when the revocation succeeded.
-// When it failed, the caller gets 503 and `{"signed_out": false}`: the session can still be live at Supabase Auth, so the
-// screen says "Not signed out" and keeps the button. The form caller gets the 303 on both results. A repeated sign-out gets the
-// same answer.
+// (T-STATE02-02 review round 4, M-2). The JSON caller gets one of three answers (review round 5, M-1):
+// - 200 and `{"signed_out": true}`: the request had a session, and Supabase Auth revoked it.
+// - 200 and `{"signed_out": true, "had_session": false}`: the request had no session cookie, so there was nothing to revoke.
+//   A second click after a failed revocation gets this answer, so the screen cannot read it as a revocation.
+// - 503 and `{"signed_out": false, "device_cleared": true}`: the revocation failed. This device has no session cookie now, but
+//   the session can stay live at Supabase Auth until it expires. The screen says so and offers no retry.
+// The form caller gets the 303 on each result.
 import { NextResponse } from "next/server";
 import { authClient, authCookieName, parseCookieHeader, sessionCookieOptions } from "@/db/server";
 /** True when the caller asks for a JSON answer (the intent sender), not for a page (the form). */
@@ -21,6 +24,7 @@ const sessionCookies = (req: Request) => {
 };
 export async function POST(req: Request) {
   const { supabase, origin, withCookies, clearLastUse } = authClient(req);
+  const hadSession = sessionCookies(req).length > 0;
   const { error } = await supabase.auth.signOut();
   clearLastUse();
   const expire = <R extends NextResponse>(res: R): R => {
@@ -30,7 +34,8 @@ export async function POST(req: Request) {
   };
   if (wantsJson(req)) {
     const headers = { "cache-control": "no-store" };
-    return expire(error ? NextResponse.json({ signed_out: false }, { status: 503, headers }) : NextResponse.json({ signed_out: true }, { headers }));
+    if (error) return expire(NextResponse.json({ signed_out: false, device_cleared: true }, { status: 503, headers }));
+    return expire(NextResponse.json(hadSession ? { signed_out: true } : { signed_out: true, had_session: false }, { headers }));
   }
   return expire(NextResponse.redirect(`${origin}/`, 303));
 }

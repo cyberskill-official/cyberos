@@ -247,7 +247,9 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
   it("each useAction call is stateful or not; a stateful-shaped call without `stateful` fails; the list is pinned (round 4, M-1)", () => {
     // stateful-shaped: a PUT, a DELETE or a PATCH, or a body that sets a switch or a state (a boolean, a negation, or a key
     // that names a state); such a call can come back to the same body after a change
-    const SHAPED = /method: "(PUT|DELETE|PATCH)"|body: \{[^}]*\b(paused|enabled|allowed|active|selected|required|on|state|status): /;
+    const SHAPED = /method: "(PUT|DELETE|PATCH)"|body: \{[^}]*\b(paused|enabled|allowed|active|selected|required|on|state|status)\b\s*[:,}]/;
+    // a create whose body names a state: a progress report adds a new row each time, so it keeps only the area's count
+    const SHAPED_CREATES = ["app/projects/[projectId]/packages/[packageId]/PackageActions.tsx `/api/v1/packages/${packageId}/progress`"];
     const calls = MODULES.filter((f) => !HOOK.has(relative(SRC, f))).flatMap((f) => {
       const src = readFileSync(f, "utf8"); const rel = relative(SRC, f);
       return [...src.matchAll(/(?<![\w$])(?:[\w$]+\.)?(?:run|send)\(\s*\{\s*url: /g)].map((m) => {
@@ -255,13 +257,14 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
         return { at: `${rel} ${/url: ([^,]+),/.exec(text)![1]}`, stateful: /\bstateful: true\b/.test(text), shaped: SHAPED.test(text) };
       });
     });
-    expect(calls.filter((c) => c.shaped && !c.stateful).map((c) => c.at)).toEqual([]);
+    expect(calls.filter((c) => c.shaped && !c.stateful && !SHAPED_CREATES.includes(c.at)).map((c) => c.at)).toEqual([]);
+    for (const at of SHAPED_CREATES) expect(calls.filter((c) => c.at === at).map((c) => [c.shaped, c.stateful]), at).toEqual([[true, false]]);
     expect(calls.filter((c) => c.stateful).map((c) => c.at).sort()).toEqual(STATEFUL.slice().sort());
     // the creates of the review keep only the area's count
     for (const create of ["/revisions/${rev.id}/overrides`", "/revisions/${rev.id}/contributions`", "/revisions/${rev.id}/reviews`", "/inference/requests`",
       "/packages/${packageId}/revisions`", "/projects/${projectId}/drafts`", "/projects/${projectId}/packages`", "/projects/${projectId}/conversations`",
       "/conversations/${conversationId}/questions`", "/conversations/${conversationId}/assumptions`", "/revisions/${revisionId}/handoffs`",
-      "/projects/${projectId}/releases`", "/projects/${projectId}/lessons`", "/submissions/${submissionId}/findings`", "\"/api/v1/admin/identities\"",
+      "/projects/${projectId}/releases`", "/projects/${projectId}/lessons`", "/packages/${packageId}/progress`", "/submissions/${submissionId}/findings`", "\"/api/v1/admin/identities\"",
       "\"/api/v1/projects\"", "\"/api/v1/admin/profiles\"", "\"/api/v1/admin/recovery-imports\"", "/proposals/${id}/apply`", "/proposals/${x.id}/discard`"]) {
       const found = calls.filter((c) => c.at.endsWith(create));
       expect(found.length, create).toBeGreaterThan(0);
