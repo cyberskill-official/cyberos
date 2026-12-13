@@ -13256,12 +13256,12 @@ begin
     update runners set last_seen_at = now() where id = r.id returning * into r;
     return log_and_return(p_request_id, 'report_runner_spend', p_actor,
       jsonb_build_object('status', 'refused', 'reason', 'agent:runner_spend_refused', 'cause', v_cause,
-                         'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r, p_actor)));
+                         'may_write', runner_write_refusal(r) is null, 'refusal', runner_write_refusal(r), 'runner', runner_json(r, p_actor)));
   end if;
   insert into runner_spend (runner_id, usd, work_item_id) values (r.id, p_usd, p_work_item);
   update runners set last_seen_at = now() where id = r.id returning * into r;
   return log_and_return(p_request_id, 'report_runner_spend', p_actor,
-    jsonb_build_object('status', 'recorded', 'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r, p_actor)));
+    jsonb_build_object('status', 'recorded', 'may_write', runner_write_refusal(r) is null, 'refusal', runner_write_refusal(r), 'runner', runner_json(r, p_actor)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.report_runner_spend(p_usd numeric, p_work_item uuid, p_actor uuid, p_request_id uuid) TO service_role;
 

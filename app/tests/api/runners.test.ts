@@ -538,6 +538,14 @@ describe("a GOD act that names a runner's rule code sets it aside (AC-89; ADR-01
       await expect(rpc("claim_work_item", [a.id, rid()])).rejects.toThrow(/\[agent:runner_profile_not_enabled\]/);   // last: it ends the transaction
     });
   });
+  it("the answer to a spending report gives may_write and the write refusal: a runner with no enabled profile gets may_write true (DEC-248 clause 2)", async () => {
+    const a = await newAgent("Spend answer agent");
+    await setReady(a.id);
+    await withRollback(state.db!, async () => {
+      await q(`update profiles set enabled = false where id = $1`, [profile]);   // a fixture, rolled back: only the claim is refused
+      expect(await rpc("report_runner_spend", [0.5, null, a.id, rid()])).toMatchObject({ status: "recorded", may_write: true, refusal: null });
+    });
+  });
   it("agent:runner_spend_refused: an act on the agent account's record lets a report of a stopped runner count (review of 8ed0ce58e, M-2)", async () => {
     const a = await newAgent("GOD spend agent");
     const r = (await setReady(a.id)).body.runner.id as string;

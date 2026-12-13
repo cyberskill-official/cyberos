@@ -678,7 +678,7 @@ revoke execute on function report_work_item(uuid, text, text, uuid, uuid) from p
 grant execute on function report_work_item(uuid, text, text, uuid, uuid) to service_role;
 
 -- the runner reports what it spent (REQ-RUN-04), before and after each model call. runner_refusal does not refuse it. The answer
--- carries the refusal, so the runner stops before its next call. Some reports do not count: a report while the stop switch is
+-- carries may_write and the write refusal (runner_write_refusal, as the reader's check), so the runner stops before its next call. Some reports do not count: a report while the stop switch is
 -- set or a cap is not set, a report above the daily cap, and a report after a cap is reached. The function records each of them
 -- in runner_spend_refused and answers status refused. So no credential uses up the shared budget of the others (security
 -- review of T-RUN01-01). The header gives the bound that follows.
@@ -708,12 +708,12 @@ begin
     update runners set last_seen_at = now() where id = r.id returning * into r;
     return log_and_return(p_request_id, 'report_runner_spend', p_actor,
       jsonb_build_object('status', 'refused', 'reason', 'agent:runner_spend_refused', 'cause', v_cause,
-                         'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r, p_actor)));
+                         'may_write', runner_write_refusal(r) is null, 'refusal', runner_write_refusal(r), 'runner', runner_json(r, p_actor)));
   end if;
   insert into runner_spend (runner_id, usd, work_item_id) values (r.id, p_usd, p_work_item);
   update runners set last_seen_at = now() where id = r.id returning * into r;
   return log_and_return(p_request_id, 'report_runner_spend', p_actor,
-    jsonb_build_object('status', 'recorded', 'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r, p_actor)));
+    jsonb_build_object('status', 'recorded', 'may_write', runner_write_refusal(r) is null, 'refusal', runner_write_refusal(r), 'runner', runner_json(r, p_actor)));
 end $$;
 revoke execute on function report_runner_spend(numeric, uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function report_runner_spend(numeric, uuid, uuid, uuid) to service_role;
