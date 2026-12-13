@@ -14484,7 +14484,7 @@ AS $function$
     'daily_cap_usd', r.daily_cap_usd, 'monthly_cap_usd', r.monthly_cap_usd,
     'profile_limit_confirmed_at', r.profile_limit_confirmed_at,
     'stop_set_at', r.stop_set_at, 'stop_set_by', r.stop_set_by, 'last_seen_at', r.last_seen_at,
-    'state', runner_state(r), 'refusal', runner_refusal(r), 'spending', runner_spending(r),
+    'state', runner_state(r), 'refusal', runner_refusal(r), 'write_refusal', runner_write_refusal(r), 'spending', runner_spending(r),
     -- the refused spending reports of the UTC month. Each reader of the runner sees them (security review of T-RUN01-01).
     'refused_spend', (select jsonb_build_object('month_count', count(*), 'month_usd', coalesce(sum(x.usd), 0), 'last_at', max(x.at))
                         from runner_spend_refused x where x.runner_id = r.id

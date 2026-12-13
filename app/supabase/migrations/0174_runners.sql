@@ -52,18 +52,19 @@
 -- create_work_item   S, or the project's current approver. The agent account must be a current member of the project.
 -- stop_work_item     S, or the project's current approver, stops a work item that is not done. The runner then loses it.
 -- claim_work_item    the runner's agent account takes the oldest queued work item made for it, on a project where it is a
---                    current member, under a 15-minute lease. It takes a heavy item only while it holds no heavy item. A
---                    refusal of runner_refusal refuses the claim. With nothing to take it answers status none.
+--                    current member, under a 15-minute lease. It takes a heavy item only while it holds no heavy item. Each
+--                    claim refusal that holds refuses the claim. A GOD act sets aside only the refusals it names. With nothing
+--                    to take, the claim answers status none.
 -- heartbeat_runner   the runner reports that it lives. It renews the lease of each work item it holds in a project where its
 --                    agent account is still a current member.
 -- report_work_item   the runner reports the work item's progress and its state: working, waiting_on_request or done.
 -- report_runner_spend
---                    the runner reports what it spent, before and after each model call (REQ-RUN-04). runner_refusal does
---                    not refuse it: a lost report would let the runner spend past its caps (reading of T-RUN01-01). A report
---                    counts against the caps and the shared budget only when these hold: the stop switch is not set, both
---                    caps are set, the amount is at most the daily cap, and no cap is reached yet. Else the function
---                    records the report in runner_spend_refused and answers agent:runner_spend_refused. So no credential
---                    uses up the shared budget of the others (security review of T-RUN01-01). The report that reaches a
+--                    the runner reports what it spent, before and after each model call (REQ-RUN-04). No runner refusal
+--                    refuses the call. A lost report would let the runner spend past its caps (reading of T-RUN01-01). A
+--                    report counts against the caps and the shared budget only when four conditions hold. The stop switch
+--                    is not set. Both caps are set. The amount is at most the daily cap. No cap is reached yet. Else the
+--                    function records the report in runner_spend_refused and answers agent:runner_spend_refused. So no
+--                    credential uses up the shared budget of the others (security review of T-RUN01-01). The report that reaches a
 --                    cap still counts. So the counted spending of a UTC day is less than twice the daily cap, plus the
 --                    day's allowance. The counted spending of a UTC month is less than the monthly cap plus the daily cap,
 --                    plus the month's allowance (pending:run01-spend-bound-reading).
@@ -341,7 +342,7 @@ language sql stable security definer set search_path = public as $$
     'daily_cap_usd', r.daily_cap_usd, 'monthly_cap_usd', r.monthly_cap_usd,
     'profile_limit_confirmed_at', r.profile_limit_confirmed_at,
     'stop_set_at', r.stop_set_at, 'stop_set_by', r.stop_set_by, 'last_seen_at', r.last_seen_at,
-    'state', runner_state(r), 'refusal', runner_refusal(r), 'spending', runner_spending(r),
+    'state', runner_state(r), 'refusal', runner_refusal(r), 'write_refusal', runner_write_refusal(r), 'spending', runner_spending(r),
     -- the refused spending reports of the UTC month. Each reader of the runner sees them (security review of T-RUN01-01).
     'refused_spend', (select jsonb_build_object('month_count', count(*), 'month_usd', coalesce(sum(x.usd), 0), 'last_at', max(x.at))
                         from runner_spend_refused x where x.runner_id = r.id
@@ -677,9 +678,10 @@ end $$;
 revoke execute on function report_work_item(uuid, text, text, uuid, uuid) from public, anon, authenticated;
 grant execute on function report_work_item(uuid, text, text, uuid, uuid) to service_role;
 
--- the runner reports what it spent (REQ-RUN-04), before and after each model call. runner_refusal does not refuse it. The answer
--- carries may_write and the write refusal (runner_write_refusal, as the reader's check), so the runner stops before its next call. Some reports do not count: a report while the stop switch is
--- set or a cap is not set, a report above the daily cap, and a report after a cap is reached. The function records each of them
+-- the runner reports what it spent (REQ-RUN-04), before and after each model call. No runner refusal refuses the call. The
+-- answer gives may_write and the write refusal. runner_write_refusal decides both, as for the reader's check. So the runner
+-- stops before its next call. Some reports do not count: a report while the stop switch is set or a cap is not set, a report
+-- above the daily cap, and a report after a cap is reached. The function records each of them
 -- in runner_spend_refused and answers status refused. So no credential uses up the shared budget of the others (security
 -- review of T-RUN01-01). The header gives the bound that follows.
 create function report_runner_spend(p_usd numeric, p_work_item uuid, p_actor uuid, p_request_id uuid) returns jsonb
