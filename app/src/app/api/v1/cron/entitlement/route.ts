@@ -3,15 +3,16 @@
 // `Authorization: Bearer <CRON_SECRET>`, anyone else is 401, and a service identity is 403 `[job:scheduler_only]` with or without
 // a GOD act (the job is not one of god.ts GOD_JOB_ROUTES: the entitlement is outside a GOD act, REQ-ENT-04).
 //
-// While S's switch is off (entitlement_fetch_state, migration 0174), no request leaves: the run answers `skipped`. While it is
-// on, the job sends `POST {endpoint}/v1/entitlement` with `{installation_id, serial}` only. The serial is the current file's when
-// that file names this installation, else null. The endpoint's address is installation configuration (ENTITLEMENT_ENDPOINT, an
-// https address, read through src/config/installation.ts), never a value in this source (AC-DIST-06). Without it, the run answers
-// `skipped` and nothing leaves. The answer is 204 or `{"status":"unchanged"}` (nothing changes), or the file itself. The job reads
-// at most the file's size limit, verifies the signature against the release's key, and then install_entitlement stores the file
-// with its other checks (REQ-ENT-03). A failed request, a refused file or any other failure changes nothing, and the current file
-// stays; the run answers `failed` with the reason. The log line names the outcome, the serials and the reason, never the body
-// (ADR-018 point 6).
+// While S's switch is off (entitlement_fetch_state, migration 0174), no request leaves. The run answers `skipped`.
+// While the switch is on, the job sends `POST {endpoint}/v1/entitlement` with `{installation_id, serial}` and nothing else.
+// The serial is the serial of the current file when that file names this installation. Else the serial is null.
+// The endpoint's address is installation configuration: ENTITLEMENT_ENDPOINT, an https address, read through
+// src/config/installation.ts. It is never a value in this source (AC-DIST-06). Without it, nothing leaves and the run answers
+// `skipped`. The answer is 204 or `{"status":"unchanged"}`, and then nothing changes. Else the answer is the file itself.
+// The job reads at most the file's size limit. It verifies the signature against the release's key. Then install_entitlement
+// stores the file with its other checks (REQ-ENT-03). A failed request, a refused file or another failure changes nothing, and
+// the current file stays. The run then answers `failed` with the reason. The log line names the outcome, the serials and the
+// reason. It never holds the body (ADR-018 point 6).
 // Security-sensitive (key handling, sign-in and access rules): reviewed at high effort.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
