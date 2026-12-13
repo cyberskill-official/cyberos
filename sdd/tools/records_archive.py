@@ -21,9 +21,9 @@ has the SHA-256 recorded for it, and the archived rows followed by the live ones
 there were before, in order. A failed verification and a run stopped between writes both exit 1. Before it exits, the
 tool puts back the bytes that each file had before the run. It removes the files and the empty folders that the run
 created. It names each path that it could not restore. When it cannot move a whole temporary file onto its path, it
-keeps the temporary file (<file>.<random>.restore) and names it. When a temporary file holds a part of the old bytes
-or none, and the tool cannot remove that file, the tool keeps the file and names it. It never writes over or removes a
-file that the run did not touch. An interrupt inside new_temp, or just after it returns, can leave an empty
+keeps the temporary file (<file>.<random>.restore) and names it. A temporary file can hold a part of the old bytes or
+none. When the tool cannot remove such a file, it keeps the file and names it. It never writes over or removes a file
+that the run did not touch. An interrupt inside new_temp, or just after it returns, can leave an empty
 <file>.<random>.restore that the tool does not name. A second interrupt while the tool checks a temporary file can
 leave that file without its name in the message. A second interrupt at another point of the restore can stop the
 restore.
