@@ -958,7 +958,7 @@ class KitOff(unittest.TestCase):
                     unittest.mock.patch.object(review_evidence, "fetch_reviews", return_value=[]), \
                     unittest.mock.patch.object(review_evidence, "fetch_commits", return_value=[commit(heads[name], "zintaen")]), \
                     unittest.mock.patch.object(review_evidence, "event_commits", return_value=1), \
-                    unittest.mock.patch.object(review_evidence, "review_roles", return_value=(["zintaen"], [], "")), \
+                    unittest.mock.patch.object(review_evidence, "review_roles", return_value=(["zintaen"], [], "", [])), \
                     unittest.mock.patch("sdd_config.ROOT", self.root):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out): code = review_evidence.main([])
@@ -1186,7 +1186,8 @@ class AgentAccountOnGit(unittest.TestCase):
 
     def test_each_kind(self):
         import governed_paths
-        self.assertEqual(set(self.EDITS), set(governed_paths.DANGER_KINDS))
+        # the kind "kept" needs a holder in [roles] god of the base: GodHolderOnGit covers it
+        self.assertEqual(set(self.EDITS) | {governed_paths.KEPT}, set(governed_paths.DANGER_KINDS))
         for kind, edits in self.EDITS.items():
             with self.subTest(kind=kind):
                 head = self.head(edits)
@@ -1207,6 +1208,185 @@ class AgentAccountOnGit(unittest.TestCase):
             passed, lines = review_evidence.judge(None, AGENT, "f" * 40, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, unknown)
         self.assertFalse(passed); self.assertTrue(any("cannot tell" in l for l in lines), lines)
 
+
+
+# --- a GOD holder (REQ-MERGE-05, REQ-MERGE-06, AC-GRANT-01, plan §6 row GRANT-01; T-MERGE01-19) -------------------------
+HOLDERS = [AGENT]   # [roles] god lists the agent account besides the approver
+
+
+def comment(login, line, *more):
+    """One entry of the issue comments API: the fields holder_review() reads."""
+    return {"user": {"login": login}, "body": "\n".join((line,) + more)}
+
+
+def review_line(sha=H, high=0, medium=0, low=0):
+    return f"Independent agent review (not human) - head {sha}: {high} high, {medium} medium, {low} low"
+
+
+class GodHolder(unittest.TestCase):
+    """AC-GRANT-01 with a fake code host: the dangerous pull request of the agent account while it is a holder of
+    [roles] god passes on the independent-review comment of its head commit, and fails in each other case."""
+
+    FOUND = staticmethod(lambda: [("tool", "sdd/tools/status.py"), ("gate-rule", "sdd/tools/status.py modified")])
+
+    def judge(self, comments, dangerous=None, reviews=(), since=None, guarded=lambda: [], commits=OWN, author=AGENT,
+              holders=HOLDERS):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return review_evidence.judge(since, author, H, EXEMPT, STEPHEN, lambda: list(reviews), guarded, AGENT,
+                                         dangerous or self.FOUND, commits, holders, lambda: list(comments))
+
+    def test_the_comment_on_the_head_passes(self):
+        passed, lines = self.judge([comment(AGENT, review_line(), "", "Findings: none.")])
+        self.assertTrue(passed, lines)
+        self.assertTrue(any("takes the place of the approval" in l for l in lines), lines)
+        self.assertIn("dangerous change (tool): sdd/tools/status.py", lines)
+        self.assertTrue(self.judge([comment("CyberSkill-Agent", review_line() + "  ")])[0])   # logins casefolded, spaces stripped
+
+    def test_each_failing_comment(self):
+        cases = {"no comment": [],
+                 "an earlier commit": [comment(AGENT, review_line(OLD))],
+                 "a finding": [comment(AGENT, review_line(low=1))],
+                 "a medium": [comment(AGENT, review_line(medium=2))],
+                 "another account": [comment("zintaen", review_line())],
+                 "not the form": [comment(AGENT, "Agent review — not a human review, not an approval"),
+                                  comment(AGENT, "independent agent review (not human) - head " + H + ": 0 high, 0 medium, 0 low"),
+                                  comment(AGENT, "**" + review_line() + "**"), comment(AGENT, "x", review_line())],
+                 "a short SHA": [comment(AGENT, review_line(H[:12]))],
+                 "a later finding": [comment(AGENT, review_line()), comment(AGENT, review_line(high=1))],
+                 "a later earlier commit": [comment(AGENT, review_line()), comment(AGENT, review_line(OLD))]}
+        for name, comments in cases.items():
+            with self.subTest(name):
+                passed, lines = self.judge(comments)
+                self.assertFalse(passed, lines)
+                self.assertIn("waiting for an approval on the head commit, by one of zintaen", lines[-1])
+                self.assertTrue(self.judge(comments, reviews=[rv("zintaen", "APPROVED")])[0])   # the approval still counts
+        # a comment not in the form, after a good one, does not hide it (only comments of the form count)
+        self.assertTrue(self.judge([comment(AGENT, review_line()), comment(AGENT, "thanks"), comment("zintaen", review_line(low=1))])[0])
+
+    def test_the_comments_cannot_be_read(self):
+        def fails(): raise subprocess.CalledProcessError(1, "gh")
+        import subprocess
+        with contextlib.redirect_stdout(io.StringIO()):
+            passed, lines = review_evidence.judge(None, AGENT, H, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, self.FOUND,
+                                                  OWN, HOLDERS, fails)
+            self.assertFalse(passed, lines); self.assertTrue(any("cannot read the independent-review comment" in l for l in lines))
+            self.assertFalse(review_evidence.judge(None, AGENT, H, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, self.FOUND,
+                                                   OWN, HOLDERS, None)[0])
+        self.assertFalse(self.judge([None, "x", {"user": None, "body": review_line()}])[0])
+
+    def test_cannot_tell_whether_a_kept_row_is_carried(self):
+        def exits(): raise SystemExit("governed paths: git diff failed; failing closed")
+        for dangerous in (exits, lambda: None.x):
+            with self.subTest(dangerous=dangerous):
+                passed, lines = self.judge([comment(AGENT, review_line())], dangerous)
+                self.assertFalse(passed, lines); self.assertTrue(any("needs an approval" in l for l in lines), lines)
+                self.assertTrue(self.judge([], dangerous, [rv("zintaen", "APPROVED")])[0])
+
+    def test_a_commit_that_is_not_the_holders(self):
+        foreign = lambda: ["aaaaaaaa: another committer (zintaen)"]
+        passed, lines = self.judge([comment(AGENT, review_line())], commits=foreign)
+        self.assertFalse(passed, lines); self.assertTrue(any("REQ-MERGE-02" in l for l in lines), lines)
+        self.assertTrue(self.judge([comment(AGENT, review_line())], commits=foreign, reviews=[rv("zintaen", "APPROVED")])[0])
+
+    def test_a_kept_change_needs_the_approvers_approval(self):
+        for detail in ("sdd/sdd.toml: any change of it is kept for the approver (Q30 A, DEC-503)",
+                       "sdd/records/decisions.md: + a decision row: | DEC-001 | t | d | Stephen Cheng | e |"):
+            with self.subTest(detail):
+                found = lambda: [("config", "sdd/sdd.toml"), ("kept", detail)]
+                passed, lines = self.judge([comment(AGENT, review_line())], found)
+                self.assertFalse(passed, lines)
+                self.assertTrue(any("kept for the approver" in l for l in lines), lines)
+                self.assertTrue(self.judge([comment(AGENT, review_line())], found, [rv("zintaen", "APPROVED")])[0])
+                self.assertFalse(self.judge([], found, [rv("zintaen", "APPROVED", commit=OLD)])[0])   # on the head only
+                self.assertFalse(self.judge([], found, [rv(AGENT, "APPROVED")])[0])   # never the holder's own
+
+    def test_while_the_kit_is_off(self):
+        since = "c" * 40
+        passed, lines = self.judge([comment(AGENT, review_line())], since=since)   # nothing guarded: the comment counts
+        self.assertTrue(passed, lines); self.assertTrue(any("takes the place of the approval" in l for l in lines), lines)
+        for guarded in (["sdd/kit.py"], [".github/workflows/x.yml"], None):
+            with self.subTest(guarded=guarded):   # a guarded change: the comment does not count
+                passed, lines = self.judge([comment(AGENT, review_line())], since=since, guarded=lambda: guarded)
+                self.assertFalse(passed, lines)
+                self.assertTrue(self.judge([], since=since, guarded=lambda: guarded, reviews=[rv("zintaen", "APPROVED")])[0])
+        self.assertFalse(self.judge([], since=since)[0])
+
+    def test_another_holder_account_follows_the_ordinary_rule(self):   # Q28 A, DEC-503
+        def never(): raise AssertionError("asked for an author who is not the agent account")
+        with contextlib.redirect_stdout(io.StringIO()):
+            passed, _ = review_evidence.judge(None, "someone", H, EXEMPT + ["someone"], STEPHEN, lambda: [], lambda: [], AGENT,
+                                              never, OWN, HOLDERS + ["someone"], lambda: [comment("someone", review_line())])
+        self.assertTrue(passed)   # an exempt author who is not the agent account: U-57 B, as before
+        self.assertFalse(self.judge([comment("someone", review_line())], author="someone")[0])   # not exempt
+
+    def test_without_the_grant_ac_merge_01_holds(self):
+        for holders in ([], ["Stephen Cheng"], ["someone"]):
+            with self.subTest(holders=holders):
+                passed, lines = self.judge([comment(AGENT, review_line())], holders=holders)
+                self.assertFalse(passed, lines); self.assertIn("needs Stephen's approval on its head commit", lines[-2])
+        self.assertTrue(self.judge([], lambda: [], holders=[])[0])   # an ordinary change still passes with none
+
+    def test_the_kinds_agree(self):
+        import governed_paths
+        self.assertFalse(hasattr(review_evidence, "KEPT"))   # declared once, in governed_paths
+        found = lambda: [(governed_paths.KEPT, "sdd/sdd.toml: any change of it is kept for the approver (Q30 A, DEC-503)")]
+        with unittest.mock.patch.dict(sys.modules, {"governed_paths": None}):   # missing: fail closed
+            passed, lines = self.judge([comment(AGENT, review_line())], lambda: [("tool", "x")])
+        self.assertFalse(passed, lines); self.assertIn(review_evidence.GP_MISSING, lines)
+        self.assertFalse(self.judge([comment(AGENT, review_line())], found)[0])
+
+
+class GodHolderOnGit(unittest.TestCase):
+    """AC-GRANT-01 through the real governed_paths.dangerous_changes(): with the agent account in [roles] god of the
+    base, a dangerous pull request passes on the comment; one that changes sdd/sdd.toml or carries a kept row needs the
+    approver's approval."""
+
+    def setUp(self):
+        import tempfile, shutil, subprocess
+        self.root = Path(tempfile.mkdtemp(prefix="sdd-holder-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.run_git = lambda *a: subprocess.run(["git", *IDENTITY, *a], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+        self.toml = ('[implementation]\ndir = "app"\nmigrations = "app/supabase/migrations"\n\n[roles]\napprover = "Stephen Cheng"\n'
+                     f'god = ["Stephen Cheng", "{AGENT}"]\nagent_account = "{AGENT}"\n')
+        self.decisions = "| ID | Time | Decision | Actor | Evidence |\n"
+        self.run_git("init", "-q", "-b", "main")
+        for rel, text in {"sdd/sdd.toml": self.toml, "app/a.ts": "x\n", "sdd/records/decisions.md": self.decisions}.items():
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True); (self.root / rel).write_text(text, encoding="utf-8")
+        self.run_git("add", "-A"); self.run_git("commit", "-q", "-m", "base")
+
+    def head(self, edits):
+        self.run_git("checkout", "-q", "-B", "pr", "main")
+        for rel, text in edits.items():
+            p = self.root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, encoding="utf-8")
+        self.run_git("add", "-A"); self.run_git("commit", "-q", "-m", "pr")
+        head = self.run_git("rev-parse", "HEAD"); self.run_git("checkout", "-q", "main")
+        return head
+
+    def judge(self, head, reviews=(), comments=()):
+        dangerous = lambda: review_evidence.dangerous_changes("main", head, self.root)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return review_evidence.judge(None, AGENT, head, EXEMPT, STEPHEN, lambda: list(reviews), lambda: [], AGENT, dangerous,
+                                         OWN, HOLDERS, lambda: list(comments))
+
+    def test_a_tool_change_passes_on_the_comment(self):
+        head = self.head({"sdd/tools/status.py": "x = 1\n"})
+        self.assertFalse(self.judge(head)[0])
+        passed, lines = self.judge(head, comments=[comment(AGENT, review_line(head))])
+        self.assertTrue(passed, lines)
+        self.assertFalse(self.judge(head, comments=[comment(AGENT, review_line(head, low=1))])[0])
+
+    def test_kept_changes_need_the_approver(self):
+        rel = "sdd/records/decisions.md"
+        for name, edits in (("config", {"sdd/sdd.toml": self.toml + "# c\n"}),
+                            ("approver's row", {rel: self.decisions + "| DEC-001 | t | **d** | Stephen Cheng | e |\n"})):
+            with self.subTest(name):
+                head = self.head(edits)
+                passed, lines = self.judge(head, comments=[comment(AGENT, review_line(head))])
+                self.assertFalse(passed, lines); self.assertTrue(any("dangerous change (kept)" in l for l in lines), lines)
+                self.assertTrue(self.judge(head, [rv("zintaen", "APPROVED", commit=head)])[0])
+        head = self.head({rel: self.decisions + "| DEC-001 | t | **d** | cyberskill-agent for Stephen Cheng (analyst) | e |\n"})
+        passed, lines = self.judge(head, comments=[comment(AGENT, review_line(head))])   # the holder's row is not kept
+        self.assertTrue(passed, lines)
 
 
 def commit(sha, committer, verified=True, author=None):

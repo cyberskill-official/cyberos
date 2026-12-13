@@ -4347,6 +4347,134 @@ class StatusCheck(unittest.TestCase):
                 else:
                     self.assertNotRegex(out, notmerge); self.assertRegex(out, local)
 
+class GodHolderRecords(unittest.TestCase):
+    """AC-GRANT-02 (REQ-MERGE-06, plan §6 row GRANT-02; T-MERGE01-19) on a fixture project that sdd_init.py scaffolds:
+    its [roles] god lists the approver "Kit Tester" and the holder "kit-agent". A row of the holder carries the plain
+    label "kit-agent for Kit Tester" in its actor cell."""
+
+    VALUES = {"name": "Kit Pilot", "owner": "Kit Tester", "approver": "Kit Tester", "evidence_reviewer": "Kit Reviewer",
+              "god": "none", "approvers": "kit-tester,kit-reviewer", "exempt": "kit-tester", "branch": "main"}
+    HOLDER = "kit-agent for Kit Tester"
+    GRANT = "| DEC-001 | 2099-01-01 10:01 +0700 | **GOD granted.** god-grant:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"
+
+    def setUp(self):
+        sys.path.insert(0, str(TOOL.parent))
+        import sdd_init
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-holder-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root, _ = sdd_init.init(self.tmp / "pilot", self.VALUES, out=lambda *_: None)
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=self.root, check=True)
+        self.set_god('["Kit Tester", "kit-agent"]')
+        self.commit()
+
+    def set_god(self, value):
+        p = self.root / "sdd/sdd.toml"
+        p.write_text(re.sub(r"(?m)^god = .*$", f"god = {value}", p.read_text(encoding="utf-8"), count=1), encoding="utf-8")
+
+    def commit(self):
+        g = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false", *a],
+                                      cwd=self.root, capture_output=True, check=True)
+        g("add", "-A"); g("commit", "-q", "--allow-empty", "-m", "fixture")
+
+    def records(self, decisions, progress=(), session=True):
+        """Writes `decisions` and `progress` rows inside one analyst session (PRG-003 to the last row), each decision
+        named in the standing register, and runs the check."""
+        prg = ["| PRG-003 | 2099-01-01 10:00 +0700 | session:start — analyst session: fixture | in progress | Claude (analyst) | f |"] if session else []
+        prg += list(progress)
+        prg += [f"| PRG-{len(prg) + 3:03d} | 2099-01-01 10:59 +0700 | session:end — fixture | reported complete | Claude (analyst) | next: none |"] if session else []
+        with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f: f.write("".join(r + "\n" for r in decisions))
+        with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f: f.write("".join(r + "\n" for r in prg))
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f:
+            f.write("".join(f"\n- fixture {re.match(r'[|] (DEC-[0-9]+)', r).group(1)}\n" for r in decisions))
+        self.commit()
+        return run(self.root)
+
+    def holder_dec(self, n, text, minute=10):
+        return f"| DEC-{n:03d} | 2099-01-01 10:{minute:02d} +0700 | {text} | {self.HOLDER} (analyst) | f |"
+
+    def test_the_arrival_list_and_a_holders_rows(self):
+        progress = [f"| PRG-004 | 2099-01-01 10:20 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                    "| PRG-005 | 2099-01-01 10:21 +0700 | other work | reported complete | Claude (analyst) | f |"]
+        code, out = self.records([self.GRANT, self.holder_dec(2, "**A decision of the holder.**"),
+                                  "| DEC-003 | 2099-01-01 10:30 +0700 | **Renewed.** god-renew:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |",
+                                  self.holder_dec(4, "**Another.** god-revoke:kit-agent", 40)], progress)
+        self.assertEqual(code, 0, out[-3000:])   # the holder's own god-revoke: token is not read
+        listed = re.search(r"kit-agent: granted by DEC-001 .*?\n((?:    .*\n)*)", out)
+        self.assertTrue(listed, out[-3000:])   # the renewal does not restart the list
+        self.assertEqual(re.findall(r"^    (\S+)", listed.group(1), re.M), ["DEC-002", "DEC-004", "PRG-004"])
+
+    def test_grant_tokens(self):
+        cases = {"no grant": ([], "no decision row of the approver Kit Tester carries god-grant:kit-agent"),
+                 "a holder's grant": ([self.holder_dec(1, "god-grant:kit-agent")], "carries god-grant:kit-agent"),
+                 "revoked": ([self.GRANT, "| DEC-002 | 2099-01-01 10:10 +0700 | **Revoked.** god-revoke:kit-agent | Kit Tester (decision) | f |"],
+                             "its latest grant token row DEC-002 is god-revoke:kit-agent"),
+                 "another login": ([self.GRANT.replace("god-grant:kit-agent", "god-grant:kit-agent2")], "carries god-grant:kit-agent")}
+        for name, (decs, needle) in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                code, out = self.records(decs)
+                self.assertEqual(code, 1, out[-3000:]); self.assertIn(needle, out)
+        self.setUp()
+        code, out = self.records([self.GRANT.replace("god-grant:kit-agent", "god-grant:Kit-Agent"),
+                                  "| DEC-002 | 2099-01-01 10:10 +0700 | **Revoked, then granted again.** god-revoke:kit-agent | Kit Tester (decision) | f |",
+                                  "| DEC-003 | 2099-01-01 10:20 +0700 | **Granted.** god-grant:KIT-AGENT | Kit Tester (decision) | f |"])
+        self.assertEqual(code, 0, out[-3000:])   # case ignored; the latest token row decides
+
+    def test_a_holders_decision_row_outside_an_analyst_session(self):
+        code, out = self.records([self.GRANT, self.holder_dec(2, "**x**")], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("DEC-002 is a decision row of kit-agent for Kit Tester outside an analyst session (C-35, REQ-MERGE-06)", out)
+
+    def test_a_holders_gate_verdict(self):
+        body = "Agent review: 0 findings\n".encode()
+        digest = hashlib.sha256(body).hexdigest()
+        subject = "c" * 40
+        good = f"gate:1 verdict:approve subject:{subject[:8]} review: agent sdd-reviewer reviewed:{subject} sha256:{digest} findings: 0 high, 0 medium, 0 low"
+        cases = {"good": (good, None),
+                 "no review": (f"gate:1 verdict:approve subject:{subject[:8]}", "without `review: <kind>"),
+                 "another subject": (good.replace(f"reviewed:{subject}", f"reviewed:{'d' * 40}"), "without a review of its subject cccccccc"),
+                 "a finding": (good.replace("0 low", "1 low"), "without a review with no finding (0 high, 0 medium, 1 low)"),
+                 "no report": (good.replace(digest, "e" * 64), "without a report under sdd/records/evidence/ with SHA-256 eeeeeeeeeeee"),
+                 "a short reviewed SHA": (good.replace(f"reviewed:{subject}", f"reviewed:{subject[:12]}"), "without `review: <kind>"),
+                 "a kind with a space": (good.replace("agent sdd-reviewer", "agent sdd reviewer"), "without `review: <kind>")}
+        for name, (text, needle) in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                report = self.root / "sdd/records/evidence/review.md"
+                report.parent.mkdir(parents=True, exist_ok=True); report.write_bytes(body)
+                code, out = self.records([self.GRANT, self.holder_dec(2, f"**Gate 1.** {text}")])
+                if needle is None:
+                    self.assertNotIn("records a gate verdict", out)
+                else:
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertIn(f"DEC-002 records a gate verdict of kit-agent for Kit Tester {needle}", out)
+
+    def test_the_authorizer_of_a_main_push_is_the_approver_only(self):
+        hashes = f"0001_init.sql SHA-256 {'a' * 64}, configuration digest SHA-256 {'b' * 64}"
+        row = lambda actor: f"| PRG-004 | 2099-01-01 10:20 +0700 | Main migrated: {hashes} | reported complete | {actor} | main-schema:0001_init |"
+        for actor, want in (("Kit Tester (authorization); Claude (push)", 0), ("kit-agent (authorization); Claude (push)", 1),
+                            (f"{self.HOLDER} (authorization); Claude (push)", 1)):
+            with self.subTest(actor):
+                self.setUp()
+                code, out = self.records([self.GRANT], [row(actor)])
+                self.assertEqual(code, want, out[-3000:])
+                if want: self.assertIn("PRG-004 records a main-database push (main-schema:) without who authorized it", out)
+
+    def test_a_holders_override_reads_as_the_god_holders(self):
+        code, out = self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}")])
+        self.assertNotIn("names no GOD holder", out)
+        self.setUp()
+        code, out = self.records([self.GRANT, f"| DEC-002 | 2099-01-01 10:10 +0700 | **x** override:C-12 subject:{'d' * 40} | Claude for Kit Tester (analyst) | f |"])
+        self.assertIn("DEC-002 records override:C-12 but its author cell names no GOD holder", out)
+
+    def test_only_the_approver_listed_sees_no_change(self):
+        self.set_god('["Kit Tester"]'); self.commit()
+        code, out = self.records([self.holder_dec(1, "**Gate 1.** gate:1 verdict:approve subject:cccccccc")], session=False)
+        self.assertNotIn("GOD holders other than the approver", out)
+        self.assertIn("DEC-001 records a gate verdict not signed by the designated approver Kit Tester", out)
+        self.assertNotIn("outside an analyst session (C-35, REQ-MERGE-06)", out)
+
+
 def num(i): return int(re.search(r"(\d+)$", i).group(1))
 
 

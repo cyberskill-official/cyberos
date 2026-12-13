@@ -96,7 +96,10 @@ class GodKeys(unittest.TestCase):
         self.assertEqual(agent_problems(listed), [])   # GitHub logins are compared without case
         approver = copy.deepcopy(listed); approver["review"]["approvers"] = ["zintaen", "cyberskill-demo", "cyberos-agent"]
         self.assertEqual(agent_problems(approver), ["roles.agent_account: cyberos-agent is in review.approvers — an agent session's"
-                                                    " account never approves (C-37 v0.11); remove it there"])
+                                                    " account never approves, also when it is a holder of roles.god (C-37 v0.11;"
+                                                    " Q29 A, DEC-503); remove it there"])
+        holder = copy.deepcopy(approver); holder["roles"]["god"] = [holder["roles"]["approver"], "cyberos-agent"]
+        self.assertEqual(agent_problems(holder), agent_problems(approver))   # Q29 A: the check stays for a holder
         nobody = copy.deepcopy(listed); nobody["review"]["approvers"] = []   # review round 3, L-4: any non-author would approve
         self.assertEqual(agent_problems(nobody), ["roles.agent_account: cyberos-agent is set but review.approvers is empty, so an approval"
                                                   " by any account other than the author counts, the agent's included (C-37 v0.11); list the approvers"])
@@ -160,6 +163,46 @@ class CyberOSAgentAccount(unittest.TestCase):
                 got = agent_pairing(cfg)
                 if want is None: self.assertIsNone(got)
                 else: self.assertIn(want, got)
+
+
+class GodHolder(unittest.TestCase):
+    """A holder of [roles] god other than the approver, and its plain label "<holder> for <approver>" (REQ-MERGE-06,
+    AC-GRANT-02, plan §6 row GRANT-02; T-MERGE01-19)."""
+
+    def test_holders_are_the_god_entries_other_than_the_approver(self):
+        roles = {"approver": "Stephen Cheng", "god": ["Stephen Cheng"]}
+        self.assertEqual(sdd_config.holders(roles), [])   # a project that lists only its approver: no holder
+        roles["god"] = [" stephen  cheng ", "cyberskill-agent", "", 7]
+        self.assertEqual(sdd_config.holders(roles), ["cyberskill-agent"])
+        self.assertEqual(sdd_config.holders({"approver": "", "god": ["Ann"]}), ["Ann"])
+        self.assertEqual(sdd_config.holders({"approver": "Ann", "god": "Ann"}), [])   # not a list: nobody
+        self.assertEqual(sdd_config.holders(sdd_config.CONFIG["roles"]), [])   # this repository: no holder before the grant
+
+    def test_the_plain_label(self):
+        names = ["cyberskill-agent"]
+        for cell, want in (("cyberskill-agent for Stephen Cheng", "cyberskill-agent"),
+                           ("CyberSkill-Agent  for  stephen cheng (analyst)", "cyberskill-agent"),
+                           ("Claude (record); cyberskill-agent for Stephen Cheng (verdict)", "cyberskill-agent"),
+                           ("cyberskill-agent (analyst)", None), ("Stephen Cheng", None),
+                           ("cyberskill-agent-2 for Stephen Cheng", None), ("x-cyberskill-agent for Stephen Cheng", None),
+                           ("cyberskill-agent for Stephen Chenga", None), ("cyberskill-agent for Ann", None)):
+            with self.subTest(cell=cell):
+                self.assertEqual(sdd_config.holder_label(cell, "Stephen Cheng", names), want)
+        self.assertIsNone(sdd_config.holder_label("cyberskill-agent for Stephen Cheng", "", names))
+        self.assertIsNone(sdd_config.holder_label("cyberskill-agent for Stephen Cheng", "Stephen Cheng", []))
+
+    def test_the_approver_with_no_holder_label(self):
+        names = ["cyberskill-agent"]
+        for cell, want in (("Stephen Cheng", True), ("Stephen Cheng (verdict); Claude (record)", True),
+                           ("cyberskill-agent for Stephen Cheng", False), ("cyberskill-agent for Stephen Cheng (analyst)", False),
+                           ("Stephen Cheng; cyberskill-agent for Stephen Cheng", True), ("Claude for Stephen Cheng", True),
+                           ("Claude (analyst)", False), ("Stephen Chengs", False), ("", False),
+                           # the status check's reading (signers() drops the text in parentheses): review of T-MERGE01-19, H-1
+                           ("Stephen(verdict)Cheng", True), ("Stephen)Cheng", True), ("Stephen() Cheng", True),
+                           ("cyberskill-agent for Stephen Cheng; Stephen(x)Cheng", True)):
+            with self.subTest(cell=cell):
+                self.assertEqual(sdd_config.names_approver_unlabelled(cell, "Stephen Cheng", names), want)
+        self.assertFalse(sdd_config.names_approver_unlabelled("Stephen Cheng", "", names))
 
 
 def without_aliases(text):

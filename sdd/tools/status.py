@@ -669,11 +669,83 @@ def held_by(role, cell, t):
     if any(n.strip() and norm(n) in names for n in current): return True
     return any(f["role"] == role and norm(f["name"]) in names and t and sdd_config.parse_time(f["until"]) and t <= sdd_config.parse_time(f["until"])
                for f in ROLES["former"])
+# A GOD holder acting as the approver (REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2; T-MERGE01-19). A
+# holder is an entry of roles.god other than the approver (sdd_config.holders()); its rows carry the plain label
+# "<holder> for <approver>" in the actor cell. Each check of a holder acts only when roles.god lists a holder, so a
+# project that lists only its approver sees no change. The grant, renewal and revocation tokens (Q28 A, DEC-503) are
+# read only on decision rows whose actor cell names the approver with no holder label. A roles.god entry matches a
+# token's <login> as exact text, case ignored.
+GOD_TOKEN = re.compile(r"(?<![\w-])god-(grant|renew|revoke):(" + sdd_config.LOGIN.pattern + r")(?![\w-])")
+HOLDERS = sdd_config.holders(ROLES)
+GOD_TOKENS = {}   # login, casefolded -> [(kind, row id, row time)] in log order
+if HOLDERS:
+    for i, c, line in decs:
+        if not sdd_config.names_approver_unlabelled(c[3], ROLES["approver"], HOLDERS): continue
+        for m in GOD_TOKEN.finditer(line): GOD_TOKENS.setdefault(m.group(2).casefold(), []).append((m.group(1), i, when(c[1])))
+def holder_of(cell, t=None):
+    """The holder of roles.god whose label "<holder> for <approver>" the actor cell `cell` carries, else None (always
+    None when roles.god lists no holder)."""
+    return sdd_config.holder_label(cell, ROLES["approver"], HOLDERS) if HOLDERS else None
+# the review a holder's gate verdict row names (DEC-499 Q5 B): kind and identity are single tokens, then the reviewed
+# commit, the SHA-256 of the report and the three counts
+HOLDER_REVIEW = re.compile(r"review: (\S+) (\S+) reviewed:([0-9a-f]{40}) sha256:([0-9a-f]{64}) findings: (\d+) high, (\d+) medium, (\d+) low")
+HOLDER_REVIEW_FORM = "review: <kind> <identity> reviewed:<40-hex SHA> sha256:<64-hex> findings: 0 high, 0 medium, 0 low"
+_EVIDENCE_HASHES = []
+def evidence_hashes():
+    """The SHA-256 of each regular file under the evidence directory ([evidence] dir), read once. A symlink is not read."""
+    if not _EVIDENCE_HASHES:
+        found = set()
+        top = ROOT / CFG["evidence"]["dir"]
+        for d, dirs, files in os.walk(top):
+            for name in files:
+                p = Path(d) / name
+                if p.is_file() and not p.is_symlink(): found.add(sha256(p.read_bytes()))
+        _EVIDENCE_HASHES.append(found)
+    return _EVIDENCE_HASHES[0]
+def holder_verdict_problem(line):
+    """None when a holder's gate verdict row names an independent review of its exact subject in the form
+    HOLDER_REVIEW_FORM: the verdict's subject is a prefix of the reviewed SHA, a file under the evidence directory has the
+    SHA-256, and the three counts are 0. Else what is missing. The form only, never the report's content (C-36)."""
+    gv = records_grammar.GATE_VERDICT.search(line)
+    if not gv: return "the token form gate:<1|2> verdict:<word> subject:<commit>"
+    whys = []
+    for m in HOLDER_REVIEW.finditer(line):
+        if not m.group(3).startswith(gv.group(3)): whys.append(f"a review of its subject {gv.group(3)} (reviewed:{m.group(3)[:12]})"); continue
+        if (m.group(5), m.group(6), m.group(7)) != ("0", "0", "0"): whys.append(f"a review with no finding ({m.group(5)} high, {m.group(6)} medium, {m.group(7)} low)"); continue
+        if m.group(4) not in evidence_hashes(): whys.append(f"a report under {CFG['evidence']['dir']}/ with SHA-256 {m.group(4)[:12]}"); continue
+        return None
+    return whys[0] if whys else f"`{HOLDER_REVIEW_FORM}`"
 if ROLES["approver"].strip():
     for i, c, line in decs:
-        if num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line) and not held_by("approver", c[3], when(c[1])):
+        if not re.search(r"gate:[12]\s+verdict:", line): continue
+        holder = holder_of(c[3], when(c[1]))
+        if holder:   # DEC-499 Q5 B: a holder's verdict only with an independent review of the exact subject, no finding
+            why = holder_verdict_problem(line)
+            if why: fail(f"{i} records a gate verdict of {holder} for {ROLES['approver']} without {why} (REQ-MERGE-06, Q5 B)")
+            continue
+        if num(i) >= ENFORCE_DEC and not held_by("approver", c[3], when(c[1])):
             fail(f"{i} records a gate verdict not signed by the designated approver {ROLES['approver']} (roles.approver, or a"
                  f" [[roles.former]] approver at that time) — its author cell reads {short(c[3], 60)!r}")
+
+# The grant of GOD to a holder (REQ-MERGE-06): each holder of roles.god needs a god-grant: row, and its latest
+# god-grant:, god-renew: or god-revoke: row is not a god-revoke: row. On arrival, each row of a holder since its latest
+# god-grant: row is listed (a renewal does not restart the list; a row of the holder cannot shorten it).
+if HOLDERS:
+    h("GOD holders other than the approver (REQ-MERGE-06)")
+    for holder in HOLDERS:
+        rows_ = GOD_TOKENS.get(holder.casefold(), [])
+        grants = [r for r in rows_ if r[0] == "grant"]
+        if not grants:
+            fail(f"roles.god lists {holder}, but no decision row of the approver {ROLES['approver']} carries god-grant:{holder} (REQ-MERGE-06)")
+            continue
+        if rows_[-1][0] == "revoke":
+            fail(f"roles.god lists {holder}, but its latest grant token row {rows_[-1][1]} is god-revoke:{holder} — move it to [[roles.former]] (REQ-MERGE-06)")
+        _, gi, gt = grants[-1]
+        name_re = re.compile(sdd_config.name_re(holder), re.I)
+        mine = [(i, c) for i, c, _ in decs + prg if (when(c[1]) and gt and when(c[1]) >= gt)
+                and name_re.search(c[3] if i.startswith("DEC") else c[4] if len(c) > 4 else "")]
+        print(f"  {holder}: granted by {gi} ({str(gt)[:16]}); {len(mine)} row(s) of the holder since then:")
+        for i, c in mine: print(f"    {i} {c[1][:16]} {short(c[2], 100)}")
 
 # 8b. GOD overrides (T-GOD-02): every recorded override is listed on arrival — none is silent (AC-34) — and must be
 # recorded by a holder named in roles.god.
@@ -698,7 +770,7 @@ for i, c, line in decs + prg:
         ovs.append((i, rule, sub.group(1)[:12] if sub else "?", c[1][:16]))
         k_ = 3 if i.startswith("DEC") else 4
         by = c[k_] if len(c) > k_ else ""   # a malformed row (failed above) names nobody
-        if not held_by("god", by, when(c[1])):
+        if not (held_by("god", by, when(c[1])) or holder_of(by, when(c[1]))):   # REQ-MERGE-06: "<holder> for <approver>"
             fail(f"{i} records override:{rule} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
 if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in the app's overrides table and its views)")
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
@@ -2194,6 +2266,11 @@ spans = sessions + ([["lock", max(locked[1], prev_row[1]) if prev_row and prev_r
                     if locked and locked[0] == "analyst" and (NOW - locked[1]).total_seconds() < LIVE_SESSION_HOURS * 3600 else [])
 for i, c, line in decs:
     t = when(c[1])
+    holder = holder_of(c[3], t)
+    if holder:   # REQ-MERGE-06 (C-35): a holder's decision row is recorded in an analyst session, whatever the cut-over
+        if not any(x[2] == "analyst" and x[1] and t and x[1] <= t and (x[3] is None or t <= x[3]) for x in spans):
+            fail(f"{i} is a decision row of {holder} for {ROLES['approver']} outside an analyst session (C-35, REQ-MERGE-06)")
+        continue
     if t is None or first_session is None or t < first_session: continue
     inside = [x for x in spans if x[1] and x[1] <= t and (x[3] is None or t <= x[3])]
     # minute-resolution times: several sessions can share the decision's minute; any analyst session containing it suffices
@@ -2475,7 +2552,8 @@ if ages: print(f"  open items: {len(ages)}; median age {ages[len(ages) // 2]} d;
 print(f"  spec debt open: {sum(1 for k in open_items if k.startswith('spec-debt-'))}")
 print(f"  corrections recorded (escaped defects in the ledger): {sum(1 for i, c, l in prg if re.match(r'Correction', c[2]))}")
 ms = [(m.group(1), i) for i, c, l in prg for m in records_grammar.MAIN_SCHEMA.finditer(l)]
-# LSN-010: a row that moves the main database names who authorized it: the approver or a GOD holder at the row's time,
+# LSN-010: a row that moves the main database names who authorized it: the approver or a GOD holder at the row's time
+# (the approver only while roles.god lists a holder other than the approver: DEC-499 Q19 A),
 # whose label begins with "authoriz…" and is not negated ("Stephen Cheng (authorization, push)"); the SHA-256 of each
 # migration since the previous main-schema: row as the file reads in the tree (one SHA-256 for each file the tree does
 # not hold); and the configuration digest: a further SHA-256 right after "digest" and its label words (L3, review
@@ -2568,9 +2646,11 @@ for i, c, l in prg:
         unicodedata.normalize("NFKC", w) == w for w in written)
     if bare or not shape or not others_ok or hidden or not names_ok or HELD.search(c[4]) or not any(any(authorizes(lab) for lab in labs)
                and all(authorizes(lab) or all(it.casefold() == "record" for it in label_items(lab)) for lab in labs)
-               and (held_by("approver", nm, t) or held_by("god", nm, t))
+               and (held_by("approver", nm, t) or (not HOLDERS and held_by("god", nm, t)))   # DEC-499 Q19 A: with a holder, the approver only
                for nm, labs in by_person.items()):
-        missing.append("who authorized it (the approver or a GOD holder labelled \"(authorization …)\" in the author cell)")
+        missing.append("who authorized it (the approver labelled \"(authorization …)\" in the author cell: while roles.god lists a"
+                       " holder, a holder does not authorize a push of the main database, DEC-499 Q19 A)" if HOLDERS else
+                       "who authorized it (the approver or a GOD holder labelled \"(authorization …)\" in the author cell)")
     present = [n for n in nums if n in MIG_FILES]
     absent_hash = [f"{n:04d}" for n in present if MIG_FILES[n] not in found]
     if absent_hash: missing.append(f"the SHA-256 of migration(s) {', '.join(absent_hash)} as they read in the tree")
