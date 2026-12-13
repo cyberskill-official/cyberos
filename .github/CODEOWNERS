@@ -31,8 +31,9 @@
 # that place for a pull request with a row or a change kept for Stephen. It never takes the place of a code owner: a
 # holder's pull request that changes /.github/ or /sdd/required-workflows/ still needs the approval of a human code
 # owner other than its author (Q26 A, DEC-503). A holder's GitHub approval never counts for review-evidence (Q29 A,
-# DEC-503). A holder does not merge by a bypass actor of the .github repository ruleset 29248426, or by the Organization
-# admin bypass actor of the rulesets 27043586, 27176481 and 27135947 (a rule only; Q27 A, DEC-503). In the .github
+# DEC-503). The check enforces this only for the agent account. For a holder that is another account, it is a rule. A
+# holder does not merge by a bypass actor of the .github repository ruleset 29248426, or by the Organization admin
+# bypass actor of the rulesets 27043586, 27176481 and 27135947 (a rule only; Q27 A, DEC-503). In the .github
 # repository a pull request needs a human code owner. A holder that is an organization owner can edit a ruleset and its
 # bypass list. GitHub does not stop that, and the grant's standing statement names the risk (baseline v0.11 R-74). The
 # scheduled alert of T-MERGE01-20 opens an issue for Stephen for each change of the rulesets, the owners, the members
