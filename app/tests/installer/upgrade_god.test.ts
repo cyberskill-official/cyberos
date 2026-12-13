@@ -16,6 +16,7 @@ import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { GOD_CARRIED_STATEMENT } from "@/domain/god";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
+import { afterMigration, entitlementOptionsFor } from "./_entitlement";
 import { configFile, tmp, world, type World } from "./_world";
 
 const SIGNER = makeSigner();
@@ -65,6 +66,7 @@ function onPglite(db: PGlite, w: World) {
     if (args.includes("--dry-run")) return { status: 0, stdout: pending.map((f) => ` • ${f}`).join("\n") };
     for (const f of pending) {
       await db.exec(readFileSync(join(cwd, "supabase", "migrations", f), "utf8"));
+      await afterMigration(db, f);   // the entitlement key's row of the release migration (T-ENT01-02)
       await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [f.slice(0, 4), f.slice(5, -4)]);
     }
     return { status: 0, stdout: "Finished supabase db push." };
@@ -78,7 +80,8 @@ async function runUpgrade(db: PGlite, w: World) {
   writeFileSync(a, bytes); writeFileSync(`${a}.sig`, sshsig(bytes, SIGNER));
   const report = join(dir, "upgrade-report.json"), backup = join(dir, "backup");
   const code = await main(["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL,
-    "--target", releaseName(r.manifest as Manifest), "--backup", backup, "--report", report], w.io);
+    "--target", releaseName(r.manifest as Manifest), "--backup", backup, "--report", report,
+    ...await entitlementOptionsFor(db, r, dir, w)], w.io);
   return { code, report: JSON.parse(readFileSync(report, "utf8")) };
 }
 

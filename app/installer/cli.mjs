@@ -32,6 +32,7 @@ import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { ConfigError, FIELDS, configuredKeks, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
 import { KEYS_USAGE, keysMain } from "./keys.mjs";
 import { NOTICES_USAGE, noticesMain } from "./notices.mjs";
+import { ENTITLEMENT_USAGE, EntitlementFileError, entitlementMain, entitlementSigner, installationIdOf, readEntitlementPath, verifyEntitlementFile } from "./entitlement.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
 import { blobStore, installationIdentity } from "./god-anchor.mjs";
@@ -44,11 +45,11 @@ import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.m
 export { readAppliedMigrations };
 
 const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
-              "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z[-candidate.N] --backup NEW-DIR [--resume RUN-ID] [--config FILE] [--report FILE]\n" +
+              "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z[-candidate.N] --backup NEW-DIR [--resume RUN-ID] [--entitlement FILE|core] [--config FILE] [--report FILE]\n" +
               "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--objects DIR] [--accept-missing N] [--config FILE] [--report FILE]\n" +
               "       cli.mjs diagnostics --archive FILE --signature FILE [--config FILE]\n" +
               "       cli.mjs recover-owner --email ADDRESS --operator NAME --reason TEXT [--config FILE] [--report FILE]\n" +
-              KEYS_USAGE.replace("usage: ", "       ") + "\n" + NOTICES_USAGE.replace("usage: ", "       ");
+              KEYS_USAGE.replace("usage: ", "       ") + "\n" + NOTICES_USAGE.replace("usage: ", "       ") + "\n" + ENTITLEMENT_USAGE.replace("usage: ", "       ");
 
 // The one way the installer opens a database connection: installer/pg-connect.mjs (verify-full against the given CA),
 // which imports `pg` as installer/package.json pins it. Loading it opens no connection.
@@ -93,9 +94,9 @@ function terminalAsk() {
 
 const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config": "config", "--operator": "operator", "--report": "report",
   "--target": "target", "--backup": "backup", "--manifest-sha256": "manifestSha256", "--resume": "resume", "--objects": "objects", "--accept-missing": "acceptMissing",
-  "--email": "email", "--reason": "reason" };
+  "--email": "email", "--reason": "reason", "--entitlement": "entitlement" };
 // options a mode may take but does not require
-const MODE_OPTIONAL = { install: [], upgrade: ["resume"], restore: ["objects", "acceptMissing"], diagnostics: [], "recover-owner": [] };
+const MODE_OPTIONAL = { install: [], upgrade: ["resume", "entitlement"], restore: ["objects", "acceptMissing"], diagnostics: [], "recover-owner": [] };
 // the options each mode takes beyond --archive, --signature, --config and --report, all required
 const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"], diagnostics: [], "recover-owner": ["email", "operator", "reason"] };
 export function parseArgs(argv) {
@@ -222,6 +223,11 @@ export async function main(argv, io = {}) {
     return keysMain(argv, { io: { env, ask, fetch: io.fetch ?? globalThis.fetch, connect: io.connect ?? defaultConnect }, out, err, secrets,
       loadConfig, readConfigFile, secretValues, verifyConfig, configuredKeks });
   }
+  if (argv[0] === "entitlement") {   // the operator's entitlement file and the installation id (installer/entitlement.mjs, T-ENT01-02)
+    const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
+    return entitlementMain(argv, { io: { env, ask, connect: io.connect ?? defaultConnect }, out, err, secrets,
+      loadConfig, readConfigFile, secretValues, ...(io.entitlementSigner !== undefined ? { signer: io.entitlementSigner } : {}) });
+  }
   if (argv[0] === "notices") {   // the operator's mail verification (installer/notices.mjs, T-DAY01-06)
     const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
     return noticesMain(argv, { io: { env, ask, fetch: io.fetch ?? globalThis.fetch, connect: io.connect ?? defaultConnect, smtp: io.smtp },
@@ -303,13 +309,34 @@ export async function main(argv, io = {}) {
     const at = applied.length ? applied[applied.length - 1].version : "none";
     if (!pending.length) out(`database: at ${at}, the same migrations as this release; none pending`);
     else out(`database: at ${at}; ${pending.length} migrations of this release pending (${pending[0].version} to ${pending[pending.length - 1].version})`);
+    // the upgrade that brings entitlement (REQ-ENT-06; ADR-018 point 2): its first step makes the installation id when the database
+    // holds none, shows it, and waits for the operator's file for it (--entitlement FILE, verified here before anything changes) or the
+    // choice to go on with only the core (--entitlement core). Without either it stops here, changing nothing
+    let entitlement = null;
+    // a resumed run waits the same way while the database still holds no id
+    if (opts.mode === "upgrade" && release.migrations.some((m) => m.name === "entitlement") && !(await withClient(installationIdOf))) {
+      if (!opts.entitlement) {
+        throw new PreflightError(`this release brings entitlement and the installation has no installation id yet. Its id is made now: ${randomUUID()}. `
+          + "Ask CyberSkill for an entitlement file for that id, then run this upgrade again with --entitlement FILE; or run it with --entitlement core to go on with only the core (nothing was changed)");
+      }
+      if (opts.entitlement === "core") entitlement = { id: randomUUID(), verified: null };
+      else {
+        let verified;
+        try { verified = verifyEntitlementFile(readEntitlementPath(opts.entitlement), io.entitlementSigner !== undefined ? io.entitlementSigner : entitlementSigner()); }
+        catch (e) { if (e instanceof EntitlementFileError) throw new PreflightError(`--entitlement: ${e.message} (nothing was changed)`); throw e; }
+        entitlement = { id: verified.file.installation_id, verified };
+      }
+      out(`installation id: ${entitlement.id}${entitlement.verified ? `, from the entitlement file (serial ${entitlement.verified.file.serial})` : "; only the core goes on until an entitlement file for it is installed"}`);
+    } else if (opts.mode === "upgrade" && opts.entitlement) {
+      throw new PreflightError("--entitlement is for the upgrade that brings entitlement, while the installation has no id; use cli.mjs entitlement FILE");
+    }
 
     // (5) apply, (6) verify, (7) report
     const startedAt = new Date().toISOString();
     let steps = [], checks = [], outcome, extra = {}, done, unconfirmed = null;
     const world = { release, values, catalog, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env };
     if (opts.mode === "upgrade") {
-      const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, resume: opts.resume ?? null });
+      const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, resume: opts.resume ?? null, entitlement });
       ({ steps, checks, outcome } = r);
       // the flag's state as the database holds it at the end, whatever the run believed
       const open = await withClient(async (c) => (await c.query("select count(*)::int as n from maintenance_windows where ended_at is null")).rows[0]?.n).catch(() => null);
@@ -333,6 +360,10 @@ export async function main(argv, io = {}) {
       }
       checks.push(await verifySignIn(values, fetchFn, { requireSignup: true }));   // install only (dist01-run3 S4)
       outcome = checks.every((c) => c.ok) ? "installed" : "verify failed";
+      if (outcome === "installed" && release.migrations.some((m) => m.name === "entitlement")) {   // REQ-ENT-02: made at install
+        const id = await withClient((c) => c.query("select public.make_installation()::text as id")).then((r) => r.rows[0].id);
+        steps.push({ step: "installation id", result: "ok", detail: `${id}: ask CyberSkill for an entitlement file for it, then run cli.mjs entitlement FILE; until then only the core is on`, at: new Date().toISOString() });
+      }
       if (outcome === "installed") {   // (5b) the application build, only onto a verified database
         try {
           const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, ambient: env, log: out });
