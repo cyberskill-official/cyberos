@@ -175,7 +175,7 @@ export function useAction(o: { lead?: string } = {}) {
   const [pending, setPending] = useState(false); const sendIntent = useIntentSend();
   // The default version of each intent: the page's read id and the count of the area's successes (review rounds 1 and 2, M-2 and
   // M-1). A success in this area or a new read of the page (after a change in another area) starts a new intent. A call that
-  // gives its own version keeps it. The count is in a box that useState keeps, not a ref: no render reads it.
+  // gives its own version keeps it. useState keeps the box that holds the count. A ref is not necessary, because no render reads it.
   const readId = useContext(PageReadContext);
   const [changed] = useState(() => ({ n: 0 }));
   const send = useCallback((c: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(readId, changed.n) }), [sendIntent, readId, changed]);

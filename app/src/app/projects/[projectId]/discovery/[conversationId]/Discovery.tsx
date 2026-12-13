@@ -52,9 +52,9 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   const aiProposals = (proposals ?? []).filter((x) => x.source === "ai" && x.status === "proposed");
   // one request id per call of an apply intent (this text on this base version; the proposal applied), reused when the same intent
   // is sent again after a call got no answer, so propose and apply replay what happened instead of filing a second proposal that
-  // conflicts with the user's own apply (REC-AUDIT-005 db-discovery-ai-1#7); new ones once the server decided the apply. Both go
-  // through the hook's intent form (T-STATE02-02 review M-3): the propose intent does not end on its own success; it ends when the
-  // server decided the apply, which counts one more decision (`decided`, the propose intent's version).
+  // conflicts with the user's own apply (REC-AUDIT-005 db-discovery-ai-1#7); new ones once the server decided the apply.
+  // Both calls use the hook's intent form (T-STATE02-02 review M-3). The propose intent does not end on its own success. It ends
+  // when the server decides the apply. `decided` counts the decided applies, and it is the version of the propose intent.
   const decided = useRef(0);
 
   // re-reads the conversation and returns the response; the caller says what it means (a failed load is not an action's result)

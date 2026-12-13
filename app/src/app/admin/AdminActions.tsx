@@ -440,7 +440,7 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
     // while a large file is encoded (REC-AUDIT-006 UI-3); run keeps it off until the answer and the refreshed page are shown
     await guard(async () => {
       const archive = await base64Of(file);
-      // the intent is named by a digest of the archive, not by the archive itself, so the hook keeps no copy of it (review L-5)
+      // A digest of the archive names the intent. The hook keeps no copy of the archive (review L-5).
       const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(archive)))).map((b) => b.toString(16).padStart(2, "0")).join("");
       const body = { projectId, archive, identityMap, origin: origin.trim() || null };
       await run({ url: "/api/v1/admin/recovery-imports", body, key: JSON.stringify([projectId, digest, identityMap, body.origin]) },
