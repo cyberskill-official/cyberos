@@ -1214,9 +1214,11 @@ class AgentAccountOnGit(unittest.TestCase):
 HOLDERS = [AGENT]   # [roles] god lists the agent account besides the approver
 
 
-def comment(login, line, *more):
-    """One entry of the issue comments API: the fields holder_review() reads."""
-    return {"user": {"login": login}, "body": "\n".join((line,) + more)}
+def comment(login, line, *more, edited=False):
+    """One entry of the issue comments API: the fields holder_review() reads. An edited comment has an updated_at that
+    is not its created_at."""
+    return {"user": {"login": login}, "body": "\n".join((line,) + more), "created_at": "2099-01-01T10:00:00Z",
+            "updated_at": "2099-01-01T10:05:00Z" if edited else "2099-01-01T10:00:00Z"}
 
 
 def review_line(sha=H, high=0, medium=0, low=0):
@@ -1262,6 +1264,25 @@ class GodHolder(unittest.TestCase):
                 self.assertTrue(self.judge(comments, reviews=[rv("zintaen", "APPROVED")])[0])   # the approval still counts
         # a comment not in the form, after a good one, does not hide it (only comments of the form count)
         self.assertTrue(self.judge([comment(AGENT, review_line()), comment(AGENT, "thanks"), comment("zintaen", review_line(low=1))])[0])
+
+    def test_an_edited_comment(self):
+        """An edit can change a finding to 0, or take a finding comment out of the form; GitHub keeps the comment's
+        created_at and changes its updated_at (round 3, H-1)."""
+        no_times = comment(AGENT, review_line()); del no_times["updated_at"]
+        cases = {"the comment edited": [comment(AGENT, review_line(), edited=True)],
+                 "a later finding edited out of the form": [comment(AGENT, review_line()), comment(AGENT, "thanks", edited=True)],
+                 "a later finding edited to 0": [comment(AGENT, review_line()), comment(AGENT, review_line(), edited=True)],
+                 "no updated_at": [no_times]}
+        for name, comments in cases.items():
+            with self.subTest(name):
+                passed, lines = self.judge(comments)
+                self.assertFalse(passed, lines)
+                self.assertTrue(any("was edited after it was posted" in l and "post a new independent-review comment" in l
+                                    for l in lines), lines)
+                self.assertTrue(self.judge(comments, reviews=[rv("zintaen", "APPROVED")])[0])   # the approval still counts
+        # a new comment after the edited one decides; an edited comment by another account is not read
+        self.assertTrue(self.judge([comment(AGENT, review_line(high=1), edited=True), comment(AGENT, review_line())])[0])
+        self.assertTrue(self.judge([comment(AGENT, review_line()), comment("zintaen", "x", edited=True)])[0])
 
     def test_the_comments_cannot_be_read(self):
         def fails(): raise subprocess.CalledProcessError(1, "gh")

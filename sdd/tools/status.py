@@ -677,15 +677,29 @@ def held_by(role, cell, t):
 # token's <login> as exact text, case ignored.
 GOD_TOKEN = re.compile(r"(?<![\w-])god-(grant|renew|revoke):(" + sdd_config.LOGIN.pattern + r")(?![\w-])")
 HOLDERS = sdd_config.holders(ROLES)
-GOD_TOKENS = {}   # login, casefolded -> [(kind, row id, row time)] in log order
+GOD_TOKENS = {}   # login, casefolded -> [(kind, row id, row time, position in decs)] in log order
 if HOLDERS:
-    for i, c, line in decs:
+    for k_, (i, c, line) in enumerate(decs):
         if not sdd_config.names_approver_unlabelled(c[3], ROLES["approver"], HOLDERS): continue
-        for m in GOD_TOKEN.finditer(line): GOD_TOKENS.setdefault(m.group(2).casefold(), []).append((m.group(1), i, when(c[1])))
+        for m in GOD_TOKEN.finditer(line): GOD_TOKENS.setdefault(m.group(2).casefold(), []).append((m.group(1), i, when(c[1]), k_))
+FORMER_HOLDERS = [f for f in ROLES["former"] if f["role"] == "god" and str(f["name"]).strip()
+                  and sdd_config.person(f["name"]) != sdd_config.person(ROLES["approver"])]
+def former_label(cell):
+    """The [[roles.former]] god entry other than the approver whose label "<holder> for <approver>" the actor cell `cell`
+    carries, else None."""
+    for f in FORMER_HOLDERS:
+        if sdd_config.holder_label(cell, ROLES["approver"], [f["name"]]): return f
+    return None
 def holder_of(cell, t=None):
-    """The holder of roles.god whose label "<holder> for <approver>" the actor cell `cell` carries, else None (always
-    None when roles.god lists no holder)."""
-    return sdd_config.holder_label(cell, ROLES["approver"], HOLDERS) if HOLDERS else None
+    """The holder whose label "<holder> for <approver>" the actor cell `cell` carries, else None. A current holder of
+    roles.god counts at any time. A former holder ([[roles.former]], role god) counts only when the row's time `t` is
+    not after its `until`, as in held_by(). With no time, or an `until` that cannot be read, a former holder does not
+    count (fail closed). This is the analyst reading P of M-2, round 3 of T-MERGE01-19; T-MERGE01-21 adds the sentence
+    to the texts."""
+    if HOLDERS and (h_ := sdd_config.holder_label(cell, ROLES["approver"], HOLDERS)): return h_
+    f = former_label(cell)
+    until = sdd_config.parse_time(f["until"]) if f else None
+    return f["name"] if f and t and until and t <= until else None
 # the review a holder's gate verdict row names (DEC-499 Q5 B): kind and identity are single tokens, then the reviewed
 # commit, the SHA-256 of the report and the three counts
 HOLDER_REVIEW = re.compile(r"review: (\S+) (\S+) reviewed:([0-9a-f]{40}) sha256:([0-9a-f]{64}) findings: (\d+) high, (\d+) medium, (\d+) low")
@@ -727,9 +741,22 @@ if ROLES["approver"].strip():
             fail(f"{i} records a gate verdict not signed by the designated approver {ROLES['approver']} (roles.approver, or a"
                  f" [[roles.former]] approver at that time) — its author cell reads {short(c[3], 60)!r}")
 
+# A former holder (M-2, round 3 of T-MERGE01-19): a row that carries the label of a [[roles.former]] god entry counts
+# only up to its `until`. A later row, or a row whose time or `until` cannot be read, fails.
+for i, c, line in decs + prg:
+    k_ = 3 if i.startswith("DEC") else 4
+    by = c[k_] if len(c) > k_ else ""
+    f = former_label(by)
+    if f and not holder_of(by, when(c[1])):
+        fail(f"{i} carries the label {f['name']} for {ROLES['approver']}, but {f['name']} held roles.god only until "
+             f"{f['until']} ([[roles.former]]); a row after that time, or with a time that cannot be read, does not count (REQ-MERGE-06)")
+
 # The grant of GOD to a holder (REQ-MERGE-06): each holder of roles.god needs a god-grant: row, and its latest
 # god-grant:, god-renew: or god-revoke: row is not a god-revoke: row. On arrival, each row of a holder since its latest
-# god-grant: row is listed (a renewal does not restart the list; a row of the holder cannot shorten it).
+# god-grant: row is listed (a renewal does not restart the list; a row of the holder cannot shorten it). The list goes
+# by position in the log, not by the time a row states (round 3, M-1): each decision row after the grant row; each
+# progress row from the first progress row dated at or after the grant row, and each progress row whose time cannot be
+# read. A back-dated row of the holder is listed too.
 if HOLDERS:
     h("GOD holders other than the approver (REQ-MERGE-06)")
     for holder in HOLDERS:
@@ -740,10 +767,13 @@ if HOLDERS:
             continue
         if rows_[-1][0] == "revoke":
             fail(f"roles.god lists {holder}, but its latest grant token row {rows_[-1][1]} is god-revoke:{holder} — move it to [[roles.former]] (REQ-MERGE-06)")
-        _, gi, gt = grants[-1]
+        _, gi, gt, gpos = grants[-1]
         name_re = re.compile(sdd_config.name_re(holder), re.I)
-        mine = [(i, c) for i, c, _ in decs + prg if (when(c[1]) and gt and when(c[1]) >= gt)
-                and name_re.search(c[3] if i.startswith("DEC") else c[4] if len(c) > 4 else "")]
+        # with no readable grant time, every progress row is listed (fail closed: a longer list)
+        first = next((k_ for k_, (_, c, _) in enumerate(prg) if when(c[1]) and when(c[1]) >= gt), len(prg)) if gt else 0
+        mine = ([(i, c) for i, c, _ in decs[gpos + 1:] if name_re.search(c[3])]
+                + [(i, c) for k_, (i, c, _) in enumerate(prg) if (k_ >= first or not when(c[1]))
+                   and name_re.search(c[4] if len(c) > 4 else "")])
         print(f"  {holder}: granted by {gi} ({str(gt)[:16]}); {len(mine)} row(s) of the holder since then:")
         for i, c in mine: print(f"    {i} {c[1][:16]} {short(c[2], 100)}")
 

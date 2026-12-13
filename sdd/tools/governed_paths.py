@@ -415,9 +415,9 @@ DANGER_KINDS = {
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API",
-    # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19): found only when [roles] god of the
-    # base tip lists a holder. A pull request with a kept change needs an approval by the approver, also when its author
-    # is a holder.
+    # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19). The tool finds this kind only when
+    # [roles] god of the base tip lists a holder. A kept change needs an approval by the approver. This is true also
+    # when a holder wrote the pull request.
     "kept": "a change kept for the approver: any change of sdd/sdd.toml (Q30 A, DEC-503), a decision row whose actor cell "
             "names the approver with no holder label or cannot be read, a progress row with main-schema:, or an "
             "authorized-packages: line whose decision row is kept or missing",

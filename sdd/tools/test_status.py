@@ -4376,9 +4376,10 @@ class GodHolderRecords(unittest.TestCase):
                                       cwd=self.root, capture_output=True, check=True)
         g("add", "-A"); g("commit", "-q", "--allow-empty", "-m", "fixture")
 
-    def records(self, decisions, progress=(), session=True):
+    def records(self, decisions, progress=(), session=True, docs=False):
         """Writes `decisions` and `progress` rows inside one analyst session (PRG-003 to the last row), each decision
-        named in the standing register, and runs the check."""
+        named in the standing register, and runs the check. With `docs`, the generated status blocks are written again
+        first (they list the gate verdicts)."""
         prg = ["| PRG-003 | 2099-01-01 10:00 +0700 | session:start — analyst session: fixture | in progress | Claude (analyst) | f |"] if session else []
         prg += list(progress)
         prg += [f"| PRG-{len(prg) + 3:03d} | 2099-01-01 10:59 +0700 | session:end — fixture | reported complete | Claude (analyst) | next: none |"] if session else []
@@ -4386,6 +4387,9 @@ class GodHolderRecords(unittest.TestCase):
         with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f: f.write("".join(r + "\n" for r in prg))
         with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f:
             f.write("".join(f"\n- fixture {re.match(r'[|] (DEC-[0-9]+)', r).group(1)}\n" for r in decisions))
+        if docs:
+            subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py"), "--write"], env={**os.environ, "SDD_ROOT": str(self.root)},
+                           check=True, capture_output=True)
         self.commit()
         return run(self.root)
 
@@ -4402,6 +4406,56 @@ class GodHolderRecords(unittest.TestCase):
         listed = re.search(r"kit-agent: granted by DEC-001 .*?\n((?:    .*\n)*)", out)
         self.assertTrue(listed, out[-3000:])   # the renewal does not restart the list
         self.assertEqual(re.findall(r"^    (\S+)", listed.group(1), re.M), ["DEC-002", "DEC-004", "PRG-004"])
+
+    def test_the_arrival_list_goes_by_position(self):
+        """Round 3, M-1: a back-dated row of the holder, or one whose time cannot be read, cannot shorten the list."""
+        progress = [f"| PRG-004 | 2099-01-01 10:20 +0700 | other work | reported complete | Claude (analyst) | f |",
+                    f"| PRG-005 | 2099-01-01 09:00 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                    f"| PRG-006 | soon | holder work with no time | reported complete | {self.HOLDER} (analyst) | f |"]
+        code, out = self.records([self.GRANT, self.holder_dec(2, "**A back-dated decision of the holder.**", 0)
+                                  .replace("2099-01-01 10:00", "2099-01-01 09:00")], progress)
+        listed = re.search(r"kit-agent: granted by DEC-001 .*?\n((?:    .*\n)*)", out)
+        self.assertTrue(listed, out[-3000:])
+        self.assertEqual(re.findall(r"^    (\S+)", listed.group(1), re.M), ["DEC-002", "PRG-005", "PRG-006"])
+
+    def revoke(self, until="2099-01-01 10:30 +0700"):
+        """Moves the holder to [[roles.former]] with `until` (M-2, round 3)."""
+        self.set_god('["Kit Tester"]')
+        with open(self.root / "sdd/sdd.toml", "a", encoding="utf-8") as f:
+            f.write(f'\n[[roles.former]]\nrole = "god"\nname = "kit-agent"\nuntil = "{until}"\n')
+        self.commit()
+
+    def test_a_former_holders_rows(self):
+        """M-2 (owner decision, round 3): after the revocation, the rows the holder wrote while it held the role still
+        count; a row after `until` fails."""
+        body = "Agent review: 0 findings\n".encode()
+        digest = hashlib.sha256(body).hexdigest()
+        subject = "c" * 40
+        verdict = (f"**Gate 1.** gate:1 verdict:approve subject:{subject[:8]} review: agent sdd-reviewer reviewed:{subject} "
+                   f"sha256:{digest} findings: 0 high, 0 medium, 0 low")
+        revoked = "| DEC-004 | 2099-01-01 10:30 +0700 | **Revoked.** god-revoke:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"
+        old_rows = [self.GRANT, self.holder_dec(2, verdict), self.holder_dec(3, f"**Set aside.** override:C-12 subject:{'d' * 40}", 20), revoked]
+        cases = {"old rows pass": (old_rows, None),
+                 "a row after until": (old_rows + [self.holder_dec(5, f"**Late.** override:C-12 subject:{'d' * 40}", 40)], "DEC-005"),
+                 "a verdict after until": (old_rows + [self.holder_dec(5, verdict, 40)], "DEC-005")}
+        for name, (decs, late) in cases.items():
+            with self.subTest(name):
+                self.setUp(); self.revoke()
+                report = self.root / "sdd/records/evidence/review.md"
+                report.parent.mkdir(parents=True, exist_ok=True); report.write_bytes(body)
+                code, out = self.records(decs, docs=True)
+                self.assertNotIn("DEC-002 records a gate verdict", out)
+                self.assertNotIn("DEC-003 records override:C-12 but its author cell names no GOD holder", out)
+                self.assertNotIn("DEC-002 carries the label", out); self.assertNotIn("DEC-003 carries the label", out)
+                if late is None:
+                    self.assertEqual(code, 0, out[-3000:])
+                else:
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertIn(f"{late} carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until 2099-01-01 10:30 +0700", out)
+        # an until that cannot be read fails closed (sdd_config reports it too)
+        self.setUp(); self.revoke("later")
+        code, out = self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}"), revoked])
+        self.assertEqual(code, 1, out[-3000:])
 
     def test_grant_tokens(self):
         cases = {"no grant": ([], "no decision row of the approver Kit Tester carries god-grant:kit-agent"),

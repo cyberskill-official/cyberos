@@ -24,12 +24,12 @@ foreign_commits() reads the commits through the API, every page, and a commit co
 verified and its committer's login is the author's. Anything it cannot tell needs an approval.
 
 A GOD holder (REQ-MERGE-05, REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2; T-MERGE01-19). A holder is
-an entry of [roles] god other than the approver (sdd_config.holders()). Only for the agent account while it is a holder
-(Q28 A, DEC-503), the independent-review comment takes the place of the approval of a dangerous pull request:
-holder_review() reads the issue comments of the pull request through the API (not the reviews), and the latest one by
-that login whose first line has the form COMMENT must name the full head commit SHA and report 0 high, 0 medium and 0
-low. A comment by another account, a comment in another form, a short SHA, or a later comment of that form with a
-finding does not pass. The exceptions above still hold: each commit must be the holder's own signed commit, and "cannot
+an entry of [roles] god other than the approver (sdd_config.holders()). This rule is for the agent account only, and
+only while it is a holder (Q28 A, DEC-503). For that account, the independent-review comment takes the place of the
+approval of a dangerous pull request. holder_review() reads the issue comments of the pull request through the API, not
+the reviews. It takes the latest comment by that login whose first line has the form COMMENT. That comment must name the
+full head commit SHA and report 0 high, 0 medium and 0 low. These do not pass: a comment by another account, a comment
+in another form, a short SHA, a later comment of that form with a finding, and an edited comment (round 3, H-1). The exceptions above still hold: each commit must be the holder's own signed commit, and "cannot
 tell" needs an approval. A pull request with a change kept for the approver (governed_paths.KEPT: a kept records line,
 or any change of sdd/sdd.toml, Q30 A, DEC-503) needs an approval by an account in [review] approvers on its head commit.
 While the kit is off, a change of sdd/kit.py or of a workflow file needs that approval too; the comment does not count.
@@ -126,7 +126,9 @@ def holder_review(author, head, comments):
     comments of the pull request in order (oldest first), every page. Only a comment by `author` (compared casefolded)
     whose first line, stripped, has the form COMMENT counts, and of those only the latest. It passes when that comment
     names `head` (the full SHA) and its three counts are 0. A failure to read the comments, or no such comment, does not
-    pass (fail closed)."""
+    pass (fail closed). An edit can change a finding to 0 or take a comment out of the form. So the check fails when the
+    latest comment of the form was edited, or when a later comment by `author` was edited. A comment is edited when its
+    updated_at is not its created_at, or when one of the two is missing."""
     try:
         if comments is None:
             raise ValueError("no comment reader was given")
@@ -134,7 +136,7 @@ def holder_review(author, head, comments):
     except (Exception, SystemExit) as e:
         return False, (f"review-evidence: cannot read the independent-review comment ({type(e).__name__}: {e}), so this "
                        "pull request needs an approval")
-    latest = None
+    latest, edited = None, False
     for c in found if isinstance(found, list) else []:
         if not isinstance(c, dict):
             continue
@@ -142,9 +144,17 @@ def holder_review(author, head, comments):
         body = c.get("body")
         if not isinstance(login, str) or login.casefold() != author.casefold() or not isinstance(body, str):
             continue
+        made, changed = c.get("created_at"), c.get("updated_at")
+        was_edited = not (isinstance(made, str) and made and made == changed)
         m = COMMENT.fullmatch((body.split("\n", 1)[0]).strip())
         if m:
-            latest = m
+            latest, edited = m, was_edited
+        elif was_edited:
+            edited = True   # an edit can take a later finding comment out of the form
+    if edited:
+        return False, (f"review-evidence: an independent-review comment by {author}, or a later comment by {author}, was "
+                       "edited after it was posted, so the comment does not count; post a new independent-review comment "
+                       "on the head commit, or get an approval")
     if latest is None:
         return False, (f"review-evidence: no independent-review comment by {author} in the form \"Independent agent review "
                        "(not human) - head <40-hex SHA>: <n> high, <n> medium, <n> low\", so this pull request needs an "

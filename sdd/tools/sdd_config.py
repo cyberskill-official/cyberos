@@ -434,8 +434,8 @@ def check_values(cfg, missing=()):
     if agent and not LOGIN.fullmatch(agent): problems.append(f"roles.agent_account: {agent!r} is not a GitHub login")
     elif agent and agent.casefold() not in exempt:
         problems.append(f"roles.agent_account: {agent} is not in review.approval_optional_authors — list it there (C-37 v0.11) or leave agent_account empty")
-    # the agent approves nothing (C-08, C-37 v0.11). A holder of [roles] god approves nothing either: its GitHub approval
-    # never counts for review-evidence (Q29 A, DEC-503), also when the agent account is a holder
+    # The agent account approves nothing, also when it is a holder. For another holder this is a rule only (Q28 A, Q29 A,
+    # DEC-503).
     if agent and agent.casefold() in approvers:
         problems.append(f"roles.agent_account: {agent} is in review.approvers — an agent session's account never approves, "
                         "also when it is a holder of roles.god (C-37 v0.11; Q29 A, DEC-503); remove it there")
@@ -711,9 +711,10 @@ def holder_label(cell, approver, names):
 
 def names_approver_unlabelled(cell, approver, names):
     """True when the actor cell `cell` names the approver outside each holder label "<holder> for <approver>" of
-    `names`. Both readings count, so the result is never narrower than the status check's: the approver's words as a
-    whole name in the text, or the approver among the names that signers() reads (it drops the text in parentheses, so
-    "Stephen(verdict)Cheng" is the approver too). A cell that only holds holder labels does not name the approver."""
+    `names`. The function uses two readings, so it never finds less than the status check. The first reading finds the
+    approver's words as a whole name in the text. The second finds the approver among the names that signers() reads.
+    signers() drops the text in parentheses, so it reads "Stephen(verdict)Cheng" as the approver too. A cell that holds
+    only holder labels does not name the approver."""
     if not str(approver).strip() or not isinstance(cell, str):
         return False
     for name in names:
