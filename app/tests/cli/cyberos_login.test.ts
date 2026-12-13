@@ -10,14 +10,15 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { boot, as, res, serverMock } from "../api/_harness";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { boot, as, res, serverMock, state } from "../api/_harness";
 import { U } from "../db";
-import { isApprovalRoute } from "@/domain/modules";
+import { isApprovalRoute, MODULES } from "@/domain/modules";
 vi.mock("@/db/server", () => serverMock());
 import { POST as authorize } from "@/app/connect/authorize/route";
-import { POST as ready } from "@/app/api/v1/revisions/[revisionId]/ready/route";
 import { DELETE as revokeRoute } from "@/app/connect/credentials/[credentialId]/route";
-import { installationFetch, memoryKeychain, ORIGIN, seen } from "./_installation";
+import { browserCall, installationFetch, memoryKeychain, ORIGIN, ROUTE_PATTERNS, seen } from "./_installation";
 import { apiClient, callTool, CliError, CREDENTIAL_RE, installationOrigin, login, logout, macKeychain, platformKeychain, readSettings, writeSettings,
   secretService, toolRequest, type Exec, type Tool } from "../../cli/lib.mjs";
 import { main } from "../../cli/cyberos.mjs";
@@ -29,7 +30,7 @@ const settingsFile = () => join(mkdtempSync(join(tmpdir(), "cyberos-cli-")), "cl
 
 /** The person's browser: it opens the approval address, the person approves in their signed-in session, and the browser goes to
  *  the CLI's loopback address with the code. Returns the address it opened. */
-function browserOf(person: string) {
+function browserOf(person: string, codes: string[] = []) {
   const opened: string[] = [];
   const open = (url: string) => {
     opened.push(url);
@@ -40,6 +41,7 @@ function browserOf(person: string) {
         body: JSON.stringify({ clientId: u.searchParams.get("client_id"), redirectUri: u.searchParams.get("redirect_uri"), codeChallenge: u.searchParams.get("code_challenge"),
           codeChallengeMethod: u.searchParams.get("code_challenge_method"), state: u.searchParams.get("state"), deviceLabel: u.searchParams.get("device"), requestId: randomUUID() }) })));
       as(U.stephen);
+      codes.push(new URL(r.body.redirect).searchParams.get("code")!);
       await fetch(r.body.redirect);   // the real loopback server of the CLI
     })();
   };
@@ -100,18 +102,23 @@ describe("cyberos tools and cyberos call (REQ-CH-02, REQ-CH-05)", () => {
     // no tool calls an approval route (REQ-CH-06): GOD act cancellation is the proposer's own withdrawal, not an approval
     for (const l of out.join("").trim().split("\n")) expect(isApprovalRoute(l.split("\t")[2].split(" ")[0], l.split("\t")[2].split(" ")[1]), l).toBe(false);
   });
-  it("a write through the CLI is refused exactly as the same request in the browser is (AC-CH-01)", async () => {
+  it("each write tool through the CLI is answered exactly as the same request in the browser is (AC-CH-01)", async () => {
     const keychain = memoryKeychain(), file = settingsFile();
     await login({ installation: ORIGIN, keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: file });
     const api = await apiClient({ keychain, settings: readSettings(file), fetchImpl: installationFetch });
-    const input = { revisionId: randomUUID(), subjectSha256: "a".repeat(64), requestId: randomUUID() };
-    const cli = await callTool(api, "revision_ready", input);
-    as(U.demo);
-    const browser = await res(ready(new Request(`${ORIGIN}/api/v1/revisions/${input.revisionId}/ready`, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ subjectSha256: input.subjectSha256, requestId: randomUUID() }) }), { params: Promise.resolve({ revisionId: input.revisionId }) }));
-    as(U.stephen);
-    expect(cli.ok).toBe(false);
-    expect([cli.status, cli.data]).toEqual([browser.status, browser.body]);
+    const writes = MODULES.flatMap((m) => m.tools ?? []).filter((t) => t.kind === "write");
+    expect(writes.map((t) => t.name).sort()).toEqual(["finding_add", "finding_resolve", "god_act_cancel", "progress_report", "revision_ready"]);
+    for (const tool of writes) {
+      expect(ROUTE_PATTERNS, tool.name).toContain(`${tool.method} ${tool.route}`);
+      // a value of each field's shape; the request id differs between the two calls, so neither is a replay of the other
+      const input: Record<string, unknown> = Object.fromEntries(Object.entries(tool.inputSchema.properties).map(([k, d]) =>
+        [k, d.enum ? d.enum[0] : d.format === "uuid" ? randomUUID() : d.pattern ? "a".repeat(64) : "a note"]));
+      const cli = await callTool(api, tool.name, input);
+      const req = toolRequest(tool as unknown as Tool, { ...input, requestId: randomUUID() });
+      const browser = await browserCall(U.demo, req.method, req.path, req.body);
+      expect([cli.status, cli.data], tool.name).toEqual([browser.status, browser.data]);
+      expect(cli.ok, tool.name).toBe(false);   // each names a record that does not exist
+    }
   });
   it("a tool's request puts the route's parameters in the path and refuses an input that the schema does not list", () => {
     const tool: Tool = { name: "t", module: "sdd", kind: "write", method: "POST", route: "/api/v1/revisions/[revisionId]/ready", summary: "",
@@ -196,6 +203,97 @@ describe("cyberos logout fails closed: it removes nothing until the installation
     expect([r.code, r.err]).toEqual([0, ""]);
     expect(r.out).toMatch(/The credential is revoked and removed from the keychain/);
     expect([keychain.items.size, readSettings(file)]).toEqual([0, {}]);
+  });
+});
+
+describe("the CLI's own guards (review round 1)", () => {
+  it("a dot segment as a path value is refused, and a path off the installation's origin is refused before any request", async () => {
+    const tool: Tool = { name: "t", module: "sdd", kind: "read", method: "GET", route: "/api/v1/deliveries/[deliveryId]", summary: "",
+      inputSchema: { type: "object", properties: { deliveryId: {} }, required: ["deliveryId"], additionalProperties: false } };
+    for (const v of [".", ".."]) expect(() => toolRequest(tool, { deliveryId: v }), v).toThrow(/\[cli:bad_input\]/);
+    const keychain = memoryKeychain(); keychain.items.set(ORIGIN, `cyos_pat_${"A".repeat(43)}`);
+    const asked: string[] = [];
+    const api = await apiClient({ keychain, settings: { installation: ORIGIN }, fetchImpl: async (u) => { asked.push(String(u)); return new Response("{}"); } });
+    for (const path of ["//evil.example.test/x", "https://evil.example.test/x", "api/v1/tools"]) await expect(api.call("GET", path), path).rejects.toThrow(/\[cli:bad_input\]/);
+    expect(asked).toEqual([]);
+  });
+  it("the keychain is made only for a command that needs it: another platform gets [cli:keychain_unavailable]; a wrong command gets the usage", async () => {
+    const err: string[] = [];
+    expect(await main(["tools"], { platform: "win32", settingsFile: settingsFile(), stderr: { write: (x) => err.push(x) } })).toBe(1);
+    expect(err.join("")).toMatch(/\[cli:keychain_unavailable\]/);
+    const usage: string[] = [];
+    expect(await main(["nonsense"], { platform: "win32", stderr: { write: (x) => usage.push(x) } })).toBe(2);
+    expect(usage.join("")).toMatch(/^Usage:/);
+  });
+  it("a keychain write that fails revokes the new credential, which is only in memory, and says so", async () => {
+    const keychain = memoryKeychain();
+    keychain.set = async () => { throw new CliError("keychain_unavailable", "The keychain write failed: locked."); };
+    const device = `locked ${randomUUID().slice(0, 8)}`;
+    await expect(login({ installation: ORIGIN, device, keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: settingsFile() }))
+      .rejects.toThrow(/\[cli:keychain_unavailable\][\s\S]*The new credential is revoked/);
+    const row = await state.db!.query<{ revoked_at: string | null }>(`select revoked_at from paired_credentials where device_label = $1`, [device]);
+    expect(row.rows.length).toBe(1);
+    expect(row.rows[0].revoked_at).not.toBeNull();
+  });
+  it("a new login revokes the credential that the settings name, before it pairs again", async () => {
+    const keychain = memoryKeychain(), file = settingsFile(), out: string[] = [];
+    await login({ installation: ORIGIN, device: "first", keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: file });
+    const first = keychain.items.get(ORIGIN)!;
+    await login({ installation: ORIGIN, device: "second", keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: (l) => out.push(l), settingsFile: file });
+    expect(out.join("\n")).toMatch(/The earlier credential of this device \(https:\/\/cyberos\.example\.test\) is revoked/);
+    expect((await installationFetch(`${ORIGIN}/api/v1/me/turn`, { headers: { authorization: `Bearer ${first}` } })).status).toBe(401);
+  });
+  it("a failed keychain delete after the revocation is told: exit 1, the settings are cleared, the credential is revoked", async () => {
+    const keychain = memoryKeychain(), file = settingsFile();
+    await login({ installation: ORIGIN, keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: file });
+    const credential = keychain.items.get(ORIGIN)!;
+    keychain.remove = async () => { throw new CliError("keychain_unavailable", "The keychain entry was not removed: denied."); };
+    const err: string[] = [];
+    expect(await main(["logout"], { keychain, fetch: installationFetch, settingsFile: file, stdout: { write: () => undefined }, stderr: { write: (x) => err.push(x) } })).toBe(1);
+    expect(err.join("")).toMatch(/\[cli:keychain_unavailable\] The credential is revoked, but its keychain entry was not removed/);
+    expect(readSettings(file)).toEqual({});
+    expect((await installationFetch(`${ORIGIN}/api/v1/me/turn`, { headers: { authorization: `Bearer ${credential}` } })).status).toBe(401);
+    const r = await macKeychain(async () => ({ code: 44, stdout: "", stderr: "not found" })).remove(ORIGIN);   // no item: nothing to remove
+    expect(r).toBeUndefined();
+    await expect(macKeychain(async () => ({ code: 1, stdout: "", stderr: "denied" })).remove(ORIGIN)).rejects.toThrow(/\[cli:keychain_unavailable\]/);
+    await expect(secretService(async () => ({ code: 1, stdout: "", stderr: "denied" })).remove(ORIGIN)).rejects.toThrow(/\[cli:keychain_unavailable\]/);
+  });
+  it("a redirect is never followed (the bearer stays on the installation), and a request with no answer ends at its time", async () => {
+    const other: string[] = [];
+    const target = createServer((req, r) => { other.push(String(req.headers.authorization)); r.end("{}"); });
+    const mover = createServer((_req, r) => { r.writeHead(302, { location: `http://127.0.0.1:${(target.address() as AddressInfo).port}/x` }).end(); });
+    const silent = createServer(() => undefined);   // takes the request and never answers
+    for (const srv of [target, mover, silent]) await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
+    try {
+      const keychain = memoryKeychain();
+      const at = (srv: typeof target) => `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+      keychain.items.set(at(mover), `cyos_pat_${"B".repeat(43)}`); keychain.items.set(at(silent), `cyos_pat_${"C".repeat(43)}`);
+      const moved = await apiClient({ keychain, settings: { installation: at(mover) } });
+      await expect(moved.call("GET", "/api/v1/tools")).rejects.toThrow();
+      expect(other).toEqual([]);
+      const quiet = await apiClient({ keychain, settings: { installation: at(silent) }, timeoutMs: 200 });
+      const t0 = Date.now();
+      await expect(quiet.call("GET", "/api/v1/tools")).rejects.toThrow(/abort|timeout/i);
+      expect(Date.now() - t0).toBeLessThan(5000);
+    } finally { for (const srv of [target, mover, silent]) { srv.closeAllConnections(); srv.close(); } }
+  });
+  it("no log line and no stored row holds the credential or the one-time code of a CLI login (AC-CH-04, REQ-CH-08)", async () => {
+    const lines: string[] = [];
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation((...a: unknown[]) => { lines.push(a.map(String).join(" ")); }));
+    const codes: string[] = [];
+    const keychain = memoryKeychain(), out: string[] = [];
+    try {
+      const browser = browserOf(U.demo, codes);
+      await login({ installation: ORIGIN, keychain, fetchImpl: installationFetch, open: browser.open, say: (l) => out.push(l), settingsFile: settingsFile() });
+    } finally { for (const s of spies) s.mockRestore(); }
+    const credential = keychain.items.get(ORIGIN)!;
+    expect(codes.length).toBe(1);
+    const stored = (await state.db!.query<{ t: string }>(`select coalesce(string_agg(response::text, ' '), '') as t from request_log`)).rows[0].t
+      + (await state.db!.query<{ t: string }>(`select coalesce(string_agg(row_to_json(a)::text, ' '), '') as t from pairing_authorizations a`)).rows[0].t
+      + (await state.db!.query<{ t: string }>(`select coalesce(string_agg(row_to_json(c)::text, ' '), '') as t from paired_credentials c`)).rows[0].t;
+    for (const secret of [credential, codes[0]]) {
+      for (const text of [lines.join("\n"), out.join("\n"), stored]) expect(text.includes(secret)).toBe(false);
+    }
   });
 });
 

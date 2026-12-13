@@ -17,10 +17,13 @@ export const USAGE = `Usage:
 export async function main(argv, io = {}) {
   const out = io.stdout ?? process.stdout, err = io.stderr ?? process.stderr;
   const say = (s) => out.write(`${s}\n`);
-  const keychain = io.keychain ?? (() => platformKeychain())();
   const fetchImpl = io.fetch ?? globalThis.fetch;
   const [cmd, ...rest] = argv;
+  const known = (cmd === "login" && rest[0]) || ["logout", "tools", "mcp"].includes(cmd) || (cmd === "call" && rest[0]);
+  if (!known) { err.write(USAGE); return 2; }
   try {
+    // the keychain is made inside the try, for a command that needs it: a platform with none gets [cli:keychain_unavailable]
+    const keychain = io.keychain ?? platformKeychain(io.platform);
     if (cmd === "login" && rest[0]) {
       const d = rest.indexOf("--device");
       await login({ installation: rest[0], device: d >= 0 && rest[d + 1] ? rest[d + 1] : undefined, keychain, fetchImpl, say, open: io.open, waitMs: io.waitMs, settingsFile: io.settingsFile });

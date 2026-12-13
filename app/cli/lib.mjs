@@ -27,8 +27,8 @@ export const SERVICE = "cyberos-cli";
 export const CREDENTIAL_RE = /^cyos_pat_[A-Za-z0-9_-]{43}$/;
 /** How long one request to the installation may take. */
 export const CALL_TIMEOUT_MS = 60 * 1000;
-/** Each request: no redirect is followed (a bearer goes to the installation's origin only), and it ends after CALL_TIMEOUT_MS. */
-const callInit = (init) => ({ ...init, redirect: "error", signal: globalThis.AbortSignal.timeout(CALL_TIMEOUT_MS) });
+/** Each request: no redirect is followed (a bearer goes to the installation's origin only), and it ends after the time given. */
+const callInit = (init, timeoutMs = CALL_TIMEOUT_MS) => ({ ...init, redirect: "error", signal: globalThis.AbortSignal.timeout(timeoutMs) });
 /** How long login waits for the browser's approval: the life of the one-time code (channels.ts PAIRING_CODE_MINUTES). */
 export const LOGIN_WAIT_MS = 10 * 60 * 1000;
 
@@ -82,7 +82,10 @@ export function macKeychain(run = exec) {
       const r = await run("security", ["-i"], `add-generic-password -U -s ${SERVICE} -a ${quoted(account)} -w ${credential}\n`);
       if (r.code !== 0) throw new CliError("keychain_unavailable", `The keychain write failed: ${r.stderr.trim()}`);
     },
-    async remove(account) { await run("security", ["delete-generic-password", "-s", SERVICE, "-a", account]); },
+    async remove(account) {   // exit 44: no such item, so nothing is left to remove
+      const r = await run("security", ["delete-generic-password", "-s", SERVICE, "-a", account]);
+      if (r.code !== 0 && r.code !== 44) throw new CliError("keychain_unavailable", `The keychain entry was not removed: ${r.stderr.trim()}`);
+    },
   };
 }
 export function secretService(run = exec) {
@@ -93,7 +96,10 @@ export function secretService(run = exec) {
       const r = await run("secret-tool", ["store", "--label", "CyberOS CLI", "service", SERVICE, "account", account], credential);
       if (r.code !== 0) throw new CliError("keychain_unavailable", `The Secret Service write failed: ${r.stderr.trim()}`);
     },
-    async remove(account) { await run("secret-tool", ["clear", "service", SERVICE, "account", account]); },
+    async remove(account) {
+      const r = await run("secret-tool", ["clear", "service", SERVICE, "account", account]);
+      if (r.code !== 0) throw new CliError("keychain_unavailable", `The Secret Service entry was not removed: ${r.stderr.trim()}`);
+    },
   };
 }
 export function platformKeychain(platform = process.platform, run = exec) {
@@ -142,18 +148,48 @@ export function waitForCode({ state, onListen, waitMs = LOGIN_WAIT_MS, host = "1
 
 /** The answer of the token endpoint (RFC 6749 section 5): the credential, its id and its life; else a refusal with the
  *  installation's description. The credential is never printed. */
-export async function exchangeCode({ origin, code, verifier, redirectUri, fetchImpl = globalThis.fetch }) {
+export async function exchangeCode({ origin, code, verifier, redirectUri, fetchImpl = globalThis.fetch, timeoutMs }) {
   const r = await fetchImpl(`${origin}/connect/token`, callInit({ method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, client_id: CLIENT_ID, redirect_uri: redirectUri }).toString() }));
+    body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, client_id: CLIENT_ID, redirect_uri: redirectUri }).toString() }, timeoutMs));
   const body = await r.json().catch(() => null);
   if (!r.ok || !body || typeof body.access_token !== "string") throw new CliError("login_refused", `The installation refused the code: ${body?.error_description ?? body?.error ?? `HTTP ${r.status}`}`);
   checkCredential(body.access_token);
   return { credential: body.access_token, credentialId: body.credential_id, expiresIn: body.expires_in };
 }
 
+/** Revokes a paired credential with itself as the bearer (DELETE /connect/credentials/<id>; a bearer revokes only itself).
+ *  Gives "revoked" for a 2xx answer and "already_invalid" for a 401 [channel:credential_invalid]. Any other answer, or no
+ *  answer, throws [cli:not_revoked]. */
+export async function revokeCredential({ origin, credential, credentialId, fetchImpl = globalThis.fetch, timeoutMs }) {
+  let r;
+  try {
+    r = await fetchImpl(new URL(`/connect/credentials/${encodeURIComponent(credentialId)}?requestId=${randomUUID()}`, origin).toString(),
+      callInit({ method: "DELETE", headers: { authorization: `Bearer ${credential}`, accept: "application/json" } }, timeoutMs));
+  } catch (e) { throw new CliError("not_revoked", `The installation did not answer (${e instanceof Error ? e.message : String(e)}).`); }
+  const data = await r.json().catch(() => null);
+  if (r.ok) return "revoked";
+  if (r.status === 401 && data?.reason === "channel:credential_invalid") return "already_invalid";
+  throw new CliError("not_revoked", `The installation did not revoke the credential: ${refusalText({ status: r.status, ok: r.ok, data })}.`);
+}
+
+/** Before a new login: the credential that the settings name is revoked, so that one device holds one credential. If that
+ *  cannot be done, the person is told to revoke it in the browser; the new login goes on. */
+async function revokeEarlier({ keychain, settingsFile, fetchImpl, say }) {
+  const prior = readSettings(settingsFile);
+  if (!prior.installation || !prior.credentialId) return;
+  const where = `Revoke it in the browser at ${prior.installation}/connect.`;
+  const credential = await keychain.get(prior.installation).catch(() => null);
+  if (!credential) { say(`Warning: the earlier credential of this device (${prior.installation}) is not in the keychain, so it is not revoked. ${where}`); return; }
+  try {
+    const r = await revokeCredential({ origin: prior.installation, credential, credentialId: prior.credentialId, fetchImpl });
+    say(r === "revoked" ? `The earlier credential of this device (${prior.installation}) is revoked.` : `The earlier credential of this device was already not valid.`);
+  } catch (e) { say(`Warning: the earlier credential of this device is not revoked: ${e instanceof Error ? e.message : String(e)} ${where}`); }
+}
+
 /** `cyberos login`: the whole flow. Returns the settings written. `say` prints a line for the person. */
 export async function login({ installation, device = hostname(), keychain, fetchImpl = globalThis.fetch, open = openBrowser, say = console.log, waitMs, settingsFile = settingsPath() }) {
   const origin = installationOrigin(installation);
+  await revokeEarlier({ keychain, settingsFile, fetchImpl, say });
   const { verifier, challenge } = pkce();
   const state = base64url(randomBytes(16));
   let redirect = "";
@@ -166,7 +202,14 @@ export async function login({ installation, device = hostname(), keychain, fetch
     void open(u.toString());
   } });
   const r = await exchangeCode({ origin, code, verifier, redirectUri: redirect, fetchImpl });
-  await keychain.set(origin, r.credential);
+  try { await keychain.set(origin, r.credential); }
+  catch (e) {
+    // the credential is only in memory now: revoke it, so that no valid credential is left that nobody holds
+    const why = e instanceof Error ? e.message : String(e);
+    try { await revokeCredential({ origin, credential: r.credential, credentialId: r.credentialId, fetchImpl }); }
+    catch { throw new CliError("keychain_unavailable", `${why} The new credential could not be revoked. Revoke the device in the browser at ${origin}/connect.`); }
+    throw new CliError("keychain_unavailable", `${why} The new credential is revoked. Make the keychain available, then run cyberos login again.`);
+  }
   const settings = { installation: origin, credentialId: r.credentialId ?? null, device };
   writeSettings(settings, settingsFile);
   say(`Paired with ${origin} as device "${device}". The credential is in the keychain and lasts ${Math.round((r.expiresIn ?? 0) / 86400)} days.`);
@@ -175,18 +218,21 @@ export async function login({ installation, device = hostname(), keychain, fetch
 
 // ---------- the API ----------
 /** A client of the installation's API with the stored credential as its bearer. */
-export async function apiClient({ keychain, settings = readSettings(), fetchImpl = globalThis.fetch }) {
+export async function apiClient({ keychain, settings = readSettings(), fetchImpl = globalThis.fetch, timeoutMs }) {
   if (!settings.installation) throw new CliError("not_logged_in", "No installation is set. Run cyberos login <address> first.");
-  const credential = await keychain.get(settings.installation);
+  const origin = installationOrigin(settings.installation);
+  const credential = await keychain.get(origin);
   if (!credential) throw new CliError("not_logged_in", "No credential is in the keychain. Run cyberos login again.");
   /** @param {string} method @param {string} path @param {unknown} [body] */
   const call = async (method, path, body) => {
-    const r = await fetchImpl(`${settings.installation}${path}`, callInit({ method, headers: { authorization: `Bearer ${credential}`, accept: "application/json",
-      ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) }));
+    const url = new URL(path, origin);   // the bearer goes to the installation's origin only
+    if (url.origin !== origin || !path.startsWith("/")) throw new CliError("bad_input", `The path ${path} is not on the installation.`);
+    const r = await fetchImpl(url.toString(), callInit({ method, headers: { authorization: `Bearer ${credential}`, accept: "application/json",
+      ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) }, timeoutMs));
     const data = await r.json().catch(() => null);
     return { status: r.status, ok: r.ok, data };
   };
-  return { call, installation: settings.installation };
+  return { call, installation: origin };
 }
 
 /** The tools the caller may use now (GET /api/v1/tools; REQ-CH-05): read again at each listing. */
@@ -206,6 +252,7 @@ export function toolRequest(tool, input = {}) {
   const path = tool.route.replace(/\[([A-Za-z0-9_]+)\]/g, (_, name) => {
     const v = rest[name]; delete rest[name];
     if (typeof v !== "string" || v === "") throw new CliError("bad_input", `The tool ${tool.name} needs "${name}".`);
+    if (v === "." || v === "..") throw new CliError("bad_input", `The input "${name}" of the tool ${tool.name} is not a record's id.`);   // a dot segment would change the path
     return encodeURIComponent(v);
   });
   if (tool.method === "GET") {
@@ -229,24 +276,24 @@ export function refusalText(r) {
   return [d.reason ?? d.error ?? `HTTP ${r.status}`, d.message && d.message !== d.error ? d.message : null].filter(Boolean).join(": ");
 }
 
-/** `cyberos logout`: revokes the credential on the installation; only then removes it from the keychain and the settings.
- *  The revocation is confirmed by a 2xx answer, or by a 401 [channel:credential_invalid], which says that the credential is
- *  already not valid (expired, or revoked by S). In each other case nothing local is removed and a CliError tells the person
- *  to revoke the device in the browser: so the settings keep the credential's id until the revocation is confirmed. */
+/** `cyberos logout`: revokes the credential on the installation. Then it removes the credential from the keychain and clears
+ *  the settings. Two answers confirm the revocation: a 2xx answer, and a 401 [channel:credential_invalid] (the credential is
+ *  already not valid, for example because S revoked it). If no answer confirms it, logout removes nothing. It throws a
+ *  CliError that tells the person to revoke the device in the browser. The settings keep the credential's id until then. */
 export async function logout({ keychain, settings = readSettings(), fetchImpl = globalThis.fetch, say = console.log, settingsFile = settingsPath() }) {
   if (!settings.installation) { say("No installation is set: nothing to do."); return; }
   const inBrowser = `Revoke this device in the browser at ${settings.installation}/connect, then run cyberos logout again.`;
   const credential = await keychain.get(settings.installation);
   if (!credential) throw new CliError("not_revoked", `The CLI cannot read its credential from the keychain, so it cannot revoke it. ${inBrowser}`);
   if (!settings.credentialId) throw new CliError("not_revoked", `The settings hold no credential id, so the CLI cannot revoke the credential. ${inBrowser}`);
-  const api = await apiClient({ keychain, settings, fetchImpl });
   let r;
-  try { r = await api.call("DELETE", `/connect/credentials/${encodeURIComponent(settings.credentialId)}?requestId=${randomUUID()}`); }
-  catch (e) { throw new CliError("not_revoked", `The installation did not answer (${e instanceof Error ? e.message : String(e)}). ${inBrowser}`); }
-  const alreadyInvalid = r.status === 401 && r.data?.reason === "channel:credential_invalid";
-  if (!r.ok && !alreadyInvalid) throw new CliError("not_revoked", `The installation did not revoke the credential: ${refusalText(r)}. ${inBrowser}`);
-  await keychain.remove(settings.installation);
-  writeSettings({}, settingsFile);
-  say(alreadyInvalid ? `The credential for ${settings.installation} was already not valid. It is removed from the keychain.`
+  try { r = await revokeCredential({ origin: installationOrigin(settings.installation), credential, credentialId: settings.credentialId, fetchImpl }); }
+  catch (e) { throw new CliError("not_revoked", `${e instanceof CliError ? e.message.replace(/^\[cli:not_revoked\] /, "") : String(e)} ${inBrowser}`); }
+  writeSettings({}, settingsFile);   // the revocation is confirmed: the id is no longer needed
+  try { await keychain.remove(settings.installation); }
+  catch (e) {
+    throw new CliError("keychain_unavailable", `The credential is revoked, but its keychain entry was not removed (${e instanceof Error ? e.message : String(e)}). Remove the item ${SERVICE} from the keychain by hand.`);
+  }
+  say(r === "already_invalid" ? `The credential for ${settings.installation} was already not valid. It is removed from the keychain.`
     : `Logged out of ${settings.installation}. The credential is revoked and removed from the keychain.`);
 }

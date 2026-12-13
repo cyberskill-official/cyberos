@@ -13,6 +13,11 @@ import { POST as ready } from "@/app/api/v1/revisions/[revisionId]/ready/route";
 import { GET as trace } from "@/app/api/v1/revisions/[revisionId]/trace/route";
 import { GET as deliveryView } from "@/app/api/v1/deliveries/[deliveryId]/route";
 import { GET as godAct } from "@/app/api/v1/god/acts/[actId]/route";
+import { POST as godActCancel } from "@/app/api/v1/god/acts/[actId]/cancellation/route";
+import { POST as findingAdd } from "@/app/api/v1/submissions/[submissionId]/findings/route";
+import { POST as findingResolve } from "@/app/api/v1/findings/[findingId]/resolutions/route";
+import { POST as progressReport } from "@/app/api/v1/packages/[packageId]/progress/route";
+import { GET as attestations } from "@/app/api/v1/admin/attestations/route";
 import type { Keychain } from "../../cli/lib.mjs";
 
 export const ORIGIN = "https://cyberos.example.test";
@@ -22,7 +27,13 @@ const ROUTES: Array<[string, string, Handler]> = [
   ["GET", "/api/v1/tools", tools as unknown as Handler], ["GET", "/api/v1/me/turn", turn as unknown as Handler], ["GET", "/api/v1/projects", projects as unknown as Handler],
   ["POST", "/api/v1/revisions/[revisionId]/ready", ready as unknown as Handler], ["GET", "/api/v1/revisions/[revisionId]/trace", trace as unknown as Handler],
   ["GET", "/api/v1/deliveries/[deliveryId]", deliveryView as unknown as Handler], ["GET", "/api/v1/god/acts/[actId]", godAct as unknown as Handler],
+  ["POST", "/api/v1/god/acts/[actId]/cancellation", godActCancel as unknown as Handler],
+  ["POST", "/api/v1/submissions/[submissionId]/findings", findingAdd as unknown as Handler],
+  ["POST", "/api/v1/findings/[findingId]/resolutions", findingResolve as unknown as Handler],
+  ["POST", "/api/v1/packages/[packageId]/progress", progressReport as unknown as Handler], ["GET", "/api/v1/admin/attestations", attestations as unknown as Handler],
 ];
+/** Every route of a declared tool has a handler here, so a test can call each tool (tests/cli/cyberos_login.test.ts). */
+export const ROUTE_PATTERNS = ROUTES.map(([m, p]) => `${m} ${p}`);
 /** The route of a request and its parameters, else undefined. */
 function route(method: string, path: string) {
   for (const [m, pattern, h] of ROUTES) {
@@ -48,6 +59,19 @@ export const installationFetch: typeof fetch = async (input, init) => {
   as(null);
   try { return await r.h(req, { params: Promise.resolve(r.params) }); } finally { as(U.stephen); }
 };
+
+/** The same request in `person`'s browser session: no bearer, the session signs in. */
+export async function browserCall(person: string, method: string, path: string, body?: unknown): Promise<{ status: number; data: unknown }> {
+  const u = new URL(path, ORIGIN);
+  const r = route(method, u.pathname);
+  if (!r) throw new Error(`no handler for ${method} ${u.pathname}`);
+  as(person);
+  try {
+    const out = await r.h(new Request(u.toString(), { method, headers: body === undefined ? {} : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body) }), { params: Promise.resolve(r.params) });
+    return { status: out.status, data: await out.json().catch(() => null) };
+  } finally { as(U.stephen); }
+}
 
 /** A keychain in memory, with what each call got. */
 export function memoryKeychain(): Keychain & { items: Map<string, string> } {

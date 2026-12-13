@@ -61,7 +61,7 @@ describe("cyberos mcp over stdio (ADR-017 point 5)", () => {
     for (const t of listed) expect(t.name).not.toMatch(/approv|accept|grant|decline|direction/);
   });
   it("a read tool answers the route's data; a write tool's refusal is the route's own, as an error result", async () => {
-    const { api } = await paired(U.demo);
+    const { api, credential } = await paired(U.demo);
     const turn = (await resultOf(api, rpc(5, "tools/call", { name: "my_turn", arguments: {} })));
     expect(turn.isError).toBeUndefined();
     expect(typeof turn.structuredContent.count).toBe("number");
@@ -72,13 +72,16 @@ describe("cyberos mcp over stdio (ADR-017 point 5)", () => {
     expect([unknown.isError, unknown.content[0].text]).toEqual([true, "No tool approve_god_act is open to you now."]);
     const bad = (await resultOf(api, rpc(8, "tools/call", { name: "my_turn", arguments: { extra: 1 } })));
     expect(bad.isError).toBe(true);
+    // no answer, an error result neither, holds the credential (REQ-CH-08)
+    for (const x of [turn, write, unknown, bad]) expect(JSON.stringify(x)).not.toContain(credential);
   });
   it("a revoked credential is refused at its next call (REQ-CH-03)", async () => {
-    const { api, credentialId } = await paired(U.demo);
+    const { api, credential, credentialId } = await paired(U.demo);
     expect((await api.call("DELETE", `/connect/credentials/${credentialId}?requestId=${randomUUID()}`)).status).toBe(200);
     const r = await handleMessage(api, rpc(9, "tools/list"));
     expect(r?.error?.code).toBe(-32603);
     expect(r?.error?.message).toMatch(/channel:credential_invalid/);
+    expect(JSON.stringify(r)).not.toContain(credential);
   });
   it("serves one message for each line and writes nothing else to standard output", async () => {
     const { api } = await paired(U.demo);
