@@ -1,0 +1,14 @@
+Read-back of the one-time history rebuild of revision v0.29 (DEC-502), by the analyst session in the worktree wt-god, 2026-12-13 00:25 +0700.
+Commands and output (the two redacted names are not printed; the search used them as fixed strings, case ignored):
+$ git rev-parse e4af05340^{tree} f611c8169^{tree}
+c9d8859bd56e6bc91f0e0c7b8dbffb781383d711
+c9d8859bd56e6bc91f0e0c7b8dbffb781383d711
+$ git rev-list --count 021da2eca..e4af05340 ; git rev-list --count 021da2eca..f611c8169
+68
+68
+$ author, author date and subject of each commit, old against new: identical
+no difference
+$ commits of 021da2eca..e4af05340 whose tree holds a redacted name: 0
+$ commit messages of 021da2eca..e4af05340 that hold a redacted name: 0
+$ git rev-parse e4af05340:sdd/records/evidence/ops/merge01-16-2026-12-12/stephen-read-m16-2209-redacted.txt
+25ac21397be7329650bfd2f096a815ca07ff80c0

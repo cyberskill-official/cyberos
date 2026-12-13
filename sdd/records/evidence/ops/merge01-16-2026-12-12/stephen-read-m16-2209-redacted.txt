@@ -1,0 +1,245 @@
+## 2026-12-12 22:08:39 +0700
+$ gh api user --jq {login,id}
+{"id":9297971,"login":"zintaen"}
+rc=0
+
+## 2026-12-12 22:08:39 +0700
+$ gh api orgs/cyberskill-official --jq {plan:.plan.name,seats:.plan.seats,filled_seats:.plan.filled_seats}
+{"filled_seats":12,"plan":"team","seats":13}
+rc=0
+
+## 2026-12-12 22:08:40 +0700
+$ gh api orgs/cyberskill-official/actions/permissions/workflow
+{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}rc=0
+
+## 2026-12-12 22:08:40 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/permissions/workflow
+{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}rc=0
+
+## 2026-12-12 22:08:41 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/secrets?per_page=100 --jq {total_count,names:[.secrets[].name]}
+{"names":[],"total_count":0}
+rc=0
+
+## 2026-12-12 22:08:41 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/organization-secrets?per_page=100 --jq {total_count,names:[.secrets[].name]}
+{"names":["COMMIT_IDENTITY_APP_KEY","PLUGINS_SYNC_APP_ID","PLUGINS_SYNC_APP_PRIVATE_KEY"],"total_count":3}
+rc=0
+
+## 2026-12-12 22:08:42 +0700
+$ gh api orgs/cyberskill-official/actions/secrets?per_page=100 --jq {total_count,secrets:[.secrets[]|{name,visibility}]}
+{"secrets":[{"name":"APP_STORE_CONNECT_ISSUER_ID","visibility":"selected"},{"name":"APP_STORE_CONNECT_KEY_ID","visibility":"selected"},{"name":"APP_STORE_CONNECT_PRIVATE_KEY","visibility":"selected"},{"name":"CLOUDFLARE_API_TOKEN","visibility":"private"},{"name":"COMMIT_IDENTITY_APP_KEY","visibility":"all"},{"name":"IOS_CERTIFICATE_P12","visibility":"selected"},{"name":"IOS_CERTIFICATE_PASSWORD","visibility":"selected"},{"name":"PLUGINS_SYNC_APP_ID","visibility":"all"},{"name":"PLUGINS_SYNC_APP_PRIVATE_KEY","visibility":"all"}],"total_count":9}
+rc=0
+
+## 2026-12-12 22:08:43 +0700
+$ gh api orgs/cyberskill-official/actions/secrets/APP_STORE_CONNECT_ISSUER_ID/repositories?per_page=100 --jq {secret:"[name as in the path]",total_count,repositories:[.repositories[].full_name]}
+{"repositories":["cyberskill-official/[client repository, name redacted]"],"secret":"[name as in the command above]","total_count":1}
+rc=0
+
+## 2026-12-12 22:08:43 +0700
+$ gh api orgs/cyberskill-official/actions/secrets/APP_STORE_CONNECT_KEY_ID/repositories?per_page=100 --jq {secret:"[name as in the path]",total_count,repositories:[.repositories[].full_name]}
+{"repositories":["cyberskill-official/[client repository, name redacted]"],"secret":"[name as in the command above]","total_count":1}
+rc=0
+
+## 2026-12-12 22:08:44 +0700
+$ gh api orgs/cyberskill-official/actions/secrets/APP_STORE_CONNECT_PRIVATE_KEY/repositories?per_page=100 --jq {secret:"[name as in the path]",total_count,repositories:[.repositories[].full_name]}
+{"repositories":["cyberskill-official/[client repository, name redacted]"],"secret":"[name as in the command above]","total_count":1}
+rc=0
+
+## 2026-12-12 22:08:44 +0700
+$ gh api orgs/cyberskill-official/actions/secrets/IOS_CERTIFICATE_P12/repositories?per_page=100 --jq {secret:"[name as in the path]",total_count,repositories:[.repositories[].full_name]}
+{"repositories":["cyberskill-official/[client repository, name redacted]"],"secret":"[name as in the command above]","total_count":1}
+rc=0
+
+## 2026-12-12 22:08:45 +0700
+$ gh api orgs/cyberskill-official/actions/secrets/IOS_CERTIFICATE_PASSWORD/repositories?per_page=100 --jq {secret:"[name as in the path]",total_count,repositories:[.repositories[].full_name]}
+{"repositories":["cyberskill-official/[client repository, name redacted]"],"secret":"[name as in the command above]","total_count":1}
+rc=0
+
+## 2026-12-12 22:08:45 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/copilot --jq {name,deployment_branch_policy,protection_rules}
+{"deployment_branch_policy":null,"name":"copilot","protection_rules":[]}
+rc=0
+
+## 2026-12-12 22:08:46 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/copilot/secrets?per_page=100 --jq {total_count,names:[.secrets[].name]}
+{"names":[],"total_count":0}
+rc=0
+
+## 2026-12-12 22:08:46 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/copilot/deployment-branch-policies --jq [.branch_policies[]|{name,type}]
+{"message":"Not Found","documentation_url":"https://docs.github.com/rest/deployments/branch-policies#list-deployment-branch-policies","status":"404"}gh: Not Found (HTTP 404)
+rc=1
+
+## 2026-12-12 22:08:47 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/Preview --jq {name,deployment_branch_policy,protection_rules}
+{"deployment_branch_policy":null,"name":"Preview","protection_rules":[]}
+rc=0
+
+## 2026-12-12 22:08:48 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/Preview/secrets?per_page=100 --jq {total_count,names:[.secrets[].name]}
+{"names":[],"total_count":0}
+rc=0
+
+## 2026-12-12 22:08:48 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/Preview/deployment-branch-policies --jq [.branch_policies[]|{name,type}]
+{"message":"Not Found","documentation_url":"https://docs.github.com/rest/deployments/branch-policies#list-deployment-branch-policies","status":"404"}gh: Not Found (HTTP 404)
+rc=1
+
+## 2026-12-12 22:08:49 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/Production --jq {name,deployment_branch_policy,protection_rules}
+{"deployment_branch_policy":null,"name":"Production","protection_rules":[]}
+rc=0
+
+## 2026-12-12 22:08:49 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/Production/secrets?per_page=100 --jq {total_count,names:[.secrets[].name]}
+{"names":[],"total_count":0}
+rc=0
+
+## 2026-12-12 22:08:50 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/Production/deployment-branch-policies --jq [.branch_policies[]|{name,type}]
+{"message":"Not Found","documentation_url":"https://docs.github.com/rest/deployments/branch-policies#list-deployment-branch-policies","status":"404"}gh: Not Found (HTTP 404)
+rc=1
+
+## 2026-12-12 22:08:50 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/kit-release --jq {name,deployment_branch_policy,protection_rules}
+{"deployment_branch_policy":{"custom_branch_policies":true,"protected_branches":false},"name":"kit-release","protection_rules":[{"id":68272264,"node_id":"GA_kwDOSOOW9M4EEcCI","type":"branch_policy"}]}
+rc=0
+
+## 2026-12-12 22:08:51 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/kit-release/secrets?per_page=100 --jq {total_count,names:[.secrets[].name]}
+{"names":["SDD_KIT_SIGNING_KEY"],"total_count":1}
+rc=0
+
+## 2026-12-12 22:08:52 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/kit-release/deployment-branch-policies --jq [.branch_policies[]|{name,type}]
+[{"name":"kit-v*","type":"tag"}]
+rc=0
+
+## 2026-12-12 22:08:52 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/release --jq {name,deployment_branch_policy,protection_rules}
+{"deployment_branch_policy":{"custom_branch_policies":true,"protected_branches":false},"name":"release","protection_rules":[{"id":71916828,"node_id":"GA_kwDOSOOW9M4ESV0c","type":"branch_policy"}]}
+rc=0
+
+## 2026-12-12 22:08:53 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/release/secrets?per_page=100 --jq {total_count,names:[.secrets[].name]}
+{"names":["SDD_RELEASE_SIGNING_KEY"],"total_count":1}
+rc=0
+
+## 2026-12-12 22:08:53 +0700
+$ gh api repos/cyberskill-official/cyberos/environments/release/deployment-branch-policies --jq [.branch_policies[]|{name,type}]
+[{"name":"sdd-v*","type":"tag"}]
+rc=0
+
+## 2026-12-12 22:08:54 +0700
+$ gh api repos/cyberskill-official/cyberos/rulesets/26925953 --jq {id,name,conditions,bypass_actors}
+{"bypass_actors":[{"actor_id":20606031,"actor_type":"Team","bypass_mode":"always"}],"conditions":{"ref_name":{"exclude":[],"include":["refs/tags/sdd-v*"]}},"id":26925953,"name":"protect-sdd-release-tags"}
+rc=0
+
+## 2026-12-12 22:08:54 +0700
+$ gh api repos/cyberskill-official/cyberos/rulesets/24803762 --jq {id,name,conditions,bypass_actors}
+{"bypass_actors":[{"actor_id":20017017,"actor_type":"Team","bypass_mode":"always"}],"conditions":{"ref_name":{"exclude":[],"include":["refs/tags/kit-v*"]}},"id":24803762,"name":"protect-kit-release-tags"}
+rc=0
+
+## 2026-12-12 22:08:55 +0700
+$ gh api orgs/cyberskill-official/teams?per_page=100 --jq .[]|[.id,.slug]|@tsv
+17280310	[team name redacted]
+20674724	[team name redacted]
+17280309	internal-products
+20017017	kit-release
+20656807	practice-contributors
+21052096	public-maintainer
+20606031	sdd-release
+20656806	website-contributors
+rc=0
+
+## 2026-12-12 22:08:58 +0700
+$ gh api orgs/cyberskill-official/teams/sdd-release/members?per_page=100 --jq {team:"sdd-release",members:[.[].login]}
+{"members":["zintaen"],"team":"sdd-release"}
+rc=0
+
+## 2026-12-12 22:08:58 +0700
+$ gh api orgs/cyberskill-official/teams/kit-release/members?per_page=100 --jq {team:"kit-release",members:[.[].login]}
+{"members":["zintaen"],"team":"kit-release"}
+rc=0
+
+## 2026-12-12 22:08:59 +0700
+$ gh api orgs/cyberskill-official/installations?per_page=100 --jq .installations[]|{app_slug,app_id,repository_selection,permissions}
+{"app_id":8329,"app_slug":"vercel","permissions":{"actions":"read","administration":"write","checks":"write","contents":"write","deployments":"write","issues":"write","members":"read","metadata":"read","pull_requests":"write","repository_hooks":"write","statuses":"write","workflows":"write"},"repository_selection":"all"}
+{"app_id":3235966,"app_slug":"claude-design-import","permissions":{"contents":"read","issues":"read","metadata":"read","pull_requests":"read"},"repository_selection":"selected"}
+{"app_id":811515,"app_slug":"devin-ai-integration","permissions":{"actions":"write","checks":"write","code_quality":"read","contents":"write","deployments":"read","discussions":"write","issues":"write","members":"read","metadata":"read","organization_administration":"read","organization_custom_org_roles":"read","packages":"read","pages":"read","pull_requests":"write","repository_advisories":"read","repository_creation":"write","repository_hooks":"read","repository_projects":"write","secret_scanning_alerts":"read","security_events":"read","statuses":"write","vulnerability_alerts":"read","workflows":"write"},"repository_selection":"all"}
+{"app_id":330661,"app_slug":"supabase","permissions":{"actions":"write","checks":"write","contents":"read","metadata":"read","pull_requests":"write","workflows":"write"},"repository_selection":"all"}
+{"app_id":1144995,"app_slug":"chatgpt-codex-connector","permissions":{"actions":"write","checks":"read","contents":"write","issues":"write","metadata":"read","pull_requests":"write","statuses":"read","workflows":"write"},"repository_selection":"all"}
+{"app_id":2278701,"app_slug":"warp-factories","permissions":{"actions":"write","administration":"read","checks":"write","contents":"write","issues":"write","members":"read","metadata":"read","pull_requests":"write","security_events":"read","statuses":"read","vulnerability_alerts":"read","workflows":"write"},"repository_selection":"all"}
+{"app_id":1203049,"app_slug":"posthog","permissions":{"actions":"write","checks":"write","contents":"write","issues":"write","members":"read","metadata":"read","pull_requests":"write","repository_hooks":"write","statuses":"write","workflows":"write"},"repository_selection":"all"}
+{"app_id":3530696,"app_slug":"okara-coding-agent","permissions":{"contents":"write","metadata":"read","pull_requests":"write"},"repository_selection":"all"}
+{"app_id":85455,"app_slug":"cloudflare-workers-and-pages","permissions":{"administration":"write","checks":"write","contents":"write","deployments":"write","metadata":"read","pull_requests":"write"},"repository_selection":"all"}
+{"app_id":242558,"app_slug":"aikido-security","permissions":{"administration":"read","checks":"read","contents":"read","deployments":"read","members":"read","metadata":"read","organization_administration":"read","pull_requests":"read","statuses":"read"},"repository_selection":"all"}
+{"app_id":898896,"app_slug":"aikido-pr-checks","permissions":{"checks":"write","merge_queues":"read","metadata":"read","pull_requests":"write"},"repository_selection":"all"}
+{"app_id":302162,"app_slug":"aikido-issues","permissions":{"issues":"write","members":"read","metadata":"read","repository_projects":"read"},"repository_selection":"all"}
+{"app_id":268977,"app_slug":"aikido-autofix","permissions":{"actions":"read","checks":"read","contents":"write","metadata":"read","pull_requests":"write","workflows":"write"},"repository_selection":"all"}
+{"app_id":1210556,"app_slug":"cursor","permissions":{"actions":"write","administration":"read","checks":"write","contents":"write","deployments":"read","discussions":"write","issues":"write","members":"read","merge_queues":"write","metadata":"read","organization_custom_org_roles":"read","organization_custom_properties":"read","organization_custom_roles":"read","packages":"read","pages":"read","pull_requests":"write","statuses":"read","workflows":"write"},"repository_selection":"all"}
+{"app_id":4551340,"app_slug":"google-labs-stitch","permissions":{"actions":"write","administration":"read","artifact_metadata":"read","checks":"read","contents":"write","deployments":"read","issues":"write","members":"read","metadata":"read","pull_requests":"write","security_events":"read","workflows":"write"},"repository_selection":"all"}
+{"app_id":1236702,"app_slug":"claude","permissions":{"actions":"write","administration":"read","checks":"write","contents":"write","discussions":"write","issues":"write","members":"read","merge_queues":"read","metadata":"read","pull_requests":"write","repository_creation":"write","repository_hooks":"write","statuses":"read","vulnerability_alerts":"read","workflows":"write"},"repository_selection":"all"}
+{"app_id":5063603,"app_slug":"meta-muse-ai","permissions":{"contents":"write","issues":"write","metadata":"read","pull_requests":"write"},"repository_selection":"all"}
+{"app_id":807020,"app_slug":"blacksmith-sh","permissions":{"actions":"write","checks":"write","contents":"write","issues":"read","members":"read","metadata":"read","organization_self_hosted_runners":"write","pull_requests":"write","workflows":"write"},"repository_selection":"selected"}
+{"app_id":2749804,"app_slug":"strix-security","permissions":{"checks":"write","contents":"write","issues":"write","metadata":"read","pull_requests":"write","statuses":"write","workflows":"write"},"repository_selection":"all"}
+{"app_id":5080568,"app_slug":"antigravity-for-github","permissions":{"actions":"write","actions_variables":"write","administration":"write","contents":"write","deployments":"write","issues":"write","metadata":"read","pages":"write","pull_requests":"write","repository_projects":"write","secrets":"write","workflows":"write"},"repository_selection":"all"}
+{"app_id":5795040,"app_slug":"cyberskill-commit-identity","permissions":{"members":"read"},"repository_selection":"selected"}
+{"app_id":5925366,"app_slug":"cs-team-portal-app","permissions":{"artifact_metadata":"read","issues":"read","members":"read","metadata":"read","pull_requests":"read"},"repository_selection":"all"}
+{"app_id":6134127,"app_slug":"cyberskill-plugins-sync","permissions":{"actions":"write","contents":"write","metadata":"read","pull_requests":"write"},"repository_selection":"all"}
+rc=0
+
+## 2026-12-12 22:09:00 +0700
+$ gh api orgs/cyberskill-official/actions/oidc/customization/sub
+{"message":"No Actions OIDC custom sub claim template found for the organization cyberskill-official","documentation_url":"https://docs.github.com/rest/actions/oidc#get-the-customization-template-for-an-oidc-subject-claim-for-an-organization","status":"404"}gh: No Actions OIDC custom sub claim template found for the organization cyberskill-official (HTTP 404)
+rc=1
+
+## 2026-12-12 22:09:01 +0700
+$ gh api repos/cyberskill-official/cyberos/actions/oidc/customization/sub
+{"use_default":true,"use_immutable_subject":false,"sub_claim_prefix":"repo:cyberskill-official/cyberos"}rc=0
+
+## 2026-12-12 22:09:01 +0700
+$ gh api repos/cyberskill-official/.github/rulesets/rule-suites/5736780984 --jq {id,ref,after_sha,result,rule_evaluations}
+{"after_sha":"0100db92def6e2712a6484d2c42dec87c77772a4","id":5736780984,"ref":"refs/heads/main","result":"bypass","rule_evaluations":[{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27428207,"name":"org-require-signed-commits","type":"ruleset"},"rule_type":"required_signatures"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"workflows"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"pull_request"},{"details":"Waiting on code owner review from cyberskill-official/internal-products.","enforcement":"active","result":"fail","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"pull_request"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"deletion"}]}
+rc=0
+
+## 2026-12-12 22:09:02 +0700
+$ gh api repos/cyberskill-official/.github/rulesets/rule-suites/5737772929 --jq {id,ref,after_sha,result,rule_evaluations}
+{"after_sha":"b30430dbf698f1dd62781141ae8dd94fa54cfbbc","id":5737772929,"ref":"refs/heads/main","result":"bypass","rule_evaluations":[{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27428207,"name":"org-require-signed-commits","type":"ruleset"},"rule_type":"required_signatures"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"workflows"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"pull_request"},{"details":"Waiting on code owner review from Justin-CyberSkill, Ryan-LT, and/or cyberskill-official/internal-products.","enforcement":"active","result":"fail","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"pull_request"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"deletion"}]}
+rc=0
+
+## 2026-12-12 22:09:02 +0700
+$ gh api repos/cyberskill-official/.github/rulesets/rule-suites/5737865997 --jq {id,ref,after_sha,result,rule_evaluations}
+{"after_sha":"7b0a0c6fa436abf2b8c6007b22612ffea458487c","id":5737865997,"ref":"refs/heads/main","result":"bypass","rule_evaluations":[{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27428207,"name":"org-require-signed-commits","type":"ruleset"},"rule_type":"required_signatures"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"workflows"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"pull_request"},{"details":"Waiting on code owner review from Justin-CyberSkill, Ryan-LT, and/or cyberskill-official/internal-products.","enforcement":"active","result":"fail","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"pull_request"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"deletion"}]}
+rc=0
+
+## 2026-12-12 22:09:03 +0700
+$ gh api repos/cyberskill-official/.github/rulesets/rule-suites/5738039640 --jq {id,ref,after_sha,result,rule_evaluations}
+{"after_sha":"514177115bbe2cb5a7a12efaeed90cd240b1dca7","id":5738039640,"ref":"refs/heads/main","result":"bypass","rule_evaluations":[{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27428207,"name":"org-require-signed-commits","type":"ruleset"},"rule_type":"required_signatures"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"workflows"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"pull_request"},{"details":"Waiting on code owner review from Justin-CyberSkill and/or Ryan-LT.","enforcement":"active","result":"fail","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"pull_request"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"deletion"}]}
+rc=0
+
+## 2026-12-12 22:09:03 +0700
+$ gh api repos/cyberskill-official/.github/rulesets/rule-suites/5738831490 --jq {id,ref,after_sha,result,rule_evaluations}
+{"after_sha":"6d1760b1a4ee2c3d987d350358ce02a45c378bba","id":5738831490,"ref":"refs/heads/main","result":"bypass","rule_evaluations":[{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27428207,"name":"org-require-signed-commits","type":"ruleset"},"rule_type":"required_signatures"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"workflows"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"pull_request"},{"details":"Waiting on code owner review from Justin-CyberSkill, Ryan-LT, and/or cyberskill-official/internal-products.","enforcement":"active","result":"fail","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"pull_request"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"deletion"}]}
+rc=0
+
+## 2026-12-12 22:09:04 +0700
+$ gh api repos/cyberskill-official/.github/rulesets/rule-suites/5741065617 --jq {id,ref,after_sha,result,rule_evaluations}
+{"after_sha":"d0e2bbd61236c4fb7c2749e7ac0c28b2e53c1617","id":5741065617,"ref":"refs/heads/main","result":"bypass","rule_evaluations":[{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27043586,"name":"baseline-default-branch","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":27176481,"name":"protect-long-lived-branches","type":"ruleset"},"rule_type":"deletion"},{"enforcement":"active","result":"pass","rule_source":{"id":27428207,"name":"org-require-signed-commits","type":"ruleset"},"rule_type":"required_signatures"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"workflows"},{"enforcement":"active","result":"pass","rule_source":{"id":27433105,"name":"org-commit-identity","type":"ruleset"},"rule_type":"pull_request"},{"details":"Waiting on code owner review from Justin-CyberSkill and/or Ryan-LT.","enforcement":"active","result":"fail","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"pull_request"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"non_fast_forward"},{"enforcement":"active","result":"pass","rule_source":{"id":29248426,"name":"protect-dotgithub-main","type":"ruleset"},"rule_type":"deletion"}]}
+rc=0
+
+## 2026-12-12 22:09:04 +0700
+$ gh api repos/cyberskill-official/cyberos/rulesets?includes_parents=true&targets=branch,tag,push&per_page=100 --jq .[]|[.id,.name,.target,.source_type,.enforcement]|@tsv
+27043586	baseline-default-branch	branch	Organization	active
+27176482	lock-tags	tag	Organization	active
+27433105	org-commit-identity	branch	Organization	active
+27428207	org-require-signed-commits	branch	Organization	active
+27176481	protect-long-lived-branches	branch	Organization	active
+24664780	protect-custody-tags	tag	Repository	active
+24409527	protect-impl-first-wave	branch	Repository	active
+24803762	protect-kit-release-tags	tag	Repository	active
+24664981	protect-legacy-v1	branch	Repository	active
+26925953	protect-sdd-release-tags	tag	Repository	active
+rc=0
+

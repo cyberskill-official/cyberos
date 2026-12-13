@@ -1,0 +1,4 @@
+# Read-back of committers, revision v0.29 rebuild (DEC-502)
+# Taken 2026-12-13 01:13 +07 by Claude (analyst) with read-only git in the analyst worktree.
+# Pairs: git rev-list --reverse 021da2eca..f611c8169 against git rev-list --reverse 021da2eca..e4af05340, compared by git log -1 --format='%cn <%ce> %cI'
+pairs=68 same_committer_name_email_date=68

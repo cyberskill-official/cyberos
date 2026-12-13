@@ -1,0 +1,80 @@
+Read-back of the two signed rebuilds of revision v0.29 (DEC-504), by the analyst session in the worktree wt-god, 2026-12-13 13:06 +0700.
+Read-only git, gh api for public keys and gitleaks 8.30.1; scripts in the analyst's scratchpad (rb_signed.py, glfull.sh). The three redacted names are not printed: the search derived them in memory from the old blobs de03dd339 and 25ac21397 and used them as fixed strings, case ignored.
+
+$ redacted names used as fixed strings, case ignored: 3
+$ git rev-parse b63678884; git rev-parse b63678884^{tree}; git rev-list --count 021da2eca..b63678884
+b636788843c1c677fa23f3863c33f0eba50f1c44
+331830ae647f3eb0973ed982adf9486f98d37ab8
+104
+$ git rev-parse 07ecf36bd; git rev-parse 07ecf36bd^{tree}; git rev-list --count 021da2eca..07ecf36bd
+07ecf36bd38707edee1db1f1fdde8c9c930a228f
+331830ae647f3eb0973ed982adf9486f98d37ab8
+104
+$ git rev-parse 60b9b28d7; git rev-parse 60b9b28d7^{tree}; git rev-list --count 021da2eca..60b9b28d7
+60b9b28d7d13de07c0665e2ca80a7d1feaf2f38d
+2df8667bb607a808c99db56e50e006aafe3c79f3
+104
+$ unsigned rebuild b63678884: commits with a gpgsig header 36 of 104; git log --format=%G? counts {'N': 104}
+$ first signed rebuild 07ecf36bd: commits with a gpgsig header 104 of 104; git log --format=%G? counts {'N': 104}
+$ second signed rebuild 60b9b28d7: commits with a gpgsig header 104 of 104; git log --format=%G? counts {'N': 104}
+$ pairs unsigned against first signed: 104; same author and committer lines (name, email, date) 104; byte-identical message 0; same tree 104; paths that differ in any pair: []
+$ pairs unsigned against second signed: 104; same author and committer lines (name, email, date) 104; byte-identical message 0; same tree 8; paths that differ in any pair: ['sdd/records/evidence/ops/merge01-16-2026-12-12/stephen-read-m16-2209-redacted.txt', 'sdd/records/evidence/ops/merge01-16-2026-12-12/stephen-read-m16-2209.txt', 'sdd/records/standing.md']
+$ git diff --stat b63678884 60b9b28d7
+.../stephen-read-m16-2209-redacted.txt               | 20 ++++++++++----------
+ 1 file changed, 10 insertions(+), 10 deletions(-)
+$ git diff --stat 07ecf36bd 60b9b28d7
+.../stephen-read-m16-2209-redacted.txt               | 20 ++++++++++----------
+ 1 file changed, 10 insertions(+), 10 deletions(-)
+$ git rev-parse 60b9b28d7:sdd/records/evidence/ops/merge01-16-2026-12-12/stephen-read-m16-2209-redacted.txt
+fe4e674dddf14d050a03401cbd08906444969b41
+$ commits of 021da2eca..60b9b28d7 whose tree holds a redacted name: 0
+$ commit objects of 021da2eca..60b9b28d7 (headers and message) that hold a redacted name: 0
+
+$ message of each commit, old against new (relation of the raw message bytes)
+f611c8169 (68) -> b63678884 (first 68): {'same plus 1 newline(s) at the end': 68}
+b63678884 -> 07ecf36bd: {'same plus 1 newline(s) at the end': 104}
+07ecf36bd -> 60b9b28d7: {'same plus 1 newline(s) at the end': 104}
+f611c8169 (68) -> 60b9b28d7 (first 68): {'same plus 3 newline(s) at the end': 68}
+b63678884 -> 60b9b28d7: {'same plus 2 newline(s) at the end': 104}
+
+$ git log -1 --format='%ce' over 021da2eca..60b9b28d7, counted
+ 104 364269161+cyberskill-agent@users.noreply.github.com
+$ gh api users/cyberskill-agent/ssh_signing_keys --jq '.[] | {id,title}'
+{"id":1397631,"title":"Signing"}
+$ the key of that list, written as an allowed-signers line for the committer email; SHA-256 of that file:
+b0500e14c6b19f1bb29eb47f053bdd0e8f2cb936a6805060b5a2d8fa6f4ffa78
+$ git -c gpg.ssh.allowedSignersFile=<that file> log '--format=%G?' 021da2eca..07ecf36bd | sort | uniq -c
+ 104 G
+$ git -c gpg.ssh.allowedSignersFile=<that file> log '--format=%G?' 021da2eca..60b9b28d7 | sort | uniq -c
+ 104 G
+$ git -c gpg.ssh.allowedSignersFile=<that file> verify-commit 60b9b28d7
+Good "git" signature for 364269161+cyberskill-agent@users.noreply.github.com with ED25519 key SHA256:+cxm/kcubRFAVAZPU7YH6n0PmKTywBPopzR5Nt0Hv4A
+
+$ (run again 2026-12-13 13:19 +0700, after C-37 review round 1) the two gitleaks scans of the secret-preflight step of sdd-gate.yml, as it runs them: (1) gitleaks git on a bare clone with '* diff' attributes, --gitleaks-ignore-path, --ignore-gitleaks-allow and --log-opts="--diff-merges=first-parent <range>"; (2) gitleaks stdin on 101 lines of fixed text, then git cat-file --batch of each commit of the range, then git log --diff-merges=first-parent --name-only of the range with id, identities and message. Configuration: .github/gitleaks.toml of 021da2eca. --redact. Script glfull.sh; matches as gitleaks redacts them.
+$ range 021da2eca..b63678884
+git scan: 5 finding(s)
+  generic-api-key sdd/records/evidence/ops/merge01-16-2026-12-12/stephen-read-m16-2209.txt 7ebbb6bd5 line 50 match: secret:"REDACTED"
+  generic-api-key sdd/records/evidence/ops/merge01-16-2026-12-12/stephen-read-m16-2209.txt 7ebbb6bd5 line 51 match: secret":"REDACTED"
+  generic-api-key sdd/records/standing.md cd9e15747 line 284 match: merge01-16-q2-secrets - PRG-3452, REDACTED 
+  generic-api-key sdd/records/standing.md a16958859 line 284 match: merge01-16-q2-secrets - PRG-3452, REDACTED 
+  generic-api-key sdd/records/standing.md a194c368d line 284 match: merge01-16-q2-secrets - PRG-3452, REDACTED 
+stdin scan: 2 finding(s)
+  generic-api-key -  line 1355 match: merge01-16-q2-secrets, REDACTED 
+  generic-api-key -  line 2822 match: merge01-16-q2-secrets, REDACTED 
+exit codes: git 1, stdin 1
+$ range 021da2eca..60b9b28d7
+git scan: 0 finding(s)
+stdin scan: 2 finding(s)
+  generic-api-key -  line 1921 match: merge01-16-q2-secrets, REDACTED 
+  generic-api-key -  line 3632 match: merge01-16-q2-secrets, REDACTED 
+exit codes: git 0, stdin 1
+$ range 8ea47c620bb1c3b124c732c3118faf2d38206454..60b9b28d7
+git scan: 0 finding(s)
+stdin scan: 2 finding(s)
+  generic-api-key -  line 1921 match: merge01-16-q2-secrets, REDACTED 
+  generic-api-key -  line 70478 match: merge01-16-q2-secrets, REDACTED 
+exit codes: git 0, stdin 1
+$ git log -1 --format=%s ef51d88c5 | cut -c1-60 (the commit whose message holds the stdin match; row 7 of commit-map-2026-12-13.txt; the subject goes on with the two item names that the match quotes, joined by a comma)
+PRG-3451: revision v0.29 candidate 4 (review round 3 fixes); 
+$ shasum -a 256 sdd/records/evidence/ops/merge01-16-2026-12-12/stephen-read-m16-2209-redacted.txt (at 60b9b28d7)
+6ba42982c10fdb1f4b4ab6df52227d152be8b26b02181982b16775383e6f3f87

@@ -1,0 +1,13 @@
+Revision v0.29 package commit 3db65298f86d5513062095265eb12136a99e998c (candidate 78; text review round 75 found 0 high, 0 medium, 0 low).
+Each line: sha256, bytes, path, read with git show 3db65298f86d5513062095265eb12136a99e998c:<path>.
+a289cca21f94170f16c5d394ded8bc66352c689c53db340378bbfd49526e88d4 58348 sdd/constitution.md
+bec2b25e5e3b7a4f5e99493acc4931171683dd9fe756eaab94a0adf5fd4f50bf 457407 sdd/specs/sdd-first-gui/spec.md
+05bcd43c4ada581b6b66810cef849c70133bfa638ec13b6b04c3466d69f7e3ba 333278 sdd/plan/plan.md
+ce32669f558a5ca54b3a2c0c739fbbf809796b92862bba5e32bed55f01d0a967 332357 sdd/tasks/tasks.md
+f750ecb7f266a011566b96fc90b7ee58fcedc3f1a31f529849f62fe94eaa1dcd 29296 sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md
+6915cae77c55901d27c37c58bd902f197b34fce9cf74bd796d1bce924aa7b86e 70830 sdd/plan/adr/ADR-016-god-record.md
+6f889b338ef4429970894acf7a59f0b366d96c23d7bf9981b9da15270ae20bc0 15350 sdd/plan/adr/ADR-017-access-channels.md
+ee13a8adf9c2cb0390d7f176afb6a4f65e6070e5a7b2b78b68bb2a86d51089a6 7051 sdd/plan/adr/ADR-018-entitlement.md
+3c8834d15e5b40870a111bbef069c073ddd76b45d676baa840bd1d6089599b7f 18357 sdd/plan/adr/ADR-019-agent-account-inbox-runner.md
+7e139394925944ff32b23ca4d841f2b482395ecc0203b096215759cabfbf21ca 481472 docs/product/baseline-v0.11.md
+Baseline v0.11 subject (between the markers of docs/product/baseline-v0.11.md): sha256 a608461626b402cf656a7ff42c2bf9e0484344e4a19499dd827afb913b0f5d65, 480052 bytes.

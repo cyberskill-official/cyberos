@@ -1,0 +1,107 @@
+# Commit map of revision v0.29, 021da2eca..head, in order. Columns: n, old branch analyst/god-role-2026-12-12 (f611c8169, signed; '-' after its 68 commits),
+# unsigned rebuild of DEC-502 (b63678884, local branch analyst/god-role-2026-12-13-unsigned), first signed rebuild (07ecf36bd, local branch
+# analyst/god-role-2026-12-13-signed-gl), second signed rebuild (60b9b28d7, branch analyst/god-role-2026-12-13), subject. Made with git rev-list --reverse.
+1 ef56313b7 f60bb2308 5ab499886 b46fc7312 PRG-3448: revision v0.29 manifest (GOD grant to an agent account, Q1 t
+2 d25ae6097 1a8a45d5c a6fb7026b 4eff9db22 records: session end PRG-3449
+3 92a9dfad2 e59eb00c2 268bf0f1c 90c80bf2f PRG-3449: revision v0.29 candidate 2 (review round 1 fixes); DEC-497, 
+4 96650d1fa a43a5a540 32f9f294e 487f1c06c records: session end PRG-3450
+5 65da3704d 31e16a7f5 7f7be76aa e674b5f9e PRG-3451: revision v0.29 candidate 3 (review round 2 fixes)
+6 1679308e9 3c5afa15f 5d23f9bbe 5a8bf9f70 records: session end PRG-3452
+7 ec322a05d cfbf05585 a4811f985 ef51d88c5 PRG-3451: revision v0.29 candidate 4 (review round 3 fixes); items mer
+8 f94d597e8 ad3812c51 20cf9c687 10b2e5c11 records: session end PRG-3454
+9 23868709a a194c368d e76017cc1 99fa51431 PRG-3454: revision v0.29 candidate 5 (review round 4 fixes); DEC-498 a
+10 ab9290881 facce0154 5e7a58043 09e056111 records: session end PRG-3455
+11 bcac78497 03f2af93b 01c891d17 531e90558 PRG-3455: revision v0.29 candidate 6 (review round 5 fixes)
+12 4dbabc2fb 468987777 70ef84dbf 200052eea records: session end PRG-3456
+13 317f89a5b e799d1279 7bef215bb 28bfca393 PRG-3456: revision v0.29 candidate 7 (review round 6 fixes)
+14 f11c34bdb c2f95796a d34ccd0b2 7262d082b records: session end PRG-3457
+15 386a7cf33 608b3bfe7 cc7898f37 f580f61be PRG-3457: revision v0.29 candidate 8 (review round 7 fixes)
+16 8415b1f05 692c527a5 c0b04d545 b97098c10 records: session end PRG-3458
+17 7e6fe75f4 a16958859 1615c390e ae8521f77 PRG-3458: revision v0.29 candidate 9 (review round 8 fixes)
+18 fec147c8b bcf905b87 e86f8ed75 dfca7c218 records: session end PRG-3459
+19 62fd50eef ad442a702 d87446620 ad15290f3 PRG-3459: revision v0.29 candidate 10 (review round 9 fixes)
+20 1e442a9fa f0d4d8890 9b2a4c065 4ce539306 records: session end PRG-3460
+21 b92b8a161 f7c8f7d8b 73ac15e6f 43c69252b PRG-3460: revision v0.29 candidate 11 (review round 10 fixes)
+22 a52676c8f 2a76cf4be 1d5c8f860 eed18964f records: session end PRG-3461
+23 ec6bc2dd1 41893c0b5 4e3022cb2 2e98b48c5 PRG-3461: revision v0.29 candidate 12 (review round 11 fixes)
+24 462f1f85d 35b3e90e7 0e07c8323 b68e29961 records: session end PRG-3462
+25 64e0595eb f7c6995c1 2f307d4a9 8cf27a982 PRG-3462: revision v0.29 candidate 13 (review round 12 lows)
+26 f3c093216 9c489f96b 8ae153aa6 e364dc4ce records: session end PRG-3463
+27 8a2e0ffd7 cd9e15747 541e4deae 41f407055 PRG-3464: revision v0.29 answers Q1 to Q20 recorded (DEC-499) and the 
+28 13ed21d7f 05071eb73 14c76ea7d 588178552 PRG-3467: revision v0.29 manifest candidate 14 after the answers (sect
+29 435f00538 02225276e 79b2e0a72 6a27000d4 PRG-3468: revision v0.29 candidate 1 of the part A texts (constitution
+30 15332a430 ae2603b20 8a4b8b8a6 d64fe1690 PRG-3469: revision v0.29 candidate 2 of the part A texts and the basel
+31 6f926f3b0 0309e1cb0 bc0afd66f 632030c8a PRG-3470: revision v0.29 candidate 3 of the part A texts and the basel
+32 cd011d42e 67d9366ea 5cf07caff afd08cb7a PRG-3471: revision v0.29 candidate 4 of the part A texts and the basel
+33 6d8ac90dc ace964d52 1d5cc7eac 81473b9ba PRG-3472: revision v0.29 candidate 5 of the part A texts and the basel
+34 7b96b9527 f1c2f8cdb e04007ed2 a2b35a441 PRG-3473: revision v0.29 candidate 6 of the part A texts and the basel
+35 6bb3d24d7 3750847ae 0b6fe8e90 c61c5cf0b PRG-3474: revision v0.29 candidate 7 of the part A texts and the basel
+36 4157f9ab7 741fa65db ba8a24f0b 9fe9a2ccb PRG-3475: revision v0.29 candidate 8 of the part A texts and the basel
+37 bbe2fe5e4 ebd41fa38 078cc64ab 3cf65fd83 PRG-3476: revision v0.29 candidate 9 of the part A texts and the basel
+38 1f0441023 e8a9fd65c 8c1a6c0b5 db9ed470e PRG-3477: revision v0.29 candidate 10 of the part A texts and the base
+39 096473a18 b277b42e0 50d3cdcbb 48d365a36 PRG-3478: revision v0.29 candidate 11 of the part A texts and the base
+40 4d109f795 b8eb8de2e 4fe68e293 110c28635 PRG-3479: revision v0.29 candidate 12 of the part A texts and the base
+41 067a77828 18ee86ce3 61450cd66 98182a3e4 PRG-3480: revision v0.29 candidate 13 of the part A texts and the base
+42 3d912dc86 3491ded89 5c93b5396 2267ac63c PRG-3481: revision v0.29 candidate 14 of the part A texts and the base
+43 70c3921fb 2667e0a82 02e49be3c c5e681a5d PRG-3482: revision v0.29 candidate 15 of the part A texts and the base
+44 5511b7fe2 8126d0d70 4865b9521 5a9351ed8 PRG-3483: revision v0.29 candidate 16 of the part A texts and the base
+45 7c2ac0dca e3cbb6e37 bc1285195 7601edeec PRG-3484: revision v0.29 candidate 17 of the part A texts and the base
+46 9d3947822 3ba4865d3 1537e2fab 416990873 PRG-3485: revision v0.29 candidate 18 of the part A texts and the base
+47 896cfe1b0 a1c8388ac 4acc2ae9b 7e2187f5a PRG-3486: revision v0.29 candidate 19 of the part A texts and the base
+48 63543baaa 6b0809e9d 1357d11a4 8aac714f1 PRG-3487: revision v0.29 candidate 20 of the part A texts and the base
+49 bcd774e02 6c0f5fda3 102b85c66 ce6af81c5 PRG-3488: revision v0.29 candidate 21 of the part A texts and the base
+50 9921dfa00 3570860cb bf6280fb7 a31b5f2f6 PRG-3489: revision v0.29 candidate 22 of the part A texts and the base
+51 a2c973309 722c9d9d6 6c36fdb06 49babc6fa PRG-3490: revision v0.29 candidate 23 of the part A texts and the base
+52 d95dcb872 2d272dcb1 fadc1b7fd 3a7005145 PRG-3491: revision v0.29 candidate 24 of the part A texts and the base
+53 1662f1152 7ebbb6bd5 64452b2a5 2cd66b674 PRG-3492: revision v0.29 candidate 25 after text review round 24, with
+54 fa183182c 2ab3a8ef1 9c633518d 01f9fb1d0 PRG-3495: revision v0.29 candidate 26 after text review round 25
+55 195d157f9 7cb8456df 55efc436d b52d6544b PRG-3496: revision v0.29 candidate 27 after review round 26
+56 3ab39bb95 8c5f8c8fa 906c52970 09cc101db PRG-3497: revision v0.29 candidate 28 after review round 27; PRG-3498 
+57 21153352c 90ed6ec53 24caa66c9 cab5c0ede PRG-3499: revision v0.29 candidate 29 after review round 28
+58 2b55eb7a8 118d462c9 133d3302d 2cb394c2a PRG-3500: revision v0.29 candidate 30 after review round 29
+59 671b37486 111bab868 f9d83ddcc 7af6c8907 PRG-3501: revision v0.29 candidate 31 after review round 30
+60 44fb4663a 126561c0f 69f82fb65 fd0ff162e PRG-3502: revision v0.29 candidate 32 after review round 31
+61 2856f2921 f9ae17b14 08655f452 e554b7399 PRG-3503: revision v0.29 candidate 33 after review round 32
+62 f5730632b b0feac7fe 69b70f23d a5fdaa167 PRG-3504: revision v0.29 candidate 34 after review round 33
+63 716710c4b 9243e9bdd 31e065313 1c64da407 PRG-3505: revision v0.29 candidate 35 after review round 34
+64 92b01c827 a7c46324f 2dc2895aa b71cb1037 PRG-3506: revision v0.29 candidate 36 after review round 35; PRG-3507 
+65 95ed83a4f afa6c1048 f38371884 1ec67656d PRG-3508: revision v0.29 candidate 37 after review round 36
+66 52b399fd8 d96d10dcc aff6c5cd5 32dbcc069 PRG-3509: revision v0.29 candidate 38 after review round 37
+67 16f1be931 bc186ed3e 8a75ba756 707b5f0c8 PRG-3510: revision v0.29 review round 38 at 0/0/0
+68 f611c8169 e4af05340 83816d409 78e693302 records: session end PRG-3511
+69 - ff6ac19b7 86348dc6a 44cf04a4b PRG-3512: DEC-502 one-time branch rebuild and DEC-503 answers Q21 to Q
+70 - dc9047874 3d967981b 3c29cde4d PRG-3515: revision v0.29 candidate 39 states the answers Q21 to Q31 (D
+71 - 0087f984e 74664058b 3b952f3f0 PRG-3516: revision v0.29 part B in the baseline v0.11 draft (D-082, D-
+72 - 8eb56808d b21785540 2318c78be PRG-3517: revision v0.29 candidate 40, part B change list (section 6b)
+73 - d62f3150f 5e6e40dc5 a206a631a PRG-3520: revision v0.29 candidate 41 fixes text review round 39 (PRG-
+74 - 7377e9e3e 2fb376c91 cf9e7ec8a PRG-3521: revision v0.29 candidate 42 fixes text review round 40
+75 - e727cf931 ca0a5d289 71bf62a12 PRG-3524: revision v0.29 candidate 43 fixes text review round 41 (PRG-
+76 - 785b63397 1534a535f f7379a88a PRG-3526: revision v0.29 candidate 44 fixes text review round 42 (PRG-
+77 - 666a948fe 40c14bcde 755a040a5 PRG-3527: revision v0.29 candidate 45 fixes text review round 43
+78 - 7f50fbdb5 33f9744df cda745f80 PRG-3528: revision v0.29 candidate 46 fixes text review round 44
+79 - 23f855688 90951fb4a 105f690e0 PRG-3529: revision v0.29 candidate 47 fixes text review round 45
+80 - a709f7aee 09b326ea6 602e92ade PRG-3530: revision v0.29 candidate 48 fixes text review round 46 (PRG-
+81 - 15f5c9333 55c403669 8e41d40ac PRG-3532: revision v0.29 candidate 49 fixes text review round 47
+82 - 146e7a70b 1a73b8d5f d00eaccb4 PRG-3533: revision v0.29 candidate 50 fixes text review round 48
+83 - 19d86a86b 0d9bf53da c1ba081d9 PRG-3534: revision v0.29 candidate 51 fixes text review round 49
+84 - f01ac608f 7c0e2835d b4ec1e038 PRG-3535: revision v0.29 candidate 52 fixes text review round 50
+85 - 9eced0c1e 33ec547ed ad064e4d3 PRG-3536: revision v0.29 candidate 53 fixes text review round 51
+86 - bbaf17982 0e311d4b4 9027d822e PRG-3537: revision v0.29 candidate 54 fixes text review round 52
+87 - 17e13be7f 09a716dfd 4069c86a7 PRG-3538: revision v0.29 candidate 55 fixes text review round 53
+88 - d4c7bb3cb 22785cdd8 e6ca28905 PRG-3539: revision v0.29 candidate 56 fixes text review round 54
+89 - 53007e060 076507b21 312f28947 PRG-3540: revision v0.29 candidate 57 fixes text review round 55
+90 - 9807253a1 769f85796 fadab47d3 PRG-3541: revision v0.29 candidate 58 fixes text review round 56
+91 - 290937b8e 186204b2d c8e4ff463 PRG-3542: revision v0.29 candidate 59 fixes text review round 57
+92 - bd8b90561 ef3c4ce66 246646d0a PRG-3543: revision v0.29 candidate 60 fixes text review round 58
+93 - 6af25bc9b d08281aee 6f7680bf3 PRG-3544: revision v0.29 candidate 61 fixes text review round 59
+94 - d390c1ddb 14d23763a 4ed37cbaf PRG-3545: revision v0.29 candidate 62 fixes text review round 60
+95 - 5ecb07dcf 26bddc347 af6dff9fb PRG-3546: revision v0.29 candidate 63 fixes text review round 61
+96 - 93c8868cf 5bc8f858e 7885af0df PRG-3547: revision v0.29 candidate 64 fixes text review round 62
+97 - c1d1b235a be1ed496b 2d41657c4 PRG-3548: revision v0.29 candidate 65 fixes text review round 63
+98 - 6268fdb72 39c1d9eb1 c0d3f1518 PRG-3549: revision v0.29 candidate 66 fixes text review round 64
+99 - 74da92875 0e2edeaf5 86a2c920b PRG-3550: revision v0.29 candidate 67 fixes text review round 65
+100 - 925943a54 15c1b6f3f fd036afc8 PRG-3551: revision v0.29 candidate 68 fixes text review round 66
+101 - be164b590 f0a3b9da0 bf0621176 PRG-3552: revision v0.29 candidate 69 fixes text review round 67
+102 - 7f44fd9cb 7ea7b66db cd34582f7 PRG-3553: revision v0.29 candidate 70 fixes text review round 68
+103 - 48d49f076 b0773b3eb 7945405e9 PRG-3554: revision v0.29 candidate 71 fixes text review round 69
+104 - b63678884 07ecf36bd 60b9b28d7 PRG-3555: session:end analyst session of 2026-12-13
