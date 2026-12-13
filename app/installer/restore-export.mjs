@@ -63,15 +63,14 @@ export const MIGRATION_SEEDED = { org_policy: 1 };
  *  are the migrations' own, whatever their number, and the export's rows, made by the same migrations, replace them as
  *  org_policy's do; step 4 then checks them with every other table. */
 export const MIGRATION_DECLARED = ["module_core_writers", "module_record_kinds"];
-/** The entitlement (migration entitlement; REQ-ENT-02, ADR-018 point 2; T-ENT01-01 and -02). The installation row is the target's
- *  own: a restore onto a new project is a new install with a new id, under which the export's files do not verify, so the export's
- *  row is never loaded and step 4 does not compare it; the target keeps its row, or make_installation() makes one after the load.
- *  The entitlement tables are append-only, so the restore deletes no row of them and adds no key.
+/** The entitlement (migration entitlement; REQ-ENT-02, ADR-018 point 2; T-ENT01-01 and -02).
+ *  The installation row is the target's own. A restore onto a new project is a new install with a new id. The export's row is
+ *  never loaded, and step 4 does not compare it. The target keeps its row, or make_installation() makes one after the load.
+ *  The entitlement tables are append-only. The restore deletes no row of them and adds no key.
  *  The release's key history is the target's own. The target keeps its rows, and the load adds none. Each key row of the export
  *  (fingerprint and release) must be in the target, or the restore is refused before the load. Step 4 does not compare the table.
- *  The accepted files are an ordinary table: the target must hold none, and the export's rows are loaded as they are. Before the
- *  load, each export file that names the target's installation id must verify against the release's key, with that key's
- *  fingerprint; else the restore is refused. A file that names another id is history and is loaded as it is. */
+ *  The accepted files are an ordinary table. The target must hold none, and the export's rows are loaded as they are, after the
+ *  checks of checkEntitlement. */
 export const INSTALLATION_OWN = ["installation"];
 export const ENTITLEMENT_KEYS = "entitlement_signers";
 /** The restore path is a declared core writer of kind owner session (app/src/domain/modules.ts, migration 0144; ADR-014 point 4):
@@ -152,10 +151,14 @@ async function targetColumns(db) {
   return m;
 }
 
-/** Steps 2 to 4. `db.query(sql, params)` → { rows } (pg Client, or PGlite in the tests). Returns the timings. */
-/** The entitlement's checks before the load (T-ENT01-02; ADR-018 point 2): the restore adds no key and installs no file that does
- *  not verify. Refuses, changing nothing, when an export key row (fingerprint and release) is not in the target, or when an export
- *  file names the target's installation id and does not verify against the release's key with that key's fingerprint. */
+/** The entitlement's checks before the load (T-ENT01-02; ADR-018 point 2). The restore adds no key. It loads no file that it
+ *  cannot account for. Each check refuses the restore and changes nothing:
+ *  - an export key row (fingerprint and release) that is not in the target;
+ *  - an export file whose key fingerprint is not one of the target's keys (a key the target never held is not history);
+ *  - an export file that names the target's installation id, is of the target's current key, and does not verify against the
+ *    release's key with that key's fingerprint.
+ *  A file of an older key of the target is history: it loads, and it entitles nothing now. A file that names another
+ *  installation id is history too. */
 async function checkEntitlement(db, want, rows, cols, signer) {
   const col = (name, c) => want.get(name).columns.findIndex((x) => x.name === c);
   if (want.has(ENTITLEMENT_KEYS)) {
@@ -165,22 +168,26 @@ async function checkEntitlement(db, want, rows, cols, signer) {
     const lack = rows.get(ENTITLEMENT_KEYS).filter((k) => !held.has(`${k[f]} ${k[rel]}`)).map((k) => `${k[f]} (${k[rel]})`);
     if (lack.length) throw new RestoreRefused(`the export holds entitlement keys this release does not hold: ${lack.join(", ")}. Restore it with the release that made the export or a later one; nothing was loaded`);
   }
-  if (!want.has("entitlement_files") || !cols.has("installation")) return;
-  const id = (await db.query("select id::text as id from public.installation")).rows[0]?.id ?? null;
-  if (!id) return;   // a new project: make_installation() makes its id after the load, and no export file names it
+  if (!want.has("entitlement_files") || !rows.get("entitlement_files").length) return;
+  const keys = cols.has(ENTITLEMENT_KEYS)
+    ? (await db.query("select fingerprint from public.entitlement_signers order by added_at desc, seq desc")).rows.map((k) => k.fingerprint) : [];
+  const current = keys[0] ?? null;   // the target's newest key row
+  const id = cols.has("installation") ? (await db.query("select id::text as id from public.installation")).rows[0]?.id ?? null : null;
   const [b, fp] = [col("entitlement_files", "body"), col("entitlement_files", "key_fingerprint")];
   for (const row of rows.get("entitlement_files")) {
     const body = typeof row[b] === "string" ? JSON.parse(row[b]) : row[b];
-    if (body?.installation_id !== id) continue;   // another installation's file: history
+    if (!keys.includes(row[fp])) throw new RestoreRefused(`the export holds an entitlement file (serial ${body?.serial}) of a key this release never held (${row[fp]}); nothing was loaded`);
+    if (!id || body?.installation_id !== id || row[fp] !== current) continue;   // history: another installation's, or an older key's
     let ok;
     try {
       const key = signer === undefined ? entitlementSigner() : signer;
-      ok = key !== null && verifyEntitlementFile(JSON.stringify(body), key) !== null && row[fp] === keyFingerprint(key);
+      ok = key !== null && keyFingerprint(key) === current && verifyEntitlementFile(JSON.stringify(body), key) !== null;
     } catch { ok = false; }
     if (!ok) throw new RestoreRefused(`the export holds an entitlement file (serial ${body?.serial}) for this installation that does not verify against the release's key; nothing was loaded`);
   }
 }
 
+/** Steps 2 to 4. `db.query(sql, params)` → { rows } (pg Client, or PGlite in the tests). Returns the timings. */
 export async function restoreExport({ source, db, log = (s) => console.log(s), manifestSha256, clock = () => performance.now(), identity, store = null, pendingDir = null, entitlementSigner: signerLine = undefined }) {
   const ms = (a) => Math.round(clock() - a);
   const T0 = clock();

@@ -83,9 +83,9 @@ describe.each([
     // besides the restore's own GOD record entry and its event (T-GOD02-06)
     expect(await restoredTableRows(target, ["provider_keys", "installation"])).toEqual(await tableRows(db, ["provider_keys", "installation"]));   // the target's installation id is its own (REQ-ENT-02)
     expect(await sddRows(target)).toEqual(before);
-    // a restore into a new project is a new installation (REQ-ENT-02): the export's files name the source's id, so no module is
-    // entitled there and each is off, S's switch rows kept; a file for the target's own id lets S switch them on again (AC-ENT-01:
-    // a new file switches no module on by itself)
+    // A restore into a new project is a new installation (REQ-ENT-02). The export's files name the source's id. Thus no module is
+    // entitled in the target, and each module is off. S's switch rows stay. A file for the target's own id lets S switch the
+    // modules on again. A new file switches no module on by itself (AC-ENT-01).
     expect(await states(target)).toEqual({ sdd: "off", evolve: "off" });
     await entitleModules(target, ["sdd", "evolve"]);
     expect(await states(target)).toEqual({ sdd: "off", evolve: "off" });

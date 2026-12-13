@@ -157,6 +157,29 @@ describe("a restore into a new project makes a new installation id (REQ-ENT-02)"
     }
   });
 
+  it("an export file of the target's older key is history: it loads and entitles nothing now; a key the target never held refuses", async () => {
+    for (const fingerprint of [TEST_SIGNER_FINGERPRINT, "1".repeat(64)]) {
+      const source = await openLocal(); await seed(source);
+      const target = await openRestoreTarget();
+      const id = (await target.query<{ id: string }>(`select id::text as id from installation`)).rows[0].id;
+      // the target's keys: the harness key, then ENT_KEY (its current key); the source holds the same rows
+      for (const db of [source, target]) await db.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test release')`, [keyFingerprint(ENT_KEY.line)]);
+      const body = JSON.parse(entitlementText({ id, serial: 9 }));
+      await source.query(`insert into entitlement_files (serial, body, key_fingerprint, source) values (9, $1::jsonb, $2, 'installer')`, [JSON.stringify(body), fingerprint]);
+      const dir = join(tmp(), "backup");
+      const b = await takeBackup(source, { dir, migration: LAST, sourceIdentity: SRC });
+      const run = restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256, identity: "bbbbbbbbbbbbbbbb", pendingDir: tmp(), entitlementSigner: ENT_KEY.line });
+      if (fingerprint === TEST_SIGNER_FINGERPRINT) {
+        await run;
+        expect((await target.query<{ n: number }>(`select count(*)::int as n from entitlement_files where serial = 9`)).rows[0].n).toBe(1);
+        expect((await target.query(`select entitlement_state('sdd') as s`)).rows[0]).not.toEqual({ s: "entitled" });
+      } else {
+        await expect(run).rejects.toThrow(/an entitlement file \(serial 9\) of a key this release never held \(1{64}\); nothing was loaded/);
+        expect((await target.query<{ n: number }>(`select count(*)::int as n from entitlement_files`)).rows[0].n).toBe(0);
+      }
+    }
+  });
+
   it("a target that already holds an accepted file is not empty: the restore refuses and changes nothing", async () => {
     const target = await openLocalAt("0000");
     const r = await restoreOnto(target, async (f) => {

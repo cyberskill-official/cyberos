@@ -340,6 +340,8 @@ describe("restore proof: export, restore into an empty database, compare every t
 
   it("restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded", async () => {
     const target = await openRestoreTarget();
+    const ownInstallation = (await tableRows(target)).installation;   // the target's row, before the restore
+    expect(ownInstallation).toHaveLength(1);
     const lines: string[] = [];
     const out = await restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db: target, log: (s) => lines.push(s), manifestSha256: manifestSha });
     console.info(lines.join("\n"));
@@ -352,7 +354,9 @@ describe("restore proof: export, restore into an empty database, compare every t
     const live = (r: unknown) => JSON.stringify(r).includes(liveCode) || JSON.stringify(r).includes(exportedId);
     expect(before.export_runs.filter(live)).toHaveLength(1);
     for (const t of Object.keys(before)) if (t !== "installation") expect(after[t], t).toEqual(before[t].filter((r) => !live(r)));
-    expect(after.installation).not.toEqual(before.installation);   // the target's installation id is its own (REQ-ENT-02)
+    // the target's installation row is its own (REQ-ENT-02): the restore keeps it as it was and does not load the export's row
+    expect(after.installation).toEqual(ownInstallation);
+    expect(after.installation).not.toEqual(before.installation);
     expect(before.pairing_codes.filter(live)).toHaveLength(1);
     expect(before.request_log.filter(live)).toHaveLength(1);
     // byte for byte: the target's own export equals the source's, file by file
