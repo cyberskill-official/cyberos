@@ -8,14 +8,15 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { openLocalAt, seed, TEST_INSTALLATION, U } from "../db";
+import { openLocal, openLocalAt, openRestoreTarget, seed, TEST_INSTALLATION, TEST_SIGNER_FINGERPRINT, U } from "../db";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { MemoryStore } from "../mirror-fakes";
 import { main } from "../../installer/cli.mjs";
+import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
 import { takeBackup } from "../../installer/backup.mjs";
 import { keyFingerprint } from "../../installer/entitlement.mjs";
 import { APP, RELEASE_MIGRATIONS } from "./_installed";
-import { ENT_KEY, entitlementFile } from "./_entitlement";
+import { ENT_KEY, entitlementFile, entitlementText } from "./_entitlement";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
 import { configFile, tmp, world, type World } from "./_world";
 
@@ -76,7 +77,9 @@ describe("a restore into a new project makes a new installation id (REQ-ENT-02)"
     const b = await takeBackup(source, { dir: backup, migration: LAST, sourceIdentity: SRC });
 
     const target = await openLocalAt("0000");
-    const w = onPglite(target, world());
+    const w = onPglite(target, world(), async (f) => {   // the target's release holds the export's key (the harness key)
+      if (/^[0-9]{4}_entitlement\.sql$/.test(f)) await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test')`, [TEST_SIGNER_FINGERPRINT]);
+    });
     w.io.godStore = new MemoryStore();
     const r = realRelease(); const dir = tmp(), a = join(dir, "sdd.tar.gz"), bytes = archiveOf(r);
     writeFileSync(a, bytes); writeFileSync(`${a}.sig`, sshsig(bytes, SIGNER));
@@ -104,20 +107,54 @@ describe("a restore into a new project makes a new installation id (REQ-ENT-02)"
     expect((await target.query(`select module_state('sdd') as state`)).rows[0]).toEqual({ state: "on" });
   });
 
-  it("the entitlement tables are append-only: the target keeps its release's key, gains the export's keys and files, and nothing is deleted", async () => {
+  it("an export key the target's release does not hold: the restore is refused, nothing is loaded and no key is added", async () => {
     const own = makeSigner("the target release's key");
     const target = await openLocalAt("0000");
-    const r = await restoreOnto(target, async (f) => {   // the target's release adds its key with the entitlement migration
+    const r = await restoreOnto(target, async (f) => {   // the target's release holds only its own key
       if (/^[0-9]{4}_entitlement\.sql$/.test(f)) await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'target release')`, [keyFingerprint(own.line)]);
     });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain(`the export holds entitlement keys this release does not hold: ${TEST_SIGNER_FINGERPRINT} (test)`);
+    expect((await target.query(`select fingerprint, release from entitlement_signers`)).rows).toEqual([{ fingerprint: keyFingerprint(own.line), release: "target release" }]);
+    expect((await target.query<{ n: number }>(`select count(*)::int as n from users`)).rows[0].n).toBe(0);
+    expect((await target.query<{ n: number }>(`select count(*)::int as n from entitlement_files`)).rows[0].n).toBe(0);
+  });
+
+  it("the target holds the export's key and one of its own: the restore adds no key row, keeps its own, and loads the files", async () => {
+    const own = makeSigner("the target release's key");
+    const target = await openLocalAt("0000");
+    const r = await restoreOnto(target, async (f) => {
+      if (/^[0-9]{4}_entitlement\.sql$/.test(f)) {
+        await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test')`, [TEST_SIGNER_FINGERPRINT]);
+        await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'target release')`, [keyFingerprint(own.line)]);
+      }
+    });
     expect(r.code, r.out).toBe(0);
-    const keys = (await target.query<{ fingerprint: string; release: string }>(`select fingerprint, release from entitlement_signers order by seq`)).rows;
-    expect(keys[0]).toEqual({ fingerprint: keyFingerprint(own.line), release: "target release" });   // kept, first, as it was
-    const exported = (await r.source.query<{ fingerprint: string }>(`select fingerprint from entitlement_signers`)).rows.map((x) => x.fingerprint);
-    for (const f of exported) expect(keys.map((k) => k.fingerprint)).toContain(f);
-    expect(keys).toHaveLength(1 + new Set(exported).size);
+    expect((await target.query(`select fingerprint, release from entitlement_signers order by seq`)).rows).toEqual([
+      { fingerprint: TEST_SIGNER_FINGERPRINT, release: "test" }, { fingerprint: keyFingerprint(own.line), release: "target release" }]);
     const files = async (db: PGlite) => (await db.query<{ serial: number }>(`select serial::int as serial from entitlement_files order by seq`)).rows;
     expect(await files(target)).toEqual(await files(r.source));
+  });
+
+  it("an export file that names the target's id must verify against the release's key: a forged one refuses the restore, a signed one loads", async () => {
+    for (const forged of [true, false]) {
+      const source = await openLocal(); await seed(source);
+      const target = await openRestoreTarget();
+      const id = (await target.query<{ id: string }>(`select id::text as id from installation`)).rows[0].id;
+      for (const db of [source, target]) await db.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test release')`, [keyFingerprint(ENT_KEY.line)]);
+      const body = JSON.parse(entitlementText({ id, serial: 7, ...(forged ? { key: makeSigner("not the release key") } : {}) }));
+      await source.query(`insert into entitlement_files (serial, body, key_fingerprint, source) values (7, $1::jsonb, $2, 'installer')`, [JSON.stringify(body), keyFingerprint(ENT_KEY.line)]);
+      const dir = join(tmp(), "backup");
+      const b = await takeBackup(source, { dir, migration: LAST, sourceIdentity: SRC });
+      const run = restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256, identity: "bbbbbbbbbbbbbbbb", pendingDir: tmp(), entitlementSigner: ENT_KEY.line });
+      if (forged) {
+        await expect(run).rejects.toThrow(/an entitlement file \(serial 7\) for this installation that does not verify against the release's key; nothing was loaded/);
+        expect((await target.query<{ n: number }>(`select count(*)::int as n from entitlement_files`)).rows[0].n).toBe(0);
+      } else {
+        await run;
+        expect((await target.query(`select entitlement_state('sdd') as s`)).rows[0]).toEqual({ s: "entitled" });
+      }
+    }
   });
 
   it("a target that already holds an accepted file is not empty: the restore refuses and changes nothing", async () => {

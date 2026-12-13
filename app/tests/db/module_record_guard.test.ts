@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, withSessions, type Db, openRestoreTarget } from "../db";
+import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, withSessions, type Db, openRestoreTarget, entitleModules } from "../db";
 import { MODULES, switchableIds, type CoreWriter } from "@/domain/modules";
 import { fromPostgres } from "@/domain/errors";
 import { buildExport, type Snapshot } from "@/domain/export";
@@ -254,6 +254,7 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
       expect(seen[mark][1]).toEqual([CORE_WRITER]); expect(CORE_WRITER).toBe("restore");
       expect(seen.findIndex(([s]) => /^insert into/i.test(s))).toBeGreaterThan(mark);
       const read = async (sql: string) => (await target.query<Record<string, unknown>>(sql)).rows;
+      await entitleModules(target, ["sdd", "evolve"]);   // the export's files name the source's id: a file for the target's own
       expect(await read(`select module_state('sdd') as s`)).toEqual([{ s: "off" }]);
       expect(await read(`select count(*)::int as n from projects`)).toEqual(await (async () => (await source.query(`select count(*)::int as n from projects`)).rows)());
       expect(await read(`select count(*)::int as n from module_record_kinds`)).toEqual([{ n: switchableKinds.length }]);

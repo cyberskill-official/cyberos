@@ -320,9 +320,10 @@ export async function main(argv, io = {}) {
     if (opts.mode === "upgrade" && release.migrations.some((m) => m.name === "entitlement") && !(await withClient(installationIdOf))) {
       if (!opts.entitlement && !opts.installationId) {
         const id = randomUUID();
-        throw new PreflightError(`this release brings entitlement and the installation has no installation id yet. Its new id is ${id}; it is stored only when the upgrade runs. `
-          + `Ask CyberSkill for an entitlement file for that id, then run this upgrade again with --installation-id ${id} --entitlement FILE; `
-          + `or run it with --installation-id ${id} --entitlement core to go on with only the core (nothing was changed)`);
+        throw new PreflightError(`this release brings entitlement, and the installation has no installation id yet. The new installation id is ${id}. `
+          + "The upgrade stores it when it runs. Ask CyberSkill for an entitlement file for that id. "
+          + `Then run this upgrade again with --installation-id ${id} --entitlement FILE. `
+          + `To go on with only the core, run it with --installation-id ${id} --entitlement core. Nothing was changed`);
       }
       if (!opts.entitlement || !opts.installationId) {
         throw new PreflightError("--installation-id and --entitlement go together: give the id the first run showed and the file for it, or core (nothing was changed)");

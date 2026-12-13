@@ -11,7 +11,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { SCHEMA_MIGRATION } from "@/domain/export";
 import { MODULES } from "@/domain/modules";
-import { asRole, openLocal, seed, U, openRestoreTarget } from "../db";
+import { asRole, openLocal, seed, U, openRestoreTarget, entitleModules } from "../db";
 import { fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, excludedTables, restoreExport } from "../../installer/restore-export.mjs";
 import { restoredTableRows, tableRows } from "./_installed";
@@ -81,9 +81,15 @@ describe.each([
     const target = await openRestoreTarget();
     await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
     // besides the restore's own GOD record entry and its event (T-GOD02-06)
-    expect(await restoredTableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
+    expect(await restoredTableRows(target, ["provider_keys", "installation"])).toEqual(await tableRows(db, ["provider_keys", "installation"]));   // the target's installation id is its own (REQ-ENT-02)
     expect(await sddRows(target)).toEqual(before);
-    expect(await states(target)).toEqual({ sdd: "off", evolve });
+    // a restore into a new project is a new installation (REQ-ENT-02): the export's files name the source's id, so no module is
+    // entitled there and each is off, S's switch rows kept; a file for the target's own id lets S switch them on again (AC-ENT-01:
+    // a new file switches no module on by itself)
+    expect(await states(target)).toEqual({ sdd: "off", evolve: "off" });
+    await entitleModules(target, ["sdd", "evolve"]);
+    expect(await states(target)).toEqual({ sdd: "off", evolve: "off" });
+    if (evolve === "on") { await set(target, "evolve", "on"); expect(await states(target)).toEqual({ sdd: "off", evolve: "on" }); }
     // SDD is off there as it was here: a request's write (service_role) is refused; the restore wrote as the owner's role
     const project = (await target.query<{ id: string }>(`select id from projects limit 1`)).rows[0].id;
     await expect(asRole(target, "service_role", () => target.query(`update projects set name = name where id = $1`, [project]))).rejects.toThrow(OFF);

@@ -103,13 +103,16 @@ async function testEntitlement(db: Db): Promise<void> {
   await db.query(`select install_entitlement($1::jsonb, $2, 'installer')`, [JSON.stringify(testEntitlementBody({ serial: next, installationId: id })), TEST_SIGNER_FINGERPRINT]);
 }
 
-/** A restore's target, as a new project is: the schema and the installation id, no accepted entitlement file (the restore
- *  refuses a target that holds one, installer/restore-export.mjs). The harness file of openLocal is removed by the tables' owner
- *  with triggers off, as nothing in the application can do (the table is append-only). */
+/** A restore's target, as a new project is: the schema, the release's keys (the harness key), an installation id of its own and
+ *  no accepted entitlement file (the restore refuses a target that holds one, installer/restore-export.mjs). The harness file and
+ *  id of openLocal are replaced by the tables' owner with triggers off, as nothing in the application can do (the tables are
+ *  append-only). The export's files then name another installation: they are history, and a test that writes after the restore
+ *  installs a file for the target's id first (entitleModules). */
 export async function openRestoreTarget(): Promise<PGlite> {
   const db = await openLocal();
   await db.query("begin"); await db.query("set local session_replication_role = replica");
-  await db.query("delete from entitlement_files"); await db.query("commit");
+  await db.query("delete from entitlement_files"); await db.query("delete from installation");
+  await db.query("insert into installation (id) values (gen_random_uuid())"); await db.query("commit");
   return db;
 }
 

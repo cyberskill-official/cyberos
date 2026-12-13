@@ -26,7 +26,8 @@ describe("the installer's backup", () => {
     expect(b.rows).toBeGreaterThan(0);
     const target = await openRestoreTarget();
     await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
-    expect(await restoredTableRows(target)).toEqual(await tableRows(db));   // besides the restore's own GOD record entry (T-GOD02-06)
+    // besides the restore's own GOD record entry (T-GOD02-06); the target's installation id is its own (REQ-ENT-02)
+    expect(await restoredTableRows(target, ["installation"])).toEqual(await tableRows(db, ["installation"]));
   });
   it("writes the files the logical export writes (buildExport parity)", async () => {
     const db = await openLocal();
@@ -68,6 +69,6 @@ describe("the installer's backup holds no provider key", () => {
     const target = await openRestoreTarget();
     await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
-    expect(await restoredTableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
+    expect(await restoredTableRows(target, ["provider_keys", "installation"])).toEqual(await tableRows(db, ["provider_keys", "installation"]));   // the target's installation id is its own (REQ-ENT-02)
   });
 });

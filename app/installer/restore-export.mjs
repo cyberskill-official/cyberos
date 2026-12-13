@@ -44,6 +44,7 @@
 // Timings of each phase and each table are printed. Supabase Auth is not part of the export: re-create the auth users from
 // users (id, email) before members sign in, then the remaining runbook section 3 step 3 items.
 import { createHash } from "node:crypto";
+import { entitlementSigner, keyFingerprint, verifyEntitlementFile } from "./entitlement.mjs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -65,12 +66,14 @@ export const MIGRATION_DECLARED = ["module_core_writers", "module_record_kinds"]
 /** The entitlement (migration entitlement; REQ-ENT-02, ADR-018 point 2; T-ENT01-01 and -02). The installation row is the target's
  *  own: a restore onto a new project is a new install with a new id, under which the export's files do not verify, so the export's
  *  row is never loaded and step 4 does not compare it; the target keeps its row, or make_installation() makes one after the load.
- *  The entitlement tables are append-only, so the restore deletes no row of them. The release's key history is merged: the target
- *  keeps its rows (its release's keys), the load adds only the export's rows the target lacks (by fingerprint and release, with the
- *  target's own sequence), and step 4 checks it by fingerprint, not by its bytes. The accepted files are an ordinary table: the
- *  target must hold none, and the export's rows are loaded as they are. */
+ *  The entitlement tables are append-only, so the restore deletes no row of them and adds no key.
+ *  The release's key history is the target's own. The target keeps its rows, and the load adds none. Each key row of the export
+ *  (fingerprint and release) must be in the target, or the restore is refused before the load. Step 4 does not compare the table.
+ *  The accepted files are an ordinary table: the target must hold none, and the export's rows are loaded as they are. Before the
+ *  load, each export file that names the target's installation id must verify against the release's key, with that key's
+ *  fingerprint; else the restore is refused. A file that names another id is history and is loaded as it is. */
 export const INSTALLATION_OWN = ["installation"];
-export const ENTITLEMENT_MERGED = "entitlement_signers";
+export const ENTITLEMENT_KEYS = "entitlement_signers";
 /** The restore path is a declared core writer of kind owner session (app/src/domain/modules.ts, migration 0144; ADR-014 point 4):
  *  it runs as the tables' owner, so a module that is off in the export, or in the target, refuses none of its records. Its load
  *  transaction is still marked with this name, which changes nothing the module guard decides (revision v0.26.1). */
@@ -150,7 +153,35 @@ async function targetColumns(db) {
 }
 
 /** Steps 2 to 4. `db.query(sql, params)` → { rows } (pg Client, or PGlite in the tests). Returns the timings. */
-export async function restoreExport({ source, db, log = (s) => console.log(s), manifestSha256, clock = () => performance.now(), identity, store = null, pendingDir = null }) {
+/** The entitlement's checks before the load (T-ENT01-02; ADR-018 point 2): the restore adds no key and installs no file that does
+ *  not verify. Refuses, changing nothing, when an export key row (fingerprint and release) is not in the target, or when an export
+ *  file names the target's installation id and does not verify against the release's key with that key's fingerprint. */
+async function checkEntitlement(db, want, rows, cols, signer) {
+  const col = (name, c) => want.get(name).columns.findIndex((x) => x.name === c);
+  if (want.has(ENTITLEMENT_KEYS)) {
+    const held = new Set(cols.has(ENTITLEMENT_KEYS)
+      ? (await db.query("select fingerprint, release from public.entitlement_signers")).rows.map((k) => `${k.fingerprint} ${k.release}`) : []);
+    const [f, rel] = [col(ENTITLEMENT_KEYS, "fingerprint"), col(ENTITLEMENT_KEYS, "release")];
+    const lack = rows.get(ENTITLEMENT_KEYS).filter((k) => !held.has(`${k[f]} ${k[rel]}`)).map((k) => `${k[f]} (${k[rel]})`);
+    if (lack.length) throw new RestoreRefused(`the export holds entitlement keys this release does not hold: ${lack.join(", ")}. Restore it with the release that made the export or a later one; nothing was loaded`);
+  }
+  if (!want.has("entitlement_files") || !cols.has("installation")) return;
+  const id = (await db.query("select id::text as id from public.installation")).rows[0]?.id ?? null;
+  if (!id) return;   // a new project: make_installation() makes its id after the load, and no export file names it
+  const [b, fp] = [col("entitlement_files", "body"), col("entitlement_files", "key_fingerprint")];
+  for (const row of rows.get("entitlement_files")) {
+    const body = typeof row[b] === "string" ? JSON.parse(row[b]) : row[b];
+    if (body?.installation_id !== id) continue;   // another installation's file: history
+    let ok;
+    try {
+      const key = signer === undefined ? entitlementSigner() : signer;
+      ok = key !== null && verifyEntitlementFile(JSON.stringify(body), key) !== null && row[fp] === keyFingerprint(key);
+    } catch { ok = false; }
+    if (!ok) throw new RestoreRefused(`the export holds an entitlement file (serial ${body?.serial}) for this installation that does not verify against the release's key; nothing was loaded`);
+  }
+}
+
+export async function restoreExport({ source, db, log = (s) => console.log(s), manifestSha256, clock = () => performance.now(), identity, store = null, pendingDir = null, entitlementSigner: signerLine = undefined }) {
   const ms = (a) => Math.round(clock() - a);
   const T0 = clock();
   // the installation's identity in the store is derived from the target's project reference (reading 2): without it no receipt can be
@@ -175,14 +206,15 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   }
   for (const name of cols.keys()) {
     if (MIGRATION_DECLARED.includes(name)) continue;   // the migrations' declaration, replaced in step 3
-    if (INSTALLATION_OWN.includes(name) || name === ENTITLEMENT_MERGED) continue;   // the target's own id and its release's keys
+    if (INSTALLATION_OWN.includes(name) || name === ENTITLEMENT_KEYS) continue;   // the target's own id and its release's keys
     const n = Number((await db.query(`select count(*)::int as n from public.${ident(name)}`)).rows[0].n);
     if (n > (MIGRATION_SEEDED[name] ?? 0)) throw new RestoreRefused(`the target is not empty: ${name} holds ${n} rows`);
   }
   const fks = (await db.query(`select cc.relname as child, pc.relname as parent from pg_constraint c
     join pg_class cc on cc.oid = c.conrelid join pg_class pc on pc.oid = c.confrelid join pg_namespace n on n.oid = cc.relnamespace
     where c.contype = 'f' and n.nspname = 'public' and pc.relnamespace = n.oid`)).rows;
-  const order = dependencyOrder([...want.keys()].filter((n) => !INSTALLATION_OWN.includes(n) && n !== ENTITLEMENT_MERGED), fks);
+  const order = dependencyOrder([...want.keys()].filter((n) => !INSTALLATION_OWN.includes(n) && n !== ENTITLEMENT_KEYS), fks);
+  await checkEntitlement(db, want, rows, cols, signerLine);
   timings.target_check_ms = ms(T1);
   log(`target: ${cols.size} tables, columns match, empty (checked in ${timings.target_check_ms} ms); load order: ${order.join(", ")}`);
 
@@ -199,14 +231,6 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
     await db.query("set local datestyle = 'ISO, YMD'");
     await db.query("set local intervalstyle = 'postgres'");
     for (const name of [...Object.keys(MIGRATION_SEEDED), ...MIGRATION_DECLARED]) if (want.has(name)) await db.query(`delete from public.${ident(name)}`);
-    // the release's key history: only the export's rows the target lacks, numbered by the target's sequence; no row is deleted
-    if (want.has(ENTITLEMENT_MERGED)) {
-      const t = want.get(ENTITLEMENT_MERGED); const at = (c) => t.columns.findIndex((x) => x.name === c);
-      const keys = rows.get(ENTITLEMENT_MERGED).map((r) => [r[at("fingerprint")], r[at("release")], r[at("added_at")]]);
-      await db.query(`insert into public.entitlement_signers (fingerprint, release, added_at)
-        select r->>0, r->>1, (r->>2)::timestamptz from jsonb_array_elements($1::jsonb) as e(r)
-        where not exists (select 1 from public.entitlement_signers s where s.fingerprint = r->>0 and s.release = r->>1)`, [JSON.stringify(keys)]);
-    }
     for (const name of order) {
       const t = want.get(name); const data = rows.get(name); const t1 = clock();
       const sql = `insert into public.${ident(name)} (${t.columns.map((c) => ident(c.name)).join(", ")}) select ${
@@ -219,7 +243,7 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
       }
       timings.tables[name] = { rows: data.length, ms: ms(t1) };
     }
-    for (const s of manifest.sequences.filter((q) => q.table !== ENTITLEMENT_MERGED)) await db.query(`select setval($1::regclass, $2::bigint, $3::boolean)`, [`public.${ident(s.name)}`, s.last_value, s.is_called]);
+    for (const s of manifest.sequences.filter((q) => q.table !== ENTITLEMENT_KEYS)) await db.query(`select setval($1::regclass, $2::bigint, $3::boolean)`, [`public.${ident(s.name)}`, s.last_value, s.is_called]);
     timings.load_ms = ms(T2);
 
     const T3 = clock();
@@ -230,17 +254,11 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
     const diffs = [];
     for (const t of manifest.tables) {
       if (INSTALLATION_OWN.includes(t.name)) continue;   // the target's own id, never the export's
-      if (t.name === ENTITLEMENT_MERGED) {   // merged: every key the export holds is in the target, by fingerprint
-        const i = t.columns.findIndex((x) => x.name === "fingerprint");   // the target's columns are the export's (step 2)
-        const have = new Set((got.get(t.name)?.rows ?? []).map((r) => r[i]));
-        const lack = [...new Set(rows.get(t.name).map((r) => r[i]))].filter((f) => !have.has(f));
-        if (lack.length) diffs.push(`${t.name}: the target lacks the export's keys ${lack.join(", ")}`);
-        continue;
-      }
+      if (t.name === ENTITLEMENT_KEYS) continue;   // the target's own key history, checked before the load
       const g = got.get(t.name); const bytes = renderRows(g?.rows ?? []);
       if (!g || g.rows.length !== t.rows || sha256(bytes) !== t.sha256) diffs.push(`${t.name}: ${g?.rows.length ?? "missing"} rows, SHA-256 ${sha256(bytes)}; the export ${t.rows} rows, ${t.sha256}`);
     }
-    const ownSeq = (q) => q.filter((x) => x.table !== ENTITLEMENT_MERGED);   // the merged table keeps the target's sequence
+    const ownSeq = (q) => q.filter((x) => x.table !== ENTITLEMENT_KEYS);   // the key table keeps the target's sequence
     if (JSON.stringify(ownSeq(snap.sequences)) !== JSON.stringify(ownSeq(manifest.sequences))) diffs.push(`sequences: ${JSON.stringify(snap.sequences)}; the export ${JSON.stringify(manifest.sequences)}`);
     if (diffs.length) throw new RestoreRefused(`the restored tables do not reproduce the export; rolled back:\n  ${diffs.join("\n  ")}`);
     timings.check_ms = ms(T3);

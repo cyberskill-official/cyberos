@@ -86,7 +86,7 @@ describe("the upgrade that brings the entitlement (REQ-ENT-02, REQ-ENT-06; ADR-0
     const before = await applied(db);
     const r = await runUpgrade(db, () => []);
     expect(r.code).not.toBe(0);
-    const m = new RegExp(`no installation id yet\\. Its new id is (${UUID.source}); it is stored only when the upgrade runs`).exec(r.out);
+    const m = new RegExp(`no installation id yet\\. The new installation id is (${UUID.source})\\. The upgrade stores it when it runs`).exec(r.out);
     expect(m, r.out).not.toBeNull();
     const x = m![1];
     expect(r.out).toContain(`--installation-id ${x} --entitlement FILE`);
