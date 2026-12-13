@@ -65,8 +65,9 @@ def tables(text):
 
 def load_index(manifest, evidence_dir, listed=None):
     """(index, problems). index: digest -> [stored file paths]; problems: custody failures — a manifest row whose file
-    is missing or whose bytes no longer have the recorded digest, a stored file without a manifest row. When a set is
-    given as listed, it receives every stored file that a manifest row names, whatever digest the row records."""
+    is missing or whose bytes no longer have the recorded digest, a stored file without a manifest row. If the
+    caller gives a set as listed, load_index adds to it each stored file that a manifest row names, whatever digest the
+    row records."""
     index, problems, listed = {}, [], set() if listed is None else listed
     if manifest is None or not manifest.exists():
         stored = [p for sub in ("ci", "staging") for p in (evidence_dir / sub).rglob("*") if p.is_file()] if evidence_dir.exists() else []

@@ -300,7 +300,7 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(other.out).toMatch(/no open recovery window of run abcdef12 of this upgrade; nothing to resume/);
     const unfinished = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", "00000000"]);
     expect(unfinished.code).toBe(1);
-    expect(unfinished.out).toMatch(/run 00000000 did not finish applying sdd 1\.0\.0-candidate\.1\. If it applied part of the release, restore its backup \(operator guide section 7\)\. If it stopped before it applied anything, end its recovery mode and run the upgrade again \(operator guide section 6\)/);
+    expect(unfinished.out).toMatch(/run 00000000 did not finish applying sdd 1\.0\.0-candidate\.1\. If it applied part of the release, restore its backup \(operator guide section 7\)\. If it stopped before it applied anything, end its recovery window \(Organization, Maintenance, End recovery\) and run the upgrade again \(operator guide section 6\)/);
     expect(unfinished.report.recovery_flag_on).toBe(true);   // as the database holds it: that run's window is still open
     expect(unfinished.report.outcome).toBe("resume refused; nothing was changed by this run; run 00000000's recovery window stays open");
     expect(other.report.outcome).toBe("resume refused; nothing was changed by this run");

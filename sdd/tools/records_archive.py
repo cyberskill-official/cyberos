@@ -18,9 +18,9 @@
 A refusal exits 2 and writes nothing. Otherwise the archive file is written, its MANIFEST.md row appended (the file
 is created when absent) and the live file changed; then everything is re-read and verified: every manifest row's file
 has the SHA-256 recorded for it, and the archived rows followed by the live ones (less the carry row) are the rows
-there were before, in order. A failed verification exits 1 (restore the files with git), and so does a run stopped
-between writes: it first puts back the bytes every file had before the run and removes the files it created, naming
-any path it could not restore. --dry-run runs the same
+there were before, in order. A failed verification and a run stopped between writes both exit 1. The tool first puts
+back the bytes that every file had before the run, removes the files and the empty folders that the run created, and
+names each path that it could not restore. --dry-run runs the same
 verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
 """
@@ -216,21 +216,23 @@ def main(argv=None, root=None, now=None):
     created = sorted({d for p in planned for d in [p.parent, *p.parent.parents] if not d.exists()}, key=lambda d: len(d.parts), reverse=True)
 
     def restore(cause):
-        # REC-AUDIT-005 tools-ci-2#1, review round 1 #2: put back the bytes from before this run (not git's HEAD, which would
-        # drop uncommitted work such as an earlier move's manifest row) and remove the files and folders it created. A restored
-        # file is written beside its path and then moved onto it, so a restore that stops never leaves the file cut short; an
-        # interrupt during the restore of one path does not stop the restore of the others (sm-mediums-c-review-lows 1, 2)
+        # REC-AUDIT-005 tools-ci-2#1, review round 1 #2: put back the bytes from before this run, not git's HEAD. Git's HEAD
+        # would drop uncommitted work, such as the manifest row of an earlier move. Remove the files and folders that the run
+        # created. The restore writes each old file beside its path and then moves it onto the path. Thus a stopped restore
+        # never leaves a file cut short. An interrupt during one path does not stop the other paths (sm-mediums-c-review-lows
+        # 1, 2).
         print(cause, file=sys.stderr)
         lost = []
         for p in touched:
-            tmp = p.with_name(p.name + ".restore")
+            tmp, wrote = p.with_name(p.name + ".restore"), False
             try:
-                if p in original: tmp.write_bytes(original[p]); os.replace(tmp, p)
+                if p in original: wrote = True; tmp.write_bytes(original[p]); os.replace(tmp, p)
                 else: p.unlink(missing_ok=True)
             except BaseException as x:
                 lost.append(f"{rel(p)} ({type(x).__name__}: {x})")
-                try: tmp.unlink(missing_ok=True)
-                except OSError: pass
+                if wrote:   # remove only a temporary file that this run started to write
+                    try: tmp.unlink(missing_ok=True)
+                    except OSError: pass
         for d in created:
             try: d.rmdir()
             except OSError: pass   # not empty or not there: leave it

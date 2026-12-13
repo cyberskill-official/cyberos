@@ -161,15 +161,18 @@ class Archive(unittest.TestCase):
         before = self.snapshot()
         real, seen = Path.write_bytes, []
         def stop(p, data):
-            if p.name == "progress.md": raise OSError("disk full")   # the run's own write of the live file
-            if p.name == "MANIFEST.md.restore": seen.append(p); raise KeyboardInterrupt()   # an interrupt during one restore
+            # the run's own write of the live file writes part of its bytes, then fails; the restore of MANIFEST.md, which
+            # comes before progress.md in the restore order, is interrupted
+            if p.name == "progress.md": real(p, data[:10]); raise OSError("disk full")
+            if p.name == "MANIFEST.md.restore": seen.append(p); raise KeyboardInterrupt()
             return real(p, data)
         with mock.patch.object(Path, "write_bytes", stop):
             code, out = self.run_tool("progress", "--month", "2026-09", "--actor", ACTOR, now=NOW + datetime.timedelta(hours=1))
         self.assertEqual(code, 1, out); self.assertTrue(seen)
         self.assertIn("could not restore, check by hand: sdd/records/archive/MANIFEST.md (KeyboardInterrupt: )", out)
-        self.assertFalse((self.arch / "progress-2026-09.md").exists())   # the restore went on after the interrupt
-        self.assertEqual(self.snapshot()["sdd/records/progress.md"], before["sdd/records/progress.md"])   # restored in place
+        self.assertNotIn("sdd/records/progress.md (", out.split("could not restore")[1])   # the restore went on after the interrupt
+        self.assertEqual(self.snapshot()["sdd/records/progress.md"], before["sdd/records/progress.md"])   # the cut file is whole again
+        self.assertFalse((self.arch / "progress-2026-09.md").exists())
 
     def test_an_interrupted_second_move_keeps_the_first_moves_uncommitted_rows(self):   # REC-AUDIT-005 review round 1 #2
         self.move("2026-08")   # not committed: git checkout would drop its MANIFEST.md row and carry row
