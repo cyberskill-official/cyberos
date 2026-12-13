@@ -120,7 +120,7 @@ export const RUNNER_CHECK_EXEMPT: readonly string[] = ["/api/v1/runners/me/spend
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /** The reader's runner check (T-RUN01-01; ADR-019 point 4; REQ-RUN-07): before each write of an agent account signed in by its
- *  credential, the reader asks runner_write_check, which calls runner_refusal, the one function that decides whether a runner may write (AC-91).
+ *  credential, the reader asks runner_write_check, which gives may_runner_write (ADR-019 point 4) and runner_refusal's code.
  *  While the runner is stopped, has a cap unset or reached, has no enabled profile or meets the shared budget, the write is
  *  refused 403 with the refusal's code. An agent account that has no runner passes. A read passes. */
 async function runnerWriteGuard(req: Request): Promise<void> {
@@ -129,8 +129,9 @@ async function runnerWriteGuard(req: Request): Promise<void> {
   if (RUNNER_CHECK_EXEMPT.some((p) => pathMatches(p, path))) return;
   const { data, error } = await transitionClient().rpc("runner_write_check", { p_actor: await actor() });
   if (error) throw fromPostgres(error);
-  const refusal = (data as { refusal: string | null } | null)?.refusal ?? null;
-  if (refusal === null) return;
+  const check = data as { may_write: boolean; refusal: string | null } | null;
+  if (check?.may_write === true) return;
+  const refusal = check?.refusal ?? "";   // may_write false always comes with its code; anything else fails closed, 500
   const code = refusal.replace(/^agent:/, "");
   if (!isAgentCode(code)) throw new Error(`runner check: an undeclared refusal ${refusal}`);   // 500, nothing run
   throw new DomainError("FORBIDDEN", `[agent:${code}] ${AGENT_CODES[code]}`);

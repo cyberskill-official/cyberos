@@ -99,7 +99,7 @@ describe("the declaration equals the database (plan §6 row 91, the runner's par
     const seen = new Set<string>();
     seen.add(await stateOf(r));                                                  // never heard from
     await claimAs(a); seen.add(await stateOf(r));                                // heard from now
-    await q(`update runners set daily_cap_usd = 0.0001 where id = $1`, [r]); await spendAs(a, 1); seen.add(await stateOf(r));
+    await q(`update runners set daily_cap_usd = 0.0001 where id = $1`, [r]); await spendAs(a, 0.0001); seen.add(await stateOf(r));
     await rpc("set_runner_stop", [r, U.stephen, rid()]); seen.add(await stateOf(r));
     expect([...seen].sort()).toEqual([...RUNNER_STATES].sort());
   });
@@ -264,6 +264,27 @@ describe("the caps and the shared budget (REQ-RUN-03, REQ-RUN-04; ADR-019 point 
     await setReady(a.id);
     expect((await spendAs(a, -1)).status).toBe(422);
     expect((await spendAs(a, 100001)).status).toBe(422);
+  });
+  it("an inflated report cannot use up the shared budget: a report above the daily cap, or one after a cap is reached, is refused and recorded (security review, budget integrity)", async () => {
+    const a = await newAgent("Inflated spend agent");
+    const r = (await setReady(a.id, { dailyCapUsd: 10, monthlyCapUsd: 100 })).body.runner.id as string;
+    const shared = async () => Number((await rpc("allowance_status", [])).runner_usd);
+    const before = await shared();
+    // one report above the daily cap: the provider's limit on the key is no higher than the daily cap (REQ-RUN-04), so a real
+    // report is never above it
+    const big = await spendAs(a, 99999);
+    expect([big.status, big.body.reason]).toEqual([403, "agent:runner_spend_refused"]);
+    expect(await shared()).toBeCloseTo(before);
+    // the report that reaches the cap counts; each report after it, also from a stopped runner, is refused
+    expect((await spendAs(a, 10)).body).toMatchObject({ status: "recorded", may_write: false, refusal: "agent:runner_cap_reached" });
+    await rpc("set_runner_stop", [r, U.stephen, rid()]);
+    for (let i = 0; i < 3; i++) expect((await spendAs(a, 10)).body.reason).toBe("agent:runner_spend_refused");
+    expect(await shared()).toBeCloseTo(before + 10);
+    // every refused report is recorded, and the owner sees it on the runner
+    expect(await q(`select usd::text, cause from runner_spend_refused where runner_id = $1 order by at, usd`, [r]))
+      .toEqual([{ usd: "99999.0000", cause: "above_daily_cap" }, ...Array(3).fill({ usd: "10.0000", cause: "cap_reached" })]);
+    const v = (await res(listRunners(new Request("http://test.local/api/v1/runners")))).body.runners.find((x: { id: string }) => x.id === r);
+    expect([v.refused_spend.month_count, Number(v.refused_spend.month_usd)]).toEqual([4, 100029]);
   });
 });
 

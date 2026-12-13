@@ -13,12 +13,17 @@ import { refusalWords, runnerStateWords, usd, workItemStateWords } from "./words
 
 /** The spending lines of a runner (REQ-RUN-05): what it spent in the UTC day and month, against the cap and the allowances that
  *  granted spending requests added. */
-export function spendingLines(r: Pick<Runner, "spending">): string[] {
+export function spendingLines(r: Pick<Runner, "spending" | "refused_spend">): string[] {
   const s = r.spending;
+  const x = r.refused_spend;
+  // the refused spending reports of the month (security review of T-RUN01-01): they do not count, and the owner sees them
+  const refused = Number(x.month_count) > 0
+    ? [`Refused this month: ${x.month_count} spending report${Number(x.month_count) === 1 ? "" : "s"} for ${usd(x.month_usd)}, the last ${when(x.last_at)}. They do not count against the caps or the shared budget.`]
+    : [];
   const room = (cap: number | null, allowance: number) => (cap === null ? "no cap set" : Number(allowance) > 0
     ? `the cap ${usd(cap)} and ${usd(allowance)} granted` : `the cap ${usd(cap)}`);
   return [`Today (${s.day}, UTC): ${usd(s.day_usd)} of ${room(s.daily_cap_usd, s.day_allowance_usd)}`,
-    `This month (${s.month}, UTC): ${usd(s.month_usd)} of ${room(s.monthly_cap_usd, s.month_allowance_usd)}`];
+    `This month (${s.month}, UTC): ${usd(s.month_usd)} of ${room(s.monthly_cap_usd, s.month_allowance_usd)}`, ...refused];
 }
 
 /** The message for a settled act on a runner or a work item, from the server's answer (DEC-248 clause 4): `unchanged` says that

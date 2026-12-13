@@ -19,7 +19,7 @@ const runner = (state: RunnerState, o: Partial<Runner> = {}): Runner => ({
   profile_name: "Local model", profile_enabled: true, daily_cap_usd: 10, monthly_cap_usd: 100, profile_limit_confirmed_at: "2026-12-14T08:00:00Z",
   stop_set_at: null, stop_set_by: null, last_seen_at: "2026-12-14T09:00:00Z", state, refusal: null,
   spending: { day: "2026-12-14", month: "2026-12", day_usd: 2.5, month_usd: 40, day_allowance_usd: 0, month_allowance_usd: 0, daily_cap_usd: 10, monthly_cap_usd: 100 },
-  current_work: [], ...o });
+  current_work: [], refused_spend: { month_count: 0, month_usd: 0, last_at: null }, ...o });
 const work = (state: WorkItem["state"], o: Partial<WorkItem> = {}): WorkItem => ({
   id: `w-${state}`, project_id: "p1", agent_account: "a1", agent_account_name: "Build agent", repository: "example-org/example-repo", base_branch: "main",
   task_ref: `T-EX-${state}`, instructions: "Do the work.", light: false, state, claimed_by: null, lease_until: null, progress: null, created_by: "s1",
@@ -59,6 +59,14 @@ describe("each runner: its state, its work and its spending against its caps (RE
       "This month (2026-12, UTC): $40.00 of the cap $100.00"]);
     expect(spendingLines(runner("paused_at_cap", { spending: { ...r.spending, daily_cap_usd: null } }))[0]).toContain("no cap set");
     expect(usd(null)).toBe("not set");
+  });
+  it("shows the refused spending reports of the month, so the owner sees them (security review of T-RUN01-01)", () => {
+    const r = runner("paused_at_cap", { refused_spend: { month_count: 2, month_usd: 100009, last_at: "2026-12-14T09:05:00Z" } });
+    const lines = spendingLines(r);
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toMatch(/^Refused this month: 2 spending reports for \$100009\.00, the last .+\. They do not count against the caps or the shared budget\.$/);
+    expect(html(createElement(RunnerList, { runners: [r], owner: true }))).toContain("Refused this month: 2 spending reports");
+    expect(spendingLines(runner("working"))).toHaveLength(2);
   });
   it("an empty list says so", () => {
     expect(html(createElement(RunnerList, { runners: [], owner: true }))).toContain("No runner is set");

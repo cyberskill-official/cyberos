@@ -16,13 +16,17 @@
 --                    item is heavy unless its maker marks it light. claimed_by is the runner that holds it, lease_until the
 --                    end of its lease.
 -- runner_spend       one row for each spending report of a runner, in USD. Append-only.
+-- runner_spend_refused
+--                    one row for each spending report that report_runner_spend refused (security review of T-RUN01-01,
+--                    budget integrity): a report above the runner's daily cap, a report after a cap is reached, or a report
+--                    while a cap is not set. Append-only. The runner screens show the refused reports, so S sees them.
 -- runner_allowances  one row for each granted spending request that names a runner (ADR-019 point 4). The grant of the
 --                    request writes it, by the trigger on request_grants. Append-only.
 -- runner_refusal     the one derived refusal of a runner (DEC-248 clause 2), in this order: agent:runner_stopped,
 --                    agent:runner_caps_unset, agent:runner_profile_not_enabled, agent:runner_cap_reached and
 --                    agent:runner_budget_reached; null when none holds. claim_work_item, heartbeat_runner,
---                    report_work_item, runner_write_check (the API reader's check before each write of a runner's agent
---                    account) and the views call it. A runner may write when it is null (AC-91: the one function that decides it).
+--                    report_work_item and the views call it. may_runner_write (ADR-019 point 4) is true when it is null;
+--                    runner_write_check gives it to the API reader before each write of a runner's agent account.
 -- runner_state       the one derived state of a runner (REQ-RUN-05; agents.ts RUNNER_STATES): stopped when the stop switch
 --                    is set; paused_at_cap when runner_refusal gives another code; not_heard_from when the runner was not
 --                    heard from for 15 minutes (agents.ts RUNNER_SILENT_MINUTES); else working.
@@ -49,7 +53,10 @@
 --                    the runner reports what it spent, before and after each model call (REQ-RUN-04). It is not refused
 --                    by runner_refusal: a spending report records what was spent, and a lost report would let the runner
 --                    spend past its caps (reading of T-RUN01-01; tasks §37 lets a text's choice be read, and the report
---                    says so).
+--                    says so). A report cannot use up the shared budget for the others: one report counts only up to the
+--                    runner's daily cap (the provider's limit on the key is no higher, REQ-RUN-04), and after a cap of the
+--                    runner is reached no further report counts. Such a report is refused agent:runner_spend_refused and
+--                    recorded in runner_spend_refused, never dropped.
 -- runners_view, work_items_view
 --                    S reads each runner and work item. A project's approver reads the work items of the project and the
 --                    runners of the agent accounts that are current members of the project. An agent account reads its own
@@ -62,9 +69,9 @@
 -- GOD               The runner's functions are declared outside god_operations() (god.ts GOD_OUTSIDE_OPERATIONS.runner), as
 --                    the inbox's are: no GOD act runs them, and their guards do not call god_set_aside. REQ-AGT-03 lets a
 --                    GOD act set aside the runner's rules; no approved text says how yet (pending:run01-god-setaside).
---                    god_rule_texts() adds the new agent: codes. god_kind_names() names the four tables.
+--                    god_rule_texts() adds the new agent: codes. god_kind_names() names the five tables.
 -- Privileges: no new function has EXECUTE for PUBLIC, anon or authenticated. The route functions have EXECUTE for service_role.
--- No client role and not the service role holds a privilege on the four tables: only the functions of this file write them.
+-- No client role and not the service role holds a privilege on the five tables: only the functions of this file write them.
 
 create table runners (
   id uuid primary key default gen_random_uuid(),
@@ -125,6 +132,20 @@ alter table runner_spend enable row level security;
 revoke all on runner_spend from public, anon, authenticated, service_role;
 create trigger runner_spend_immutable before update or delete on runner_spend for each row execute function forbid_change();
 create trigger runner_spend_no_truncate before truncate on runner_spend for each statement execute function forbid_truncate();
+
+create table runner_spend_refused (
+  id uuid primary key default gen_random_uuid(),
+  runner_id uuid not null references runners(id),
+  at timestamptz not null default now(),
+  usd numeric(12,4) not null check (usd >= 0 and usd <= 100000 and usd <> 'NaN'::numeric),
+  work_item_id uuid references work_items(id),
+  cause text not null check (cause in ('above_daily_cap', 'cap_reached', 'caps_unset'))
+);
+create index runner_spend_refused_runner_at on runner_spend_refused (runner_id, at);
+alter table runner_spend_refused enable row level security;
+revoke all on runner_spend_refused from public, anon, authenticated, service_role;
+create trigger runner_spend_refused_immutable before update or delete on runner_spend_refused for each row execute function forbid_change();
+create trigger runner_spend_refused_no_truncate before truncate on runner_spend_refused for each statement execute function forbid_truncate();
 
 create table runner_allowances (
   runner_id uuid not null references runners(id),
@@ -198,6 +219,13 @@ begin
 end $$;
 revoke execute on function runner_refusal(runners) from public, anon, authenticated, service_role;
 
+-- whether the runner may claim and write (ADR-019 point 4; AC-91): runner_refusal is null. runner_write_check gives it to the API
+create function may_runner_write(p_runner uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from runners r where r.id = p_runner and runner_refusal(r) is null)
+$$;
+revoke execute on function may_runner_write(uuid) from public, anon, authenticated, service_role;
+
 -- the runner's state as CyberOS shows it (REQ-RUN-05)
 create function runner_state(r runners) returns text
 language sql stable security definer set search_path = public as $$
@@ -239,6 +267,10 @@ language sql stable security definer set search_path = public as $$
     'profile_limit_confirmed_at', r.profile_limit_confirmed_at,
     'stop_set_at', r.stop_set_at, 'stop_set_by', r.stop_set_by, 'last_seen_at', r.last_seen_at,
     'state', runner_state(r), 'refusal', runner_refusal(r), 'spending', runner_spending(r),
+    -- the refused spending reports of the UTC month, so S sees them (security review of T-RUN01-01)
+    'refused_spend', (select jsonb_build_object('month_count', count(*), 'month_usd', coalesce(sum(x.usd), 0), 'last_at', max(x.at))
+                        from runner_spend_refused x where x.runner_id = r.id
+                         and to_char(x.at at time zone 'utc', 'YYYY-MM') = to_char(now() at time zone 'utc', 'YYYY-MM')),
     'current_work', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'project_id', w.project_id, 'task_ref', w.task_ref,
                                                                  'state', work_item_state(w), 'light', w.light, 'lease_until', w.lease_until)
                                                order by w.created_at, w.id)
@@ -478,12 +510,14 @@ begin
 end $$;
 revoke execute on function runner_refuse(text) from public, anon, authenticated, service_role;
 
--- the API reader's check before each write of an agent account (T-RUN01-01; ADR-019 point 4): {runner, refusal}. runner is null
--- for an actor that has no runner; refusal is runner_refusal's code, null when the runner may write. It writes nothing.
+-- the API reader's check before each write of an agent account (T-RUN01-01; ADR-019 point 4): {runner, may_write, refusal}.
+-- runner is null and may_write true for an actor that has no runner; may_write is may_runner_write, and refusal is
+-- runner_refusal's code, null when the runner may write. It writes nothing.
 create function runner_write_check(p_actor uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce((select jsonb_build_object('runner', r.id, 'refusal', runner_refusal(r)) from runners r where r.agent_account = p_actor),
-                  jsonb_build_object('runner', null, 'refusal', null))
+  select coalesce((select jsonb_build_object('runner', r.id, 'may_write', may_runner_write(r.id), 'refusal', runner_refusal(r))
+                     from runners r where r.agent_account = p_actor),
+                  jsonb_build_object('runner', null, 'may_write', true, 'refusal', null))
 $$;
 revoke execute on function runner_write_check(uuid) from public, anon, authenticated;
 grant execute on function runner_write_check(uuid) to service_role;
@@ -567,10 +601,12 @@ revoke execute on function report_work_item(uuid, text, text, uuid, uuid) from p
 grant execute on function report_work_item(uuid, text, text, uuid, uuid) to service_role;
 
 -- the runner reports what it spent (REQ-RUN-04), before and after each model call. Not refused by runner_refusal: the answer
--- carries the refusal, so the runner stops before its next call
+-- carries the refusal, so the runner stops before its next call. A report above the daily cap, after a cap is reached, or while
+-- a cap is not set does not count: it is recorded in runner_spend_refused and answered status refused, so that no credential
+-- uses up the shared budget of the others (security review of T-RUN01-01, budget integrity)
 create function report_runner_spend(p_usd numeric, p_work_item uuid, p_actor uuid, p_request_id uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_resp jsonb; r runners;
+declare v_resp jsonb; r runners; s jsonb; v_cause text;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'report_runner_spend', p_actor); if v_resp is not null then return v_resp; end if;
@@ -580,6 +616,19 @@ begin
   end if;
   if p_work_item is not null and not exists (select 1 from work_items w where w.id = p_work_item and w.agent_account = p_actor) then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such work item' using errcode = 'P0002';
+  end if;
+  s := runner_spending(r);
+  v_cause := case
+    when r.daily_cap_usd is null or r.monthly_cap_usd is null then 'caps_unset'
+    when p_usd > r.daily_cap_usd then 'above_daily_cap'
+    when (s->>'day_usd')::numeric >= r.daily_cap_usd + (s->>'day_allowance_usd')::numeric
+      or (s->>'month_usd')::numeric >= r.monthly_cap_usd + (s->>'month_allowance_usd')::numeric then 'cap_reached' end;
+  if v_cause is not null then
+    insert into runner_spend_refused (runner_id, usd, work_item_id, cause) values (r.id, p_usd, p_work_item, v_cause);
+    update runners set last_seen_at = now() where id = r.id returning * into r;
+    return log_and_return(p_request_id, 'report_runner_spend', p_actor,
+      jsonb_build_object('status', 'refused', 'reason', 'agent:runner_spend_refused', 'cause', v_cause,
+                         'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r)));
   end if;
   insert into runner_spend (runner_id, usd, work_item_id) values (r.id, p_usd, p_work_item);
   update runners set last_seen_at = now() where id = r.id returning * into r;
@@ -707,12 +756,14 @@ declare v_def text;
      ('agent:runner_budget_reached', 'This is refused because the organization''s shared AI budget for this month is reached. The organization owner raises the budget, or the runner waits for the next month.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_limit_not_confirmed', 'This is refused because the organization owner names an AI profile for a runner only after confirming that the provider''s own spending limit on the runner''s key is no higher than its daily cap. Confirm it.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:not_runner_manager', 'This is refused because only the organization owner, or the approver of a project where the runner''s agent account works, does this.', 'What the act lets through stays recorded; this act does not undo it.'),
-     ('agent:lease_lost', 'This is refused because the runner no longer holds the work item: its lease ended, it was stopped or it is done. The runner claims work again.', 'What the act lets through stays recorded; this act does not undo it.'),$a$;
+     ('agent:lease_lost', 'This is refused because the runner no longer holds the work item: its lease ended, it was stopped or it is done. The runner claims work again.', 'What the act lets through stays recorded; this act does not undo it.'),
+     ('agent:runner_spend_refused', 'This is refused because a spending report counts only up to the runner''s daily cap, and not after a cap is reached or while a cap is not set. The report is recorded as refused, and the organization owner sees it.', 'What the act lets through stays recorded; this act does not undo it.'),$a$;
   v_old3 constant text := $a$"request_grants": "grants and declines of approval requests",$a$;
   v_new3 constant text := $a$"request_grants": "grants and declines of approval requests",
     "runners": "runners",
     "work_items": "work items",
     "runner_spend": "spending reports of runners",
+    "runner_spend_refused": "refused spending reports of runners",
     "runner_allowances": "spending allowances of runners",$a$;
   v_old4 constant text := $a$'grant_request', 'decline_request'])$a$;
   v_new4 constant text := $a$'grant_request', 'decline_request', 'set_runner', 'clear_runner_stop'])$a$;

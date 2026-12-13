@@ -16,6 +16,8 @@ export type Runner = {
   spending: { day: string; month: string; day_usd: number; month_usd: number; day_allowance_usd: number; month_allowance_usd: number;
     daily_cap_usd: number | null; monthly_cap_usd: number | null };
   current_work: { id: string; project_id: string; task_ref: string; state: WorkItemState; light: boolean; lease_until: string }[];
+  /** The refused spending reports of the UTC month (runner_spend_refused): they do not count, and S sees them. */
+  refused_spend: { month_count: number; month_usd: number; last_at: string | null };
 };
 type Named = { id: string; name: string };
 /** `agent_accounts` and `profiles` are for S's form, empty for anyone else. `projects` are those where the actor makes work items. */

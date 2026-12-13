@@ -14,7 +14,7 @@
 -- ==============================================================================================================
 
 -- ==============================================================================================================
--- Tables (100): columns, constraints, row-level security, policies, indexes, triggers, privileges
+-- Tables (101): columns, constraints, row-level security, policies, indexes, triggers, privileges
 -- ==============================================================================================================
 
 CREATE TABLE public.adapter_configs (
@@ -2283,6 +2283,24 @@ CREATE INDEX runner_spend_runner_at ON public.runner_spend USING btree (runner_i
 CREATE TRIGGER runner_spend_immutable BEFORE DELETE OR UPDATE ON public.runner_spend FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER runner_spend_no_truncate BEFORE TRUNCATE ON public.runner_spend FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 
+CREATE TABLE public.runner_spend_refused (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  runner_id uuid NOT NULL,
+  at timestamp with time zone DEFAULT now() NOT NULL,
+  usd numeric(12,4) NOT NULL,
+  work_item_id uuid,
+  cause text NOT NULL,
+  CONSTRAINT runner_spend_refused_cause_check CHECK ((cause = ANY (ARRAY['above_daily_cap'::text, 'cap_reached'::text, 'caps_unset'::text]))),
+  CONSTRAINT runner_spend_refused_usd_check CHECK (((usd >= (0)::numeric) AND (usd <= (100000)::numeric) AND (usd <> 'NaN'::numeric))),
+  CONSTRAINT runner_spend_refused_runner_id_fkey FOREIGN KEY (runner_id) REFERENCES runners(id),
+  CONSTRAINT runner_spend_refused_work_item_id_fkey FOREIGN KEY (work_item_id) REFERENCES work_items(id),
+  CONSTRAINT runner_spend_refused_pkey PRIMARY KEY (id)
+);
+ALTER TABLE public.runner_spend_refused ENABLE ROW LEVEL SECURITY;
+CREATE INDEX runner_spend_refused_runner_at ON public.runner_spend_refused USING btree (runner_id, at);
+CREATE TRIGGER runner_spend_refused_immutable BEFORE DELETE OR UPDATE ON public.runner_spend_refused FOR EACH ROW EXECUTE FUNCTION forbid_change();
+CREATE TRIGGER runner_spend_refused_no_truncate BEFORE TRUNCATE ON public.runner_spend_refused FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
+
 CREATE TABLE public.runners (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   agent_account uuid NOT NULL,
@@ -2608,7 +2626,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (481 names, 495 signatures): final definitions after all migrations
+-- Functions (482 names, 496 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -7667,6 +7685,7 @@ AS $function$
     "runners": "runners",
     "work_items": "work items",
     "runner_spend": "spending reports of runners",
+    "runner_spend_refused": "refused spending reports of runners",
     "runner_allowances": "spending allowances of runners",
     "pairing_authorizations": "approved pairings",
     "adapter_migrations": "toolkit export upgrades",
@@ -8625,6 +8644,7 @@ AS $function$
      ('agent:runner_limit_not_confirmed', 'This is refused because the organization owner names an AI profile for a runner only after confirming that the provider''s own spending limit on the runner''s key is no higher than its daily cap. Confirm it.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:not_runner_manager', 'This is refused because only the organization owner, or the approver of a project where the runner''s agent account works, does this.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:lease_lost', 'This is refused because the runner no longer holds the work item: its lease ended, it was stopped or it is done. The runner claims work again.', 'What the act lets through stays recorded; this act does not undo it.'),
+     ('agent:runner_spend_refused', 'This is refused because a spending report counts only up to the runner''s daily cap, and not after a cap is reached or while a cap is not set. The report is recorded as refused, and the organization owner sees it.', 'What the act lets through stays recorded; this act does not undo it.'),
      -- T-AGT01-01 (revision v0.27.4, DEC-459 (4))
      ('agent:agent_unattended', 'This is refused because an agent account does not run unattended until an approved text allows it. Register it without the unattended mark.', 'What the act lets through stays recorded; this act does not undo it.'),
      -- T-AGT01-02 (revision v0.27.4, DEC-459 (2) and Q6)
@@ -10127,6 +10147,17 @@ AS $function$
     and (is_org_admin(p_person) or exists (select 1 from service_identities s where s.user_id = p_identity and s.answerable_user_id = p_person)), false)
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.may_direct(p_identity uuid, p_person uuid)
+
+-- may_runner_write
+CREATE OR REPLACE FUNCTION public.may_runner_write(p_runner uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (select 1 from runners r where r.id = p_runner and runner_refusal(r) is null)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.may_runner_write(p_runner uuid)
 
 -- member_keys_allowed
 CREATE OR REPLACE FUNCTION public.member_keys_allowed(p_profile uuid)
@@ -13154,7 +13185,7 @@ CREATE OR REPLACE FUNCTION public.report_runner_spend(p_usd numeric, p_work_item
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; r runners;
+declare v_resp jsonb; r runners; s jsonb; v_cause text;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'report_runner_spend', p_actor); if v_resp is not null then return v_resp; end if;
@@ -13164,6 +13195,19 @@ begin
   end if;
   if p_work_item is not null and not exists (select 1 from work_items w where w.id = p_work_item and w.agent_account = p_actor) then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such work item' using errcode = 'P0002';
+  end if;
+  s := runner_spending(r);
+  v_cause := case
+    when r.daily_cap_usd is null or r.monthly_cap_usd is null then 'caps_unset'
+    when p_usd > r.daily_cap_usd then 'above_daily_cap'
+    when (s->>'day_usd')::numeric >= r.daily_cap_usd + (s->>'day_allowance_usd')::numeric
+      or (s->>'month_usd')::numeric >= r.monthly_cap_usd + (s->>'month_allowance_usd')::numeric then 'cap_reached' end;
+  if v_cause is not null then
+    insert into runner_spend_refused (runner_id, usd, work_item_id, cause) values (r.id, p_usd, p_work_item, v_cause);
+    update runners set last_seen_at = now() where id = r.id returning * into r;
+    return log_and_return(p_request_id, 'report_runner_spend', p_actor,
+      jsonb_build_object('status', 'refused', 'reason', 'agent:runner_spend_refused', 'cause', v_cause,
+                         'may_write', runner_refusal(r) is null, 'refusal', runner_refusal(r), 'runner', runner_json(r)));
   end if;
   insert into runner_spend (runner_id, usd, work_item_id) values (r.id, p_usd, p_work_item);
   update runners set last_seen_at = now() where id = r.id returning * into r;
@@ -14388,6 +14432,10 @@ AS $function$
     'profile_limit_confirmed_at', r.profile_limit_confirmed_at,
     'stop_set_at', r.stop_set_at, 'stop_set_by', r.stop_set_by, 'last_seen_at', r.last_seen_at,
     'state', runner_state(r), 'refusal', runner_refusal(r), 'spending', runner_spending(r),
+    -- the refused spending reports of the UTC month, so S sees them (security review of T-RUN01-01)
+    'refused_spend', (select jsonb_build_object('month_count', count(*), 'month_usd', coalesce(sum(x.usd), 0), 'last_at', max(x.at))
+                        from runner_spend_refused x where x.runner_id = r.id
+                         and to_char(x.at at time zone 'utc', 'YYYY-MM') = to_char(now() at time zone 'utc', 'YYYY-MM')),
     'current_work', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'project_id', w.project_id, 'task_ref', w.task_ref,
                                                                  'state', work_item_state(w), 'light', w.light, 'lease_until', w.lease_until)
                                                order by w.created_at, w.id)
@@ -14555,8 +14603,9 @@ CREATE OR REPLACE FUNCTION public.runner_write_check(p_actor uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select coalesce((select jsonb_build_object('runner', r.id, 'refusal', runner_refusal(r)) from runners r where r.agent_account = p_actor),
-                  jsonb_build_object('runner', null, 'refusal', null))
+  select coalesce((select jsonb_build_object('runner', r.id, 'may_write', may_runner_write(r.id), 'refusal', runner_refusal(r))
+                     from runners r where r.agent_account = p_actor),
+                  jsonb_build_object('runner', null, 'may_write', true, 'refusal', null))
 $function$;
 GRANT EXECUTE ON FUNCTION public.runner_write_check(p_actor uuid) TO service_role;
 

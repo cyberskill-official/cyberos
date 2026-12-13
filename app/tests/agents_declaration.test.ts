@@ -43,10 +43,10 @@ describe("agents.ts declares each list once (ADR-019)", () => {
     // revision v0.27.4 (DEC-459): agent_unattended (T-AGT01-01) and request_own_grant and not_request_party (T-AGT01-02);
     // revision v0.27.6 (DEC-468 A1): account_not_current (T-AGT01-01)
     // T-RUN01-01 (no approved text names them yet: pending:run01-runner-codes-text): runner_caps_unset, runner_profile_not_enabled,
-    // runner_budget_reached, runner_limit_not_confirmed, not_runner_manager and lease_lost
+    // runner_budget_reached, runner_limit_not_confirmed, not_runner_manager and lease_lost; runner_spend_refused (security review)
     expect(Object.keys(AGENT_CODES).sort()).toEqual(["account_not_current", "agent_unattended", "lease_lost", "not_request_granter", "not_request_party",
       "not_runner_manager", "request_own_grant", "request_stale", "runner_budget_reached", "runner_cap_reached", "runner_caps_unset",
-      "runner_limit_not_confirmed", "runner_profile_not_enabled", "runner_stopped"]);
+      "runner_limit_not_confirmed", "runner_profile_not_enabled", "runner_spend_refused", "runner_stopped"]);
     for (const [code, sentence] of Object.entries(AGENT_CODES)) {
       expect(isAgentCode(code)).toBe(true);
       expect(sentence).toMatch(/^This is refused because .+\.$/);
