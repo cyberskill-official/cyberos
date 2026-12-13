@@ -31,9 +31,9 @@ const BY_STATUS: Record<number, string> = { 401: "UNAUTHENTICATED", 403: "FORBID
 const str = (d: unknown, k: string): string | undefined =>
   d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined;
 
-/** The bare code of an answer's `reason` when the reason is of the declaration `kind` (`team`, `module`, `god`, `core`, `sdd` or
- *  a route's qualifier), else null. The API answers each declared code qualified (`team:full`; spec REQ-UI-02, AC-92), and a
- *  screen that compares a bare code removes the qualifier here, so a code of one declaration is never read as another's. */
+/** The bare code of an answer's `reason`, or null. `kind` is the declaration: `team`, `module`, `god`, `core`, `sdd` or a route's
+ *  qualifier. The API answers each declared code with its qualifier (`team:full`; spec REQ-UI-02, AC-92). A screen that compares a
+ *  bare code removes the qualifier here. Then it never reads a code of one declaration as a code of another. */
 export function codeOf(data: unknown, kind: string): string | null {
   const reason = str(data, "reason");
   return reason?.startsWith(`${kind}:`) ? reason.slice(kind.length + 1) : null;

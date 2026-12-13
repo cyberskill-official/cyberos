@@ -259,7 +259,7 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     for (const f of [`"error": "${e.code}"`, `"reason": "${e.reason}"`, `"module": "${sdd.id}"`, `"state": "off"`]) expect(g, f).toContain(`\`${f}\``);
     expect(g).toContain(`\`${moduleOffCode(sdd.id)}\` followed by "${moduleOffStatement(sdd)}"`);
     expect(new DomainError("FORBIDDEN", "[module:not_owner]").reason).toBe("module:not_owner");
-    expect(g).toContain('status 403 and `"reason": "not_owner"`');
+    expect(g).toContain('status 403 and `"reason": "module:not_owner"`');
     // backups leave the AI key table out (0118's export_excluded_tables): no sentence of the whole operator guide that speaks of a
     // backup, an export or a restore says "every table" without that exception, or a form that is true of what a copy holds
     // (review round 6, M3; review round 7, the scan widened to the whole guide). The guide's hard-wrapped lines are joined first.

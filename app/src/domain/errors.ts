@@ -6,17 +6,18 @@ import { carriesTokenState, declaredCodeSentence, isDirectionTokenState, isGodCo
 import { isChannelCode } from "./channels";
 import { isAgentCode } from "./agents";
 export class DomainError extends Error {
-  /** The declared code of the refusal, always qualified by its declaration (spec REQ-UI-02, AC-92; revision v0.26.8, R1): a
-   *  team-size refusal's (`[team:<code>]`, reason `team:<code>`, read against team.ts's TEAM_CODES; REQ-TEAM-10), a module
-   *  refusal's (`[module:<code>]`, reason `module:<code>`, read against modules.ts's MODULE_CODES; REQ-MOD-03), an off module's
-   *  (`[module:<id>:off]`, reason `module:module_off`; REQ-MOD-04), a GOD refusal's (`[god:<code>]`, reason `god:<code>`, read
-   *  against god.ts's GOD_CODES, so an undeclared GOD code sets none; REQ-GOD-11), a core or SDD refusal's (`[core:<code>]`,
-   *  `[sdd:<code>]`, read against god.ts's declarations; migration 0147, T-GOD02-04c), an override rule's (`[C-06-membership]`,
-   *  which carries no qualifier), a route refusal's (`[connector:<code>]`, `[job:<code>]`, `[inference:<code>]`, read against
-   *  god.ts's GOD_ROUTE_CODES; revision v0.26.2), a channel refusal's (`[channel:<code>]`, read against channels.ts) and an agent
-   *  refusal's (`[agent:<code>]`, read against agents.ts). The route layer sends it as `reason`. It is unset for any other message
-   *  and for a NOT_FOUND, which never carries a code (DEC-160). A screen that shows a bare code removes the qualifier
-   *  (ui/refusal.tsx codeOf). */
+  /** The declared code of the refusal, with the qualifier of its declaration (spec REQ-UI-02, AC-92; revision v0.26.8, R1). The
+   *  route layer sends it as `reason`. Each code is read against its declaration:
+   *  - `[team:<code>]` gives `team:<code>` (team.ts TEAM_CODES; REQ-TEAM-10).
+   *  - `[module:<code>]` gives `module:<code>` (modules.ts MODULE_CODES; REQ-MOD-03).
+   *  - `[module:<id>:off]` gives `module:module_off` (REQ-MOD-04).
+   *  - `[god:<code>]` gives `god:<code>` (god.ts GOD_CODES; REQ-GOD-11).
+   *  - `[core:<code>]` and `[sdd:<code>]` keep their qualifier (god.ts declarations; migration 0147, T-GOD02-04c).
+   *  - An override rule (`[C-06-membership]`) has no qualifier, and the reason is the rule code.
+   *  - `[connector:<code>]`, `[job:<code>]` and `[inference:<code>]` keep their qualifier (god.ts GOD_ROUTE_CODES; v0.26.2).
+   *  - `[channel:<code>]` and `[agent:<code>]` keep their qualifier (channels.ts, agents.ts).
+   *  An undeclared code sets no reason. Any other message sets no reason. A NOT_FOUND never has a reason (DEC-160). A screen that
+   *  compares a bare code removes the qualifier with ui/refusal.tsx codeOf. */
   readonly reason?: string;
   /** The module an off-module refusal names (`[module:<id>:off]`, reason `module:module_off`; REQ-MOD-04, AC-85), carried to the answer
    *  with its state; unset otherwise. */

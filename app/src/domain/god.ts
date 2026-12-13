@@ -618,7 +618,7 @@ export function statusRefusalAnswer(reason: unknown, cause?: unknown):
     const c = typeof cause === "string" && Object.hasOwn(GOD_NOT_OWNER_CAUSES, cause) ? GOD_NOT_OWNER_CAUSES[cause as GodNotOwnerCause] : null;
     const sentence = cause === "closed" ? GOD_CODES.not_owner.also.find((a) => a.sentence.startsWith("The first-owner step"))!.sentence
       : (c?.sentence ?? GOD_CODES.not_owner.sentence);
-    return { error: "FORBIDDEN", reason: "not_owner", message: `[god:not_owner] ${sentence}` };
+    return { error: "FORBIDDEN", reason: "god:not_owner", message: `[god:not_owner] ${sentence}` };
   }
   const sentence = declaredCodeSentence(reason);
   if (sentence === null || typeof reason !== "string") return null;
