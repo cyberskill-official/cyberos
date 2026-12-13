@@ -129,22 +129,23 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
       if (!p?.ok) { s.fail(refused("Not proposed", p)); return; }
       id = (p.data as { proposal_id: string }).proposal_id;
     }
-    const a = await send({ url: `/api/v1/proposals/${id}/apply`, body: c.body, settled: (x) => x.ok || x.status === 409 });
+    const a = await send({ url: `/api/v1/proposals/${id}/apply`, body: c.body, areaOnly: true, settled: (x) => x.ok || x.status === 409 });
     // an apply the server answered has ended an AI proposal whatever the answer (applied, conflicted or refused): the id is dropped
     // and the page reads the list again; an apply that got no answer keeps it, so the retry replays the same apply
     if (a && a.status !== 0) setAiLoaded(null);
     if (a?.ok || a?.status === 409) decided.current += 1;
     if (a?.status === 409) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); s.fail("Not applied: someone saved a newer draft version (both are shown below)."); if (!c.propose) router.refresh(); return; }
-    if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose) router.refresh(); return; }
+    // only an answer refreshes the page: no answer keeps the page's read, so a retry sends the same id (round 3, H-1)
+    if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose && a?.status !== 0) router.refresh(); return; }
     const v = (a.data as { version: number }).version;
     setVersion(v); setConflict(null); s.say(`Applied to the draft as version ${v}. Approval is unaffected.`, { refresh: !c.propose });
   }
   // REQ-J02-07: the refreshed page no longer lists it, so focus goes to the message announcing the result (REQ-UI-01)
   const discard = (x: ListedProposal) => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, body: {} });
+    const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, body: {}, areaOnly: true });
     if (r.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
-    else { s.fail(refused("Not discarded", r)); router.refresh(); }
+    else { s.fail(refused("Not discarded", r)); if (r.status !== 0) router.refresh(); }   // only an answer refreshes (H-1)
   });
 
   // the one primary act (REQ-UI-04; F-UX-01): an open question's answer first (the queue's question item); else the proposal waiting:

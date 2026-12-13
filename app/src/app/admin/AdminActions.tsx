@@ -105,7 +105,7 @@ export function IdentityRegister({ people }: { people: AdminUser[] }) {
           {IDENTITY_PURPOSES.map((p) => <option key={p} value={p}>{IDENTITY_PURPOSE_WORDS[p]}</option>)}</select></label>{" "}
         {offersUnattended(purpose) ? <><label><input type="checkbox" checked={unattended} onChange={(e) => setUnattended(e.target.checked)} /> Runs unattended, as a scheduled job</label>{" "}</> : null}
         <label>Credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label></p>
-      <button disabled={busy || !name.trim() || !toId || !expires} onClick={() => void run({ url: "/api/v1/admin/identities",
+      <button disabled={busy || !name.trim() || !toId || !expires} onClick={() => void run({ url: "/api/v1/admin/identities", areaOnly: true,
         body: identityBody({ name, answerableUserId: toId, purpose, unattended, expiresAt: expiryOf(expires) }) },
         (r) => `${name} registered as ${r.data?.purpose === "agent" ? "an agent account" : "a job identity"}.`,
         { onOk: (r) => { setShown(credentialShown(r)); setName(""); } })}>Register the identity</button>
@@ -216,7 +216,7 @@ export function OwnerRecoveryCancel({ decisionId, email }: { decisionId: string;
 export function CreateProjectForm({ users }: { users: AdminUser[] }) {
   const { run, region, busy } = useAdminAction(); const [name, setName] = useState(""); const [approver, setApprover] = useState(users[0]?.user_id ?? "");
   return (
-    <form aria-label="Create project" onSubmit={(e) => { e.preventDefault(); void run({ url: "/api/v1/projects", body: { name, approverId: approver } }, `Project "${name}" created.`).then((r) => { if (r?.ok) setName(""); }); }}>
+    <form aria-label="Create project" onSubmit={(e) => { e.preventDefault(); void run({ url: "/api/v1/projects", areaOnly: true, body: { name, approverId: approver } }, `Project "${name}" created.`).then((r) => { if (r?.ok) setName(""); }); }}>
       <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>{" "}
       <label>Approver <select value={approver} onChange={(e) => setApprover(e.target.value)}>{users.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>{" "}
       <button type="submit" disabled={busy || !name.trim() || !approver}>Create project</button>{region}
@@ -443,7 +443,7 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
       // A digest of the archive names the intent. The hook keeps no copy of the archive (review L-5).
       const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(archive)))).map((b) => b.toString(16).padStart(2, "0")).join("");
       const body = { projectId, archive, identityMap, origin: origin.trim() || null };
-      await run({ url: "/api/v1/admin/recovery-imports", body, key: JSON.stringify([projectId, digest, identityMap, body.origin]) },
+      await run({ url: "/api/v1/admin/recovery-imports", areaOnly: true, body, key: JSON.stringify([projectId, digest, identityMap, body.origin]) },
         `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.`);
     });
   };
@@ -472,7 +472,7 @@ export function AddProfileForm() {
   const cloud = f.routeClass === "cloud";
   const ready = f.name.trim() && f.modelId.trim() && f.evaluationRef.trim() && /^[0-9a-f]{64}$/.test(f.evaluationSha256) && f.evaluatedAt && (!cloud || (f.endpoint.trim() && Number(f.estCostUsd) > 0));
   return (
-    <form aria-label="Add a catalog profile" onSubmit={(e) => { e.preventDefault(); void run({ url: "/api/v1/admin/profiles", body: { name: f.name, routeClass: f.routeClass,
+    <form aria-label="Add a catalog profile" onSubmit={(e) => { e.preventDefault(); void run({ url: "/api/v1/admin/profiles", areaOnly: true, body: { name: f.name, routeClass: f.routeClass,
       ...(cloud ? { adapter: f.adapter, endpoint: f.endpoint.trim(), estCostUsd: Number(f.estCostUsd) } : { runtime: f.runtime }), modelId: f.modelId, evaluationRef: f.evaluationRef, evaluationSha256: f.evaluationSha256,
       modelDigest: f.modelDigest || null, tier: f.tier || null, evaluatedAt: `${f.evaluatedAt}T00:00:00Z` } }, `Profile ${f.name} added to the catalog, not enabled.`)
       .then((r) => { if (r?.ok) setF(empty); }); }}>

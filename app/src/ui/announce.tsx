@@ -68,9 +68,9 @@ const PageStatusContext = createContext<PageRegion | null>(null);
 const PageReadContext = createContext<string | null>(null);
 /** The default version of an action's intent: the page's read id and the count of the area's successes. */
 export const areaVersion = (readId: string | null, successes: number) => `${readId ?? ""}:${successes}`;
-/** The id of one server read of the page: the Shell gives a new one each time the server renders the page. An action area that
- *  shows what this read showed gives it in the version of each intent, so a change that another area makes starts new intents
- *  (T-STATE02-02 review M-1). */
+/** The id of one server read of the page. The Shell gives a new id each time that the server renders the page. useAction puts
+ *  this id in the version of an intent. After another area changes the state, the page is read again. Then the same body is a
+ *  new intent (T-STATE02-02 review round 2, M-1). A call with `areaOnly` leaves the id out. */
 export function PageRead({ id, children }: { id: string; children: ReactNode }) {
   return <PageReadContext.Provider value={id}>{children}</PageReadContext.Provider>;
 }
@@ -136,7 +136,10 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
 }
 
 /** A request an action sends: the route, its JSON body without the request id, and the method (POST when not given). */
-export type ActionCall = IntentCall;
+/** `areaOnly`: the version leaves out the page's read id and keeps only the area's count. Give it to a create (a register, a new
+ *  project, a new profile, an import) and to a call that names its own record (an apply, a discard). A retry of such an intent
+ *  after a change in another area still sends the same id, so the server gives its first answer (T-STATE02-02 review round 3). */
+export type ActionCall = IntentCall & { areaOnly?: boolean };
 
 /** How long an action that navigates on success stays busy when the new page does not open (REC-AUDIT-006 UI-4). Normally the
  *  component leaves the screen first; after this time its triggers are enabled again, so a failed navigation does not lock them. */
@@ -178,7 +181,7 @@ export function useAction(o: { lead?: string } = {}) {
   // gives its own version keeps it. useState keeps the box that holds the count. A ref is not necessary, because no render reads it.
   const readId = useContext(PageReadContext);
   const [changed] = useState(() => ({ n: 0 }));
-  const send = useCallback((c: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(readId, changed.n) }), [sendIntent, readId, changed]);
+  const send = useCallback(({ areaOnly, ...c }: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(areaOnly ? null : readId, changed.n) }), [sendIntent, readId, changed]);
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
   const { leaving, leave } = useLeaving();
   const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };

@@ -37,12 +37,14 @@ describe("sign-out is a POST (audit4-F039)", () => {
   });
   it("the sign-out control is a same-origin POST through the action hook (T-STATE02-02 review round 2)", () => {
     const html = renderToStaticMarkup(Shell({ crumbs: [], children: null }));
-    expect(html).toMatch(/<div[^>]*data-sign-out[^>]*><button type="button"[^>]*>Sign out<\/button>/);
-    expect(html).not.toMatch(/<form/);
+    // the form is a fallback without the script; with the script, its submit goes through the hook (round 3, L-1)
+    const form = /<form[^>]*>/.exec(html)?.[0] ?? "";
+    expect(form).toContain(`method="post"`); expect(form).toContain(`action="/auth/signout"`); expect(form).toContain("data-sign-out");
     expect(html).not.toMatch(/<a[^>]*href="\/auth\/signout"/);
     const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "SignOut.tsx"), "utf8");
-    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*if \(r\.ok\) \{ s\.say\("Signed out\."\); window\.location\.assign\("\/"\); return; \}/);
+    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*if \(r\.status !== 0\) \{ s\.say\("Signed out\."\); window\.location\.assign\("\/"\); return; \}/);
+    expect(src).toMatch(/onSubmit=\{\(e\) => \{ e\.preventDefault\(\); void signOut\(\); \}\}/);
     expect(src).toMatch(/const send = useIntentSend\(\); const s = useActionStatus\(\);/);
-    expect(src).not.toMatch(/<form|fetch\(/);
+    expect(src).not.toMatch(/fetch\(/);
   });
 });

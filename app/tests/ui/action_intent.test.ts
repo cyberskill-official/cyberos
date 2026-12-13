@@ -70,7 +70,8 @@ function outsideIntent(src: string): string[] {
  *    why), so the hook keeps no typed key.
  *  - The PUT of the bytes to the storage bucket's signed upload address. It is outside REQ-UI-03 (7) by reading: uploads go
  *    directly to storage (spec.md:227, spec.md:325; ADR-011-application-shells.md:12). The application requests of an upload
- *    (stage, bind) use the hook. A retried PUT after a lost answer gets 409 and counts as stored (putStored).
+ *    (stage, bind) use the hook. The upload address is the staged upload's own path (project, SHA-256, upload id). The PUT does
+ *    not overwrite. A 409 means that the bytes are at the path. The bind measures them (putStored).
  *  - ui/api.ts, the transport that the hook sends through. */
 const ALLOWED: Record<string, RegExp[]> = {
   "app/keys/KeyActions.tsx": [/: (api |id const save = \(\) => \{ const k = key; setKey\(""\); void run\(api)\("\/api\/v1\/keys", \{ profileId, key: k, requestId: rid\(\) \}\)/],
@@ -78,6 +79,9 @@ const ALLOWED: Record<string, RegExp[]> = {
   "app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx": [/: fetch \(s\.data\.upload_url, \{ method: "PUT"/],
   "ui/IndependentReviewForm.tsx": [/: fetch \(s\.data\.upload_url, \{ method: "PUT"/],
   "ui/api.ts": [/: fetch \(url, \{ method, headers/],
+  // the sign-out form is a fallback for a browser without the script; with the script, onSubmit stops it and sends the POST
+  // through the hook (T-STATE02-02 review round 3, L-1)
+  "ui/SignOut.tsx": [/: form <form method="post"/],
 };
 
 describe("each screen action that sends a request uses the intent form (AC-93)", () => {
@@ -129,7 +133,7 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
   });
   it("every send of useAction has a default version: the page's read id and the area's successes (review round 2, M-1)", () => {
     const hook = readFileSync(join(SRC, "ui/announce.tsx"), "utf8");
-    expect(hook).toMatch(/const send = useCallback\(\(c: ActionCall\) => sendIntent\(\{ \.\.\.c, version: c\.version \?\? areaVersion\(readId, changed\.n\) \}\)/);
+    expect(hook).toMatch(/const send = useCallback\(\(\{ areaOnly, \.\.\.c \}: ActionCall\) => sendIntent\(\{ \.\.\.c, version: c\.version \?\? areaVersion\(areaOnly \? null : readId, changed\.n\) \}\)/);
     expect(hook).toMatch(/const readId = useContext\(PageReadContext\);/);
     expect(hook).toMatch(/if \(r\.ok\) \{ if \(opt\.leaves\) leave\(\); opt\.onOk\?\.\(r\); changed\.n \+= 1;/);
     expect(hook).toMatch(/const r = c instanceof Promise \? await c : await send\(c\);/);
@@ -203,9 +207,47 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
     expect(admitted).toBe(true);
     expect(stored.size).toBe(3);
   });
+  it("a create keeps only the area's count: a lost register, a success in another area, the retry gets the stored answer (round 3, M-1)", async () => {
+    const stored = new Map<string, unknown>(); let lose = true; let made = 0;
+    const fetcher = async (_url: string, body?: unknown) => {
+      const id = (body as { requestId: string }).requestId;
+      if (!stored.has(id)) { made += 1; stored.set(id, { identity_id: `i-${made}` }); if (lose) { lose = false; return { ok: false, status: 0, data: null }; } return { ok: true, status: 201, data: { identity_id: `i-${made}`, credential: "cyos_svc_" + "a".repeat(40) } }; }
+      return { ok: true, status: 201, data: stored.get(id) };   // the replay: no log keeps a credential (REQ-GOD-02)
+    };
+    let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), fetcher);
+    // as useAction builds it for an areaOnly call: the read id is left out
+    const register = (readId: string, areaOnly = true) => send({ url: "/api/v1/admin/identities", body: { name: "job" }, version: areaVersion(areaOnly ? null : readId, 0) });
+    expect((await register("read-1")).status).toBe(0);              // registered; the answer lost
+    const retry = await register("read-2");                          // another area succeeded; the page was read again
+    expect(made).toBe(1);
+    expect(credentialShown(retry as { data?: { credential?: unknown } | null })).toBe(false);                      // the stored answer: the screen offers a rotation
+    // the source: the four creates give areaOnly, and useAction leaves the read id out for them
+    const admin = readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8");
+    for (const url of ['"/api/v1/admin/identities"', '"/api/v1/projects"', '"/api/v1/admin/profiles"', '"/api/v1/admin/recovery-imports"'])
+      expect(admin, url).toContain(`run({ url: ${url}, areaOnly: true,`);
+    expect(readFileSync(join(SRC, "ui/announce.tsx"), "utf8")).toMatch(/version: c\.version \?\? areaVersion\(areaOnly \? null : readId, changed\.n\)/);
+    const uses = MODULES.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/url: ([^,]+),[^;]*?areaOnly: true/g)].map((m) => `${relative(SRC, f)} ${m[1]}`));
+    expect(uses.sort()).toEqual([
+      "app/admin/AdminActions.tsx \"/api/v1/admin/identities\"", "app/admin/AdminActions.tsx \"/api/v1/admin/profiles\"",
+      "app/admin/AdminActions.tsx \"/api/v1/admin/recovery-imports\"", "app/admin/AdminActions.tsx \"/api/v1/projects\"",
+      "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx `/api/v1/proposals/${id}/apply`",
+      "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx `/api/v1/proposals/${x.id}/discard`"].sort());
+  });
+  it("a lost apply does not refresh the page; after a refresh with a new read id the retry still sends the same id (round 3, H-1)", async () => {
+    const d = readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx"), "utf8");
+    expect(d).toMatch(/if \(!a\?\.ok\) \{ s\.fail\(refused\("Not applied", a\)\); if \(!c\.propose && a\?\.status !== 0\) router\.refresh\(\); return; \}/);
+    expect(d).toMatch(/else \{ s\.fail\(refused\("Not discarded", r\)\); if \(r\.status !== 0\) router\.refresh\(\); \}/);
+    const ids: string[] = []; let lose = true;
+    const fetcher = async (_url: string, body?: unknown) => { ids.push((body as { requestId: string }).requestId); if (lose) { lose = false; return { ok: false, status: 0, data: null }; } return { ok: true, status: 200, data: { version: 2 } }; };
+    let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), fetcher);
+    const apply = (readId: string, areaOnly: boolean) => send({ url: "/api/v1/proposals/p/apply", body: {}, version: areaVersion(areaOnly ? null : readId, 0) });
+    expect((await apply("read-1", true)).status).toBe(0);
+    expect((await apply("read-2", true)).ok).toBe(true);
+    expect(ids[1]).toBe(ids[0]);
+  });
   it("a retried storage PUT after a lost answer gets 409 and counts as stored; the forms then bind (round 2, M-3)", () => {
     expect(putStored({ ok: true, status: 200 })).toBe(true);
-    expect(putStored({ ok: false, status: 409 })).toBe(true);    // the content-addressed object exists: x-upsert false refuses it
+    expect(putStored({ ok: false, status: 409 })).toBe(true);    // the bytes are at the path; the bind measures them
     expect(putStored({ ok: false, status: 403 })).toBe(false);
     expect(putStored({ ok: false, status: 0 })).toBe(false);
     for (const rel of ["app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx", "ui/IndependentReviewForm.tsx"]) {

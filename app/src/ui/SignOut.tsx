@@ -1,10 +1,11 @@
 "use client";
-// Sign-out (REC-AUDIT-004 F-039; T-STATE02-02 review round 2): a same-origin POST through the shared intent sender and the shared
-// live regions, so the button is busy until the answer, and a refusal or no answer is announced. A link, a prefetch or a
-// cross-site navigation sends a GET, and a GET signs nobody out (the route has no GET). The route answers 303 to "/", and a
-// repeated sign-out gets the same answer. After the answer the page goes to "/", where the person signs in again. The control
-// renders in the frame of every page, also where no app router is mounted (a server render in a test), so it uses the parts of
-// useAction that need no router: useIntentSend and useActionStatus.
+// Sign-out (REC-AUDIT-004 F-039; T-STATE02-02 review rounds 2 and 3). The control sends a same-origin POST through the shared
+// intent sender. The button is busy until the answer. The live regions announce no answer. A GET signs nobody out, because the
+// route has no GET. So a link, a prefetch or a cross-site navigation cannot end the session. The route answers 303 to "/". A
+// repeated sign-out gets the same answer. Each answer ends the session, so the page then goes to "/".
+// The form is a fallback: without the script, the browser posts it. With the script, the click goes through the hook.
+// The frame renders on every page, also where no app router is mounted (a server render in a test). So the control uses the
+// parts of useAction that need no router: useIntentSend and useActionStatus.
 import { useState } from "react";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
@@ -14,8 +15,9 @@ export function SignOut() {
   const signOut = async () => {
     s.begin(); setBusy(true);
     const r = await send({ url: "/auth/signout", body: {} });
-    if (r.ok) { s.say("Signed out."); window.location.assign("/"); return; }   // busy until the page leaves
+    if (r.status !== 0) { s.say("Signed out."); window.location.assign("/"); return; }   // busy until the page leaves
     s.fail(refusal(r, "Not signed out: ")); setBusy(false);
   };
-  return <div className="app-inline" data-sign-out><button type="button" disabled={busy} onClick={() => void signOut()}>Sign out</button>{s.region}</div>;
+  return <form method="post" action="/auth/signout" className="app-inline" data-sign-out onSubmit={(e) => { e.preventDefault(); void signOut(); }}>
+    <button type="submit" disabled={busy}>Sign out</button>{s.region}</form>;
 }

@@ -10,7 +10,7 @@ describe("the recovery import is busy from the click (UI-3)", () => {
   it("the archive is encoded inside guard, after the local identity-map refusal", () => {
     const s = src("app", "admin", "AdminActions.tsx");
     const fn = s.slice(s.indexOf("export function RecoveryImportForm("), s.indexOf("\n}\n", s.indexOf("export function RecoveryImportForm(")));
-    expect(fn).toMatch(/await guard\(async \(\) => \{\s*const archive = await base64Of\(file\);[\s\S]*await run\(\{ url: "\/api\/v1\/admin\/recovery-imports", body, key: JSON\.stringify\(\[projectId, digest, identityMap, body\.origin\]\) \}/);
+    expect(fn).toMatch(/await guard\(async \(\) => \{\s*const archive = await base64Of\(file\);[\s\S]*await run\(\{ url: "\/api\/v1\/admin\/recovery-imports", areaOnly: true, body, key: JSON\.stringify\(\[projectId, digest, identityMap, body\.origin\]\) \}/);
     // the intent is named by a digest of the archive (T-STATE02-02 review L-5)
     expect(fn).toMatch(/const digest = [^\n]*crypto\.subtle\.digest\("SHA-256", new TextEncoder\(\)\.encode\(archive\)\)/);
     expect(fn).not.toMatch(/archive: await base64Of/);
