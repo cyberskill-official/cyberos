@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
 import { requireUuid } from "@/domain/membership";
-import { approvePairing, newPairingCode, pairingRequestOf, redirectWithCode } from "@/domain/pairing";
+import { approvePairing, newPairingCode, pairingCodeMatches, pairingRequestOf, redirectWithCode } from "@/domain/pairing";
 import { actor, handle, json } from "@/app/api/_lib";
 
 const bad = (what: string) => new DomainError("UNPROCESSABLE", `[core:input_shape] An input is not of the shape the operation takes: ${what}`);
@@ -26,6 +26,10 @@ export const POST = (req: Request) => handle(req, async () => {
   const code = newPairingCode();
   const r = await approvePairing(transitionClient(), { code, client: p.clientId, deviceLabel: p.deviceLabel, source: "cli",
     codeChallenge: p.codeChallenge, redirectUri: p.redirectUri, actorId, requestId: requireUuid(b.requestId, "requestId") });
+  // a replay of the same request id answers the earlier pairing, which holds another code: never redirect with a code the
+  // database does not hold (review L-6); the person approves again with a new request
+  if (!(await pairingCodeMatches(transitionClient(), r.pairing_id, code)))
+    throw new DomainError("CONFLICT", "This request was already used for an earlier approval. Approve the pairing again.");
   return NextResponse.json({ status: r.status, expires_at: r.expires_at, redirect: redirectWithCode(p.redirectUri, code, p.state) },
     { headers: { "cache-control": "no-store" } });
 });

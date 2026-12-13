@@ -12,7 +12,13 @@
 --              credential by person and device"). Anyone else is refused [core:not_owner] 403, as provider_keys_admin_view is.
 --              The guard asks god_set_aside, as the guard of every read of S does.
 -- revoke       the person and S revoke a credential by revoke_paired_credential (0173), unchanged.
--- Privileges: both functions are granted to service_role only; the application calls them with the signed-in actor.
+-- self         paired_credential_id(hash): the id of the credential that has this hash, else null. The revoke route asks it for
+--              the credential that signs a request: a bearer revokes only that credential (the CLI's logout). A browser session
+--              keeps the rules of 0173 (the coordinator's reading M-4; pending:ch01-bearer-revoke).
+-- replay       pairing_code_matches(pairing, code hash): whether the pairing holds this code's hash. approve_pairing replays the
+--              answer of an earlier request with the same request id, and that answer holds no code. The route asks this function
+--              before it shows a code in a redirect: a code that the database does not hold is never sent to a client.
+-- Privileges: all four functions are granted to service_role only; the application calls them with the signed-in actor.
 
 create function my_paired_credentials(p_actor uuid) returns jsonb
   language sql stable security definer set search_path = public as $$
@@ -36,3 +42,15 @@ begin
     from paired_credentials c join users u on u.id = c.user_id left join users r on r.id = c.revoked_by), '[]'::jsonb);
 end $$;
 grant execute on function paired_credentials_admin_view(uuid) to service_role;   -- read-only, declared outside god_operations() (god.ts)
+
+create function paired_credential_id(p_hash text) returns uuid
+  language sql stable security definer set search_path = public as $$
+  select c.id from paired_credentials c where p_hash ~ '^[0-9a-f]{64}$' and c.hash = p_hash
+$$;
+grant execute on function paired_credential_id(text) to service_role;   -- read-only, declared outside god_operations() (god.ts)
+
+create function pairing_code_matches(p_pairing uuid, p_code_sha256 text) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from pairing_authorizations a where a.id = p_pairing and a.code_sha256 = p_code_sha256)
+$$;
+grant execute on function pairing_code_matches(uuid, text) to service_role;   -- read-only, declared outside god_operations() (god.ts)

@@ -1,3 +1,4 @@
+import { offScreen } from "@/ui/ModuleOff";
 import { currentUserId } from "@/db/server";
 import { frameData } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 // sign-in, they open the address that the CLI printed again. The page checks the values as /connect/authorize does, so it never
 // offers an approval that the route refuses.
 export default async function PairCliPage({ searchParams }: { searchParams?: Promise<FlowParams> }) {
+  const moduleOff = await offScreen("/connect/cli"); if (moduleOff) return moduleOff;   // the module gate; the core's screen is never off
   if (!(await currentUserId())) return <Gate state="signed-out" />;
   const frame = await frameData();
   const r = pairingRequestOf((await searchParams) ?? {});

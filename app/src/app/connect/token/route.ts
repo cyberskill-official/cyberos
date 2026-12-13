@@ -1,10 +1,12 @@
 // POST /connect/token - the token endpoint of pairing (T-CH01-02; spec REQ-CH-03, REQ-CH-08; ADR-017 points 2, 5 and 6; RFC 6749
 // section 4.1.3, RFC 7636 section 4.5). The client gives the one-time code, its PKCE verifier, its client id and the redirect
 // address of the approval. redeem_pairing_code checks them, uses the code up in every case and stores the new credential's
-// SHA-256. This route answers the credential once, as the access token. The answer is never cached. It takes the form encoding of
-// RFC 6749 and JSON. No session and no bearer play a part (_lib.ts SIGN_IN_BY.none): the single-use code proves the approval.
+// SHA-256. The route gives the credential once, as the access token. No cache keeps the answer. The route reads the form
+// encoding of RFC 6749 and JSON. No session and no bearer play a part (_lib.ts SIGN_IN_BY.none): the single-use code proves the approval.
 // Errors are in the form of RFC 6749 section 5.2, so a standard client reads them: 400 invalid_request, unsupported_grant_type or
-// invalid_grant. The description of invalid_grant is the channel refusal [channel:credential_invalid].
+// invalid_grant (its description is the channel refusal [channel:credential_invalid]); 503 temporarily_unavailable while the
+// installation cannot redeem (a maintenance window); 500 server_error for any other fault. Another refusal of the database
+// keeps its own answer through handle().
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { channelRefusal } from "@/domain/channels";
@@ -13,7 +15,8 @@ import { redeemPairingCode } from "@/domain/pairing";
 import { handle } from "@/app/api/_lib";
 
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" };
-const oauthError = (error: string, description: string) => NextResponse.json({ error, error_description: description }, { status: 400, headers: NO_STORE });
+const oauthError = (error: string, description: string, status = 400) =>
+  NextResponse.json({ error, error_description: description }, { status, headers: NO_STORE });
 
 /** The fields of the request: the form encoding of RFC 6749, else a JSON object. A body that is neither gives no fields. */
 async function fields(req: Request): Promise<Record<string, unknown>> {
@@ -36,6 +39,10 @@ export const POST = (req: Request) => handle(req, async () => {
       { headers: NO_STORE });
   } catch (e) {
     if (e instanceof DomainError && e.reason === "channel:credential_invalid") return oauthError("invalid_grant", channelRefusal("credential_invalid"));
-    throw e;
+    if (e instanceof DomainError && e.code === "UNAVAILABLE") return oauthError("temporarily_unavailable", e.message, 503);
+    if (e instanceof DomainError) throw e;
+    // only the kind of the fault is logged: the request holds a code and a verifier (REQ-CH-08)
+    console.error(`internal error: POST /connect/token: ${e instanceof Error ? e.name : "unknown"}`);
+    return oauthError("server_error", "The installation could not redeem the code. Run the pairing again.", 500);
   }
 });

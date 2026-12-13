@@ -157,7 +157,7 @@ export default async function AdminPage(props?: AdminProps) {
       </section>
       <section id="paired-credentials">
         <Panel title="Paired credentials">
-          <p>Each person&apos;s CLI and MCP clients act with that person&apos;s rights through a paired credential that lasts at most 90 days. Revoke one that should not act; its next request is refused.</p>
+          <p>A paired credential lets a person&apos;s CLI or MCP client act with the rights of that person. It lasts 90 days or less. Revoke a credential that must not act. Its next request is then refused.</p>
           {!credentials ? <p>The paired credentials are unavailable right now.</p> : credentials.length === 0 ? <p>No person has a paired credential.</p> :
             <ul>{credentials.map((c) => <li key={c.id} data-credential-state={c.state}>{c.email}: <strong>{c.device_label}</strong> <small>through {SOURCE_TEXT[c.source]}</small>{" "}
               <span className="app-tag">{STATE_TEXT[c.state]}</span>{" "}

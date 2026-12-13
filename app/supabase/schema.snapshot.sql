@@ -2506,7 +2506,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (454 names, 468 signatures): final definitions after all migrations
+-- Functions (456 names, 470 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -10730,6 +10730,17 @@ CREATE OR REPLACE FUNCTION public.paired_credential_expiry(p_from timestamp with
 AS $function$ select p_from + interval '90 days' $function$;
 GRANT EXECUTE ON FUNCTION public.paired_credential_expiry(p_from timestamp with time zone) TO service_role;
 
+-- paired_credential_id
+CREATE OR REPLACE FUNCTION public.paired_credential_id(p_hash text)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select c.id from paired_credentials c where p_hash ~ '^[0-9a-f]{64}$' and c.hash = p_hash
+$function$;
+GRANT EXECUTE ON FUNCTION public.paired_credential_id(p_hash text) TO service_role;
+
 -- paired_credential_refusal
 CREATE OR REPLACE FUNCTION public.paired_credential_refusal(p_hash text)
  RETURNS text
@@ -10787,6 +10798,17 @@ CREATE OR REPLACE FUNCTION public.pairing_code_expiry(p_from timestamp with time
  SET search_path TO 'public'
 AS $function$ select p_from + interval '10 minutes' $function$;
 GRANT EXECUTE ON FUNCTION public.pairing_code_expiry(p_from timestamp with time zone) TO service_role;
+
+-- pairing_code_matches
+CREATE OR REPLACE FUNCTION public.pairing_code_matches(p_pairing uuid, p_code_sha256 text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (select 1 from pairing_authorizations a where a.id = p_pairing and a.code_sha256 = p_code_sha256)
+$function$;
+GRANT EXECUTE ON FUNCTION public.pairing_code_matches(p_pairing uuid, p_code_sha256 text) TO service_role;
 
 -- printable_ascii
 CREATE OR REPLACE FUNCTION public.printable_ascii(t text)

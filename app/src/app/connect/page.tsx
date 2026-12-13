@@ -1,3 +1,4 @@
+import { offScreen } from "@/ui/ModuleOff";
 import { frameData, loadView } from "@/ui/load";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
 // expires and was last used, and its state from paired_credential_state(). A valid one has a revoke control. The credential itself
 // is never read or shown here: it is shown once, to the CLI that redeemed the code.
 export default async function ConnectPage() {
+  const moduleOff = await offScreen("/connect"); if (moduleOff) return moduleOff;   // the module gate; the core's screen is never off
   const v = await loadView<PairedCredentialRow[]>("my_paired_credentials", {});
   if (v.actorId === null) return <Gate state="signed-out" />;
   if ("error" in v) return <Gate state={v.error} />;

@@ -100,9 +100,9 @@ describe("the authorization-code endpoint: the approval in the person's session 
     }
     as(U.stephen);
   });
-  it("a loopback redirect is http on 127.0.0.1, [::1] or localhost with a port, and nothing else (RFC 8252 section 7.3)", () => {
-    for (const ok of ["http://127.0.0.1:1/x", "http://[::1]:5000/cb", "http://localhost:8080/"]) expect(isLoopbackRedirect(ok), ok).toBe(true);
-    for (const no of ["https://127.0.0.1:1/x", "http://127.0.0.1/x", "http://example.com:80/", "http://u:p@127.0.0.1:1/", "http://127.0.0.1:1/#f", "nonsense"])
+  it("a loopback redirect is http on 127.0.0.1 or [::1] with a port, and nothing else: not localhost, a name (RFC 8252 section 8.3)", () => {
+    for (const ok of ["http://127.0.0.1:1/x", "http://[::1]:5000/cb"]) expect(isLoopbackRedirect(ok), ok).toBe(true);
+    for (const no of ["http://localhost:8080/", "https://127.0.0.1:1/x", "http://127.0.0.1/x", "http://example.com:80/", "http://u:p@127.0.0.1:1/", "http://127.0.0.1:1/#f", "nonsense"])
       expect(isLoopbackRedirect(no), no).toBe(false);
   });
 });
@@ -192,6 +192,51 @@ describe("the lists and the revocation (REQ-CH-03: the person and S revoke; S se
       { method: "DELETE", headers: { authorization: `Bearer ${credential}` } }), ctx({ credentialId: id })));
     expect([r.status, r.body.status]).toEqual([200, "revoked"]);
     expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(401);
+  });
+  it("a bearer revokes only the credential that signs the request: not another of the same person, not another person's, not S's", async () => {
+    const a = await pair(U.demo, "bearer a"), b = await pair(U.demo, "bearer b"), s = await pair(U.stephen, "bearer s");
+    const del = (signer: string, id: string) => asBearer(signer, () => revoke(new Request(`${BASE}/connect/credentials/${id}?requestId=${randomUUID()}`,
+      { method: "DELETE", headers: { authorization: `Bearer ${signer}` } }), ctx({ credentialId: id })));
+    for (const [signer, target] of [[a.credential, b.id], [a.credential, s.id], [s.credential, a.id]] as const) {
+      const r = await del(signer, target);
+      expect([r.status, r.body.reason, r.body.message]).toEqual([403, "channel:credential_not_self", `[channel:credential_not_self] ${CHANNEL_CODES.credential_not_self.sentence}`]);
+    }
+    for (const c of [a, b, s]) expect((await asBearer(c.credential, () => turn(withBearer(c.credential)))).status).toBe(200);   // nothing was revoked
+    // the browser session keeps the rules of 0173: S revokes the member's credential there
+    as(U.stephen);
+    expect((await res(revoke(new Request(`${BASE}/connect/credentials/${b.id}?requestId=${randomUUID()}`, { method: "DELETE" }), ctx({ credentialId: b.id })))).status).toBe(200);
+  });
+  it("a replayed approval (the same request id) is refused 409 with no redirect: a code the database does not hold is never shown", async () => {
+    const requestId = randomUUID();
+    const body = { clientId: CLI_CLIENT_ID, redirectUri: REDIRECT, codeChallenge: challengeOf(randomBytes(32).toString("base64url")), codeChallengeMethod: "S256",
+      state: "st-r", deviceLabel: "replay", requestId };
+    as(U.demo);
+    const first = await res(authorize(post("/connect/authorize", body)));
+    const again = await res(authorize(post("/connect/authorize", body)));
+    as(U.stephen);
+    expect(first.status).toBe(200);
+    expect(again.status).toBe(409);
+    expect(again.body.redirect).toBeUndefined();
+  });
+  it("the token endpoint answers in the form of RFC 6749: 503 temporarily_unavailable in a maintenance window, 500 server_error for a fault", async () => {
+    const { r, verifier } = await approve(U.demo, { device: "window" });
+    const code = new URL(r.body.redirect).searchParams.get("code")!;
+    const fields = { grant_type: "authorization_code", code, code_verifier: verifier, client_id: CLI_CLIENT_ID, redirect_uri: REDIRECT };
+    await state.db!.query(`select set_maintenance(true, 'token test', $1, $2)`, [U.stephen, randomUUID()]);
+    try {
+      const t = await exchange(fields);
+      expect([t.status, t.body.error, t.cache]).toEqual([503, "temporarily_unavailable", "no-store"]);
+    } finally { await state.db!.query(`select set_maintenance(false, null, $1, $2)`, [U.stephen, randomUUID()]); }
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await state.db!.query(`alter function redeem_pairing_code(text, text, text, text, text) rename to redeem_pairing_code_hidden`);
+    try {
+      const t = await exchange(fields);
+      expect([t.status, t.body.error]).toEqual([500, "server_error"]);
+      for (const c of errors.mock.calls) expect(JSON.stringify(c)).not.toContain(code);
+    } finally {
+      await state.db!.query(`alter function redeem_pairing_code_hidden(text, text, text, text, text) rename to redeem_pairing_code`);
+      errors.mockRestore();
+    }
   });
   it("S sees every credential by person and device on the Organization screen and revokes one; a member is refused the list", async () => {
     const { credential, id } = await pair(U.demo, "s list");

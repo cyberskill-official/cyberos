@@ -12,10 +12,9 @@ import type { PairingRequest } from "@/domain/pairing";
 /** The attributes of a screen's primary action (REQ-UI-03 (3)): the marker and the design system's primary button. */
 const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
 
-
 /** The approval of a CLI pairing. After the approval the browser goes to the CLI's loopback address with the one-time code. The
- *  CLI then exchanges the code for the credential: the credential never appears in the browser. Deny sends no request: the CLI
- *  gets no code and stops when its wait ends. */
+ *  CLI then exchanges the code for the credential: the credential never appears in the browser. There is no control to refuse:
+ *  a person who does not approve closes the page, and the CLI gets no code and stops when its wait of 10 minutes ends. */
 export function ApprovePairing({ request }: { request: PairingRequest }) {
   const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
   const [label, setLabel] = useState(request.deviceLabel);

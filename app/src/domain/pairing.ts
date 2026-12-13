@@ -71,12 +71,12 @@ export const STATE_MAX = 500;
 /** A PKCE challenge in the S256 form: 32 bytes of SHA-256 in base64url, unpadded (RFC 7636 section 4.2). */
 export const CHALLENGE_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 
-/** Whether an address is a loopback redirect of a native client (RFC 8252 section 7.3): `http`, the host 127.0.0.1, [::1] or
- *  localhost, a port, and no user, password or fragment. The CLI listens there for the one-time code. */
+/** Whether an address is a loopback redirect of a native client (RFC 8252 section 7.3): `http`, the host 127.0.0.1 or [::1]
+ *  (never the name localhost, RFC 8252 section 8.3), a port, and no user, password or fragment. The CLI listens there for the one-time code. */
 export function isLoopbackRedirect(uri: string): boolean {
   let u: URL;
   try { u = new URL(uri); } catch { return false; }
-  return u.protocol === "http:" && ["127.0.0.1", "[::1]", "localhost"].includes(u.hostname) && u.port !== ""
+  return u.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(u.hostname) && u.port !== ""
     && u.username === "" && u.password === "" && u.hash === "" && uri.length <= 2000;
 }
 
@@ -111,4 +111,18 @@ export function pairingRequestOf(p: FlowParams): PairingRequest | { invalid: str
   if (codeChallengeMethod !== "S256" || !codeChallenge || !CHALLENGE_SHAPE.test(codeChallenge)) return { invalid: "the request has no S256 PKCE challenge" };
   if (state !== null && (state.length < 1 || state.length > STATE_MAX)) return { invalid: `the state has 1 to ${STATE_MAX} characters` };
   return { clientId, redirectUri, codeChallenge, codeChallengeMethod: "S256", state, deviceLabel: device.slice(0, 120) || "CLI" };
+}
+
+/** The id of the paired credential with this SHA-256, else null (migration 0174). */
+export async function pairedCredentialIdOf(db: SupabaseClient, digest: string): Promise<string | null> {
+  const { data, error } = await db.rpc("paired_credential_id", { p_hash: digest });
+  if (error) throw fromPostgres(error);
+  return typeof data === "string" ? data : null;
+}
+/** Whether the pairing holds this code's SHA-256 (migration 0174). A replayed approve_pairing answers an earlier code's pairing:
+ *  the route shows a code in a redirect only when this is true. */
+export async function pairingCodeMatches(db: SupabaseClient, pairingId: string, code: string): Promise<boolean> {
+  const { data, error } = await db.rpc("pairing_code_matches", { p_pairing: pairingId, p_code_sha256: secretDigest(code) });
+  if (error) throw fromPostgres(error);
+  return data === true;
 }

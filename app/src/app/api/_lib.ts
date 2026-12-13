@@ -17,7 +17,7 @@ import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { DomainError } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { isApprovalRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
-import { resolvePairedCredential } from "@/domain/pairing";
+import { resolvePairedCredential, secretDigest } from "@/domain/pairing";
 import { jobGate } from "./_jobGate";
 import { refusalWords } from "../../../connector/refusal.ts";
 
@@ -34,7 +34,7 @@ export const SIGN_IN_BY: { device: readonly string[]; none: readonly string[] } 
 /** The request's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. `bearer` is set
  *  when the actor was signed in by a bearer: `agent` for a service identity's credential (REQ-GOD-02), `paired` for a person's
  *  paired credential (REQ-CH-03; bearerActor below). */
-const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session"> }>();
+const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session">; pairedDigest?: string }>();
 
 export async function actor(): Promise<string> {
   const store = signedIn.getStore();
@@ -48,6 +48,10 @@ export const actorIsService = (): boolean => signedIn.getStore()?.bearer === "ag
 /** True while a bearer signed in the request's actor. The bearer is a service identity's credential or a paired credential.
  *  A browser session is not a bearer. */
 export const actorIsBearer = (): boolean => signedIn.getStore()?.bearer !== undefined;
+/** The SHA-256 of the paired credential that signed the request in, else null (a session or a service credential). The revoke
+ *  route compares it, so that a bearer revokes only the credential that signs the request (T-CH01-02). The credential itself
+ *  is never kept. */
+export const signingPairedDigest = (): string | null => signedIn.getStore()?.pairedDigest ?? null;
 
 /** The one bearer on the request (`Authorization: Bearer <value>`), else null. The reader reads it once and tells its kind by its
  *  prefix (ADR-017 point 1): `cyos_svc_` a service identity's credential, `cyos_pat_` a paired credential. Any other value is the
@@ -108,7 +112,7 @@ async function bearerActor(req: Request): Promise<boolean> {
     id = r.userId;
   }
   const store = signedIn.getStore();
-  if (store) { store.actor = id; store.bearer = kind; }
+  if (store) { store.actor = id; store.bearer = kind; if (kind === "paired") store.pairedDigest = secretDigest(presented); }
   setChannel(kind);
   return true;
 }
