@@ -1,18 +1,24 @@
 ---
 id: BASELINE-SDD-001
 version: 0.11
-status: draft - merged full text prepared for acceptance; not accepted
+status: accepted
+acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-12-13
-derives_from: v0.10 (docs/product/baseline-v0.10.md, sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437, DEC-431)
+reviewed: 2026-12-13 (independent agent text reviews of the delta, the merged text and the package, rounds 70 to 75 of sdd/plan/ops/revision-v0.29.md section 9, the last 0 high, 0 medium, 0 low; PRG-3567 to PRG-3572)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2026-12-13, about 17:40 +07 (as the coordinator reports it)
+derives_from: v0.10 (docs/product/baseline-v0.10.md, sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437, tag baseline-v0.10-accepted, DEC-431)
 revision_scope: part A - DEC-497, DEC-499, DEC-500, DEC-501, DEC-503, a GOD holder acts as Stephen, D-080 and D-081; part B - DEC-427, DEC-429, DEC-430, DEC-503, DEC-507, GOD as developer mode, D-082 and D-083 (docs/product/baseline-v0.11-draft.md)
-subject_sha256: a608461626b402cf656a7ff42c2bf9e0484344e4a19499dd827afb913b0f5d65
-subject_bytes: 480052
+accepted_subject_sha256: a608461626b402cf656a7ff42c2bf9e0484344e4a19499dd827afb913b0f5d65
+accepted_subject_bytes: 480052
 ---
 
-# Product Baseline v0.11 - merged text for acceptance
+# Product Baseline v0.11 - acceptance record
 
-**Not accepted.** This file holds v0.10's frozen subject with the additive v0.11 deltas inserted and nothing removed; the readable list of the deltas is `docs/product/baseline-v0.11-draft.md`, and the script that merged them, with its check that removing them gives v0.10 back byte for byte, is `sdd/records/evidence/baseline/v011-merge-2026-12-13/merge_v011.py`. Stephen accepts it by a statement naming the subject's SHA-256 above and confirming the proposals marked P. Acceptance is not Gate 1 and authorizes no implementation, provisioning, spending, release, push, merge or deployment.
+**Accepted by Stephen Cheng for detailed engineering planning** - his answer as written: "Xác nhận cả ba (Recommended)", with the option description "Chấp nhận baseline v0.11 theo SHA-256 ở trên, kèm xác nhận 5 và 7. Duyệt Gate 1 trên commit 3db65298f, kèm xác nhận 2, 4, 6 và 8 cách đọc P. Adopt constitution v0.16 ngay sau Gate 1." (gloss: confirm all three; accept baseline v0.11 by the SHA-256 above, with confirmations 5 and 7; approve Gate 1 on commit 3db65298f, with confirmations 2, 4, 6 and the 8 readings marked P; adopt constitution v0.16 right after Gate 1), in the coordinator's question that quoted the subject SHA-256 a608461626b402cf656a7ff42c2bf9e0484344e4a19499dd827afb913b0f5d65 in full, DEC-509. This revision changes v0.10 only by the additive deltas of parts A and B; no v0.10 sentence is removed. The readable list of the deltas is `docs/product/baseline-v0.11-draft.md`; the script that merged them, with its check that removing them gives v0.10 back byte for byte, is `sdd/records/evidence/baseline/v011-merge-2026-12-13/merge_v011.py`.
+
+Acceptance of v0.11 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.29 is DEC-510, and the adoption of constitution v0.16 is DEC-511.
 
 ## Frozen subject
 

@@ -1,10 +1,10 @@
 ---
 id: BASELINE-SDD-001
 version: 0.11
-status: draft delta, candidate 78; not ready for acceptance. Part A (a GOD holder acts as Stephen, D-080 and D-081) is written. Part B (GOD as developer mode, REV-SDD-GOD-DEV-MODE-DRAFT, folded in by DEC-499 Q16 = C) is drafted in section 8 after Stephen's answers Q21 A and Q22 A (DEC-503); Stephen answered Q32 of sdd/plan/ops/revision-v0.29.md section 7a (the limits that revisions v0.27.1 to v0.27.6 added) with A (DEC-507). Where part A depends on a question of section 7a of sdd/plan/ops/revision-v0.29.md, the text states Stephen's answer and cites "(Qnn A, DEC-503)". The merged text docs/product/baseline-v0.11.md and the SHA-256 of its subject are built by sdd/records/evidence/baseline/v011-merge-2026-12-13/merge_v011.py, which checks that removing the deltas gives the v0.10 subject back byte for byte; the script is run again after each change of this draft
+status: accepted with the merged text (DEC-509, subject sha256 a608461626b402cf656a7ff42c2bf9e0484344e4a19499dd827afb913b0f5d65, 480052 bytes); the readable list of the v0.11 deltas, part A (a GOD holder acts as Stephen, D-080 and D-081) and part B (GOD as developer mode, D-082 and D-083; Q21 A and Q22 A, DEC-503; Q32 A, DEC-507). The merged text docs/product/baseline-v0.11.md was built by sdd/records/evidence/baseline/v011-merge-2026-12-13/merge_v011.py
 derives_from: v0.10 accepted subject sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437 (docs/product/baseline-v0.10.md, DEC-431)
 revision_scope: part A - DEC-497, DEC-499 and DEC-503 (Q21 A and Q23 to Q31; Q22 A for the pointer to part B), a GOD holder acts as Stephen in this repository; part B - DEC-427, DEC-429, DEC-430 and DEC-503 (Q21 A, Q22 A), GOD as developer mode
-open_item: rev029-baseline (owner analyst for the draft, Stephen for acceptance); plan sdd/plan/ops/revision-v0.29.md (REV-SDD-029)
+open_item: none (rev029-baseline resolved by DEC-509, PRG-3574); plan sdd/plan/ops/revision-v0.29.md (REV-SDD-029)
 owner: Stephen Cheng
 prepared: 2026-12-12 (Claude, analyst)
 ---
