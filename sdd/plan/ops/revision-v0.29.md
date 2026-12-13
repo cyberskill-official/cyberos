@@ -278,7 +278,7 @@ The order after the answers (plan §31 "A GOD holder acting as Stephen" item 1; 
 
 ## 9. Review history
 
-The commit ids in this section are of the old branch analyst/god-role-2026-12-12 or of the unsigned rebuild of DEC-502. sdd/records/evidence/ops/rev029-rebuild-2026-12-13/commit-map-2026-12-13.txt gives the id of each commit on the signed branch (DEC-504).
+The commit ids in this section are of the old branch analyst/god-role-2026-12-12 or of the unsigned rebuild of DEC-502. sdd/records/evidence/ops/rev029-rebuild-2026-12-13/commit-map-2026-12-13-final.txt gives the id of each commit on the signed branch (DEC-504, DEC-506).
 
 Manifest candidate 14, after the answers: section 7 answers (DEC-499), section 0 for Q16 = C, section 6 note, section 7a (Q21 to Q27), section 8 state; with the baseline v0.11 delta draft (part A) and candidate 1 of the part A texts. Review rounds on candidate 1 follow below.
 

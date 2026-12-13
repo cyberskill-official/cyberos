@@ -1,0 +1,30 @@
+Read-back of the third signed rebuild of revision v0.29 (DEC-506), by the analyst session in the worktree wt-god, 2026-12-13 13:29 +0700.
+Read-only git and gitleaks 8.30.1; scripts in the analyst's scratchpad (rb_msgfix.py, glfull.sh). The three redacted names are not printed (derived in memory as in readback-signed-2026-12-13.txt).
+
+$ redacted names used as fixed strings, case ignored: 3
+$ git rev-parse a1788f1fd a1788f1fd^{tree}; git rev-list --count 021da2eca..a1788f1fd
+a1788f1fdeeb237041757a35522476187f0ed368
+e5ffa9ed96bfea42326fa2c58a98e5a251026724
+105
+$ git rev-parse b0af5e91f b0af5e91f^{tree}; git rev-list --count 021da2eca..b0af5e91f
+b0af5e91f19773bdd4073abb42e88d9db60f11de
+e5ffa9ed96bfea42326fa2c58a98e5a251026724
+105
+$ pairs a1788f1fd -> b0af5e91f at the same place: 105; same tree, author and committer lines 105; same message after cutting end newlines 104
+$ rows whose message differs in more than end newlines: [7]
+$ messages of 021da2eca..b0af5e91f that end in exactly one newline: 105 of 105
+$ against the first commit of each row (rows 1 to 68: f611c8169 range; rows 69 to 104: b63678884 range; row 105: a1788f1fd): byte-identical message 104 of 105; the other: rows [7]
+$ row 7 on ef51d88c5: the subject has a comma between the two item names: True
+$ git log -1 --format=%s 2c3436ee0 (row 7), from 'items': 'items merge01-16-q2-secrets and merge01-16-q6-bypass (PRG-34'
+$ 021da2eca..b0af5e91f: commits with a gpgsig header 105 of 105; git -c gpg.ssh.allowedSignersFile=<allowed signers of PRG-3556> log --format=%G? counts {'G': 105}
+$ commits of 021da2eca..b0af5e91f whose tree holds a redacted name: 0; commit objects that hold one: 0
+
+$ rows of 021da2eca..b0af5e91f whose commit id is the same as on the old branch f611c8169 (git rev-list --reverse of both ranges): [1, 2, 3, 4, 5, 6]
+$ the two gitleaks scans of the CI secret step (glfull.sh, as in readback-signed-2026-12-13.txt), range legacy_tip 8ea47c620bb1c3b124c732c3118faf2d38206454..b0af5e91f
+git scan: 0 finding(s)
+stdin scan: 0 finding(s)
+exit codes: git 0, stdin 0
+$ the same, range 021da2eca..b0af5e91f
+git scan: 0 finding(s)
+stdin scan: 0 finding(s)
+exit codes: git 0, stdin 0
