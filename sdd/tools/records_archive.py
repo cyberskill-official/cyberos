@@ -21,10 +21,11 @@ has the SHA-256 recorded for it, and the archived rows followed by the live ones
 there were before, in order. A failed verification and a run stopped between writes both exit 1. Before it exits, the
 tool puts back the bytes that each file had before the run. It removes the files and the empty folders that the run
 created. It names each path that it could not restore. When it cannot move a whole temporary file onto its path, it
-keeps the temporary file (<file>.<random>.restore) and names it. It never writes over or removes a file that the run
-did not touch. An interrupt inside new_temp, or just after it returns, can leave an empty <file>.<random>.restore that
-the tool does not name. A second interrupt while the tool checks a temporary file can leave that file without its name
-in the message. A second interrupt at another point of the restore can stop the restore.
+keeps the temporary file (<file>.<random>.restore) and names it. When it cannot remove a part of a temporary file, it
+keeps that file and names it. It never writes over or removes a file that the run did not touch. An interrupt inside
+new_temp, or just after it returns, can leave an empty <file>.<random>.restore that the tool does not name. A second
+interrupt while the tool checks a temporary file can leave that file without its name in the message. A second
+interrupt at another point of the restore can stop the restore.
 --dry-run runs the same verification on the planned files in memory, prints the plan and writes nothing. An archived
 file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
@@ -260,7 +261,7 @@ def main(argv=None, root=None, now=None):
                     if tmp is not None and tmp.exists():
                         kept = f"; the old bytes may be in {rel(tmp)}"
                         if tmp.read_bytes() == original[p]: kept = f"; the old bytes are in {rel(tmp)}"
-                        else: kept = f"; a part of the old bytes is in {rel(tmp)}"; tmp.unlink(); kept = ""
+                        else: kept = f"; {rel(tmp)} holds a part of the old bytes or none"; tmp.unlink(); kept = ""
                 except BaseException: pass
                 lost.append(f"{rel(p)} ({type(x).__name__}: {x}{kept})")
         for d in created:

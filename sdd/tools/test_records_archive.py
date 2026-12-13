@@ -242,6 +242,20 @@ class Archive(unittest.TestCase):
         self.assertIn("sdd/records/archive/MANIFEST.md (KeyboardInterrupt: ; the old bytes may be in sdd/records/archive/MANIFEST.md.", out)
         self.assertEqual(self.snapshot()["sdd/records/progress.md"], before["sdd/records/progress.md"])   # the next path is restored
 
+    def test_a_part_temporary_file_that_cannot_be_removed_is_named(self):   # review round 7 A-1
+        real_write, real_unlink = Path.write_bytes, Path.unlink
+        def failing(p, data):
+            if p.name == "progress.md": raise OSError("disk full")
+            if p.name.startswith("progress.md.") and p.name.endswith(".restore"): real_write(p, data[:5]); raise KeyboardInterrupt()
+            return real_write(p, data)
+        def unlink(p, missing_ok=False):
+            if p.name.endswith(".restore"): raise PermissionError("not allowed")
+            return real_unlink(p, missing_ok=missing_ok)
+        with mock.patch.object(Path, "write_bytes", failing), mock.patch.object(Path, "unlink", unlink):
+            code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"sdd/records/progress\.md \(KeyboardInterrupt: ; sdd/records/progress\.md\.\S+\.restore holds a part of the old bytes or none\)")
+
     def test_a_relative_root_names_the_kept_temporary_file(self):   # review round 5 L-3 (round 4 F-6)
         real, real_replace = Path.write_bytes, os.replace
         def failing(p, data):
