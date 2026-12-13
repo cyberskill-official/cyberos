@@ -368,9 +368,11 @@ describe("every function a route calls is declared, as an operation or outside (
     expect([...ops].filter((n) => out.has(n))).toEqual([]);
     expect(outside().map(([fn]) => fn).filter((fn) => !g.has(fn)), "declared outside but not granted to service_role").toEqual([]);
     expect(new Set(outside().map(([fn]) => fn)).size).toBe(outside().length);
-    // grant_god and revoke_god left god_operations(): only the organization owner grants and revokes GOD (REQ-GOD-01)
-    expect(out.get("grant_god")).toBe("grant"); expect(out.get("revoke_god")).toBe("grant");
-    expect(Object.keys(GOD_OPERATIONS)).not.toContain("grant_god");
+    // grant_god and revoke_god are operations again (revision v0.29, Q32 A, DEC-507; T-GOD03-02); the cancel of a pending owner
+    // recovery is outside the act's operations (DEC-429)
+    expect([out.has("grant_god"), out.has("revoke_god"), out.get("cancel_owner_recovery")]).toEqual([false, false, "owner"]);
+    expect(Object.keys(GOD_OPERATIONS)).toEqual(expect.arrayContaining(["grant_god", "revoke_god", "hand_over_org_admin"]));
+    expect(Object.keys(GOD_OPERATIONS)).not.toContain("cancel_owner_recovery");
   });
   it("each operation runs a function granted to service_role, its id argument, reads and fixed arguments its parameters; each names one subject kind", async () => {
     const g = granted();
@@ -413,34 +415,37 @@ describe("every function a route calls is declared, as an operation or outside (
     expect(identityClaim).toMatch(/use_god_act\(/);
     for (const [fn, b] of [["connector_claim", identityClaim], ["use_god_read_act", functionSource("use_god_read_act")]]) expect(b.replace(/--.*$/gm, ""), fn).not.toMatch(/god_set_aside/);
   });
-  it("the channel guard of an act's operation is listed by its code and by channels.ts's lists; hand_over_org_admin's by function (revision v0.27.1)", async () => {
-    // ADR-017 point 4: the guard does not call god_set_aside. god_run_operation sets it aside by the channel it gives: session only
-    // when the act names channel:approval_needs_session. The functions of SESSION_ONLY_GOD_FUNCTIONS get agent and refuse
-    // god:session_only. Under revision v0.29 the code is settable (T-GOD03-01), and T-GOD03-02 makes the act give its channel.
+  it("the channel guard of an act's operation is listed by its code and by channels.ts's lists (revisions v0.27.1 and v0.29)", async () => {
+    // ADR-017 point 4: god_run_operation gives the act's own channel, session only when the act names
+    // channel:approval_needs_session, so an approval function's guard does not call god_set_aside. A function of
+    // SESSION_ONLY_GOD_FUNCTIONS refuses god:session_only, and its guard asks god_set_aside for that code (revision v0.29, Q32 A,
+    // DEC-507; T-GOD03-02). The owner's handover is an operation (DEC-427, DEC-507).
     const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
     const guarded = APPROVAL_FUNCTIONS.filter((f) => ops.has(f));
-    expect(guarded.length).toBeGreaterThan(0);
-    for (const fn of [...guarded, "hand_over_org_admin"]) {
-      const code = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(fn) ? "god:session_only" : "channel:approval_needs_session";
+    expect(guarded).toEqual(expect.arrayContaining([...SESSION_ONLY_GOD_FUNCTIONS, "hand_over_org_admin"]));
+    for (const fn of guarded) {
+      const sessionOnly = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(fn);
+      const code = sessionOnly ? "god:session_only" : "channel:approval_needs_session";
       // each form of the function, up to its own end (functionSource reads up to a line that starts with the end mark)
       const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?\\$function\\$;`, "gm"))].map((m) => m[0]);
       expect(forms.length, fn).toBeGreaterThan(0);
       for (const b of forms) {
-        const guard = /\$function\$\s*(?:declare[\s\S]*?)?begin\s+(if p_channel is distinct from 'session' then[\s\S]*?end if;)/i.exec(b)?.[1];
+        const guard = /\$function\$\s*(?:declare[\s\S]*?)?begin\s+(if p_channel is distinct from 'session'[\s\S]*?end if;)/i.exec(b)?.[1];
         expect(guard, fn).toBeDefined();
         expect(guard, fn).toContain(`[${code}]`);
-        expect(guard, fn).not.toMatch(/god_set_aside/);
+        if (sessionOnly) expect(guard, fn).toMatch(/^if p_channel is distinct from 'session' and not god_set_aside\('god:session_only', '[a-z_]+', [a-z_():]+\) then/);
+        else expect(guard, fn).not.toMatch(/god_set_aside/);
       }
     }
-    // hand_over_org_admin: no GOD act runs it, so nothing sets its refusal aside (REQ-GOD-05, DEC-393)
-    expect(ops.has("hand_over_org_admin")).toBe(false);
-    expect(GOD_OUTSIDE_OPERATIONS.owner).toContain("hand_over_org_admin");
+    expect(GOD_OUTSIDE_OPERATIONS.owner).toEqual(["cancel_owner_recovery"]);
+    expect(ops.has("cancel_owner_recovery")).toBe(false);
     expect(GOD_NEVER_SET_ASIDE).not.toContain("god:session_only");
     expect(Object.keys(GOD_SETTABLE_CODES)).toContain("god:session_only");
   });
-  it("the guards of the approval inbox's functions are listed by function: no GOD act runs them, so none calls god_set_aside (plan row 89; revision v0.27.4 Q10)", async () => {
-    // AC-89's exception: raise_request, withdraw_request, grant_request and decline_request, with request_decide, which the grant
-    // and the decline call. Their rule codes stay settable (not on the never list) until a revision settles agt01-inbox-setaside.
+  it("the guards of the approval inbox's functions ask god_set_aside for each rule code but the channel's; the four that change a request are operations (plan row 89; revision v0.29, Q32 A, DEC-507)", async () => {
+    // AC-89 (revision v0.29): raise_request, withdraw_request, grant_request and decline_request are operations of the act, and
+    // request_decide, which the grant and the decline call, asks god_set_aside too (agt01-inbox-setaside settled; T-GOD03-02).
+    // channel:approval_needs_session is set aside by the channel god_run_operation gives, so its guard asks nothing.
     const rules = new Set((await db.query<{ code: string }>(`select code from god_rule_texts()`)).rows.map((r) => r.code));
     const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
     const guards: Record<string, string[]> = {
@@ -453,20 +458,25 @@ describe("every function a route calls is declared, as an operation or outside (
     for (const [fn, codes] of Object.entries(guards)) {
       const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$`, "gm"))].map((m) => m[1].replace(/--.*$/gm, ""));
       expect(forms.length, fn).toBe(1);
-      expect(forms[0], fn).not.toMatch(/god_set_aside/);
       const raised = [...new Set([...forms[0].matchAll(/raise exception '[A-Z_]+: \[([A-Za-z_0-9:-]+)\]/g)].map((m) => m[1]))].filter((c) => rules.has(c)).sort();
       expect([fn, raised]).toEqual([fn, codes]);
-      for (const c of codes) expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
-      expect(ops.has(fn), fn).toBe(false);
-      if (fn !== "request_decide") expect(GOD_OUTSIDE_OPERATIONS.inbox, fn).toContain(fn);
+      for (const c of codes) {
+        expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
+        if (c === "channel:approval_needs_session") expect(forms[0], fn).not.toMatch(/god_set_aside\('channel:/);
+        else expect(forms[0], `${fn}: ${c}`).toContain(`god_set_aside('${c}', `);
+      }
+      expect(ops.has(fn), fn).toBe(fn !== "request_decide");
+      expect(GOD_OUTSIDE_OPERATIONS.inbox, fn).not.toContain(fn);
       // the maintenance check stays its own (DEC-386): the raise, the withdrawal and request_decide call it
       expect([fn, /maintenance_guard\(/.test(forms[0])]).toEqual([fn, ["raise_request", "withdraw_request", "request_decide"].includes(fn)]);
     }
   });
-  it("the guards of the paired credential's functions are listed by function: no GOD act runs them, so none calls god_set_aside (plan row 89; revisions v0.27.5 and v0.27.6)", async () => {
-    // AC-89's exception (revision v0.27.5): the paired credential's functions stay outside the GOD act. Their rule codes stay
-    // settable (not on the never list) until a revision settles ch01-session-setaside-mechanism (manifest v0.27.6, risk R2). A
-    // refusal in status form or in a result column (channel:credential_invalid, remote_mcp_off) is not a raise, so not listed.
+  it("the guards of the paired credential's functions with an actor ask god_set_aside, and those two are operations (plan row 89; revision v0.29, Q32 A, DEC-507)", async () => {
+    // AC-89 (revision v0.29): approve_pairing and revoke_paired_credential are operations, and each rule code they raise but the
+    // channel's asks god_set_aside (ch01-session-setaside-mechanism, for these functions; T-GOD03-02). resolve_paired_credential
+    // and redeem_pairing_code take no actor, so god_run_operation, which gives each operation the act's holder as p_actor, does not
+    // run them: they stay outside, and T-GOD03-02 reports it. A refusal in status form or in a result column
+    // (channel:credential_invalid, remote_mcp_off) is not a raise, so not listed.
     const rules = new Set((await db.query<{ code: string }>(`select code from god_rule_texts()`)).rows.map((r) => r.code));
     const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
     const guards: Record<string, string[]> = {
@@ -479,13 +489,17 @@ describe("every function a route calls is declared, as an operation or outside (
       const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$`, "gm"))].map((m) => m[1].replace(/--.*$/gm, ""));
       expect(forms.length, fn).toBeGreaterThan(0);
       for (const form of forms) {
-        expect(form, fn).not.toMatch(/god_set_aside/);
         const raised = [...new Set([...form.matchAll(/raise exception '[A-Z_]+: \[([A-Za-z_0-9:-]+)\]/g)].map((m) => m[1]))].filter((c) => rules.has(c)).sort();
         expect([fn, raised]).toEqual([fn, codes]);
+        for (const c of codes) {
+          if (c === "channel:approval_needs_session") expect(form, fn).not.toMatch(/god_set_aside\('channel:approval/);
+          else expect(form, `${fn}: ${c}`).toContain(`god_set_aside('${c}', `);
+        }
+        if (!codes.length) expect(form, fn).not.toMatch(/god_set_aside/);
       }
       for (const c of codes) expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
-      expect(ops.has(fn), fn).toBe(false);
-      expect(GOD_OUTSIDE_OPERATIONS.credential, fn).toContain(fn);
+      expect(ops.has(fn), fn).toBe(codes.length > 0);
+      expect((GOD_OUTSIDE_OPERATIONS.credential as readonly string[]).includes(fn), fn).toBe(codes.length === 0);
     }
     expect(CHANNEL_RULE_CODES).toContain("not_credential_party");
   });
@@ -545,33 +559,30 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
   const PASSED_ON = ["ERR_FORBIDDEN: [%] %", "ERR_NOT_FOUND: [%] %", "ERR_UNPROCESSABLE: [%] %", "ERR_CONFLICT: [%] %",
     "ERR_FORBIDDEN: [%] The operation refused this, and no GOD act sets it aside."];
   it("the act path's functions are declared once, each in the schema, and none calls god_set_aside", () => {
-    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "correct_god_entry", "create_direction_token", "god_act_subject_lock",
-      "god_act_view", "god_apply_act", "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_direction_token", "revoke_god",
-      "use_god_act", "use_god_read_act"]);
+    // grant_god, revoke_god, revoke_direction_token and correct_god_entry left the act path: they are operations whose guards ask
+    // god_set_aside (revision v0.29, Q32 A, DEC-507; T-GOD03-02)
+    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "create_direction_token", "god_act_subject_lock",
+      "god_act_view", "god_apply_act", "god_run_operation", "god_subject_digest", "propose_god_act", "use_god_act", "use_god_read_act"]);
     for (const fn of GOD_ACT_PATH_FUNCTIONS) {
       expect(bodies(fn).length, fn).toBeGreaterThan(0);
       for (const b of bodies(fn)) expect(b, fn).not.toMatch(/god_set_aside/);
+    }
+    for (const fn of ["grant_god", "revoke_god", "revoke_direction_token", "correct_god_entry"]) {
+      expect(Object.values(GOD_OPERATIONS).map((o) => o.fn), fn).toContain(fn);
+      for (const b of bodies(fn)) expect(b, fn).toMatch(/god_set_aside\(/);
     }
     expect(bodies("grant_god")).toHaveLength(2);   // both overloads
   });
   it("every refusal they raise themselves carries a god: code never set aside, or a code declared not a rule; none a settable rule code", () => {
     const raised = new Set<string>();
     const problems: string[] = [];
-    // The one settable code of the act path (REQ-CH-06, ADR-017 point 4; T-CH01-01) is channel:approval_needs_session. Only
-    // these three raise it, for a channel that is not session. god_run_operation raises no channel code: it gives the operation
-    // its channel, and the function refuses (revision v0.27.1). A used GOD act sets it aside; how is open
-    // (ch01-session-setaside-mechanism).
-    const SESSION_CODE_RAISERS = ["approve_god_act", "create_direction_token", "revoke_direction_token"];
+    // The settable codes of the act path (REQ-CH-06, ADR-017 point 4; T-CH01-01; revision v0.29): channel:approval_needs_session,
+    // which only these two raise, for a channel that is not session, and create_direction_token's 90-day limit. Only a used GOD act
+    // sets either aside (plan section 24a), and how an act is used here is open (ch01-session-setaside-mechanism; T-GOD03-02
+    // reports it). god_run_operation raises no channel code: it gives the operation the act's channel, and the function refuses.
+    const SESSION_CODE_RAISERS = ["approve_god_act", "create_direction_token"];
     const sessionRaisers = new Set<string>();
-    // revision v0.29 (T-GOD03-01) makes these codes settable, and T-GOD03-02 makes the functions that raise them ask god_set_aside
-    // and leave the act path. Until then they raise the settable codes here.
-    const SETTABLE_RAISERS: Record<string, readonly string[]> = {
-      grant_god: ["god:not_owner", "god:session_only"], revoke_god: ["god:not_owner", "god:session_only"],
-      correct_god_entry: ["god:not_corrector", "god:session_only"], revoke_direction_token: ["god:not_token_revoker"],
-      create_direction_token: ["god:direction_expiry_too_far"],
-      // the causes of god:not_owner that propose_god_act refuses at proposal (god_not_owner_cause): T-GOD03-02 and -03 change them
-      propose_god_act: ["god:not_owner"],
-    };
+    const SETTABLE_RAISERS: Record<string, readonly string[]> = { create_direction_token: ["god:direction_expiry_too_far"] };
     for (const fn of GOD_ACT_PATH_FUNCTIONS) for (const b of bodies(fn)) for (const r of raiseTexts(b)) {
       if (fn === "god_run_operation" && PASSED_ON.includes(r)) continue;
       const code = /^ERR_[A-Z_]+: \[([a-z]+:[a-z_]+)\] /.exec(r)?.[1];
@@ -585,9 +596,11 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     expect([...sessionRaisers].sort()).toEqual(SESSION_CODE_RAISERS);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
     // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), the cancel's
-    // code, which cancel_owner_recovery raises, and token_created_fixed, which T-GOD03-03's trigger raises
-    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale", "god:credential_expired", "god:token_created_fixed",
-      "god:recovery_cancel_not_owner"]);
+    // code, which cancel_owner_recovery raises, token_created_fixed, which T-GOD03-03's trigger raises, and the three codes of a
+    // grant's statement, which grant_god raises: from revision v0.29 a declared operation, no longer a function of the act path
+    // (T-GOD03-02); a GOD act names none of the three, as each is on the never list
+    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:standing_statement_missing", "god:statement_stale",
+      "god:holder_not_admitted", "god:statement_not_for_person", "god:credential_expired", "god:token_created_fixed", "god:recovery_cancel_not_owner"]);
     // create_direction_token's two codes before revision v0.26.7 are raised by none of them
     expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
   });

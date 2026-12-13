@@ -109,7 +109,9 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
     // (the owner recovery of migration 0111 moves the owner role at a verified sign-in and takes no archive, manifest or record)
     // (0149's record_god_restore appends a restore entry, no role's, citing a backup's manifest digest; it takes no archive, manifest
     // or record: T-GOD02-06; the restore entries are read from the record in application code, v0.26.4)
-    expect(importers.rows.map((r) => r.proname).sort()).toEqual(["cancel_owner_recovery", "import_project_archive", "owner_recovery_pending", "owner_recovery_status",
+    // (0175's end_maintenance_for_owner_recovery ends an open maintenance window for the installer's recovery command; it takes no
+    // archive, manifest or record: T-GOD03-02)
+    expect(importers.rows.map((r) => r.proname).sort()).toEqual(["cancel_owner_recovery", "end_maintenance_for_owner_recovery", "import_project_archive", "owner_recovery_pending", "owner_recovery_status",
       "owner_recovery_view", "record_god_restore", "recover_owner", "recovery_imports_view", "start_owner_recovery"]);
     // the claimed authority did not arrive: no such decision, Demo is not the approver and is still refused the archive
     expect((await db.query<{ n: number }>(`select count(*)::int n from decisions where id = $1`, [forgedDecision.id])).rows[0].n).toBe(0);

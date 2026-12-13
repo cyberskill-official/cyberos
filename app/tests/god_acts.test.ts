@@ -13,9 +13,9 @@
 // refused by that record's rule, each changing nothing (checked below); the badge and an applied act of AC-GOD-02 come with them. The agents' acts (AC-GOD-04) are
 // tests/god_agent_acts.test.ts.
 //
-// Also here, because this build makes them testable (AC-GOD-01's act part; not T-GOD02-03's deciding check): a holder who is not S
-// granting GOD, or revoking S's holding, by a GOD act whose statement it approved is refused `[god:not_owner]` by the operation,
-// nothing stored; an act naming a code no act sets aside is refused with that code.
+// Also here (AC-GOD-01's act part; revision v0.29, T-GOD03-02): a holder who is not S grants and revokes GOD by a GOD act that names
+// god:not_owner and god:session_only, refused `[god:not_owner]` by the operation without the first, nothing stored, and applied
+// with both, each with its entries; an act naming a code no act sets aside is refused with that code.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
@@ -764,6 +764,12 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     // an ordinary person's row is proposed (the interim block is lifted, DEC-402)
     const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "users", id: member, actor: holder });
     expect(r).toMatchObject({ status: "proposed", operation: "god_delete", subject_kind: "users", subject_id: member });
+    // an act that names god:not_owner passes the proposal: the guards of its operation decide when it applies (revision v0.29;
+    // T-GOD03-02). god_change and god_delete check the causes again when they apply (T-GOD03-03 changes that).
+    await withRollback(db, async () => {
+      expect(await propose({ op: "god_change", codes: ["god:not_owner"], kind: "users", id: holder, actor: holder, args: { p_fields: { admitted_at: null } } }))
+        .toMatchObject({ status: "proposed", operation: "god_change", subject_id: holder });
+    });
   });
   it("a person an override act or a direction token names is refused act-party at proposal, not a raw foreign-key error (review of 7977ca3a9, L-1)", async () => {
     const said = (c: keyof typeof GOD_NOT_OWNER_CAUSES) => `ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES[c].sentence}`;
@@ -810,14 +816,16 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
       expect(await count()).toBe(n);
     });
   });
-  it("a code no act sets aside is refused naming that code (U-60 A, D-066)", async () => {
-    await expect(propose({ op: "set_notice_setting", codes: ["C-26", "god:not_owner"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner grants or revokes GOD/);
+  it("a code no act sets aside is refused naming that code (U-60 A, D-066); god:not_owner is a code an act names (revision v0.29)", async () => {
+    await withRollback(db, async () => {
+      expect(await propose({ op: "set_notice_setting", codes: ["C-26", "god:not_owner"], kind: "users", id: holder, actor: holder })).toMatchObject({ status: "proposed" });
+    });
     await expect(propose({ op: "set_notice_setting", codes: ["god:statement_not_approved"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/\[god:statement_not_approved\]/);
     await expect(propose({ op: "set_notice_setting", codes: ["god:god_record_append_only"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/\[god:god_record_append_only\]/);
   });
   it("every other code of the never list is refused as one no act sets aside, not as undeclared (revision v0.26.7; review round 5, L1)", async () => {
     const n = await count();
-    const named = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"];
+    const named = ["god:statement_not_approved", "god:god_record_append_only"];
     // with the status-form codes, agent:request_stale among them (REQ-INB-03; T-AGT01-02)
     expect(Object.keys(GOD_STATUS_NEVER_CODES)).toContain("agent:request_stale");
     for (const code of [...GOD_NEVER_SET_ASIDE.filter((c) => !named.includes(c)), ...Object.keys(GOD_STATUS_NEVER_CODES)]) {
@@ -829,14 +837,33 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
 });
 
 describe("AC-GOD-01's act part (made testable here; not T-GOD02-03's deciding check)", () => {
-  it("grant_god and revoke_god are no operation a GOD act runs (T-GOD02-04a): a holder's act granting or revoking GOD is refused at proposal; nothing stored", async () => {
+  it("a holder grants and revokes GOD by an act that names god:not_owner and god:session_only: refused without them, applied with them, each its entries (revision v0.29, Q32 A, DEC-507; T-GOD03-02)", async () => {
     const before = await head(); const n = await f.count(`god_acts`);
-    expect(Object.keys(GOD_OPERATIONS)).not.toEqual(expect.arrayContaining(["grant_god"]));
-    expect(Object.keys(GOD_OPERATIONS)).not.toEqual(expect.arrayContaining(["revoke_god"]));
-    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder })).rejects.toThrow(/the operation grant_god is not one a GOD act runs/);
-    await expect(propose({ op: "revoke_god", codes: ["C-26"], kind: "users", id: U.stephen, actor: holder })).rejects.toThrow(/the operation revoke_god is not one a GOD act runs/);
-    expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [member])).toHaveLength(0);
+    expect(Object.keys(GOD_OPERATIONS)).toEqual(expect.arrayContaining(["grant_god", "revoke_god"]));
+    // without god:session_only the operation would refuse its channel: refused at proposal, nothing stored
+    await expect(propose({ op: "grant_god", codes: ["god:not_owner"], kind: "users", id: member, actor: holder }))
+      .rejects.toThrow(/the operation grant_god is done only in the organization owner's signed-in browser session \(god:session_only\); a GOD act runs it only when the act names that code/);
     expect(await head()).toBe(before); expect(await f.count(`god_acts`)).toBe(n);
+    // with god:session_only but not god:not_owner the holder's grant is refused when it applies, and nothing it did stays
+    const r0 = await propose({ op: "grant_god", codes: ["god:session_only"], kind: "users", id: member, actor: holder });
+    await expect(approve(r0.act_id, r0.statement_sha256, holder)).rejects.toThrow(/\[god:not_owner\] Only the organization owner grants or revokes GOD/);
+    expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [member])).toHaveLength(0);
+    expect(await head()).toBe(before);
+    // with both: applied, a grant entry with the holder as granter, then the act's entry
+    const r = await propose({ op: "grant_god", codes: ["god:not_owner", "god:session_only"], kind: "users", id: member, actor: holder });
+    expect(await approve(r.act_id, r.statement_sha256, holder)).toMatchObject({ status: "applied" });
+    expect(await q(`select granted_by from god_holders where user_id = $1 and effective_to is null`, [member])).toEqual([{ granted_by: holder }]);
+    const granted = await q<{ entry_kind: string; operation: string; holder_id: string; granter_id: string | null; act_id: string | null }>(
+      `select entry_kind, operation, holder_id, granter_id, act_id from god_record where seq > $1 order by seq`, [before]);
+    expect(granted.map((e) => [e.entry_kind, e.operation, e.holder_id])).toEqual([["grant", "grant_god", member], ["act", "grant_god", holder]]);
+    expect(granted[0].granter_id).toBe(holder); expect(granted[1].act_id).toBe(r.act_id);
+    // and the holder revokes it the same way: a revocation entry, then the act's entry
+    const mid = await head();
+    const v = await propose({ op: "revoke_god", codes: ["god:not_owner", "god:session_only"], kind: "users", id: member, actor: holder });
+    expect(await approve(v.act_id, v.statement_sha256, holder)).toMatchObject({ status: "applied" });
+    expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [member])).toHaveLength(0);
+    expect((await q<{ entry_kind: string; operation: string }>(`select entry_kind, operation from god_record where seq > $1 order by seq`, [mid]))
+      .map((e) => [e.entry_kind, e.operation])).toEqual([["revocation", "revoke_god"], ["act", "revoke_god"]]);
   });
 });
 

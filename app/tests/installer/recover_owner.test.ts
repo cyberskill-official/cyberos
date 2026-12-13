@@ -4,7 +4,8 @@
 // and the operator and reason checked to carry no configured secret, still with no connection; then one call of
 // start_owner_recovery on PGlite with every migration applied. It records a pending owner recovery and a decision with time,
 // method, operator, reason and email, changes no role, and writes a report that the secret scan (the gate's gitleaks rules where
-// installed, and the configured values) finds clean although the configuration holds seeded secrets. Exit codes 0, 1, 2.
+// installed, and the configured values) finds clean although the configuration holds seeded secrets. An open maintenance window is
+// ended first, in the same transaction, its end recorded with the operator (revision v0.29; T-GOD03-02). Exit codes 0, 1, 2.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -151,6 +152,28 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     expect((await rows(db, `select owner_recovery_email as e from installation_settings`))[0].e).toBe("other.owner@example.org");
     expect(JSON.parse(readFileSync(join(dir, "second-report.json"), "utf8")).owner_recovery.replaced_a_pending_one).toBe(true);
     expect(w.output()).toContain("(it replaces the one pending before)");
+  });
+
+  it("an open maintenance window is ended first and its end recorded with the operator and the reason; a refusal keeps it open (REQ-DIST-15; revision v0.29)", async () => {
+    const { db, w } = await pglite();
+    const dir = tmp();
+    await db.query(`select set_maintenance(true, 'An upgrade left open', $1, gen_random_uuid())`, [U.stephen]);
+    // refused for the current owner's own email: the window stays open, as before the command
+    expect(await main([...line({ email: "owner@example.org" }), "--config", configFile(dir), "--report", join(dir, "refused.json")], w.io)).toBe(1);
+    expect(await rows(db, `select ended_at from maintenance_windows`)).toEqual([{ ended_at: null }]);
+    const report = join(dir, "recover-owner-report.json");
+    expect(await main([...line(), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
+    expect(await rows(db, `select ended_by, end_operator, end_reason, ended_at is not null as ended from maintenance_windows`))
+      .toEqual([{ ended_by: null, end_operator: "Pat Operator", end_reason: `Ended by the owner recovery: ${REASON}`, ended: true }]);
+    expect(w.output()).toContain("maintenance window ended: the owner recovery ended the window open since before this command, and recorded the end");
+    const r = JSON.parse(readFileSync(report, "utf8"));
+    expect(r.owner_recovery.maintenance_window_ended).toMatchObject({ window_id: expect.any(String), ended_at: expect.any(String) });
+    expect((await rows(db, `select owner_recovery_email as e from installation_settings`))[0].e).toBe(NEW_OWNER);
+    // the window's history names the operator as the one who ended it
+    const view = (await db.query<{ v: { active: boolean; history: Array<{ ended_by: string }> } }>(`select maintenance_view($1) as v`, [U.stephen])).rows[0].v;
+    expect([view.active, view.history[0].ended_by]).toEqual([false, "Pat Operator"]);
+    // no window starts while the recovery is pending
+    await expect(db.query(`select set_maintenance(true, 'Another upgrade', $1, gen_random_uuid())`, [U.stephen])).rejects.toThrow(/\[god:recovery_cancel_not_owner\] A maintenance window does not start while an owner recovery is pending/);
   });
 
   it("refused by the database for the current owner's own email: exit 1, no report, nothing changed", async () => {

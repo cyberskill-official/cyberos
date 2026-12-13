@@ -251,7 +251,13 @@ export const GOD_CODES = {
   // recovery stays the act of the current organization owner who did not get the role by a GOD act (REQ-DIST-15; name provisional).
   // The time when a direction token was made is fixed, because the 90-day cap of the token counts from it (T-GOD03-03).
   recovery_cancel_not_owner: { sentence: "Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act.",
-    clears: "The organization owner, signed in, on the Organization screen; or the operator completes the recovery." },
+    clears: "The organization owner, signed in, on the Organization screen; or the operator completes the recovery.",
+    // the owner recovery stays available after any GOD act (REQ-DIST-15; revision v0.29; T-GOD03-02): set_maintenance and the
+    // decisions of the owner's role, which the cancel's chain rule and the recovery read
+    also: [{ sentence: "A maintenance window does not start while an owner recovery is pending, also not by a GOD act.",
+      clears: "The person the recovery names signs in, or the organization owner cancels the recovery; then the window starts." },
+    { sentence: "A decision of the organization owner's role keeps its method, its time and its GOD act, a handover by a GOD act keeps its decision, and a GOD act adds no decision of the first owner or of the owner recovery, also not by a GOD act.",
+      clears: "Nobody: the decisions of the owner's role are kept as made." }] },
   token_created_fixed: { sentence: "The time when a direction token was made is never changed, also not by a GOD act.",
     clears: "Nobody: revoke the token, and make a new one." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
@@ -265,17 +271,17 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
 
 /** The functions of the act path (REQ-GOD-05, REQ-GOD-11, AC-89; revision v0.26.7, DEC-399): they call god_set_aside not at all,
  *  and each refusal they raise themselves carries a god: code of GOD_NEVER_SET_ASIDE, since an act that set one aside would decide
- *  its own proposal, approval or use. One code is the exception: `channel:approval_needs_session`. approve_god_act,
- *  create_direction_token and revoke_direction_token raise it for a channel that is not a browser session (REQ-CH-06, ADR-017
- *  point 4; T-CH01-01). It is the one settable code of the act path: only a used GOD act sets it aside. How the act is used is
- *  open (ch01-session-setaside-mechanism), so no act sets it aside yet. god_run_operation raises no channel code: it gives the
- *  operation its channel, and the operation's function raises its own refusal (ADR-017 point 4; revision v0.27.1). A refusal an
- *  operation returns through god_run_operation stays the operation's, and maintenance_guard's stays its own (DEC-386,
- *  DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
+ *  its own proposal, approval or use. Two codes are the exception. `channel:approval_needs_session`: approve_god_act and
+ *  create_direction_token raise it for a channel that is not a browser session (REQ-CH-06, ADR-017 point 4; T-CH01-01).
+ *  `god:direction_expiry_too_far`: create_direction_token raises it for a token that lasts more than 90 days (revision v0.29).
+ *  Only a used GOD act sets either aside, and no act is used here yet (ch01-session-setaside-mechanism names how; T-GOD03-02
+ *  reports it open). god_run_operation raises no channel code: it gives the operation its channel, and the operation's function
+ *  raises its own refusal (ADR-017 point 4; revision v0.27.1). A refusal an operation returns through god_run_operation
+ *  stays the operation's, and maintenance_guard's stays its own (DEC-386, DEC-387). grant_god, revoke_god,
+ *  revoke_direction_token and correct_god_entry left this list: they are operations whose guards ask god_set_aside (revision
+ *  v0.29, Q32 A, DEC-507; T-GOD03-02). tests/god_declaration.test.ts reads their bodies against this list. */
 export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
-  "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token",
-  // revision v0.26.8 (T-GOD02-09)
-  "revoke_direction_token", "correct_god_entry",
+  "god_run_operation", "god_subject_digest", "create_direction_token",
   // revision v0.27.1 (T-CH01-01): the subject lock of approve_god_act and propose_god_act, once (review of 736ca8df8, L-c)
   "god_act_subject_lock"] as const;
 
@@ -690,8 +696,10 @@ type GodOperation = {
 /** The operations a GOD act may run (REQ-GOD-05): each a protected operation of the application, run inside the act's transaction.
  *  Every function granted to service_role that a route calls is declared here or outside (GOD_OUTSIDE_OPERATIONS), never both,
  *  but the key functions that take no actor, which keys.ts declares as KEY_FUNCTIONS_WITHOUT_ACTOR so this file never names the
- *  secret function (REQ-KEY-08) (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). grant_god and revoke_god left this
- *  list: only the organization owner grants and revokes GOD, also not by a GOD act. A function whose subject kind depends on an
+ *  secret function (REQ-KEY-08) (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). Under
+ *  revision v0.29 (Q32 A, DEC-507; T-GOD03-02) the grant and revocation of GOD, the owner's handover, correct_god_entry,
+ *  revoke_direction_token, the approval inbox's four functions and two of the paired credential's are operations again, each guard
+ *  asking god_set_aside; the cancel of a pending owner recovery left this list (DEC-429). A function whose subject kind depends on an
  *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
  *  `god_change`, `god_delete` and `god_read` run on a record of any declared kind, named by the act's subject (migration
  *  god_change_delete, T-GOD02-05). `queue_inference` is the identity's queued inference (ADR-016 point 1a; DEC-367): its digest
@@ -719,6 +727,9 @@ export const GOD_OPERATIONS = {
   appoint_approver: { fn: "appoint_approver", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Makes the person named in the inputs the approver of the project named as the subject, ending the current approver's assignment.",
     undo: "It is not undone by this act: another approver is appointed, as a new record; this one stays." },
+  approve_pairing: { fn: "approve_pairing", subjectKind: "users", idArg: null, change: "none",
+    effect: "Approves, for the holder named as the subject, the pairing of the workstation or tool below. The pairing code is valid for ten minutes and is redeemed once.",
+    undo: "It is not undone by this act: an unused approval expires after ten minutes, and a credential paired with it is revoked on its own." },
   ask_question: { fn: "ask_question", subjectKind: "conversations", idArg: "p_conversation", change: "none",
     effect: "Adds the question below to the clarification conversation named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
@@ -731,9 +742,9 @@ export const GOD_OPERATIONS = {
   cancel_inference_job: { fn: "cancel_inference_job", subjectKind: "inference_jobs", idArg: "p_job", change: "change",
     effect: "Cancels the AI job named as the subject.",
     undo: "The record changes in place: a cancelled job does not run again; a new request queues a new job; the GOD record keeps the fingerprint of what was there before." },
-  cancel_owner_recovery: { fn: "cancel_owner_recovery", subjectKind: "installation", idArg: null, change: "none",
-    effect: "Cancels the pending recovery of the organization owner, named in the inputs by its decision.",
-    undo: "It is not undone by this act: a new recovery is started, as a new record; this one stays." },
+  correct_god_entry: { fn: "correct_god_entry", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Records a correction of the GOD record entry named in the inputs: a new entry that cites it, with the corrected fields and the reason below.",
+    undo: "It cannot be undone in the application: the correction is a new entry of the GOD record. It is never changed or deleted; a later correction cites it." },
   create_draft: { fn: "create_draft", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Creates a draft with the title below in the project named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
@@ -760,6 +771,9 @@ export const GOD_OPERATIONS = {
   declare_contribution: { fn: "declare_contribution", subjectKind: "package_revisions", idArg: "p_revision", change: "none",
     effect: "Declares the contribution below to the revision named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  decline_request: { fn: "decline_request", subjectKind: "approval_requests", idArg: "p_request", change: "change",
+    effect: "Declines the approval request named as the subject.",
+    undo: "The record changes in place: a declined request is not granted later, and a new request is raised; the GOD record keeps the fingerprint of what was there before." },
   deselect_context: { fn: "deselect_context", subjectKind: "context_selections", idArg: "p_selection", change: "change",
     effect: "Removes the selected context named as the subject from its conversation.",
     undo: "The record changes in place: the context is selected again by a new selection; the GOD record keeps the fingerprint of what was there before." },
@@ -802,6 +816,15 @@ export const GOD_OPERATIONS = {
   god_read: { fn: "god_read", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "none",
     effect: "Reads the subject record and returns it only in the answer to the holder and the approver; nothing of it is kept.",
     undo: "Nothing changes: the record is only read, and the GOD record keeps only its fingerprint." },
+  grant_god: { fn: "grant_god", subjectKind: "users", idArg: "p_user", change: "none",
+    effect: "Grants GOD to the person or the agent identity named as the subject. A grant to an agent identity carries the standing statement below.",
+    undo: "It is not undone by this act: the holding is revoked, as a new record; this one stays." },
+  grant_request: { fn: "grant_request", subjectKind: "approval_requests", idArg: "p_request", change: "change",
+    effect: "Grants the approval request named as the subject.",
+    undo: "The record changes in place: a granted request is not declined later, and the grant stays recorded; the GOD record keeps the fingerprint of what was there before." },
+  hand_over_org_admin: { fn: "hand_over_org_admin", subjectKind: "users", idArg: "p_to", change: "none",
+    effect: "Hands the organization owner's role over to the person named as the subject. The outgoing owner keeps GOD as a holder until it is revoked.",
+    undo: "It is not undone by this act: the new organization owner hands the role over again, or the installer's owner recovery gives the role to the person it names; this one stays." },
   import_project_archive: { fn: "import_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Imports the archive below into the project named as the subject, mapping the people as given.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
@@ -818,6 +841,9 @@ export const GOD_OPERATIONS = {
   raise_finding: { fn: "raise_finding", subjectKind: "submissions", idArg: "p_submission", change: "none",
     effect: "Raises the finding below against the delivered version named as the subject.",
     undo: "It is not undone by this act: the finding is resolved, as a new record; this one stays." },
+  raise_request: { fn: "raise_request", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Raises the approval request below, of the kind and on the subject named in the inputs, for the person the rule names to grant or decline.",
+    undo: "It is not undone by this act: the request is withdrawn, as a new record; this one stays." },
   reconcile_capability: { fn: "reconcile_capability", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Records the capability reconciliation below in the project named as the subject, naming the accepted delivered version given.",
     undo: "It is not undone by this act: a later reconciliation of the capability is recorded, as a new record; this one stays.",
@@ -902,6 +928,15 @@ export const GOD_OPERATIONS = {
   revoke_device: { fn: "revoke_device", subjectKind: "devices", idArg: "p_device", change: "change",
     effect: "Revokes the workstation named as the subject, so its token is refused.",
     undo: "The record changes in place: the workstation is paired again as a new one; the GOD record keeps the fingerprint of what was there before." },
+  revoke_direction_token: { fn: "revoke_direction_token", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Revokes the direction token named in the inputs, so no act carries it again.",
+    undo: "It cannot be undone: a revoked direction token stays revoked. The person who directs the agent makes a new token." },
+  revoke_god: { fn: "revoke_god", subjectKind: "users", idArg: "p_user", change: "none",
+    effect: "Revokes the GOD holding of the person or the agent identity named as the subject.",
+    undo: "It is not undone by this act: GOD is granted again, as a new record; this one stays." },
+  revoke_paired_credential: { fn: "revoke_paired_credential", subjectKind: "paired_credentials", idArg: "p_credential", change: "change",
+    effect: "Revokes the paired credential named as the subject, so it is refused from now on.",
+    undo: "The record changes in place: a revoked credential stays revoked, and the person pairs the device again; the GOD record keeps the fingerprint of what was there before." },
   rollback_adapter_migration: { fn: "rollback_adapter_migration", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Rolls back the latest toolkit export upgrade named in the inputs, in the project named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
@@ -968,6 +1003,9 @@ export const GOD_OPERATIONS = {
   submit_delivery: { fn: "submit_delivery", subjectKind: "packages", idArg: "p_package", change: "none",
     effect: "Submits the delivered version below for the package named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  withdraw_request: { fn: "withdraw_request", subjectKind: "approval_requests", idArg: "p_request", change: "change",
+    effect: "Withdraws the approval request named as the subject, so it is never granted.",
+    undo: "The record changes in place: a withdrawn request is not granted later, and a new request is raised; the GOD record keeps the fingerprint of what was there before." },
 } as const satisfies Record<string, GodOperation>;
 export type GodOperationName = keyof typeof GOD_OPERATIONS;
 /** The read each draft_versions row of a queuing act's material adds to its operation_input (god_operation_input with the subject,
@@ -1200,19 +1238,19 @@ export const GOD_JOB_ROUTE_KIND = "job_route";
 export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 
 /** The functions granted to service_role that a route calls and no GOD act runs (revision v0.26.5, DEC-385 S2; T-GOD02-04a), by
- *  why, as the row lists them: the act functions and create_direction_token, the grant and revocation of GOD (grant_god and
- *  revoke_god leave god_operations()), the handover of who is S (hand_over_org_admin, category `owner`: S's alone, never by an
- *  act, DEC-370 B1 and B3, review round 3), the read-only functions, the sign-in functions (each acts only for the person signing in), the
+ *  why, as the row lists them: the act functions and create_direction_token, the cancel of a pending owner recovery (category
+ *  `owner`: open only to the current S who did not get the role by a GOD act, ADR-016 point 2; revision v0.29, DEC-429), the
+ *  read-only functions, the sign-in functions (each acts only for the person signing in), the
  *  functions that take no actor (pair_device, and cloud_claim, cloud_fail, cloud_result and record_object_mirror, which take none
  *  either; the key module's two are declared beside it, as KEY_FUNCTIONS_WITHOUT_ACTOR in keys.ts, so that no module but the key
  *  module and the sender names its secret function, REQ-KEY-08), the connector functions (the device-token and the p_actor
- *  overloads alike), the credential lookups and the pairing functions (T-CH01-01), the functions only the job routes call, and the
- *  approval inbox's functions (T-AGT01-02). tests/god_declaration.test.ts fails on a called
+ *  overloads alike), the credential lookups and the pairing redemption (T-CH01-01; resolve_paired_credential and redeem_pairing_code
+ *  take no actor, so god_run_operation does not run them: T-GOD03-02 reports it), the functions only the job routes call, and the
+ *  approval inbox's reads (T-AGT01-02). tests/god_declaration.test.ts fails on a called
  *  function neither in GOD_OPERATIONS nor here (with keys.ts KEY_FUNCTIONS_WITHOUT_ACTOR), or in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
-  act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token", "revoke_direction_token"],
-  grant: ["grant_god", "revoke_god"],
-  owner: ["hand_over_org_admin", "correct_god_entry"],
+  act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token"],
+  owner: ["cancel_owner_recovery"],
   read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
@@ -1228,12 +1266,11 @@ export const GOD_OUTSIDE_OPERATIONS = {
   signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
   noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
-  credential: ["resolve_service_credential", "resolve_paired_credential", "approve_pairing", "redeem_pairing_code", "revoke_paired_credential"],
+  credential: ["resolve_service_credential", "resolve_paired_credential", "redeem_pairing_code"],
   job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
-  // the approval inbox (ADR-019 points 2 and 3; T-AGT01-02): a request, its withdrawal, its grant and its decline. No GOD act runs
-  // them: a request names its own subject, and only the person who_grants names grants or declines it. So their guards do not
-  // call god_set_aside until a revision settles agt01-inbox-setaside (revision v0.27.4 Q10; tests/god_declaration lists them)
-  inbox: ["raise_request", "withdraw_request", "grant_request", "decline_request", "requests_view", "request_view", "requests_waiting"],
+  // the approval inbox's reads (ADR-019 points 2 and 3; T-AGT01-02). Its four functions that change a request are operations, and
+  // their guards ask god_set_aside (revision v0.29, Q32 A, DEC-507: agt01-inbox-setaside settled; T-GOD03-02)
+  inbox: ["requests_view", "request_view", "requests_waiting"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job

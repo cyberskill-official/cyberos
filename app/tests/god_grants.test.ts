@@ -3,8 +3,8 @@
 // standing statement and recorded with its digest, each grant and revocation one entry of the GOD record; a holder who is not S
 // grants and revokes nothing, `[god:not_owner]`; ending a holder's admission and retiring a holding identity each add a revocation
 // entry; rotating a holder's credential adds a `credential` entry, the holding unchanged; S holds GOD while S, and after a handover
-// the new S holds it with no grant and the outgoing owner keeps it until revoked, each an entry, after an owner recovery as after a
-// handover (REQ-DIST-15; review round 1, M1). The identity is a users row of kind `service` that is never admitted, never in the
+// the new S holds it with no grant and the outgoing owner keeps it until revoked, each an entry; an owner recovery ends every other
+// holding, each a revocation entry (REQ-DIST-15, AC-65; revision v0.29, T-GOD03-02). The identity is a users row of kind `service` that is never admitted, never in the
 // waiting list or the people lists, never S and in no membership or role, whoever writes the row (L8); the service role writes no
 // holding row (L7); the refusals an identity meets for being neither S nor admitted carry declared codes, raised or answered as a
 // status's reason (M3). The GOD act's refusals (AC-GOD-01's act part) come with T-GOD02-03.
@@ -288,13 +288,16 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
     for (const t of ["org_admins", "memberships", "approver_assignments", "evidence_reviewer_designations"])
       expect((await q(`select count(*)::int as n from ${t} where user_id = $1`, [id]))[0], t).toEqual({ n: 0 });
   });
-  it("no GOD act makes an identity S: owner_never_service calls no god_set_aside; the four triggers stand, in origin mode, as defined (REQ-GOD-02, REQ-DIST-07; review round 4, L-d)", async () => {
-    // never set aside: an identity "can never ... be S" (REQ-GOD-02, the section 2 matrix row; DEC-370 B1), so the org_admins trigger
-    // raises god:not_owner (T-GOD02-04a) and calls no god_set_aside. The other three (no membership or project role) are a rule a
-    // GOD act may set aside (spec section 2 matrix, revision v0.26): T-GOD02-04b or -04c wraps them.
+  it("only a GOD act that names god:not_owner makes an identity S: owner_never_service asks god_set_aside for it; the four triggers stand, in origin mode, as defined (REQ-GOD-02, REQ-DIST-07; revision v0.29)", async () => {
+    // an identity is not S (REQ-GOD-02; DEC-370 B1), so the org_admins trigger raises god:not_owner (T-GOD02-04a). Under revision
+    // v0.29 (DEC-427, DEC-507; T-GOD03-02) a GOD act that names the code on the row or on the person sets it aside. The other three
+    // (no membership or project role) are a rule a GOD act may set aside (spec section 2 matrix, revision v0.26).
     const [{ src }] = await q<{ src: string }>(`select prosrc as src from pg_proc where proname = 'owner_never_service'`);
     expect(src).toMatch(/\[god:not_owner\]/);
-    expect(src).not.toMatch(/god_set_aside|god_act|is_current_god/);
+    // only inside a GOD act's work, each call its own statement: a trigger runs as the writer, who may not execute god_set_aside
+    // (the service role's write above)
+    expect(src).toMatch(/<<god_aside>> begin if coalesce\(current_setting\('cyberos\.god_act', true\), ''\) <> '' then if god_set_aside\('god:not_owner', 'org_admins', new\.id\) then exit god_aside; end if; end if;\s+<<god_aside>> begin if coalesce\(current_setting\('cyberos\.god_act', true\), ''\) <> '' then if god_set_aside\('god:not_owner', 'users', new\.user_id\) then exit god_aside; end if; end if; raise exception 'ERR_FORBIDDEN: \[god:not_owner\]/);
+    expect(src).not.toMatch(/is_current_god/);
     const triggers = await q<{ tbl: string; fn: string; enabled: string; def: string }>(`select t.tgrelid::regclass::text as tbl, p.proname as fn,
       t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as def from pg_trigger t join pg_proc p on p.oid = t.tgfoid
       where p.proname in ('owner_never_service', 'role_holder_person_only') and not t.tgisinternal order by 1`);
@@ -376,10 +379,12 @@ describe("ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-
     expect(await q(`select id from god_holders where user_id = $1 and effective_to is null`, [s1])).toEqual([{ id: row }]);
     expect(await rpc("is_current_god", [s1])).toBe(true);
   });
-  it("after an owner recovery the outgoing S keeps GOD as a holder, as after a handover: a row and a grant entry, until revoked (M1)", async () => {
-    // the outgoing S is the heir of the case before, who holds GOD only as S
+  it("an owner recovery ends every GOD holding but the new S's, each a revocation entry naming the recovery; the outgoing S held GOD only as S and holds nothing (REQ-DIST-15, AC-65; revision v0.29)", async () => {
+    // the outgoing S is the heir of the case before, who holds GOD only as S; the cases before left other holders with rows
     const [{ user_id: outgoing }] = await q<{ user_id: string }>(`select user_id from org_admins where effective_to is null`);
     expect(await q(`select id from god_holders where user_id = $1 and effective_to is null`, [outgoing])).toEqual([]);
+    const holders = await q<{ id: string; user_id: string; granted_by: string }>(`select id, user_id, granted_by from god_holders where effective_to is null`);
+    expect(holders.length).toBeGreaterThan(0);
     const named = await person();
     const [{ email }] = await q<{ email: string }>(`select email from users where id = $1`, [named]);
     expect((await rpc("start_owner_recovery", [email, "Pat Operator", "The owner can no longer sign in", randomUUID()])).status).toBe("started");
@@ -387,18 +392,16 @@ describe("ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-
     const r = await rpc("recover_owner", [named, randomUUID()]);
     expect(r).toMatchObject({ status: "moved", method: "owner-recovery-sign-in", from_user_id: outgoing, to_user_id: named });
     const e = await entries();
-    expect(e.map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id, x.subject_kind])).toEqual([
-      ["grant", "owner_recovery_sign_in", outgoing, outgoing, named, "god_holders"],   // the outgoing S keeps it, a row of their own
-      ["grant", "owner_recovery_sign_in", named, null, named, "installation_decisions"],   // the new S holds it as S, with no grant
-    ]);
-    expect(e.some((x) => x.entry_kind === "revocation")).toBe(false);
-    expect(await q(`select granted_by from god_holders where user_id = $1 and effective_to is null`, [outgoing])).toEqual([{ granted_by: outgoing }]);
-    expect(await rpc("is_current_god", [outgoing])).toBe(true);
-    expect(await rpc("is_current_god", [named])).toBe(true);
-    // the new S revokes it: one revocation entry, and the outgoing owner holds nothing
-    expect((await rpc("revoke_god", [outgoing, named, randomUUID()])).status).toBe("revoked");
+    const row = (x: { entry_kind: string; operation: string; holder_id: string; granter_id: string | null; approver_id: string; subject_kind: string; subject_id: string }) =>
+      [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id, x.subject_kind, x.subject_id].join(" ");
+    expect(e.filter((x) => x.entry_kind === "revocation").map(row).sort())
+      .toEqual(holders.map((h) => ["revocation", "owner_recovery_sign_in", h.user_id, h.granted_by, named, "god_holders", h.id].join(" ")).sort());
+    expect(e.filter((x) => x.entry_kind !== "revocation").map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id, x.subject_kind]))
+      .toEqual([["grant", "owner_recovery_sign_in", named, null, named, "installation_decisions"]]);   // the new S holds it as S, with no grant
+    expect(await q(`select user_id from god_holders where effective_to is null`)).toEqual([]);
     expect(await rpc("is_current_god", [outgoing])).toBe(false);
-    expect((await entries()).map((x) => [x.entry_kind, x.holder_id, x.approver_id])).toEqual([["revocation", outgoing, named]]);
+    for (const h of holders) expect(await rpc("is_current_god", [h.user_id]), h.user_id).toBe(false);
+    expect(await rpc("is_current_god", [named])).toBe(true);
     // (the last case of this file: S stays the person the recovery named)
   });
 });

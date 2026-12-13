@@ -16,10 +16,12 @@
 // environment and the report path, with no connection; (2) the configuration as above, then the email checked against
 // GOOGLE_WORKSPACE_DOMAIN (the database does not know the domain) and the operator and reason checked to carry no configured
 // secret, and the report as far as it is known before the call (everything but the database's answer) secret-scanned, all before
-// any connection; (3) the values against the world; then one call of start_owner_recovery, which records a pending owner recovery
-// and its decision and changes no role. Its report (default ./recover-owner-report.json) is written only when the owner recovery
-// was recorded; a refusal of the database is printed and changes nothing. Should the report still fail to be written after the
-// call, the run prints that the owner recovery is recorded, its time and expiry (never its email), and exits 1.
+// any connection; (3) the values against the world; then, in one transaction, end_maintenance_for_owner_recovery, which ends an
+// open maintenance window and records the end with the operator and the reason (revision v0.29; T-GOD03-02), and
+// start_owner_recovery, which records a pending owner recovery and its decision and changes no role. A refusal rolls back both.
+// Its report (default ./recover-owner-report.json) is written only when the owner recovery was recorded; a refusal of the
+// database is printed and changes nothing. Should the report still fail to be written after the call, the run prints that the
+// owner recovery is recorded, its time and expiry (never its email), and exits 1.
 // Exit codes: 0 done and verified, 1 refused or failed (the report says what ran), 2 usage. No secret is printed: every
 // line of output passes a filter that replaces the configured secrets.
 import { createHash, randomUUID } from "node:crypto";
@@ -172,7 +174,8 @@ async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
   const report = {
     format: REPORT_FORMAT, mode: opts.mode, outcome: "owner recovery pending", operator, started_at: new Date().toISOString(), finished_at: null,
     schema_version: null, configuration_digest: configDigest(values), configuration: FIELDS.map((f) => f.name),
-    owner_recovery: { email, reason, method: "owner-recovery-started", decision_id: null, started_at: null, expires_at: null, replaced_a_pending_one: null },
+    owner_recovery: { email, reason, method: "owner-recovery-started", decision_id: null, started_at: null, expires_at: null, replaced_a_pending_one: null,
+      maintenance_window_ended: null },
   };
   const unsafe = secretFindings(JSON.stringify(report, null, 2), named);
   if (unsafe.length) throw new PreflightError(`the report would carry ${[...new Set(unsafe)].join(", ")}; nothing was recorded`);
@@ -181,19 +184,26 @@ async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
   await verifyConfig(values, { fetch: fetchFn, connect });
   out("configuration: every value set and verified");
   const c = await connect(values.SDD_DATABASE_URL, { ca: readFileSync(values.SDD_DATABASE_CA_FILE, "utf8") });
-  let r, applied;
+  let r, applied, ended;
   try {
     await c.connect();
     applied = await readAppliedMigrations(c);
+    // an open maintenance window ends first, with its end recorded, so the recovery and the recovered sign-in are not refused
+    // by it (REQ-DIST-15; revision v0.29). One transaction: a refusal of the recovery keeps the window open.
+    await c.query("begin");
+    ended = (await c.query("select public.end_maintenance_for_owner_recovery($1, $2) as r", [operator, reason])).rows[0]?.r;
     r = (await c.query("select public.start_owner_recovery($1, $2, $3, $4) as r", [email, operator, reason, randomUUID()])).rows[0]?.r;
+    await c.query(r?.status === "started" ? "commit" : "rollback");
   } catch (e) {
+    await c.query("rollback").catch(() => {});
     if (e?.code === "42883") throw new PreflightError("the database has no owner recovery yet; upgrade it to a release that has it, then run this again");
     throw e;
   } finally { await c.end?.().catch(() => {}); }
   const state = r?.cause ?? (r?.reason === "core:never_owned" ? "never-owned" : r?.reason);
   if (r?.status !== "started") throw new PreflightError(`${OWNER_RECOVERY_REFUSALS[state] ?? `the database refused (${String(r?.reason ?? "no answer").slice(0, 40)})`}; nothing was changed`);
   Object.assign(report, { finished_at: new Date().toISOString(), schema_version: applied.length ? applied[applied.length - 1].version : "none" });
-  Object.assign(report.owner_recovery, { method: r.method, decision_id: r.decision_id, started_at: r.started_at, expires_at: r.expires_at, replaced_a_pending_one: r.replaced });
+  Object.assign(report.owner_recovery, { method: r.method, decision_id: r.decision_id, started_at: r.started_at, expires_at: r.expires_at, replaced_a_pending_one: r.replaced,
+    maintenance_window_ended: ended?.status === "cleared" ? { window_id: ended.window_id, ended_at: ended.ended_at } : null });
   let digest;
   try { digest = writeReport(reportPath, report, named); }
   catch (e) {   // recorded all the same: say so, with what identifies it (never the email), so the operator is not left without a record
@@ -202,6 +212,7 @@ async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
     return 1;
   }
   out(`report: ${reportPath} sha256 ${digest}`);
+  if (ended?.status === "cleared") out(`maintenance window ended: the owner recovery ended the window open since before this command, and recorded the end`);
   out(`owner recovery pending${r.replaced ? " (it replaces the one pending before)" : ""}: the person named takes the organization owner role at their next verified sign-in, until ${r.expires_at}; no role has changed`);
   return 0;
 }

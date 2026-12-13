@@ -645,11 +645,15 @@ describe("an operation that reaches a check of another record: the act's own sub
 });
 
 describe("the status-form refusals answer declared codes (DEC-398, DEC-403)", () => {
-  it("who is S: a cause of god:not_owner, never set aside (first_owner, hand_over_org_admin, start_owner_recovery)", async () => {
+  it("who is S: a cause of god:not_owner (first_owner never set aside; hand_over_org_admin set aside only by an act that names god:not_owner on the person; start_owner_recovery)", async () => {
     const closed = { status: "refused", reason: "god:not_owner", cause: "closed" };
     await run(async () => { expect(await status(`select first_owner($1, $2) as r`, [U.demo, rid()])).toEqual(closed); }, [every(), "users", U.demo]);
+    // the handover's causes: an act that names god:not_owner sets them aside (revision v0.29; T-GOD03-02:
+    // tests/god_set_aside_core.test.ts); every other code, and god:not_owner on another person, does not
     const self = { status: "refused", reason: "god:not_owner", cause: "self" };
-    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [every(), "users", U.stephen]);
+    const notOwner = () => every().filter((c) => c !== "god:not_owner");
+    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [notOwner(), "users", U.stephen]);
+    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [every(), "users", U.demo]);
     const fresh = await person(false);
     await run(async () => {
       expect(await status(`select hand_over_org_admin($1, $2, $3) as r`, [fresh, U.stephen, rid()])).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-admitted" });

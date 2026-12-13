@@ -5,7 +5,7 @@
 // act functions that make a real one are tested in tests/god_acts.test.ts.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, withRollback, asRole, U, type Db } from "./db";
+import { AUTH_STAND_IN, authStandIn, open, openLocal, seed, withRollback, asRole, U, type Db } from "./db";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_OPERATIONS, godRuleCodes } from "@/domain/god";
@@ -18,8 +18,9 @@ afterAll(async () => { await db.close?.(); });
 const INSTALLATION = "00000000-0000-0000-0000-000000000000";
 const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await db.query<T>(sql, params)).rows;
 const one = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await q<T>(sql, params))[0];
-/** A fixture act applying in this transaction, naming `codes` and the subject; cyberos.god_act names it, as god_run_operation does. */
-async function applyingAct(codes: string[], kind: string, id: string) {
+/** A fixture act applying in this transaction, naming `codes` and the subject; cyberos.god_act names it, as god_apply_act does.
+ *  Returns the act's id. */
+async function applyingAct(codes: string[], kind: string, id: string): Promise<string> {
   const act = randomUUID();
   await q(`select set_config('cyberos.core_write', 'restore', true)`);
   await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
@@ -28,6 +29,7 @@ async function applyingAct(codes: string[], kind: string, id: string) {
     [act, U.stephen, codes, kind, id, "0".repeat(64), randomUUID()]);
   await q(`select set_config('cyberos.core_write', '', true)`);
   await q(`select set_config('cyberos.god_act', $1, true)`, [act]);
+  return act;
 }
 /** Runs `fn` in a transaction that is rolled back, inside the fixture act when one is given. */
 const run = (fn: () => Promise<void>, act?: [string[], string, string]) =>
@@ -263,16 +265,18 @@ describe("read_module_events and the owner's records (review round 1, M2 and L2)
   });
 });
 
-describe("who is S is never set aside: set_first_owner_email's closed step and users_kind_fixed raise god:not_owner (DEC-370 B3, DEC-395)", () => {
-  // an act naming every rule code a GOD act names, and god:not_owner itself, on the refusal's own subject
-  const every = () => [...Object.keys(godRuleCodes()), "god:not_owner"];
-  it("the first-owner step, closed once an organization owner exists, stays closed inside any act", async () => {
+describe("who is S: set_first_owner_email's closed step and users_kind_fixed raise god:not_owner, which only an act that names it on the subject sets aside (DEC-370 B3, DEC-395; revision v0.29, T-GOD03-02)", () => {
+  // an act naming every rule code a GOD act names, on the refusal's own subject, but not god:not_owner; and one that names
+  // god:not_owner on another subject. The act that names it on the subject: the T-GOD03-02 block below
+  const every = () => Object.keys(godRuleCodes()).filter((c) => c !== "god:not_owner");
+  it("the first-owner step, closed once an organization owner exists, stays closed inside an act that does not name god:not_owner on the installation", async () => {
     const set = () => q(`select set_first_owner_email($1)`, [`new-${randomUUID().slice(0, 8)}@first-owner.example.test`]);
     const re = /ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed\./;
     await run(async () => { await expect(set()).rejects.toThrow(re); });
     await run(async () => { await expect(set()).rejects.toThrow(re); }, [every(), "installation", INSTALLATION]);
+    await run(async () => { await expect(set()).rejects.toThrow(re); }, [["god:not_owner"], "installation", randomUUID()]);
   });
-  it("a person never becomes an identity, nor an identity a person, inside any act", async () => {
+  it("a person never becomes an identity, nor an identity a person, inside an act that does not name god:not_owner on the person; an admitted person stays a person by the table's check", async () => {
     const id = await identity();
     const toService = () => q(`update users set kind = 'service' where id = $1`, [U.demo]);
     const toPerson = () => q(`update users set kind = 'person' where id = $1`, [id]);
@@ -280,6 +284,8 @@ describe("who is S is never set aside: set_first_owner_email's closed step and u
     await run(async () => { await expect(toService()).rejects.toThrow(re); });
     await run(async () => { await expect(toService()).rejects.toThrow(re); }, [every(), "users", U.demo]);
     await run(async () => { await expect(toPerson()).rejects.toThrow(re); }, [every(), "users", id]);
+    await run(async () => { await expect(toService()).rejects.toThrow(re); }, [["god:not_owner"], "users", id]);
+    await run(async () => { await expect(toService()).rejects.toThrow(/users_service_never_admitted/); }, [["god:not_owner"], "users", U.demo]);
   });
 });
 
@@ -450,5 +456,246 @@ describe("the module switch is set aside by an act naming module:module_off, ask
     });
     await run(async () => { await sddOff(); expect(await allowed("UPDATE")).toBe(true); expect(await allowed("TRUNCATE")).toBe(false); },
       [["module:module_off"], "packages", id]);
+  });
+});
+
+describe("who is S, the holdings and the operations of an act: each settable code is refused without an act and set aside by one that names it (revision v0.29, Q32 A, DEC-427, DEC-507; T-GOD03-02)", () => {
+  const forbidden = (code: string) => new RegExp(`^ERR_[A-Z_]+: \\[${code}\\] `);
+  const rid = () => randomUUID();
+  const sha = (t: string) => (t + "0".repeat(64)).replace(/[^0-9a-f]/g, "a").slice(0, 64);
+  /** A person with a Google sign-in account and a users row, admitted or not: the identity checks of the owner's role pass. */
+  const person = async (admitted = true) => {
+    const id = randomUUID(); const email = `p.${id.slice(0, 8)}@who-is-s.example.test`;
+    await q(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [id, email]);
+    await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+      [`g-${id}`, id, JSON.stringify({ email, email_verified: true })]);
+    await q(`insert into users (id, email, admitted_at) values ($1, $2, ${admitted ? "now()" : "null"})`, [id, email]);
+    return { id, email };
+  };
+  const status = async (sql: string, p: unknown[]) => (await one<{ r: { status: string } & Record<string, unknown> }>(sql, p)).r;
+  /** Refused with `code` without an act, then the same call inside a fixture act that names `codes` on the subject succeeds. */
+  async function settable(code: string, kind: string, id: string, call: () => Promise<unknown>, done: (r: unknown) => void, codes = [code]) {
+    await run(async () => { await expect(call()).rejects.toThrow(forbidden(code)); });
+    await run(async () => { await expect(call()).rejects.toThrow(forbidden(code)); }, [[code], kind, randomUUID()]);
+    await run(async () => { done(await call()); }, [codes, kind, id]);
+  }
+  beforeAll(async () => { await authStandIn(db); });
+
+  it("grant_god and revoke_god: god:not_owner for anyone but S, and god:session_only on another channel; each a holding entry", async () => {
+    // each call grants GOD to a new person, inside a transaction that is rolled back
+    const call = (actor: string, channel = "session") => async () => {
+      const p = await person();
+      return status(`select grant_god($1::uuid, $2::uuid, $3::uuid, $4::text) as r`, [p.id, actor, rid(), channel]);
+    };
+    await run(async () => { await expect(call(U.demo)()).rejects.toThrow(forbidden("god:not_owner")); });
+    await run(async () => { await expect(call(U.stephen, "agent")()).rejects.toThrow(forbidden("god:session_only")); });
+    await run(async () => {
+      await applyingAct(["god:not_owner", "god:session_only"], "users", "00000000-0000-0000-0000-00000000aaaa");   // another subject
+      await expect(call(U.demo, "agent")()).rejects.toThrow(forbidden("god:session_only"));
+    });
+    await run(async () => {
+      const p = await person();
+      await applyingAct(["god:not_owner", "god:session_only"], "users", p.id);
+      expect(await status(`select grant_god($1::uuid, $2::uuid, $3::uuid, 'agent') as r`, [p.id, U.demo, rid()])).toMatchObject({ status: "granted" });
+      expect(await q(`select granted_by from god_holders where user_id = $1 and effective_to is null`, [p.id])).toEqual([{ granted_by: U.demo }]);
+      expect(await q(`select entry_kind, operation, granter_id from god_record where holder_id = $1 order by seq`, [p.id]))
+        .toEqual([{ entry_kind: "grant", operation: "grant_god", granter_id: U.demo }]);
+      expect(await status(`select revoke_god($1, $2, $3, 'agent') as r`, [p.id, U.demo, rid()])).toMatchObject({ status: "revoked" });
+      expect(await q(`select entry_kind from god_record where holder_id = $1 order by seq`, [p.id])).toEqual([{ entry_kind: "grant" }, { entry_kind: "revocation" }]);
+    });
+  });
+  it("correct_god_entry (god:not_corrector), set_answerable_person (god:not_answerable_changer) and revoke_direction_token (god:not_token_revoker)", async () => {
+    // the entry to correct: S's grant of GOD to a person, in the same transaction
+    const entry = async () => {
+      await q(`select grant_god($1::uuid, $2::uuid, $3::uuid, 'session')`, [U.demo, U.stephen, rid()]);
+      return (await one<{ seq: string }>(`select max(seq)::text as seq from god_record`)).seq;
+    };
+    await settable("god:not_corrector", "installation", INSTALLATION,
+      async () => status(`select correct_god_entry($1::bigint, 'The operation was another.', '{"operation": "x"}'::jsonb, $2, $3) as r`, [await entry(), U.demo, rid()]),
+      (r) => expect(r).toMatchObject({ status: "recorded" }));
+    await withRollback(db, async () => {
+      const i = await identity();
+      await db.exec("savepoint s");
+      await expect(q(`select set_answerable_person($1, $2, $3, $4)`, [i, U.demo, U.demo, rid()])).rejects.toThrow(forbidden("god:not_answerable_changer"));
+      await db.exec("rollback to savepoint s");
+      await applyingAct(["god:not_answerable_changer"], "service_identities", i);
+      expect(await status(`select set_answerable_person($1, $2, $3, $4) as r`, [i, U.demo, U.demo, rid()])).toMatchObject({ status: "changed" });
+    });
+    await withRollback(db, async () => {
+      const i = await identity();
+      await q(`select create_direction_token($1, 's-who', now() + interval '1 hour', $2, $3, $4)`, [i, sha("who"), U.stephen, rid()]);
+      const [{ id: token }] = await q<{ id: string }>(`select id from god_direction_tokens where identity = $1`, [i]);
+      await db.exec("savepoint s");
+      await expect(q(`select revoke_direction_token($1, $2, $3)`, [token, U.demo, rid()])).rejects.toThrow(/^ERR_NOT_FOUND: \[god:not_token_revoker\] /);
+      await db.exec("rollback to savepoint s");
+      await applyingAct(["god:not_token_revoker"], "installation", INSTALLATION);
+      expect(await status(`select revoke_direction_token($1, $2, $3) as r`, [token, U.demo, rid()])).toMatchObject({ status: "revoked" });
+    });
+  });
+  it("the owner's handover: god:not_owner for anyone but S, for the owner's own name and for a person not admitted; by an act it records the act and keeps a pending recovery", async () => {
+    await withRollback(db, async () => {
+      const p = await person();
+      await db.exec("savepoint s");
+      await expect(q(`select hand_over_org_admin($1, $2, $3)`, [p.id, U.demo, rid()])).rejects.toThrow(forbidden("god:not_owner"));
+      await db.exec("rollback to savepoint s");
+      expect(await status(`select hand_over_org_admin($1, $2, $3) as r`, [U.stephen, U.stephen, rid()])).toEqual({ status: "refused", reason: "god:not_owner", cause: "self" });
+      const away = await person(false);
+      expect(await status(`select hand_over_org_admin($1, $2, $3) as r`, [away.id, U.stephen, rid()])).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-admitted" });
+      // a recovery is pending; the act's handover keeps it, and its decision names the act
+      expect((await status(`select start_owner_recovery($1, 'Pat Operator', 'Locked out', $2) as r`, [(await person()).email, rid()])).status).toBe("started");
+      const act = await applyingAct(["god:not_owner"], "users", away.id);
+      const r = await status(`select hand_over_org_admin($1, $2, $3) as r`, [away.id, U.demo, rid()]);
+      expect(r).toMatchObject({ status: "moved", from_user_id: U.stephen, to_user_id: away.id });
+      expect(await q(`select method, god_act_id from installation_decisions where id = $1`, [r.decision_id])).toEqual([{ method: "handover", god_act_id: act }]);
+      expect((await one<{ n: number }>(`select count(*)::int as n from owner_recovery_pending()`)).n).toBe(1);
+    });
+  });
+  it("an identity becomes S only by an act that names god:not_owner on it: the handover's identity checks and owner_never_service", async () => {
+    await withRollback(db, async () => {
+      const i = await identity();
+      await db.exec("savepoint s");
+      await expect(q(`insert into org_admins (user_id, created_by) values ($1, $2)`, [i, U.stephen])).rejects.toThrow(forbidden("god:not_owner"));
+      await db.exec("rollback to savepoint s");
+      expect((await status(`select hand_over_org_admin($1, $2, $3) as r`, [i, U.stephen, rid()])).status).toBe("refused");
+      await applyingAct(["god:not_owner"], "users", i);
+      expect(await status(`select hand_over_org_admin($1, $2, $3) as r`, [i, U.stephen, rid()])).toMatchObject({ status: "moved", to_user_id: i });
+      expect((await one<{ y: boolean }>(`select is_org_admin($1) as y`, [i])).y).toBe(true);
+    });
+  });
+  it("users_kind_fixed, set_first_owner_email and end_admission of S: god:not_owner, set aside by an act that names it on the record", async () => {
+    await settable("god:not_owner", "users", U.pending, () => q(`update users set kind = 'service' where id = $1 returning kind`, [U.pending]),
+      (r) => expect(r).toEqual([{ kind: "service" }]));
+    await settable("god:not_owner", "installation", INSTALLATION, () => q(`select set_first_owner_email('first.owner@example.test')`),
+      (r) => expect(r).toHaveLength(1));
+    await settable("god:not_owner", "users", U.stephen,
+      () => status(`select end_admission($1, 'Left', $1, $2) as r`, [U.stephen, rid()]), (r) => expect(r).toMatchObject({ status: "ended" }),
+      // S's other refusals, which the same act names on S: S is an approver and answers for identities in the seed
+      ["god:not_owner", "core:person_is_approver", "core:person_is_evidence_reviewer", "core:person_is_answerable"]);
+  });
+  it("register_service_identity, rotate_service_credential and retire_service_identity by anyone but S: god:not_owner", async () => {
+    await settable("god:not_owner", "installation", INSTALLATION,
+      () => status(`select register_service_identity('agent who', $1, false, now() + interval '30 days', $2, $3, $4) as r`, [U.stephen, sha("reg"), U.demo, rid()]),
+      (r) => expect(r).toMatchObject({ status: "registered" }));
+    await withRollback(db, async () => {
+      const i = await identity();
+      await db.exec("savepoint s");
+      await expect(q(`select rotate_service_credential($1, now() + interval '30 days', $2, $3, $4)`, [i, sha("rot"), U.demo, rid()])).rejects.toThrow(forbidden("god:not_owner"));
+      await db.exec("rollback to savepoint s");
+      await q(`select grant_god($1, 'This identity may set aside any rule (R-54).', $2, $3, 'session')`, [i, U.stephen, rid()]);
+      await db.exec("savepoint t");
+      await expect(q(`select retire_service_identity($1, $2, $3)`, [i, U.demo, rid()])).rejects.toThrow(forbidden("god:not_owner"));
+      await db.exec("rollback to savepoint t");
+      await applyingAct(["god:not_owner", "core:not_owner"], "service_identities", i);
+      expect(await status(`select rotate_service_credential($1, now() + interval '30 days', $2, $3, $4) as r`, [i, sha("rot"), U.demo, rid()])).toMatchObject({ status: "rotated" });
+      expect((await status(`select retire_service_identity($1, $2, $3) as r`, [i, U.demo, rid()])).status).toBe("retired");
+    });
+  });
+  it("the approval inbox and the paired credential: their guards' rule codes, set aside by an act that names them on the record", async () => {
+    await withRollback(db, async () => {
+      const raised = await status(`select raise_request('open_choice', null, $1::jsonb, 'r', 'g', 'd', $2, $3) as r`,
+        [JSON.stringify({ question: "Held open?" }), U.demo, rid()]);
+      const request = (raised.request as { id: string }).id;
+      await db.exec("savepoint s");
+      await expect(q(`select withdraw_request($1, $2, $3)`, [request, U.outsider, rid()])).rejects.toThrow(/^ERR_NOT_FOUND: \[agent:not_request_party\] /);
+      await db.exec("rollback to savepoint s");
+      await applyingAct(["agent:not_request_party"], "approval_requests", request);
+      expect(await status(`select withdraw_request($1, $2, $3) as r`, [request, U.outsider, rid()])).toMatchObject({ status: "withdrawn" });
+    });
+    await withRollback(db, async () => {
+      const [{ id: cred }] = await q<{ id: string }>(`insert into paired_credentials (user_id, device_label, source, hash, expires_at)
+        values ($1, 'who laptop', 'cli', $2, now() + interval '1 day') returning id`, [U.demo, sha("cred-who")]);
+      await db.exec("savepoint s");
+      await expect(q(`select revoke_paired_credential($1, $2, $3)`, [cred, U.outsider, rid()])).rejects.toThrow(/^ERR_NOT_FOUND: \[channel:not_credential_party\] /);
+      await db.exec("rollback to savepoint s");
+      await applyingAct(["channel:not_credential_party"], "paired_credentials", cred);
+      expect(await status(`select revoke_paired_credential($1, $2, $3) as r`, [cred, U.outsider, rid()])).toMatchObject({ status: "revoked" });
+    });
+  });
+  it("the cancel of a pending recovery: never set aside; refused to an S who got the role by a GOD act and to the S that one handed over to, until the recovery's sign-in (ADR-016 point 2)", async () => {
+    // a database of its own: each step commits, as the chain reads the decisions' times, which one transaction would make equal
+    const x = await openLocal();
+    try {
+      await seed(x); await x.exec(AUTH_STAND_IN);
+      const xq = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await x.query<T>(sql, p)).rows;
+      const xr = async (sql: string, p: unknown[]) => (await xq<{ r: Record<string, unknown> & { status: string } }>(sql, p))[0].r;
+      const xperson = async () => {
+        const id = randomUUID(); const email = `p.${id.slice(0, 8)}@who-is-s.example.test`;
+        await xq(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [id, email]);
+        await xq(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`, [`g-${id}`, id, JSON.stringify({ email, email_verified: true })]);
+        await xq(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [id, email]);
+        return { id, email };
+      };
+      const refusedCancel = async (actor: string, decision: unknown) => {
+        await expect(xq(`select cancel_owner_recovery($1, $2, $3)`, [actor, decision, rid()])).rejects.toThrow(forbidden("god:recovery_cancel_not_owner"));
+      };
+      const heir = await xperson(); const next = await xperson(); const named = await xperson();
+      const started = await xr(`select start_owner_recovery($1, 'Pat Operator', 'Locked out', $2) as r`, [named.email, rid()]);
+      // a GOD act hands the role over: its decision names the act, and the recovery stays pending
+      await x.exec("begin");
+      const act = randomUUID();
+      await xq(`select set_config('cyberos.core_write', 'restore', true)`);
+      await xq(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+                  state, applying_txid, approved_by, request_id)
+                values ($1, $2, 'owner:fixture', 'hand_over_org_admin', '{god:not_owner}', 'users', $3, $4, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, $5)`,
+        [act, U.stephen, heir.id, "0".repeat(64), rid()]);
+      await xq(`select set_config('cyberos.core_write', '', true)`);
+      await xq(`select set_config('cyberos.god_act', $1, true)`, [act]);
+      expect((await xr(`select hand_over_org_admin($1, $2, $3) as r`, [heir.id, U.demo, rid()])).status).toBe("moved");
+      await x.exec("commit");
+      expect(await xq(`select count(*)::int as n from owner_recovery_pending()`)).toEqual([{ n: 1 }]);
+      await refusedCancel(heir.id, started.decision_id);
+      // a handover by that S, with no act: the next S got the role from a GOD act's S; refused too, and the recovery stays pending
+      expect((await xr(`select hand_over_org_admin($1, $2, $3) as r`, [next.id, heir.id, rid()])).status).toBe("moved");
+      expect(await xq(`select count(*)::int as n from owner_recovery_pending()`)).toEqual([{ n: 1 }]);
+      await refusedCancel(next.id, started.decision_id);
+      // no maintenance window starts while the recovery is pending
+      await expect(xq(`select set_maintenance(true, 'upgrade', $1, $2)`, [next.id, rid()])).rejects.toThrow(forbidden("god:recovery_cancel_not_owner"));
+      // the recovery's sign-in starts the chain again: the recovered S cancels a later recovery
+      expect(await xr(`select recover_owner($1, $2) as r`, [named.id, rid()])).toMatchObject({ status: "moved", to_user_id: named.id });
+      const again = await xr(`select start_owner_recovery($1, 'Pat Operator', 'Again', $2) as r`, [heir.email, rid()]);
+      expect(await xr(`select cancel_owner_recovery($1, $2, $3) as r`, [named.id, again.decision_id, rid()])).toMatchObject({ status: "cancelled" });
+    } finally { await x.close(); }
+  }, 120_000);
+  it("the decisions of the owner's role: a GOD act changes no method, time or act, deletes no handover by a GOD act, and adds no first-owner or recovery decision; another decision as before", async () => {
+    await withRollback(db, async () => {
+      // the decision of a handover by a GOD act (written here without one), and one of a handover without an act
+      const [{ id: byAct }] = await q<{ id: string }>(`insert into installation_decisions (method, actor_id, email, request_id, god_act_id)
+        values ('handover', $1, 'x@example.test', $2, $3) returning id`, [U.stephen, rid(), randomUUID()]);
+      const [{ id: plain }] = await q<{ id: string }>(`insert into installation_decisions (method, actor_id, email, request_id)
+        values ('handover', $1, 'y@example.test', $2) returning id`, [U.stephen, rid()]);
+      await applyingAct(["core:record_immutable"], "installation_decisions", byAct);
+      for (const sql of [`update installation_decisions set method = 'first-owner', god_act_id = null where id = $1`, `update installation_decisions set decided_at = now() - interval '1 day' where id = $1`,
+        `update installation_decisions set god_act_id = gen_random_uuid() where id = $1`, `delete from installation_decisions where id = $1`]) {
+        await db.exec("savepoint s");
+        await expect(q(sql, [byAct]), sql).rejects.toThrow(forbidden("god:recovery_cancel_not_owner"));
+        await db.exec("rollback to savepoint s");
+      }
+      for (const method of ["first-owner", "owner-recovery-started", "owner-recovery-cancelled", "owner-recovery-sign-in"]) {
+        await db.exec("savepoint s");
+        await expect(q(`insert into installation_decisions (method, actor_id, email, request_id) values ($1, $2, 'x@example.test', $3)`, [method, U.stephen, rid()]), method)
+          .rejects.toThrow(forbidden("god:recovery_cancel_not_owner"));
+        await db.exec("rollback to savepoint s");
+      }
+      // the other decision is the act's subject in no way here: forbid_change refuses it, as before (core:record_immutable)
+      await db.exec("savepoint s");
+      await expect(q(`delete from installation_decisions where id = $1`, [plain])).rejects.toThrow(/\[core:record_immutable\]/);
+      await db.exec("rollback to savepoint s");
+    });
+  });
+  it("start_owner_recovery: not never-owned once a first-owner decision exists; the current owner's address only while that owner is admitted under it; the recovered sign-in admits S again and sets S's email", async () => {
+    await withRollback(db, async () => {
+      const s = await person();
+      expect((await status(`select hand_over_org_admin($1, $2, $3) as r`, [s.id, U.stephen, rid()])).status).toBe("moved");
+      expect(await status(`select start_owner_recovery($1, 'Pat Operator', 'Locked out', $2) as r`, [s.email, rid()]))
+        .toEqual({ status: "refused", reason: "god:not_owner", cause: "current-owner" });
+      // S's admission ended and S's users email changed (as a GOD act may do): the recovery names S's own sign-in address
+      await q(`update users set admitted_at = null, email = 'changed.by.an.act@example.test' where id = $1`, [s.id]);
+      expect((await status(`select start_owner_recovery($1, 'Pat Operator', 'Locked out', $2) as r`, [s.email, rid()])).status).toBe("started");
+      expect(await status(`select recover_owner($1, $2) as r`, [s.id, rid()])).toMatchObject({ status: "moved", from_user_id: s.id, to_user_id: s.id });
+      expect(await q(`select email, admitted_at is not null as admitted from users where id = $1`, [s.id])).toEqual([{ email: s.email, admitted: true }]);
+      expect((await one<{ y: boolean }>(`select is_org_admin($1) as y`, [s.id])).y).toBe(true);
+      expect((await one<{ n: number }>(`select count(*)::int as n from owner_recovery_pending()`)).n).toBe(0);
+      expect(await q(`select count(*)::int as n from installation_decisions where method = 'owner-recovery-sign-in' and actor_id = $1`, [s.id])).toEqual([{ n: 1 }]);
+    });
   });
 });

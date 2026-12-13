@@ -64,7 +64,8 @@ const writeFunctions = async () => (await db.query<{ proname: string; sig: strin
  *  function that takes the channel checks the channel first, as its only statement before the guard: it refuses a credential
  *  before anything else, and writes nothing (REQ-CH-06, ADR-017 point 4; T-CH01-01). The sweep calls it with the channel
  *  session, so the guard still refuses each call. */
-const CHANNEL_CHECK = String.raw`if p_channel is distinct from 'session' then\s+raise exception '[^']*(?:''[^']*)*' using errcode = 'P0001';\s+end if;\s+`;
+// the channel check before the guard; S's session-only functions ask god_set_aside for god:session_only in it (revision v0.29; T-GOD03-02)
+const CHANNEL_CHECK = String.raw`if p_channel is distinct from 'session'(?: and not god_set_aside\('god:session_only', '[a-z_]+', [a-z_():]+\))? then\s+raise exception '[^']*(?:''[^']*)*' using errcode = 'P0001';\s+end if;\s+`;
 const guardFirst = (src: string) => {
   const i = src.search(/\bbegin\b/i);
   return i >= 0 && /^\s*($|declare\b)/i.test(src.slice(0, i)) && new RegExp(`^begin\\s+(${CHANNEL_CHECK})?perform maintenance_guard\\(\\);`, "i").test(src.slice(i));

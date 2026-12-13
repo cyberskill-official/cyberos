@@ -150,7 +150,8 @@ describe.skipIf(REMOTE)("a person's act through the routes (AC-GOD-02, the state
     as(U.outsider);
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub })).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
     as(U.stephen);
-    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["god:not_owner"] })).toMatchObject({ status: 403, body: { reason: "not_owner" } });
+    // a code no act sets aside; god:not_owner is one an act names from revision v0.29 (T-GOD03-02: tests/god_acts.test.ts)
+    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["god:statement_not_approved"] })).toMatchObject({ status: 403, body: { reason: "statement_not_approved" } });
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: "0".repeat(64) })).toMatchObject({ status: 412 });
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["C-99"] })).toMatchObject({ status: 422 });
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: "C-26" })).toMatchObject({ status: 422 });

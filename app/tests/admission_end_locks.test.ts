@@ -10,7 +10,8 @@
 // the person's paired credentials and uses up their open approved pairings after the users row. redeem_pairing_code,
 // approve_pairing and revoke_paired_credential lock that users row FOR KEY SHARE first (security review of 08ac048bb).
 // god_act_subject_lock holds the act's subject lock and the race check once (review of 736ca8df8, L-c). An act of
-// cancel_owner_recovery takes the owner lock before the GOD record's lock, as a handover does (review of e10bed65c, M1).
+// hand_over_org_admin takes the owner lock before the GOD record's lock, as the handover itself does (review of e10bed65c, M1;
+// revision v0.29: the cancel of an owner recovery is no operation, and the handover is one, T-GOD03-02).
 //
 // Two parts. The first reads the order of the locks in the function bodies of the schema snapshot; it runs everywhere. The second
 // runs the calls at the same time on real Postgres (staging only: PGlite is one connection, so nothing interleaves there). A
@@ -75,10 +76,10 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
       const at = places(b, [/lock table installation_settings in exclusive mode;/, GOD_RECORD]);
       expect(increasing(at), fn).toBe(true);
     });
-  it("an act of cancel_owner_recovery takes the owner lock before the GOD record's lock", () => {
+  it("an act of hand_over_org_admin takes the owner lock before the GOD record's lock", () => {
     // only for a party of a proposed act (review of c5448bb62, low 1)
-    expect(body("approve_god_act")).toMatch(/o\.fn = 'cancel_owner_recovery' and g\.state = 'proposed' and p_actor is not null\s+and \(p_actor = coalesce\(g\.directing_user_id, g\.holder\) or p_actor = g\.holder or is_org_admin\(p_actor\)\)\) then\s+lock table installation_settings in exclusive mode;/);
-    expect(body("propose_god_act")).toMatch(/if v_unattended and op\.fn = 'cancel_owner_recovery' then lock table installation_settings in exclusive mode; end if;/);
+    expect(body("approve_god_act")).toMatch(/o\.fn = 'hand_over_org_admin' and g\.state = 'proposed' and p_actor is not null\s+and \(p_actor = coalesce\(g\.directing_user_id, g\.holder\) or p_actor = g\.holder or is_org_admin\(p_actor\)\)\) then\s+lock table installation_settings in exclusive mode;/);
+    expect(body("propose_god_act")).toMatch(/if v_unattended and op\.fn = 'hand_over_org_admin' then lock table installation_settings in exclusive mode; end if;/);
   });
   it.each(["appoint_approver", "add_member", "designate_evidence_reviewer"])("%s locks the project, then the users row", (fn) => {
     const at = places(body(fn), [/from projects where id = p_project for update/, /from users where id = p_user for share/]);
@@ -267,14 +268,15 @@ describe.skipIf(!REMOTE)("an act of end_admission and a membership that starts w
   }, 120_000);
 });
 
-describe.skipIf(!REMOTE)("an act of cancel_owner_recovery and a handover at the same time (staging; review of e10bed65c, M1)", () => {
+describe.skipIf(!REMOTE)("an act of hand_over_org_admin and a handover at the same time (staging; review of e10bed65c, M1)", () => {
   it("the approval waits for the owner lock before the GOD record's lock, so the handover's next lock does not wait for it", async () => {
-    const inst = (await db.query<{ id: string }>(`select god_installation_id()::text as id`)).rows[0].id;
-    const args = JSON.stringify({ p_decision_id: randomUUID() });
-    const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256('cancel_owner_recovery', 'installation', $1, god_operation_input('cancel_owner_recovery', $2::jsonb, $1)) as d`, [inst, args])).rows[0].d;
+    // the act names S as the person to hand over to and does not name god:not_owner: when it applies the handover refuses `self`,
+    // which is enough here
+    const args = JSON.stringify({});
+    const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256('hand_over_org_admin', 'users', $1, god_operation_input('hand_over_org_admin', $2::jsonb, $1)) as d`, [U.stephen, args])).rows[0].d;
     const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
-      `select propose_god_act('cancel_owner_recovery', $1::jsonb, 'installation', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
-      [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), inst, sha, args, U.stephen, randomUUID()])).rows[0].r;
+      `select propose_god_act('hand_over_org_admin', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
+      [JSON.stringify(["C-26", "channel:approval_needs_session"]), U.stephen, sha, args, U.stephen, randomUUID()])).rows[0].r;
     await withSessions(db, 2, async ([a, h]) => {
       // session h does what hand_over_org_admin does first: the owner lock, then the GOD record's lock
       await h.query("begin");

@@ -700,23 +700,26 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
     });
   });
 
-  it("refused for the current owner's present address when their auth account's email has changed since the users row was written", async () => {
+  it("started for the current owner's present address when their auth account's email has changed since the users row was written: current-owner only while S's users email is the sign-in address (revision v0.29)", async () => {
+    // T-GOD03-02: current-owner refuses only while the owner is admitted and their users email is their sign-in address; else the
+    // recovery may name S, and the recovered sign-in admits S again and sets S's users email to the verified address
     await withRollback(db, async () => {
       const [s] = await currentOwner();
       const present = unique("renamed.owner");   // the address the recovered sign-in would match: the auth account's
       expect((await db.query(`update auth.users set email = $2 where id = $1 returning id`, [s, present])).rows).toHaveLength(1);
       expect((await db.query<{ email: string }>(`select email from users where id = $1`, [s])).rows[0].email).not.toBe(present);
       const before = await world();
-      expect(await start(` ${present.toUpperCase()} `)).toEqual({ status: "refused", reason: "god:not_owner", cause: "current-owner" });
-      expect(await world()).toEqual(before);
+      expect(await start(` ${present.toUpperCase()} `)).toMatchObject({ status: "started", method: "owner-recovery-started" });
+      expect(await pending()).toMatchObject({ email: present.toLowerCase() });
+      expect((await world()).owners).toEqual(before.owners);
     });
   });
 
   for (const admittedBefore of [false, true]) {
-    it(`the named person's verified Google-only sign-in (${admittedBefore ? "already admitted" : "not yet admitted"}) makes them the only S in one act with a decision; a second sign-in changes nothing; override holders and memberships unchanged`, async () => {
+    it(`the named person's verified Google-only sign-in (${admittedBefore ? "already admitted" : "not yet admitted"}) makes them the only S in one act with a decision; a second sign-in changes nothing; every other GOD holding ended, memberships unchanged`, async () => {
       await withRollback(db, async () => {
         const [s] = await currentOwner();
-        await rpc("grant_god", [s, s, randomUUID()]);   // S holds the override right: it stays with them (DEC-262)
+        await rpc("grant_god", [s, s, randomUUID()]);   // S holds the override right: the sign-in ends it (revision v0.29; T-GOD03-02)
         const heir = await signedIn("heir", { admitted: admittedBefore });
         const email = await emailOf(heir);
         await start(email);
@@ -739,8 +742,11 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
         else { expect(heirRow(after.users).admitted_at).toBeTruthy(); expect(heirRow(after.users).admitted_by).toBe(heir); }
         expect(after.users.filter((u) => u.id !== heir)).toEqual(before.users.filter((u) => u.id !== heir));
         expect(after.memberships).toEqual(before.memberships);
-        expect(after.god).toEqual(before.god);
-        expect(after.god.filter((g) => g.effective_to === null).map((g) => g.user_id)).toContain(s);
+        // every GOD holding but the new S's ends at the sign-in, revoked by the new S (each with its revocation entry: god_grants.test.ts)
+        const wasCurrent = new Set(before.god.filter((g) => g.effective_to === null).map((g) => g.id));
+        expect(after.god.map((g) => (wasCurrent.has(g.id) ? { ...g, effective_to: null, revoked_by: null } : g))).toEqual(before.god);
+        expect(after.god.filter((g) => g.effective_to === null)).toEqual([]);
+        expect(after.god.find((g) => g.user_id === s)).toMatchObject({ revoked_by: heir });
         // a second sign-in by them, the former owner's, a retry of the same request: nothing more; the first-owner step stays refused
         expect(await recover(heir)).toEqual({ status: "nothing" });
         expect(await recover(s)).toEqual({ status: "nothing" });
