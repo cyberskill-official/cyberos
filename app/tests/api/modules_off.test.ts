@@ -43,7 +43,7 @@ const methodsOf = (r: (typeof ROUTES)[number]) => METHODS.filter((m) => new RegE
 const setSdd = (s: "on" | "off") => state.db!.query(`select set_module_state('sdd', $1, $2, $3)`, [s, U.stephen, randomUUID()]);
 const stored = async () => (await state.db!.query<{ n: number }>(`select (select count(*)::int from request_log) + (select count(*)::int from projects)
   + (select count(*)::int from packages) + (select count(*)::int from pairing_failures) + (select count(*)::int from journal) as n`)).rows[0].n;
-const OFF_BODY = { error: "UNPROCESSABLE", message: moduleOffMessage(SDD), reason: "module_off", module: "sdd", state: "off" };
+const OFF_BODY = { error: "UNPROCESSABLE", message: moduleOffMessage(SDD), reason: "module:module_off", module: "sdd", state: "off" };
 const DEVICE_TOKEN = "device-token-for-module-tests-0123456789";
 /** A paired device's token (its device row is stored before SDD goes off) and a token no device holds. */
 const TOKEN = { authorization: `Bearer ${DEVICE_TOKEN}` };

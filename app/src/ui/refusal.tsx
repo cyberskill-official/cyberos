@@ -31,6 +31,14 @@ const BY_STATUS: Record<number, string> = { 401: "UNAUTHENTICATED", 403: "FORBID
 const str = (d: unknown, k: string): string | undefined =>
   d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined;
 
+/** The bare code of an answer's `reason` when the reason is of the declaration `kind` (`team`, `module`, `god`, `core`, `sdd` or
+ *  a route's qualifier), else null. The API answers each declared code qualified (`team:full`; spec REQ-UI-02, AC-92), and a
+ *  screen that compares a bare code removes the qualifier here, so a code of one declaration is never read as another's. */
+export function codeOf(data: unknown, kind: string): string | null {
+  const reason = str(data, "reason");
+  return reason?.startsWith(`${kind}:`) ? reason.slice(kind.length + 1) : null;
+}
+
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
@@ -43,7 +51,7 @@ export function refusalSentence(r: Resp): string {
   if (mod && Object.hasOwn(MODULE_CODE_TEXT, mod)) { const t = MODULE_CODE_TEXT[mod as keyof typeof MODULE_CODE_TEXT]; return `${t.sentence} ${t.clears}`; }
   // a team-size refusal: its declared sentence and who clears it; the code stays in the detail (REQ-TEAM-09). Read only when the
   // message carries that team code: a god or core refusal's reason may share the name (not_owner; review round 2, L-c)
-  const team = str(r.data, "reason");
+  const team = codeOf(r.data, "team");
   if (isTeamCode(team) && (str(r.data, "message") ?? "").startsWith(`[team:${team}]`)) return `${TEAM_CODES[team].sentence} ${teamClears(team, str(r.data, "message"))}`;
   const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
   const msg = str(r.data, "message"), said = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";

@@ -37,7 +37,7 @@ describe("Require full separation (REQ-TEAM-07, AC-TEAM-06)", () => {
       as(who);
       for (const required of [true, false]) {
         const r = await put({ required, requestId: randomUUID() });
-        expect([r.status, r.body.error, r.body.reason], who).toEqual([403, "FORBIDDEN", "not_owner"]);
+        expect([r.status, r.body.error, r.body.reason], who).toEqual([403, "FORBIDDEN", "team:not_owner"]);
         expect(r.body.message).toMatch(/^\[team:not_owner\] /);
         expect(refusalSentence({ ok: false, status: r.status, data: r.body })).toBe(`${TEAM_CODES.not_owner.sentence} ${TEAM_CODES.not_owner.clears}`);
       }

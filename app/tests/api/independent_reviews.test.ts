@@ -63,7 +63,7 @@ const body = (sha: string, uploadId: string | null, o: Record<string, unknown> =
 const postRevision = (f: Fx, b: Record<string, unknown>) => res(revisionPost(req("POST", b), ctx({ revisionId: f.rev.id })));
 const postVersion = (f: Fx, b: Record<string, unknown>) => res(submissionPost(req("POST", b), ctx({ submissionId: f.sub.id })));
 const refusedWith = (x: { status: number; body: Record<string, unknown> }, code: keyof typeof TEAM_CODES) => {
-  expect([x.status, x.body.error, x.body.reason]).toEqual([422, "UNPROCESSABLE", code]);
+  expect([x.status, x.body.error, x.body.reason]).toEqual([422, "UNPROCESSABLE", `team:${code}`]);
   expect(refusalSentence({ ok: false, status: x.status, data: x.body })).toBe(`${TEAM_CODES[code].sentence} ${TEAM_CODES[code].clears}`);
 };
 

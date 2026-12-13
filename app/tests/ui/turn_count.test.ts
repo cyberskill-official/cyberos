@@ -79,7 +79,7 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
   // T-MOD01-08 audit, L-5: the count's module switched off while the page is open
   it("a module_off answer is read from its code; the refresh hands it on and the part hides the count", async () => {
     const sdd = MODULES.find((m) => m.id === "sdd")!;
-    const off = () => Response.json({ error: "UNPROCESSABLE", reason: "module_off", module: "sdd", state: "off", message: moduleOffMessage(sdd) }, { status: 422 });
+    const off = () => Response.json({ error: "UNPROCESSABLE", reason: "module:module_off", module: "sdd", state: "off", message: moduleOffMessage(sdd) }, { status: 422 });
     expect(await withFetch(async () => off())).toBe(TURN_OFF);
     expect(await withFetch(async () => Response.json({ error: "UNPROCESSABLE", message: "[module:core:off] x" }, { status: 422 }))).toBeNull();
     expect(await withFetch(async () => Response.json({ error: "INTERNAL" }, { status: 500 }))).toBeNull();

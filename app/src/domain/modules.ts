@@ -25,6 +25,8 @@ export type ModuleState = (typeof MODULE_STATES)[number];
  *  database raises `[module:<id>:off]` (code `module_off`), `[module:not_owner]` and `[module:stream_not_permitted]`. */
 export const MODULE_CODES = ["module_off", "not_owner", "stream_not_permitted"] as const;
 export type ModuleCode = (typeof MODULE_CODES)[number];
+/** True for a declared module code (errors.ts reads a `[module:<code>]` refusal against it). */
+export const isModuleCode = (c: unknown): c is ModuleCode => typeof c === "string" && (MODULE_CODES as readonly string[]).includes(c);
 /** The bracketed code a refusal of an off module carries, naming the module and its state (AC-85). */
 export const moduleOffCode = (id: string) => `[module:${id}:off]`;
 /** A module refusal's sentence and who clears it, shown for the code the response carries (REQ-MOD-03; DEC-248 clause 4). */

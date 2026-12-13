@@ -39,7 +39,7 @@ describe("PUT /api/v1/admin/modules/:module (REQ-MOD-03, AC-MOD-02)", () => {
       as(who);
       for (const [m, s] of [["sdd", "off"], ["evolve", "on"]]) {
         const r = await put(m, { state: s, requestId: randomUUID() });
-        expect([r.status, r.body.error, r.body.reason], `${who} ${m}`).toEqual([403, "FORBIDDEN", "not_owner"]);
+        expect([r.status, r.body.error, r.body.reason], `${who} ${m}`).toEqual([403, "FORBIDDEN", "module:not_owner"]);
         expect(r.body.message).toMatch(/^\[module:not_owner\] /);
         const shown = { ok: false, status: r.status, data: r.body };
         // the module's sentence, never the team setting's of the same code name; the code stays in the detail (DEC-248 clause 4)

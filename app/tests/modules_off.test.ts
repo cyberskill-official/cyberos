@@ -149,8 +149,8 @@ describe("the shared readers (DEC-248 clauses 2 and 4)", () => {
   it("the route's and the database's refusals both carry the reason module_off and the module", () => {
     for (const e of [new DomainError("UNPROCESSABLE", moduleOffMessage(SDD)),
       fromPostgres({ message: "ERR_UNPROCESSABLE: [module:sdd:off] this module is off on this installation; the organization owner switches it on" })])
-      expect(e).toMatchObject({ code: "UNPROCESSABLE", status: 422, reason: "module_off", module: "sdd" });
-    expect(new DomainError("FORBIDDEN", "[module:not_owner] Only the organization owner switches a module on or off.")).toMatchObject({ reason: "not_owner" });
+      expect(e).toMatchObject({ code: "UNPROCESSABLE", status: 422, reason: "module:module_off", module: "sdd" });
+    expect(new DomainError("FORBIDDEN", "[module:not_owner] Only the organization owner switches a module on or off.")).toMatchObject({ reason: "module:not_owner" });
     expect(new DomainError("FORBIDDEN", "[module:not_owner] x").module).toBeUndefined();
   });
   it("one module-off sentence: the database's refusal reaches the person worded as the route's guard words it (review round 1, L3)", () => {
@@ -158,7 +158,7 @@ describe("the shared readers (DEC-248 clauses 2 and 4)", () => {
     const raised = /raise exception '(ERR_UNPROCESSABLE: \[module:%:off\][^']*(?:''[^']*)*)'/.exec(readFileSync(join(__dirname, "../supabase/migrations/0144_module_record_guards.sql"), "utf8"))![1]
       .replace("%", "sdd").replace(/''/g, "'");
     const e = fromPostgres({ message: `${raised}\nCONTEXT: PL/pgSQL function module_record_guard() line 12 at RAISE` });
-    expect(e).toMatchObject({ code: "UNPROCESSABLE", reason: "module_off", module: "sdd", message: moduleOffMessage(SDD) });
+    expect(e).toMatchObject({ code: "UNPROCESSABLE", reason: "module:module_off", module: "sdd", message: moduleOffMessage(SDD) });
     // any other refusal keeps its own text
     expect(fromPostgres({ message: "ERR_UNPROCESSABLE: body must be a JSON object" })).toMatchObject({ message: "body must be a JSON object" });
     expect(fromPostgres({ message: "ERR_UNPROCESSABLE: [module:core:off] x" })).toMatchObject({ message: "[module:core:off] x" });   // not a switchable module
@@ -197,7 +197,7 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
     await setSdd("off");
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     for (const path of SDD.jobs) expect((await res(JOB_ROUTES[path](cron(path)))).body.skipped, path).toBe("module sdd off");   // the runs skipped while off
-    expect((await projectsRead()).body.reason).toBe("module_off");
+    expect((await projectsRead()).body.reason).toBe("module:module_off");
     await setSdd("on");
     expect(await digests()).toEqual(before);
     expect((await q<{ n: number }>(`select count(*)::int as n from module_switches`))[0].n).toBe(switches + 2);

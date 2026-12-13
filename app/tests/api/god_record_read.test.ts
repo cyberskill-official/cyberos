@@ -114,12 +114,12 @@ describe.skipIf(REMOTE)("who reads the whole GOD record (AC-GOD-03 readers part;
       as(who);
       const r = await record();
       expect(r.status, who).toBe(403);
-      expect(r.body.reason, who).toBe("not_god_holder");
+      expect(r.body.reason, who).toBe("god:not_god_holder");
       expect(JSON.stringify(r.body)).toContain("Only the organization owner and a current GOD holder read the whole GOD record.");
       expect(JSON.stringify(r.body)).not.toContain("entry_sha256");
     }
     as(null);
-    expect(await record(bearer(plain.credential))).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
+    expect(await record(bearer(plain.credential))).toMatchObject({ status: 403, body: { reason: "god:not_god_holder" } });
   });
   it("signed out: 401, nothing read", async () => {
     as(null);
@@ -192,7 +192,7 @@ describe.skipIf(REMOTE)("the GOD record export (REQ-GOD-07, REQ-GOD-08)", () => 
     for (const who of [U.demo, U.outsider, U.pending]) {
       as(who);
       const r = await res(exportRecord());
-      expect(r, who).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
+      expect(r, who).toMatchObject({ status: 403, body: { reason: "god:not_god_holder" } });
       expect(JSON.stringify(r.body)).toContain("Only the organization owner and a current GOD holder export the GOD record.");
     }
     as(null);
@@ -253,7 +253,7 @@ describe.skipIf(REMOTE)("the right before the anchor (security review S2)", () =
     await withStore(async (st) => {
       for (const who of [U.demo, U.outsider, U.pending]) {
         as(who);
-        expect(await res(exportRecord()), who).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
+        expect(await res(exportRecord()), who).toMatchObject({ status: 403, body: { reason: "god:not_god_holder" } });
       }
       as(null);
       expect((await res(exportRecord(bearer(plain.credential)))).status).toBe(403);

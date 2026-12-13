@@ -323,7 +323,7 @@ describe("a paired credential reaches the channel functions with its channel (AD
     const { credential } = await pair(U.stephen, "owner laptop");
     rpcCalls.length = 0;
     const read = await asBearer(credential, () => godRecord(withBearer(credential, "http://test.local/api/v1/god/record")));
-    expect([read.status, read.body.reason]).toEqual([403, "not_god_holder"]);
+    expect([read.status, read.body.reason]).toEqual([403, "god:not_god_holder"]);
     const view = rpcCalls.filter((c) => c.fn === "god_record_view");
     expect(view.length).toBeGreaterThan(0);
     for (const c of view) expect(c.args.p_channel, "god_record_view").toBe("paired");
@@ -335,7 +335,7 @@ describe("a paired credential reaches the channel functions with its channel (AD
       proposed = await res(proposeAct(new Request("http://test.local/api/v1/god/acts", { method: "POST",
         headers: { authorization: `Bearer ${credential}`, "content-type": "application/json" }, body: JSON.stringify(body) })));
     } finally { as(U.stephen); }
-    expect([proposed.status, proposed.body.reason]).toEqual([403, "not_god_holder"]);
+    expect([proposed.status, proposed.body.reason]).toEqual([403, "god:not_god_holder"]);
     const propose = rpcCalls.filter((c) => c.fn === "propose_god_act");
     expect(propose.length).toBe(1);
     expect(propose[0].args.p_channel).toBe("paired");

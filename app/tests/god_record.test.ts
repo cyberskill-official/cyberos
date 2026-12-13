@@ -57,7 +57,7 @@ describe("an entry cannot be changed or deleted, by anyone (AC-GOD-03 record par
   });
   it("the refusal reaches the application with its declared code and sentence", () => {
     const e = fromPostgres({ message: "ERR_UNPROCESSABLE: [god:god_record_append_only] A GOD record entry is never changed or deleted, also not by a GOD act." }) as DomainError;
-    expect([e.code, e.reason, e.status]).toEqual(["UNPROCESSABLE", "god_record_append_only", 422]);
+    expect([e.code, e.reason, e.status]).toEqual(["UNPROCESSABLE", "god:god_record_append_only", 422]);
     expect(e.message).toBe(`[god:god_record_append_only] ${GOD_CODES.god_record_append_only.sentence}`);
   });
   it("the triggers never consult a set-aside function: the refusal does not depend on any act or setting", () => {
