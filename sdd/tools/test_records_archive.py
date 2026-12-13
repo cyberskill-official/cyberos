@@ -208,6 +208,7 @@ class Archive(unittest.TestCase):
         self.assertIn(f"sdd/records/progress.md (KeyboardInterrupt: ; the old bytes are in sdd/records/{kept[0].name})", out)
         self.assertEqual(kept[0].read_bytes(), before)
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores file permissions")
     def test_a_restore_puts_back_a_read_only_file_with_its_mode(self):   # review round 5 M-1
         self.move("2026-08")
         manifest = self.arch / "MANIFEST.md"; manifest.chmod(0o444)
