@@ -208,10 +208,6 @@ export const GOD_CODES = {
     clears: "The person who answers for the identity, or the organization owner, signed in." },
   identity_unattended: { sentence: "An agent or service identity that runs unattended takes no direction token: no person directs its sessions.",
     clears: "Nobody: its acts apply at once under its standing statement." },
-  // DEC-422 (T-GOD02-05): propose_god_act and queue_inference refuse a queuing act of a person.
-  // A person makes the AI request in the project as a member, with no act.
-  queue_holder_not_identity: { sentence: "Only an agent or service identity queues an AI job by a GOD act.",
-    clears: "A member of the project makes the AI request in the project, with no act." },
   // revision v0.26.8 (DEC-414; T-GOD02-09, migration god_state_gaps): the refusals that correct_god_entry, set_answerable_person,
   // revoke_direction_token and create_direction_token raise themselves. Under revision v0.29 (DEC-427; T-GOD03-01) a GOD act sets
   // each aside. The admission of the new answerable person is core:answerable_not_admitted, a rule an act sets aside (T-GOD02-08,
@@ -280,13 +276,13 @@ export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "ca
  *  its staleness and once-only use, the direction token); god_record_append_only (D-066); credential_expired, a fact that only the
  *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; and the cancel's own code. Qualified, so
  *  team:not_owner and module:not_owner are not among them. god_set_aside never answers yes for these (migration god_core_guards).
- *  queue_holder_not_identity stays here until T-GOD03-05 removes the code. The entitlement's code joins this list when SDD-ENT-01
- *  declares it. Every other god: code is a rule code of GOD_SETTABLE_CODES. */
+ *  queue_holder_not_identity went with T-GOD03-05: a person may hold a queuing act (DEC-422 option 2, under DEC-427). The
+ *  entitlement's code joins this list when SDD-ENT-01 declares it. Every other god: code is a rule code of GOD_SETTABLE_CODES. */
 export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_record_append_only",
   "god:standing_statement_missing", "god:statement_stale", "god:not_god_holder", "god:direction_missing", "god:act_not_usable",
   "god:not_act_party", "god:act_not_proposed", "god:subject_stale", "god:holder_not_admitted", "god:statement_not_for_person",
   "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended",
-  "god:credential_expired", "god:queue_holder_not_identity",
+  "god:credential_expired",
   // revision v0.29 (DEC-429; T-GOD03-01)
   "god:token_created_fixed", "god:recovery_cancel_not_owner"] as const satisfies readonly ReturnType<typeof godCode>[];
 
@@ -566,10 +562,12 @@ export const coreRefusalAnswer = (c: GodCoreCode) =>
  *  `connector:pair_person_only`: create_pairing_code and pair_device refuse an owner of kind service (migration 0147), pair_device
  *  before the owner's admission. `job:scheduler_only`: the shared job gate (app/src/app/api/_jobGate.ts) refuses a service
  *  credential on every job route. `inference:identity_unattested`: create_inference_request refuses an identity a local job whose
- *  tier needs an attestation (T-GOD02-05). `inference:agent_needs_god`: create_inference_request refuses a local job of an agent
- *  account that holds no GOD (revision v0.27.6, DEC-468 A2; migration agent_account_refusals). They join the rule codes a GOD
- *  act names (godRuleCodes, god_rule_texts in 0148) with the operations that set them aside by using an applied act: `run_job`
- *  (T-GOD02-03), the pairing act (T-GOD02-04a) and `queue_inference` (T-GOD02-05); until then no act names them. */
+ *  tier needs an attestation (T-GOD02-05), and the identity's claim does not take such a job unless the act that queued it names
+ *  the code (the claim filter, a rule since T-GOD03-05: the claim uses that act once and reads the code from it).
+ *  `inference:agent_needs_god`: create_inference_request refuses a local job of an agent account that holds no GOD (revision
+ *  v0.27.6, DEC-468 A2; migration agent_account_refusals). They join the rule codes a GOD act names (godRuleCodes, god_rule_texts
+ *  in 0148) with the operations that set them aside by using an applied act: `run_job` (T-GOD02-03), the pairing act (T-GOD02-04a)
+ *  and `queue_inference` (T-GOD02-05); until then no act names them. */
 export const GOD_ROUTE_CODES = {
   "connector:pair_person_only": { sentence: "Only a person pairs a workstation; an agent or service identity is its own connector.", undo: GOD_UNDO_RECORDED },
   "job:scheduler_only": { sentence: "Only the scheduler runs a scheduled job.", undo: GOD_UNDO_RECORDED },
@@ -678,7 +676,7 @@ type GodOperation = {
  *  asking god_set_aside; the cancel of a pending owner recovery left this list (DEC-429). A function whose subject kind depends on an
  *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
  *  `god_change`, `god_delete` and `god_read` run on a record of any declared kind, named by the act's subject (migration
- *  god_change_delete, T-GOD02-05), by its primary key of any type (T-GOD03-04). `queue_inference` is the identity's queued inference (ADR-016 point 1a; DEC-367): its digest
+ *  god_change_delete, T-GOD02-05), by its primary key of any type (T-GOD03-04). `queue_inference` is the queued inference of an identity or, since T-GOD03-05, of a person (ADR-016 point 1a; DEC-367; DEC-422 option 2): its digest
  *  is that of its inputs with the conversation, and its operation_input also names each draft_versions row of the job's material
  *  with its digest (QUEUE_INFERENCE_MATERIAL_READ), so approval computes them again and the statement names them. */
 export const GOD_OPERATIONS = {
@@ -811,7 +809,7 @@ export const GOD_OPERATIONS = {
     effect: "Stores the content below as a proposal in the clarification conversation named as the subject, never applied by this act.",
     undo: "It is not undone by this act: the proposal is discarded, as a new record; this one stays." },
   queue_inference: { fn: "queue_inference", subjectKind: "conversations", idArg: "p_conversation", change: "none",
-    effect: "Queues an AI job for this agent. The job is for the clarification conversation named as the subject. It runs on the AI profile named in the inputs. For a local job, the agent's own workstation connector receives the content of the draft versions listed below when it claims the job. For a job on a cloud profile, the server sends that content to the profile's provider. The project stores the result of the job as a proposal that names this agent. This act does not apply the proposal. The job lives ten minutes from the application of the act, as each job does.",
+    effect: "Queues an AI job for the holder of this act. The job is for the clarification conversation named as the subject. It runs on the AI profile named in the inputs. For a local job of an agent, the agent's own workstation connector receives the content of the draft versions listed below when it claims the job. A local job of a person goes to a paired workstation of that person, as each job of theirs does. For a job on a cloud profile, the server sends that content to the profile's provider. The project stores the result of the job as a proposal that names the holder. This act does not apply the proposal. The job lives ten minutes from the application of the act, as each job does.",
     undo: "It is not undone by this act: the job is cancelled before it runs, as a new record; this one stays.",
     reads: {p_profile: "profiles"} },
   raise_finding: { fn: "raise_finding", subjectKind: "submissions", idArg: "p_submission", change: "none",
@@ -1006,7 +1004,9 @@ export const GOD_STATEMENT_TEXT = {
   stays: "What stays: copies already outside the database stay as they are, the backups made before, the mirror of stored files and the exports made before.",
   journalStays: "The chained copy of this decision in the decision journal stays.",
   keptFiles: "Kept, because another record still names it, each file with the records that keep it:",
-  queueUnattested: "The job needs an attested workstation, and no attestation covers an agent: no connector claims it, so it waits unclaimed and expires.",
+  // revision v0.29 (T-GOD03-05): the claim filter is the rule inference:identity_unattested, which the act names, so the agent's
+  // connector may claim the job. Only the act of an agent or service identity carries this sentence (god_statement)
+  queueUnattested: "The job needs an attested workstation, and no attestation covers an agent. This act names inference:identity_unattested, so the agent's own connector may claim the job. The job then runs with no attestation.",
   approverPerson: "The holder approves it, in their own session.",
   approverDirected: "The person directing this agent's session approves it, in their own signed-in session.",
   approverUnattended: "No person directs this session: the person who granted this agent the override right approves it through the standing statement approved at the grant, and it applies at once.",

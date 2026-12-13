@@ -402,10 +402,12 @@ describe("a check of another record is never set aside by an act on another subj
       expect((await ask("C-06-membership", "exports", unrelated)).r).toBe(false);
       expect((await ask("C-06-membership", "projects", project)).r).toBe(false);   // the parent of the subject is not bound
     }, [["C-06-membership"], "package_revisions", rev]);
-    // the extra guard: a row of another project is never bound, also when the act's operation wrote it
+    // the set-aside counts in every project that the act names (T-GOD03-05; DEC-427): a row of another project that the act's own
+    // operation wrote is bound as one of this project is. A row of another project that it did not write stays unbound (control)
     await run(async () => {
-      const written = await exportRow(other, await runRequest());
-      expect((await ask("C-06-membership", "exports", written)).r).toBe(false);
+      const written = await exportRow(other, await runRequest()); const theirs = await exportRow(other, rid());
+      expect((await ask("C-06-membership", "exports", written)).r).toBe(true);
+      expect((await ask("C-06-membership", "exports", theirs)).r).toBe(false);
     }, [["C-06-membership"], "package_revisions", rev]);
     // the act's subject is a conversation: no entry binds an export to it, also one the act's operation wrote
     const draft = (await status(`select create_draft($1, 'D', $2, $3) as r`, [project, U.demo, rid()])).draft_id as string;
