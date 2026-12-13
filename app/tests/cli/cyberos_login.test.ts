@@ -243,7 +243,7 @@ describe("the CLI's own guards (review round 1)", () => {
     expect(out.join("\n")).toMatch(/The earlier credential of this device \(https:\/\/cyberos\.example\.test\) is revoked/);
     expect((await installationFetch(`${ORIGIN}/api/v1/me/turn`, { headers: { authorization: `Bearer ${first}` } })).status).toBe(401);
   });
-  it("a second login that fails keeps the first credential valid: the earlier credential is revoked only after the new one is stored", async () => {
+  it("a second login under another device label that fails keeps the first credential valid", async () => {
     const keychain = memoryKeychain(), file = settingsFile();
     await login({ installation: ORIGIN, device: "kept", keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: file });
     const first = keychain.items.get(ORIGIN)!, before = readSettings(file);
@@ -255,6 +255,19 @@ describe("the CLI's own guards (review round 1)", () => {
     expect(keychain.items.get(ORIGIN)).toBe(first);
     expect(readSettings(file)).toEqual(before);
     expect((await installationFetch(`${ORIGIN}/api/v1/me/turn`, { headers: { authorization: `Bearer ${first}` } })).status).toBe(200);
+  });
+  it("a second login under the same device label that fails: the installation revoked the first credential at the redemption (REQ-CH-03)", async () => {
+    const keychain = memoryKeychain(), file = settingsFile();
+    await login({ installation: ORIGIN, device: "same label", keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: file });
+    const first = keychain.items.get(ORIGIN)!, before = readSettings(file);
+    const set = keychain.set;
+    keychain.set = async () => { throw new CliError("keychain_unavailable", "The keychain write failed: locked."); };
+    await expect(login({ installation: ORIGIN, device: "same label", keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: file }))
+      .rejects.toThrow(/\[cli:keychain_unavailable\]/);
+    keychain.set = set;
+    expect(keychain.items.get(ORIGIN)).toBe(first);
+    expect(readSettings(file)).toEqual(before);
+    expect((await installationFetch(`${ORIGIN}/api/v1/me/turn`, { headers: { authorization: `Bearer ${first}` } })).status).toBe(401);
   });
   it("a failed keychain delete after the revocation is told: exit 1, the settings are cleared, the credential is revoked", async () => {
     const keychain = memoryKeychain(), file = settingsFile();

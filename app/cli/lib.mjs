@@ -181,7 +181,8 @@ async function earlierCredential({ keychain, settingsFile }) {
 
 /** After the keychain holds the new credential: the earlier credential is revoked, so that one device holds one credential.
  *  If that cannot be done, the person is told to revoke it in the browser; the new login goes on. A login that fails before
- *  this step keeps the earlier credential valid. */
+ *  this step keeps the earlier credential valid, unless the code was redeemed for the same device label: the installation then
+ *  revokes the earlier credential itself (REQ-CH-03). */
 async function revokeEarlier(earlier, { fetchImpl, say }) {
   if (!earlier) return;
   const { prior, credential } = earlier;
