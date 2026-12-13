@@ -30,6 +30,6 @@ describe("S's removal control on the Organization screen (AC-82)", () => {
   it("the People tab's approver removal sends through the same hook, whose refusal() shows a team code's sentence", () => {
     const panel = src.slice(src.indexOf("export function ProjectAdminPanel"));
     expect(panel).toMatch(/const \{ run, region, busy \} = useAdminAction\(\)/);
-    expect(panel).toContain("run(api(`/api/v1/projects/${projectId}/members/${m.user_id}?requestId=${rid()}`, undefined, \"DELETE\")");
+    expect(panel).toContain('run({ url: `/api/v1/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE", idIn: "query" }');   // the intent form (T-STATE02-02)
   });
 });

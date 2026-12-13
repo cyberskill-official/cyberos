@@ -26,7 +26,7 @@ export function AdmissionList({ pending, primary = false }: { pending: Array<{ u
   return (
     <div>
       <ul>{pending.map((u, i) => <li key={u.user_id}>{u.email} <small>{u.ended ? `admission ended ${u.ended}` : `signed in ${u.signedIn}`}</small>{" "}
-        <button aria-label={u.ended ? `Admit ${u.email} again` : `Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>{u.ended ? "Admit this person again" : "Admit this person"}</button></li>)}</ul>
+        <button aria-label={u.ended ? `Admit ${u.email} again` : `Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run({ url: "/api/v1/admin/users", body: { userId: u.user_id, email: u.email } }, `${u.email} admitted.`)}>{u.ended ? "Admit this person again" : "Admit this person"}</button></li>)}</ul>
       {region}
     </div>
   );
@@ -40,7 +40,7 @@ export function AttestationList({ rows }: { rows: Array<{ id: string; device: st
     <div>
       <ul>{rows.map((a) => <li key={a.id}>{a.text}{a.current && <>{" "}
         <button aria-label={`Revoke attestation of ${a.device}, owned by ${a.owner}`} disabled={busy}
-          onClick={() => void run(api(`/api/v1/attestations/${a.id}?requestId=${rid()}`, undefined, "DELETE"), `Attestation of ${a.device} (${a.owner}) revoked.`)}>Revoke attestation</button></>}</li>)}</ul>
+          onClick={() => void run({ url: `/api/v1/attestations/${a.id}`, body: {}, method: "DELETE", idIn: "query" }, `Attestation of ${a.device} (${a.owner}) revoked.`)}>Revoke attestation</button></>}</li>)}</ul>
       {region}
     </div>
   );
@@ -374,7 +374,7 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
  *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. */
 export function MaintenanceControl({ active }: { active: boolean }) {
   const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState("");
-  const send = (on: boolean) => void run(api("/api/v1/admin/maintenance", { active: on, reason: reason.trim() || null, requestId: rid() }), on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) setReason(""); });
+  const send = (on: boolean) => void run({ url: "/api/v1/admin/maintenance", body: { active: on, reason: reason.trim() || null } }, on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) setReason(""); });
   return (
     <div>
       <input aria-label={active ? "Note on ending recovery" : "Recovery reason"} value={reason} onChange={(e) => setReason(e.target.value)}
@@ -397,14 +397,14 @@ export function ProjectAdminPanel({ projectId, members, candidates, ai }: {
   const add = selectedDraft(picked, candidates.map((c) => ({ id: c.user_id }))); const [reason, setReason] = useState("");
   return (
     <div>
-      <ul>{members.map((m) => <li key={m.user_id}>{m.email}{m.is_approver ? " (approver)" : <> <button aria-label={`Remove ${m.email}`} disabled={busy} onClick={() => void run(api(`/api/v1/projects/${projectId}/members/${m.user_id}?requestId=${rid()}`, undefined, "DELETE"), `${m.email} removed from the project.`)}>Remove</button></>}</li>)}</ul>
+      <ul>{members.map((m) => <li key={m.user_id}>{m.email}{m.is_approver ? " (approver)" : <> <button aria-label={`Remove ${m.email}`} disabled={busy} onClick={() => void run({ url: `/api/v1/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE", idIn: "query" }, `${m.email} removed from the project.`)}>Remove</button></>}</li>)}</ul>
       <p><select aria-label="Add member" value={add} onChange={(e) => setAdd(e.target.value)}>{candidates.length === 0 && <option value="">(no admitted user to add)</option>}{candidates.map((c) => <option key={c.user_id} value={c.user_id}>{c.email}</option>)}</select>{" "}
-        <button disabled={busy || !add} onClick={() => void run(api(`/api/v1/projects/${projectId}/members`, { userId: add, requestId: rid() }), `${candidates.find((c) => c.user_id === add)?.email ?? "Member"} added to the project.`)}>Add member</button></p>
+        <button disabled={busy || !add} onClick={() => void run({ url: `/api/v1/projects/${projectId}/members`, body: { userId: add } }, `${candidates.find((c) => c.user_id === add)?.email ?? "Member"} added to the project.`)}>Add member</button></p>
       <p>AI assistance: {ai.paused ? `paused (${ai.reason ?? "no reason given"})${ai.updated_by ? ` by ${ai.updated_by}` : ""}` : "active"}{" "}
         {ai.paused
-          ? <button disabled={busy} onClick={() => void run(api(`/api/v1/projects/${projectId}/ai-pause`, { paused: false, requestId: rid() }), "AI assistance resumed.")}>Resume AI</button>
+          ? <button disabled={busy} onClick={() => void run({ url: `/api/v1/projects/${projectId}/ai-pause`, body: { paused: false } }, "AI assistance resumed.")}>Resume AI</button>
           : <><input aria-label="Pause reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="reason (shown to members)" />{" "}
-              <button disabled={busy || !reason.trim()} onClick={() => void run(api(`/api/v1/projects/${projectId}/ai-pause`, { paused: true, reason, requestId: rid() }), "AI assistance paused.")}>Pause AI</button></>}</p>
+              <button disabled={busy || !reason.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/ai-pause`, body: { paused: true, reason } }, "AI assistance paused.")}>Pause AI</button></>}</p>
       {region}
     </div>
   );
@@ -440,7 +440,7 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
     // while a large file is encoded (REC-AUDIT-006 UI-3); run keeps it off until the answer and the refreshed page are shown
     await guard(async () => {
       const archive = await base64Of(file);
-      await run(api("/api/v1/admin/recovery-imports", { projectId, archive, identityMap, origin: origin.trim() || null, requestId: rid() }),
+      await run({ url: "/api/v1/admin/recovery-imports", body: { projectId, archive, identityMap, origin: origin.trim() || null } },
         `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.`);
     });
   };
@@ -469,9 +469,9 @@ export function AddProfileForm() {
   const cloud = f.routeClass === "cloud";
   const ready = f.name.trim() && f.modelId.trim() && f.evaluationRef.trim() && /^[0-9a-f]{64}$/.test(f.evaluationSha256) && f.evaluatedAt && (!cloud || (f.endpoint.trim() && Number(f.estCostUsd) > 0));
   return (
-    <form aria-label="Add a catalog profile" onSubmit={(e) => { e.preventDefault(); void run(api("/api/v1/admin/profiles", { name: f.name, routeClass: f.routeClass,
+    <form aria-label="Add a catalog profile" onSubmit={(e) => { e.preventDefault(); void run({ url: "/api/v1/admin/profiles", body: { name: f.name, routeClass: f.routeClass,
       ...(cloud ? { adapter: f.adapter, endpoint: f.endpoint.trim(), estCostUsd: Number(f.estCostUsd) } : { runtime: f.runtime }), modelId: f.modelId, evaluationRef: f.evaluationRef, evaluationSha256: f.evaluationSha256,
-      modelDigest: f.modelDigest || null, tier: f.tier || null, evaluatedAt: `${f.evaluatedAt}T00:00:00Z`, requestId: rid() }), `Profile ${f.name} added to the catalog, not enabled.`)
+      modelDigest: f.modelDigest || null, tier: f.tier || null, evaluatedAt: `${f.evaluatedAt}T00:00:00Z` } }, `Profile ${f.name} added to the catalog, not enabled.`)
       .then((r) => { if (r?.ok) setF(empty); }); }}>
       <p>{field("name", "Name")}{" "}
         <label>Route <select value={f.routeClass} onChange={(e) => setF({ ...f, routeClass: e.target.value })}><option value="local">Workstation (local)</option><option value="cloud">Cloud provider</option></select></label>{" "}
@@ -492,7 +492,7 @@ export function AddProfileForm() {
  *  reads the D-022 conditions (the server's text) and confirms them; the server refuses an enable without that confirmation. */
 export function ProfileControl({ profileId, name, enabled, conditions, conditionsSha256 }: { profileId: string; name: string; enabled: boolean; conditions: string; conditionsSha256: string }) {
   const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
-  const send = (on: boolean) => void run(api(`/api/v1/admin/profiles/${profileId}/enablement`, { enabled: on, conditionsSha256: on && confirmed ? conditionsSha256 : null, requestId: rid() }),
+  const send = (on: boolean) => void run({ url: `/api/v1/admin/profiles/${profileId}/enablement`, body: { enabled: on, conditionsSha256: on && confirmed ? conditionsSha256 : null } },
     on ? `Profile ${name} enabled.` : `Profile ${name} disabled.`).then((r) => { if (r?.ok) setConfirmed(false); });
   // one wrapper in both states, so the result region stays mounted when the state flips and its announcement is read
   return (
@@ -512,6 +512,8 @@ export function ProfileControl({ profileId, name, enabled, conditions, condition
  *  screen shows only the slot's state and time, loaded from the server (provider_keys_admin_view). */
 export function OrganizationKeyControl({ profileId, name, state }: { profileId: string; name: string; state: "none" | "saved" | "invalid" | "removed" }) {
   const { run, region, busy } = useAdminAction(); const [key, setKey] = useState("");
+  // The promise form with a new request id for each save, by design (spec REQ-UI-03 (7), AC-93): the intent form keys a retry by
+  // the body, so it would keep the typed key in the hook's state after the send. The field is cleared as the key is sent.
   const save = () => { const k = key; setKey(""); void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { key: k, requestId: rid() }), `Organization key for ${name} saved; it is never shown again.`); };
   const has = state === "saved" || state === "invalid";
   return (
@@ -519,7 +521,7 @@ export function OrganizationKeyControl({ profileId, name, state }: { profileId: 
       <label>{has ? "Replace the organization key" : "Organization key"} <input type="password" autoComplete="off" spellCheck={false} value={key}
         onChange={(e) => setKey(e.target.value)} /></label>{" "}
       <button type="submit" disabled={busy || key.length < 20}>{has ? "Replace key" : "Save key"}</button>{" "}
-      {has && <button type="button" disabled={busy} onClick={() => void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { requestId: rid() }, "DELETE"), `Organization key for ${name} removed.`)}>Remove key</button>}
+      {has && <button type="button" disabled={busy} onClick={() => void run({ url: `/api/v1/admin/profiles/${profileId}/organization-key`, body: {}, method: "DELETE" }, `Organization key for ${name} removed.`)}>Remove key</button>}
       {region}
     </form>
   );
@@ -530,7 +532,7 @@ export function OrganizationKeyControl({ profileId, name, state }: { profileId: 
  *  the profile; the control says so before S confirms. */
 export function MemberKeysControl({ profileId, name, allowed, statement, statementSha256 }: { profileId: string; name: string; allowed: boolean; statement: string; statementSha256: string }) {
   const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
-  const send = (on: boolean) => void run(api(`/api/v1/admin/profiles/${profileId}/member-keys`, { allowed: on, statementSha256: on && confirmed ? statementSha256 : null, requestId: rid() }),
+  const send = (on: boolean) => void run({ url: `/api/v1/admin/profiles/${profileId}/member-keys`, body: { allowed: on, statementSha256: on && confirmed ? statementSha256 : null } },
     on ? `Members' own keys allowed for ${name}.` : `Members' own keys withdrawn for ${name}; every member key of this profile was removed.`).then((r) => { if (r?.ok) setConfirmed(false); });
   return (
     <div>
@@ -559,7 +561,7 @@ export function AdmissionEnd({ userId, email }: { userId: string; email: string 
         next sign-in. Only you can admit them again.</p>
       <label>Reason <input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></label>{" "}
       <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I understand what ends with it</label>{" "}
-      <button disabled={busy || !confirmed || !reason.trim()} onClick={() => void run(api(`/api/v1/admin/users/${userId}/admission`, { reason, requestId: rid() }, "DELETE"),
+      <button disabled={busy || !confirmed || !reason.trim()} onClick={() => void run({ url: `/api/v1/admin/users/${userId}/admission`, body: { reason }, method: "DELETE" },
         `Admission of ${email} ended.`).then((r) => { if (r?.ok) { setReason(""); setConfirmed(false); } })}>End admission of {email}</button>
       {region}
     </details>
@@ -570,7 +572,7 @@ export function AdmissionEnd({ userId, email }: { userId: string; email: string 
 export function MemberKeyRemove({ profileId, userId, email, name }: { profileId: string; userId: string; email: string; name: string }) {
   const { run, region, busy } = useAdminAction();
   return (
-    <span><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/profiles/${profileId}/member-keys/${userId}`, { requestId: rid() }, "DELETE"),
+    <span><button disabled={busy} onClick={() => void run({ url: `/api/v1/admin/profiles/${profileId}/member-keys/${userId}`, body: {}, method: "DELETE" },
       `The key of ${email} for ${name} removed.`)}>Remove the key of {email}</button>{region}</span>
   );
 }

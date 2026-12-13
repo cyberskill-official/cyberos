@@ -13,7 +13,6 @@ import { aiRefusalText, applyRemoval, composeOutcome, inferenceSettled, refusalP
 import { refusal } from "@/ui/refusal";
 import { sha } from "@/ui/Shell";
 
-const rid = () => crypto.randomUUID();
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
 const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method);
 
@@ -60,8 +59,8 @@ export async function pollJob(jobId: string, d: { call: (url: string) => Promise
 export async function cancelRequest(jobId: string, d: { call: (url: string, body?: unknown) => Promise<Resp>; setJob: SetJob;
   say: (m: ReactNode) => void; fail: (m: ReactNode) => void;
   /** Sends the cancel; the screen passes the action hook's send, so a retry of the same cancel keeps its request id (UI-1). */
-  cancel?: (jobId: string) => Promise<Resp> }) {
-  const r = await (d.cancel ? d.cancel(jobId) : d.call(`/api/v1/inference/jobs/${jobId}/cancel`, { requestId: rid() }));
+  cancel: (jobId: string) => Promise<Resp> }) {
+  const r = await d.cancel(jobId);
   const j = await d.call(`/api/v1/inference/jobs/${jobId}`);
   if (j?.ok) { const v = j.data as JobView; d.setJob((cur) => nextJob(cur, v)); } else if (r?.ok) d.setJob(asCancelled);
   if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));

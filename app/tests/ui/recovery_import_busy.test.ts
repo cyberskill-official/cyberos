@@ -10,7 +10,7 @@ describe("the recovery import is busy from the click (UI-3)", () => {
   it("the archive is encoded inside guard, after the local identity-map refusal", () => {
     const s = src("app", "admin", "AdminActions.tsx");
     const fn = s.slice(s.indexOf("export function RecoveryImportForm("), s.indexOf("\n}\n", s.indexOf("export function RecoveryImportForm(")));
-    expect(fn).toMatch(/await guard\(async \(\) => \{\s*const archive = await base64Of\(file\);\s*await run\(api\("\/api\/v1\/admin\/recovery-imports", \{ projectId, archive,/);
+    expect(fn).toMatch(/await guard\(async \(\) => \{\s*const archive = await base64Of\(file\);\s*await run\(\{ url: "\/api\/v1\/admin\/recovery-imports", body: \{ projectId, archive,/);
     expect(fn).not.toMatch(/archive: await base64Of/);
     expect(fn.indexOf("identity map line")).toBeLessThan(fn.indexOf("base64Of(file)"));
     expect(fn).toMatch(/disabled=\{busy \|\|/);

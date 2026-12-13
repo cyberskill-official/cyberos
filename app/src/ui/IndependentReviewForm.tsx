@@ -4,7 +4,6 @@
 // going through the existing stage → upload → bind of an attachment (spec section 7 steps 1-2), as on the delivery form. The checks
 // and their refusals are record_independent_review's; the screen shows the declared sentence of a team refusal (refusal.tsx).
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { sha } from "@/ui/Shell";
 import { when } from "@/ui/ItemList";
@@ -35,7 +34,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
     status.begin(); setReport({ state: "uploading" });
     try {
       const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
-      const s = await api(`/api/v1/projects/${projectId}/attachments`, { sha256, size: file.size, mime: file.type || "application/octet-stream", requestId: rid() });
+      const s = await act.send({ url: `/api/v1/projects/${projectId}/attachments`, body: { sha256, size: file.size, mime: file.type || "application/octet-stream" } });
       if (!s.ok) { setReport({ state: "none" }); status.fail(refusal(s, "Report not attached: ")); return; }
       if (s.data.status !== "staged") {
         // Already bound in this project. If the person's own upload bound it (for example before a reload, L-9), the server returns
@@ -49,7 +48,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
       }
       const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
       if (!put.ok) { setReport({ state: "none" }); status.fail(`Report not attached: upload failed (${put.status})`); return; }
-      const b = await api(`/api/v1/attachments/${s.data.upload_id}/bind`, { requestId: rid() });
+      const b = await act.send({ url: `/api/v1/attachments/${s.data.upload_id}/bind`, body: {} });
       if (!b.ok) { setReport({ state: "none" }); status.fail(refusal(b, "Report not attached: ")); return; }
       setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size });
       status.say("Report attached and verified.");   // its fingerprint is beside the field (AC-70)
@@ -61,7 +60,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
   // The review bundle (DEC-314, Q7; ADR-013 point 7): only this exact subject, its digest and the package's count, to hand the reviewer.
   const download = () => act.guard(async () => {
     status.begin();
-    const r = await api(`/api/v1/exports`, { kind: "review-bundle", scope: kind === "revision" ? { revisionId: subjectId } : { submissionId: subjectId }, requestId: rid() });
+    const r = await act.send({ url: `/api/v1/exports`, body: { kind: "review-bundle", scope: kind === "revision" ? { revisionId: subjectId } : { submissionId: subjectId } } });
     if (!r.ok) { status.fail(refusal(r, "Not exported: ")); return; }
     downloadZip(`review-bundle-${r.data.export_id}`, r.data); status.say("Review bundle exported.");
   });

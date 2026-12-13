@@ -12,6 +12,8 @@ const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-prima
 export function KeyControl({ profileId, name, state, allowed, primary = false }: { profileId: string; name: string; state: SlotState; allowed: boolean; primary?: boolean }) {
   const { run, region, busy } = useAction({ lead: "Not done: " }); const [key, setKey] = useState("");
   const has = state === "saved" || state === "invalid";
+  // The promise form with a new request id for each save, by design (spec REQ-UI-03 (7), AC-93): the intent form keys a retry by
+  // the body, so it would keep the typed key in the hook's state after the send. The field is cleared as the key is sent.
   const save = () => { const k = key; setKey(""); void run(api("/api/v1/keys", { profileId, key: k, requestId: rid() }), `Your key for ${name} saved; it is never shown again.`); };
   return (
     <form aria-label={`Your key for ${name}`} onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -19,7 +21,7 @@ export function KeyControl({ profileId, name, state, allowed, primary = false }:
         <label>{has ? "Replace your key" : "Your key"} <input type="password" autoComplete="off" spellCheck={false} value={key}
           onChange={(e) => setKey(e.target.value)} /></label>{" "}
         <button type="submit" {...(primary ? PRIMARY : {})} disabled={busy || key.length < 20}>{has ? "Replace key" : "Save key"}</button>{" "}</>}
-      {has && <button type="button" disabled={busy} onClick={() => void run(api("/api/v1/keys", { profileId, requestId: rid() }, "DELETE"), `Your key for ${name} removed.`)}>Remove key</button>}
+      {has && <button type="button" disabled={busy} onClick={() => void run({ url: "/api/v1/keys", body: { profileId }, method: "DELETE" }, `Your key for ${name} removed.`)}>Remove key</button>}
       {region}
     </form>
   );

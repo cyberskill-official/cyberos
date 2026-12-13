@@ -7,7 +7,7 @@ import Link from "next/link";
 // place of the C-11 review or the C-10 readiness condition; the verdict names it and is badged (§13, AC-34).
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
+import { api } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
@@ -62,7 +62,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
 
   const approve = (overrideId: string | null = null) => act.guard(async () => {
     s.begin(); setStale(null); setDecided(null);
-    const r = await api(`/api/v1/revisions/${rev.id}/approve`, { subjectSha256: subject, requestId: rid(), overrideId, rationale: gateRationale });
+    const r = await act.send({ url: `/api/v1/revisions/${rev.id}/approve`, body: { subjectSha256: subject, overrideId, rationale: gateRationale } });
     if (r.status === 412) {   // stale client: show the current subject, do not substitute
       const cur = await api(`/api/v1/revisions/${rev.id}/trace`);
       setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); s.fail("Not approved: your view is out of date (see below)."); return;
@@ -73,7 +73,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   });
   const exportBundle = () => act.guard(async () => {
     s.begin();
-    const r = await api(`/api/v1/exports`, { kind: "task-bundle", scope: { revisionId: rev.id }, requestId: rid() });
+    const r = await act.send({ url: `/api/v1/exports`, body: { kind: "task-bundle", scope: { revisionId: rev.id } } });
     if (!r.ok) { s.fail(refusal(r, "Not exported: ")); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     downloadZip(`task-bundle-${r.data.export_id}`, r.data); s.say("Task bundle exported; its contents are listed above.", { refresh: true });
