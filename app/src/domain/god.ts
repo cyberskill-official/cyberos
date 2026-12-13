@@ -1205,6 +1205,11 @@ export const GOD_OUTSIDE_OPERATIONS = {
   // them: a request names its own subject, and only the person who_grants names grants or declines it. So their guards do not
   // call god_set_aside until a revision settles agt01-inbox-setaside (revision v0.27.4 Q10; tests/god_declaration lists them)
   inbox: ["raise_request", "withdraw_request", "grant_request", "decline_request", "requests_view", "request_view", "requests_waiting"],
+  // the runner contract (ADR-019 point 4; T-RUN01-01): a runner, its stop switch, its work items, its claim, its reports and the
+  // reader's check before each write of its agent account. No GOD act runs them, as for the inbox, so their guards do not call
+  // god_set_aside. REQ-AGT-03 lets a GOD act set aside the runner's rules; no approved text says how yet (pending:run01-god-setaside)
+  runner: ["set_runner", "set_runner_stop", "clear_runner_stop", "create_work_item", "stop_work_item", "claim_work_item",
+    "heartbeat_runner", "report_work_item", "report_runner_spend", "runner_write_check", "runners_view", "work_items_view", "work_item_view"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job

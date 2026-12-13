@@ -14,7 +14,8 @@ import { currentUserId, transitionClient } from "@/db/server";
 import { runWithChannel, setChannel } from "@/db/channel";
 import { channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
-import { DomainError } from "@/domain/errors";
+import { AGENT_CODES, isAgentCode } from "@/domain/agents";
+import { DomainError, fromPostgres } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { isApprovalRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { resolvePairedCredential } from "@/domain/pairing";
@@ -112,6 +113,29 @@ async function bearerActor(req: Request): Promise<boolean> {
   return true;
 }
 
+/** The routes a runner's agent account writes to while its runner is refused (T-RUN01-01): the spending report only. It records
+ *  what the runner spent, so the caps count it (REQ-RUN-04), and its answer carries the refusal. tests/api/runners.test.ts
+ *  checks this list. */
+export const RUNNER_CHECK_EXEMPT: readonly string[] = ["/api/v1/runners/me/spend"];
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/** The reader's runner check (T-RUN01-01; ADR-019 point 4; REQ-RUN-07): before each write of an agent account signed in by its
+ *  credential, the reader asks runner_write_check, which calls runner_refusal, the one function that decides whether a runner may write (AC-91).
+ *  While the runner is stopped, has a cap unset or reached, has no enabled profile or meets the shared budget, the write is
+ *  refused 403 with the refusal's code. An agent account that has no runner passes. A read passes. */
+async function runnerWriteGuard(req: Request): Promise<void> {
+  if (!actorIsService() || !WRITE_METHODS.has(req.method)) return;
+  const path = servedPath(req.url);
+  if (RUNNER_CHECK_EXEMPT.some((p) => pathMatches(p, path))) return;
+  const { data, error } = await transitionClient().rpc("runner_write_check", { p_actor: await actor() });
+  if (error) throw fromPostgres(error);
+  const refusal = (data as { refusal: string | null } | null)?.refusal ?? null;
+  if (refusal === null) return;
+  const code = refusal.replace(/^agent:/, "");
+  if (!isAgentCode(code)) throw new Error(`runner check: an undeclared refusal ${refusal}`);   // 500, nothing run
+  throw new DomainError("FORBIDDEN", `[agent:${code}] ${AGENT_CODES[code]}`);
+}
+
 /** Who calls a connector device route (revision v0.26.2, DEC-367): a service identity signed in by its credential, as its own
  *  connector (the database function's `p_actor` overload), else a paired device by its token's hash (`bearer`, 401 without one). */
 export async function connectorCaller(req: Request): Promise<Claimant> {
@@ -153,11 +177,11 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   throw new DomainError("UNPROCESSABLE", moduleOffMessage(m));
 }
 
-/** Every route's wrapper: the sign-in by a bearer, the module guard, then the route, its errors answered with the fixed codes. The
+/** Every route's wrapper: the sign-in by a bearer, the runner check, the module guard, then the route, its errors answered with the fixed codes. The
  *  route runs with the reader's channel (`session` unless a bearer signed the request in). Every call of a channel function
  *  carries it to the database (app/src/db/channel.ts). */
 export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<NextResponse> {
-  return runWithChannel("session", () => signedIn.run({}, async () => { await bearerActor(req); return (await moduleGuard(req)) ?? (await fn()); })).catch((e: unknown) => {
+  return runWithChannel("session", () => signedIn.run({}, async () => { await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); })).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       const reason = e.reason ? { reason: e.reason } : {};   // a team-size refusal's code (REQ-TEAM-10); absent otherwise, so other answers are as before

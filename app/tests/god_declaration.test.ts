@@ -320,7 +320,9 @@ const outside = (): (readonly [string, string])[] => [
   ...Object.entries(GOD_OUTSIDE_OPERATIONS).flatMap(([why, fns]) => (fns as readonly string[]).map((fn) => [fn, why] as const)),
   ...KEY_FUNCTIONS_WITHOUT_ACTOR.map((fn) => [fn, "noActor"] as const)];
 const declaredFns = (): Set<string> => new Set((Object.values(GOD_OPERATIONS).map((o) => o.fn) as (string | null)[]).filter((f): f is string => f !== null));
-const functionSource = (name: string) => [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?^\\$function\\$;`, "gm"))].map((m) => m[0]).join("\n");
+// each form's own text: up to its first `$function$;`, at the end of a line or on its own. A plpgsql body ends `end $function$;`,
+// so the end is not only at a line's start (T-RUN01-01: before, a plpgsql form ran on to the next SQL form's end, or matched nothing)
+const functionSource = (name: string) => [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$;`, "gm"))].map((m) => m[0]).join("\n");
 
 describe("every function a route calls is declared, as an operation or outside (DEC-385 S2; T-GOD02-04a)", () => {
   it("the scan finds the calls by the first string literal, never a type argument, of .rpc( and of call, rpc and loadView", () => {
@@ -431,6 +433,33 @@ describe("every function a route calls is declared, as an operation or outside (
       if (fn !== "request_decide") expect(GOD_OUTSIDE_OPERATIONS.inbox, fn).toContain(fn);
       // the maintenance check stays its own (DEC-386): the raise, the withdrawal and request_decide call it
       expect([fn, /maintenance_guard\(/.test(forms[0])]).toEqual([fn, ["raise_request", "withdraw_request", "request_decide"].includes(fn)]);
+    }
+  });
+  it("the guards of the runner's functions are listed by function: no GOD act runs them, so none calls god_set_aside (plan row 89; T-RUN01-01)", async () => {
+    // As the inbox's: REQ-AGT-03 lets a GOD act set aside the runner's rules, but no approved text says how yet
+    // (pending:run01-god-setaside). Their rule codes stay settable (not on the never list) until a revision settles it.
+    const rules = new Set((await db.query<{ code: string }>(`select code from god_rule_texts()`)).rows.map((r) => r.code));
+    const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
+    const guards: Record<string, string[]> = {
+      set_runner: ["agent:runner_limit_not_confirmed", "channel:approval_needs_session", "core:identity_retired", "core:not_owner"],
+      set_runner_stop: ["agent:not_runner_manager"],
+      clear_runner_stop: ["channel:approval_needs_session", "core:not_owner"],
+      create_work_item: ["C-06-membership", "agent:not_runner_manager"],
+      stop_work_item: ["agent:not_runner_manager"],
+      claim_work_item: [], heartbeat_runner: [], report_runner_spend: [],
+      report_work_item: ["agent:lease_lost"],
+      // the runner's refusals, raised for claim_work_item, heartbeat_runner and report_work_item; no role calls it
+      runner_refuse: ["agent:runner_budget_reached", "agent:runner_cap_reached", "agent:runner_caps_unset", "agent:runner_profile_not_enabled", "agent:runner_stopped"],
+    };
+    for (const [fn, codes] of Object.entries(guards)) {
+      const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$`, "gm"))].map((m) => m[1].replace(/--.*$/gm, ""));
+      expect(forms.length, fn).toBe(1);
+      expect(forms[0], fn).not.toMatch(/god_set_aside/);
+      const raised = [...new Set([...forms[0].matchAll(/raise exception '[A-Z_]+: \[([A-Za-z_0-9:-]+)\]/g)].map((m) => m[1]))].filter((c) => rules.has(c)).sort();
+      expect([fn, raised]).toEqual([fn, codes]);
+      for (const c of codes) expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
+      expect(ops.has(fn), fn).toBe(false);
+      if (fn !== "runner_refuse") expect(GOD_OUTSIDE_OPERATIONS.runner, fn).toContain(fn);
     }
   });
   it("the guards of the paired credential's functions are listed by function: no GOD act runs them, so none calls god_set_aside (plan row 89; revisions v0.27.5 and v0.27.6)", async () => {
@@ -1050,6 +1079,11 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "raise_request#10": "god_acts", "raise_request#11": "approval_requests", "raise_request#12": "approval_requests",
       "raise_request#13": "approval_requests", "raise_request#14": "approval_requests", "raise_request#15": "projects",
       "raise_request#16": "approval_requests",
+      "approval_requests_runner_spending_shape#1": "approval_requests", "clear_runner_stop#1": "runners",   // T-RUN01-01
+      "create_work_item#1": "work_items", "create_work_item#2": "work_items", "report_runner_spend#1": "runner_spend",
+      "report_runner_spend#2": "work_items", "report_work_item#1": "work_items", "report_work_item#2": "work_items",
+      "runner_of_actor#1": "runners", "runner_refuse#1": "runners", "set_runner#1": "service_identities", "set_runner#2": "runners",
+      "set_runner#3": "profiles", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);

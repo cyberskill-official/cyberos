@@ -1,0 +1,317 @@
+// T-RUN01-01 deciding evidence, the runner (plan §6 rows RUN-01, the API part, 91, the runner's part, and CH-01, the runner's
+// session-only acts; spec SPEC v0.23 §31 REQ-RUN-01 to REQ-RUN-08, AC-RUN-01, AC-91; REQ-CH-06; ADR-019 points 4 and 6; DEC-248).
+// S sets a runner, its profile and its caps, only in a browser session. A run without both caps set, or without an enabled profile,
+// is refused. While the stop switch is set or a cap is reached, the API refuses the runner's claims and every write of its agent
+// account (the reader's check), and the spending report still counts. S, or the approver of a project where the runner's agent
+// account works, sets the stop switch; only S clears it, in a session. A granted spending request that names the runner adds an
+// allowance. The runner's spending counts against the shared AI budget. The runner's states and refusal codes equal agents.ts's.
+// Security-sensitive (access rules and spending): reviewed at high effort.
+import { describe, it, expect, beforeAll, beforeEach } from "vitest";
+import { randomUUID } from "node:crypto";
+import { vi } from "vitest";
+import { boot, as, ctx, res, state, serverMock } from "./_harness";
+import { U } from "../db";
+import { teamFixtures, rid } from "../team-fixtures";
+import { credentialDigest, newCredential } from "@/domain/identities";
+import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_STATES, WORK_ITEM_LEASE_MINUTES } from "@/domain/agents";
+import { isApprovalRoute } from "@/domain/modules";
+vi.mock("@/db/server", () => serverMock());
+import { GET as listRunners, POST as setRunner } from "@/app/api/v1/runners/route";
+import { POST as stop } from "@/app/api/v1/runners/[runnerId]/stop/route";
+import { POST as clearStop } from "@/app/api/v1/runners/[runnerId]/stop/clearance/route";
+import { POST as claim } from "@/app/api/v1/runners/me/claim/route";
+import { POST as heartbeat } from "@/app/api/v1/runners/me/heartbeat/route";
+import { POST as spend } from "@/app/api/v1/runners/me/spend/route";
+import { POST as raise } from "@/app/api/v1/requests/route";
+import { POST as grant } from "@/app/api/v1/requests/[requestId]/grant/route";
+import { RUNNER_CHECK_EXEMPT } from "@/app/api/_lib";
+
+const later = (days = 30) => new Date(Date.now() + days * 864e5).toISOString();
+const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb answer of a transition function
+const rpc = async (fn: string, args: unknown[]): Promise<any> => (await q<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
+const send = (method: string, url: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(`http://test.local${url}`, { method, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+const bearer = (credential: string) => ({ authorization: `Bearer ${credential}` });
+const f = teamFixtures(() => state.db!);
+
+type Agent = { id: string; credential: string };
+let approver: string; let member: string; let project: string; let profile: string;
+
+async function newAgent(name: string, inProject = true): Promise<Agent> {
+  const credential = newCredential();
+  const r = await rpc("register_service_identity", [name, U.stephen, false, "agent", later(), credentialDigest(credential), U.stephen, randomUUID(), "session"]);
+  if (inProject) await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, r.identity_id, U.stephen]);
+  return { id: r.identity_id, credential };
+}
+/** Run a route as the agent account, signed in by its credential (no session). */
+async function asAgent<T>(call: () => Promise<T>): Promise<T> {
+  as(null);
+  try { return await call(); } finally { as(U.stephen); }
+}
+async function asPerson<T>(who: string, call: () => Promise<T>): Promise<T> {
+  as(who);
+  try { return await call(); } finally { as(U.stephen); }
+}
+const runnerBody = (agent: string, o: Partial<{ profileId: string | null; dailyCapUsd: number; monthlyCapUsd: number; providerLimitConfirmed: boolean }> = {}) =>
+  ({ agentAccount: agent, name: `Runner ${randomUUID().slice(0, 8)}`, profileId: profile, dailyCapUsd: 10, monthlyCapUsd: 100,
+     providerLimitConfirmed: true, requestId: randomUUID(), ...o });
+/** S sets a ready runner for the agent account in a session: the route's answer. */
+const setReady = (agent: string, o: Parameters<typeof runnerBody>[1] = {}) => res(setRunner(send("POST", "/api/v1/runners", runnerBody(agent, o))));
+const claimAs = (a: Agent) => asAgent(() => res(claim(send("POST", "/api/v1/runners/me/claim", { requestId: randomUUID() }, bearer(a.credential)))));
+const spendAs = (a: Agent, usd: number) => asAgent(() => res(spend(send("POST", "/api/v1/runners/me/spend", { usd, requestId: randomUUID() }, bearer(a.credential)))));
+const raiseAs = (a: Agent, subject: Record<string, unknown> = { amount_usd: 1 }) =>
+  asAgent(() => res(raise(send("POST", "/api/v1/requests", { kind: "spending", projectId: project, subject, reason: "A model run.",
+    ifGranted: "It runs.", ifDeclined: "It stops.", requestId: randomUUID() }, bearer(a.credential)))));
+const workItem = async (a: Agent, light = false) =>
+  (await rpc("create_work_item", [project, a.id, "example-org/example-repo", "main", "T-EX-01", "Do the work.", light, U.stephen, rid()])).work_item.id as string;
+const runnerOf = async (a: Agent) => (await q<{ id: string }>(`select id from runners where agent_account = $1`, [a.id]))[0].id;
+const stateOf = async (runner: string) => (await q<{ s: string }>(`select runner_state(r) as s from runners r where id = $1`, [runner]))[0].s;
+
+beforeAll(async () => {
+  await boot();
+  approver = await f.person("Runner approver"); member = await f.person("Runner member");
+  ({ project } = await f.project(approver, [member]));
+  profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, 'T1') returning id`, [`runner-${randomUUID()}`]))[0].id;
+}, 120_000);
+beforeEach(async () => { await q(`update org_policy set cap_usd = 100000 where id = 1`); });
+
+describe("the declaration equals the database (plan §6 row 91, the runner's part; DEC-248 clause 1)", () => {
+  it("each runner refusal is an agents.ts code, and the database's sentence and god_rule_texts() equal its sentence", async () => {
+    for (const code of RUNNER_REFUSALS) {
+      expect((await q<{ s: string }>(`select runner_refusal_sentence($1) as s`, [`agent:${code}`]))[0].s).toBe(AGENT_CODES[code]);
+      // the refusal the claim, the heartbeat and the report raise carries the same code and sentence
+      await expect(q(`select runner_refuse($1)`, [`agent:${code}`])).rejects.toThrow(`ERR_FORBIDDEN: [agent:${code}] ${AGENT_CODES[code]}`);
+    }
+    for (const code of [...RUNNER_REFUSALS, "runner_limit_not_confirmed", "not_runner_manager", "lease_lost"] as const) {
+      const rows = await q<{ s: string }>(`select sentence as s from god_rule_texts() where code = $1`, [`agent:${code}`]);
+      expect([code, rows.map((r) => r.s)]).toEqual([code, [AGENT_CODES[code]]]);
+    }
+  });
+  it("the silent time and the lease are agents.ts's 15 minutes", async () => {
+    const v = await res(listRunners(new Request("http://test.local/api/v1/runners")));
+    expect([v.body.silent_minutes, v.body.lease_minutes]).toEqual([RUNNER_SILENT_MINUTES, WORK_ITEM_LEASE_MINUTES]);
+  });
+  it("runner_state gives each of agents.ts's four states, and no other", async () => {
+    const a = await newAgent("States agent");
+    await setReady(a.id);
+    const r = await runnerOf(a);
+    const seen = new Set<string>();
+    seen.add(await stateOf(r));                                                  // never heard from
+    await claimAs(a); seen.add(await stateOf(r));                                // heard from now
+    await q(`update runners set daily_cap_usd = 0.0001 where id = $1`, [r]); await spendAs(a, 1); seen.add(await stateOf(r));
+    await rpc("set_runner_stop", [r, U.stephen, rid()]); seen.add(await stateOf(r));
+    expect([...seen].sort()).toEqual([...RUNNER_STATES].sort());
+  });
+  it("only the spending report passes the reader's check while the runner is refused; the caps and the clear are approval routes", () => {
+    expect([...RUNNER_CHECK_EXEMPT]).toEqual(["/api/v1/runners/me/spend"]);
+    const id = randomUUID();
+    expect([isApprovalRoute("POST", "/api/v1/runners"), isApprovalRoute("POST", `/api/v1/runners/${id}/stop/clearance`)]).toEqual([true, true]);
+    expect([isApprovalRoute("GET", "/api/v1/runners"), isApprovalRoute("POST", `/api/v1/runners/${id}/stop`),
+      isApprovalRoute("POST", "/api/v1/runners/me/claim"), isApprovalRoute("POST", "/api/v1/work-items")]).toEqual([false, false, false, false]);
+  });
+});
+
+describe("S sets a runner and its caps only in a session (REQ-RUN-03, REQ-RUN-04, REQ-CH-06; plan §6 row CH-01)", () => {
+  it("S's session makes the runner and then changes it; one runner for each agent account", async () => {
+    const a = await newAgent("Set agent");
+    const made = await setReady(a.id);
+    expect([made.status, made.body.status, made.body.runner.agent_account]).toEqual([200, "created", a.id]);
+    const changed = await setReady(a.id, { dailyCapUsd: 5 });
+    expect([changed.status, changed.body.status, changed.body.runner.id, Number(changed.body.runner.daily_cap_usd)]).toEqual([200, "changed", made.body.runner.id, 5]);
+    expect((await q(`select 1 from runners where agent_account = $1`, [a.id])).length).toBe(1);
+  });
+  it("any bearer is refused on the route, the agent's credential included; the function refuses the channel agent", async () => {
+    const a = await newAgent("Bearer agent");
+    const r = await asAgent(() => res(setRunner(send("POST", "/api/v1/runners", runnerBody(a.id), bearer(a.credential)))));
+    expect([r.status, r.body.reason]).toEqual([403, "channel:approval_needs_session"]);
+    await expect(rpc("set_runner", [a.id, "R", profile, 10, 100, true, U.stephen, rid(), "agent"])).rejects.toThrow(/\[channel:approval_needs_session\]/);
+    await expect(rpc("clear_runner_stop", [randomUUID(), U.stephen, rid(), "paired"])).rejects.toThrow(/\[channel:approval_needs_session\]/);
+  });
+  it("anyone but S is refused core:not_owner; a profile without S's confirmation of the provider's limit is refused", async () => {
+    const a = await newAgent("Owner agent");
+    const byApprover = await asPerson(approver, () => res(setRunner(send("POST", "/api/v1/runners", runnerBody(a.id)))));
+    expect([byApprover.status, byApprover.body.reason]).toEqual([403, "core:not_owner"]);
+    const unconfirmed = await setReady(a.id, { providerLimitConfirmed: false });
+    expect([unconfirmed.status, unconfirmed.body.reason]).toEqual([422, "agent:runner_limit_not_confirmed"]);
+    expect((await q(`select 1 from runners where agent_account = $1`, [a.id])).length).toBe(0);
+  });
+  it("a cap of the wrong shape is refused 422; a person or a job identity is no agent account (404)", async () => {
+    const a = await newAgent("Shape agent");
+    for (const caps of [{ dailyCapUsd: 0 }, { dailyCapUsd: -1 }, { dailyCapUsd: 200, monthlyCapUsd: 100 }]) {
+      const r = await setReady(a.id, caps);
+      expect([JSON.stringify(caps), r.status, r.body.reason]).toEqual([JSON.stringify(caps), 422, "core:input_shape"]);
+    }
+    expect((await setReady(member)).status).toBe(404);
+  });
+});
+
+describe("a run needs both caps and an enabled profile (REQ-RUN-03, REQ-RUN-04, REQ-RUN-07; AC-RUN-01)", () => {
+  it("a runner whose cap is unset is refused agent:runner_caps_unset at its claim", async () => {
+    const a = await newAgent("Unset agent");
+    await q(`insert into runners (agent_account, name, created_by) values ($1, 'Unset', $2)`, [a.id, U.stephen]);
+    const r = await claimAs(a);
+    expect([r.status, r.body.reason]).toEqual([403, "agent:runner_caps_unset"]);
+  });
+  it("a runner with no profile, or a profile S disabled, is refused agent:runner_profile_not_enabled", async () => {
+    const a = await newAgent("Profile agent");
+    await setReady(a.id, { profileId: null });
+    expect((await claimAs(a)).body.reason).toBe("agent:runner_profile_not_enabled");
+    const off = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', false, 'T1') returning id`, [`off-${randomUUID()}`]))[0].id;
+    await setReady(a.id, { profileId: off });
+    expect((await claimAs(a)).body.reason).toBe("agent:runner_profile_not_enabled");
+    await setReady(a.id);
+    expect((await claimAs(a)).status).toBe(200);
+  });
+  it("an agent account that has no runner gets 404 at the claim", async () => {
+    const a = await newAgent("No runner agent");
+    expect((await claimAs(a)).status).toBe(404);
+  });
+});
+
+describe("the stop switch (REQ-RUN-07; AC-RUN-01)", () => {
+  it("the project's approver sets it; the claims and every write of the agent account are refused agent:runner_stopped", async () => {
+    const a = await newAgent("Stop agent");
+    const r = (await setReady(a.id)).body.runner.id as string;
+    const set = await asPerson(approver, () => res(stop(send("POST", `/api/v1/runners/${r}/stop`, { requestId: randomUUID() }), ctx({ runnerId: r }))));
+    expect([set.status, set.body.status, set.body.runner.state]).toEqual([200, "stopped", "stopped"]);
+    expect((await claimAs(a)).body.reason).toBe("agent:runner_stopped");
+    // a write on another route: the reader refuses it before the route runs
+    const write = await raiseAs(a);
+    expect([write.status, write.body.reason]).toEqual([403, "agent:runner_stopped"]);
+    // the spending report still counts
+    expect((await spendAs(a, 0.5)).body).toMatchObject({ status: "recorded", may_write: false, refusal: "agent:runner_stopped" });
+  });
+  it("a member who is not an approver does not see the runner (404); the agent account itself is refused agent:not_runner_manager", async () => {
+    const a = await newAgent("Manager agent");
+    const r = (await setReady(a.id)).body.runner.id as string;
+    const byMember = await asPerson(member, () => res(stop(send("POST", `/api/v1/runners/${r}/stop`, { requestId: randomUUID() }), ctx({ runnerId: r }))));
+    expect(byMember.status).toBe(404);
+    const bySelf = await asAgent(() => res(stop(send("POST", `/api/v1/runners/${r}/stop`, { requestId: randomUUID() }, bearer(a.credential)), ctx({ runnerId: r }))));
+    expect([bySelf.status, bySelf.body.reason]).toEqual([403, "agent:not_runner_manager"]);
+  });
+  it("only S clears it, in a session: the approver is refused core:not_owner and a bearer channel:approval_needs_session", async () => {
+    const a = await newAgent("Clear agent");
+    const r = (await setReady(a.id)).body.runner.id as string;
+    await rpc("set_runner_stop", [r, approver, rid()]);
+    const byApprover = await asPerson(approver, () => res(clearStop(send("POST", `/api/v1/runners/${r}/stop/clearance`, { requestId: randomUUID() }), ctx({ runnerId: r }))));
+    expect([byApprover.status, byApprover.body.reason]).toEqual([403, "core:not_owner"]);
+    const byBearer = await asAgent(() => res(clearStop(send("POST", `/api/v1/runners/${r}/stop/clearance`, { requestId: randomUUID() }, bearer(a.credential)), ctx({ runnerId: r }))));
+    expect([byBearer.status, byBearer.body.reason]).toEqual([403, "channel:approval_needs_session"]);
+    const byS = await res(clearStop(send("POST", `/api/v1/runners/${r}/stop/clearance`, { requestId: randomUUID() }), ctx({ runnerId: r })));
+    expect([byS.status, byS.body.status]).toEqual([200, "cleared"]);
+    expect((await claimAs(a)).status).toBe(200);
+  });
+});
+
+describe("the caps and the shared budget (REQ-RUN-03, REQ-RUN-04; ADR-019 point 4; AC-RUN-01)", () => {
+  it("at the daily cap the runner pauses; its writes are refused; S's grant of a spending request for the day lets it go on", async () => {
+    const a = await newAgent("Cap agent");
+    const r = (await setReady(a.id, { dailyCapUsd: 2, monthlyCapUsd: 50 })).body.runner.id as string;
+    expect((await spendAs(a, 1.5)).body.may_write).toBe(true);
+    expect((await spendAs(a, 1)).body).toMatchObject({ may_write: false, refusal: "agent:runner_cap_reached" });
+    expect(await stateOf(r)).toBe("paused_at_cap");
+    expect((await claimAs(a)).body.reason).toBe("agent:runner_cap_reached");
+    expect((await raiseAs(a)).body.reason).toBe("agent:runner_cap_reached");
+    // a person raises the spending request; S grants it in a session
+    const day = (await q<{ d: string }>(`select to_char(now() at time zone 'utc', 'YYYY-MM-DD') as d`))[0].d;
+    const asked = await asPerson(approver, () => res(raise(send("POST", "/api/v1/requests", { kind: "spending", projectId: project,
+      subject: { amount_usd: 5, runner: r, day }, reason: "The runner needs more today.", ifGranted: "It goes on.", ifDeclined: "It waits.",
+      requestId: randomUUID() }))));
+    expect(asked.status).toBe(200);
+    const g = await res(grant(send("POST", `/api/v1/requests/${asked.body.request.id}/grant`, { requestId: randomUUID() }), ctx({ requestId: asked.body.request.id })));
+    expect(g.body.status).toBe("granted");
+    expect(await q(`select usd::text, applies_to_day::text, applies_to_month from runner_allowances where request_id = $1`, [asked.body.request.id]))
+      .toEqual([{ usd: "5.0000", applies_to_day: day, applies_to_month: null }]);
+    expect(await stateOf(r)).not.toBe("paused_at_cap");
+    expect((await claimAs(a)).status).toBe(200);
+  });
+  it("the monthly cap counts the month in UTC; a spend of an earlier month does not count", async () => {
+    const a = await newAgent("Month agent");
+    const r = (await setReady(a.id, { dailyCapUsd: 5, monthlyCapUsd: 6 })).body.runner.id as string;
+    await q(`insert into runner_spend (runner_id, usd, at) values ($1, 100, now() - interval '40 days')`, [r]);
+    await q(`insert into runner_spend (runner_id, usd, at) values ($1, 4, date_trunc('month', now() at time zone 'utc') at time zone 'utc')`, [r]);
+    expect((await claimAs(a)).status).toBe(200);
+    await spendAs(a, 2);
+    expect((await claimAs(a)).body.reason).toBe("agent:runner_cap_reached");
+  });
+  it("the runners' spending counts against the shared AI budget, and reaching it pauses the runner", async () => {
+    const a = await newAgent("Budget agent");
+    await setReady(a.id, { dailyCapUsd: 1000, monthlyCapUsd: 1000 });
+    const before = await rpc("allowance_status", []);
+    await spendAs(a, 3);
+    const after = await rpc("allowance_status", []);
+    expect(Number(after.runner_usd) - Number(before.runner_usd)).toBeCloseTo(3);
+    const used = Number(after.reserved_usd) + Number(after.settled_usd) + Number(after.runner_usd);
+    await q(`update org_policy set cap_usd = $1 where id = 1`, [used]);
+    expect((await claimAs(a)).body.reason).toBe("agent:runner_budget_reached");
+    // reserve_allowance counts the runners' spending: a paid AI job finds no room
+    expect((await rpc("reserve_allowance", [null, 0.01, U.stephen, rid()])).reason).toBe("sdd:allowance_cap");
+  });
+  it("a spending subject that names a runner has the shape {amount_usd, runner, day | month}", async () => {
+    const a = await newAgent("Shape spend agent");
+    const r = (await setReady(a.id)).body.runner.id as string;
+    for (const subject of [{ amount_usd: 1, runner: r }, { amount_usd: 1, runner: r, day: "2026-02-30" }, { amount_usd: 1, runner: r, month: "2026-13" },
+      { amount_usd: 1, runner: r, day: "2026-12-01", month: "2026-12" }, { amount_usd: 1, runner: randomUUID(), month: "2026-12" },
+      { amount_usd: 1, runner: r, month: "2026-12", extra: 1 }]) {
+      const x = await asPerson(approver, () => res(raise(send("POST", "/api/v1/requests", { kind: "spending", projectId: project, subject,
+        reason: "r", ifGranted: "g", ifDeclined: "d", requestId: randomUUID() }))));
+      expect([JSON.stringify(subject), x.status, x.body.reason]).toEqual([JSON.stringify(subject), 422, "core:input_shape"]);
+    }
+  });
+  it("a spending report below 0 or above 100000 is refused 422", async () => {
+    const a = await newAgent("Spend shape agent");
+    await setReady(a.id);
+    expect((await spendAs(a, -1)).status).toBe(422);
+    expect((await spendAs(a, 100001)).status).toBe(422);
+  });
+});
+
+describe("heard from, and the reads (REQ-RUN-05)", () => {
+  it("a runner not heard from for 15 minutes reads not_heard_from; a heartbeat makes it working again", async () => {
+    const a = await newAgent("Heartbeat agent");
+    const r = (await setReady(a.id)).body.runner.id as string;
+    await q(`update runners set last_seen_at = now() - interval '16 minutes' where id = $1`, [r]);
+    expect(await stateOf(r)).toBe("not_heard_from");
+    const h = await asAgent(() => res(heartbeat(send("POST", "/api/v1/runners/me/heartbeat", { requestId: randomUUID() }, bearer(a.credential)))));
+    expect([h.status, h.body.runner.state]).toEqual([200, "working"]);
+  });
+  it("S reads every runner; the approver reads the runners of its project's agent accounts; a member reads none; an agent reads its own", async () => {
+    const a = await newAgent("Read agent"); const other = await newAgent("Other agent", false);
+    await setReady(a.id); await setReady(other.id);
+    const ids = (b: { runners: { agent_account: string }[] }) => b.runners.map((x) => x.agent_account);
+    const byS = await res(listRunners(new Request("http://test.local/api/v1/runners")));
+    expect(ids(byS.body)).toEqual(expect.arrayContaining([a.id, other.id]));
+    expect(byS.body.can_set_runners).toBe(true);
+    const byApprover = await asPerson(approver, () => res(listRunners(new Request("http://test.local/api/v1/runners"))));
+    expect(ids(byApprover.body)).toContain(a.id);
+    expect(ids(byApprover.body)).not.toContain(other.id);
+    expect(byApprover.body.can_set_runners).toBe(false);
+    const byMember = await asPerson(member, () => res(listRunners(new Request("http://test.local/api/v1/runners"))));
+    expect(byMember.body.runners).toEqual([]);
+    const bySelf = await asAgent(() => res(listRunners(new Request("http://test.local/api/v1/runners", { headers: bearer(a.credential) }))));
+    expect(ids(bySelf.body)).toEqual([a.id]);
+  });
+  it("the reader passes an agent account that has no runner, and reads of a refused runner", async () => {
+    const a = await newAgent("Free agent");
+    expect((await raiseAs(a)).status).toBe(200);
+    const b = await newAgent("Read stopped agent");
+    const r = (await setReady(b.id)).body.runner.id as string;
+    await rpc("set_runner_stop", [r, U.stephen, rid()]);
+    const read = await asAgent(() => res(listRunners(new Request("http://test.local/api/v1/runners", { headers: bearer(b.credential) }))));
+    expect([read.status, read.body.runners[0].state, read.body.runners[0].refusal]).toEqual([200, "stopped", "agent:runner_stopped"]);
+  });
+});
+
+describe("a work item heavy or light; the second heavy one waits (REQ-RUN-07; AC-RUN-01)", () => {
+  it("a runner holds one heavy work item at a time and still takes a light one", async () => {
+    const a = await newAgent("Heavy agent");
+    await setReady(a.id);
+    const h1 = await workItem(a); const h2 = await workItem(a); const l1 = await workItem(a, true);
+    expect((await claimAs(a)).body.work_item.id).toBe(h1);
+    expect((await claimAs(a)).body.work_item.id).toBe(l1);
+    expect((await claimAs(a)).body.status).toBe("none");
+    await rpc("report_work_item", [h1, "done", "Finished.", a.id, rid()]);
+    expect((await claimAs(a)).body.work_item.id).toBe(h2);
+  });
+});
