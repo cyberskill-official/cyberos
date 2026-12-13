@@ -13,7 +13,8 @@ export class DomainError extends Error {
    *  - `[module:<id>:off]` gives `module:module_off` (REQ-MOD-04).
    *  - `[god:<code>]` gives `god:<code>` (god.ts GOD_CODES; REQ-GOD-11).
    *  - `[core:<code>]` and `[sdd:<code>]` keep their qualifier (god.ts declarations; migration 0147, T-GOD02-04c).
-   *  - An override rule (`[C-06-membership]`) has no qualifier, and the reason is the rule code.
+   *  - An override rule (`[C-06-membership]`) gives its bare rule id. That is its qualified form: the override list was declared
+   *    before v0.26.5, so its codes keep their form (REQ-GOD-11; ADR-016).
    *  - `[connector:<code>]`, `[job:<code>]` and `[inference:<code>]` keep their qualifier (god.ts GOD_ROUTE_CODES; v0.26.2).
    *  - `[channel:<code>]` and `[agent:<code>]` keep their qualifier (channels.ts, agents.ts).
    *  An undeclared code sets no reason. Any other message sets no reason. A NOT_FOUND never has a reason (DEC-160). A screen that

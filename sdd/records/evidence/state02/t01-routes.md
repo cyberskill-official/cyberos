@@ -6,7 +6,7 @@ This note is the delivery list of T-STATE02-01 (spec REQ-UI-02, AC-92; plan sect
 
 The `reason` field of a refusal now carries the qualifier of its declaration. Before the change, a GOD refusal answered `not_owner`; now it answers `god:not_owner`. A team refusal answers `team:<code>`, a module refusal answers `module:<code>`, and the refusal of an off module answers `module:module_off`. Core, SDD, route, channel and agent refusals already carried their qualifier and do not change. A not-found answer (404) now carries no `reason` at all. The status-form refusal of `god:not_owner` (god.ts statusRefusalAnswer) answers `god:not_owner` too.
 
-An override-rule refusal (`[C-06-membership]` and the other rule codes) keeps its unqualified reason. The texts do not name a qualifier for it, so this delivery does not make one up (deviation, open item state02-override-qualifier).
+An override-rule refusal (`[C-06-membership]` and the other rule codes) answers its bare rule id, for example `C-06-membership`. That is its qualified form: the override list was declared before v0.26.5, so its codes keep their form (spec.md REQ-GOD-11; ADR-016-god-record.md; the C- ids are rule identifiers, spec.md section on rules). Its answer does not change.
 
 ## Routes whose refusals carry a GOD, team or module code
 

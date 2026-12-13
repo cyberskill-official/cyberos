@@ -91,6 +91,12 @@ describe("a refused route of each declaration answers its code qualified (AC-92)
       expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "job:scheduler_only" } });
     } finally { as(U.stephen); }
   });
+  // An override rule's qualified form is its bare rule id: the override list was declared before v0.26.5, so its codes keep their
+  // form (spec REQ-GOD-11; ADR-016; the C- ids are rule identifiers). No god: is added (T-STATE02-01 review round 2, M-5).
+  it("an override rule: a FORBIDDEN [C-06-membership] refusal answers the reason C-06-membership", () => {
+    const e = new DomainError("FORBIDDEN", "[C-06-membership] This needs an admitted member of the project.");
+    expect(e.reason).toBe("C-06-membership");
+  });
 });
 
 describe("a not-found answer carries no code (AC-92, DEC-160)", () => {
