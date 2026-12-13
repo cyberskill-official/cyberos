@@ -565,7 +565,9 @@ def _grammar():
 def decision_kept(line, approver, holders):
     """True when a decision row is kept for the approver (REQ-MERGE-06): its actor cell (the fourth cell) names the
     approver with no holder label, or it cannot be read (fewer than five cells, no DEC id, or an empty actor cell: fail
-    closed). A row of a holder labelled "<holder> for <approver>" alone is not kept."""
+    closed). With no approver name (an empty `approver`), each row is kept (fail closed). A row of a holder labelled
+    "<holder> for <approver>" alone is not kept."""
+    if not str(approver).strip(): return True
     cells = sdd_config.cells(line, 5)
     if len(cells) < 5 or not re.fullmatch(r"DEC-\d+", cells[0]) or not cells[3].strip():
         return True

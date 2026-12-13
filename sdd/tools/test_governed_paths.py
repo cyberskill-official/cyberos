@@ -1371,6 +1371,11 @@ class DangerousChanges(unittest.TestCase):
         for line in ("| DEC-003 | t | **d** |\n", "| no id | t | d | cyberskill-agent for Stephen Cheng | e |\n"):
             with self.subTest(unreadable=line):   # fail closed
                 self.assertEqual({k for k, _ in self.found({rel: self.append(rel, line)})}, {"records", "kept"})
+        row = "| DEC-003 | t | **d** | Claude (analyst) | e |"
+        for approver in ("", "   "):   # review of 2d119b94e, L-1: with no approver name, each row is kept (fail closed)
+            with self.subTest(approver=approver):
+                self.assertTrue(gp.decision_kept(row, approver, ["cyberskill-agent"]))
+        self.assertFalse(gp.decision_kept(row, "Stephen Cheng", ["cyberskill-agent"]))
 
     def test_kept_progress_rows(self):   # main-schema: is kept; the other reasons stay dangerous and are not kept
         self.holder_base()

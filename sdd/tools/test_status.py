@@ -4480,6 +4480,59 @@ class GodHolderRecords(unittest.TestCase):
         self.assertEqual(code, 1, out[-3000:])
         self.assertIn("DEC-002 carries the label kit-agent for Kit Tester", out)
 
+    def regrant(self, second_entry):
+        """A grant, an end by non-renewal, a new grant and a second end by non-renewal (review of 2d119b94e, H-1). The
+        second end either moves the `until` of the one [[roles.former]] entry to 11:30, or, with `second_entry`, adds a
+        second entry with that `until`."""
+        p = self.root / "sdd/sdd.toml"
+        self.records([self.GRANT], [f"| PRG-004 | 2099-01-01 10:15 +0700 | holder work 1 | reported complete | {self.HOLDER} (analyst) | f |"])
+        self.revoke()   # the first end: until 10:30, in its own commit
+        self.records([], ["| PRG-006 | 2099-01-01 10:40 +0700 | Grant DEC-001 not renewed | done | Claude (analyst) | f |"], session=False)
+        self.set_god('["Kit Tester", "kit-agent"]')   # the new grant; the first [[roles.former]] entry stays
+        code, out = self.records(["| DEC-002 | 2099-01-01 10:50 +0700 | **GOD granted again.** god-grant:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"],
+                                 [f"| PRG-007 | 2099-01-01 10:55 +0700 | holder work 2 | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 0, out[-3000:])
+        self.set_god('["Kit Tester"]')   # the second end
+        if second_entry:
+            with open(p, "a", encoding="utf-8") as f: f.write('\n[[roles.former]]\nrole = "god"\nname = "kit-agent"\nuntil = "2099-01-01 11:30 +0700"\n')
+        else:
+            p.write_text(p.read_text(encoding="utf-8").replace("2099-01-01 10:30 +0700", "2099-01-01 11:30 +0700"), encoding="utf-8")
+        self.commit()
+        code, out = self.records([], ["| PRG-008 | 2099-01-01 11:40 +0700 | Grant DEC-002 not renewed | done | Claude (analyst) | f |"], session=False)
+        self.assertEqual(code, 0, out[-3000:])   # the rows of both grants count: the end is the end of the latest grant
+        code, out = self.records([], [f"| PRG-009 | 2099-01-01 11:00 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("PRG-009 carries the label kit-agent for Kit Tester", out)
+        for old in ("PRG-004", "PRG-007"):
+            self.assertNotIn(f"{old} carries the label", out)
+
+    def test_a_regrant_then_a_second_end(self):
+        self.regrant(second_entry=False)
+
+    def test_a_regrant_with_a_second_former_entry(self):
+        """A row counts when any [[roles.former]] entry of the name covers its time."""
+        self.regrant(second_entry=True)
+
+    def test_a_move_with_a_name_in_another_case(self):
+        """Review of 2d119b94e, L-6: the move commit writes the name in another case, and a later commit changes only the
+        case. The search ignores the case, so the move commit is the end, and a row after it fails."""
+        p = self.root / "sdd/sdd.toml"
+        self.set_god('["Kit Tester", "KIT-AGENT"]')
+        self.commit()
+        self.records([self.GRANT], [f"| PRG-003 | 2099-01-01 10:15 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.set_god('["Kit Tester"]')
+        with open(p, "a", encoding="utf-8") as f: f.write('\n[[roles.former]]\nrole = "god"\nname = "Kit-Agent"\nuntil = "2099-01-01 10:30 +0700"\n')
+        self.commit()   # the move, with the name in another case
+        # no progress row before PRG-004 is dated after `until`, so only the move commit can place PRG-004
+        self.records([], [f"| PRG-004 | 2099-01-01 10:20 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                          "| PRG-005 | 2099-01-01 11:00 +0700 | later work | reported complete | Claude (analyst) | f |"], session=False)
+        p.write_text(p.read_text(encoding="utf-8").replace('name = "Kit-Agent"', 'name = "kit-agent"'), encoding="utf-8")
+        self.commit()   # a change of the case only
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("PRG-004 carries the label kit-agent for Kit Tester", out)
+        self.assertNotIn("PRG-003 carries the label", out)
+
     def test_with_no_commit_of_the_grant_every_holder_row_is_listed(self):
         """When git cannot place the grant row (here it is not committed), every progress row counts as after it."""
         self.records([], [f"| PRG-003 | 2099-01-01 09:00 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |",

@@ -29,9 +29,11 @@ only while it is a holder (Q28 A, DEC-503). For that account, the independent-re
 approval of a dangerous pull request. holder_review() reads the issue comments of the pull request through the API, not
 the reviews. It takes the latest comment by that login whose first line has the form COMMENT. That comment must name the
 full head commit SHA and report 0 high, 0 medium and 0 low. These do not pass: a comment by another account, a comment
-in another form, a short SHA, a later comment of that form with a finding, and an edited comment (round 3, H-1). The exceptions above still hold: each commit must be the holder's own signed commit, and "cannot
-tell" needs an approval. A pull request with a change kept for the approver (governed_paths.KEPT: a kept records line,
-or any change of sdd/sdd.toml, Q30 A, DEC-503) needs an approval by an account in [review] approvers on its head commit.
+in another form, a short SHA, a later comment of that form with a finding, and an edited comment (round 3, H-1). An
+edit of a later comment by that login also stops the comment from counting. The exceptions above still hold: each
+commit must be the holder's own signed commit, and "cannot tell" needs an approval. A pull request with a change kept
+for the approver (governed_paths.KEPT: a kept records line, or any change of sdd/sdd.toml, Q30 A, DEC-503) needs an
+approval by an account in [review] approvers on its head commit.
 While the kit is off, a change of sdd/kit.py or of a workflow file needs that approval too; the comment does not count.
 A holder that is another account follows the ordinary rule. With no holder, nothing here changes.
 

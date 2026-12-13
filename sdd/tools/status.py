@@ -685,6 +685,15 @@ if HOLDERS or FORMER_HOLDERS:
     for k_, (i, c, line) in enumerate(decs):
         if not sdd_config.names_approver_unlabelled(c[3], ROLES["approver"], labels_): continue
         for m in GOD_TOKEN.finditer(line): GOD_TOKENS.setdefault(m.group(2).casefold(), []).append((m.group(1), i, when(c[1]), k_))
+_ADDED_BY = {}
+def added_by(dec_id):
+    """The oldest commit that adds the decision row `dec_id` to the decision log (git log -S). None when git cannot
+    find it: no history, or no commit adds it."""
+    if dec_id not in _ADDED_BY:
+        added = git("log", "--reverse", "--format=%H", "-S", f"| {dec_id} |", "--",
+                    DECISIONS.relative_to(ROOT).as_posix())
+        _ADDED_BY[dec_id] = added.split()[0] if added else None
+    return _ADDED_BY[dec_id]
 _PRG_ANCHOR = {}
 def prg_anchor(dec_id):
     """The highest progress row number in the progress log at the parent of the commit that added the decision row
@@ -693,72 +702,85 @@ def prg_anchor(dec_id):
     the row: no history, or no commit adds it (fail closed for the caller)."""
     if dec_id not in _PRG_ANCHOR:
         n = None
-        added = git("log", "--reverse", "--format=%H", "-S", f"| {dec_id} |", "--", DECISIONS.relative_to(ROOT).as_posix())
+        added = added_by(dec_id)
         if added:
-            parent = git("rev-parse", "--verify", "-q", added.split()[0] + "^")
+            parent = git("rev-parse", "--verify", "-q", added + "^")
             text = git("show", f"{parent}:{PROGRESS.relative_to(ROOT).as_posix()}") if parent else ""
             if text is not None: n = max((int(m) for m in re.findall(r"(?m)^\| PRG-(\d+) \|", text)), default=0)
         _PRG_ANCHOR[dec_id] = n
     return _PRG_ANCHOR[dec_id]
 def rows_since(dpos, t, dec_id):
-    """The ids of the rows after an event, by position in the log, not by the time a row states (round 3 security
-    review, S-1 and S-2). The event is the decision row `dec_id` at position `dpos` of decs, with the time `t`. The set
-    holds each decision row after that position. It holds each progress row whose number is higher than prg_anchor():
-    the rows written after the commit before the event's commit. When git cannot place the event, it holds every
-    progress row (fail closed). The time is an extra condition: the set also holds each progress row from the first
-    progress row dated at or after `t`, each progress row whose time cannot be read, and, when `t` cannot be read or no
-    progress row is dated at or after it, every progress row."""
+    """The ids of the rows after an event. The position in the log places a row, not the time that the row states
+    (round 3 security review, S-1 and S-2). The event is the decision row `dec_id` at position `dpos` of decs, with the
+    time `t`. The set holds each decision row after that position. It also holds each progress row with a number higher
+    than prg_anchor(). These are the rows written after the parent of the event's commit. When git cannot place the
+    event, the set holds every progress row (fail closed). The time is an extra condition. The set also holds each
+    progress row from the first progress row dated at or after `t`. It holds each progress row whose time cannot be
+    read. When `t` cannot be read, or no progress row is dated at or after it, it holds every progress row."""
     out = {i for i, _, _ in decs[dpos + 1:]}
     anchor = prg_anchor(dec_id)
     first = next((k_ for k_, (_, c, _) in enumerate(prg) if t and when(c[1]) and when(c[1]) >= t), None)
     return out | {i for k_, (i, c, _) in enumerate(prg)
                   if anchor is None or num(i) > anchor or first is None or k_ >= first or not when(c[1])}
-# The rows written after the revocation of each former holder: the rows after its latest god-revoke: row. A former
-# holder with no god-revoke: row cannot be placed, so each of its rows is late (fail closed).
 def ids_at(rev, path, prefix):
     """The highest row number with `prefix` (DEC or PRG) in the log `path` at commit `rev`: 0 when the file is not there
     at `rev`. None when git cannot read the commit."""
     if git("rev-parse", "--verify", "-q", f"{rev}^{{commit}}") is None: return None
     text = git("show", f"{rev}:{path.relative_to(ROOT).as_posix()}")
     return max((int(m) for m in re.findall(rf"(?m)^\| {prefix}-(\d+) \|", text or "")), default=0)
-def former_move_anchor(name):
+def former_move_anchor(name, since=None):
     """(highest DEC number, highest PRG number) at the parent of the oldest commit whose sdd/sdd.toml lists `name` in
-    [[roles.former]] with role god: the end of a grant with no god-revoke: row (an end by non-renewal, AGENTS.md "The
-    end"). (0, 0) when that commit has no parent in this clone. None when git cannot place the move (fail closed)."""
+    [[roles.former]] with role god and not in [roles] god. This commit is the end of a grant with no god-revoke: row
+    (an end by non-renewal, AGENTS.md "The end"). With `since` (a commit), only the commits after it are read. (0, 0)
+    when that commit has no parent in this clone. None when git cannot place the move (fail closed)."""
     rel = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
-    # git reads -G as a POSIX pattern: only a name of letters, digits, spaces, dots and "-" is given as it is
+    # git reads -G as a POSIX pattern: only a name of letters, digits, spaces, dots and "-" is given as it is. The case
+    # of the name is ignored (-i), as person() ignores it.
     plain = re.fullmatch(r"[A-Za-z0-9 .-]+", name) and not name.startswith("-")
-    listed = git("log", "--reverse", "--format=%H", "-G", name.replace(".", "[.]"), "--", rel) if rel and plain else None
+    span = [f"{since}..HEAD"] if since else []
+    listed = (git("log", "--reverse", "--format=%H", "-i", "-G", name.replace(".", "[.]"), *span, "--", rel)
+              if rel and plain else None)
+    who = sdd_config.person(name)
     for c_ in (listed or "").split():
         try:
-            former = sdd_config.loads(git("show", f"{c_}:{rel}") or "").get("roles", {}).get("former", [])
+            roles = sdd_config.loads(git("show", f"{c_}:{rel}") or "").get("roles", {})
         except Exception:
             continue
-        if any(isinstance(e, dict) and e.get("role") == "god" and sdd_config.person(str(e.get("name", ""))) == sdd_config.person(name)
-               for e in (former if isinstance(former, list) else [])):
+        former = roles.get("former", []) if isinstance(roles, dict) else []
+        if (any(isinstance(e, dict) and e.get("role") == "god" and sdd_config.person(str(e.get("name", ""))) == who
+                for e in (former if isinstance(former, list) else []))
+                and who not in {sdd_config.person(h) for h in sdd_config.holders(roles)}):
             parent = git("rev-parse", "--verify", "-q", c_ + "^")
             if not parent: return 0, 0
             d_, p_ = ids_at(parent, DECISIONS, "DEC"), ids_at(parent, PROGRESS, "PRG")
             return None if d_ is None or p_ is None else (d_, p_)
     return None
-# The rows written after the end of each former holder's grant. The end is its latest god-revoke: row (rows_since()).
-# With no such row (an end by non-renewal), the end is the commit that moved it into [[roles.former]]
-# (former_move_anchor()): each decision row and each progress row with a higher number than the parent of that commit
-# held, and, as an extra condition, the progress rows from the first one dated at or after `until`. When git cannot place
-# the end, each row of the former holder is late (fail closed).
+def former_end(name):
+    """The ids of the rows after the end of the latest grant of the former holder `name`. The end is the latest
+    god-revoke: row after its latest god-grant: row (rows_since()). With no such row (an end by non-renewal), the end
+    is the commit that moved it into [[roles.former]] (former_move_anchor()), read only in the commits after the commit
+    of that grant row. The set then holds each decision row and each progress row with a higher number than the parent
+    of the move commit held. As an extra condition, it holds the progress rows from the first one dated at or after the
+    latest `until` of the name. When git cannot place the end, the set holds each row (fail closed)."""
+    tokens = GOD_TOKENS.get(name.casefold(), [])
+    grants = [r for r in tokens if r[0] == "grant"]
+    grant = grants[-1] if grants else None
+    revokes = [r for r in tokens if r[0] == "revoke" and (grant is None or r[3] > grant[3])]
+    if revokes: return rows_since(revokes[-1][3], revokes[-1][2], revokes[-1][1])
+    since = added_by(grant[1]) if grant else None
+    moved = former_move_anchor(name, since) if since or not grant else None
+    if moved is None: return {i for i, _, _ in decs + prg}
+    untils = [u for f in FORMER_HOLDERS if sdd_config.person(f["name"]) == sdd_config.person(name)
+              if (u := sdd_config.parse_time(f["until"]))]
+    t = max(untils) if untils else None
+    first = next((k_ for k_, (_, c, _) in enumerate(prg) if t and when(c[1]) and when(c[1]) >= t), None)
+    return ({i for i, _, _ in decs if num(i) > moved[0]}
+            | {i for k_, (i, c, _) in enumerate(prg)
+               if num(i) > moved[1] or first is None or k_ >= first or not when(c[1])})
+# The rows after the end of the latest grant of each former holder, by its name (person()).
 FORMER_LATE = {}
 for f in FORMER_HOLDERS:
-    revokes_ = [r for r in GOD_TOKENS.get(f["name"].casefold(), []) if r[0] == "revoke"]
-    if revokes_:
-        FORMER_LATE[f["name"]] = rows_since(revokes_[-1][3], revokes_[-1][2], revokes_[-1][1]); continue
-    moved_ = former_move_anchor(f["name"])
-    if moved_ is None:
-        FORMER_LATE[f["name"]] = {i for i, _, _ in decs + prg}; continue
-    t_ = sdd_config.parse_time(f["until"])
-    first_ = next((k_ for k_, (_, c, _) in enumerate(prg) if t_ and when(c[1]) and when(c[1]) >= t_), None)
-    FORMER_LATE[f["name"]] = ({i for i, _, _ in decs if num(i) > moved_[0]}
-                              | {i for k_, (i, c, _) in enumerate(prg) if num(i) > moved_[1] or first_ is None
-                                 or k_ >= first_ or not when(c[1])})
+    if (who_ := sdd_config.person(f["name"])) not in FORMER_LATE: FORMER_LATE[who_] = former_end(f["name"])
 def former_label(cell):
     """The [[roles.former]] god entry other than the approver whose label "<holder> for <approver>" the actor cell `cell`
     carries, else None."""
@@ -768,15 +790,18 @@ def former_label(cell):
 def holder_of(cell, t=None, row=None):
     """The holder whose label "<holder> for <approver>" the actor cell `cell` carries, else None. A current holder of
     roles.god counts at any time. A former holder ([[roles.former]], role god) counts only when both of these are true:
-    the row's time `t` is not after its `until`, as in held_by(); and the row `row` (its id) is not in the log after the
-    former holder's god-revoke: row (FORMER_LATE). With no time, no row id, or an `until` that cannot be read, a former
-    holder does not count (fail closed). This is the analyst reading P of M-2, round 3 of T-MERGE01-19; T-MERGE01-21
-    adds the sentence to the texts."""
+    the row's time `t` is not after the `until` of one of its [[roles.former]] entries, as in held_by(); and the row
+    `row` (its id) is not after the end of its latest grant (FORMER_LATE). That end is the latest god-revoke: row after
+    the latest god-grant: row, or, with no such row, the commit that moved it into [[roles.former]] (former_end()).
+    With no time, no row id, or no `until` that can be read, a former holder does not count (fail closed). This is the
+    analyst reading P of M-2, round 3 of T-MERGE01-19, and the coordinator decision on merge01-19-revoke-text;
+    T-MERGE01-21 adds the sentence to the texts."""
     if HOLDERS and (h_ := sdd_config.holder_label(cell, ROLES["approver"], HOLDERS)): return h_
     f = former_label(cell)
-    until = sdd_config.parse_time(f["until"]) if f else None
-    return (f["name"] if f and t and until and t <= until and row is not None and row not in FORMER_LATE[f["name"]]
-            else None)
+    if not f or not t or row is None or row in FORMER_LATE[sdd_config.person(f["name"])]: return None
+    covers = any(sdd_config.person(e["name"]) == sdd_config.person(f["name"])
+                 and (u := sdd_config.parse_time(e["until"])) and t <= u for e in FORMER_HOLDERS)
+    return f["name"] if covers else None
 # the review a holder's gate verdict row names (DEC-499 Q5 B): kind and identity are single tokens, then the reviewed
 # commit, the SHA-256 of the report and the three counts
 HOLDER_REVIEW = re.compile(r"review: (\S+) (\S+) reviewed:([0-9a-f]{40}) sha256:([0-9a-f]{64}) findings: (\d+) high, (\d+) medium, (\d+) low")
@@ -819,16 +844,17 @@ if ROLES["approver"].strip():
                  f" [[roles.former]] approver at that time) — its author cell reads {short(c[3], 60)!r}")
 
 # A former holder (M-2, round 3 of T-MERGE01-19): a row that carries the label of a [[roles.former]] god entry counts
-# only up to its `until`, and only when it is in the log before the god-revoke: row (rows_since()). A later row, or a
-# row whose time or `until` cannot be read, fails.
+# only up to its `until`, and only when it is in the log before the end of its latest grant (former_end()). A later
+# row, or a row whose time or `until` cannot be read, fails.
 for i, c, line in decs + prg:
     k_ = 3 if i.startswith("DEC") else 4
     by = c[k_] if len(c) > k_ else ""
     f = former_label(by)
     if f and not holder_of(by, when(c[1]), i):
         fail(f"{i} carries the label {f['name']} for {ROLES['approver']}, but {f['name']} held roles.god only until "
-             f"{f['until']} ([[roles.former]]); a row after that time, a row after the god-revoke:{f['name']} row in the "
-             "log, or a row with a time that cannot be read, does not count (REQ-MERGE-06)")
+             f"{f['until']} ([[roles.former]]); a row after that time, a row after the end of the grant (its "
+             f"god-revoke:{f['name']} row, or the commit that moved it into [[roles.former]]), or a row with a time "
+             "that cannot be read, does not count (REQ-MERGE-06)")
 
 # The grant of GOD to a holder (REQ-MERGE-06): each holder of roles.god needs a god-grant: row, and its latest
 # god-grant:, god-renew: or god-revoke: row is not a god-revoke: row. On arrival, each row of a holder since its latest
