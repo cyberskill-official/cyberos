@@ -17,19 +17,21 @@ import { NextResponse } from "next/server";
 import { authClient, authCookieName, parseCookieHeader, sessionCookieOptions } from "@/db/server";
 /** True when the caller asks for a JSON answer (the intent sender), not for a page (the form). */
 const wantsJson = (req: Request) => (req.headers.get("accept") ?? "").includes("application/json");
-/** The names of the Supabase session cookies that the request carries: the auth token, its chunks (.0, .1, ...) and the code verifier. */
-const sessionCookies = (req: Request) => {
+/** The names of the Supabase cookies that the request carries: the auth token, its chunks (.0, .1, ...) and the code verifier
+ *  (`-code-verifier`). The route expires all of them. Only the token and its chunks hold a session (review round 6, L-2). */
+const authCookies = (req: Request) => {
   const base = authCookieName();
-  return [...new Set(parseCookieHeader(req.headers.get("cookie")).map((c) => c.name).filter((n) => n === base || n.startsWith(`${base}.`) || n.startsWith(`${base}-`)))];
+  const names = [...new Set(parseCookieHeader(req.headers.get("cookie")).map((c) => c.name).filter((n) => n === base || n.startsWith(`${base}.`) || n.startsWith(`${base}-`)))];
+  return { names, hadSession: names.some((n) => n === base || n.startsWith(`${base}.`)) };
 };
 export async function POST(req: Request) {
   const { supabase, origin, withCookies, clearLastUse } = authClient(req);
-  const hadSession = sessionCookies(req).length > 0;
+  const { names, hadSession } = authCookies(req);
   const { error } = await supabase.auth.signOut();
   clearLastUse();
   const expire = <R extends NextResponse>(res: R): R => {
     withCookies(res);
-    for (const name of sessionCookies(req)) res.cookies.set(name, "", sessionCookieOptions(origin, { remove: true }));
+    for (const name of names) res.cookies.set(name, "", sessionCookieOptions(origin, { remove: true }));
     return res;
   };
   if (wantsJson(req)) {

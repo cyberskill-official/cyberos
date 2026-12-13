@@ -9,7 +9,9 @@ import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_
 import { LAST_USE_COOKIE, signLastUse } from "@/db/server";
 import * as signoutRoute from "@/app/auth/signout/route";
 import { Shell } from "@/ui/Shell";
-import { DEVICE_SIGNED_OUT, NOT_CONFIRMED, SIGNED_OUT, signOutSaid } from "@/ui/SignOut";
+import { signOutSaid } from "@/ui/SignOut";
+import { DEVICE_SIGNED_OUT, NOT_CONFIRMED, SIGNED_OUT, signOutAddress, signOutNotice } from "@/ui/signOutText";
+import { SignInScreen } from "@/ui/Shell";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const DEMO = "00000000-0000-4000-8000-000000000002"; const SID = "44444444-4444-4444-8444-444444444444";
@@ -88,6 +90,28 @@ describe("sign-out is a POST (audit4-F039)", () => {
     expect(signOutSaid({ ok: false, status: 503, data: { signed_out: false } })).toBeNull();      // no device_cleared
     expect(signOutSaid({ ok: false, status: 0, data: null })).toBeNull();               // no answer
   });
+  it("a request with only the code verifier has no session: 200 with had_session false, and the verifier is expired (round 6, L-2)", async () => {
+    auth = new FakeAuth(); vi.stubGlobal("fetch", auth.fetch);
+    const res = await routes.POST!(new Request(`${origin}/auth/signout`, { method: "POST", headers: { cookie: `${AUTH_COOKIE}-code-verifier=v`, accept: "application/json", "content-type": "application/json" }, body: "{}" }));
+    expect(res.status).toBe(200); expect(await res.json()).toEqual({ signed_out: true, had_session: false });
+    expect(auth.calls).not.toContain("POST /auth/v1/logout");
+    expect(res.headers.getSetCookie().join("\n")).toMatch(new RegExp(`${AUTH_COOKIE}-code-verifier=;[^\\n]*Max-Age=0`, "i"));
+  });
+  it("the control goes to an address that names the result; the signed-out frame shows its fixed sentence and ignores any other value (round 6, M-1)", () => {
+    expect(signOutAddress(SIGNED_OUT)).toBe("/");
+    expect(signOutAddress(DEVICE_SIGNED_OUT)).toBe("/?signout=device");
+    expect(signOutAddress(NOT_CONFIRMED)).toBe("/?signout=unconfirmed");
+    const notice = (v?: string) => /<p role="status"[^>]*>([^<]*)<\/p>/.exec(renderToStaticMarkup(SignInScreen({ signout: v })))?.[1] ?? null;
+    expect(notice("device")).toBe(DEVICE_SIGNED_OUT);
+    expect(notice("unconfirmed")).toBe(NOT_CONFIRMED);
+    for (const v of [undefined, "", "revoked", "<b>made-up</b>", "constructor", "__proto__", "Device"]) {
+      expect(notice(v), String(v)).toBeNull();
+      expect(signOutNotice(v)).toBeNull();
+      if (v) expect(renderToStaticMarkup(SignInScreen({ signout: v }))).not.toContain(v.replace(/</g, "&lt;").replace(/>/g, "&gt;"));
+    }
+    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "page.tsx"), "utf8");
+    expect(src).toMatch(/<Gate state="signed-out" signin=\{[^}]*\} signout=\{typeof signout === "string" \? signout : undefined\} \/>/);
+  });
   it("a GET (a cross-site link or a prefetch) signs nobody out", async () => {
     expect(routes.GET).toBeUndefined();   // Next.js answers 405 for a method the route does not export
   });
@@ -98,7 +122,7 @@ describe("sign-out is a POST (audit4-F039)", () => {
     expect(form).toContain(`method="post"`); expect(form).toContain(`action="/auth/signout"`); expect(form).toContain("data-sign-out");
     expect(html).not.toMatch(/<a[^>]*href="\/auth\/signout"/);
     const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "SignOut.tsx"), "utf8");
-    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*const said = signOutSaid\(r\);\s*if \(said\) \{ s\.say\(said\); window\.location\.assign\("\/"\); return; \}[^\n]*\n\s*s\.fail\(refusal\(r, "Not signed out: "\)\); setBusy\(false\);/);
+    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*const said = signOutSaid\(r\);\s*if \(said\) \{ s\.say\(said\); window\.location\.assign\(signOutAddress\(said\)\); return; \}[^\n]*\n\s*s\.fail\(refusal\(r, "Not signed out: "\)\); setBusy\(false\);/);
     expect(src).toMatch(/onSubmit=\{\(e\) => \{ e\.preventDefault\(\); void signOut\(\); \}\}/);
     expect(src).toMatch(/const send = useIntentSend\(\); const s = useActionStatus\(\);/);
     expect(src).not.toMatch(/fetch\(/);

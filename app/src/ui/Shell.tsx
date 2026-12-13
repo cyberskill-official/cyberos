@@ -5,6 +5,7 @@ import { ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 import { PageRead, PageStatus } from "@/ui/announce";
 import { SignOut } from "@/ui/SignOut";
+import { signOutNotice } from "@/ui/signOutText";
 import { InstallationConfigError, organizationName } from "@/config/installation";
 import { when } from "@/ui/ItemList";
 import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
@@ -69,17 +70,23 @@ export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; f
  *  project the person is not a member of (the view functions answer NOT_FOUND for both since migration 0086, so existence is never confirmed), 403
  *  where the page says FORBIDDEN means a role the person lacks (`role`: /admin is S only). Signed-out keeps the sign-in prompt. A
  *  failed read (ERROR) is thrown to the error boundary (app/error.tsx), which offers a retry and a way home (REC-AUDIT-005 ui-server-1#2). */
-export const Gate = ({ state, role = false, signin }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean; signin?: string }) => {
+export const Gate = ({ state, role = false, signin, signout }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean; signin?: string; signout?: string }) => {
   if (state === "NOT_FOUND" || (state === "FORBIDDEN" && !role)) notFound();
   if (state === "FORBIDDEN") forbidden();
   if (state === "ERROR") throw new Error("page view read failed");
-  return <SignInScreen signin={signin} />;
+  return <SignInScreen signin={signin} signout={signout} />;
 };
 /** The one screen a signed-out person sees at every address (REQ-J01-07 (1)): the organization's name, the reason the last
  *  session ended when there is one, and sign-in as its only action. */
-export const SignInScreen = ({ signin }: { signin?: string }) => (
-  <main className="app-signin"><h1>Sign in</h1><SignInReason reason={signin} /><SignInPrompt /></main>
+export const SignInScreen = ({ signin, signout }: { signin?: string; signout?: string }) => (
+  <main className="app-signin"><h1>Sign in</h1><SignOutNotice value={signout} /><SignInReason reason={signin} /><SignInPrompt /></main>
 );
+/** The result of the last sign-out, from the `?signout=` value that the sign-out control sets (T-STATE02-02 review round 6, M-1):
+ *  a fixed sentence per known value, never the value itself. */
+const SignOutNotice = ({ value }: { value?: string }) => {
+  const text = signOutNotice(value);
+  return text ? <p role="status" data-signout={value}>{text}</p> : null;
+};
 /** Why the last sign-in ended, from the ?signin= value the callback and the middleware set (PR #364 review L1): a fixed text
  *  per known value, never the value itself, so the address cannot put words on the page. */
 const SIGNIN_REASONS: Record<string, string> = {

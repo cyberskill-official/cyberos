@@ -27,10 +27,13 @@ const ACTIONS: Record<string, string> = {
 };
 const actionPhrase = (op: string) => ACTIONS[op] ?? "recorded an action";
 
-export default async function Home({ searchParams }: { searchParams?: Promise<{ signin?: string | string[] }> }) {
+export default async function Home({ searchParams }: { searchParams?: Promise<{ signin?: string | string[]; signout?: string | string[] }> }) {
   const moduleOff = await offScreen("/"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const actorId = await currentUserId();
-  if (!actorId) { const signin = (await searchParams)?.signin; return <Gate state="signed-out" signin={typeof signin === "string" ? signin : undefined} />; }
+  if (!actorId) {
+    const { signin, signout } = (await searchParams) ?? {};
+    return <Gate state="signed-out" signin={typeof signin === "string" ? signin : undefined} signout={typeof signout === "string" ? signout : undefined} />;
+  }
   // what a module that is off does not offer here (REQ-MOD-04, REQ-MOD-09, AC-85): its frame entries, its projects and their
   // queue items, its notice setting; the module-off statement says why (T-MOD01-03)
   // of a module that is off nothing is read either (review round 2, L3); the states are read once for the page (L4)
