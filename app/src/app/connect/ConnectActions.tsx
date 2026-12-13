@@ -13,8 +13,8 @@ import type { PairingRequest } from "@/domain/pairing";
 const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
 
 /** The approval of a CLI pairing. After the approval, the browser sends the one-time code to the CLI's loopback address. The
- *  CLI exchanges the code for the credential, so the credential never shows in the browser. To refuse, close the page. The CLI
- *  then gets no code and stops after 10 minutes. */
+ *  CLI exchanges the code for the credential, so the credential never shows in the browser. There is no control to refuse. A
+ *  person who does not approve closes the page. The CLI then gets no code and stops after 10 minutes. */
 export function ApprovePairing({ request }: { request: PairingRequest }) {
   const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
   const [label, setLabel] = useState(request.deviceLabel);
