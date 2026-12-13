@@ -4428,6 +4428,38 @@ class GodHolderRecords(unittest.TestCase):
         self.assertTrue(listed, out[-3000:])
         self.assertEqual(re.findall(r"^    (\S+)", listed.group(1), re.M), ["PRG-003"])
 
+    def listed(self, out):
+        m = re.search(r"kit-agent: granted by DEC-001 .*?\n((?:    .*\n)*)", out)
+        self.assertTrue(m, out[-3000:])
+        return re.findall(r"^    (\S+)", m.group(1), re.M)
+
+    def test_a_later_dated_row_cannot_move_the_anchor(self):
+        """Round 3 security review of 08b10ac2e: the progress rows are placed by the number of progress rows at the
+        commit before the event's commit, not by a stated time. A row with a later date, appended after a back-dated row
+        of the holder, does not move that row out of the list."""
+        self.records([self.GRANT], session=False)   # the grant's own commit; no progress row is dated after it
+        code, out = self.records([], [f"| PRG-003 | 2099-01-01 09:00 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                                      "| PRG-004 | 2099-01-01 12:00 +0700 | later work | reported complete | Claude (analyst) | f |"], session=False)
+        self.assertEqual(self.listed(out), ["PRG-003"])
+
+    def test_a_later_dated_row_cannot_save_a_former_holders_row(self):
+        self.revoke()
+        self.records([self.GRANT], [f"| PRG-003 | 2099-01-01 10:05 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.records(["| DEC-002 | 2099-01-01 10:30 +0700 | **Revoked.** god-revoke:kit-agent | Kit Tester (decision) | f |"], session=False)
+        code, out = self.records([], [f"| PRG-004 | 2099-01-01 10:20 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                                      "| PRG-005 | 2099-01-01 11:30 +0700 | later work | reported complete | Claude (analyst) | f |"], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("PRG-004 carries the label kit-agent for Kit Tester", out)
+        self.assertNotIn("PRG-003 carries the label", out)   # written before the revocation's commit
+
+    def test_with_no_commit_of_the_grant_every_holder_row_is_listed(self):
+        """When git cannot place the grant row (here it is not committed), every progress row counts as after it."""
+        self.records([], [f"| PRG-003 | 2099-01-01 09:00 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                          "| PRG-004 | 2099-01-01 12:00 +0700 | later work | reported complete | Claude (analyst) | f |"], session=False)
+        with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f: f.write(self.GRANT + "\n")
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write("\n- fixture DEC-001\n")
+        self.assertEqual(self.listed(run(self.root)[1]), ["PRG-003"])
+
     def revoke(self, until="2099-01-01 10:30 +0700"):
         """Moves the holder to [[roles.former]] with `until` (M-2, round 3)."""
         self.set_god('["Kit Tester"]')

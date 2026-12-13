@@ -685,21 +685,40 @@ if HOLDERS or FORMER_HOLDERS:
     for k_, (i, c, line) in enumerate(decs):
         if not sdd_config.names_approver_unlabelled(c[3], ROLES["approver"], labels_): continue
         for m in GOD_TOKEN.finditer(line): GOD_TOKENS.setdefault(m.group(2).casefold(), []).append((m.group(1), i, when(c[1]), k_))
-def rows_since(dpos, t):
+_PRG_ANCHOR = {}
+def prg_anchor(dec_id):
+    """The highest progress row number in the progress log at the parent of the commit that added the decision row
+    `dec_id` (git log -S, oldest first). Progress row ids have no gaps, so each row with a higher number came after the
+    event. 0 when that commit has no parent in this clone (the root, or a shallow boundary). None when git cannot place
+    the row: no history, or no commit adds it (fail closed for the caller)."""
+    if dec_id not in _PRG_ANCHOR:
+        n = None
+        added = git("log", "--reverse", "--format=%H", "-S", f"| {dec_id} |", "--", DECISIONS.relative_to(ROOT).as_posix())
+        if added:
+            parent = git("rev-parse", "--verify", "-q", added.split()[0] + "^")
+            text = git("show", f"{parent}:{PROGRESS.relative_to(ROOT).as_posix()}") if parent else ""
+            if text is not None: n = max((int(m) for m in re.findall(r"(?m)^\| PRG-(\d+) \|", text)), default=0)
+        _PRG_ANCHOR[dec_id] = n
+    return _PRG_ANCHOR[dec_id]
+def rows_since(dpos, t, dec_id):
     """The ids of the rows after an event, by position in the log, not by the time a row states (round 3 security
-    review, S-1 and S-2). The event is the decision row at position `dpos` of decs, with the time `t`. The set holds each
-    decision row after that position. It holds each progress row from the first progress row dated at or after `t`, and
-    each progress row whose time cannot be read. When `t` cannot be read, or when no progress row is dated at or after
-    `t`, it holds every progress row (fail closed)."""
+    review, S-1 and S-2). The event is the decision row `dec_id` at position `dpos` of decs, with the time `t`. The set
+    holds each decision row after that position. It holds each progress row whose number is higher than prg_anchor():
+    the rows written after the commit before the event's commit. When git cannot place the event, it holds every
+    progress row (fail closed). The time is an extra condition: the set also holds each progress row from the first
+    progress row dated at or after `t`, each progress row whose time cannot be read, and, when `t` cannot be read or no
+    progress row is dated at or after it, every progress row."""
     out = {i for i, _, _ in decs[dpos + 1:]}
+    anchor = prg_anchor(dec_id)
     first = next((k_ for k_, (_, c, _) in enumerate(prg) if t and when(c[1]) and when(c[1]) >= t), None)
-    return out | {i for k_, (i, c, _) in enumerate(prg) if first is None or k_ >= first or not when(c[1])}
+    return out | {i for k_, (i, c, _) in enumerate(prg)
+                  if anchor is None or num(i) > anchor or first is None or k_ >= first or not when(c[1])}
 # The rows written after the revocation of each former holder: the rows after its latest god-revoke: row. A former
 # holder with no god-revoke: row cannot be placed, so each of its rows is late (fail closed).
 FORMER_LATE = {}
 for f in FORMER_HOLDERS:
     revokes_ = [r for r in GOD_TOKENS.get(f["name"].casefold(), []) if r[0] == "revoke"]
-    FORMER_LATE[f["name"]] = (rows_since(revokes_[-1][3], revokes_[-1][2]) if revokes_
+    FORMER_LATE[f["name"]] = (rows_since(revokes_[-1][3], revokes_[-1][2], revokes_[-1][1]) if revokes_
                               else {i for i, _, _ in decs + prg})
 def former_label(cell):
     """The [[roles.former]] god entry other than the approver whose label "<holder> for <approver>" the actor cell `cell`
@@ -789,7 +808,7 @@ if HOLDERS:
             fail(f"roles.god lists {holder}, but its latest grant token row {rows_[-1][1]} is god-revoke:{holder} — move it to [[roles.former]] (REQ-MERGE-06)")
         _, gi, gt, gpos = grants[-1]
         name_re = re.compile(sdd_config.name_re(holder), re.I)
-        since_ = rows_since(gpos, gt)
+        since_ = rows_since(gpos, gt, gi)
         mine = [(i, c) for i, c, _ in decs + prg if i in since_
                 and name_re.search(c[3] if i.startswith("DEC") else c[4] if len(c) > 4 else "")]
         print(f"  {holder}: granted by {gi} ({str(gt)[:16]}); {len(mine)} row(s) of the holder since then:")
