@@ -124,8 +124,8 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
   });
   it("the record kinds' plain names are god.ts's GOD_RECORD_KIND_NAMES, one for every kind the foreign keys reach, each plain (review round 6, L4)", async () => {
     expect((await q<{ n: Record<string, string> }>(`select god_kind_names() as n`))[0].n).toEqual(GOD_RECORD_KIND_NAMES);
-    // every kind the statement may name: any subject kind (god_kind_named), any kind whose single-column foreign key names one's id
-    // (god_dependents' walk), the stored files, and any kind whose foreign key names the files
+    // every kind the statement may name: any subject kind (god_kind_named), any kind whose single-column foreign key names a column
+    // of one (god_dependents' walk, any key type since T-GOD03-04), the stored files, and any kind whose foreign key names the files
     const reach = await q<{ k: string }>(`
       select c.relname::text as k from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where n.nspname = 'public' and c.relkind = 'r' and god_kind_named(c.relname::text)
@@ -133,7 +133,7 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
       select cl.relname::text from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_namespace n on n.oid = cl.relnamespace
         join pg_attribute ra on ra.attrelid = c.confrelid and ra.attnum = c.confkey[1]
         join pg_class rc on rc.oid = c.confrelid join pg_namespace rn on rn.oid = rc.relnamespace
-       where c.contype = 'f' and cardinality(c.conkey) = 1 and n.nspname = 'public' and rn.nspname = 'public' and ra.attname = 'id'
+       where c.contype = 'f' and cardinality(c.conkey) = 1 and n.nspname = 'public' and rn.nspname = 'public'
          and god_kind_named(rc.relname::text) and not (cl.relname::text = any($1::text[]))   -- god.ts GOD_KINDS_NEVER_NAMED (audit L-4)
       union select 'objects'
       union
@@ -155,14 +155,24 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
       await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "unnamed_kind", id, actor: holder })).rejects.toThrow(/unnamed_kind has no plain name/);
     });
   });
-  it("the kinds no act names are god.ts's GOD_KINDS_NEVER_NAMED, only the GOD record; god_kind_named() keeps out exactly those (T-GOD03-03, DEC-430)", async () => {
+  it("the schema test: every table of schema public is a subject an act names, other than god.ts's GOD_KINDS_NEVER_NAMED, only the GOD record (T-GOD03-03, T-GOD03-04, DEC-430)", async () => {
     expect([...GOD_KINDS_NEVER_NAMED]).toEqual(["god_record"]);
-    // every table of schema public with a uuid id: named unless god.ts lists it, both ways
-    const kinds = await q<{ k: string; named: boolean }>(`
-      select c.relname::text as k, god_kind_named(c.relname::text) as named from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        join pg_attribute a on a.attrelid = c.oid and a.attname = 'id' and not a.attisdropped and a.atttypid = 'uuid'::regtype
-       where n.nspname = 'public' and c.relkind = 'r' order by 1`);
+    // every table of schema public, whatever its key type: named unless god.ts lists it, both ways. A table with no primary key is
+    // one an act cannot name, so it fails here (T-GOD03-04)
+    const kinds = await q<{ k: string; named: boolean; key: string[] | null }>(`
+      select c.relname::text as k, god_kind_named(c.relname::text) as named, god_kind_key(c.relname::text) as key
+        from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind in ('r', 'p') order by 1`);
+    expect(kinds.length).toBeGreaterThan(90);
     expect(kinds.filter((r) => !r.named).map((r) => r.k)).toEqual([...GOD_KINDS_NEVER_NAMED]);
+    expect(kinds.filter((r) => r.key === null).map((r) => r.k)).toEqual([]);
+    // the kinds with no uuid id are subjects too: the journal by its entry number, an identity by its user_id, a composite key
+    for (const k of ["journal", "service_identities", "installation_settings", "project_profiles", "request_log", "pairing_failures"])
+      expect(kinds.find((r) => r.k === k), k).toMatchObject({ named: true });
+    expect(kinds.find((r) => r.k === "project_profiles")?.key).toEqual(["project_id", "profile_id"]);
+    // a table outside schema public is no kind, whatever its name (ADR-016 point 4)
+    for (const k of ["auth.users", "storage.objects", "public.projects"])
+      expect((await q<{ n: boolean }>(`select god_kind_named($1) as n`, [k]))[0].n, k).toBe(false);
     // another act's row and a direction token are subjects now (DEC-430)
     for (const k of ["god_acts", "god_direction_tokens"]) expect(kinds.find((r) => r.k === k), k).toMatchObject({ named: true });
     // the database's literal list is the declared one
@@ -590,11 +600,13 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     // The unattended path of the proposal the same. An act of end_admission takes FOR UPDATE, the lock end_admission takes on the
     // same row a moment later, so no membership starts while the act holds it (revision v0.27.1; review of 736ca8df8, M-a).
     // god_act_subject_lock takes the lock for both act functions (review of 736ca8df8, L-c).
-    const helper = (await q<{ d: string }>(`select pg_get_functiondef('god_act_subject_lock(text, text, text, uuid, boolean)'::regprocedure) as d`))[0].d;
-    expect(helper).toContain("execute format('select 1 from public.%I where id = $1 for ' || case when p_change = 'delete' or p_fn = 'end_admission' then 'update' else 'no key update' end,");
+    // The row by its key of any type (T-GOD03-04).
+    const helper = (await q<{ d: string }>(`select pg_get_functiondef('god_act_subject_lock(text, text, text, text, boolean)'::regprocedure) as d`))[0].d;
+    expect(helper).toContain("execute format('select 1 from public.%I t, jsonb_populate_record(null::public.%I, $1) k where %s for '");
+    expect(helper).toContain("|| case when p_change = 'delete' or p_fn = 'end_admission' then 'update' else 'no key update' end || ' of t',");
     expect(helper).not.toMatch(/for update', p_kind/);
     const propose = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)'::regprocedure) as d`))[0].d;
-    expect(propose).toContain("perform god_act_subject_lock(op.fn, op.change, case when v_table then p_subject_kind end, try_uuid(p_subject_id), false);");
+    expect(propose).toContain("perform god_act_subject_lock(op.fn, op.change, case when v_table then p_subject_kind end, case when v_table then p_subject_id end, false);");
     expect(def).not.toMatch(/execute format\('select 1 from public/);
     expect(propose).not.toMatch(/execute format\('select 1 from public/);
     expect(lock).toBeGreaterThan(0);

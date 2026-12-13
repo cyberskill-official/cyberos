@@ -771,8 +771,11 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "record_god_restore#1": "god_record",
       "record_god_restore#2": "god_record",
       "record_god_restore#3": "god_record",
-      "god_act_subject_sha256#1": "god_acts",
+      // T-GOD03-04: god_subject_sha256 refuses a kind no act names and an id not of the key's shape; god_act_subject_sha256 leaves
+      // the shape to it. god_delete_row refuses a dependent not named by its key
       "god_subject_sha256#1": "god_acts",
+      "god_subject_sha256#2": "god_acts",
+      "god_delete_row#1": "god_acts",
       "god_statement#1": "god_acts",
       "god_subject_digest#1": "god_acts",
       "god_subject_digest#2": "god_acts",

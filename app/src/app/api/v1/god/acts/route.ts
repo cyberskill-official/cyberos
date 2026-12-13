@@ -13,11 +13,12 @@
 // `subject_stale` when a membership of the person started while the act ran (revision v0.27.1). No act is written. 422
 // `core:input_shape` for any other code no act sets aside;
 // 422 for an undeclared operation, rule code or argument. subjectId is a
-// record's id, the installation's fixed id, or for subjectKind job_route the route's path (T-GOD02-04d, revision v0.26.6).
+// record's id, the installation's fixed id, or for subjectKind job_route the route's path (T-GOD02-04d, revision v0.26.6). A record's
+// id is the value of its table's primary key, of any type; a key of more than one column is one JSON object of those columns. The
+// database checks its shape and answers 422 `core:input_shape` for another shape (T-GOD03-04).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
-import { GOD_JOB_ROUTE_KIND } from "@/domain/god";
 import { proposeGodAct } from "@/domain/godActs";
 import { requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../_lib";
@@ -34,8 +35,8 @@ export const POST = (req: Request) => handle(req, async () => {
   if (b.args !== undefined && (typeof b.args !== "object" || b.args === null || Array.isArray(b.args))) throw new DomainError("UNPROCESSABLE", "args must be an object");
   const r = await proposeGodAct(transitionClient(), {
     operation: text(b.operation, "operation"), ruleCodes: b.ruleCodes as string[], subjectKind: text(b.subjectKind, "subjectKind"),
-    // a job route is named by its path; any other subject by its id (T-GOD02-04d, revision v0.26.6)
-    subjectId: b.subjectKind === GOD_JOB_ROUTE_KIND ? text(b.subjectId, "subjectId") : requireUuid(b.subjectId, "subjectId"), subjectSha256: text(b.subjectSha256, "subjectSha256"),
+    // a job route is named by its path, any other subject by its id: the value of its primary key, of any type (T-GOD03-04)
+    subjectId: text(b.subjectId, "subjectId"), subjectSha256: text(b.subjectSha256, "subjectSha256"),
     args: (b.args ?? {}) as Record<string, unknown>, directionToken: optional(b.directionToken, "directionToken"),
     sessionId: optional(b.sessionId, "sessionId"), actorId, requestId: requireUuid(b.requestId, "requestId") });
   return NextResponse.json(r, { status: r.status === "proposed" ? 201 : 200, headers: { "cache-control": "no-store" } });

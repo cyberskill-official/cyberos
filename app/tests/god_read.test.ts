@@ -218,15 +218,97 @@ describe("god_delete: the subject, its dependents of declared kinds and the file
       await expect(rpc("god_delete", ["projects", project, U.stephen, rid()])).rejects.toThrow(invariant);
     });
   });
-  it("no act names the decision journal today, so the statement keeps its chained copy (ADR-016 point 4)", async () => {
-    // the journal has no uuid id column, so it is no kind an act names as its subject
-    expect((await q<{ n: boolean }>(`select god_kind_named('journal') as n`))[0].n).toBe(false);
-    await withRollback(db, async () => {
-      await refused(() => rpc("god_subject_digest", ["journal", randomUUID(), holder]), /a GOD act does not name a record of kind journal/);
-    });
-    // no foreign key leads from the journal to a decision, so no delete lists it among the dependents; and it has no plain name
+  it("the journal is a subject, named by its entry number; no foreign key leads from it to a decision, so a decision's delete keeps it (T-GOD03-04)", async () => {
+    expect((await q<{ n: boolean }>(`select god_kind_named('journal') as n`))[0].n).toBe(true);
+    expect((await q<{ k: boolean }>(`select god_kind_names() ? 'journal' as k`))[0].k).toBe(true);
+    // no foreign key leads from the journal to a decision, so no delete of a decision lists it among the dependents
     expect(await q(`select conname from pg_constraint where conrelid = 'public.journal'::regclass and contype = 'f'`)).toEqual([]);
-    expect((await q<{ k: boolean }>(`select god_kind_names() ? 'journal' as k`))[0].k).toBe(false);
+  });
+});
+
+// T-GOD03-04 (spec REQ-GOD-05, AC-GOD-02 read, change and delete part; ADR-016 point 4; plan §24a): an act names a row by its table
+// and its primary key, of any type. A key of one column is its value; a key of more columns is one JSON object of those columns, kept
+// in its canonical form, which god_set_aside compares. A table outside schema public is no kind.
+describe("the subject model: a row by its table and its primary key of any type (T-GOD03-04)", () => {
+  const journalRow = async () => {
+    const [{ seq }] = await q<{ seq: string }>(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256)
+      values ((select coalesce(max(seq), 0) + 1 from journal), $1, 'cyberos/decision/v1', $2, $2, $2) returning seq::text`, [randomUUID(), "a".repeat(64)]);
+    return seq;
+  };
+  it("the journal (journal_immutable): a change is refused core:record_immutable without the code and applied with it; a delete too", async () => {
+    await withRollback(db, async () => {
+      const seq = await journalRow();
+      expect((await q<{ d: { subject_id: string } }>(`select god_subject_digest('journal', $1, $2) as d`, [seq, holder]))[0].d.subject_id).toBe(seq);
+      const without = await propose("god_change", ["C-26"], "journal", seq, { p_fields: { format: "cyberos/decision/v2" } });
+      await refused(() => approve(without), /^ERR_UNPROCESSABLE: \[core:record_immutable\]/);
+      const withIt = await propose("god_change", ["core:record_immutable"], "journal", seq, { p_fields: { format: "cyberos/decision/v2" } });
+      expect(withIt).toMatchObject({ subject_kind: "journal", subject_id: seq });
+      expect(withIt.statement).toContain(`journal ${seq}`);
+      expect(await approve(withIt)).toMatchObject({ status: "applied", result: { status: "changed", kind: "journal", id: seq } });
+      expect((await q<{ f: string }>(`select format as f from journal where seq = $1`, [seq]))[0].f).toBe("cyberos/decision/v2");
+      expect((await q<{ k: string; i: string }>(`select subject_kind as k, subject_id as i from god_record where act_id = $1`, [withIt.act_id]))[0]).toEqual({ k: "journal", i: seq });
+      const del = await propose("god_delete", ["core:record_immutable"], "journal", seq);
+      expect(await approve(del)).toMatchObject({ status: "applied", result: { status: "deleted", kind: "journal", id: seq } });
+      expect(await q(`select 1 from journal where seq = $1`, [seq])).toEqual([]);
+    });
+  });
+  it("a kind keyed by user_id: an identity's row is read, changed and deleted by its user_id; a delete lists its credential", async () => {
+    await withRollback(db, async () => {
+      const agent = (await q<{ r: { identity_id: string } }>(`select register_service_identity($1, $2, false, now() + interval '30 days', $3, $2, $4) as r`,
+        [`agent-${randomUUID().slice(0, 8)}`, U.stephen, (randomUUID() + randomUUID()).replace(/-/g, ""), rid()]))[0].r.identity_id;
+      const read = await propose("god_read", ["C-26"], "service_identities", agent);
+      const r = await approve(read);
+      expect(r).toMatchObject({ status: "applied", result: { kind: "service_identities", id: agent, record: { user_id: agent }, sha256: await digest("service_identities", agent) } });
+      const ch = await propose("god_change", ["C-26"], "service_identities", agent, { p_fields: { name: "Renamed agent" } });
+      expect(await approve(ch)).toMatchObject({ status: "applied", result: { status: "changed", id: agent } });
+      expect((await q<{ n: string }>(`select name as n from service_identities where user_id = $1`, [agent]))[0].n).toBe("Renamed agent");
+      // the delete lists the rows whose foreign key names the identity's user_id (its credential), so the statement names them
+      const cred = (await q<{ id: string }>(`select id from service_credentials where identity = $1`, [agent]))[0].id;
+      const del = await propose("god_delete", ["C-26"], "service_identities", agent);
+      expect(del.statement).toContain(`service_credentials ${cred}`);
+    });
+  });
+  it("a composite key: one JSON object of its columns, in any order or case, kept in its canonical form; another shape is refused core:input_shape", async () => {
+    await withRollback(db, async () => {
+      const profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('lm', 'lmstudio', 'local', 'm', true, 'T1') returning id`))[0].id;
+      await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, profile, holder]);
+      const canonical = JSON.stringify({ profile_id: profile, project_id: project });
+      const named = JSON.stringify({ project_id: project.toUpperCase(), profile_id: profile });
+      expect((await q<{ d: { subject_id: string } }>(`select god_subject_digest('project_profiles', $1, $2) as d`, [named, holder]))[0].d.subject_id).toBe(canonical);
+      const a = await propose("god_change", ["C-26"], "project_profiles", named, { p_fields: { is_default: true } });
+      expect(a).toMatchObject({ subject_kind: "project_profiles", subject_id: canonical });
+      expect(await approve(a)).toMatchObject({ status: "applied", result: { status: "changed", kind: "project_profiles", id: canonical } });
+      expect((await q<{ d: boolean }>(`select is_default as d from project_profiles where project_id = $1 and profile_id = $2`, [project, profile]))[0].d).toBe(true);
+      const shape = /^ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a GOD act names a record of a declared kind by its id/;
+      for (const id of [project, JSON.stringify({ project_id: project }), JSON.stringify({ project_id: project, profile_id: profile, x: 1 }),
+        JSON.stringify({ project_id: "not-a-uuid", profile_id: profile }), "[1, 2]"]) {
+        await refused(() => q(`select god_subject_digest('project_profiles', $1, $2)`, [id, holder]), shape);
+      }
+    });
+  });
+  it("a table outside schema public is refused core:input_shape at the digest and at the proposal (ADR-016 point 4)", async () => {
+    await withRollback(db, async () => {
+      for (const kind of ["auth.users", "public.users", "storage.objects"]) {
+        await refused(() => q(`select god_subject_digest($1, $2, $3)`, [kind, U.stephen, holder]),
+          `ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a GOD act does not name a record of kind ${kind}`);
+        await refused(() => rpc("propose_god_act", ["god_read", JSON.stringify(["C-26"]), kind, U.stephen, "0".repeat(64), "{}", null, null, holder, rid()]),
+          /^ERR_UNPROCESSABLE: \[core:input_shape\]/);
+      }
+    });
+  });
+  it("a timestamp key has one canonical text whatever the session's time zone (pairing_failures; review of T-GOD03-04)", async () => {
+    await withRollback(db, async () => {
+      await q(`insert into pairing_failures (at, n) values ('2026-10-22 00:00:00+00', 1)`);
+      const forms: string[] = [];
+      for (const tz of ["UTC", "Asia/Ho_Chi_Minh", "America/New_York"]) {
+        await q(`set local timezone = '${tz}'`);
+        const [r] = await q<{ row: string; given: string; digest: string }>(`select god_row_id('pairing_failures', (select to_jsonb(p) from pairing_failures p where p.at = '2026-10-22 00:00:00+00')) as row,
+          god_key_canonical('pairing_failures', '2026-10-22 07:00:00+07') as given,
+          god_subject_digest('pairing_failures', '2026-10-21 20:00:00-04', $1)->>'subject_id' as digest`, [holder]);
+        forms.push(r.row, r.given, r.digest);
+      }
+      expect(new Set(forms)).toEqual(new Set(["2026-10-22T00:00:00+00:00"]));
+    });
   });
 });
 

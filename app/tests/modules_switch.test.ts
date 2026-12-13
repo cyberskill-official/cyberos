@@ -153,7 +153,8 @@ describe("god_dependents reads module_switches only to list a user's dependents 
   it("its body never names the table, a module state column or a function that decides a module's state", () => {
     expect(functionBodies.get("god_dependents")!).toMatch(/^\s*begin\s*(--[^\n]*\n\s*)?return god_delete_files\(p_kind, p_id\)->'removed';\s*end\s*$/);
     const body = functionBodies.get("god_delete_files")!;
-    expect(body).toMatch(/execute format\('select j, sha from \(select to_jsonb\(t\) as j, module_record_sha256\(t\) as sha from public\.%I t/);
+    // each dependent row keyed as an act names it (god_row_id, T-GOD03-04), else by its digest
+    expect(body).toMatch(/execute format\('select j, sha, k from \(select to_jsonb\(t\) as j, module_record_sha256\(t\) as sha, god_row_id\(%L, to_jsonb\(t\)\) as k'\s*\|\| ' from public\.%I t/);
     expect(body).not.toMatch(/\bmodule_switches\b|\bstate\b|\bmodule_state\b|\bmodule_status\b/);
     // what it lists of a row is its kind, its key and its digest
     const listed = [...body.matchAll(/v_(?:out|with) := v_(?:out|with) \|\| jsonb_build_array\(jsonb_build_object\(([^\n]*?)\)\)/g)];

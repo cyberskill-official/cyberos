@@ -678,7 +678,7 @@ type GodOperation = {
  *  asking god_set_aside; the cancel of a pending owner recovery left this list (DEC-429). A function whose subject kind depends on an
  *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
  *  `god_change`, `god_delete` and `god_read` run on a record of any declared kind, named by the act's subject (migration
- *  god_change_delete, T-GOD02-05). `queue_inference` is the identity's queued inference (ADR-016 point 1a; DEC-367): its digest
+ *  god_change_delete, T-GOD02-05), by its primary key of any type (T-GOD03-04). `queue_inference` is the identity's queued inference (ADR-016 point 1a; DEC-367): its digest
  *  is that of its inputs with the conversation, and its operation_input also names each draft_versions row of the job's material
  *  with its digest (QUEUE_INFERENCE_MATERIAL_READ), so approval computes them again and the statement names them. */
 export const GOD_OPERATIONS = {
@@ -1012,8 +1012,9 @@ export const GOD_STATEMENT_TEXT = {
   approverUnattended: "No person directs this session: the person who granted this agent the override right approves it through the standing statement approved at the grant, and it applies at once.",
 } as const;
 /** Each record kind the statement may name (its fourth part's "Records:" line), in plain words (REQ-GOD-04; review round 6, L4):
- *  every kind a GOD act may name as its subject (a table of schema public with a uuid id) and every kind god_dependents may list
- *  (a kind whose single-column foreign key names one of those, the stored files, and a kind whose foreign key names the files).
+ *  every kind a GOD act may name as its subject (a table of schema public with a primary key of any type; T-GOD03-04) and every
+ *  kind god_dependents may list (a kind whose single-column foreign key names a column of one of those, the stored files, and a
+ *  kind whose foreign key names the files).
  *  Equal to the database's god_kind_names(), and tested to cover every kind the foreign keys reach (tests/god_acts.test.ts): a
  *  kind without a name here fails that test, and the database refuses to build a statement naming it. */
 export const GOD_RECORD_KIND_NAMES = {
@@ -1055,10 +1056,14 @@ export const GOD_RECORD_KIND_NAMES = {
   installation: "the installation",
   installation_decisions: "installation decisions",
   installation_settings: "installation settings",
+  journal: "the decision journal",
   lessons: "lessons",
   maintenance_windows: "maintenance windows",
   memberships: "project memberships",
   mirror_parity_runs: "mirror comparison runs",
+  module_core_writers: "declared writers of module records",
+  module_events: "module record events",
+  module_record_kinds: "record kinds of modules",
   module_switches: "module switches",
   notice_observations: "notice observations",
   object_access_log: "the access log of stored files",
@@ -1072,6 +1077,7 @@ export const GOD_RECORD_KIND_NAMES = {
   package_revisions: "revisions",
   packages: "packages",
   pairing_codes: "workstation pairing codes",
+  pairing_failures: "failed workstation pairing attempts",
   person_notice_settings: "notice settings of people",
   profile_enablements: "AI profile enablements",
   profiles: "AI profiles",
@@ -1125,7 +1131,9 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
  *  (tests/god_declaration.test.ts, tests/god_acts.test.ts). Under revision v0.29 (DEC-430; T-GOD03-03) another act's row and a
  *  direction token are subjects. The rows that ADR-016 point 4 keeps out of a GOD change or delete refuse in their own triggers:
  *  the pending owner recovery's columns of installation_settings and the decisions of the owner's role (the cancel's code), a
- *  token's created_at (token_created_fixed) and the row of the act being applied. */
+ *  token's created_at (token_created_fixed) and the row of the act being applied. Under T-GOD03-04 an act names a row by its table
+ *  and its primary key, of any type: a key of one column by its value, a key of more columns by one canonical JSON object of those
+ *  columns. So every other table of schema public is a subject, the journal and the kinds keyed by user_id included. */
 export const GOD_KINDS_NEVER_NAMED = ["god_record"] as const;
 /** The state of an agent or service identity's credential (REQ-GOD-02; state audit of T-GOD02-08, L-6), in the order the database's
  *  service_credential_state() decides them: retired (its identity is retired); ended (rotated out); expired; else usable. Only a

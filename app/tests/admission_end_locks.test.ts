@@ -52,10 +52,11 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
   it("god_act_subject_lock, the one subject lock of the act path: the org_admins rows, the projects, the subject, then the race check", () => {
     const b = body("god_act_subject_lock");
     const at = places(b, [/if p_fn = 'end_admission' then\s+perform 1 from org_admins where effective_to is null for update;/,
-      /from projects p\s+where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = p_id and ms\.effective_to is null\)\s+order by p\.id for no key update/,
-      /execute format\('select 1 from public\.%I where id = \$1 for ' \|\| case when p_change = 'delete' or p_fn = 'end_admission' then 'update'/,
+      /from projects p\s+where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = try_uuid\(p_id\) and ms\.effective_to is null\)\s+order by p\.id for no key update/,
+      // the subject's row by its key of any type (T-GOD03-04)
+      /execute format\('select 1 from public\.%I t, jsonb_populate_record\(null::public\.%I, \$1\) k where %s for '\s+\|\| case when p_change = 'delete' or p_fn = 'end_admission' then 'update'/,
       // a membership that started between the project locks and the users row lock: refused (review of 071da7e15, M-1)
-      /if p_fn = 'end_admission' and exists \(select 1 from memberships ms where ms\.user_id = p_id and ms\.effective_to is null\s+and ms\.project_id <> all\(v_locked\)\) then\s+raise exception 'ERR_STALE: \[god:subject_stale\]/]);
+      /if p_fn = 'end_admission' and exists \(select 1 from memberships ms where ms\.user_id = try_uuid\(p_id\) and ms\.effective_to is null\s+and ms\.project_id <> all\(v_locked\)\) then\s+raise exception 'ERR_STALE: \[god:subject_stale\]/]);
     expect(increasing(at), JSON.stringify(at)).toBe(true);
   });
   it.each(["approve_god_act", "propose_god_act"])("%s: the GOD record's lock, then god_act_subject_lock, before the act applies or is written", (fn) => {

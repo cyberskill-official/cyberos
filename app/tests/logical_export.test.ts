@@ -65,7 +65,7 @@ async function populate(db: Db): Promise<{ project: string; liveCode: string; us
   const usedCode = String((await call(db, "create_pairing_code", [U.demo, randomUUID()])).code);
   await call(db, "pair_device", [usedCode, "workstation", sha(`device ${randomUUID()}`)]);
   const liveCode = String((await call(db, "create_pairing_code", [U.demo, randomUUID()])).code);
-  // numeric, arrays, NULLs, microseconds; a table without a primary key
+  // numeric, arrays, NULLs, microseconds; a table keyed by a timestamp (pairing_failures, with no primary key before 0180)
   await db.query(`insert into allowance_reservations (period, amount_usd, status, request_id, created_by, reported_cost_usd, created_at)
     values ('2026-10', 1.2345, 'settled', $1, $2, 0.0001, '2026-10-22 01:02:03.456789+07')`, [randomUUID(), U.demo]);
   await db.query(`insert into pairing_failures (at, n) values ('2026-10-22 00:00:00+00', 2), ('2026-10-21 23:58:59.999999+00', 1)`);
@@ -163,7 +163,8 @@ describe("migration 0091: export_snapshot", () => {
     const ar = snap.tables.find((t) => t.name === "allowance_reservations")!;
     const row = ar.rows.map((r) => Object.fromEntries(ar.columns.map((c, i) => [c.name, r[i]]))).find((r) => r.status === "settled");
     expect(row).toMatchObject({ amount_usd: "1.2345", reported_cost_usd: "0.0001", created_at: "2026-10-21 18:02:03.456789+00", job_id: null });
-    expect(snap.tables.find((t) => t.name === "pairing_failures")!.key).toBeNull();
+    // 0180 (T-GOD03-04) made its unique minute its primary key, so a GOD act names its rows; a key of null stays covered below
+    expect(snap.tables.find((t) => t.name === "pairing_failures")!.key).toEqual(["at"]);
   });
 
   it("the text forms do not depend on the caller's session settings", async () => {
@@ -379,7 +380,7 @@ describe("restore proof: export, restore into an empty database, compare every t
       mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, `${JSON.stringify(report, null, 2)}\n`);
     }
     expect(nonEmpty.length).toBeGreaterThanOrEqual(25);
-    // the special column types and shapes are among them: numeric, uuid[], jsonb, a table without a primary key, the immutable logs
+    // the special column types and shapes are among them: numeric, uuid[], jsonb, a table keyed by a timestamp, the immutable logs
     expect(nonEmpty).toEqual(expect.arrayContaining(["allowance_reservations", "submissions", "draft_versions", "pairing_failures", "decisions",
       "request_log", "mirror_parity_runs", "devices", "org_policy", "god_acts", "god_direction_tokens"]));
   });
