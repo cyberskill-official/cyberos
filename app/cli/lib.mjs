@@ -229,16 +229,24 @@ export function refusalText(r) {
   return [d.reason ?? d.error ?? `HTTP ${r.status}`, d.message && d.message !== d.error ? d.message : null].filter(Boolean).join(": ");
 }
 
-/** `cyberos logout`: revokes the credential on the installation, then removes it from the keychain and the settings. */
+/** `cyberos logout`: revokes the credential on the installation; only then removes it from the keychain and the settings.
+ *  The revocation is confirmed by a 2xx answer, or by a 401 [channel:credential_invalid], which says that the credential is
+ *  already not valid (expired, or revoked by S). In each other case nothing local is removed and a CliError tells the person
+ *  to revoke the device in the browser: so the settings keep the credential's id until the revocation is confirmed. */
 export async function logout({ keychain, settings = readSettings(), fetchImpl = globalThis.fetch, say = console.log, settingsFile = settingsPath() }) {
   if (!settings.installation) { say("No installation is set: nothing to do."); return; }
+  const inBrowser = `Revoke this device in the browser at ${settings.installation}/connect, then run cyberos logout again.`;
   const credential = await keychain.get(settings.installation);
-  if (credential && settings.credentialId) {
-    const api = await apiClient({ keychain, settings, fetchImpl });
-    const r = await api.call("DELETE", `/connect/credentials/${encodeURIComponent(settings.credentialId)}?requestId=${randomUUID()}`);
-    if (!r.ok && r.status !== 401) throw new CliError("refused", `The installation did not revoke the credential: ${refusalText(r)}`);
-  }
+  if (!credential) throw new CliError("not_revoked", `The CLI cannot read its credential from the keychain, so it cannot revoke it. ${inBrowser}`);
+  if (!settings.credentialId) throw new CliError("not_revoked", `The settings hold no credential id, so the CLI cannot revoke the credential. ${inBrowser}`);
+  const api = await apiClient({ keychain, settings, fetchImpl });
+  let r;
+  try { r = await api.call("DELETE", `/connect/credentials/${encodeURIComponent(settings.credentialId)}?requestId=${randomUUID()}`); }
+  catch (e) { throw new CliError("not_revoked", `The installation did not answer (${e instanceof Error ? e.message : String(e)}). ${inBrowser}`); }
+  const alreadyInvalid = r.status === 401 && r.data?.reason === "channel:credential_invalid";
+  if (!r.ok && !alreadyInvalid) throw new CliError("not_revoked", `The installation did not revoke the credential: ${refusalText(r)}. ${inBrowser}`);
   await keychain.remove(settings.installation);
   writeSettings({}, settingsFile);
-  say(`Logged out of ${settings.installation}. The credential is revoked and removed from the keychain.`);
+  say(alreadyInvalid ? `The credential for ${settings.installation} was already not valid. It is removed from the keychain.`
+    : `Logged out of ${settings.installation}. The credential is revoked and removed from the keychain.`);
 }

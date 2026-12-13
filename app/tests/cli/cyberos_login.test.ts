@@ -16,11 +16,15 @@ import { isApprovalRoute } from "@/domain/modules";
 vi.mock("@/db/server", () => serverMock());
 import { POST as authorize } from "@/app/connect/authorize/route";
 import { POST as ready } from "@/app/api/v1/revisions/[revisionId]/ready/route";
+import { DELETE as revokeRoute } from "@/app/connect/credentials/[credentialId]/route";
 import { installationFetch, memoryKeychain, ORIGIN, seen } from "./_installation";
-import { apiClient, callTool, CliError, CREDENTIAL_RE, installationOrigin, login, logout, macKeychain, platformKeychain, readSettings,
+import { apiClient, callTool, CliError, CREDENTIAL_RE, installationOrigin, login, logout, macKeychain, platformKeychain, readSettings, writeSettings,
   secretService, toolRequest, type Exec, type Tool } from "../../cli/lib.mjs";
 import { main } from "../../cli/cyberos.mjs";
 
+/** S revokes a credential in the browser session (the route with no bearer). */
+const revokeAsSession = (id: string) => revokeRoute(new Request(`${ORIGIN}/connect/credentials/${id}?requestId=${randomUUID()}`, { method: "DELETE" }),
+  { params: Promise.resolve({ credentialId: id }) });
 const settingsFile = () => join(mkdtempSync(join(tmpdir(), "cyberos-cli-")), "cli.json");
 
 /** The person's browser: it opens the approval address, the person approves in their signed-in session, and the browser goes to
@@ -133,6 +137,65 @@ describe("cyberos logout (REQ-CH-03: the person revokes; refused at its next req
     expect(again.status).toBe(401);
     expect((await again.json()).reason).toBe("channel:credential_invalid");
     await expect(apiClient({ keychain, settings, fetchImpl: installationFetch })).rejects.toThrow(/\[cli:not_logged_in\]/);
+  });
+});
+
+describe("cyberos logout fails closed: it removes nothing until the installation confirms the revocation", () => {
+  const paired = async () => {
+    const keychain = memoryKeychain(), file = settingsFile();
+    await login({ installation: ORIGIN, keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: file });
+    return { keychain, file, settings: readSettings(file), credential: keychain.items.get(ORIGIN)! };
+  };
+  const run = async (keychain: ReturnType<typeof memoryKeychain>, file: string, fetchImpl: typeof fetch) => {
+    const out: string[] = [], err: string[] = [];
+    const code = await main(["logout"], { keychain, fetch: fetchImpl, settingsFile: file, stdout: { write: (x) => out.push(x) }, stderr: { write: (x) => err.push(x) } });
+    return { code, out: out.join(""), err: err.join("") };
+  };
+  it("no credential id in the settings: exit 1, the browser is named, the keychain and the settings stay, the credential stays valid", async () => {
+    const { keychain, file, settings, credential } = await paired();
+    writeSettings({ ...settings, credentialId: null }, file);
+    const r = await run(keychain, file, installationFetch);
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/\[cli:not_revoked\][\s\S]*in the browser at https:\/\/cyberos\.example\.test\/connect/);
+    expect(r.out).not.toMatch(/revoked/);
+    expect(keychain.items.get(ORIGIN)).toBe(credential);
+    expect(readSettings(file).installation).toBe(ORIGIN);
+    expect((await installationFetch(`${ORIGIN}/api/v1/me/turn`, { headers: { authorization: `Bearer ${credential}` } })).status).toBe(200);
+  });
+  it("no credential in the keychain: exit 1, the settings keep the credential id", async () => {
+    const { keychain, file, settings } = await paired();
+    keychain.items.clear();
+    const r = await run(keychain, file, installationFetch);
+    expect([r.code, /\[cli:not_revoked\]/.test(r.err)]).toEqual([1, true]);
+    expect(readSettings(file)).toEqual(settings);
+  });
+  it("the DELETE fails (an error answer, or no answer): exit 1, nothing local is removed", async () => {
+    const { keychain, file, settings, credential } = await paired();
+    const failing: typeof fetch = async () => new Response(JSON.stringify({ error: "INTERNAL" }), { status: 500 });
+    const down: typeof fetch = async () => { throw new TypeError("fetch failed"); };
+    for (const f of [failing, down]) {
+      const r = await run(keychain, file, f);
+      expect([r.code, /\[cli:not_revoked\]/.test(r.err), r.out]).toEqual([1, true, ""]);
+      expect(keychain.items.get(ORIGIN)).toBe(credential);
+      expect(readSettings(file)).toEqual(settings);
+    }
+  });
+  it("the credential is already not valid (revoked by S): the 401 confirms it, and the CLI removes it and says so", async () => {
+    const { keychain, file, settings } = await paired();
+    as(U.stephen);
+    const byS = await res(revokeAsSession(settings.credentialId!));
+    expect(byS.status).toBe(200);
+    const r = await run(keychain, file, installationFetch);
+    expect([r.code, r.err]).toEqual([0, ""]);
+    expect(r.out).toMatch(/was already not valid/);
+    expect([keychain.items.size, readSettings(file)]).toEqual([0, {}]);
+  });
+  it("a revocation answered 2xx: exit 0, revoked, removed", async () => {
+    const { keychain, file } = await paired();
+    const r = await run(keychain, file, installationFetch);
+    expect([r.code, r.err]).toEqual([0, ""]);
+    expect(r.out).toMatch(/The credential is revoked and removed from the keychain/);
+    expect([keychain.items.size, readSettings(file)]).toEqual([0, {}]);
   });
 });
 
