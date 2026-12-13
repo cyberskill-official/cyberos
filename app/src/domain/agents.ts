@@ -88,7 +88,7 @@ export const AGENT_CODES = {
   lease_lost: "This is refused because the runner no longer holds the work item: its lease ended, it was stopped or it is done. The runner claims work again.",
   /** report_runner_spend for a report above the runner's daily cap, after a cap is reached, or while a cap is not set (security
    *  review of T-RUN01-01, budget integrity). The report is recorded in runner_spend_refused; it does not count. */
-  runner_spend_refused: "This is refused because a spending report counts only up to the runner's daily cap, and not after a cap is reached or while a cap is not set. The report is recorded as refused, and the organization owner sees it.",
+  runner_spend_refused: "This is refused because a spending report counts only up to the runner's daily cap, and not after a cap is reached or while a cap is not set. The report is recorded as refused, and each reader of the runner sees it.",
 } as const;
 export type AgentCode = keyof typeof AGENT_CODES;
 /** The refusals of runner_refusal, in the order it decides them (ADR-019 point 4; REQ-RUN-03, REQ-RUN-04, REQ-RUN-07). One of them

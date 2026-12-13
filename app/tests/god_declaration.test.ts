@@ -450,7 +450,7 @@ describe("every function a route calls is declared, as an operation or outside (
       claim_work_item: [], heartbeat_runner: [], report_runner_spend: [],
       report_work_item: ["agent:lease_lost"],
       // the runner's refusals, raised for claim_work_item, heartbeat_runner and report_work_item; no role calls it. Each of the three
-      // asks god_set_aside with the refusal and its own subject before it calls runner_refuse.
+      // asks god_set_aside for each refusal that holds, with its own subject, before it calls runner_refuse (review of 8ed0ce58e, H-1).
       runner_refuse: ["agent:runner_budget_reached", "agent:runner_cap_reached", "agent:runner_caps_unset", "agent:runner_profile_not_enabled", "agent:runner_stopped"],
     };
     for (const [fn, codes] of Object.entries(guards)) {
@@ -465,10 +465,13 @@ describe("every function a route calls is declared, as an operation or outside (
       }
       if (fn !== "runner_refuse") expect(ops.has(fn), fn).toBe(true);
     }
-    for (const [fn, subject] of [["claim_work_item", "'users', p_actor"], ["heartbeat_runner", "'users', p_actor"], ["report_work_item", "'work_items', p_work_item"]]) {
-      const b = functionSource(fn).replace(/--.*$/gm, "");
-      expect(b, fn).toContain(`if v_refusal is not null and not god_set_aside(v_refusal, ${subject}) then perform runner_refuse(v_refusal); end if;`);
-      expect(b, fn).not.toMatch(/perform runner_refuse\(runner_refusal/);
+    // each refusal that holds is asked, so an act sets aside only the codes it names; a claim checks the claim refusals, a heartbeat
+    // and a report the write refusals (ADR-019 point 4; review of 8ed0ce58e, H-1 and M-3)
+    for (const [fn, list, subject] of [["claim_work_item", "runner_refusals", "'users', p_actor"], ["heartbeat_runner", "runner_write_refusals", "'users', p_actor"],
+      ["report_work_item", "runner_write_refusals", "'work_items', p_work_item"]]) {
+      const b = functionSource(fn).replace(/--.*$/gm, "").replace(/\s+/g, " ");
+      expect(b, fn).toContain(`foreach v_code in array ${list}(r) loop if not god_set_aside(v_code, ${subject}) then perform runner_refuse(v_code); end if; end loop;`);
+      expect(b, fn).not.toMatch(/runner_refusal\(|runner_write_refusal\(/);
     }
     // the reads and the reader's write check are declared outside, as reads
     for (const fn of ["runners_view", "work_items_view", "work_item_view", "runner_write_check"]) expect(GOD_OUTSIDE_OPERATIONS.read, fn).toContain(fn);
@@ -1096,8 +1099,6 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "report_runner_spend#2": "work_items", "report_work_item#1": "work_items", "report_work_item#2": "work_items",
       "runner_of_actor#1": "runners", "runner_refuse#1": "runners", "set_runner#1": "service_identities", "set_runner#2": "runners",
       "set_runner#3": "profiles", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
-      // the not-found answer to a person who does not read the record, after the set-aside check (review of 64814ecab, H2)
-      "clear_runner_stop#2": "runners", "set_runner_stop#2": "runners", "stop_work_item#2": "work_items",
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
