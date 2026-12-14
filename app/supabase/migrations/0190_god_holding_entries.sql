@@ -18,8 +18,8 @@
 --                       revocation entry, and its start or its move is one grant entry. Inside a GOD delete, the delete of a
 --                       row that holds is one revocation entry. Each entry names operation god_change or god_delete, the
 --                       holder, no granter (S holds GOD as S with no grant), the act's approver and the org_admins row.
---                       The other writers of org_admins (move_org_admin, revoke_god) write their own entries and are not
---                       god_change or god_delete, so they write no second entry.
+--                       The other writers of org_admins (move_org_admin, revoke_god) write their own entries. They are not
+--                       god_change or god_delete, so this trigger writes no second entry for them.
 -- Privileges: org_admins_god_entries is granted to no role. A patched function keeps its grants.
 
 create function migration_0190_patch(p_fn text, p_old text, p_new text) returns void language plpgsql as $$
