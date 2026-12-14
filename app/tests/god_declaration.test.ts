@@ -260,8 +260,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(Object.keys(codes).sort()).toEqual([...inDb, ...Object.keys(TEAM_CODES).map((c) => `team:${c}`), ...MODULE_CODES.map((c) => `module:${c}`),
       ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`), ...Object.keys(GOD_ROUTE_CODES), ...Object.keys(GOD_SDD_CODES).map((c) => `sdd:${c}`),
       ...CHANNEL_RULE_CODES.map((c) => `channel:${c}`),
-      // agent:request_stale is never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
-      ...Object.keys(AGENT_CODES).filter((c) => c !== "request_stale").map((c) => `agent:${c}`),
+      // agent:request_stale and agent:runner_owner_act are never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03; D-083, T-GOD03-10)
+      ...Object.keys(AGENT_CODES).filter((c) => c !== "request_stale" && c !== "runner_owner_act").map((c) => `agent:${c}`),
       // the settable god: codes (revision v0.29; T-GOD03-01)
       ...Object.keys(GOD_SETTABLE_CODES)].sort());
     for (const [code, c] of Object.entries(codes)) {

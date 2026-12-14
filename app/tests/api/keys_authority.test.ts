@@ -1,7 +1,8 @@
 // T-KEYS01-02 deciding evidence, route part (spec REQ-KEY-02, REQ-KEY-04, REQ-KEY-08; AC-KEY-01 permission part, AC-74 authority
 // and withdrawal; plan §6 rows KEY-01 and 74): only S saves, replaces or removes the organization's key and allows or withdraws
 // member keys; an approver, a member, a GOD holder and an unadmitted user are refused by direct request with a declared code (core:not_owner, core:not_admitted or not_owner) and
-// nothing is stored; allowing is recorded as an installation decision with the profile, actor, time and the SHA-256 of the
+// nothing is stored, except that a current person GOD holder decides on member keys for S, recorded for S with the holder named
+// (T-GOD03-10; D-083, REQ-KEY-02 v0.38); allowing is recorded as an installation decision with the profile, actor, time and the SHA-256 of the
 // statement shown; withdrawal removes every member key of the profile in the same change; without a key-encryption key a save or a
 // removal by S answers key_unavailable, and anyone else gets the authority refusal first (sm2 C-8, DEC-416); a key in an address is refused; no answer carries a key. The real route handlers run on PGlite.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
@@ -108,7 +109,7 @@ describe("member keys: S allows and withdraws them per profile (REQ-KEY-02, AC-K
     expect(await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: U.demo, requestId: randomUUID() })).toMatchObject({ status: "saved" });
     expect((await memberKeys(p, { allowed: true, statementSha256: sha, requestId: randomUUID() })).body).toMatchObject({ status: "unchanged" });
   });
-  it.each([["an approver", APPROVER], ["a member", U.demo], ["a GOD holder", GOD], ["an unadmitted user", U.pending]])(
+  it.each([["an approver", APPROVER], ["a member", U.demo], ["an unadmitted user", U.pending]])(
     "%s is refused core:not_owner (403) to allow or withdraw, and nothing is recorded", async (_, who) => {
       as(U.stephen); const p = await cloud(); const sha = await statementSha();
       await memberKeys(p, { allowed: true, statementSha256: sha, requestId: randomUUID() });
@@ -119,6 +120,23 @@ describe("member keys: S allows and withdraws them per profile (REQ-KEY-02, AC-K
         .toMatchObject({ status: 403, body: { status: "refused", error: "FORBIDDEN", reason: "core:not_owner", message: "[core:not_owner] Only the organization owner does this." } });
       expect(await counts()).toEqual(before);
     });
+  it("a current person GOD holder allows and withdraws for S: each decision names S as actor and the holder (T-GOD03-10; D-083)", async () => {
+    as(GOD); const p = await cloud(); const sha = await statementSha();
+    const a = await memberKeys(p, { allowed: true, statementSha256: sha, requestId: randomUUID() });
+    expect(a).toMatchObject({ status: 200, body: { status: "allowed", allowed: true } });
+    const w = await memberKeys(p, { allowed: false, requestId: randomUUID() });
+    expect(w).toMatchObject({ status: 200, body: { status: "withdrawn", allowed: false } });
+    expect(await q(`select method, actor_id, email, holder_id from installation_decisions where id = any($1) order by decided_at, id`, [[a.body.decision_id, w.body.decision_id]]))
+      .toEqual([{ method: "member-keys-allowed", actor_id: U.stephen, email: "approver.synthetic@example.test", holder_id: GOD },
+                { method: "member-keys-withdrawn", actor_id: U.stephen, email: "approver.synthetic@example.test", holder_id: GOD }]);
+    // the holder's GOD ends: the holder is refused again (only a current holder acts for S)
+    await q(`update god_holders set effective_to = now(), revoked_by = $2 where user_id = $1 and effective_to is null`, [GOD, U.stephen]);
+    try {
+      expect(await memberKeys(p, { allowed: true, statementSha256: sha, requestId: randomUUID() })).toMatchObject({ status: 403, body: { reason: "core:not_owner" } });
+    } finally {
+      await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [GOD, U.stephen]);
+    }
+  });
   it("withdrawal is recorded and removes every member key of that profile in the same change, each with the cause withdrawn; other profiles keep theirs", async () => {
     as(U.stephen); const p = await cloud(), other = await cloud(); const sha = await statementSha();
     for (const x of [p, other]) await memberKeys(x, { allowed: true, statementSha256: sha, requestId: randomUUID() });

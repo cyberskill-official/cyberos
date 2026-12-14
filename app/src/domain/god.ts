@@ -314,7 +314,9 @@ export type GodSettableCode = keyof typeof GOD_SETTABLE_CODES;
 /** The status-form codes no GOD act sets aside (REQ-GOD-05; revision v0.26.7, DEC-403; T-GOD02-04c): no declared operation answers
  *  them, directly or through a function it calls. The sign-in handover and the pairing are answered with no act in hand, and the
  *  requester's lost membership is only recorded by end_admission. agent:request_stale is grant_request's answer for a stale request
- *  (REQ-INB-03; T-AGT01-02): grant_request is no declared operation. Each has its sentence for the answer. god_never_set_aside()
+ *  (REQ-INB-03; T-AGT01-02): grant_request is no declared operation. agent:runner_owner_act is not a status form: four declared
+ *  operations raise it, and no GOD act sets it aside, so an act that runs one of them for an agent account that has a runner fails
+ *  with it (D-083, ADR-019 point 4; T-GOD03-10). Each has its sentence for the answer. god_never_set_aside()
  *  declares these and GOD_NEVER_SET_ASIDE once in the database (tests/god_declaration.test.ts). */
 export const GOD_STATUS_NEVER_CODES = {
   "core:handover_used": "This sign-in handover was already used.",
@@ -325,6 +327,9 @@ export const GOD_STATUS_NEVER_CODES = {
   "sdd:requester_not_member": "The person who made the AI request is no longer an admitted member of the project.",
   // T-AGT01-02 (REQ-INB-03): nobody grants a stale request, also not by a GOD act. grant_request answers it in status form
   "agent:request_stale": AGENT_CODES.request_stale,
+  // T-GOD03-10 (D-083; ADR-019 point 4): an agent account that has a runner does none of the acts of S, also not by a GOD act. It is
+  // raised in the error form by the four functions of those acts, so a GOD act that runs one of them fails with it
+  "agent:runner_owner_act": AGENT_CODES.runner_owner_act,
 } as const;
 export type GodStatusNeverCode = keyof typeof GOD_STATUS_NEVER_CODES;
 /** The causes of god:not_owner that status-form refusals answer as `cause` (who is or becomes S; DEC-403; T-GOD02-04c). Each has
@@ -598,8 +603,9 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     // the channel rule codes (ADR-017 point 4; T-CH01-01): only a used GOD act sets one aside
     ...CHANNEL_RULE_CODES.map((c) => [`channel:${c}`, { sentence: CHANNEL_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
     // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0166, and agent_unattended
-    // and request_own_grant by 0167 (revision v0.27.4). request_stale is never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
-    ...(Object.keys(AGENT_CODES) as AgentCode[]).filter((c) => c !== "request_stale")
+    // and request_own_grant by 0167 (revision v0.27.4). request_stale and runner_owner_act are never set aside (GOD_STATUS_NEVER_CODES;
+    // REQ-INB-03, D-083)
+    ...(Object.keys(AGENT_CODES) as AgentCode[]).filter((c) => c !== "request_stale" && c !== "runner_owner_act")
       .map((c) => [`agent:${c}`, { sentence: AGENT_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     // the god: codes a GOD act sets aside (revision v0.29, DEC-427; T-GOD03-01), with the sentence of GOD_CODES
     ...(Object.keys(GOD_SETTABLE_CODES) as GodSettableCode[])

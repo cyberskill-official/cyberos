@@ -4,7 +4,8 @@
 // The server gives the state (request_state). This file does not compute it.
 // For a gate, acceptance or override act request, the inbox links to the act's own screen. The person makes the act there: the
 // inbox is a way in, not a second way to approve (REQ-INB-01). The person can also decline such a request here.
-// For the other kinds, the inbox offers grant and decline. The raiser can withdraw its own waiting request.
+// For the other kinds, the inbox offers grant and decline. The raiser can withdraw its own waiting request. A current GOD holder
+// also sees a request that the organization owner grants (D-083): it grants it for the owner, and the inbox offers no decline.
 // Grant, decline and withdraw use the shared action hook: busy until settled, one request id for each intent, the result read
 // back from the server's answer and announced, and the page read again.
 import { useAction } from "@/ui/announce";
@@ -63,7 +64,8 @@ export function RequestList({ requests, list }: { requests: ApprovalRequest[]; l
             {list === "inbox" && waiting && !isActKind(r.kind) && <>{" "}
               <button disabled={busy} {...about} {...primary(r.id)} onClick={() => void run({ url: `/api/v1/requests/${r.id}/grant`, body: {} },
                 (x) => doneWords(x, `Granted. ${r.if_granted}`))}>Grant this request</button></>}
-            {list === "inbox" && waiting && <>{" "}
+            {list === "inbox" && waiting && r.as_holder && <p>You act for the organization owner here: you grant this request for the owner, or make its act for the owner. The record names the owner and you. Only the owner declines it.</p>}
+            {list === "inbox" && waiting && !r.as_holder && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/decline`, body: {} },
                 (x) => doneWords(x, `Declined. ${r.if_declined}`))}>Decline this request</button></>}
             {list === "raised" && waiting && <>{" "}

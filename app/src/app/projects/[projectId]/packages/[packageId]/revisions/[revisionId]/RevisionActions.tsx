@@ -24,6 +24,10 @@ import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
   content: unknown; is_approver: boolean; is_god: boolean; actor_contributed: boolean; readiness_blockers: string[];
+  /** 0183 (D-083): true when the reader is a current GOD holder and the organization owner is the approver. The reader records
+   *  the verdict for the owner, and the decision names both; review_condition_met is then the owner's, as gate1_approve decides
+   *  for the owner. reader_member is false for a holder who is no member: the members' controls are not offered. */
+  for_owner?: boolean; reader_member?: boolean;
   /** 0132 (review M-1): the own-contribution review condition as gate1_approve applies it by the case (review_condition_met) */
   review_condition_met: boolean;
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
@@ -81,7 +85,11 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // findings of a review, one per line (T-PILOT01-03): each is numbered, so a blocking one can be resolved on its own (REQ-J03-06)
   const lines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
   const reviewFindings = [...lines(blockingText).map((text) => ({ severity: "blocking", text })), ...lines(otherText).map((text) => ({ severity: "non_blocking", text }))];
-  const canReview = !v.is_approver && rev.status === "ready";
+  // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083)
+  const decides = v.is_approver || !!v.for_owner;
+  // the members' controls: a GOD holder who is no member reads the screen only to record the owner's verdict
+  const member = v.reader_member !== false;
+  const canReview = !v.is_approver && member && rev.status === "ready";
   // overrides recorded on this exact digest, by the rule they stand in for (REQ-J05-04): C-11 review, C-10 readiness
   const onSubject = v.overrides.filter((o) => o.subject_sha256 === subject);
   const last = (xs: Override[]) => (xs.length ? xs[xs.length - 1] : null);
@@ -100,7 +108,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
   // Approve is primary only where the verdict can be recorded: decidable, not two overrides, and no own-contribution review missing
-  const approveIsPrimary = v.is_approver && decidable && !twoOverrides && (!needsReview || reviewOverride !== null);
+  const approveIsPrimary = decides && decidable && !twoOverrides && (!needsReview || reviewOverride !== null);
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
   const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary;
@@ -112,7 +120,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       <section><h3>Readiness</h3><p>The checks add no gate.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
-        {rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
+        {member && rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
           // a 422 (blocked) is recorded under the request id: it ends the intent, so a click after a fix sends a new request (R2-L2)
           settled: (x) => x.ok || x.status === 422 }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
@@ -120,7 +128,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       <section><h3>Accountable contributors</h3><p>Humans only: an agent&apos;s identity is not attribution.</p>
         {v.contributions.length ? <ul>{v.contributions.map((c) => <li key={c.id}>{c.email} — {c.kind}{c.agent_label ? ` (via ${c.agent_label})` : ""}</li>)}</ul>
           : <p>No contributor declared yet. Each human who authored, applied or directed this revision is declared here.</p>}
-        {rev.status !== "approved" && rev.status !== "superseded" && <p>
+        {member && rev.status !== "approved" && rev.status !== "superseded" && <p>
           <select aria-label="Accountable human" value={human} onChange={(e) => setHuman(e.target.value)}>{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
           <select aria-label="Contribution kind" value={kind} onChange={(e) => setKind(e.target.value)}><option>authored</option><option>applied</option><option>directed</option></select>{" "}
           <input aria-label="Agent used (optional)" value={agent} onChange={(e) => setAgent(e.target.value)} placeholder="Agent used (optional)" />{" "}
@@ -156,7 +164,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {v.decisions.length === 0 && <p>No plan approval (Gate 1) decision is recorded yet. The project approver decides on this exact content once it is ready.</p>}
         <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /><TeamLabel view={d.team_label} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
-        {v.is_approver && decidable && (
+        {v.for_owner && decidable && <p>You act for the organization owner, who is the approver here. You record this verdict for the owner, and the decision names the owner and you.</p>}
+        {decides && decidable && (
           <p>{needsReview && !reviewOverride && <span>{oneCase ? "No independent review of this exact content is recorded: record one first." : "You contributed to this content: a review by another member is required first."} </span>}
             {needsReview && reviewOverride && !twoOverrides && <span>{oneCase ? "No independent review of this exact content" : "You contributed to this content; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
             {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded override of the readiness condition by {readinessOverride.actor_email} stands in for it. </span>}
@@ -165,7 +174,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
               <button disabled={busy || !gateRationale.trim() || twoOverrides} {...(approveIsPrimary ? PRIMARY : {})} data-shown-value="subject to approve" onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve this plan ${subject.slice(0, 12)}… citing the override of ${ruleName(cite.rule_id)} (Gate 1)` : `Approve this plan ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
             {twoOverrides && <small> This verdict would need two overrides, of the readiness condition and of the review by another member, and a verdict names one.
               To go on, make a new revision that can be marked ready, or ask the organization owner to appoint another approver.</small>}</p>)}
-        {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
+        {!decides && decidable && <p>Awaiting the designated approver.</p>}
         {rev.out_of_date && <p>This revision cannot be approved: it builds on a revision that is no longer the current approved one.
           To go on, make a new revision from the current approved revision on the <a href={`/projects/${projectId}/packages/${packageId}`}>package page</a>.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={reload} />}

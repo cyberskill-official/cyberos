@@ -84,7 +84,9 @@ export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_g
 /** The functions a route reaches that ask whether the caller holds GOD (ADR-017 point 2): each takes `p_channel` and asks the
  *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). */
 export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_record_view", "god_subject_digest", "package_view",
-  "project_view", "propose_god_act", "revision_view"] as const;
+  "project_view", "propose_god_act", "revision_view",
+  // T-GOD03-10 (D-083): a current GOD holder reads the requests that S grants and decides on member keys for S
+  "request_view", "requests_view", "set_member_keys"] as const;
 /** Every database function that takes `p_channel` (ADR-017 point 2). tests/channels_declaration.test.ts checks this list
  *  against the schema.
  *
