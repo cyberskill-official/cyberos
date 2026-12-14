@@ -1338,7 +1338,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.xr("owner_recovery_users_row", [heir.id, null, rid()])).toEqual({ status: "nothing" });
     await i.start(heir.email);
     expect(await signInRow(i, heir)).toMatch(UNIQUE_ADDRESS);
-    // another person's sign-in, and a call for a person who is not named, change nothing
+    // a call for a person whom the recovery does not name changes nothing
     expect(await i.xr("owner_recovery_users_row", [bystander.id, null, rid()])).toEqual({ status: "nothing" });
     expect(await i.xr("owner_recovery_users_row", [heir.id, "Heir Person", rid()])).toEqual({ status: "made", user_id: heir.id, moved_from: [bystander.id] });
     // the other person gets their own sign-in address back; the named person's row is not admitted until the recovery
