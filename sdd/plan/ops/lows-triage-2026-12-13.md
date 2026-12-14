@@ -51,7 +51,7 @@ At the merge of 233d29388 (base after #699, #700, #701, #702 and #703): six item
 | ux01-05-review-lows | Claude | PRG-2164 | mixed | mixed: unclear fromDraft; blocked-reserved blocker naming (T-STATE02-06); unverified rest | app/src/app |
 | ux01-06-review-lows | Claude | PRG-2167 | mixed | mixed: fix-open busy flags (T-STATE02-02 merged in #700); unverified rest | app/src/app |
 | ux01-07-review-lows | Claude | PRG-2170 | mixed | mixed: fix-open assess busy flag (T-STATE02-02 merged in #700); unverified rest | app/src/app |
-| ux01-08-review-lows | Claude | PRG-2173 | blocked-reserved | blocked-reserved (admin page Seed load sentence; app/src/app/admin/page.tsx is in STATE-02's screens) | app/src/app/admin/page.tsx |
+| ux01-08-review-lows | Claude | PRG-2173 | fix-open | fix-open (admin page Seed load sentence; app/src/app/admin/page.tsx is in the STATE-02 screens: T-STATE02-01 to -03 merged in #700) | app/src/app/admin/page.tsx |
 | ux01-09-review-lows | Claude | PRG-2176 | mixed | mixed: closed-gone device id; unverified rest | app/src/app/devices/page.tsx |
 | pr566-review-lows | Claude | PRG-2180 | mixed | mixed: closed-gone L5,L6; revision L3 (queue groups, plan section 16); unclear L4 (latest delivery needs a view change); fix-open device record test | app/src/ui/steps.ts, app/src/ui/stage.ts |
 | ux-fixes-review-lows | Claude | PRG-2202 | mixed | mixed: fix-open one PRIMARY constant (action sites: T-STATE02-02 merged in #700); unverified (likely closed-gone) save conflict; unverified rest | app/src/ui, app/src/app |
@@ -89,7 +89,7 @@ At the merge of 233d29388 (base after #699, #700, #701, #702 and #703): six item
 | T-KITOFF01-04 | implementer | PRG-2662 | closed-done | closed-done (16468b2b5 merged by c728dc881, PR #643; sdd-gate.yml:333 refuses [kit] off) | .github/workflows/sdd-gate.yml |
 | god02-lift-owner-block | implementer | DEC-402 | fix-open | fix-open: the block is lifted (0157 god_owner_record_kinds without users and service_identities; app/src/domain/god.ts:1086 at 385de3667, now line 1088; refusals at app/tests/god_acts.test.ts:744), but DEC-402 also asks for an act test of each allowed operation; no test proposes retire_service_identity or rotate_service_credential through propose_god_act | app/supabase/migrations/0157_god_change_delete.sql |
 
-Counts: mixed 48, blocked-reserved 8, fix-open 8, owner-Stephen 4, fixed 3, closed-record 3, unclear 1, closed-done 1
+Counts: mixed 48, blocked-reserved 7, fix-open 9, owner-Stephen 4, fixed 3, closed-record 3, unclear 1, closed-done 1
 
 ## Other open items (outside the lane brief; listed for the coordinator, no action in this lane)
 
