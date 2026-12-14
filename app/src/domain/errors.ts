@@ -50,7 +50,8 @@ export class DomainError extends Error {
     const entitled = entitlementIn(message);
     const install = /^\[entitlement:([a-z_]+)\]/.exec(message ?? "");
     let reason: string | undefined;
-    if (entitled) { reason = ENTITLEMENT_RULE_CODE; this.module = entitled.module; this.entitlement = entitled.reason; }
+    // a not-found answer names no module and no reason either (DEC-160)
+    if (entitled) { reason = ENTITLEMENT_RULE_CODE; if (code !== "NOT_FOUND") { this.module = entitled.module; this.entitlement = entitled.reason; } }
     else if (install) {
       if (install[1] === ENTITLEMENT_CODE) reason = ENTITLEMENT_RULE_CODE;
       else if (isEntitlementInstallCode(install[1])) reason = `entitlement:${install[1]}`;

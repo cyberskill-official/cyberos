@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 174: the entitlement (T-ENT01-01; spec SPEC v0.23 §29 REQ-ENT-01 to REQ-ENT-06, AC-ENT-01,
+-- CyberOS SDD — schema v0, part 175: the entitlement (T-ENT01-01; spec SPEC v0.23 §29 REQ-ENT-01 to REQ-ENT-06, AC-ENT-01,
 -- AC-ENT-02, AC-90; ADR-018 points 2 to 5a; plan §27 and §6 rows ENT-01, ENT-02, CH-03, 90; DEC-248). The number is provisional:
 -- it is taken at the merge (DEC-328 rule 5).
 -- Security-sensitive (access rules): reviewed at high effort. Every check fails closed: a module counts as entitled only when every
