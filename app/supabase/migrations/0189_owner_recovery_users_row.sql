@@ -8,9 +8,9 @@
 -- of email). In each case the sign-in callback's users upsert fails on users_email_key, so recover_owner never runs.
 --
 -- owner_recovery_users_row  the sign-in callback calls it only after its users upsert fails on users_email_key. It acts only for
---                       the address that the pending owner recovery names, and only when the actor passes the owner's identity
---                       checks for that address (owner_identity_refusal) and has no users row. Then it moves the address off
---                       the other users row. It makes the actor's users row, not admitted. recover_owner then runs as before.
+--                       the address that the pending owner recovery names. The actor must pass the owner's identity checks for
+--                       that address (owner_identity_refusal). The actor must have no users row. Then it moves the address off
+--                       the other users row. It makes the actor's users row, not admitted. Then recover_owner runs as before.
 --                       Each other row that holds the address, in any case of its letters, gets its own sign-in address when
 --                       that address is free. Else it gets a fixed address that no mail reaches: 'moved-' || id || '@invalid'
 --                       (RFC 2606). Every other call answers 'nothing' and changes nothing. The answer, with the ids of the
