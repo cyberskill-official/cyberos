@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-518)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-519)
 
-Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-515 đến DEC-518 thêm sau. DEC-512 đến DEC-514 nằm ở các nhánh khác và sẽ có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-518). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
+Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-515 đến DEC-519 thêm sau. DEC-512 đến DEC-514 nằm ở các nhánh khác và sẽ có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-518). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 335 quy tắc, 139 ghi nhận, 41 kỹ thuật nội bộ. 201 mục còn hiệu lực, 189 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 335 quy tắc, 140 ghi nhận, 41 kỹ thuật nội bộ. 201 mục còn hiệu lực, 190 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (94 mục)
 
@@ -3272,6 +3272,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: Trước đây mỗi phương án chỉ nêu một điểm đánh đổi, và câu hỏi dùng nhiều từ kỹ thuật.
 - Đã quyết: Mỗi phương án nêu cái lợi và cái hại. Câu hỏi dùng lời kinh doanh và logic thông thường. Chi tiết kỹ thuật nằm trong hồ sơ. Mỗi DEC mới có một mục trong tài liệu này.
 - Nếu muốn đổi: Quay lại một dòng đánh đổi. Lợi: câu hỏi ngắn hơn. Hại: Bạn có ít thông tin hơn để quyết.
+- Nên xem lại: không
+
+### DEC-519 - Gate 1 duyệt bản sửa đổi v0.30
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: 24 câu trả lời của bạn cho bản sửa đổi v0.30 đã được chép vào spec, plan, tasks và bảy ADR. Review độc lập không còn lỗi sau 30 vòng.
+- Đã quyết: Bạn duyệt Gate 1, nên các văn bản này có hiệu lực. Các nhóm xây theo các câu trả lời đó. Các mục mở ở nhánh của từng nhóm sẽ đóng khi nhóm đó gộp.
+- Nếu muốn đổi: Sửa một câu trả lời bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: phần đã xây phải sửa lại.
 - Nên xem lại: không
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)
