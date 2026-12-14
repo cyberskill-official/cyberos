@@ -754,7 +754,7 @@ Review round 26 of candidate 26 (697eb4594): 0 high, 1 medium, 1 low. Candidate 
 
 Review round 28 of da7b3a32e (the applied texts): 0 high, 5 medium, 13 low. The fixes: the items stay open until the Gate 1 verdict row (DEC-519) closes those opened on impl/first-wave or this branch, and the lane pull requests close the others, citing DEC-519 (M-1); PRG-3660 (now PRG-3693) resolves rev030-answers (M-2); AC-65 keeps "after which that sign-in changes nothing" with the end of the recovery (M-3); REQ-GOD-05 keeps the inbox's functions in its list and states the R8 sentence after it (M-4); tasks T-GOD03-02, ADR-016 point 4 and ADR-017 point 4 state the same answers of R7 and R8 (M-5); and thirteen lows of punctuation, placement and the business file.
 
-Review round 29 of 7407b758c (the round 28 fixes): 0 high, 0 medium, and lows only, all in the business file (it now names its reader and uses one word for Stephen); fixed in 20d60678f.
+Review round 29 of 7407b758c (the round 28 fixes): 0 high, 0 medium, 2 low, both in the business file (ten words for Stephen were still "ông" or "Ông", and the file did not say who "bạn" is); fixed in 20d60678f.
 
 Review round 30 of 20d60678f: 0 high, 0 medium, 0 low. Stephen gave the Gate 1 verdict on 2ff9e60ac (DEC-519).
 
