@@ -139,6 +139,14 @@ describe("the accepted files and the installation id are kept as written (ADR-01
   });
 });
 
+describe("a replaced key never becomes current again (ADR-018 point 2; revision v0.30 Q16b)", () => {
+  it("a row that repeats a fingerprint is refused with the unique violation", async () => {
+    const fp = (await one(`select entitlement_signer_at(clock_timestamp()) as f`)).f as string;
+    await expect(withRollback(db, async () => { await q(`insert into entitlement_signers (fingerprint, release) values ($1, 'again')`, [fp]); }))
+      .rejects.toMatchObject({ code: "23505", message: expect.stringMatching(/entitlement_signers_fingerprint_once/) });
+  });
+});
+
 describe("the declaration equals the database (plan §6 row 90, the entitlement's half)", () => {
   it("the states and reasons are entitlement_state's answers, and each reason's sentence is the one the database raises", async () => {
     const body = (await one<{ d: string }>(`select pg_get_functiondef('public.entitlement_state_at(text, timestamptz)'::regprocedure) as d`)).d;
