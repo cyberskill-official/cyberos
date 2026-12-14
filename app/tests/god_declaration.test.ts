@@ -273,7 +273,7 @@ describe("errors.ts reads [god:<code>] against the declaration (REQ-GOD-11; DEC-
   it("a declared code is the error's reason, with the message as the database wrote it", () => {
     for (const code of Object.keys(GOD_CODES) as GodCode[]) {
       const e = fromPostgres({ message: `ERR_FORBIDDEN: [god:${code}] ${GOD_CODES[code].sentence}` }) as DomainError;
-      expect([e.code, e.reason, e.message], code).toEqual(["FORBIDDEN", code, `[god:${code}] ${GOD_CODES[code].sentence}`]);
+      expect([e.code, e.reason, e.message], code).toEqual(["FORBIDDEN", `god:${code}`, `[god:${code}] ${GOD_CODES[code].sentence}`]);
     }
   });
   it("only god:direction_missing reads a token state from its detail; another code's detail sets none (review of 7977ca3a9, L-1)", () => {

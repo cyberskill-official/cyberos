@@ -60,7 +60,7 @@ describe("tools follow the entitlement (REQ-ENT-04; AC-CH-03; T-ENT01-01)", () =
 describe("the route guard for a module that is not entitled (REQ-ENT-04, REQ-ENT-05; ADR-018 points 5 and 5a; T-ENT01-01)", () => {
   const SDD = MODULES.find((m) => m.id === "sdd")!;
   const SECRET = ["entitlement", "job", "bearer", "value"].join("-");   // built at runtime: no key-like literal in the source
-  const refusal = { error: "UNPROCESSABLE", message: entitlementMessage(SDD, "not_named"), reason: "entitlement_missing", module: "sdd", state: "off", entitlement: "not_named" };
+  const refusal = { error: "UNPROCESSABLE", message: entitlementMessage(SDD, "not_named"), reason: "entitlement:entitlement_missing", module: "sdd", state: "off", entitlement: "not_named" };
   const exportBody = (project: string) => new Request("http://test.local/api/v1/exports", { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ kind: "project-archive", scope: { projectId: project }, requestId: randomUUID() }) });
   it("each declared export is a route file of the module with that method (REQ-MOD-04's list)", () => {
@@ -98,7 +98,7 @@ describe("the route guard for a module that is not entitled (REQ-ENT-04, REQ-ENT
       const ok = await res(exportRoute(exportBody(project)));
       expect(ok.status).toBe(201);
       as(U.demo);
-      expect(await res(exportRoute(exportBody(project)))).toMatchObject({ status: 422, body: { reason: "entitlement_missing", entitlement: "not_named" } });
+      expect(await res(exportRoute(exportBody(project)))).toMatchObject({ status: 422, body: { reason: "entitlement:entitlement_missing", entitlement: "not_named" } });
       as(U.stephen);
     });
   });

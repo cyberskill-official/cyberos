@@ -25,6 +25,8 @@ export type ModuleState = (typeof MODULE_STATES)[number];
  *  database raises `[module:<id>:off]` (code `module_off`), `[module:not_owner]` and `[module:stream_not_permitted]`. */
 export const MODULE_CODES = ["module_off", "not_owner", "stream_not_permitted"] as const;
 export type ModuleCode = (typeof MODULE_CODES)[number];
+/** True for a declared module code (errors.ts reads a `[module:<code>]` refusal against it). */
+export const isModuleCode = (c: unknown): c is ModuleCode => typeof c === "string" && (MODULE_CODES as readonly string[]).includes(c);
 /** The bracketed code a refusal of an off module carries, naming the module and its state (AC-85). */
 export const moduleOffCode = (id: string) => `[module:${id}:off]`;
 /** A module refusal's sentence and who clears it, shown for the code the response carries (REQ-MOD-03; DEC-248 clause 4). */
@@ -157,9 +159,12 @@ const CORE: ModuleEntry = {
   // tabs are the core's, its Projects tab SDD's); help's frame (REQ-MOD-02)
   screens: ["/", "/admin", "/help", "/god/*",   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
     "/account",                                 // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
-    "/inbox"],                                  // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
+    "/inbox",                                   // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
+    "/connect", "/connect/cli"],                // the person's paired credentials and the CLI's pairing approval (T-CH01-02)
   operations: [
     "/auth/*",
+    "/connect/authorize", "/connect/token",     // pairing: the authorization-code and token endpoints (ADR-017 points 2 and 5; T-CH01-02)
+    "/connect/credentials/*",                   // the revocation of a paired credential by its person or S (T-CH01-02)
     "/api/v1/admin/users/*",            // admission and its end
     "/api/v1/admin/owner/*",            // the owner's handover and recovery
     "/api/v1/admin/god/*",              // GOD grants and revocations
@@ -191,6 +196,7 @@ const CORE: ModuleEntry = {
     "PUT /api/v1/admin/entitlement/fetch",                                  // set_entitlement_fetch (REQ-UPD-02; T-ENT01-03)
     "POST /api/v1/requests/[requestId]/grant",                              // grant_request (ADR-019 point 3; T-AGT01-02)
     "POST /api/v1/requests/[requestId]/decline",                            // decline_request
+    "POST /connect/authorize",                                              // approve_pairing (ADR-017 point 4; T-CH01-02)
   ],
   tools: [
     { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",

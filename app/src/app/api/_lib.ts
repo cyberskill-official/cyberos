@@ -4,15 +4,15 @@
 // The guard: `handle(req, fn)` looks the request's path up in the module declaration (app/src/domain/modules.ts). For a path of a
 // switchable module it first signs the caller in as the route does (a session; for the connector's device routes a paired device's token;
 // for a job the scheduler's secret), then reads the module's state from module_state, the one state function, and only then runs
-// the route. While the module is off a route answers 422 `[module:<id>:off]` (reason `module_off`, with the module and its state)
+// the route. While the module is off a route answers 422 `[module:<id>:off]` (reason `module:module_off`, with the module and its state)
 // and runs nothing; a job logs `skipped: module <id> off` and answers 200, so the scheduler does not retry. A state that cannot be
 // read answers 500 and runs nothing. The core's paths pass untouched. A request already past this check when S switches off still
 // stores nothing: the record-kind trigger of migration 0144 refuses the write in the database.
 //
 // The entitlement (T-ENT01-01; spec REQ-ENT-04, REQ-ENT-05; ADR-018 points 5 and 5a): module_state is off for a module that is not
 // entitled, whatever its switch. For an off module the guard then reads the reason from entitlement_state, the one function. A
-// module that is not entitled answers 422 `[entitlement:entitlement_missing]` (reason `entitlement_missing`, with the module and the
-// reason), never the module-off code; a job logs `skipped: module <id> not entitled (<reason>)`. Only the organization owner's
+// module that is not entitled answers 422 `[entitlement:entitlement_missing]` (reason `entitlement:entitlement_missing`, with the
+// module and the reason), never the module-off code; a job logs `skipped: module <id> not entitled (<reason>)`. Only the organization owner's
 // exports of the module (modules.ts `exports`) pass, and the route then makes its own checks. Security-sensitive (access rules).
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NextResponse } from "next/server";
@@ -24,23 +24,24 @@ import { DomainError } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { isApprovalRoute, isExportRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { entitlementMessage, isEntitlementState } from "@/domain/entitlement";
-import { resolvePairedCredential } from "@/domain/pairing";
+import { resolvePairedCredential, secretDigest } from "@/domain/pairing";
 import { jobGate } from "./_jobGate";
 import { refusalWords } from "../../../connector/refusal.ts";
 
 /** How the routes of a switchable module sign their caller in, where it is not the session (the default): the connector's job
  *  routes by the device token (`bearer`) or a service identity's credential (the identity as its own connector; revision v0.26.2,
- *  DEC-367), and pairing, which exchanges a one-time code and has no sign-in of its own (a bearer on it plays no part).
+ *  DEC-367), and pairing, which exchanges a one-time code and has no sign-in of its own (a bearer on it plays no part): the
+ *  connector's pairing and the token endpoint of the paired credential (T-CH01-02).
  *  tests/api/modules_off.test.ts checks these against the route files: a route that never calls actor() is listed here. */
 export const SIGN_IN_BY: { device: readonly string[]; none: readonly string[] } = {
   device: ["/api/v1/connector/claim", "/api/v1/connector/jobs/*"],
-  none: ["/api/v1/connector/pair"],
+  none: ["/api/v1/connector/pair", "/connect/token"],   // the token endpoint of the paired credential: its one-time code proves the approval (T-CH01-02)
 };
 
 /** The request's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. `bearer` is set
  *  when the actor was signed in by a bearer: `agent` for a service identity's credential (REQ-GOD-02), `paired` for a person's
  *  paired credential (REQ-CH-03; bearerActor below). */
-const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session"> }>();
+const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session">; pairedDigest?: string }>();
 
 export async function actor(): Promise<string> {
   const store = signedIn.getStore();
@@ -54,6 +55,10 @@ export const actorIsService = (): boolean => signedIn.getStore()?.bearer === "ag
 /** True while a bearer signed in the request's actor. The bearer is a service identity's credential or a paired credential.
  *  A browser session is not a bearer. */
 export const actorIsBearer = (): boolean => signedIn.getStore()?.bearer !== undefined;
+/** The SHA-256 of the paired credential that signed the request in, else null (a session or a service credential). The revoke
+ *  route compares it, so that a bearer revokes only the credential that signs the request (T-CH01-02). The credential itself
+ *  is never kept. */
+export const signingPairedDigest = (): string | null => signedIn.getStore()?.pairedDigest ?? null;
 
 /** The one bearer on the request (`Authorization: Bearer <value>`), else null. The reader reads it once and tells its kind by its
  *  prefix (ADR-017 point 1): `cyos_svc_` a service identity's credential, `cyos_pat_` a paired credential. Any other value is the
@@ -114,7 +119,7 @@ async function bearerActor(req: Request): Promise<boolean> {
     id = r.userId;
   }
   const store = signedIn.getStore();
-  if (store) { store.actor = id; store.bearer = kind; }
+  if (store) { store.actor = id; store.bearer = kind; if (kind === "paired") store.pairedDigest = secretDigest(presented); }
   setChannel(kind);
   return true;
 }
@@ -184,7 +189,7 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
   return runWithChannel("session", () => signedIn.run({}, async () => { await bearerActor(req); return (await moduleGuard(req)) ?? (await fn()); })).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
-      const reason = e.reason ? { reason: e.reason } : {};   // a team-size refusal's code (REQ-TEAM-10); absent otherwise, so other answers are as before
+      const reason = e.reason ? { reason: e.reason } : {};   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
       const module = e.module ? { module: e.module, state: "off" } : {};   // an off module's refusal names the module and its state (AC-85)
       const entitlement = e.entitlement ? { entitlement: e.entitlement } : {};   // and, when it is not entitled, the reason (REQ-ENT-04)
       const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)

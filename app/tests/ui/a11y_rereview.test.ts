@@ -30,14 +30,14 @@ describe("M-4: Cancel request re-reads the job and applies it before announcing"
   it("cancel, re-read, apply the cancelled state, then announce (the button is gone when focus is placed)", async () => {
     const s = screen(asleep); const calls: string[] = [];
     const call = async (url: string): Promise<Resp> => { calls.push(url.endsWith("/cancel") ? "cancel" : "job"); return url.endsWith("/cancel") ? ok({ status: "cancelled", job_id: "j1" }) : ok(job("cancelled")); };
-    await cancelRequest("j1", { call, ...s });
+    await cancelRequest("j1", { call, cancel: (id) => call(`/api/v1/inference/jobs/${id}/cancel`), ...s });
     expect(calls).toEqual(["cancel", "job"]);
     expect(s.log).toEqual(["job cancelled", "say Request cancelled."]);
   });
   it("a refused cancel (already finished) still applies the job's current state before the refusal", async () => {
     const s = screen(asleep);
     const call = async (url: string): Promise<Resp> => url.endsWith("/cancel") ? { ok: false, status: 412, data: { error: "STALE", message: "the job already finished" } } : ok(job("completed"));
-    await cancelRequest("j1", { call, ...s });
+    await cancelRequest("j1", { call, cancel: (id) => call(`/api/v1/inference/jobs/${id}/cancel`), ...s });
     expect(s.log).toEqual(["job completed", "fail"]);
   });
 });
@@ -47,7 +47,7 @@ describe("L-9 and L-11: the cancel succeeded but the re-read failed — the canc
     it(`cancelled before the announcement, without the earlier reason (re-read ${reread ? `HTTP ${reread.status}` : "network failure"})`, async () => {
       const s = screen(asleep);
       const call = async (url: string): Promise<Resp> => (url.endsWith("/cancel") ? ok({ status: "cancelled", job_id: "j1" }) : reread);
-      await cancelRequest("j1", { call, ...s });
+      await cancelRequest("j1", { call, cancel: (id) => call(`/api/v1/inference/jobs/${id}/cancel`), ...s });
       expect(s.log).toEqual(["job cancelled", "say Request cancelled."]);
       expect(s.get()).toMatchObject({ state: "cancelled", status: "cancelled", reason: null, failure: null });
     });
@@ -109,7 +109,8 @@ describe("L-10: a read answered late never overwrites a final state of the same 
   });
   it("the cancel's re-read goes through the same rule: a stale waiting re-read after a cancelled poll does not undo it", async () => {
     const s = screen(job("cancelled"));
-    await cancelRequest("j1", { call: async (url: string) => (url.endsWith("/cancel") ? ok({ status: "cancelled", job_id: "j1" }) : ok(job("waiting"))), ...s });
+    const call = async (url: string) => (url.endsWith("/cancel") ? ok({ status: "cancelled", job_id: "j1" }) : ok(job("waiting")));
+    await cancelRequest("j1", { call, cancel: (id) => call(`/api/v1/inference/jobs/${id}/cancel`), ...s });
     expect(s.get()?.state).toBe("cancelled");
   });
 });

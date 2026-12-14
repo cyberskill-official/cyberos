@@ -3,7 +3,7 @@
 // `Authorization: Bearer <CRON_SECRET>`, anyone else is 401, and a service identity is 403 `[job:scheduler_only]` with or without
 // a GOD act (the job is not one of god.ts GOD_JOB_ROUTES: the entitlement is outside a GOD act, REQ-ENT-04).
 //
-// While S's switch is off (entitlement_fetch_state, migration 0174), no request leaves. The run answers `skipped`.
+// While S's switch is off (entitlement_fetch_state, migration 0175), no request leaves. The run answers `skipped`.
 // While the switch is on, the job sends `POST {endpoint}/v1/entitlement` with `{installation_id, serial}` and nothing else.
 // The serial is the serial of the current file when that file names this installation. Else the serial is null.
 // The endpoint's address is installation configuration: ENTITLEMENT_ENDPOINT, an https address, read through

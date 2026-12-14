@@ -26,8 +26,8 @@ export function ExternalWork({ packageId, authorization, primary = false }: { pa
     <Panel title="External work" id="work">
       <p>Only the project approver pauses or resumes it. Pausing stops handoffs; progress and drafting continue.</p>
       <p><input aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" />{" "}
-        {authorization === "active" ? <button disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/authorization`, body: { state: "paused", reason } }, "Paused.")}>Pause external work</button>
-          : <button {...look} disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/authorization`, body: { state: "active", reason } }, "Resumed.")}>Resume external work</button>}</p>
+        {authorization === "active" ? <button disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/authorization`, stateful: true, body: { state: "paused", reason } }, "Paused.")}>Pause external work</button>
+          : <button {...look} disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/authorization`, stateful: true, body: { state: "active", reason } }, "Resumed.")}>Resume external work</button>}</p>
       {region}
     </Panel>
   );

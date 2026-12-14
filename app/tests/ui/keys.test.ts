@@ -36,7 +36,7 @@ const primaries = (html: string) => [...html.matchAll(/<button[^>]*data-primary-
 function structure(html: string, act: boolean): string[] {
   const out: string[] = [];
   const frame = /<header data-app-frame[\s\S]*?<\/header>/.exec(html)?.[0] ?? "";
-  if (!frame.includes('href="/"') || !frame.includes('href="/devices"') || !frame.includes('action="/auth/signout"')) out.push("no frame");
+  if (!frame.includes('href="/"') || !frame.includes('href="/devices"') || !frame.includes('data-sign-out')) out.push("no frame");
   if ((html.match(/<h1[ >]/g) ?? []).length !== 1) out.push("not one title");
   if (!/<p data-purpose="true">[^<]+<\/p>/.test(html)) out.push("no sentence of purpose");
   const p = primaries(html);
@@ -195,7 +195,7 @@ describe("structure and wording (plan §6 rows 68 and 70; AC-68, AC-70)", () => 
     expect(wording(empty)).toEqual([]);
   });
   it("self-test: a seeded second primary, a sixth section and a one-word button are found", () => {
-    const seeded = `<header data-app-frame><a href="/"></a><a href="/devices"></a><form action="/auth/signout"></form></header><main><h1>T</h1><p data-purpose="true">x</p>`
+    const seeded = `<header data-app-frame><a href="/"></a><a href="/devices"></a><div data-sign-out=""></div></header><main><h1>T</h1><p data-purpose="true">x</p>`
       + `<button class="cs-button" data-variant="primary" data-primary-action="true">Save key</button><button class="cs-button" data-variant="primary" data-primary-action="true">Save key</button>`
       + "<h2>a</h2>".repeat(6) + "<button>Declare</button></main>";
     expect(structure(seeded, true)).toEqual(["more than one primary action", "more than five sections"]);

@@ -106,7 +106,7 @@ describe("the installer's upgrade carries the GOD history into the record (AC-88
     expect((await db.query(`select verify_god_chain($1, $2) as v`, [head.seq, head.sha])).rows).toEqual([{ v: null }]);
     const after = await tableRows(db, [...FLAG_TABLES, "module_events"]);
     // every row kept, held to the columns it had: 0147's god_holders statement columns are null, users.kind is person
-    // later migrations add declared core writers (0165, T-AGT01-01; 0174, T-ENT01-01): those rows are new, and every row that was
+    // later migrations add declared core writers (0165, T-AGT01-01; 0175, T-ENT01-01): those rows are new, and every row that was
     // there is kept
     const added = (after.module_core_writers as Record<string, unknown>[] | undefined)?.filter((r) =>
       !(before.module_core_writers as Record<string, unknown>[]).some((b) => b.name === r.name)).map((r) => r.name);

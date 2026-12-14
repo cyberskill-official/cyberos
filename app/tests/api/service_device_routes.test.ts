@@ -404,7 +404,7 @@ describe("once it no longer holds GOD, each call is refused `not_god_holder` (AD
     const c = await call(credential, claim); expect(c.body.status).toBe("claimed");
     const sent = await identityJob(cloud);
     expect((await rpc("revoke_god", { p_user: identity, p_actor: U.stephen, p_request_id: rid() })).status).toBe("revoked");
-    const refused = { status: 403, body: { error: "FORBIDDEN", reason: "not_god_holder" } };
+    const refused = { status: 403, body: { error: "FORBIDDEN", reason: "god:not_god_holder" } };
     expect(await call(credential, claim)).toMatchObject(refused);
     expect(await call(credential, renew, { claimId: c.body.claim_id }, { jobId: held })).toMatchObject(refused);
     expect(await call(credential, result, { requestId: rid(), claimId: c.body.claim_id, observed: T1, proposal: { intent: "x" } }, { jobId: held })).toMatchObject(refused);

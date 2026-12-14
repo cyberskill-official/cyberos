@@ -22,7 +22,7 @@ export const ENTITLEMENT_REASON_TEXT = {
 
 /** The refusal's code (REQ-ENT-04; ADR-018 point 5): `[entitlement:entitlement_missing]`, never the module-off code. The message
  *  names the module and the reason in its detail, `Detail: module <id>, reason <reason>`; the answer carries the reason
- *  `entitlement_missing` with the module and the entitlement's state. */
+ *  `entitlement:entitlement_missing` (REQ-UI-02) with the module and the entitlement's state. */
 export const ENTITLEMENT_CODE = "entitlement_missing";
 /** The code as a GOD act would name it; god_never_set_aside() lists it, so no act sets it aside (REQ-GOD-05). */
 export const ENTITLEMENT_RULE_CODE = `entitlement:${ENTITLEMENT_CODE}` as const;

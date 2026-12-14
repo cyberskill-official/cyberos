@@ -83,7 +83,7 @@ describe("the screens (People tab, Organization screen)", () => {
 
 describe("each team refusal shows its rule and who clears it (REQ-TEAM-09, REQ-UI-02)", () => {
   it.each(Object.keys(TEAM_CODES) as TeamCode[])("%s: the declared sentence and who clears it; the code only in the detail", (code) => {
-    const r = { ok: false, status: code === "not_owner" ? 403 : 422, data: { error: code === "not_owner" ? "FORBIDDEN" : "UNPROCESSABLE", reason: code, message: `[team:${code}] ${TEAM_CODES[code].sentence}` } };
+    const r = { ok: false, status: code === "not_owner" ? 403 : 422, data: { error: code === "not_owner" ? "FORBIDDEN" : "UNPROCESSABLE", reason: `team:${code}`, message: `[team:${code}] ${TEAM_CODES[code].sentence}` } };
     expect(refusalSentence(r)).toBe(`${TEAM_CODES[code].sentence} ${TEAM_CODES[code].clears}`);
     expect(refusalSentence(r)).not.toContain("team:");
     expect(refusalDetail(r)).toContain(`[team:${code}]`);

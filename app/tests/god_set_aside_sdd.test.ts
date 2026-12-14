@@ -783,6 +783,7 @@ describe("statusRefusalAnswer answers a status-form refusal as the raised form i
     expect(statusRefusalAnswer("sdd:pairing_invalid")?.message).toBe(`[sdd:pairing_invalid] ${GOD_STATUS_NEVER_CODES["sdd:pairing_invalid"]}`);
   });
   it("god:not_owner takes its cause's sentence; an unknown cause the code's own; an undeclared reason none", () => {
+    expect(statusRefusalAnswer("god:not_owner", "self")?.reason).toBe("god:not_owner");   // qualified, as the raised form (REQ-UI-02)
     expect(statusRefusalAnswer("god:not_owner", "self")?.message).toBe(`[god:not_owner] ${GOD_NOT_OWNER_CAUSES.self.sentence}`);
     expect(statusRefusalAnswer("god:not_owner", "closed")?.message).toMatch(/^\[god:not_owner\] The first-owner step is closed/);
     expect(statusRefusalAnswer("god:not_owner", "nope")?.message).toBe(`[god:not_owner] ${GOD_CODES.not_owner.sentence}`);

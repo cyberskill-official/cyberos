@@ -1,6 +1,6 @@
 // T-MOD01-02 deciding evidence, plan §6 row MOD-02's route part (spec REQ-MOD-03, AC-MOD-02; ADR-014 point 2; migration 0143):
 // only S switches a module through PUT /api/v1/admin/modules/:module; a member, an approver, a GOD holder who is not S and an
-// unadmitted user are refused 403 with reason not_owner, its code in the message, and nothing is stored; signed out is 401. Each
+// unadmitted user are refused 403 with reason module:not_owner, its code in the message, and nothing is stored; signed out is 401. Each
 // change is one history row with actor and time; the answer names the state the server holds after the call; an unchanged state
 // answers unchanged and writes nothing; a replay answers the same. The core and an undeclared id are 404; a state other than on or
 // off is 422. Real route on PGlite.
@@ -39,7 +39,7 @@ describe("PUT /api/v1/admin/modules/:module (REQ-MOD-03, AC-MOD-02)", () => {
       as(who);
       for (const [m, s] of [["sdd", "off"], ["evolve", "on"]]) {
         const r = await put(m, { state: s, requestId: randomUUID() });
-        expect([r.status, r.body.error, r.body.reason], `${who} ${m}`).toEqual([403, "FORBIDDEN", "not_owner"]);
+        expect([r.status, r.body.error, r.body.reason], `${who} ${m}`).toEqual([403, "FORBIDDEN", "module:not_owner"]);
         expect(r.body.message).toMatch(/^\[module:not_owner\] /);
         const shown = { ok: false, status: r.status, data: r.body };
         // the module's sentence, never the team setting's of the same code name; the code stays in the detail (DEC-248 clause 4)

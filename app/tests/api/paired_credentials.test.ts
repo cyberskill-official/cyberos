@@ -246,7 +246,7 @@ describe("pairing makes a credential that signs its person in (REQ-CH-03; ADR-01
 
 describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 4)", () => {
   const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
-  const files = walk(join(APP, "src/app/api")).filter((f) => f.endsWith(`${sep}route.ts`));
+  const files = walk(join(APP, "src/app")).filter((f) => f.endsWith(`${sep}route.ts`));   // the pairing approval is under /connect (T-CH01-02)
   /** Each marked approval (`<METHOD> <pattern>`) with its route file and a path that fills each parameter with a new id. */
   const routes = MODULES.flatMap((m) => m.approvals ?? []).map(approvalMark).map(({ method, pattern }) => {
     const file = files.find((f) => "/" + relative(join(APP, "src/app"), f).split(sep).slice(0, -1).join("/") === pattern);
@@ -256,7 +256,7 @@ describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 
   });
 
   it("the declaration marks each approval route of REQ-CH-06 and of revision v0.27.1 by its method, and each mark names a route file", () => {
-    expect(routes.length).toBe(25);   // 12, the ten session-only acts of revision v0.27.1 (DEC-448, DEC-449), the grant and decline of a request (T-AGT01-02), and S's switch of the entitlement fetch (T-ENT01-03)
+    expect(routes.length).toBe(26);   // 12, the ten session-only acts of revision v0.27.1 (DEC-448, DEC-449), the grant and decline of a request (T-AGT01-02), the approval of a pairing (T-CH01-02), and S's switch of the entitlement fetch (T-ENT01-03)
     for (const r of routes) expect(r.file, `${r.method} ${r.path}`).toBeDefined();
     for (const r of routes) expect(isApprovalRoute(r.method, r.path), `${r.method} ${r.path}`).toBe(true);
   });
@@ -323,7 +323,7 @@ describe("a paired credential reaches the channel functions with its channel (AD
     const { credential } = await pair(U.stephen, "owner laptop");
     rpcCalls.length = 0;
     const read = await asBearer(credential, () => godRecord(withBearer(credential, "http://test.local/api/v1/god/record")));
-    expect([read.status, read.body.reason]).toEqual([403, "not_god_holder"]);
+    expect([read.status, read.body.reason]).toEqual([403, "god:not_god_holder"]);
     const view = rpcCalls.filter((c) => c.fn === "god_record_view");
     expect(view.length).toBeGreaterThan(0);
     for (const c of view) expect(c.args.p_channel, "god_record_view").toBe("paired");
@@ -335,7 +335,7 @@ describe("a paired credential reaches the channel functions with its channel (AD
       proposed = await res(proposeAct(new Request("http://test.local/api/v1/god/acts", { method: "POST",
         headers: { authorization: `Bearer ${credential}`, "content-type": "application/json" }, body: JSON.stringify(body) })));
     } finally { as(U.stephen); }
-    expect([proposed.status, proposed.body.reason]).toEqual([403, "not_god_holder"]);
+    expect([proposed.status, proposed.body.reason]).toEqual([403, "god:not_god_holder"]);
     const propose = rpcCalls.filter((c) => c.fn === "propose_god_act");
     expect(propose.length).toBe(1);
     expect(propose[0].args.p_channel).toBe("paired");
