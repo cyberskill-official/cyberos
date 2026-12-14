@@ -186,10 +186,11 @@ describe("AC-97: the person who answers for an identity, and another answerable 
     await expect(q(`delete from service_identity_answerable_changes where id = $1`, [change])).rejects.toThrow();
     await expect(q(`truncate service_identity_answerable_changes`)).rejects.toThrow();
     const sha = (await one<{ s: string }>(`select god_subject_sha256('service_identity_answerable_changes', $1) as s`, [change])).s;
-    // the row is a subject of a GOD change and delete (revision v0.29, DEC-427, DEC-507): the act is proposed, and its approval meets
-    // the row's own refusal, which only an act that names core:record_immutable on the row sets aside
+    // the row is a subject of a GOD change and delete (revision v0.29, DEC-427, DEC-507): an act that names god:not_owner on it is
+    // proposed (answerable-change, 0185), and its approval meets the row's own refusal, which only an act that names
+    // core:record_immutable on the row sets aside
     for (const [op, args] of [["god_change", { p_fields: { to_user: u } }], ["god_delete", {}]] as const) {
-      const act = await rpc("propose_god_act", [op, JSON.stringify(["C-26"]), "service_identity_answerable_changes", change, sha, JSON.stringify(args), null, null, U.stephen, randomUUID()]);
+      const act = await rpc("propose_god_act", [op, JSON.stringify(["C-26", "god:not_owner"]), "service_identity_answerable_changes", change, sha, JSON.stringify(args), null, null, U.stephen, randomUUID()]);
       expect(act, op).toMatchObject({ status: "proposed" });
       await expect(rpc("approve_god_act", [act.act_id, act.statement_sha256, U.stephen, randomUUID()]), op).rejects.toThrow(/^ERR_UNPROCESSABLE: \[core:record_immutable\] /);
     }

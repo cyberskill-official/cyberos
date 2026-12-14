@@ -1096,7 +1096,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
         expect(await i.act(holder.id, "end_admission", ["god:not_owner", "core:not_owner", "channel:approval_needs_session"], "users", first.id, { p_reason: "The drill" }))
           .toMatchObject({ status: "applied", result: { status: "ended" } });
       else
-        expect(await i.act(holder.id, "god_change", ["C-26"], "users", first.id, { p_fields: { admitted_at: null } })).toMatchObject({ status: "applied" });
+        expect(await i.act(holder.id, "god_change", ["C-26", "god:not_owner"], "users", first.id, { p_fields: { admitted_at: null } })).toMatchObject({ status: "applied" });
       expect(await i.xq(`select admitted_at from users where id = $1`, [first.id])).toEqual([{ admitted_at: null }]);
       await i.recovered(first, first.id);
     });
@@ -1105,7 +1105,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     i = await installation();
     const { holder } = i;
     const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
-    expect(await i.act(holder.id, "god_delete", ["core:record_immutable"], "org_admins", row)).toMatchObject({ status: "applied", result: { status: "deleted" } });
+    expect(await i.act(holder.id, "god_delete", ["core:record_immutable", "god:not_owner"], "org_admins", row)).toMatchObject({ status: "applied", result: { status: "deleted" } });
     expect(await i.owners()).toEqual([]);
     const heir = await i.signedIn("heir");
     await i.recovered(heir, null);
@@ -1113,14 +1113,14 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
   it("S's email changed by an act; a recovery that names S's sign-in address restores the email", async () => {
     i = await installation();
     const { first, holder } = i;
-    expect(await i.act(holder.id, "god_change", ["C-26"], "users", first.id, { p_fields: { email: `changed.by.an.act@${DOMAIN}` } })).toMatchObject({ status: "applied" });
+    expect(await i.act(holder.id, "god_change", ["C-26", "god:not_owner"], "users", first.id, { p_fields: { email: `changed.by.an.act@${DOMAIN}` } })).toMatchObject({ status: "applied" });
     expect(await i.xq(`select email from users where id = $1`, [first.id])).toEqual([{ email: `changed.by.an.act@${DOMAIN}` }]);
     await i.recovered(first, first.id);
   });
   it("the first owner's email in installation_settings changed by an act; the recovery names another person", async () => {
     i = await installation();
     const { first, holder } = i;
-    expect(await i.act(holder.id, "god_change", ["C-26"], "installation_settings", "1", { p_fields: { first_owner_email: `elsewhere@${DOMAIN}` } })).toMatchObject({ status: "applied" });
+    expect(await i.act(holder.id, "god_change", ["C-26", "god:not_owner"], "installation_settings", "1", { p_fields: { first_owner_email: `elsewhere@${DOMAIN}` } })).toMatchObject({ status: "applied" });
     expect(await i.xq(`select first_owner_email from installation_settings`)).toEqual([{ first_owner_email: `elsewhere@${DOMAIN}` }]);
     const heir = await i.signedIn("heir");
     await i.recovered(heir, first.id);
@@ -1133,7 +1133,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     await i.xr("hand_over_org_admin", [next.id, first.id, rid()]); await i.xr("hand_over_org_admin", [first.id, next.id, rid()]);
     const rows = (await i.xq<{ id: string }>(`select id from org_admins order by effective_from`)).map((r) => r.id);
     expect(rows).toHaveLength(3);
-    for (const row of rows) expect(await i.act(holder.id, "god_delete", ["core:record_immutable"], "org_admins", row)).toMatchObject({ status: "applied" });
+    for (const row of rows) expect(await i.act(holder.id, "god_delete", ["core:record_immutable", "god:not_owner"], "org_admins", row)).toMatchObject({ status: "applied" });
     expect(await i.xq(`select count(*)::int as n from org_admins`)).toEqual([{ n: 0 }]);
     const heir = await i.signedIn("heir");
     await i.recovered(heir, null);
@@ -1173,8 +1173,12 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
         ["god_delete", "installation_decisions", started.decision_id, {}],
       ] as const) {
         const out = await i.refusal(() => i!.act(holder.id, op, codes, kind, id, args));
+        // the settings row is a row of who is S, and a delete of the recovery's decision deletes it too: an act that does not name
+        // god:not_owner is refused that first (0185, the review of fc59262e5, H-2); an act that names it meets the pending
+        // recovery's own refusal
         expect(out, `${label} ${op} ${kind} ${JSON.stringify(args)}`).toMatch(codes.includes("god:recovery_cancel_not_owner")
-          ? /^ERR_UNPROCESSABLE: \[core:input_shape\] .*the rule code god:recovery_cancel_not_owner is never set aside/ : CANCEL);
+          ? /^ERR_UNPROCESSABLE: \[core:input_shape\] .*the rule code god:recovery_cancel_not_owner is never set aside/
+          : (kind === "installation_settings" || op === "god_delete") && !codes.includes("god:not_owner") ? /^ERR_FORBIDDEN: \[god:not_owner\] / : CANCEL);
       }
     }
     // the holder's direct cancel is the cancel's own refusal, and a handover by a GOD act keeps the recovery
@@ -1213,7 +1217,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     i = await installation();
     const { holder } = i;
     const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
-    expect(await i.act(holder.id, "god_change", ["core:range_ended_once"], "org_admins", row, { p_fields: { user_id: holder.id } })).toMatchObject({ status: "applied" });
+    expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", row, { p_fields: { user_id: holder.id } })).toMatchObject({ status: "applied" });
     expect(await i.owners()).toEqual([holder.id]);
     const started = await i.start(`someone@${DOMAIN}`);
     expect(await i.refusal(() => i!.cancel(holder.id, started.decision_id))).toMatch(CANCEL);
@@ -1227,7 +1231,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     const next = await i.signedIn("next");
     await i.xr("hand_over_org_admin", [next.id, first.id, rid()]); await i.xr("hand_over_org_admin", [first.id, next.id, rid()]);
     const [{ id: earlier }] = await i.xq<{ id: string }>(`select id from org_admins where user_id = $1`, [next.id]);
-    expect(await i.act(holder.id, "god_change", ["core:range_ended_once"], "org_admins", earlier, { p_fields: { created_by: holder.id } }))
+    expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", earlier, { p_fields: { created_by: holder.id } }))
       .toMatchObject({ status: "applied", result: { status: "changed" } });
     const started = await i.start(`someone@${DOMAIN}`);
     expect(await i.refusal(() => i!.cancel(first.id, started.decision_id))).toMatch(CANCEL);
@@ -1322,7 +1326,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
       const { holder } = i;
       const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
       const f = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v === "NEWID" ? randomUUID() : v]));
-      expect(await i.act(holder.id, "god_change", ["core:range_ended_once"], "org_admins", row, { p_fields: { user_id: holder.id, ...f } }))
+      expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", row, { p_fields: { user_id: holder.id, ...f } }))
         .toMatchObject({ status: "applied" });
       expect(await i.owners()).toEqual([holder.id]);
       const started = await i.start(`someone@${DOMAIN}`);
@@ -1339,7 +1343,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     await i.xr("grant_god", [holder.id, first.id, rid()]);
     // a GOD change of the row the act made, after the cut: that row is from before the cut
     const [{ id: earlier }] = await i.xq<{ id: string }>(`select id from org_admins where user_id = $1`, [p1.id]);
-    expect(await i.act(holder.id, "god_change", ["core:range_ended_once"], "org_admins", earlier, { p_fields: { created_by: holder.id } }))
+    expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", earlier, { p_fields: { created_by: holder.id } }))
       .toMatchObject({ status: "applied", result: { status: "changed" } });
     const started = await i.start(`someone@${DOMAIN}`);
     expect(await i.cancel(first.id, started.decision_id)).toMatchObject({ status: "cancelled", method: "owner-recovery-cancelled" });
@@ -1407,7 +1411,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
   it("a GOD change of S's users id fails on the foreign keys that name it (core:invariant), and S stays S; a GOD change or delete of a GOD record entry stays refused", async () => {
     i = await installation();
     const { first, holder } = i;
-    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["C-26", "core:record_immutable"], "users", first.id, { p_fields: { id: randomUUID() } })))
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["C-26", "core:record_immutable", "god:not_owner"], "users", first.id, { p_fields: { id: randomUUID() } })))
       .toMatch(/^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the foreign key \S+ of .+ does not hold after this change; nothing changed$/);
     expect(await i.owners()).toEqual([first.id]);
     expect(await i.xq(`select 1 as y from users where id = $1`, [first.id])).toEqual([{ y: 1 }]);

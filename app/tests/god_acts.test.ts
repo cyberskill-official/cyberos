@@ -178,12 +178,14 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
     // the database's literal list is the declared one
     const def = (await q<{ d: string }>(`select pg_get_functiondef('god_kind_named(text)'::regprocedure) as d`))[0].d;
     expect(def).toContain(`p_kind not in (${GOD_KINDS_NEVER_NAMED.map((k) => `'${k}'`).join(", ")})`);
-    // the lists of the exclusions went with T-GOD03-03
-    for (const fn of ["god_owner_record_kinds", "god_change_refused_kinds", "god_is_owner_row"])
+    // the list of the exclusions went with T-GOD03-03; god_owner_record_kinds and god_is_owner_row name the causes of god:not_owner
+    // again (0185, the review of fc59262e5, H-2)
+    for (const fn of ["god_change_refused_kinds"])
       expect((await q<{ n: number }>(`select count(*)::int as n from pg_proc where proname = $1`, [fn]))[0].n, fn).toBe(0);
   });
-  it("each cause of god:not_owner that a GOD act checks is raised with its declared sentence, and only these three stay (DEC-370, DEC-402; T-GOD03-03)", async () => {
-    const causes = ["admission-account", "dependent", "act-party"] as const;
+  it("each cause of god:not_owner that a GOD act checks is raised with its declared sentence, and only these stay (DEC-370, DEC-402; T-GOD03-03; 0185, H-2)", async () => {
+    const causes = ["holding-record", "owner-settings", "sign-in-handover", "owner-row", "user-admission", "answerable-change",
+      "admission-account", "dependent", "act-party"] as const;
     for (const c of causes) {
       expect((await q<{ t: string }>(`select god_not_owner_cause_text($1) as t`, [c]))[0].t, c).toBe(GOD_NOT_OWNER_CAUSES[c].sentence);
       await withRollback(db, async () => {
@@ -773,17 +775,28 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, token: "x".repeat(64), session: "s" })).rejects.toThrow(/a direction token goes with an act of an agent/);
     expect(await count()).toBe(n);
   });
-  it("a change or delete of a holding, the owner's record, a credential, or the row of S, of a holder or of an identity is proposed, as of any other row (T-GOD03-03; DEC-427, DEC-430)", async () => {
+  // the review of fc59262e5, H-2 (migration 0185): each such row is a subject, and its cause of god:not_owner is settable (REQ-GOD-11)
+  it("a change or delete of a holding, the owner's record, or the row of S or of a holder is refused god:not_owner at proposal, and proposed by an act that names it (T-GOD03-03; DEC-427, DEC-430; REQ-GOD-04)", async () => {
+    const said = (c: keyof typeof GOD_NOT_OWNER_CAUSES) => `ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES[c].sentence}`;
     await withRollback(db, async () => {
       const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [holder]);
       const [{ id: oa }] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
-      for (const [kind, id] of [["god_holders", gh], ["org_admins", oa]] as const)
-        expect(await propose({ op: "god_delete", codes: ["core:record_immutable"], kind, id, actor: holder }), kind).toMatchObject({ status: "proposed", subject_kind: kind });
-      // S's row and a current holder's row, for a change of any field (its admission and its id included, L7) and for a delete
-      for (const id of [U.stephen, holder]) {
-        expect(await propose({ op: "god_change", codes: ["C-26"], kind: "users", id, actor: holder, args: { p_fields: { admitted_at: null } } }), id).toMatchObject({ status: "proposed" });
-        expect(await propose({ op: "god_change", codes: ["C-26"], kind: "users", id, actor: holder, args: { p_fields: { id: randomUUID(), email: "else@example.test" } } }), id).toMatchObject({ status: "proposed" });
+      const refused = async (a: Parameters<typeof propose>[0], cause: keyof typeof GOD_NOT_OWNER_CAUSES) => {
+        await db.exec("savepoint p"); await expect(propose(a), `${a.kind} ${cause}`).rejects.toThrow(said(cause)); await db.exec("rollback to savepoint p");
+      };
+      for (const [kind, id] of [["god_holders", gh], ["org_admins", oa]] as const) {
+        await refused({ op: "god_delete", codes: ["core:record_immutable"], kind, id, actor: holder }, "holding-record");
+        expect(await propose({ op: "god_delete", codes: ["core:record_immutable", "god:not_owner"], kind, id, actor: holder }), kind).toMatchObject({ status: "proposed", subject_kind: kind });
       }
+      // S's row and a current holder's row, for a change of any field (its admission, its email and its id included, L7) and for a delete
+      for (const id of [U.stephen, holder]) {
+        await refused({ op: "god_change", codes: ["C-26"], kind: "users", id, actor: holder, args: { p_fields: { email: "else@example.test" } } }, "owner-row");
+        expect(await propose({ op: "god_change", codes: ["C-26", "god:not_owner"], kind: "users", id, actor: holder, args: { p_fields: { admitted_at: null } } }), id).toMatchObject({ status: "proposed" });
+        expect(await propose({ op: "god_change", codes: ["C-26", "god:not_owner"], kind: "users", id, actor: holder, args: { p_fields: { id: randomUUID(), email: "else@example.test" } } }), id).toMatchObject({ status: "proposed" });
+      }
+      // another person's admission (L7), and another person's id and email, which REQ-GOD-05 does not refuse
+      await refused({ op: "god_change", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_fields: { admitted_at: null } } }, "user-admission");
+      expect(await propose({ op: "god_change", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_fields: { id: randomUUID(), email: "else@example.test" } } })).toMatchObject({ status: "proposed" });
       expect(await propose({ op: "god_delete", codes: ["C-26"], kind: "users", id: member, actor: holder })).toMatchObject({ status: "proposed", operation: "god_delete", subject_id: member });
     });
   });
@@ -885,19 +898,77 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
       await rpc("grant_god", [other, U.stephen, rid()]);
       const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [other]);
       // without the row's code the row's own refusal answers; with it the act applies
-      await refusedAt(await propose({ op: "god_delete", codes: ["C-26"], kind: "god_holders", id: gh, actor: holder }), IMMUTABLE);
-      expect(await applied(await propose({ op: "god_delete", codes: ["core:record_immutable"], kind: "god_holders", id: gh, actor: holder })))
+      await refusedAt(await propose({ op: "god_delete", codes: ["god:not_owner"], kind: "god_holders", id: gh, actor: holder }), IMMUTABLE);
+      expect(await applied(await propose({ op: "god_delete", codes: ["core:record_immutable", "god:not_owner"], kind: "god_holders", id: gh, actor: holder })))
         .toMatchObject({ status: "applied", result: { status: "deleted", kind: "god_holders", id: gh } });
       expect(await q(`select 1 from god_holders where id = $1`, [gh])).toEqual([]);
       const [{ id: oa }] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
       const at = "2020-01-02T03:04:05+00:00";
-      expect(await applied(await propose({ op: "god_change", codes: ["core:range_ended_once"], kind: "org_admins", id: oa, actor: holder,
+      expect(await applied(await propose({ op: "god_change", codes: ["core:range_ended_once", "god:not_owner"], kind: "org_admins", id: oa, actor: holder,
         args: { p_fields: { effective_from: at } } }))).toMatchObject({ status: "applied", result: { status: "changed" } });
       expect((await q<{ t: string }>(`select effective_from = $2::timestamptz as t from org_admins where id = $1`, [oa, at]))[0].t).toBe(true);
       // S's users row: another field, and the admission (L7)
-      expect(await applied(await propose({ op: "god_change", codes: ["C-26"], kind: "users", id: U.stephen, actor: holder,
+      expect(await applied(await propose({ op: "god_change", codes: ["god:not_owner"], kind: "users", id: U.stephen, actor: holder,
         args: { p_fields: { display_name: "Renamed S" } } }))).toMatchObject({ status: "applied" });
       expect((await q<{ d: string }>(`select display_name as d from users where id = $1`, [U.stephen]))[0].d).toBe("Renamed S");
+    });
+  });
+  // the review of fc59262e5, H-2 (migration 0185): god_change checks the cause when it applies, as god_delete does
+  it("god_change asks god_set_aside for god:not_owner when it applies: an applying act that does not name it changes no row of a holding or of S", async () => {
+    await withRollback(db, async () => {
+      const [{ id: oa }] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
+      await applyingFixture(["core:range_ended_once"], "org_admins", oa);
+      await db.exec("savepoint c");
+      await expect(q(`select god_change('org_admins', $1, $2, $3, $4)`, [oa, JSON.stringify({ created_by: holder }), holder, rid()]))
+        .rejects.toThrow(`ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES["holding-record"].sentence}`);
+      await db.exec("rollback to savepoint c");
+      await applyingFixture(["C-26"], "users", U.stephen);
+      await db.exec("savepoint c");
+      await expect(q(`select god_change('users', $1, $2, $3, $4)`, [U.stephen, JSON.stringify({ display_name: "x" }), holder, rid()]))
+        .rejects.toThrow(`ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES["owner-row"].sentence}`);
+      await db.exec("rollback to savepoint c");
+      await applyingFixture(["C-26", "god:not_owner"], "users", U.stephen);
+      expect((await q<{ r: { status: string } }>(`select god_change('users', $1, $2, $3, $4) as r`, [U.stephen, JSON.stringify({ display_name: "Named" }), holder, rid()]))[0].r)
+        .toMatchObject({ status: "changed" });
+    });
+  });
+  // the review of fc59262e5, M-1 (migration 0185): a GOD change that ends or starts a holding is a revocation or a grant, each one entry
+  it("a GOD change that ends a holding writes its revocation entry, and one that starts it again writes its grant entry; the approver is the act's", async () => {
+    await withRollback(db, async () => {
+      const other = await f.person("Changed Holder");
+      await rpc("grant_god", [other, U.stephen, rid()]);
+      const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [other]);
+      const entries = async () => q(`select entry_kind, operation, holder_id, granter_id, approver_id from god_record where subject_kind = 'god_holders' and subject_id = $1 and operation = 'god_change' and entry_kind in ('grant', 'revocation') order by seq`, [gh]);
+      expect(await applied(await propose({ op: "god_change", codes: ["god:not_owner"], kind: "god_holders", id: gh, actor: holder,
+        args: { p_fields: { effective_to: "2020-01-02T03:04:05+00:00" } } }))).toMatchObject({ status: "applied" });
+      expect(await rpc("is_current_god", [other])).toBe(false);
+      expect(await entries()).toEqual([{ entry_kind: "revocation", operation: "god_change", holder_id: other, granter_id: U.stephen, approver_id: holder }]);
+      expect(await applied(await propose({ op: "god_change", codes: ["god:not_owner", "core:range_ended_once"], kind: "god_holders", id: gh, actor: holder,
+        args: { p_fields: { effective_to: null } } }))).toMatchObject({ status: "applied" });
+      expect(await rpc("is_current_god", [other])).toBe(true);
+      expect((await entries()).map((e) => (e as { entry_kind: string }).entry_kind)).toEqual(["revocation", "grant"]);
+    });
+  });
+  // the review of fc59262e5, M-2 (migration 0185): the granter of an identity's holding approved its standing statement
+  it("a GOD change of the granter of an agent's holding is refused god:standing_statement_missing, also by an act that names god:not_owner", async () => {
+    await withRollback(db, async () => {
+      const agent = (await q<{ r: { identity_id: string } }>(`select register_service_identity($1, $2, false, now() + interval '30 days', $3, $2, $4) as r`,
+        [`agent-${randomUUID().slice(0, 8)}`, U.stephen, (randomUUID() + randomUUID()).replace(/-/g, ""), rid()]))[0].r.identity_id;
+      await rpc("grant_god", [agent, "Standing statement: this agent may act for the organization owner when the owner directs it.", U.stephen, rid(), "session"]);
+      const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [agent]);
+      await refusedAt(await propose({ op: "god_change", codes: ["god:not_owner", "core:range_ended_once"], kind: "god_holders", id: gh, actor: holder, args: { p_fields: { granted_by: holder } } }),
+        /^ERR_UNPROCESSABLE: \[god:standing_statement_missing\] .* Detail: the granter of an identity's holding/);
+      expect(await q(`select granted_by from god_holders where id = $1`, [gh])).toEqual([{ granted_by: U.stephen }]);
+    });
+  });
+  // the review of fc59262e5, M-5 (migration 0185): a broken unique key or not-null rule is a fact, as a broken foreign key is (REQ-GOD-05)
+  it("a GOD change that breaks a unique key or a not-null rule fails with core:invariant, and nothing changes", async () => {
+    await withRollback(db, async () => {
+      const [{ email }] = await q<{ email: string }>(`select email from users where id = $1`, [holder]);
+      await refusedAt(await propose({ op: "god_change", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_fields: { email } } }),
+        /^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the unique key \S+ of .+ does not hold after this change; nothing changed$/);
+      await refusedAt(await propose({ op: "god_change", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_fields: { created_at: null } } }),
+        /^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the not-null rule of \S+ of .+ does not hold after this change; nothing changed$/);
     });
   });
   it("a change of a person's id fails on the foreign keys that name it: core:invariant names the key, and nothing changes", async () => {
@@ -976,7 +1047,8 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
         [`agent-${randomUUID().slice(0, 8)}`, U.stephen, (randomUUID() + randomUUID()).replace(/-/g, ""), rid()]))[0].r.identity_id;
       const [{ id: gh }] = await q<{ id: string }>(`insert into god_holders (user_id, granted_by, standing_statement, standing_statement_sha256)
         values ($1, $2, 'The standing statement.', encode(sha256(convert_to('The standing statement.', 'UTF8')), 'hex')) returning id`, [agent, U.stephen]);
-      await applyingFixture(["core:range_ended_once", "core:record_immutable"], "god_holders", gh);
+      // a moved start is a grant under a GOD change, so the act names god:not_owner too (0185, the review of fc59262e5, M-1)
+      await applyingFixture(["core:range_ended_once", "core:record_immutable", "god:not_owner"], "god_holders", gh);
       await refusedEach([
         [`update god_holders set standing_statement = null, standing_statement_sha256 = null where id = $1`, [gh], "god:standing_statement_missing"],
         [`update god_holders set standing_statement = 'Another.', standing_statement_sha256 = encode(sha256(convert_to('Another.', 'UTF8')), 'hex') where id = $1`, [gh], "god:standing_statement_missing"],

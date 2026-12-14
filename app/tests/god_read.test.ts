@@ -75,10 +75,11 @@ describe("god_change: the named fields of the subject, inside the act that names
       expect(await approve(withIt)).toMatchObject({ status: "applied", result: { status: "changed" } });
     });
   });
-  // revision v0.29 (DEC-427, DEC-430, DEC-507; T-GOD03-03, migration 0176): the users row of S, of a holder and of an identity, its
-  // address and its admission included (L7), the sign-in handovers and the installation settings are subjects of a GOD change. An
-  // act that changes them names only the rules it sets aside; no cause of god:not_owner refuses it.
-  it("a person's address changes by an act to any address, S's row with other fields too; nothing refuses it at proposal (T-GOD03-03)", async () => {
+  // revision v0.29 (DEC-427, DEC-430, DEC-507; T-GOD03-03): the users row of S, of a holder and of an identity, its address and its
+  // admission included (L7), the sign-in handovers and the installation settings are subjects of a GOD change. Migration 0185 (the
+  // review of fc59262e5, H-2) puts back their causes of god:not_owner: an act that changes them names god:not_owner, which sets the
+  // cause aside (REQ-GOD-04, REQ-GOD-11). No cause refuses a change of another person's id or address (REQ-GOD-05).
+  it("a person's address changes by an act to any address; S's row, with other fields too, by an act that names god:not_owner (T-GOD03-03; 0185, H-2)", async () => {
     await withRollback(db, async () => {
       await signIn(member, "member.signin@example.test");
       const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { email: "other@example.test" } });
@@ -89,43 +90,51 @@ describe("god_change: the named fields of the subject, inside the act that names
       // S's own row, with an address that is not S's sign-in address and another field: a lock-out act (R-78), which only the
       // statement warns of
       await signIn(U.stephen, "s.owner@example.test");
-      const a = await propose("god_change", ["C-26"], "users", U.stephen, { p_fields: { email: "s.elsewhere@example.test", display_name: "Renamed S" } });
+      const fields = { p_fields: { email: "s.elsewhere@example.test", display_name: "Renamed S" } };
+      await refused(() => propose("god_change", ["C-26"], "users", U.stephen, fields), notOwner("owner-row"));
+      const a = await propose("god_change", ["C-26", "god:not_owner"], "users", U.stephen, fields);
       expect(await approve(a)).toMatchObject({ status: "applied" });
       expect((await q<{ email: string; display_name: string }>(`select email, display_name from users where id = $1`, [U.stephen]))[0])
         .toEqual({ email: "s.elsewhere@example.test", display_name: "Renamed S" });
     });
   });
-  it("a change of a person's admitted_at or admitted_by is applied by an act (L7; before revision v0.29 the cause user-admission refused it)", async () => {
+  it("a change of a person's admitted_at or admitted_by is applied by an act that names god:not_owner, which sets user-admission aside (L7; 0185, H-2)", async () => {
     await withRollback(db, async () => {
       const admission = async (id: string) => (await q<{ at: string | null; by: string | null }>(`select admitted_at::text as at, admitted_by::text as by from users where id = $1`, [id]))[0];
       const waiting = randomUUID();
       await q(`insert into users (id, email) values ($1, $2)`, [waiting, `waiting-${waiting.slice(0, 8)}@example.test`]);
       // the end of a member's admission, and the start of one for a person who waits
-      const end = await propose("god_change", ["C-26"], "users", member, { p_fields: { admitted_at: null, admitted_by: null } });
+      await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: { admitted_at: null, admitted_by: null } }), notOwner("user-admission"));
+      const end = await propose("god_change", ["C-26", "god:not_owner"], "users", member, { p_fields: { admitted_at: null, admitted_by: null } });
       expect(await approve(end)).toMatchObject({ status: "applied" });
       expect(await admission(member)).toEqual({ at: null, by: null });
-      const start = await propose("god_change", ["C-26"], "users", waiting, { p_fields: { admitted_at: new Date().toISOString(), admitted_by: U.stephen } });
+      const start = await propose("god_change", ["C-26", "god:not_owner"], "users", waiting, { p_fields: { admitted_at: new Date().toISOString(), admitted_by: U.stephen } });
       expect(await approve(start)).toMatchObject({ status: "applied" });
       expect((await admission(waiting)).by).toBe(U.stephen);
     });
   });
-  it("a person who becomes a GOD holder after the proposal: the act still applies, as a holder's row is a subject (T-GOD03-03)", async () => {
+  it("a person who becomes a GOD holder after the proposal: the act is stale, unless it names god:not_owner (T-GOD03-03; 0185, H-2)", async () => {
     await withRollback(db, async () => {
       const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { display_name: "Renamed" } });
+      const named = await propose("god_change", ["C-26", "god:not_owner"], "users", member, { p_fields: { display_name: "Renamed" } });
       await rpc("grant_god", [member, U.stephen, rid()]);
-      expect(await approve(a)).toMatchObject({ status: "applied" });
+      expect(await approve(a)).toMatchObject({ status: "stale" });
+      expect((await q<{ d: string | null }>(`select display_name as d from users where id = $1`, [member]))[0].d).not.toBe("Renamed");
+      expect(await approve(named)).toMatchObject({ status: "applied" });
       expect((await q<{ d: string }>(`select display_name as d from users where id = $1`, [member]))[0].d).toBe("Renamed");
     });
   });
-  it("a sign-in handover is changed by an act, and a person whose rows include one is proposed for a delete (T-GOD03-03)", async () => {
+  it("a sign-in handover is changed by an act, and a person whose rows include one is proposed for a delete, each by an act that names god:not_owner (T-GOD03-03; 0185, H-2)", async () => {
     await withRollback(db, async () => {
       const [{ id: h }] = await q<{ id: string }>(`insert into shell_handovers (code_hash, challenge, user_id, expires_at) values ($1, $2, $3, now() + interval '1 minute') returning id`,
         ["a".repeat(64), "b".repeat(43), member]);
       const used = new Date().toISOString();
-      const a = await propose("god_change", ["C-26"], "shell_handovers", h, { p_fields: { used_at: used } });
+      await refused(() => propose("god_change", ["C-26"], "shell_handovers", h, { p_fields: { used_at: used } }), notOwner("sign-in-handover"));
+      const a = await propose("god_change", ["C-26", "god:not_owner"], "shell_handovers", h, { p_fields: { used_at: used } });
       expect(await approve(a)).toMatchObject({ status: "applied" });
       expect((await q<{ u: boolean }>(`select used_at is not null as u from shell_handovers where id = $1`, [h]))[0].u).toBe(true);
-      const d = await propose("god_delete", ["C-26"], "users", member);
+      await refused(() => propose("god_delete", ["C-26"], "users", member), notOwner("dependent"));
+      const d = await propose("god_delete", ["C-26", "god:not_owner"], "users", member);
       expect(d).toMatchObject({ status: "proposed" });
       expect(d.statement).toContain(h);   // the handover is listed among the dependents
     });
@@ -259,12 +268,13 @@ describe("the subject model: a row by its table and its primary key of any type 
       const read = await propose("god_read", ["C-26"], "service_identities", agent);
       const r = await approve(read);
       expect(r).toMatchObject({ status: "applied", result: { kind: "service_identities", id: agent, record: { user_id: agent }, sha256: await digest("service_identities", agent) } });
-      const ch = await propose("god_change", ["C-26"], "service_identities", agent, { p_fields: { name: "Renamed agent" } });
+      await refused(() => propose("god_change", ["C-26"], "service_identities", agent, { p_fields: { name: "Renamed agent" } }), notOwner("holding-record"));
+      const ch = await propose("god_change", ["C-26", "god:not_owner"], "service_identities", agent, { p_fields: { name: "Renamed agent" } });
       expect(await approve(ch)).toMatchObject({ status: "applied", result: { status: "changed", id: agent } });
       expect((await q<{ n: string }>(`select name as n from service_identities where user_id = $1`, [agent]))[0].n).toBe("Renamed agent");
       // the delete lists the rows whose foreign key names the identity's user_id (its credential), so the statement names them
       const cred = (await q<{ id: string }>(`select id from service_credentials where identity = $1`, [agent]))[0].id;
-      const del = await propose("god_delete", ["C-26"], "service_identities", agent);
+      const del = await propose("god_delete", ["C-26", "god:not_owner"], "service_identities", agent);
       expect(del.statement).toContain(`service_credentials ${cred}`);
     });
   });
