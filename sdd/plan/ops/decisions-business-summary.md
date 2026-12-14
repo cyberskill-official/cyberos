@@ -3276,9 +3276,9 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-516 - Lần duyệt Gate 1 đầu của bản sửa đổi v0.30 đã rút lại
 - Loại: Ghi nhận
-- Trạng thái: Đã thay (chờ lần duyệt mới)
+- Trạng thái: Đã thay bằng DEC-517
 - Chuyện gì: Bạn đã duyệt Gate 1 lúc 11:51. Trước khi gộp, kiểm tra tự động bắt đổi số các DEC mới, nên văn bản đã duyệt trỏ sai số.
-- Đã quyết: Bạn chọn sửa số rồi duyệt lại. Văn bản mới chỉ khác bảy chỗ ghi số. Lần duyệt 11:51 không còn hiệu lực; Gate 1 mới sẽ có dòng riêng.
+- Đã quyết: Bạn chọn sửa số rồi duyệt lại. Văn bản mới chỉ khác bảy chỗ ghi số. Lần duyệt 11:51 không còn hiệu lực; Gate 1 mới là DEC-517.
 - Nếu muốn đổi: Giữ số cũ và ghi bảng đổi số. Lợi: không phải duyệt lại. Hại: văn bản trỏ sai số mãi về sau.
 - Nên xem lại: không
 
