@@ -225,7 +225,7 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     expect(g).toContain("Its jobs are the AI requests, the email notices and the nightly journal check.");
     expect(evolve.screens.length + evolve.jobs.length + evolve.recordKinds.length).toBe(0);
     expect(g).toContain("EVOLVE holds only its name in this release");
-    expect(g).toContain("has SDD on and EVOLVE off");
+    expect(g).toContain("Your installation shows only the core until your operator installs an entitlement file. With a file that names SDD, SDD is on and EVOLVE off.");   // REQ-ENT-06 (T-ENT01-05)
     // the stream's switch event and the help roles that stay
     expect(core.eventKinds.map((e) => e.kind)).toContain("module_switched"); expect(g).toContain("`module_switched`");
     expect(g).toContain("nothing is replayed"); expect(g).toContain("Switching off deletes nothing");
