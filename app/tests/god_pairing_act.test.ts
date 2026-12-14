@@ -110,14 +110,25 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
     });
   });
   // the review of ea4d103c1, L-2 (migration 0191): the migration stops while a GOD act or a GOD record entry names a pairing_codes
-  // row by its plain code. This runs the migration's check block on such a state, and on the state as it is.
-  it("the check of 0191 raises when a GOD record entry names a pairing code by its plain code, and passes on digests", async () => {
+  // row by its plain code. The review of 2cb808ceb, L-1: it stops only when that code is live (not used and not expired). This runs
+  // the migration's check block on such states, and on the state as it is.
+  it("the check of 0191 raises only when a GOD record entry names a live pairing code by its plain code", async () => {
     const text = readFileSync(join(__dirname, "..", "supabase", "migrations", "0191_pairing_code_replay.sql"), "utf8");
     const check = /^do \$check\$[\s\S]*?^end \$check\$;/m.exec(text)![0];
+    const plain = "ABCDEF0123456789ABCD";
     await withRollback(db, async () => {
       await db.exec(check);   // every row names its digest: the check passes
-      await q(`select append_god_entry('act', jsonb_build_object('operation', 'god_read', 'subject_kind', 'pairing_codes', 'subject_id', 'ABCDEF0123456789ABCD'))`);
-      await expect(db.exec(check)).rejects.toThrow(/^0191: a GOD act or a GOD record entry names a pairing code by its plain code/);
+      await q(`select append_god_entry('act', jsonb_build_object('operation', 'god_read', 'subject_kind', 'pairing_codes', 'subject_id', $1::text))`, [plain]);
+      await db.exec(check);   // the plain code names no pairing_codes row: it is no key, and the check passes
+      await q(`insert into pairing_codes (code_sha256, user_id, expires_at) values ($1, $2, now() + interval '10 minutes')`, [sha(plain), U.demo]);
+      await db.exec("savepoint c");   // the refusal aborts the transaction: the savepoint keeps it usable
+      await expect(db.exec(check)).rejects.toThrow(
+        /^0191: a GOD act or a GOD record entry names a pairing code by its plain code\. The code is not used and not expired\. Wait until the expires_at time of its pairing_codes row\. Then run the migration again\.$/);
+      await db.exec("rollback to savepoint c");
+      await q(`update pairing_codes set used_at = now() where code_sha256 = $1`, [sha(plain)]);
+      await db.exec(check);   // a used code is no key
+      await q(`update pairing_codes set used_at = null, expires_at = now() - interval '1 second' where code_sha256 = $1`, [sha(plain)]);
+      await db.exec(check);   // an expired code is no key
     });
   });
   it("a person's code is unchanged: no act recorded, redeemed as before", async () => {

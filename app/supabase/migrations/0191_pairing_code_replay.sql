@@ -4,21 +4,29 @@
 -- reviewed at high effort.
 --
 -- create_pairing_code  (L-1) 0186 keeps no code in the request log. Thus a replay of the same request returned
---                    {status: issued} with no code, and the screen showed no code and no reason. The log now keeps
---                    {status: issued_before}. A replay answers that status, and the screen tells the person to get a new code.
+--                    {status: issued} with no code. The screen showed no code and no reason. The log now keeps
+--                    {status: issued_before}. A replay answers that status. The screen tells the person to get a new code.
 --                    The first answer stays {status: issued, code, expires_in_seconds}.
 -- the check          (L-2) 0186 changed the key of pairing_codes to the code's SHA-256. A GOD act or a GOD record entry
---                    written before 0186 can name a pairing_codes row by its plain code. This migration stops if a god_acts
---                    row or a god_record row names pairing_codes with a subject id that is not a SHA-256 digest. The check
---                    reads subject_id only. A statement or a carried entry that quotes a plain code is not in its scope.
+--                    written before 0186 can name a pairing_codes row by its plain code. The check finds each god_acts row
+--                    and each god_record row of kind pairing_codes whose subject id is not a SHA-256 digest. It takes the
+--                    digest of that subject id. The migration stops only when the digest names a pairing_codes row that is
+--                    not used and not expired. Such a code is a live key. A used or an expired code is not a key, so the
+--                    migration goes on (the review of 2cb808ceb, L-1). The check reads subject_id only. A statement or a
+--                    carried entry that quotes a plain code is not in its scope. The check runs only when the migration
+--                    runs. It changes no row and no function.
 -- Privileges: a patched function keeps its grants.
 
 -- L-2: the check (tests/god_pairing_act.test.ts runs this block)
 do $check$
 begin
-  if exists (select 1 from god_acts where subject_kind = 'pairing_codes' and subject_id !~ '^[0-9a-f]{64}$')
-     or exists (select 1 from god_record where subject_kind = 'pairing_codes' and subject_id !~ '^[0-9a-f]{64}$') then
-    raise exception '0191: a GOD act or a GOD record entry names a pairing code by its plain code; it holds a live key';
+  if exists (select 1 from pairing_codes p
+              where p.used_at is null and p.expires_at > now()
+                and p.code_sha256 in (select encode(sha256(convert_to(x.subject_id, 'UTF8')), 'hex')
+                                        from (select subject_id from god_acts where subject_kind = 'pairing_codes'
+                                              union all select subject_id from god_record where subject_kind = 'pairing_codes') x
+                                       where x.subject_id !~ '^[0-9a-f]{64}$')) then
+    raise exception '0191: a GOD act or a GOD record entry names a pairing code by its plain code. The code is not used and not expired. Wait until the expires_at time of its pairing_codes row. Then run the migration again.';
   end if;
 end $check$;
 
