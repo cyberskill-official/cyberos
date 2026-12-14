@@ -94,9 +94,10 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  these functions (app/src/db/channel.ts). Thus no route passes a channel other than the reader's.
  *
  *  god_run_operation runs the operation of an approved GOD act and gives the channel itself, never by the default (ADR-017
- *  point 4; revision v0.27.1). It gives `agent` to a function in SESSION_ONLY_GOD_FUNCTIONS, whose guard asks god_set_aside for
- *  god:session_only (revision v0.29; T-GOD03-02): only an act that names that code runs one. To any other operation it gives the
- *  act's own channel: `session` when the act names `channel:approval_needs_session`, else `agent`. The function raises its own
+ *  point 4; revision v0.27.1). It gives `agent` to a function in SESSION_ONLY_GOD_FUNCTIONS. The guard of such a function asks
+ *  god_set_aside for god:session_only (revision v0.29; T-GOD03-02). Thus only an act that names that code runs one. To any
+ *  other operation it gives the act's own channel: `session` when the act names `channel:approval_needs_session`, else `agent`.
+ *  The function raises its own
  *  refusal. propose_god_act refuses at the proposal, with `core:input_shape`, an act whose operation would refuse its channel: a
  *  session-only function when the act does not name god:session_only, an approval function when it does not name
  *  channel:approval_needs_session. tests/channels_declaration.test.ts keeps the SQL lists of both equal to these lists. The

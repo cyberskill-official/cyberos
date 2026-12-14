@@ -140,6 +140,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "S's cancel, called by the route as the service role (per-call check); a client call would choose its own actor" },
   { kind: "function", object: "public.recover_owner(uuid, uuid)", since: "0111",
     reason: "the recovered sign-in, called by the sign-in callback as the service role; a client call would choose its own actor" },
+  { kind: "function", object: "public.owner_recovery_users_row(uuid, text, uuid)", since: "0189",
+    reason: "the sign-in callback's users row for the person a pending owner recovery names, called as the service role after the users upsert fails on the unique address; a client call would choose its own actor" },
   { kind: "function", object: "public.owner_recovery_view(uuid)", since: "0111",
     reason: "the administration screen's read of the pending owner recovery, S only, through the page loader as the service role" },
   { kind: "function", object: "public.owner_recovery_status()", since: "0111",

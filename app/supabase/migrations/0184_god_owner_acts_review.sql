@@ -7,7 +7,7 @@
 --                       when S changes or when a GOD act revokes it). revoke_god sets it, with its revocation entry, only inside
 --                       the GOD act that runs revoke_god on S. S's own revoke_god with no act ends only S's god_holders rows, as
 --                       before. The time is ended once, as effective_to is (range_end_guard). is_current_god and god_holding_ref
---                       read god_owner_holds(). S grants GOD again with grant_god, as a god_holders row of S's own; the next S
+--                       read god_owner_holds(). S grants GOD again with grant_god, as a god_holders row of S's own. The next S
 --                       holds GOD as S with no grant, because a new org_admins row has no revocation.
 -- the owner recovery    (H-4) the recovered sign-in writes a revocation entry for the outgoing S's holding as S, naming the
 --                       recovery's decision, when that holding was not revoked before. When the recovery names the current S

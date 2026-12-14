@@ -1279,7 +1279,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "projection_files", "projection_source", "provider_keys_admin_view", "recovery_imports_view", "replay",
     "resume_view", "revision_projections", "revision_view", "run_candidates", "separation_view", "staged_attachment",
     "trace_label_names", "trace_revision", "verify_handoff"],
-  signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
+  signIn: ["first_owner", "recover_owner", "owner_recovery_users_row", "shell_handover_issue", "shell_handover_take"],
   noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
   credential: ["resolve_service_credential", "resolve_paired_credential", "redeem_pairing_code"],

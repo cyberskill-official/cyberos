@@ -82,6 +82,12 @@ export type RecoverOwnerResult =
   | { status: "nothing" };
 export const recoverOwner = (db: SupabaseClient, a: { userId: string; requestId: string }) =>
   call<RecoverOwnerResult>(db, "recover_owner", { p_actor: a.userId, p_request_id: a.requestId });
+/** The sign-in callback calls this only after its users upsert fails on the unique address (users_email_key). When a pending owner
+ *  recovery names the verified address of this sign-in and the person has no users row, it moves the address off the other users
+ *  row and makes the person's row (migration 0189). Then recoverOwner runs. Every other call answers `nothing` and changes nothing. */
+export type RecoveryUsersRowResult = { status: "made"; user_id: string; moved_from: string[] } | { status: "nothing" };
+export const recoveryUsersRow = (db: SupabaseClient, a: { userId: string; displayName: string | null; requestId: string }) =>
+  call<RecoveryUsersRowResult>(db, "owner_recovery_users_row", { p_actor: a.userId, p_display_name: a.displayName, p_request_id: a.requestId });
 
 // Handing over the owner role (REQ-DIST-14, AC-64; migration 0110): the current S names an admitted person who passes the first
 // owner's identity checks; one act ends S's row, starts theirs and records the decision. A refusal names its state in `reason`

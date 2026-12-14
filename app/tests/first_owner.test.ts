@@ -1318,6 +1318,52 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.xq(`select count(*)::int as n from users where lower(email) = lower($1) and id <> $2`, [heir.email, heir.id])).toEqual([{ n: 0 }]);
   });
 
+  // the review of ea4d103c1, M-1 (migration 0189): two cases that the guard of M-7 does not cover. The callback's users upsert
+  // fails on users_email_key; owner_recovery_users_row moves the address off the other row and makes the named person's row, so
+  // recover_owner runs. The function acts only for the address that the pending recovery names.
+  const signInRow = (x: Installation, who: { id: string; email: string }) =>
+    x.refusal(() => x.xq(`insert into users (id, email) values ($1, $2) on conflict (id) do nothing`, [who.id, who.email]));
+  const UNIQUE_ADDRESS = /users_email_key/;
+  it("an act gave the address to another person before the start, and the named person has no users row: the sign-in makes the row, the recovery completes", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const bystander = await i.signedIn("bystander");
+    // the named person: a verified Google sign-in, no users row yet
+    const id = randomUUID(); const heir = { id, email: `heir.${id.slice(0, 8)}@${DOMAIN}` };
+    await i.xq(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [heir.id, heir.email]);
+    await i.xq(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+      [`g-${heir.id}`, heir.id, JSON.stringify({ email: heir.email, email_verified: true })]);
+    expect(await i.act(holder.id, "god_change", ["C-26"], "users", bystander.id, { p_fields: { email: heir.email } })).toMatchObject({ status: "applied" });
+    // before the start, the function changes nothing
+    expect(await i.xr("owner_recovery_users_row", [heir.id, null, rid()])).toEqual({ status: "nothing" });
+    await i.start(heir.email);
+    expect(await signInRow(i, heir)).toMatch(UNIQUE_ADDRESS);
+    // another person's sign-in, and a call for a person who is not named, change nothing
+    expect(await i.xr("owner_recovery_users_row", [bystander.id, null, rid()])).toEqual({ status: "nothing" });
+    expect(await i.xr("owner_recovery_users_row", [heir.id, "Heir Person", rid()])).toEqual({ status: "made", user_id: heir.id, moved_from: [bystander.id] });
+    // the other person gets their own sign-in address back; the named person's row is not admitted until the recovery
+    expect(await i.xq(`select email from users where id = $1`, [bystander.id])).toEqual([{ email: bystander.email }]);
+    expect(await i.xq(`select email, display_name, admitted_at from users where id = $1`, [heir.id])).toEqual([{ email: heir.email, display_name: "Heir Person", admitted_at: null }]);
+    expect(await i.xr("recover_owner", [heir.id, rid()])).toMatchObject({ status: "moved", from_user_id: first.id, to_user_id: heir.id });
+    expect(await i.owners()).toEqual([heir.id]);
+  });
+  it("an act changed the id of the named person's users row while the recovery is pending: the sign-in makes the row again, the recovery completes", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const heir = await i.signedIn("heir", { admitted: false });
+    await i.start(heir.email);
+    const moved = randomUUID();
+    expect(await i.act(holder.id, "god_change", ["C-26"], "users", heir.id, { p_fields: { id: moved } })).toMatchObject({ status: "applied" });
+    expect(await signInRow(i, heir)).toMatch(UNIQUE_ADDRESS);
+    const r = await i.xr("owner_recovery_users_row", [heir.id, null, rid()]);
+    expect(r).toEqual({ status: "made", user_id: heir.id, moved_from: [moved] });
+    // the row with the changed id has no sign-in of its own: it gets the fixed address that no mail reaches
+    expect(await i.xq(`select email from users where id = $1`, [moved])).toEqual([{ email: `moved-${moved}@invalid` }]);
+    expect(await i.xr("owner_recovery_users_row", [heir.id, null, rid()])).toEqual({ status: "nothing" });   // the row is there now
+    expect(await i.xr("recover_owner", [heir.id, rid()])).toMatchObject({ status: "moved", from_user_id: first.id, to_user_id: heir.id });
+    expect(await i.owners()).toEqual([heir.id]);
+  });
+
   // the review of 0175 by the drill (migration 0182): an S whom a holder's GOD change made S cancels the pending recovery, when the same change also moves the row's
   // effective_from to before the last first-owner decision, or gives the row a new id (the GOD record's entry then names no row)
   for (const fields of [{ effective_from: "2000-01-01T00:00:00+00:00" }, { id: "NEWID" }] as Array<Record<string, string>>) {
