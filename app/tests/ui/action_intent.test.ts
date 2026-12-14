@@ -135,7 +135,7 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
     expect(rel.some((r) => r.startsWith("app/api/"))).toBe(false);
     // The pairing screens are scanned (T-STATE02-02, after the merge of T-CH01-02). No route handler is scanned.
     expect(rel).toContain("app/connect/ConnectActions.tsx");
-    expect(rel.filter((r) => r.endsWith("/route.ts"))).toEqual([]);
+    expect(rel.filter(routeHandler)).toEqual([]);
   });
   it("only a route handler is skipped: route.ts under src/app, outside a folder that starts with _ (review L-1)", () => {
     expect(routeHandler("app/connect/authorize/route.ts")).toBe(true);

@@ -3,7 +3,7 @@
 // (so the scheduler does not retry) and runs nothing of its own; a caller without the scheduler's secret is still 401 first; the
 // core's jobs run whatever SDD's state. One reader decides what is offered (offeredIn) and one reads a module-off code
 // (moduleOffIn); an encoded spelling of a declared path is that path (servedPath); the database's refusal reaches the route as the
-// reason module_off with the module named (DomainError).
+// reason module:module_off with the module named (DomainError).
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -146,7 +146,7 @@ describe("the shared readers (DEC-248 clauses 2 and 4)", () => {
     expect(moduleOffStatement(SDD)).toBe("SDD (Spec-Driven Delivery) is off on this installation. The organization owner switches it on, on the Organization screen's Modules tab.");
     expect(moduleOffMessage(SDD)).toBe(`[module:sdd:off] ${moduleOffStatement(SDD)}`);
   });
-  it("the route's and the database's refusals both carry the reason module_off and the module", () => {
+  it("the route's and the database's refusals both carry the reason module:module_off and the module", () => {
     for (const e of [new DomainError("UNPROCESSABLE", moduleOffMessage(SDD)),
       fromPostgres({ message: "ERR_UNPROCESSABLE: [module:sdd:off] this module is off on this installation; the organization owner switches it on" })])
       expect(e).toMatchObject({ code: "UNPROCESSABLE", status: 422, reason: "module:module_off", module: "sdd" });

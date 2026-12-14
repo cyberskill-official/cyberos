@@ -151,7 +151,7 @@ describe("while SDD is off its record kinds refuse every write; the core's do no
       // session's role (service_role) decides (ADR-014 point 4; review round 1, M1)
       const err = await asService(() => q(`select create_package($1, 'While off', $2, $3)`, [project, U.stephen, rid])).catch((e: Error) => e);
       expect(err).toBeInstanceOf(Error); expect((err as Error).message).toMatch(OFF);
-      // the route maps it to 422 with the reason module_off and the module named (src/domain/errors.ts)
+      // the route maps it to 422 with the reason module:module_off and the module named (src/domain/errors.ts)
       expect(fromPostgres({ message: (err as Error).message })).toMatchObject({ code: "UNPROCESSABLE", reason: "module:module_off", module: "sdd" });
       expect(await q(`select (select count(*)::int from packages) as p, (select count(*)::int from request_log) as l`)).toEqual(before);
     } finally { await setSdd("on"); }
