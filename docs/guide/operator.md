@@ -270,7 +270,7 @@ application was never deployed onto that database), and in the Supabase project 
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
 sign-in makes that person the organization's administrator (the role the application calls S) and records it; the step then
 closes for good, and later administrators are appointed in the application. Go to Organization (People tab), admit the
-people who have signed in, then open the Projects tab and create the first project with its approver. Keep the install report with your records.
+people who have signed in. When an entitlement file that names SDD is installed (section 15), open the Projects tab and create the first project with its approver. Keep the install report with your records.
 
 **When no owner can sign in (owner recovery).** The organization owner passes the role on in the application (Organization (People tab) →
 "Owner handover"). Only when the one owner can no longer sign in (they left, or lost
@@ -439,12 +439,13 @@ back.
    If you rolled the project back (Instant Rollback) during the incident, production does not take the restore's deployment
    until it is promoted: the deploy step then fails with `production-not-promoted` and names the deployment to promote
    (section 5, "When production does not serve the deploy").
+   The restored installation has a new installation id and only the core on: install an entitlement file for it (section 15).
 
 **Recovery in progress.** While you repair anything by hand, the administrator can switch the whole application to read-only
 under Organization → Maintenance → "Recovery mode", with a reason everyone sees, and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it. The revocation of a paired credential also stays open.
 
 **Drill.** At least as often as your policy says, restore the newest export onto a spare empty Supabase project with a
-configuration that names a spare Vercel project (its variables set to the spare Supabase project), check that people and projects are there, then delete the spare projects.
+configuration that names a spare Vercel project (its variables set to the spare Supabase project), check that people and projects are there (for the projects, install an entitlement file for the spare installation's id first, section 14 and section 15), then delete the spare projects.
 Record the date and the restore report.
 
 ## 8. Support diagnostics
