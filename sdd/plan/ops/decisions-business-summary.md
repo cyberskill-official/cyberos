@@ -1,0 +1,3587 @@
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-520)
+
+Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-520 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
+
+Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
+
+Số lượng: 335 quy tắc, 141 ghi nhận, 41 kỹ thuật nội bộ. 201 mục còn hiệu lực, 190 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+
+## Nên xem lại trước (94 mục)
+
+Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
+
+- DEC-010 - Người duyệt và người review thứ hai
+- DEC-011 - Xử lý khi dữ liệu hỏng được phát hiện muộn
+- DEC-014 - Dữ liệu đặt tại Singapore
+- DEC-017 - Duyệt chi tiền cho môi trường thử nghiệm
+- DEC-018 - Ai chịu trách nhiệm khôi phục dữ liệu
+- DEC-019 - Mức bảo đảm khi gửi dữ liệu cho AI trên máy cá nhân
+- DEC-021 - Không chi tiền cho AI trả phí
+- DEC-027 - Xuất dữ liệu mỗi 30 phút thay cho khôi phục theo thời điểm
+- DEC-044 - Thiết kế vai trò GOD
+- DEC-045 - Ai được cấp quyền GOD
+- DEC-062 - Ai có quyền phát hành bản dùng thật
+- DEC-066 - Cơ sở dữ liệu chính là môi trường chưa dùng thật; mỗi lần cập nhật phải xin phép
+- DEC-067 - Demo là người review bằng chứng
+- DEC-071 - Không mua gói bảo mật trả phí của GitHub
+- DEC-072 - Chấp nhận các lựa chọn mặc định của bản sửa đổi v0.4
+- DEC-073 - Chỉ admin tổ chức chỉ định người review bằng chứng
+- DEC-078 - Phiên làm việc trên đám mây và khóa bí mật
+- DEC-086 - PR của bạn không cần người duyệt; gom việc liên quan vào một PR
+- DEC-097 - Kiểm soát quyền vào kho code
+- DEC-099 - Chỉ tính lượt duyệt từ danh sách người được chỉ định
+- DEC-103 - Kit SDD phân phối kín, không mã nguồn mở
+- DEC-122 - Bốn quy tắc làm việc được ghi rõ
+- DEC-123 - Trước khi chạy thử kit: giấy phép, quản lý khóa ký, token mới
+- DEC-128 - Việc AI trả phí luôn trừ ngân sách theo ước tính
+- DEC-130 - Hạ quyền team chính; giữ hai ngoại lệ
+- DEC-153 - Bản thử của SDD ưu tiên giao diện web
+- DEC-154 - Kết quả của agent trả về bằng file, người tải lên và nộp
+- DEC-157 - SDD 1.0 là gói tự cài cho từng khách hàng
+- DEC-159 - Bản thử có cơ sở dữ liệu riêng chứa dữ liệu thật
+- DEC-162 - Các câu hỏi mở của nền tảng sản phẩm bản 0.3
+- DEC-169 - Agent tự đưa việc của mình đến lúc merge
+- DEC-174 - Mở rộng DEC-173 cho các thao tác cùng loại
+- DEC-179 - Sao lưu và kiểm tra định kỳ chạy trong chính ứng dụng
+- DEC-181 - Chủ sở hữu đầu tiên không tự động có quyền GOD
+- DEC-192 - Điều khoản giấy phép quyết định sau, trước khi giao cho tổ chức ngoài
+- DEC-201 - Chấp nhận thiếu một header bảo mật ở kho file
+- DEC-220 - Định nghĩa "xong" của bản 1.0.0 và thứ tự công việc
+- DEC-223 - Nhận diện thiết kế và điều kiện phân phối gói thiết kế
+- DEC-224 - Luật sư soạn điều khoản giấy phép
+- DEC-225 - Khóa ký bản phát hành giữ trong môi trường bảo vệ trên GitHub
+- DEC-238 - Dừng đánh giá AI, AI tiếp tục tắt
+- DEC-242 - Cách thiết lập môi trường ký bản phát hành
+- DEC-245 - Bản thử cũng được ký bằng khóa chính thức
+- DEC-246 - Ghi chú phát hành chỉ ghi mã và ngày của quyết định
+- DEC-251 - Tạm dừng AI thì dừng mọi yêu cầu chưa xong
+- DEC-252 - Mọi thành viên dự án được bỏ một đề xuất
+- DEC-261 - Mỗi lúc chỉ có một owner, bàn giao trực tiếp
+- DEC-262 - Bàn giao owner không tự chuyển quyền GOD
+- DEC-263 - Khôi phục owner bằng lệnh cài đặt khi owner mất truy cập
+- DEC-282 - Bạn tự cấp quyền GOD
+- DEC-283 - Chế độ một người cho dự án CyberOS
+- DEC-288 - Khóa AI: của tổ chức hoặc của từng thành viên
+- DEC-299 - Agent soạn nháp giấy phép cho luật sư xem
+- DEC-300 - Tám câu hỏi về khóa AI và ứng dụng vỏ bọc
+- DEC-308 - Quy tắc duyệt theo số người trong dự án
+- DEC-318 - Bắt buộc ước tính chi phí cho cấu hình AI đám mây
+- DEC-322 - Đăng review của agent cho mọi PR do agent làm
+- DEC-324 - Không tính tiền yêu cầu chưa tới nhà cung cấp
+- DEC-329 - Bản phát hành đầu có hai module SDD và EVOLVE
+- DEC-330 - Định hướng các module sau và ba nguyên tắc của BRAIN
+- DEC-335 - Lô câu hỏi 2: EVOLVE chạy đầy đủ, tài khoản bot hợp nhất
+- DEC-340 - Lô câu hỏi 3: dự án thí điểm, dừng hẳn và tắt bộ công cụ
+- DEC-342 - Trả lời 10 câu hỏi đợt 4 về EVOLVE và tài khoản agent
+- DEC-350 - Quyền GOD: toàn quyền trên mọi luật
+- DEC-352 - Sổ ghi hành động GOD không ai sửa hay xoá được
+- DEC-362 - Một người review rời công ty: ai duyệt thay đổi cấu hình GitHub
+- DEC-366 - Tài khoản dịch vụ được nhận ở mọi đường gọi
+- DEC-374 - Thông báo khi module có bản cập nhật
+- DEC-379 - Đợt câu hỏi 8: góp ý, quyền truy cập cho agent và bản quyền module
+- DEC-382 - Đợt câu hỏi 9: tài khoản agent, hộp duyệt và máy chạy agent
+- DEC-402 - Mở khoá chặn đúng bằng phạm vi tài liệu cho phép
+- DEC-419 - GOD vẫn được sửa và xoá bản ghi khoá và thiết bị của người dùng
+- DEC-425 - Chỉ PR "nguy hiểm" của agent cần bạn duyệt
+- DEC-426 - GOD đọc được khóa nhà cung cấp ở dạng mã hóa
+- DEC-427 - GOD là chế độ nhà phát triển, bỏ mọi giới hạn
+- DEC-429 - Giữ lại một số giới hạn của GOD
+- DEC-436 - GOD không nối dữ liệu của dự án khác
+- DEC-440 - Agent mất quyền sửa workflow
+- DEC-443 - Chấp nhận rủi ro đường SSH của tài khoản admin
+- DEC-448 - Sáu việc quan trọng chỉ làm được từ trình duyệt
+- DEC-465 - Agent tự merge PR không nguy hiểm
+- DEC-472 - Gia hạn ngoại lệ lỗ hổng phụ thuộc
+- DEC-484 - Ba nhóm được bỏ qua luật kho cấu hình, không hạn
+- DEC-485 - Người được bỏ qua merge mọi PR không cần duyệt thêm
+- DEC-489 - Quyền bỏ qua ở chế độ "luôn luôn"
+- DEC-497 - Tài khoản được cấp GOD có quyền ngang bạn
+- DEC-498 - Câu trả lời cho các bước của task đọc lại cài đặt
+- DEC-499 - Hai mươi câu trả lời về quyền GOD ngang bạn
+- DEC-500 - Tắt quyền Actions tự duyệt PR và gỡ quyền bỏ qua nhánh chính
+- DEC-503 - Mười một câu trả lời tiếp theo về quyền GOD
+- DEC-505 - Ủy quyền thường trực cho agent
+- DEC-507 - Bỏ các giới hạn GOD được thêm sau DEC-427
+- DEC-512 - Câu trả lời cho 24 câu hỏi của bản sửa đổi v0.30
+- DEC-513 - Gói giấy phép module được gộp nhưng chưa triển khai
+
+## Tất cả quyết định, theo thứ tự
+
+### DEC-001 - Chấp nhận bản mô tả sản phẩm v0.1
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-046
+- Chuyện gì: Bạn chấp nhận bản mô tả sản phẩm v0.1 chỉ để lập kế hoạch kỹ thuật chi tiết, chưa cho phép xây dựng, chi tiền hay triển khai.
+
+### DEC-002 - Chọn cách sao lưu và khôi phục dữ liệu
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-027
+- Chuyện gì: Công ty cần một cách sao lưu để khi có sự cố thì mất không quá 1 giờ dữ liệu.
+- Đã quyết: Dùng tính năng khôi phục về một thời điểm bất kỳ trong 7 ngày, chép mỗi file đính kèm một lần sang kho lưu trữ riêng, và xuất toàn bộ dữ liệu mỗi ngày ra ngoài nhà cung cấp chính. Phần khôi phục theo thời điểm sau đó bị bỏ để tiết kiệm tiền (DEC-027).
+
+### DEC-003 - Giữ bản gốc ở hai nơi
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản mô tả sản phẩm đã chấp nhận phải được giữ nguyên vẹn, không ai sửa lén được.
+- Đã quyết: Bản gốc được giữ trong kho mã riêng tư và có thêm một bản sao thứ hai do công ty kiểm soát. Bạn là người giữ, trừ khi bạn giao cho người khác.
+- Nếu muốn đổi: Chỉ giữ trong kho mã. Lợi: ít việc hơn. Hại: mất kho mã hoặc mất tài khoản là mất luôn bản gốc.
+
+### DEC-004 - Chuyển kho mã sang riêng tư
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chuyển kho mã từ công khai sang riêng tư trước khi lưu tài liệu vào đó; hai bản sao công khai do người ngoài tạo từ trước đã bị tách ra và vẫn tồn tại.
+
+### DEC-005 - Thứ tự làm việc và cách xếp tài liệu
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn lưu giữ bản gốc trước, sau đó dựng cấu trúc tài liệu, và duyệt cách xếp các thư mục tài liệu.
+
+### DEC-006 - Đã lưu giữ bản gốc trên kho mã
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản mô tả sản phẩm và hai bài review bên ngoài đã được lưu, đánh dấu và khóa không cho xóa hay ghi đè; bản sao thứ hai lúc đó còn chờ.
+
+### DEC-007 - Agent AI tự làm cho đến khi cần bạn
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-081
+- Chuyện gì: Bạn bảo agent AI "làm tiếp cho đến khi cần việc tay hoặc quyết định của tôi".
+- Đã quyết: Agent AI được tự soạn tài liệu và lưu thay đổi trên máy. Việc đẩy mã lên, chi tiền, tạo hạ tầng, triển khai và mọi phán quyết duyệt vẫn là của bạn. Sau này agent được tự đẩy nhánh riêng của phiên làm việc trên đám mây (DEC-081).
+- Nếu muốn đổi: Cho agent tự làm thêm việc, ví dụ tự triển khai. Lợi: nhanh hơn, bạn ít bị hỏi. Hại: công ty mất một điểm kiểm soát của con người trước khi thay đổi đến tay người dùng.
+
+### DEC-008 - Bản nháp đầu tiên của các tài liệu dự án
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Agent AI soạn bản nháp bộ nguyên tắc, đặc tả, kế hoạch và danh sách việc, lưu trên máy, chưa có gì được duyệt.
+
+### DEC-009 - Thông qua bộ nguyên tắc dự án v0.1
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-047
+- Chuyện gì: Bạn thông qua bộ nguyên tắc (constitution) v0.1 đúng như bản viết; đây là quyết định quản trị, chưa cho phép xây dựng.
+
+### DEC-010 - Người duyệt và người review thứ hai
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-362
+- Chuyện gì: Bạn chỉ đạo AI soạn đặc tả, nên bạn là người góp phần và không thể tự review công việc của mình.
+- Đã quyết: Bạn là người duyệt dự án đầu tiên. Một thành viên khác phải review đúng gói việc mà bạn góp phần trước khi bạn duyệt. Sau này Demo (người review) nghỉ việc, và dự án chạy ở chế độ một người: Bạn dùng quyền GOD để bỏ qua bước review của người thứ hai.
+- Nếu muốn đổi: Chỉ định một người review mới. Lợi: có người thứ hai kiểm tra trước khi duyệt. Hại: chậm hơn và cần thêm người.
+- Nên xem lại: có
+
+### DEC-011 - Xử lý khi dữ liệu hỏng được phát hiện muộn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mục tiêu "mất tối đa 1 giờ dữ liệu" cần nói rõ áp dụng cho loại sự cố nào.
+- Đã quyết: Mục tiêu 1 giờ áp dụng cho sự cố nền tảng như hỏng đĩa, mất vùng máy chủ hay xóa nhầm. Nếu dữ liệu hỏng do lỗi và phát hiện muộn, công ty khôi phục về thời điểm trước sự cố, giữ bản hỏng ở chế độ chỉ đọc, đối chiếu bằng tay các bản ghi sau sự cố, và công khai phần đã mất. Chưa làm công cụ tự chạy lại thao tác trước khi dùng thật.
+- Nếu muốn đổi: Xây công cụ tự chạy lại các thao tác sau sự cố. Lợi: mất ít dữ liệu hơn, ít việc tay. Hại: tốn công xây và khó làm đúng.
+- Nên xem lại: có
+
+### DEC-012 - Người review được ghi tạm
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-013
+- Chuyện gì: Bạn nêu tên "Demo" làm người review; ghi tạm vì cần xác nhận đây là một người khác, không phải tài khoản bạn dùng.
+
+### DEC-013 - Xác nhận đội ngũ dự án đầu tiên
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-362
+- Chuyện gì: Bạn xác nhận Demo là một đồng nghiệp thật, không phải tài khoản do bạn điều khiển.
+- Đã quyết: Bạn là người duyệt và người giữ bản gốc; Demo là người review thứ hai. Demo review bằng tay gói Gate 1 đầu tiên cho đến khi có giao diện. Demo đã nghỉ việc và tài khoản đã bị xóa (DEC-362).
+
+### DEC-014 - Dữ liệu đặt tại Singapore
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chọn nơi đặt máy chủ cơ sở dữ liệu, file và các chức năng web.
+- Đã quyết: Toàn bộ dữ liệu lưu tại vùng Singapore. Bạn không thấy nghĩa vụ phải lưu dữ liệu nội bộ ở nơi khác; đây chưa phải ý kiến pháp lý.
+- Nếu muốn đổi: Đặt dữ liệu tại Việt Nam hoặc vùng khác. Lợi: đáp ứng nếu luật hoặc khách hàng yêu cầu lưu trong nước. Hại: nhà cung cấp có thể không có vùng đó, chi phí và tốc độ thay đổi.
+- Nên xem lại: có
+
+### DEC-015 - Công ty đã có sẵn một dự án cơ sở dữ liệu
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn cho biết công ty đã trả gói Pro của nhà cung cấp cơ sở dữ liệu và có sẵn một dự án cũ cùng tên đang có kết nối; agent không xem nội dung bên trong.
+
+### DEC-016 - Tạo dự án cơ sở dữ liệu mới, xóa dự án cũ
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần quyết sản phẩm mới dùng lại dự án cũ hay tạo dự án mới.
+- Đã quyết: Sản phẩm dùng một dự án mới, sạch, ở Singapore. Bạn tự xóa dự án cũ và dùng lại tên; việc xóa không đảo ngược được nên phải xuất dữ liệu cần giữ trước.
+
+### DEC-017 - Duyệt chi tiền cho môi trường thử nghiệm
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-027
+- Chuyện gì: Môi trường thử nghiệm cần trả tiền hằng tháng cho máy chủ, sao lưu và hosting.
+- Đã quyết: Bạn duyệt khoảng 159 USD mỗi tháng cho các khoản đã liệt kê (cơ sở dữ liệu cỡ nhỏ, sao lưu, nhánh thử, hosting, một chỗ triển khai thêm, kho file). Mọi khoản khác, kể cả chi cho AI đám mây, phải được duyệt riêng. Khoản khôi phục theo thời điểm (khoảng 100 USD) sau đó bị bỏ.
+- Nếu muốn đổi: Đặt một hạn mức chung mỗi tháng thay vì duyệt từng khoản. Lợi: ít phải hỏi bạn. Hại: dễ chi vượt nhu cầu mà không ai thấy.
+- Nên xem lại: có
+
+### DEC-018 - Ai chịu trách nhiệm khôi phục dữ liệu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần người phát hiện sự cố và chạy khôi phục khi mất dữ liệu.
+- Đã quyết: Bạn là người chính, Demo là người dự phòng, trực trong giờ hành chính Sài Gòn và cố gắng ngoài giờ. Diễn tập khôi phục trước khi dùng thật, sau đó mỗi quý và sau mỗi thay đổi lớn. Demo đã nghỉ việc (DEC-362), nên hiện chưa có người dự phòng.
+- Nếu muốn đổi: Chỉ định người dự phòng mới hoặc thuê ngoài. Lợi: không phụ thuộc một người. Hại: tốn tiền hoặc thời gian đào tạo.
+- Nên xem lại: có
+
+### DEC-019 - Mức bảo đảm khi gửi dữ liệu cho AI trên máy cá nhân
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Dữ liệu dự án có thể được gửi cho mô hình AI chạy trên máy trạm của nhân viên, nên cần mức kiểm soát tối thiểu.
+- Đã quyết: Dữ liệu dự án được bảo vệ chỉ được gửi khi máy đạt mức T2: hệ thống tự kiểm tra AI chạy ngay trên máy và không nối ra đám mây, cộng thêm cam kết có chữ ký của chủ máy, làm lại khi đổi cấu hình. Dữ liệu thử giả lập chỉ cần mức T1. Mức cao nhất (thiết bị do công ty quản lý) để dành cho máy chủ dùng chung sau này.
+- Nếu muốn đổi: Bắt buộc mức cao nhất ngay từ bây giờ. Lợi: an toàn hơn cho dữ liệu khách hàng. Hại: tốn tiền thiết bị và chậm việc thử nghiệm.
+- Nên xem lại: có
+
+### DEC-020 - Nhật ký AI trên máy trạm giữ tối đa 7 ngày
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Phần mềm AI trên máy trạm có thể lưu lại câu hỏi và câu trả lời có chứa dữ liệu dự án.
+- Đã quyết: Phải tắt tính năng lưu hội thoại. Nhật ký hoặc bộ nhớ đệm có nội dung chỉ giữ tối đa 7 ngày, không chép sang ổ dùng chung. Mất hoặc lộ thiết bị phải báo như một sự cố.
+- Nếu muốn đổi: Cấm hoàn toàn mọi nhật ký. Lợi: ít nguy cơ lộ hơn. Hại: khó điều tra lỗi, và một số phần mềm không tắt được nhật ký.
+
+### DEC-021 - Không chi tiền cho AI trả phí
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-228
+- Chuyện gì: Cần đặt trần chi tiêu cho AI trả phí và ngân sách đánh giá mô hình.
+- Đã quyết: Trần chi AI trả phí là 0 USD mỗi tháng; mọi yêu cầu trả phí bị chặn, và chỉ đánh giá mô hình chạy trên máy. Cơ chế hạn mức vẫn được xây và thử với hạn mức 0. DEC-228 làm rõ trần này chỉ áp dụng cho AI bên trong sản phẩm, không áp dụng cho công cụ AI viết mã bên ngoài.
+- Nếu muốn đổi: Cấp một ngân sách nhỏ cho AI đám mây. Lợi: chất lượng tốt hơn và so sánh được nhiều mô hình. Hại: tốn tiền, và dữ liệu đi ra ngoài công ty nên cần kiểm điều khoản nhà cung cấp.
+- Nên xem lại: có
+
+### DEC-022 - Đã tạo dự án mới và xóa dự án cũ
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn tạo dự án cơ sở dữ liệu mới ở Singapore và xóa dự án cũ; không có khóa hay mật khẩu nào được chia sẻ.
+
+### DEC-023 - Hoãn bật khôi phục theo thời điểm để tiết kiệm
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-027
+- Chuyện gì: Bạn muốn tắt tính năng khôi phục theo thời điểm trong lúc xây dựng để tiết kiệm khoảng 100 USD mỗi tháng.
+
+### DEC-024 - Đã tạo kho lưu trữ file riêng tư
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn tạo kho file riêng tư ở Singapore trên gói hosting công ty đã trả sẵn, nên chi phí thêm trong lúc xây dựng giảm còn khoảng 39 USD mỗi tháng.
+
+### DEC-025 - Agent soạn thêm tài liệu kế hoạch
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Agent AI tự soạn bản đề xuất kiến trúc, môi trường, sổ tay vận hành và tài liệu đánh giá; chưa có gì được chọn cho đến khi gói được duyệt.
+
+### DEC-026 - Bạn xác nhận cấu hình và tắt hẳn khôi phục theo thời điểm
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn xác nhận cấu hình dự án mới (máy cỡ nhỏ, bật trần chi tiêu, cảnh báo chi tiêu) và nói tính năng khôi phục theo thời điểm sẽ tắt vĩnh viễn, nên phải quyết lại cách giữ mục tiêu mất tối đa 1 giờ.
+
+### DEC-027 - Xuất dữ liệu mỗi 30 phút thay cho khôi phục theo thời điểm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Không trả tiền cho tính năng khôi phục theo thời điểm, nhưng vẫn muốn giữ mục tiêu mất tối đa 1 giờ dữ liệu.
+- Đã quyết: Hệ thống xuất toàn bộ cơ sở dữ liệu mỗi 30 phút sang kho file riêng tư, giữ 48 bản nửa giờ và 30 bản hằng ngày, cộng bản sao file đính kèm. Không chi khoản 100 USD mỗi tháng. Việc chạy định kỳ sau này dùng lịch chạy của hosting (DEC-179).
+- Nếu muốn đổi: Bật tính năng khôi phục theo thời điểm. Lợi: khôi phục được tới vài giây trước sự cố, ít việc tự làm. Hại: thêm khoảng 100 USD mỗi tháng.
+- Nên xem lại: có
+
+### DEC-028 - Đặt bản sao thứ hai trên Google Drive
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn đặt bản sao thứ hai của bản gốc vào một thư mục Google Drive giới hạn quyền truy cập, làm xong việc lưu giữ ở hai nơi.
+
+### DEC-029 - Chưa mua thêm chỗ triển khai
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Đã duyệt tiền cho một chỗ triển khai thêm trên hosting, nhưng chưa có kỹ sư nào cần.
+- Đã quyết: Bạn là người duy nhất được triển khai; chỗ thêm chỉ mua khi có kỹ sư được chỉ định.
+- Nếu muốn đổi: Mua chỗ thêm ngay. Lợi: người khác triển khai được khi bạn vắng. Hại: khoảng 20 USD mỗi tháng.
+
+### DEC-030 - Kiểm kê máy trạm chạy AI
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Công ty ghi nhận hai máy trạm đủ mạnh với phần mềm và mô hình AI đã khai báo; còn thiếu máy cho đường chạy AI thứ hai, và ngôn ngữ đặc tả được giả định là tiếng Anh.
+
+### DEC-031 - Chọn các mô hình AI để đánh giá
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần chọn những mô hình AI chạy trên máy sẽ được đánh giá.
+- Đã quyết: Đánh giá hai mô hình trên hai máy trạm có sẵn và một mô hình gốc phổ biến trên đường chạy thứ hai để so sánh. Không đánh giá AI đám mây; giấy phép và nguồn gốc mô hình được ghi lại trước khi duyệt.
+
+### DEC-032 - Kiểm tra bản sao thứ hai đạt
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn tải bản sao trên Drive về và kiểm tra dấu vân tay số khớp hoàn toàn, nên việc lưu giữ ở hai nơi đã có bằng chứng đầy đủ.
+
+### DEC-033 - Gói Gate 1 đầu tiên sẵn sàng để review
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Gói tài liệu đầu tiên (nguyên tắc, đặc tả, kế hoạch, danh sách việc) được khóa ở một phiên bản chính xác để review trước cổng duyệt Gate 1 (cổng cho phép bắt đầu xây dựng); vì bạn góp phần nên Demo phải review trước.
+
+### DEC-034 - Review đầu tiên không có bằng chứng đã đọc
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Demo đăng review "không có lỗi chặn" chỉ khoảng 1,5 phút sau khi gói được tạo, không có ghi chú nào cho thấy đã đọc 16 file.
+
+### DEC-035 - Người review chưa thể thấy tài liệu
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Kiểm tra cho thấy lúc Demo review, gói tài liệu chưa được đẩy lên GitHub, nên câu "đã kiểm dấu vân tay" không thể đúng; tài khoản Demo cũng có quyền ghi, nhiều hơn mức cần.
+
+### DEC-036 - Review phải có bằng chứng thật
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Review đầu tiên không chứng minh được người review đã đọc tài liệu.
+- Đã quyết: Không chấp nhận review đó. Từ đây, tài liệu phải được công bố trước, rồi người review đọc lại, trả lời từng câu hỏi, ghi ít nhất một dòng nhận xét và nói rõ cách kiểm dấu vân tay; thời điểm sửa sau khi công bố là bằng chứng.
+- Nếu muốn đổi: Chấp nhận review chỉ có kết luận. Lợi: nhanh hơn. Hại: review thành hình thức, công ty mất kiểm soát chéo.
+
+### DEC-037 - Review đầu tiên vẫn sơ sài sau khi công bố
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Sau khi gói được công bố, Demo sửa review sau chưa đầy 3 phút, chỉ ghi "không có lỗi" cho từng câu, vẫn không cho thấy đã xem xét đủ sâu.
+
+### DEC-038 - Bạn vẫn chấp nhận review đầu tiên
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Analyst đề nghị review lại có giới hạn thời gian, nhưng bạn là người duyệt nên chọn chấp nhận review của Demo dù không có bằng chứng xem xét tương xứng.
+
+### DEC-039 - Gate 1 đầu tiên được duyệt
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt gói đầu tiên, cho phép xây đợt việc đầu (giao diện, cổng chính, bản thử tái tạo); không cho phép triển khai, chi thêm, bật AI hay dùng thật.
+
+### DEC-040 - Trạng thái dự án đọc từ kho mã
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn biết dự án đang ở đâu mà không cần file bàn giao sau mỗi phiên.
+- Đã quyết: Một công cụ chỉ đọc tự tính trạng thái từ kho mã và hai sổ ghi (sổ quyết định và sổ tiến độ). Mỗi agent bắt đầu bằng việc chạy công cụ này và đọc các dòng cuối, và mỗi phiên ghi dòng mở và đóng.
+- Nếu muốn đổi: Viết file bàn giao sau mỗi phiên. Lợi: dễ đọc cho người mới. Hại: dễ lệch với thực tế và trùng lặp.
+
+### DEC-041 - Agent AI viết mã ngay trong kho mã này
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chọn ai xây đợt việc đầu và mã đặt ở đâu.
+- Đã quyết: Một agent AI viết mã (Codex, Cursor hoặc Claude Code) do bạn điều khiển sẽ xây. Mã nằm trong cùng kho mã, ở một thư mục và nhánh riêng, để bằng chứng nghiệm thu chỉ cần một mã phiên bản.
+- Nếu muốn đổi: Thuê một kỹ sư người thật. Lợi: có người chịu trách nhiệm và hiểu sâu mã. Hại: tốn tiền lương và chậm hơn.
+
+### DEC-042 - Cho phép cập nhật cấu trúc cơ sở dữ liệu chính (đợt 1)
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần chạy đăng nhập Google thật và thử giao diện trên cơ sở dữ liệu chính, lúc đó chưa có dữ liệu.
+- Đã quyết: Bạn cho phép áp các thay đổi cấu trúc đã chạy tốt trên bản thử vào cơ sở dữ liệu chính; chỉ cấu trúc, không nạp dữ liệu, không triển khai.
+
+### DEC-043 - Cho phép tạo dữ liệu thử giao diện trên cơ sở dữ liệu chính
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần ảnh chụp giao diện thật làm bằng chứng.
+- Đã quyết: Agent được dùng phiên đăng nhập của bạn để tạo vài bản ghi thử có nhãn rõ ràng và xem các màn hình. Không được ra phán quyết, duyệt, đổi cấu trúc, triển khai hay chi tiền; các bản ghi thử ở lại vì lịch sử không bao giờ bị xóa.
+
+### DEC-044 - Thiết kế vai trò GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn một vai trò cấp tổ chức tên GOD, được vượt qua quy tắc mà không phải xóa quy tắc.
+- Đã quyết: GOD chỉ được vượt các quy tắc quy trình: cổng duyệt, bước review của người thứ hai, mức đủ bằng chứng, xin phép từng việc, kết nạp thành viên. GOD không được vượt các quy tắc toàn vẹn: AI không có quyền quyết, thứ tự sự kiện, không dựng lại lịch sử, lưu giữ bản gốc. Mỗi lần vượt được ghi lại, không sửa được và mọi người đều thấy.
+- Nếu muốn đổi: Không có vai trò GOD. Lợi: kiểm soát chéo luôn giữ nguyên. Hại: khi chỉ có một người làm việc thì quy trình bị kẹt.
+- Nên xem lại: có
+
+### DEC-045 - Ai được cấp quyền GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần quyết ai được trao và thu hồi vai trò GOD.
+- Đã quyết: Có thể có nhiều người giữ GOD, nhưng chỉ chủ tổ chức (bạn) được cấp hoặc thu hồi; người giữ không tự cấp tiếp cho người khác. Bạn đã tự cấp GOD cho mình sau này (DEC-282).
+- Nếu muốn đổi: Cho đa số người giữ GOD cùng quyết. Lợi: không phụ thuộc một người. Hại: chậm hơn và dễ tranh chấp quyền lực.
+- Nên xem lại: có
+
+### DEC-046 - Chấp nhận bản mô tả sản phẩm v0.2
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-165
+- Chuyện gì: Bạn chấp nhận bản mô tả sản phẩm v0.2, chỉ thêm vai trò GOD và các câu "trừ khi có quyết định vượt quy tắc của GOD được ghi lại", không bỏ câu nào.
+
+### DEC-047 - Thông qua bộ nguyên tắc v0.2
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-055
+- Chuyện gì: Bạn thông qua bộ nguyên tắc v0.2, thêm vai trò GOD và các trường hợp GOD được vượt; chưa cho phép xây tính năng GOD.
+
+### DEC-048 - Gói GOD sẵn sàng để review
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Gói sửa đổi v0.2 cho vai trò GOD được khóa phiên bản để Demo review trước khi bạn duyệt.
+
+### DEC-049 - Review gói GOD chưa điền đủ
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Demo đăng review gói GOD nhưng các ô "đã đọc gì" và "kiểm dấu vân tay thế nào" vẫn còn chữ mẫu, nên chưa đạt quy trình của DEC-036.
+
+### DEC-050 - Review gói GOD đã hoàn thành
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Demo bổ sung danh sách phần đã đọc, thời gian và cách kiểm dấu vân tay; kết quả khớp và bạn chấp nhận review này.
+
+### DEC-051 - Gate 1 duyệt gói GOD
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt cho xây tính năng GOD, nhưng cấm cấp GOD cho ai hay ghi bất kỳ lần vượt nào trước khi tính năng được nghiệm thu ở Gate 2 (việc này xong ở DEC-207).
+
+### DEC-052 - Đánh dấu phiên bản đã duyệt và dọn nhánh
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Các phiên bản đã duyệt được gắn dấu cố định, hai review được đóng nhưng giữ lại làm bằng chứng, và các nhánh đã gộp được xóa.
+
+### DEC-053 - Đổi nhánh mặc định, giữ sản phẩm cũ làm lịch sử
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Nhánh mặc định của kho mã vẫn là sản phẩm cũ, nên bạn đổi tên nhánh cũ để giữ lịch sử, đặt nhánh mới làm mặc định và khóa không cho xóa hay ghi đè.
+
+### DEC-054 - Một gói sửa đổi v0.3 cho màn hình nghiệm thu
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Lần nghiệm thu Gate 2 đầu tiên cần toàn bộ giao diện, gồm phần bàn giao chưa được duyệt, và đợt kiểm tra quy trình có nhiều chỗ cần sửa chữ.
+- Đã quyết: Làm một gói sửa đổi v0.3 gồm các sửa chữ của đợt kiểm tra và thêm phần việc mới, đi theo trình tự: thông qua nguyên tắc, khóa phiên bản, Demo review, rồi bạn duyệt.
+
+### DEC-055 - Thông qua bộ nguyên tắc v0.3
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-074
+- Chuyện gì: Bạn thông qua bộ nguyên tắc v0.3, chỉ sửa phần mở đầu để công nhận các quy tắc vận hành do chủ tổ chức thông qua; không đổi điều khoản nào.
+
+### DEC-056 - Gói v0.3 sẵn sàng để review
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Gói sửa đổi v0.3 được khóa phiên bản, đề xuất thêm đợt việc thứ hai, và chờ Demo review.
+
+### DEC-057 - Review v0.3 sơ sài, mẫu đã in sẵn kết quả
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Demo review 4 file với 1 phút mỗi file và không ghi cách kiểm dấu vân tay; mẫu review do analyst soạn lại in sẵn kết quả mong đợi, nên không chứng minh Demo đã tự kiểm.
+
+### DEC-058 - Bằng chứng review bị sửa bằng tài khoản người duyệt
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Phần bằng chứng mới thêm vào review lại do tài khoản GitHub của bạn sửa, không phải tài khoản của Demo, nên không tính là bằng chứng của người review; Demo phải tự đăng bình luận.
+
+### DEC-059 - Demo tự đăng bằng chứng kiểm tra
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Demo tự đăng bình luận có kết quả kiểm dấu vân tay khớp, nhưng vẫn không nêu phần nào đã đọc cho từng câu hỏi.
+
+### DEC-060 - Chấp nhận review v0.3
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận review của Demo cho gói v0.3, ghi rõ các giới hạn: câu trả lời chung chung và chỉ bình luận riêng của Demo được tính là bằng chứng.
+
+### DEC-061 - Gate 1 duyệt v0.3, đợt việc thứ hai
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt gói v0.3, cho xây phần bàn giao, màn hình tiếp tục công việc và nửa sau của tính năng GOD; vẫn cấm triển khai, chi thêm, bật AI và đổi cơ sở dữ liệu chính khi chưa xin phép riêng.
+
+### DEC-062 - Ai có quyền phát hành bản dùng thật
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tài liệu đã duyệt nói đến "bản phát hành được cho phép riêng" nhưng không nói ai có quyền đó.
+- Đã quyết: Chỉ admin tổ chức đang là thành viên của dự án mới được ghi một lần phát hành. Người duyệt vẫn giữ quyền nghiệm thu Gate 2; hai quyền này tách nhau và không ai tự tạo ra quyền của người kia. Quyết định này không cho phép phát hành gì.
+- Nếu muốn đổi: Cho người duyệt cũng được phát hành. Lợi: nhanh hơn, ít người hơn. Hại: một người vừa nghiệm thu vừa đưa ra cho khách hàng, mất kiểm soát chéo.
+- Nên xem lại: có
+
+### DEC-063 - Gate 1 mở rộng sang đợt việc thứ ba
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Trên cùng gói v0.3 không đổi, bạn cho xây thêm phần kết nối AI, sao lưu và diễn tập khôi phục, đánh giá mô hình và chuẩn bị nghiệm thu; các việc cần tiền, khóa bí mật, triển khai hay dùng thật vẫn phải xin phép riêng.
+
+### DEC-064 - Cho phép cập nhật cơ sở dữ liệu chính (đợt 2)
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Ứng dụng chạy trên máy cần cơ sở dữ liệu chính có cấu trúc mới nhất.
+- Đã quyết: Bạn cho áp các thay đổi cấu trúc đã chạy tốt trên bản thử vào cơ sở dữ liệu chính, chỉ cấu trúc, không nạp dữ liệu, không chạy kiểm thử trên đó.
+
+### DEC-065 - Ủy quyền thường trực giữ cơ sở dữ liệu chính khớp bản thử
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-066
+- Chuyện gì: Bạn cho phép mỗi thay đổi cấu trúc đã qua bản thử được áp ngay vào cơ sở dữ liệu chính mà không cần hỏi từng đợt.
+
+### DEC-066 - Cơ sở dữ liệu chính là môi trường chưa dùng thật; mỗi lần cập nhật phải xin phép
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Đợt kiểm tra quy trình thấy ủy quyền thường trực ở DEC-065 vi phạm quy tắc xin phép từng việc, và cơ sở dữ liệu chính chưa có trạng thái rõ.
+- Đã quyết: Cơ sở dữ liệu chính chỉ chứa dữ liệu thử có nhãn cho đến khi dựng môi trường dùng thật bằng một lần chuyển đổi sạch; từ đó không giữ khóa của môi trường thật trên máy nhà phát triển. Mỗi lần đẩy thay đổi cấu trúc vào đó cần bạn cho phép rõ trong phiên, nêu tên file, và được ghi lại kèm dấu vân tay. Không nạp dữ liệu, không chạy kiểm thử trên đó, không triển khai.
+- Nếu muốn đổi: Quay lại ủy quyền thường trực. Lợi: nhanh hơn, bạn ít bị hỏi. Hại: thay đổi vào cơ sở dữ liệu chính không còn có người kiểm từng lần.
+- Nên xem lại: có
+
+### DEC-067 - Demo là người review bằng chứng
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-362
+- Chuyện gì: Cần một người tách khỏi bạn để kiểm bằng chứng kiểm thử.
+- Đã quyết: Demo kiểm mỗi tiêu chí nghiệm thu có thử được không, và trước khi bạn nghiệm thu thì kiểm bằng chứng có thật sự chứng minh tiêu chí. Người điều khiển agent viết mã không bao giờ tự duyệt bằng chứng. Demo đã nghỉ, nên vai trò này đang trống và chế độ một người đang thay thế (DEC-362).
+- Nếu muốn đổi: Chỉ định người review bằng chứng mới. Lợi: có lại kiểm soát chéo trước khi nghiệm thu. Hại: cần thêm người và thời gian.
+- Nên xem lại: có
+
+### DEC-068 - Chỉ người review bằng chứng được chấm tiêu chí
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-283
+- Chuyện gì: Ứng dụng lúc đó cho bất kỳ thành viên nào chấm, nêu lỗi và đóng lỗi.
+- Đã quyết: Chỉ người review bằng chứng được chỉ định mới được chấm tiêu chí của một bản giao, không bao giờ là người góp phần hay người nộp. Thành viên nào cũng được nêu lỗi; lỗi do người duyệt hoặc người nêu đóng. Ở chế độ một người, bạn dùng quyền GOD để vượt phần này (DEC-283).
+
+### DEC-069 - Bạn đẩy mã, Demo duyệt yêu cầu gộp mã
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-087
+- Chuyện gì: Bạn chọn cách: agent chỉ lưu trên máy, bạn đẩy mã và mở yêu cầu gộp mã (PR), Demo duyệt vì GitHub không cho tác giả tự duyệt.
+
+### DEC-070 - Duyệt yêu cầu gộp mã phải ghi đã kiểm gì
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-077
+- Chuyện gì: Các lần duyệt PR của Demo không nói đã kiểm gì, nên bạn bắt buộc mỗi lần duyệt phải có dòng "Đã kiểm:" và một kiểm tra tự động chặn gộp nếu thiếu.
+
+### DEC-071 - Không mua gói bảo mật trả phí của GitHub
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: GitHub bán gói chặn lộ khóa bí mật và gói quét mã, tính phí theo mỗi người commit.
+- Đã quyết: Chưa mua. Khóa bí mật được chặn bằng công cụ miễn phí trong bước kiểm tra bắt buộc và trước khi đẩy mã; quét mã dùng công cụ miễn phí. Công ty chấp nhận rủi ro: một khóa có thể lên GitHub trước khi bị chặn, khi đó phải đổi khóa. Xem lại khi dựng môi trường thật hoặc khi có người thứ hai commit.
+- Nếu muốn đổi: Mua hai gói này. Lợi: chặn khóa bí mật trước khi lên GitHub và quét mã sâu hơn. Hại: tốn tiền theo số người commit.
+- Nên xem lại: có
+
+### DEC-072 - Chấp nhận các lựa chọn mặc định của bản sửa đổi v0.4
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản sửa đổi v0.4 có nhiều câu hỏi mở về quy trình và chất lượng.
+- Đã quyết: Không có người thiết kế riêng; người duyệt chấp nhận thiết kế màn hình, và người review bằng chứng kiểm từng màn hình qua ảnh chụp tự động. Lỗ hổng bảo mật nghiêm trọng phải sửa trong 7 ngày, mức cao trong 30 ngày, mức thấp xem hằng tháng. Bạn là người duy nhất commit; phiên đăng nhập hết hạn sau 7 ngày không dùng; mỗi tháng có một buổi xem lại quy trình.
+- Nếu muốn đổi: Rút ngắn thời hạn sửa lỗ hổng. Lợi: khách hàng ít bị phơi nhiễm hơn. Hại: tốn công và có thể làm chậm việc khác.
+- Nên xem lại: có
+
+### DEC-073 - Chỉ admin tổ chức chỉ định người review bằng chứng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần quyết ai chỉ định và thay người review bằng chứng của một dự án.
+- Đã quyết: Chỉ admin tổ chức (S) được chỉ định và thay, giống như chỉ định người duyệt, để người duyệt không tự chọn người kiểm bằng chứng của mình. Với dự án đầu, bạn giữ cả hai vai nên thực tế chưa đổi.
+- Nếu muốn đổi: Cho người duyệt tự chọn. Lợi: nhanh hơn. Hại: người duyệt chọn người kiểm chính mình, mất tính độc lập.
+- Nên xem lại: có
+
+### DEC-074 - Thông qua bộ nguyên tắc v0.4
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-081
+- Chuyện gì: Bạn thông qua bộ nguyên tắc v0.4, thêm các quy tắc về vai trò, tiêu chuẩn review, kiểm soát bàn giao, bảo mật, agent được dùng, định nghĩa "xong" và xem lại quy trình hằng tháng; các quy tắc này được giữ ở các bản sau.
+
+### DEC-075 - Gate 1 duyệt bản sửa đổi v0.4
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Sau khi Demo review và các lỗi tìm thấy đều được sửa, bạn duyệt v0.4, cho xây phần bảo mật, bằng chứng và chất lượng; không cho phép chi tiền, triển khai, phát hành hay dùng GOD.
+
+### DEC-076 - Cách gộp 15 yêu cầu gộp mã nối tiếp nhau
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Để gộp 15 PR nối tiếp, bạn tạm tắt một quy tắc bảo vệ; trong khoảng gần 30 phút cả quy tắc PR bị gỡ và 10 PR được gộp chỉ với kiểm tra tự động, nên bài học là sau này mở từng PR một.
+
+### DEC-077 - Duyệt yêu cầu gộp mã không cần ghi chú
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-087
+- Chuyện gì: Bạn thấy yêu cầu dòng "Đã kiểm:" khi duyệt PR là quá chặt.
+- Đã quyết: Một PR được gộp khi một người không phải tác giả duyệt đúng phiên bản mới nhất; ghi chú là tùy chọn. Review ở các cổng duyệt và review bằng chứng vẫn phải đủ sâu. Sau này PR của bạn không cần ai duyệt nữa (DEC-087).
+
+### DEC-078 - Phiên làm việc trên đám mây và khóa bí mật
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-081
+- Chuyện gì: Bạn muốn agent làm việc đầy đủ trong phiên trên đám mây và đưa toàn bộ biến môi trường vào đó.
+- Đã quyết: Lúc đầu agent chỉ commit, bạn tự đẩy và mở PR; phần này sau đó được thay, agent được đẩy nhánh riêng của phiên (DEC-081). Môi trường đám mây cá nhân của bạn chứa mọi khóa, kể cả khóa của môi trường thật; ai dùng môi trường đó đều đọc được. Khóa thật chỉ được dùng cho việc mà phiên trên máy cũng được làm, và xem lại khi dựng môi trường thật.
+- Nếu muốn đổi: Bỏ các khóa của môi trường thật khỏi môi trường đám mây. Lợi: giảm nguy cơ lộ khóa. Hại: phiên đám mây không làm được những việc cần khóa đó.
+- Nên xem lại: có
+
+### DEC-079 - Việc cơ sở dữ liệu chạy trên máy Mac của bạn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Phiên AI trên đám mây không kết nối được tới cơ sở dữ liệu vì đường mạng bị giới hạn, và cách đi vòng đã bị hệ thống an toàn chặn.
+- Đã quyết: Các việc cần cơ sở dữ liệu chạy trong một phiên trên máy Mac của bạn, điều khiển từ xa qua web hoặc ứng dụng. Phiên đó tuân theo mọi quy tắc của phiên trên máy, kể cả xin phép từng lần cập nhật cơ sở dữ liệu chính.
+- Nếu muốn đổi: Thuê một máy chủ riêng cho agent. Lợi: không phụ thuộc máy bạn phải bật. Hại: tốn tiền và công quản lý, thêm một nơi giữ khóa.
+
+### DEC-080 - Cho agent đẩy nhánh riêng của phiên đám mây
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-081
+- Chuyện gì: Nút tạo PR không hiện khi agent chưa đẩy nhánh, nên bạn chọn sửa nguyên tắc để agent được đẩy nhánh của chính phiên đám mây đó.
+
+### DEC-081 - Thông qua bộ nguyên tắc v0.5: agent được đẩy nhánh riêng
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-087
+- Chuyện gì: Bạn thông qua bộ nguyên tắc v0.5: trong phiên đám mây agent được đẩy nhánh riêng của phiên, không bao giờ đẩy nhánh chính, nhánh khác hay dấu phiên bản, không ghi đè, không mở, duyệt hay gộp PR; duyệt PR không cần ghi chú.
+
+### DEC-082 - Gate 1 duyệt bản sửa đổi v0.5
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Sau review của Demo không có lỗi, bạn duyệt v0.5; không thêm việc mới, chỉ cho quy tắc v0.5 áp dụng cho các việc đã được duyệt trước.
+
+### DEC-083 - Chứng nhận máy trạm có hiệu lực 30 ngày
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần quyết bao lâu thì máy trạm chạy AI phải chứng nhận lại, và hai việc nhỏ về cập nhật cơ sở dữ liệu và khóa truy cập.
+- Đã quyết: Chứng nhận mức T2 của máy trạm có hiệu lực tối đa 30 ngày, và mất hiệu lực ngay khi đổi cấu hình hay bị thu hồi. Các thay đổi cơ sở dữ liệu chính được gộp vào một lần xin phép sau. Bạn bật khóa truy cập cho phần mềm AI trên máy của mình.
+- Nếu muốn đổi: Rút xuống 7 ngày. Lợi: phát hiện máy đổi cấu hình sớm hơn. Hại: chủ máy phải chứng nhận lại thường xuyên.
+
+### DEC-084 - Ghi chứng nhận máy trạm và kết quả đánh giá trên cơ sở dữ liệu chính
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-235
+- Chuyện gì: Cần chọn nơi ghi việc ghép máy trạm, chứng nhận và kết quả đánh giá AI.
+- Đã quyết: Ghi trên cơ sở dữ liệu chính, qua ứng dụng chạy trên máy bạn, dưới dạng dữ liệu thử có nhãn và chỉ dùng dữ liệu giả lập. Sau này máy trạm và chứng nhận được ghi trên môi trường thử nghiệm thật thay vào đó (DEC-235).
+
+### DEC-085 - Agent tự sửa mô tả PR; đánh giá AI chạy trên máy trạm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mô tả PR được tạo tự động đã sai bốn lần, và cần cách đánh giá AI khi chưa được bật mô hình nào.
+- Đã quyết: Với PR từ nhánh của chính mình, agent tự sửa mô tả khi sai và báo bạn mỗi lần; không bao giờ đổi mã, kiểm tra hay phần duyệt, và không sửa PR của người khác. Việc đánh giá AI chạy bằng một lệnh trên máy trạm với dữ liệu giả lập, không cần máy chủ và không ghi gì lên cơ sở dữ liệu chính.
+- Nếu muốn đổi: Agent phải hỏi trước mỗi lần sửa mô tả. Lợi: Bạn kiểm từng thay đổi. Hại: chậm và bạn bị hỏi nhiều hơn.
+
+
+### DEC-086 - PR của bạn không cần người duyệt; gom việc liên quan vào một PR
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-097, DEC-169
+- Chuyện gì: Kiểm tra lại cho thấy 54 PR đã merge đều có "duyệt" nhưng không ai thật sự xem nội dung. Việc duyệt chỉ làm chậm, không thêm an toàn.
+- Đã quyết: PR do tài khoản của bạn mở sẽ merge khi các kiểm tra tự động đạt. Người duyệt chỉ cần khi bạn yêu cầu. PR của người khác vẫn cần một người khác duyệt. PR đổi code, công cụ hoặc cấu hình CI còn cần một agent AI độc lập review (chỉ là bằng chứng, không phải duyệt). Các việc của cùng một tính năng đi chung một nhánh và một PR, mỗi việc một commit.
+- Nếu muốn đổi: Bắt buộc người thứ hai duyệt mọi PR, kể cả của bạn. Lợi: có hai người chịu trách nhiệm cho mỗi thay đổi. Hại: chậm hơn nhiều, và trước đây việc duyệt này chỉ là hình thức.
+- Nên xem lại: có
+
+### DEC-087 - Thông qua hiến chương bản 0.6
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn thông qua hiến chương bản 0.6, đưa quy tắc PR của DEC-086 vào văn bản chính thức.
+
+### DEC-088 - Gate 1 duyệt bản sửa 0.6
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho bản sửa 0.6 (chỉ đổi cách kiểm soát giao hàng), sau khi Demo đã review.
+
+### DEC-089 - Đánh giá AI đo đúng tính năng mà ứng dụng dùng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bộ bài kiểm tra AI cũ giả định AI làm nhiều việc (hỏi câu, viết tiêu chí, chia việc). Thực tế ứng dụng chỉ dùng AI cho một việc: đề xuất sửa bản nháp.
+- Đã quyết: Đánh giá AI chỉ đo việc đề xuất bản nháp, đúng như ứng dụng dùng. Một model AI được công nhận đạt khi chạy bộ đánh giá trên máy của người dùng, không cần môi trường xem trước trên cloud. Phần phía server được kiểm bằng test của ứng dụng.
+- Nếu muốn đổi: Chỉ công nhận model khi chạy đánh giá trên môi trường cloud giống thật. Lợi: sát với cách khách hàng dùng hơn. Hại: phải dựng môi trường trước, chậm và tốn tiền.
+
+### DEC-090 - Gate 1 duyệt bản sửa 0.7
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho bản sửa 0.7 (cách đánh giá AI theo DEC-089), sau khi Demo đã review.
+
+### DEC-091 - Demo review đáp án chuẩn của bộ bài kiểm tra AI
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bộ bài kiểm tra AI mới cần một người kiểm tra đáp án chuẩn trước khi khóa lại. Quy trình nói người chấm không được là chủ máy đang kiểm tra (bạn).
+- Đã quyết: Demo review đáp án chuẩn. Đây là một ngoại lệ có ghi lại so với quy trình. Người chấm các lần chạy thật sẽ được chọn sau.
+
+### DEC-092 - Khóa bộ bài kiểm tra AI bản 0.2
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Demo đã review đáp án chuẩn và không thấy lỗi. Một tình huống (bản nháp đã cũ) khó đo bằng bài kiểm tra AI.
+- Đã quyết: Bộ bài kiểm tra bị khóa, không sửa nữa. Muốn đổi thì làm một bộ mới (0.3) có review và khóa riêng. Tình huống bản nháp cũ được kiểm bằng test của ứng dụng.
+- Nếu muốn đổi: Cho phép sửa nhỏ trực tiếp vào bộ đã khóa. Lợi: nhanh hơn khi thấy lỗi nhỏ. Hại: kết quả đánh giá cũ và mới không còn so sánh được, mất tính tin cậy.
+
+### DEC-093 - Đề xuất AI sai cấu trúc bị từ chối
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: AI có thể trả về đề xuất không giữ đúng các trường và kiểu dữ liệu của bản nháp. Quy tắc gốc không nói phải làm gì.
+- Đã quyết: Đề xuất AI sai cấu trúc bị từ chối, không lưu, việc AI đó kết thúc với lý do "kết quả không hợp lệ". Người dùng vẫn có thể sửa tay. Muốn thử lại thì gửi yêu cầu mới.
+- Nếu muốn đổi: Lưu đề xuất sai nhưng đánh dấu và chặn nút áp dụng. Lợi: người dùng vẫn thấy được phần AI làm. Hại: dữ liệu rác nằm trong hệ thống, dễ bị áp dụng nhầm.
+
+### DEC-094 - Thành viên chỉ được gửi đề xuất dạng "thủ công"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một thành viên có thể gửi nội dung tùy ý và tự gắn nhãn "do AI tạo", vượt qua kiểm tra cấu trúc. Như vậy nguồn gốc dữ liệu không đáng tin.
+- Đã quyết: Thành viên chỉ được gửi đề xuất với nhãn "thủ công". Nhãn "AI" chỉ đến từ bộ kết nối AI, nơi có kiểm tra cấu trúc và ghi nguồn gốc. Giao diện không đổi.
+- Nếu muốn đổi: Cho thành viên gắn nhãn "AI" nhưng kiểm cấu trúc. Lợi: linh hoạt hơn. Hại: không biết chắc nội dung nào thật sự do AI tạo.
+
+### DEC-095 - Câu hỏi và giả định của thành viên cũng chỉ là "thủ công"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: DEC-094 chỉ xử lý đề xuất. Câu hỏi và giả định vẫn cho thành viên tự gắn nhãn "AI".
+- Đã quyết: Thành viên ghi câu hỏi và giả định chỉ với nhãn "thủ công". Nhãn "AI" trong phần khám phá yêu cầu chỉ đến từ bộ kết nối AI. Dữ liệu cũ không bị đụng.
+- Nếu muốn đổi: Giữ nhãn "AI" cho câu hỏi và giả định. Lợi: không có. Hại: nguồn gốc dữ liệu lại không đáng tin như trước DEC-094.
+
+### DEC-096 - PR chỉ đổi dòng trạng thái tự sinh không cần agent review
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Có PR chỉ cập nhật một đoạn trạng thái do công cụ tự sinh. Quy tắc cũ vẫn đòi agent review, dù kiểm tra tự động đã chứng minh đoạn đó đúng.
+- Đã quyết: PR chỉ đổi đúng đoạn tự sinh đó thì miễn agent review. Mọi thay đổi khác, kể cả sửa tay đoạn đó, vẫn cần review.
+- Nếu muốn đổi: Bỏ miễn trừ, review mọi PR. Lợi: quy tắc đơn giản, không ngoại lệ. Hại: tốn thời gian review thứ mà máy đã kiểm.
+
+### DEC-097 - Kiểm soát quyền vào kho code
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-424
+- Chuyện gì: Bạn muốn mọi người (người hoặc agent) trừ bạn phải sửa qua PR và cần người khác duyệt. Kiểm tra cho thấy chỉ một nhánh có bảo vệ, và người có quyền ghi có thể tự làm kiểm tra duyệt đi qua.
+- Đã quyết: Thay đổi phần cấu hình CI phải có người sở hữu code duyệt (PR của bạn thì Demo duyệt), áp dụng sau bản sửa 0.8. Ngay bây giờ: khóa các tag lưu vết và nhánh cũ, không ai xóa hay sửa được. Thành viên mới chỉ được quyền đọc, không được quyền ghi, đến khi quy tắc mới chạy.
+- Nếu muốn đổi: Dùng duyệt bắt buộc có sẵn của GitHub và cho bạn quyền vượt. Lợi: đơn giản, GitHub tự làm. Hại: quyền vượt cũng bỏ qua cả kiểm tra tự động.
+- Nên xem lại: có
+
+### DEC-098 - Agent nên có tài khoản GitHub riêng (về nguyên tắc)
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-145, DEC-389
+- Chuyện gì: Mọi việc của agent chạy dưới tài khoản của bạn, nên GitHub coi đó là PR của bạn và merge không cần người duyệt.
+
+### DEC-099 - Chỉ tính lượt duyệt từ danh sách người được chỉ định
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hệ thống đếm lượt duyệt của bất kỳ ai khác tác giả, kể cả người chỉ có quyền đọc. Vậy một người ngoài có thể duyệt cho qua một PR.
+- Đã quyết: Chỉ lượt duyệt của người trong danh sách cố định mới được tính. Danh sách đọc từ nhánh chính, nên một PR không thể tự thêm người duyệt cho mình. Áp dụng sau Gate 1 của bản 0.8. Bạn cũng yêu cầu kit SDD hỏi và kiểm các giá trị riêng của từng dự án (ai là người duyệt, ai giữ quyền cao nhất) khi cài.
+- Nếu muốn đổi: Dùng tính năng người duyệt bắt buộc của GitHub. Lợi: không cần tự viết kiểm tra. Hại: phụ thuộc cấu trúc team của GitHub, hoặc Demo phải duyệt mọi PR của bạn.
+- Nên xem lại: có
+
+### DEC-100 - Danh sách người duyệt là bạn và Demo
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: DEC-099 ghi hai chi tiết mà bạn chưa chọn: ai trong danh sách và khi nào bắt đầu.
+- Đã quyết: Danh sách gồm bạn và Demo, bắt đầu từ Gate 1 của bản 0.8. Trước đó, bất kỳ ai khác tác giả duyệt đều được tính.
+- Nếu muốn đổi: Bật danh sách ngay. Lợi: đóng lỗ hổng sớm hơn. Hại: trái với văn bản hiến chương đang có hiệu lực.
+
+### DEC-101 - Ưu tiên việc SDD trước
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-118
+- Chuyện gì: Bạn muốn dùng SDD cho các dự án khác sớm nhất có thể, qua các kênh phân phối của CyberOS.
+- Đã quyết: Việc SDD (kit, phân phối, kiểm tra quy trình, bản sửa 0.8) và việc đóng mọi phát hiện kiểm toán được làm trước. Một phát hiện chỉ tính là đã xử lý khi có bằng chứng.
+- Nếu muốn đổi: Ưu tiên tính năng sản phẩm CyberOS trước. Lợi: sản phẩm ra sớm hơn. Hại: SDD chưa dùng được cho dự án khác.
+
+### DEC-102 - Dự án ngoài chỉ có giao diện chỉ-đọc
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-166
+- Chuyện gì: Câu hỏi là dự án ngoài cài kit SDD có được giao diện web riêng không.
+
+### DEC-103 - Kit SDD phân phối kín, không mã nguồn mở
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-105
+- Chuyện gì: Cần chọn cách đưa kit SDD ra ngoài CyberSkill. Bạn muốn sau này có thể thu tiền từ các module.
+- Đã quyết: Kit không công khai. Mỗi dự án ngoài được cấp quyền riêng. Hồ sơ và code của CyberOS không bao giờ nằm trong bản phát hành. Cần có điều khoản khách hàng (giấy phép) trước khi giao cho dự án ngoài đầu tiên.
+- Nếu muốn đổi: Mở mã nguồn (ví dụ giấy phép Apache). Lợi: dễ lan rộng, cộng đồng đóng góp. Hại: mất khả năng thu tiền và kiểm soát.
+- Nên xem lại: có
+
+### DEC-104 - Cách làm việc: hỏi quyết định kèm lựa chọn, làm theo lô và song song
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-168
+- Chuyện gì: Bạn muốn agent hỏi quyết định một cách rõ ràng và làm việc nhanh hơn.
+- Đã quyết: Mỗi quyết định được hỏi kèm các lựa chọn, ưu nhược điểm và một đề xuất. Các câu hỏi độc lập có thể hỏi cùng lúc. Việc làm theo lô (một PR mỗi lô, một commit mỗi việc) và song song khi có thể.
+- Nếu muốn đổi: Hỏi từng câu một. Lợi: Bạn tập trung hơn. Hại: chậm hơn khi có nhiều câu độc lập.
+
+### DEC-105 - Kit được cài từ kênh của CyberOS, không chép vào dự án
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-108, DEC-110
+- Chuyện gì: Bạn muốn giữ mọi thứ trong CyberOS mà khách vẫn nhận cập nhật tự động "như Apple".
+- Đã quyết: Mỗi bản kit được CyberOS ký số. Dự án chỉ lưu hồ sơ của mình và số phiên bản kit. Kit được tải về khi chạy, kiểm chữ ký rồi mới dùng, có token giấy phép. Một quy trình tự động mở PR khi có phiên bản mới. Cách này thay cho ý tưởng kho kit riêng ở DEC-103.
+- Nếu muốn đổi: Gửi bản sao kit đã ký cho từng dự án. Lợi: không phụ thuộc kênh tải. Hại: code kín nằm trong mọi dự án, dự án công khai sẽ lộ code.
+
+### DEC-106 - Dự án gam chạy thử kit SDD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần một dự án thật để thử kit SDD. Dự án gam đang dùng phiên bản CyberOS cũ.
+- Đã quyết: gam là dự án thử đầu tiên. Trước tiên dọn sạch phần CyberOS cũ và file thừa, rồi cài kit theo cách của DEC-105. Hồ sơ SDD của gam sẽ công khai vì gam công khai, còn kit vẫn kín. Điều kiện thêm ở DEC-123.
+- Nếu muốn đổi: Chạy song song CyberOS cũ và SDD. Lợi: ít rủi ro gián đoạn. Hại: hai hệ thống chồng nhau, khó biết cái nào đúng.
+
+### DEC-107 - Kit đăng trên kho gói của GitHub
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã sửa bởi DEC-110
+- Chuyện gì: Chọn định dạng gói cho kit: một gói trên kho của GitHub, tải bằng một chương trình nhỏ không cần cài thêm công cụ.
+
+### DEC-108 - Tên gói kit, bộ cài nhỏ, và chỉ bạn phát hành
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chốt tên gói, cách bộ cài đến được dự án, và ai được phát hành phiên bản mới.
+- Đã quyết: Gói tên "sdd-kit". Mỗi dự án lưu một file cài nhỏ chỉ để tải và kiểm chữ ký. Một phiên bản mới chỉ ra đời khi bạn gắn tag phát hành. Agent không bao giờ gắn tag.
+- Nếu muốn đổi: Phát hành tự động sau mỗi lần merge. Lợi: nhanh, không cần bạn. Hại: mất bước kiểm soát của người, dễ phát hành bản lỗi.
+
+### DEC-109 - Agent gợi ý tiêu đề, mô tả và lời nhắc review cho PR
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-169
+- Chuyện gì: Bạn muốn khi đến lúc mở PR, agent gợi ý sẵn nội dung để bạn đỡ phải viết.
+- Đã quyết: Agent đưa tiêu đề, mô tả lấy từ hồ sơ, và (khi cần agent review) lời nhắc sẵn cho phiên review. Lúc đó bạn vẫn tự mở PR. Sau này DEC-169 cho agent tự mở PR.
+
+### DEC-110 - Dự án công khai đọc kit bằng token chỉ-đọc riêng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Với dự án công khai, người ngoài có thể tạo bản sao và chạy quy trình để lấy kit kín và in ra công khai.
+- Đã quyết: Dự án công khai chỉ đọc kit bằng một token chỉ-đọc lưu dạng bí mật, và người ngoài không bao giờ nhận được bí mật đó. Gói kit không cấp quyền trực tiếp cho dự án công khai. Dự án kín vẫn được cấp quyền trực tiếp.
+- Nếu muốn đổi: Chuyển gam thành dự án kín. Lợi: đơn giản, không cần token. Hại: mất tính công khai của gam.
+
+### DEC-111 - Xóa 18 bí mật cũ của CyberOS bản 1
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: 18 bí mật cũ (mật khẩu, khóa) của CyberOS bản 1 có thể bị lộ cho bất kỳ ai có quyền ghi. Quyết định: Bạn xem lại, đổi khóa nào còn dùng, rồi xóa.
+
+### DEC-112 - Chỉ bạn được tạo, sửa, xóa tag phát hành kit
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ai tạo được tag phát hành kit thì người đó ký được một bản kit. Hiện nhiều người có thể làm việc này.
+- Đã quyết: Một quy tắc của GitHub khóa các tag phát hành kit. Chỉ một team có duy nhất bạn được vượt qua. Admin vẫn có thể đổi quy tắc này.
+- Nếu muốn đổi: Không cho ai vượt, bạn tự thêm mình mỗi lần phát hành. Lợi: chặt hơn. Hại: thêm bước thủ công mỗi lần.
+
+### DEC-113 - Chuyển 18 bí mật cũ vào môi trường bảo vệ
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-114
+- Chuyện gì: Một phiên ghi nhận các bí mật còn dùng, nên đề xuất chuyển chúng vào khu bảo vệ thay vì xóa.
+
+### DEC-114 - 18 bí mật cũ đã chết; DEC-111 hoàn tất, DEC-113 bị hủy
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hai phiên ghi hai câu trả lời trái nhau. Bạn xác nhận các bí mật đã không còn dùng, nên việc xóa theo DEC-111 là xong.
+
+### DEC-115 - gam cài kit với các giá trị đã chọn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi cài kit cho gam, cần chốt vài giá trị. Tám nhân viên có quyền ghi ở gam có thể đọc token kit, tức là đọc được kit kín.
+- Đã quyết: Chấp nhận rủi ro này, vì nhân viên là người trong công ty. Người ngoài vẫn không lấy được token. Demo là người review bằng chứng của gam. PR của bạn miễn duyệt như ở CyberOS. Kit được sửa để cho phép cả thư mục gốc là nơi chứa code.
+- Nếu muốn đổi: Đặt token sau bước bạn duyệt mỗi lần chạy. Lợi: nhân viên không tự đọc được kit. Hại: mỗi lần chạy kiểm tra đều phải chờ bạn.
+
+### DEC-116 - Dự án AI thử nghiệm tách ra kho riêng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một kỹ sư làm một mảng AI (nhiều PR nháp) nằm ngoài quy trình SDD và chưa được duyệt kế hoạch.
+- Đã quyết: Mảng AI là thử nghiệm, chuyển sang kho riêng, không merge vào CyberOS cho đến khi có bản sửa nền tảng và Gate 1 cho nó. Kiểm tra tự động từ chối mọi thay đổi ngoài các thư mục SDD quản lý. Không có ngoại lệ nào cho việc dùng AI trên cloud.
+- Nếu muốn đổi: Giữ mảng AI trong kho CyberOS trên nhánh riêng. Lợi: kỹ sư làm tiếp dễ hơn. Hại: kỹ sư giữ quyền ghi trên CyberOS, trái với DEC-097.
+
+### DEC-117 - Chỉ bạn và Demo giữ quyền ghi trên CyberOS
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-130
+- Chuyện gì: Kiểm tra cho thấy mười tài khoản có quyền ghi, nên quy tắc của DEC-097 thực ra chưa chạy. Quyết định: hạ mọi tài khoản khác xuống quyền phân loại (không ghi được).
+
+### DEC-118 - Thứ tự đến Gate 2 đầu tiên
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần đặt các bước đến lần nghiệm thu (Gate 2) đầu tiên vào kế hoạch.
+- Đã quyết: Thứ tự là: bản sửa 0.8 qua Gate 1, rồi môi trường xem trước (cần duyệt riêng), bản giao hàng tích hợp, Demo review bằng chứng, rồi Gate 2. Một việc nhập dữ liệu không nằm trong Gate 2 đầu tiên.
+
+### DEC-119 - Duyệt điều kiện hoàn thành kiểm toán lần 4 và cho làm 4 lô sửa
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Kiểm toán lần 4 đề xuất điều kiện hoàn thành và bốn lô sửa (hồ sơ, bảo mật, giao diện, kiểm tra).
+- Đã quyết: Bạn duyệt cả bốn lô. Mỗi sửa là một commit kèm test chứng minh lỗi. Không đẩy lên, không merge, không đổi cài đặt nếu bạn chưa cho phép từng việc.
+
+### DEC-120 - File đính kèm lưu trong kho lưu trữ kín
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tính năng đính kèm bằng chứng cần một nơi lưu file thật.
+- Đã quyết: File lưu trong một kho kín của Supabase, chỉ thành viên dự án mới xem được. Làm trên môi trường thử trước, lên môi trường thật chỉ khi bạn cho phép. Không thêm chi phí.
+- Nếu muốn đổi: Hoãn tính năng đính kèm. Lợi: ít việc trước mắt. Hại: chặn một tiêu chí nghiệm thu ở Gate 2.
+
+### DEC-121 - Các lỗ hổng đặc tả của kiểm toán lần 4 vào bản sửa 0.8
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Kiểm toán lần 4 tìm ra vài chỗ đặc tả còn thiếu (trợ năng, giới hạn mã ghép nối, quyền đọc trước khi được nhận, trạng thái từ chối, kit là sản phẩm hay không).
+- Đã quyết: Tất cả vào bản sửa 0.8, để một lần review và một Gate 1 giải quyết hết. Lỗi code không cần đổi văn bản thì sửa ngay.
+
+### DEC-122 - Bốn quy tắc làm việc được ghi rõ
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-408
+- Chuyện gì: Kiểm toán thấy một số thói quen làm việc chưa được viết thành quy tắc.
+- Đã quyết: (1) PR có agent review được merge khi không còn lỗi mức trung bình trở lên, lỗi nhỏ sửa ở PR sau. (2) Mọi thay đổi cài đặt GitHub, Supabase, Vercel phải có một dòng quyết định trước và một dòng xác nhận sau. (3) Phiên phân tích và phiên viết code là hai phiên khác nhau. (4) Demo review bằng chứng có hạn trước Gate 2.
+- Nếu muốn đổi: Cho phép merge khi còn lỗi trung bình, có ghi lại. Lợi: nhanh hơn. Hại: lỗi thật có thể vào sản phẩm.
+- Nên xem lại: có
+
+### DEC-123 - Trước khi chạy thử kit: giấy phép, quản lý khóa ký, token mới
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-131
+- Chuyện gì: Kiểm toán thấy kit chưa có điều khoản khách hàng, chưa có cách giữ và thu hồi khóa ký, và token đang dùng quá rộng.
+- Đã quyết: Việc chạy thử ở gam chờ ba thứ: điều khoản giấy phép, quy trình giữ, đổi và thu hồi khóa ký, và token chỉ-đọc mới. Các sửa code của kit vào bản phát hành tiếp theo, chỉ bạn gắn tag.
+- Nếu muốn đổi: Chạy thử ngay và sửa song song trước khi có khách ngoài. Lợi: thử sớm hơn. Hại: chạy khi chưa có giấy phép và chưa có cách thu hồi khóa nếu lộ.
+- Nên xem lại: có
+
+### DEC-124 - Xử lý các phát hiện kiểm toán lần 4 chưa sửa
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt cách xử lý từng phát hiện còn lại (hoãn, chấp nhận, hoặc sửa sau), mỗi cái có người chịu trách nhiệm và hạn.
+
+### DEC-125 - Trừ ngân sách AI theo chi phí nhà cung cấp báo
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-128
+- Chuyện gì: Khi việc AI xong, cần biết trừ ngân sách theo con số nào. Quyết định ban đầu: theo chi phí được báo, không có thì theo ước tính.
+
+### DEC-126 - Cờ bảo trì khi đang khôi phục hệ thống
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-452
+- Chuyện gì: Khi đang khôi phục dữ liệu, hệ thống cần ngừng nhận thay đổi.
+- Đã quyết: Một cờ bảo trì cấp tổ chức nằm trong cơ sở dữ liệu. Khi bật, mọi thao tác ghi bị từ chối và giao diện hiện trạng thái chỉ-đọc. Bật và tắt không cần triển khai lại.
+- Nếu muốn đổi: Dùng biến cấu hình lúc triển khai. Lợi: đơn giản. Hại: phải triển khai lại, và vẫn có đường ghi trực tiếp không bị chặn.
+
+### DEC-127 - Bằng chứng có file đính kèm phải ghi đủ người làm, thời điểm, dấu vân tay
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bằng chứng có các trường người thực hiện, thời điểm quan sát và mã kiểm của kết quả. Chưa rõ khi nào bắt buộc.
+- Đã quyết: Bắt buộc với bằng chứng có file đính kèm, tùy chọn với loại khác.
+- Nếu muốn đổi: Bắt buộc với mọi bằng chứng. Lợi: hồ sơ đầy đủ hơn. Hại: phải sửa cơ sở dữ liệu và luồng làm việc hiện tại.
+
+### DEC-128 - Việc AI trả phí luôn trừ ngân sách theo ước tính
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Theo DEC-125, nếu bộ kết nối báo chi phí bằng 0 thì việc AI trả phí không bị trừ ngân sách, tức là vượt được trần chi tiêu.
+- Đã quyết: Việc AI trả phí luôn trừ ngân sách theo số ước tính. Chi phí được báo chỉ lưu để báo cáo. Model miễn phí vẫn được hoàn lại phần giữ chỗ.
+- Nếu muốn đổi: Trừ theo chi phí thật nhưng có mức sàn. Lợi: số liệu sát thực tế hơn. Hại: phức tạp hơn và vẫn có kẽ hở nhỏ.
+- Nên xem lại: có
+
+### DEC-129 - Tạm giữ mảng AI tại chỗ chờ bạn review
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mảng AI của một kỹ sư (DEC-116) có thêm một PR rất lớn. Bạn muốn tự xem trước khi chuyển đi.
+- Đã quyết: Chưa chuyển mảng AI sang kho riêng. Không phần nào được merge vào CyberOS trong lúc chờ. Kiểm tra tự động vẫn chặn mọi thay đổi của mảng này.
+- Nếu muốn đổi: Chuyển ngay sang kho riêng. Lợi: kho CyberOS sạch ngay. Hại: chuyển trước khi bạn hiểu công việc của kỹ sư.
+
+### DEC-130 - Hạ quyền team chính; giữ hai ngoại lệ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi thực hiện DEC-117, thấy hai người là chủ tổ chức trên GitHub (không hạ quyền được ở mức kho) và một kỹ sư cần quyền ghi cho mảng AI.
+- Đã quyết: Team chính bị hạ xuống quyền phân loại. Kỹ sư mảng AI giữ quyền ghi. Hai chủ tổ chức giữ quyền admin. Cả hai ngoại lệ là rủi ro được chấp nhận, theo dõi đến khi quy tắc người sở hữu code chạy.
+- Nếu muốn đổi: Hạ cả hai chủ tổ chức xuống thành viên thường. Lợi: chỉ bạn và Demo có quyền cao. Hại: hai người đó mất quyền quản trị tổ chức.
+- Nên xem lại: có
+
+### DEC-131 - Bản kit tiếp theo là 0.2.0; email liên hệ chung của công ty
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản kit có đổi mẫu quy trình, nên theo quy tắc đánh số phải tăng số phiên bản phụ. Kit cũng cần một địa chỉ liên hệ đầu tiên.
+- Đã quyết: Bản phát hành tên 0.2.0. Địa chỉ liên hệ là email chung của công ty. Chỉ bạn gắn tag.
+- Nếu muốn đổi: Giữ số 0.1.3 và ghi ngoại lệ. Lợi: không đổi tài liệu. Hại: trái quy tắc đánh số của chính kit.
+
+### DEC-132 - Gate 2 chỉ tính các lần chạy của người được khai báo
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-133, DEC-134
+- Chuyện gì: Trước đây bất kỳ thành viên nào ghi một lần chạy cũng có thể chặn vĩnh viễn Gate 2 của người khác. Quyết định: chỉ tính lần chạy của người mà bản giao hàng khai báo.
+
+### DEC-133 - Bản giao hàng tự nêu các lần chạy tạo ra nó
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-134, DEC-135
+- Chuyện gì: Khi nộp, bản giao hàng nêu tên các lần chạy. Gate 2 tính cả các lần đó, và người vận hành cũng tính là người được khai báo.
+
+### DEC-134 - Tính cả lần chạy của người nộp, chỉ tính trước lúc nộp
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-135, DEC-136
+- Chuyện gì: Review thấy người nộp có thể né kiểm tra bằng cách khai báo người khác. Quyết định: tính cả lần chạy của người nộp, và chỉ những lần ghi trước lúc nộp.
+
+### DEC-135 - Cách so khớp mã phiên bản giữa lần chạy và bản giao hàng
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-139
+- Chuyện gì: Người nộp có thể viết mã phiên bản khác đi một chút để giấu lần chạy của mình. Quyết định: so khớp sau khi bỏ khoảng trắng, không phân biệt hoa thường, và chấp nhận mã rút gọn.
+
+### DEC-136 - Lần chạy ngoài phạm vi không chặn, nhưng người duyệt phải xác nhận đã thấy
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Vẫn còn lần chạy của một thành viên không ai khai báo, có thể làm việc ngoài phạm vi đã duyệt mà không ai thấy.
+- Đã quyết: Những lần chạy đó không chặn nghiệm thu. Nhưng người duyệt phải xác nhận từng lần trong quyết định nghiệm thu, nếu không thì bị từ chối. Quyết định Gate 2 ghi lại các lần đã xác nhận.
+- Nếu muốn đổi: Tính mọi lần chạy, ai ghi cũng vậy. Lợi: không bỏ sót gì. Hại: một thành viên lại có thể chặn Gate 2 của người khác.
+
+### DEC-137 - Chỉ chủ của bản giao hàng mới thêm phiên bản mới
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bất kỳ thành viên nào cũng có thể thêm phiên bản vào bản giao hàng của người khác, làm bản trước không nghiệm thu được.
+- Đã quyết: Chỉ người tạo, người đã nộp, và người được khai báo mới thêm phiên bản. Người khác phải tạo bản giao hàng mới.
+- Nếu muốn đổi: Cho phép cả người duyệt thêm phiên bản. Lợi: người duyệt cứu được bản giao hàng bị bỏ dở. Hại: thêm một người có thể làm xáo trộn bản giao hàng.
+
+### DEC-138 - Giữ nguyên cách so khớp của DEC-135
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn xác nhận mã rút gọn chỉ có chữ số vẫn được so khớp, vì loại bỏ chúng sẽ giấu một số lần chạy thật.
+
+### DEC-139 - Mã phiên bản của lần chạy chỉ được chứa ký tự cơ bản
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-140
+- Chuyện gì: Ký tự ẩn có thể làm hai mã trông giống nhau mà không khớp. Quyết định: khi ghi lần chạy, chỉ nhận chữ, số và ký hiệu cơ bản trên bàn phím.
+
+### DEC-140 - Quy tắc ký tự cơ bản áp dụng cả cho bản giao hàng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: DEC-139 chỉ chặn phía lần chạy. Người nộp vẫn có thể giấu lần chạy bằng ký tự ẩn trong mã của bản giao hàng.
+- Đã quyết: Bản giao hàng cũng chỉ nhận mã phiên bản gồm ký tự cơ bản. Các bản đã nộp trước đó giữ nguyên.
+- Nếu muốn đổi: Chấp nhận ký tự đặc biệt và ghi lại rủi ro. Lợi: linh hoạt hơn. Hại: lại mở đường giấu lần chạy.
+
+### DEC-141 - Kiểm tra việc agent có tài khoản riêng trước bản sửa 0.8
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn kiểm tra ngay chi phí và khả năng cho agent dùng tài khoản GitHub riêng, trước khi viết bản sửa 0.8.
+
+### DEC-142 - Kit SDD là công cụ quy trình, chưa phải sản phẩm giao khách
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-165
+- Chuyện gì: Kiểm toán hỏi kit là công cụ nội bộ hay sản phẩm. Quyết định: là công cụ quy trình, dùng ở gam là thử nghiệm, chưa giao tổ chức ngoài nào cho đến khi nền tảng sản phẩm được sửa.
+
+### DEC-143 - Bản sửa 0.8 không tách phần hậu cần khỏi hiến chương
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-155
+- Chuyện gì: Hồ sơ và hiến chương ngày càng dài. Bạn chọn không xử lý trong bản 0.8 để gói sửa nhỏ gọn.
+
+### DEC-144 - Người chưa được nhận không đọc được chính sách tổ chức và danh mục model
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Người đã đăng nhập nhưng chưa được nhận vào tổ chức vẫn đọc được chính sách tổ chức và danh mục model AI. Cũng chưa rõ cách ghi một quyết định từ chối.
+- Đã quyết: Hai loại dữ liệu đó được bảo vệ, người chưa được nhận không đọc được. "Yêu cầu sửa" không phải là một trạng thái lưu. Một quyết định từ chối được ghi vào nhật ký quyết định.
+- Nếu muốn đổi: Cho mọi người đã đăng nhập đọc. Lợi: đơn giản. Hại: lộ thông tin cấu hình cho người chưa được nhận, kiểm toán không khuyến nghị.
+
+### DEC-145 - Agent tạm dùng tài khoản của bạn
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-389
+- Chuyện gì: Sau khi kiểm tra, bạn chọn để agent tiếp tục chạy dưới tài khoản của bạn, chấp nhận lỗ hổng, vì tài khoản riêng tốn phí và cần nhiều bước cài.
+
+### DEC-146 - Sau thao tác làm mới màn hình, con trỏ quay về đúng chỗ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Yêu cầu trợ năng nói con trỏ phải về "một phần tử xác định" nhưng không nói phần tử nào và không có cách kiểm.
+- Đã quyết: Sau thao tác làm mới, con trỏ về nút vừa bấm. Nếu nút đó không còn, con trỏ về thông báo kết quả. Có test tự động kiểm điều này.
+- Nếu muốn đổi: Bỏ yêu cầu về con trỏ, chỉ giữ nhãn và thông báo. Lợi: ít việc. Hại: người dùng trình đọc màn hình bị lạc sau mỗi thao tác.
+
+### DEC-147 - Review của Demo cho bản 0.8 vẫn được tính
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Demo chép mã kiểm từ một báo cáo thay vì tự chạy. Bạn chấp nhận vì mã khớp với lần chạy của agent, và yêu cầu Demo tự chạy từ lần sau.
+
+### DEC-148 - Thông qua hiến chương bản 0.7
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn thông qua hiến chương bản 0.7, đưa các quy tắc về duyệt, người sở hữu code, tách phiên và thay đổi cài đặt vào văn bản.
+
+### DEC-149 - Gate 1 duyệt bản sửa 0.8
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho bản sửa 0.8, trả hết các khoản nợ đặc tả đang mở, sau khi Demo review không còn lỗi.
+
+### DEC-150 - Bật yêu cầu người sở hữu code duyệt trên nhánh chính
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Đây là bước thực hiện DEC-097 trên cài đặt GitHub, sau khi file người sở hữu code và danh sách người duyệt đã vào.
+- Đã quyết: PR đổi cấu hình CI cần một người sở hữu code khác tác giả duyệt (PR của bạn thì Demo duyệt). Mọi PR khác vẫn merge khi kiểm tra tự động đạt. Bạn tự đổi cài đặt, agent đọc lại để xác nhận.
+- Nếu muốn đổi: Không bật. Lợi: Bạn không phải chờ Demo. Hại: ai có quyền ghi cũng sửa được cấu hình kiểm tra mà không ai duyệt.
+
+### DEC-151 - Lượt duyệt cũ mất hiệu lực khi có commit mới
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một lượt duyệt cho commit cũ vẫn còn tác dụng sau khi có người đẩy thêm thay đổi.
+- Đã quyết: Khi có commit mới, các lượt duyệt cũ bị hủy. Thực tế chỉ ảnh hưởng PR đổi cấu hình CI và PR của người khác bạn.
+- Nếu muốn đổi: Yêu cầu duyệt lại lần đẩy mới nhất. Lợi: chặt hơn nữa. Hại: có thể làm mọi PR của bạn phải chờ người khác duyệt.
+
+### DEC-152 - Đẩy 47 file cập nhật cơ sở dữ liệu lên môi trường thật trong một lần
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Có 47 file cập nhật cơ sở dữ liệu cần đưa lên môi trường thật. Quyết định: đẩy một lần theo đúng thứ tự đã chạy ở môi trường thử, bạn cho phép riêng sau.
+
+### DEC-153 - Bản thử của SDD ưu tiên giao diện web
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chọn hướng cho bản thử: làm việc chính trên giao diện web hay trên kho code và agent.
+- Đã quyết: Công việc thật chuyển vào ứng dụng web. Agent viết code nhận file bàn giao và trả kết quả theo DEC-154. Kho code chỉ giữ phần quy trình tối thiểu. Người review không biết code cũng tham gia được.
+- Nếu muốn đổi: Ưu tiên kho code và agent. Lợi: hợp với lập trình viên, ít phải xây giao diện. Hại: người không biết code khó tham gia, và cần sửa nền tảng sản phẩm.
+- Nên xem lại: có
+
+### DEC-154 - Kết quả của agent trả về bằng file, người tải lên và nộp
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chọn cách đưa kết quả của agent viết code vào hệ thống.
+- Đã quyết: Agent tạo một file kết quả. Một người tải file lên form giao hàng, form tự điền sẵn, người đó kiểm và nộp bằng tài khoản của mình. Agent nộp trực tiếp qua API chờ đến sau khi sẵn sàng.
+- Nếu muốn đổi: Cho agent nộp qua API bằng token giới hạn. Lợi: nhanh, không cần người thao tác. Hại: mất người chịu trách nhiệm, cần sửa nền tảng và review bảo mật.
+- Nên xem lại: có
+
+### DEC-155 - Giảm tải hồ sơ
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-408
+- Chuyện gì: Hồ sơ dự án quá dài, mỗi phiên agent khó đọc hết.
+- Đã quyết: Dòng tiến độ đã đóng được chuyển nguyên văn sang file lưu trữ theo tháng, kèm mã kiểm. Mỗi phiên ghi một dòng ở cuối. Mỗi dòng ngắn khoảng 400 ký tự. File trạng thái chỉ giữ hiện trạng. Lỗi nhỏ gom theo tháng (phần này sau đó bị DEC-408 thay). Mục tiêu dài hạn là đưa hồ sơ vào chính ứng dụng SDD.
+- Nếu muốn đổi: Chỉ lưu trữ theo tháng. Lợi: ít thay đổi. Hại: mỗi tháng vẫn quá dài cho một phiên.
+
+### DEC-156 - Gate 1 duyệt bản sửa 0.9
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho bản sửa 0.9, cho phép làm gói bản thử, sau khi Demo review không có lỗi chặn.
+
+### DEC-157 - SDD 1.0 là gói tự cài cho từng khách hàng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần định nghĩa mốc SDD 1.0: đủ để xây CyberOS và phân phối cho dự án khác.
+- Đã quyết: SDD 1.0 là một bản phát hành có số phiên bản (ứng dụng web, cập nhật cơ sở dữ liệu, công cụ kit). Mỗi khách tự cài trên tài khoản cloud của mình, dữ liệu là của khách. Cài, nâng cấp và tạo admin đầu tiên không cần viết lệnh cơ sở dữ liệu. Có điều khoản giấy phép. Bản cloud dùng chung cho nhiều khách có thể làm sau 1.0.
+- Nếu muốn đổi: Làm bản cloud dùng chung do CyberSkill vận hành. Lợi: khách dùng ngay, thu phí định kỳ dễ hơn. Hại: CyberSkill giữ dữ liệu của khách, phải lo bảo mật, vận hành và chi phí server.
+- Nên xem lại: có
+
+### DEC-158 - Cho phép dựng môi trường xem trước
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-159
+- Chuyện gì: Cần một môi trường xem trước trên Vercel cho bản thử, nối với cơ sở dữ liệu thử, chỉ dữ liệu thử, không phát hành, không thêm chi phí.
+
+### DEC-159 - Bản thử có cơ sở dữ liệu riêng chứa dữ liệu thật
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Công việc thử thật cần nơi lưu ổn định, không bị bộ test tự động xóa.
+- Đã quyết: Bản thử dùng một nhánh cơ sở dữ liệu riêng, giữ lâu dài, chứa hồ sơ thật. Bộ test tự động không bao giờ chạy trên đó. Cập nhật chỉ khi bạn cho phép từng lần. Chi phí thêm khoảng 10 USD mỗi tháng.
+- Nếu muốn đổi: Dùng chung cơ sở dữ liệu thử và tạm dừng test. Lợi: không tốn thêm. Hại: dữ liệu thật dễ bị test làm hỏng.
+- Nên xem lại: có
+
+### DEC-160 - Trang không được phép xem trả mã lỗi thật
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chọn cách trả lời khi người đã đăng nhập mở một trang không được phép xem.
+- Đã quyết: Người không phải thành viên dự án nhận lỗi "không tìm thấy", nên không biết dự án có tồn tại hay không. Thành viên thiếu quyền nhận lỗi "bị cấm". Người chưa đăng nhập vẫn thấy màn hình đăng nhập.
+- Nếu muốn đổi: Luôn trả "không tìm thấy". Lợi: kín nhất. Hại: thành viên không biết là do thiếu quyền.
+
+### DEC-161 - Gate 2 đầu tiên quyết thêm các tiêu chí 47 đến 56
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn đưa các tiêu chí của gói bản thử vào cùng lần nghiệm thu Gate 2 đầu tiên.
+
+### DEC-162 - Các câu hỏi mở của nền tảng sản phẩm bản 0.3
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản nháp nền tảng 0.3 (phân phối SDD cho khách) còn nhiều câu hỏi mở.
+- Đã quyết: Khách tự dùng tài khoản Supabase và Vercel của mình. Chỉ giao bản đã build, không giao mã nguồn. Chủ đầu tiên là email được cấu hình, khi đăng nhập lần đầu. Chỉ tài khoản Google công việc. Hợp đồng và quyền truy cập kênh nằm ngoài ứng dụng. Hỗ trợ hai phiên bản phụ mới nhất, sửa bảo mật cho cả hai. Khách tự nâng cấp và tự lo mục tiêu khôi phục. AI tắt mặc định, chỉ có hướng dẫn. Cài mới bắt đầu trống. Điều khoản giấy phép vẫn mở.
+- Nếu muốn đổi: Ví dụ: chỉ hỗ trợ phiên bản mới nhất. Lợi: ít việc bảo trì. Hại: khách buộc phải nâng cấp liên tục.
+- Nên xem lại: có
+
+### DEC-163 - API cũng không tiết lộ dữ liệu có tồn tại hay không
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: DEC-160 chỉ áp dụng cho trang web, còn API vẫn có thể cho người ngoài biết một mục có tồn tại.
+- Đã quyết: API trả "không tìm thấy" giống nhau cho người ngoài, dù mục có tồn tại hay không. Thành viên thiếu quyền vẫn nhận "bị cấm".
+- Nếu muốn đổi: Giữ API như cũ. Lợi: ít việc. Hại: người ngoài dò được dự án nào tồn tại.
+
+### DEC-164 - Gate 1 duyệt bản sửa 0.10
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho bản sửa 0.10 (chỉ sửa câu chữ và thêm tiêu chí cho Gate 2), Demo review không có lỗi.
+
+### DEC-165 - Chấp nhận nền tảng sản phẩm bản 0.3
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận nền tảng sản phẩm 0.3, chỉ thêm phần phân phối SDD cho khách. Đây chưa phải là cho phép làm, chi tiền hay phát hành.
+
+### DEC-166 - Tổ chức ngoài được tự cài SDD có giao diện đầy đủ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Nền tảng 0.3 cho phép phân phối SDD, nên quyết định cũ ở DEC-102 cần thu hẹp lại.
+- Đã quyết: Một tổ chức ngoài CyberSkill được tự cài SDD với giao diện tương tác đầy đủ, mỗi bản cài một tổ chức. Dự án chỉ dùng kit thì không có giao diện. Bản cloud dùng chung cho nhiều khách vẫn để sau, cần quyết định riêng.
+- Nếu muốn đổi: Chỉ cho giao diện chỉ-đọc như DEC-102. Lợi: ít việc hỗ trợ. Hại: sản phẩm kém giá trị với khách.
+
+### DEC-167 - Quy tắc bàn giao giữa các phiên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Phiên sau, có thể trên máy khác, hay thiếu thông tin để làm tiếp.
+- Đã quyết: Trước khi dừng, mỗi phiên ghi lại thứ phiên sau cần mà hồ sơ chưa có: nhánh hoặc PR, thứ tự bước tiếp, việc bị chặn và ai làm thay, lựa chọn chưa quyết, và ý muốn của bạn. Công cụ kiểm tra cảnh báo khi phiên kết thúc mà thiếu thông tin nhánh.
+- Nếu muốn đổi: Chỉ ghi quy tắc, không có kiểm tra tự động. Lợi: ít việc. Hại: dễ quên, phiên sau lại thiếu thông tin.
+
+### DEC-168 - Chế độ dẫn dắt: mỗi lần chỉ một bước cho bạn
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-333
+- Chuyện gì: Bạn muốn mọi phiên (CyberOS và kit) đều dẫn bạn từng bước, và giải quyết việc cài máy mới.
+- Đã quyết: Cuối mỗi câu trả lời, agent chỉ nêu một bước tiếp theo của bạn (một lệnh, một cú bấm, hoặc một quyết định). Quyết định là một câu hỏi có lựa chọn và đề xuất. Agent tự làm phần việc của mình giữa các bước. Máy mới chạy được toàn bộ kiểm tra sau một lệnh cài.
+
+### DEC-169 - Agent tự đưa việc của mình đến lúc merge
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước đây agent không được mở hay merge PR, nên bạn phải làm nhiều bước tay.
+- Đã quyết: Agent tự đẩy nhánh, mở PR dưới tài khoản của bạn, theo dõi kiểm tra tự động và sửa lỗi. Agent merge khi kiểm tra đạt, có agent review độc lập không còn lỗi trung bình trở lên, và Demo đã duyệt nếu đổi cấu hình CI. Agent không bao giờ đụng nhánh chính, tag, ghi đè lịch sử, tự duyệt, tự review hay đổi cài đặt. Đẩy cơ sở dữ liệu vẫn cần bạn cho phép.
+- Nếu muốn đổi: Agent làm mọi thứ trừ bước merge. Lợi: Bạn vẫn là người quyết cuối cùng cho mỗi thay đổi. Hại: Bạn phải bấm merge cho từng PR, chậm hơn.
+- Nên xem lại: có
+
+### DEC-170 - Quyền của DEC-169 áp dụng cho mọi nơi agent chạy
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-176
+- Chuyện gì: DEC-169 áp dụng cho mọi phiên bạn điều khiển dưới tài khoản GitHub của bạn (trên máy, điều khiển từ xa hay cloud). Phiên cloud ban đầu dùng một token riêng, sau đó DEC-176 đổi sang kết nối GitHub có sẵn của cloud.
+
+
+### DEC-171 - Áp dụng hiến chương bản 0.8: agent AI tự đẩy và merge PR
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-285
+- Chuyện gì: Hiến chương bản 0.7 chưa cho agent AI tự làm trọn các bước trên GitHub. Bạn muốn agent tự làm, trong mọi phiên do bạn điều khiển.
+- Đã quyết: Bạn áp dụng hiến chương bản 0.8. Agent AI tự đẩy nhánh, mở PR, sửa lỗi kiểm tra, merge khi đủ điều kiện và xóa nhánh. Mỗi bước có đọc lại kết quả.
+
+### DEC-172 - Gate 1 duyệt bản sửa đổi 0.11
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt gói tài liệu bản 0.11 sau khi reviewer độc lập kiểm tra và không thấy lỗi chặn.
+
+### DEC-173 - Thiết bị kết nối không đoán được việc nào tồn tại
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-174
+- Chuyện gì: Một thiết bị đã ghép nối có thể hỏi về một việc mà nó không giữ. Câu trả lời khác nhau làm lộ việc đó có tồn tại hay không.
+- Đã quyết: Hệ thống trả cùng một câu trả lời "đã cũ" cho mọi việc mà thiết bị không giữ, dù việc đó có hay không. Hệ thống kiểm tra quyền giữ việc trước khi kiểm tra thành viên dự án.
+
+### DEC-174 - Mở rộng DEC-173 cho các thao tác cùng loại
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Review sau DEC-173 thấy các thao tác báo kết quả và báo lỗi của thiết bị cũng có cùng lỗ hổng.
+- Đã quyết: Mọi thao tác của thiết bị kết nối trả cùng câu trả lời "đã cũ" cho việc nó không giữ. Người ngoài không biết được việc nào có thật.
+- Nếu muốn đổi: Trả lỗi rõ ràng "không tồn tại" hoặc "không có quyền". Lợi: dễ gỡ lỗi cho nhân viên kỹ thuật. Hại: thiết bị lạ có thể dò ra dữ liệu của khách hàng.
+- Nên xem lại: có
+
+### DEC-175 - Thao tác chỉ dành cho người duyệt giữ mã lỗi 403
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một số thao tác chỉ người duyệt được làm. Với người ngoài dự án, chúng trả "cấm truy cập" thay vì "không tìm thấy".
+- Đã quyết: Giữ nguyên, vì câu trả lời giống nhau cho dự án có thật và dự án không có, nên không lộ gì. Khi một thay đổi sau này chạm vào thao tác đó, thì chuyển sang "không tìm thấy".
+- Nếu muốn đổi: Sửa ngay tất cả sang "không tìm thấy". Lợi: thống nhất với các chỗ khác. Hại: thêm việc ngay bây giờ mà không giảm rủi ro thật.
+
+### DEC-176 - Phiên cloud dùng kết nối GitHub riêng, bỏ token chung
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Phiên agent AI chạy trên cloud từng dùng một token GitHub để thao tác. Token này là rủi ro nếu lộ.
+- Đã quyết: Phiên cloud vào GitHub qua kết nối riêng do proxy cloud cấp. Bạn xóa token khỏi môi trường cloud. Bước nào proxy từ chối (ví dụ xóa nhánh) thì bạn tự làm.
+- Nếu muốn đổi: Giữ token trong môi trường cloud. Lợi: agent tự làm được mọi bước. Hại: token lộ thì người khác có quyền vào kho mã của công ty.
+
+### DEC-177 - Gõ "start" là đủ để bắt đầu phiên mới
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn phải dán một đoạn lệnh mở đầu dài ở mỗi phiên mới.
+- Đã quyết: Tin nhắn đầu tiên chỉ có chữ "start" nghĩa là agent làm theo toàn bộ lệnh mở đầu trong hướng dẫn chung. Lệnh mở đầu chỉ nằm ở một chỗ.
+- Nếu muốn đổi: Quay lại dán lệnh mỗi lần. Lợi: Bạn thấy rõ lệnh nào được chạy. Hại: tốn thời gian, dễ dán sai bản cũ.
+
+### DEC-178 - Được sửa dòng tiến độ khi nhánh chưa merge
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Sổ ghi tiến độ là loại chỉ được thêm, không được sửa. Review tìm thấy dòng sai trên một nhánh chưa merge.
+- Đã quyết: Dòng tiến độ trên nhánh chưa merge được sửa trước lần merge đầu, và việc sửa được ghi lại ở một dòng cùng nhánh. Khi đã vào nhánh chính thì chỉ được thêm, không sửa.
+- Nếu muốn đổi: Không bao giờ sửa, chỉ thêm dòng đính chính. Lợi: lịch sử tuyệt đối không đổi. Hại: sổ có nhiều dòng sai và dòng đính chính, khó đọc hơn.
+
+### DEC-179 - Sao lưu và kiểm tra định kỳ chạy trong chính ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chạy định kỳ việc sao lưu dữ liệu 30 phút một lần, quét bản sao, kiểm tra sức khỏe và kiểm tra nhật ký hằng đêm.
+- Đã quyết: Các việc này chạy bằng bộ hẹn giờ của nhà cung cấp hosting, trong chính bản triển khai của ứng dụng. Bản sao lưu vào kho file riêng tư. Không để mật khẩu cơ sở dữ liệu trên GitHub. Không phát sinh chi phí mới.
+- Nếu muốn đổi: Chạy sao lưu bằng lịch của GitHub. Lợi: tách khỏi ứng dụng, dùng công cụ sao lưu chuẩn. Hại: phải để mật khẩu cơ sở dữ liệu trên GitHub, tăng rủi ro lộ dữ liệu khách hàng.
+- Nên xem lại: có
+
+### DEC-180 - Gate 1 duyệt bản sửa đổi 0.12 (gói phân phối)
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản 0.12, thêm gói công việc để phân phối sản phẩm cho tổ chức khác cài đặt.
+
+### DEC-181 - Chủ sở hữu đầu tiên không tự động có quyền GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi cài đặt mới, bước tạo chủ sở hữu đầu tiên có thể cho luôn quyền GOD (quyền cao nhất) hoặc không.
+- Đã quyết: Chủ sở hữu đầu tiên chỉ nhận vai trò quản trị (S). Muốn có GOD, người đó tự cấp cho mình trên giao diện, như một hành động riêng có ghi lại, và chỉ khi việc cấp GOD đã được phép.
+- Nếu muốn đổi: Cấp GOD ngay khi tạo chủ sở hữu đầu tiên. Lợi: đơn giản, ít bước. Hại: quyền cao nhất được trao mà không có hành động có chủ ý và dấu vết riêng.
+- Nên xem lại: có
+
+### DEC-182 - Review xong trên máy rồi mới đẩy lên, chỉ chạy kiểm tra một lần
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mỗi task chạy bộ kiểm tra tự động khoảng sáu lần, mất khoảng 40 phút chờ.
+- Đã quyết: Agent review nhiều vòng trên máy cho đến khi không còn lỗi mức trung bình trở lên, rồi mới đẩy lên và mở PR. Bộ kiểm tra chỉ chạy một lần mỗi task. Dòng ghi chép và lỗi nhỏ đi cùng PR kế tiếp.
+- Nếu muốn đổi: Đẩy lên sớm và review trên PR. Lợi: người khác thấy tiến độ sớm hơn. Hại: tốn thời gian chờ và chi phí chạy kiểm tra.
+
+### DEC-183 - Cho phép tạo môi trường cài thử đầu tiên
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần một môi trường riêng để thử cài sản phẩm từ đầu.
+- Đã quyết: Bạn tạo một cơ sở dữ liệu mới và một dự án hosting mới, gói miễn phí, chỉ chứa dữ liệu thử, không dùng cho việc khác. Không phát sinh chi phí.
+
+### DEC-184 - Môi trường cài thử dùng bản dùng thử 14 ngày
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Gói hosting miễn phí có thể không chạy được việc hẹn giờ, và tài khoản đã có thẻ thanh toán.
+- Đã quyết: Dự án cài thử chạy trong một nhóm riêng với bản dùng thử 14 ngày. Ngân sách tự dừng ở 1 USD. Bạn hạ gói hoặc xóa nhóm trước khi hết hạn để không bị tính tiền.
+
+### DEC-185 - Khóa ký riêng cho bản thử
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-245
+- Chuyện gì: Trình cài đặt từ chối mọi bản chưa được ký, mà khóa ký chính thức chưa có.
+- Đã quyết: Bạn tạo một khóa riêng trên máy của mình, chỉ để ký bản thử cho môi trường thử. Agent không bao giờ giữ hay đọc phần bí mật của khóa.
+
+### DEC-186 - Người ngoài nhóm cài thử, reviewer chỉ đánh giá
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần chứng minh một người ngoài nhóm cài được sản phẩm chỉ bằng hướng dẫn.
+- Đã quyết: Một nhân viên IT không có vai trò trong dự án tự cài, chỉ dùng bản đã ký và hướng dẫn. Reviewer độc lập không cài mà chỉ đánh giá. Mọi câu hỏi chỉ được trả lời bằng cách chỉ vào hướng dẫn, và mỗi câu được ghi là chỗ thiếu của hướng dẫn.
+
+### DEC-187 - Tài khoản đăng nhập và dự án Google riêng cho bài cài thử
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bài cài thử cần đăng nhập bằng Google mà không đụng vào hệ thống thật.
+- Đã quyết: Người cài dùng tài khoản công việc của công ty. Đăng nhập thử dùng một dự án Google Cloud mới, chỉ cho bài thử này. Nếu cần thêm tài khoản trả phí thì phải có quyết định riêng.
+
+### DEC-188 - Thêm người cài thử vào nhóm hosting, bạn quan sát
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-189
+- Chuyện gì: Người cài thử cần quyền thành viên trong nhóm hosting, và cần một người quan sát ghi câu hỏi.
+- Đã quyết: Người cài được thêm làm thành viên miễn phí trong thời gian dùng thử, rồi bị gỡ sau bài thử. Bạn quan sát, ghi câu hỏi, chỉ trả lời bằng cách chỉ vào hướng dẫn, không giải thích, không cầm bàn phím.
+
+### DEC-189 - Người cài thử giữ quyền đến lần chạy lại
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Lần cài thử đầu dừng ở bước triển khai, cần chạy lại sau khi sửa.
+
+### DEC-190 - Lần cài lại dùng cơ sở dữ liệu mới, giữ bằng chứng lần đầu
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Lần cài lại cần cơ sở dữ liệu trống, và dữ liệu lần đầu được giữ làm bằng chứng đến khi dọn dẹp.
+
+### DEC-191 - Việc cần đọc lại từ dịch vụ ngoài phải có nguồn đọc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Có việc mở được đóng lại chỉ dựa trên lời báo, không ai đọc lại sự thật từ GitHub, cơ sở dữ liệu hay hosting.
+- Đã quyết: Việc nào cần đọc lại thì được đánh dấu khi mở. Khi đóng, phải ghi đọc ở đâu (ảnh chụp, API hay dòng lệnh) và dẫn kết quả. Công cụ kiểm tra từ chối đóng nếu thiếu. Thiếu đọc lại thì việc vẫn mở.
+- Nếu muốn đổi: Chỉ giữ quy tắc viết, nhờ agent review phát hiện. Lợi: ít thủ tục hơn. Hại: dễ đóng việc dựa trên thông tin chưa kiểm chứng.
+
+### DEC-192 - Điều khoản giấy phép quyết định sau, trước khi giao cho tổ chức ngoài
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-224 và DEC-299
+- Chuyện gì: Sản phẩm chưa có điều khoản giấy phép cho tổ chức bên ngoài.
+- Đã quyết: Điều khoản được đặt trước khi tổ chức bên ngoài đầu tiên nhận bản phát hành. Đến lúc đó bản phát hành chỉ có thông báo tạm, không cấp quyền gì, và chỉ dùng trong công ty và môi trường thử. Điều khoản do bạn hoặc luật sư quyết.
+- Nếu muốn đổi: Đặt điều khoản ngay. Lợi: sẵn sàng bán sớm. Hại: tốn chi phí luật sư khi chưa có khách hàng.
+- Nên xem lại: có
+
+### DEC-193 - Kênh phát hành và khóa ký chính thức làm sau
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-220
+- Chuyện gì: Kênh phát hành riêng, khóa ký chính thức và việc build tự động chưa cần ngay.
+- Đã quyết: Các việc này làm cùng bản phát hành ra ngoài đầu tiên. Trong lúc chờ, môi trường thử dùng khóa ký bản thử.
+
+### DEC-194 - Đánh giá mô hình AI làm sau Gate 2 đầu tiên
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần chọn làm đánh giá mô hình AI trước hay làm phần sẵn sàng cho Gate 2 trước.
+- Đã quyết: Đánh giá AI làm sau Gate 2 đầu tiên. Đến lúc đó trợ giúp AI tắt mặc định và danh mục mô hình để trống.
+
+### DEC-195 - Hai tiêu chí về AI chuyển sang Gate 2 sau
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hai tiêu chí nghiệm thu về AI chỉ có thể chấm sau khi đánh giá AI xong.
+
+### DEC-196 - Gate 2 đầu tiên gồm cả gói quyền GOD và bảo mật
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn đưa bốn gói (quyền GOD, bảo mật, bằng chứng, chất lượng) vào Gate 2 đầu tiên.
+
+### DEC-197 - Tiêu chí đọc dữ liệu xuất được chấm một phần
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Ở Gate 2 đầu tiên chỉ chấm phần đọc dữ liệu xuất, phần nhập phục hồi tin cậy được chấm sau.
+
+### DEC-198 - Buổi đi thử của hai thành viên dùng bản xem trước riêng
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản xem trước chính đang chứa dữ liệu thật của nhóm pilot, nên buổi đi thử dùng một bản xem trước riêng với dữ liệu thử và xóa sau Gate 2.
+
+### DEC-199 - Bản 0.12 là chuẩn chấm mọi task ở Gate 2 đầu tiên
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Các task được duyệt ở nhiều bản khác nhau, nên cần chọn một bản làm chuẩn chấm.
+
+### DEC-200 - Phần mã sinh tự động ghi là "không áp dụng"
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Ở Gate 2 đầu tiên mọi mã đều viết tay, nên phần mã sinh tự động ghi "không áp dụng" kèm một danh sách kiểm kê có dấu vân tay.
+
+### DEC-201 - Chấp nhận thiếu một header bảo mật ở kho file
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Kho file của nhà cung cấp không gửi một header bảo mật, và ứng dụng không thêm được.
+- Đã quyết: Chấp nhận và ghi là giới hạn đã biết. Rủi ro được chặn ở bước tải: file luôn tải về chứ không mở trên trình duyệt, file HTML bị từ chối, loại file phải khớp, link chỉ sống 60 giây.
+- Nếu muốn đổi: Cho mọi lượt tải đi qua ứng dụng để thêm header. Lợi: đóng hẳn lỗ hổng. Hại: ứng dụng chịu thêm tải và chi phí, chậm hơn cho người dùng.
+- Nên xem lại: có
+
+### DEC-202 - Bốn lỗi giao diện sửa sau Gate 2 đầu tiên
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Buổi đi thử tìm bốn lỗi nhỏ (dữ liệu thử có email thật, thông báo sai, múi giờ lẫn lộn, tên đơn vị nhận đường dẫn máy); chúng được ghi lại và sửa sau Gate 2.
+
+### DEC-203 - Ba task AI giao nhưng không chấm ở Gate 2 đầu tiên
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Ba task phụ thuộc tiêu chí AI chưa chấm được, nên chuyển sang Gate 2 sau.
+
+### DEC-204 - Review bằng chứng cho Gate 2 đầu tiên
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Reviewer độc lập chấm 48 tiêu chí đều đạt, không có lỗi chặn; các bản review trước có trích dẫn sai không được tính.
+
+### DEC-205 - Gate 1 duyệt bản sửa đổi 0.13
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản 0.13, ghi lại các quyết định về phạm vi Gate 2 đầu tiên vào tài liệu.
+
+### DEC-206 - Review bằng chứng vẫn đúng cho bản giao thứ hai
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản giao thứ hai chỉ đổi dòng bản sửa đổi chuẩn, nên reviewer xác nhận kết quả cũ vẫn đúng.
+
+### DEC-207 - Gate 2 đầu tiên được chấp nhận
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận 55 task của bản giao đầu tiên dựa trên bằng chứng đã review; chấp nhận không có nghĩa là triển khai hay phát hành.
+
+### DEC-208 - Công cụ nạp dữ liệu ban đầu riêng, giữ đúng người và thời gian
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi chuyển hồ sơ cũ của dự án vào hệ thống, cần giữ đúng ai làm gì và khi nào.
+- Đã quyết: Dùng một công cụ nạp riêng, chỉ quản trị viên (S) chạy. Giữ người và thời gian gốc, ghi ai nạp và khi nào. Bản nháp và phán quyết không có bằng chứng không được coi là đã duyệt. Có màn hình xem nguồn gốc. Mỗi lần đẩy lên môi trường thử cần bạn cho phép.
+- Nếu muốn đổi: Dùng lại công cụ nhập phục hồi có sẵn. Lợi: ít mã mới. Hại: mọi dữ liệu chỉ là "lời khai", mất giá trị làm bằng chứng.
+
+### DEC-209 - Diễn tập phục hồi chạy một lần trên bản ứng viên thứ hai
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-220
+- Chuyện gì: Diễn tập phục hồi dữ liệu nên chạy một lần sau khi có công cụ nạp, không chạy hai lần.
+
+### DEC-210 - Môi trường diễn tập riêng, chi phí dưới 5 USD
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Diễn tập chạy trên môi trường riêng với dữ liệu giả và phục hồi vào một dự án tạm mới, tốn khoảng dưới 5 USD, xóa sau khi xong.
+
+### DEC-211 - Thử nâng cấp không đụng bản xem trước có dữ liệu thật
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Phần thử nâng cấp chạy trên môi trường diễn tập, không bao giờ trên bản xem trước có dữ liệu pilot thật.
+
+### DEC-212 - Diễn tập dùng chức năng phục hồi của trình cài đặt
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Diễn tập phục hồi bằng trình cài đặt với bản lưu đã ký, tạo lại tài khoản đăng nhập và file, thay vì làm tay.
+
+### DEC-213 - Bằng chứng sinh mã dùng hai mô hình chạy trên máy
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-227
+- Chuyện gì: Cần chứng minh mã có thể được sinh lại từ đặc tả bằng mô hình AI, mỗi lần thử tối đa hai ngày.
+- Đã quyết: Dùng hai mô hình chạy trên máy của bạn, với dữ liệu giả hoặc công khai. Agent chỉ chuẩn bị, không tự sinh mã. Nếu cả hai thất bại thì chuyển sang agent trên cloud qua một bản sửa đổi.
+
+### DEC-214 - Sửa ở công thức sinh, không sửa đặc tả
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Một quy tắc về thông báo xung đột được sửa trong công thức sinh mã, thành một hợp đồng mới được duyệt.
+
+### DEC-215 - Mã sinh tự động chỉ là bằng chứng, sản phẩm giữ mã viết tay
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Sau khi sinh được mã tự động, cần chọn có thay mã viết tay trong sản phẩm hay không.
+- Đã quyết: Mã sinh tự động chỉ dùng làm bằng chứng. Sản phẩm giữ phần viết tay, đánh dấu là tạm thời và có liên kết tới bằng chứng.
+- Nếu muốn đổi: Thay phần sản phẩm bằng mã sinh trước khi dùng thật. Lợi: sản phẩm khớp đúng với quy trình sinh. Hại: thêm rủi ro và thêm việc kiểm tra trước khi phát hành.
+
+### DEC-216 - Hai phán quyết Gate 2 đóng phần việc sẵn sàng
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Một phán quyết cho kết quả sinh mã, một phán quyết cho bản ứng viên; sau này DEC-268 đọc "bản ứng viên" là bản số 3.
+
+### DEC-217 - Reviewer độc lập kiểm tra việc bàn giao
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Việc bàn giao hệ thống cho dùng thật cần một người kiểm tra bên cạnh người duyệt.
+- Đã quyết: Reviewer độc lập của dự án là người kiểm tra bàn giao, cùng bạn là người duyệt.
+- Nếu muốn đổi: Bạn tự kiểm tra. Lợi: nhanh hơn. Hại: mất con mắt thứ hai độc lập.
+
+### DEC-218 - Chưa đẩy thay đổi lên cơ sở dữ liệu chính
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-280
+- Chuyện gì: Các thay đổi cơ sở dữ liệu chờ quyết định cách chuyển sang hệ thống thật (làm lại từ đầu hay dự án mới).
+
+### DEC-219 - Công cụ nạp ban đầu không đi theo bản phát hành
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Công cụ nạp hồ sơ cũ chỉ phục vụ việc bàn giao của CyberOS.
+- Đã quyết: Công cụ này không nằm trong gói phát hành cho khách hàng.
+- Nếu muốn đổi: Đưa vào gói phát hành. Lợi: khách hàng chuyển dữ liệu cũ vào được. Hại: thêm một công cụ quyền cao phải bảo trì và bảo vệ.
+
+### DEC-220 - Định nghĩa "xong" của bản 1.0.0 và thứ tự công việc
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-281
+- Chuyện gì: Bạn muốn hoàn thiện sản phẩm cho đúng trước khi ai đó dựa vào nó.
+- Đã quyết: Bản 1.0.0 xong khi mọi task được chấp nhận ở Gate 2, không còn việc mở mức trung bình trở lên, diễn tập phục hồi đạt, và một người ngoài cài thành công bản đã ký. Thứ tự: làm song song phần sẵn sàng, đánh giá AI, mã còn lại, giấy phép; rồi vòng giao diện; rồi đóng băng, diễn tập, Gate 2 cuối, phát hành và cài ngoài.
+- Nếu muốn đổi: Cho pilot dùng thật trước, làm 1.0.0 song song. Lợi: người dùng có sản phẩm sớm hơn. Hại: phải diễn tập hai lần và có rủi ro dùng bản chưa hoàn thiện.
+- Nên xem lại: có
+
+### DEC-221 - Vòng giao diện chỉ đổi kiểu dáng, giữ hành vi
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Vòng giao diện đầu áp dụng hệ thống hình ảnh chung mà không đổi trạng thái hay câu chữ của màn hình.
+
+### DEC-222 - Giao diện theo Hệ thống thiết kế CyberSkill
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chọn ngôn ngữ thiết kế cho giao diện.
+- Đã quyết: Giao diện theo Hệ thống thiết kế CyberSkill do bạn cung cấp. Agent chỉ áp dụng.
+- Nếu muốn đổi: Agent tự đề xuất hệ thống và bạn duyệt. Lợi: không phụ thuộc gói nội bộ. Hại: sản phẩm không đồng bộ thương hiệu công ty.
+
+### DEC-223 - Nhận diện thiết kế và điều kiện phân phối gói thiết kế
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-239 và DEC-293
+- Chuyện gì: Gói thiết kế của công ty chỉ cho phép dùng nội bộ, chưa cho phép phân phối kèm sản phẩm.
+- Đã quyết: Sản phẩm dùng nhận diện có sẵn của CyberOS. Trước bản phát hành ra ngoài đầu tiên, quyền dùng gói thiết kế phải cho phép phân phối kèm sản phẩm; việc này gộp vào điều khoản giấy phép.
+- Nên xem lại: có
+
+### DEC-224 - Luật sư soạn điều khoản giấy phép
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-299
+- Chuyện gì: Điều khoản giấy phép cần sẵn sàng trước bản 1.0.0.
+- Đã quyết: Thuê luật sư ngay. Một bộ điều khoản phủ sản phẩm, bộ công cụ cho khách hàng, quyền phân phối gói thiết kế và thông báo bên thứ ba. Agent chuẩn bị bản tóm tắt sự thật cho luật sư. (DEC-299 sau đó cho agent soạn bản nháp để luật sư xem.)
+- Nếu muốn đổi: Dùng mẫu giấy phép có sẵn. Lợi: rẻ và nhanh. Hại: có thể không bảo vệ đúng mô hình kinh doanh của công ty.
+- Nên xem lại: có
+
+### DEC-225 - Khóa ký bản phát hành giữ trong môi trường bảo vệ trên GitHub
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-242
+- Chuyện gì: Cần chỗ giữ khóa ký bản phát hành chính thức.
+- Đã quyết: Bạn tạo khóa, giữ phần bí mật trong một môi trường bảo vệ chỉ bạn duyệt được, và giữ bản dự phòng trong trình quản lý mật khẩu. Hệ thống tự ký khi bạn duyệt. Agent không bao giờ giữ khóa. Đổi khóa hằng năm hoặc khi nghi ngờ lộ.
+- Nên xem lại: có
+
+### DEC-226 - Cho mô hình trên máy thêm vòng sửa lỗi
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Sau 12 lần thất bại, lần sinh mã thứ nhất được thử thêm một lần với nhiều vòng sửa hơn trước khi chuyển sang cloud.
+
+### DEC-227 - Phương án dự phòng: hai mô hình Claude trên cloud
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Mô hình trên máy vẫn thất bại, nên sinh mã chuyển sang Claude trên cloud với hai mô hình khác nhau, bạn tự bấm chạy, chỉ dùng dữ liệu công khai hoặc giả.
+
+### DEC-228 - Giới hạn cho việc sinh mã trên cloud
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Khi sinh mã trên cloud, mạng chỉ mở tới kho gói phần mềm, chi phí nằm trong gói Claude Team hiện có, và nhà cung cấp không dùng dữ liệu để huấn luyện.
+
+### DEC-229 - Gate 1 duyệt bản sửa đổi 0.14
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản 0.14, ghi cách sinh mã trên cloud vào tài liệu kiến trúc.
+
+### DEC-230 - Sửa công thức sinh, không sửa bài kiểm tra
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hai lần sinh mã trượt vì một khoảng trống trong công thức, nên công thức được làm rõ còn bài kiểm tra giữ nguyên và các lần trượt vẫn được ghi là trượt.
+
+### DEC-231 - Gate 2 chấp nhận có điều kiện kết quả sinh mã
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận kết quả ba lần sinh mã, với điều kiện lần sau phiên cloud không chứa nội dung đồng bộ và ghi rõ mô hình thật sự được dùng.
+
+### DEC-232 - Đóng băng bộ tiêu chuẩn đánh giá AI bản 0.1
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần ngưỡng điểm cố định để quyết mô hình AI nào đủ tốt.
+- Đã quyết: Ngưỡng và quy tắc chấm được đóng băng như đề xuất. Đánh giá lại khi chất lượng giảm, sau sự cố, và ít nhất 90 ngày một lần cho mỗi mô hình đang bật. Thử nghiệm chỉ bằng tiếng Anh. Đổi gì cũng phải ra bản mới.
+- Nếu muốn đổi: Đặt ngưỡng nghiêm hơn hoặc lỏng hơn. Lợi (nghiêm): khách hàng nhận câu trả lời AI đáng tin hơn. Hại (nghiêm): có thể không mô hình nào đạt, AI tắt lâu hơn.
+
+### DEC-233 - Gửi khuôn dữ liệu cho mô hình chạy trên máy
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mô hình thử không trả đúng khuôn dữ liệu, nên bộ kết nối gửi kèm khuôn mẫu và vẫn kiểm tra lại kết quả.
+
+### DEC-234 - Ba người chấm điểm đánh giá AI
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần người chấm điểm câu trả lời của AI mà không chấm máy của chính mình.
+- Đã quyết: Người chấm là bạn, reviewer độc lập và một thành viên pilot chỉ làm việc chấm (liên hệ được ẩn). Mỗi mẫu đi tới hai người không sở hữu máy đó. Bạn phân xử, trừ mẫu từ máy của chính mình thì hai người kia cùng chấm lại.
+- Nếu muốn đổi: Chỉ bạn và reviewer chấm hết. Lợi: ít người, nhanh hơn. Hại: có lúc người chấm chấm máy của chính mình, kém khách quan.
+
+### DEC-235 - Ghi thiết bị đánh giá AI vào bản pilot
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Thiết bị và xác nhận của ba máy đánh giá cần một nơi ghi.
+- Đã quyết: Chúng được ghi trên bản xem trước của pilot, nơi có dữ liệu thật, thành dòng dữ liệu thật. Bộ đánh giá không ghi kết quả lên máy chủ nào. Việc bật mô hình vẫn cần quyết định riêng.
+- Nếu muốn đổi: Ghi trên hệ thống chính như dữ liệu thử có nhãn. Lợi: không trộn vào dữ liệu pilot. Hại: phải để khóa máy chủ chính trên máy cá nhân.
+
+### DEC-236 - Đánh giá AI vòng 1: không mô hình nào đạt, thử lại
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-238
+- Chuyện gì: Không mô hình nào đạt ngưỡng, nên AI vẫn tắt, sửa giới hạn thời gian của bộ kết nối rồi chọn mô hình mới để thử lại với cùng ngưỡng.
+
+### DEC-237 - Sửa câu lệnh cho AI rồi chạy lại
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-238
+- Chuyện gì: Câu lệnh gửi AI chưa bao giờ yêu cầu ghi điểm còn mở hay cấm bịa, nên được viết lại theo đặc tả rồi chạy lại với cùng ngưỡng.
+
+### DEC-238 - Dừng đánh giá AI, AI tiếp tục tắt
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-257
+- Chuyện gì: Sau khi sửa câu lệnh, các mô hình chạy trên máy vẫn không đạt ngưỡng trung thực về điểm còn mở.
+- Đã quyết: Dừng lại, AI tắt. Không mô hình nào đủ chuẩn ở giai đoạn 1. Tiêu chí AI đi vào Gate 2 với kết quả "không đạt" kèm bằng chứng. Đánh giá lại khi có mô hình tốt hơn. Không hạ ngưỡng.
+- Nếu muốn đổi: Thử một mô hình lớn hơn hoặc hạ ngưỡng. Lợi: khách hàng có tính năng AI sớm hơn. Hại: AI có thể bịa hoặc bỏ sót điểm quan trọng trong hồ sơ khách hàng.
+- Nên xem lại: có
+
+### DEC-239 - Vòng giao diện có task riêng và ghim phiên bản gói thiết kế
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-292
+- Chuyện gì: Vòng giao diện cần task được duyệt, và gói thiết kế cần một phiên bản cố định.
+- Đã quyết: Bản sửa đổi 0.15 thêm ba task giao diện. Gói thiết kế ghim đúng một phiên bản. Bản nhỏ hơn trong cùng dòng lớn được lấy bằng một dòng quyết định, chạy lại kiểm tra và chụp màn hình mới. Đổi dòng lớn thì cần bản sửa đổi. Không đổi giữa lúc đóng băng và lúc phát hành. Chỉ đúng tên gói thiết kế được phép đi kèm bản phát hành; mọi tham chiếu nội bộ khác vẫn bị chặn.
+
+### DEC-240 - Gate 1 duyệt bản sửa đổi 0.15
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản 0.15, thêm gói công việc vòng giao diện.
+
+### DEC-241 - Gate 2 chấp nhận vòng giao diện
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận vòng giao diện sau khi reviewer duyệt 44 ảnh chụp màn hình không có lỗi tương phản; bản phát hành ra ngoài vẫn chờ quyền phân phối gói thiết kế.
+
+### DEC-242 - Cách thiết lập môi trường ký bản phát hành
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Gói GitHub hiện tại không cho bắt buộc người duyệt trên môi trường, nên cần cách khác để chỉ bạn phát hành được.
+- Đã quyết: Tạo một nhóm riêng chỉ có bạn. Chỉ nhóm này được tạo nhãn phát hành, và chỉ nhãn phát hành mới chạm được tới khóa ký. Bạn tạo khóa trên máy, lưu vào môi trường và trình quản lý mật khẩu, rồi xóa file khóa. Agent không bao giờ giữ khóa. Khóa này thay khóa bản thử.
+- Nếu muốn đổi: Dùng chung nhóm phát hành của bộ công cụ. Lợi: ít nhóm phải quản lý. Hại: người bảo trì bộ công cụ cũng ký được sản phẩm.
+- Nên xem lại: có
+
+### DEC-243 - Giữ phiên bản gói thiết kế, nâng một lần trước đóng băng
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-249
+- Chuyện gì: Bản mới của gói thiết kế không đổi màn hình nào của ứng dụng, nên chỉ nâng một lần ngay trước khi đóng băng.
+
+### DEC-244 - Gate 1 mở rộng phạm vi cho nhập phục hồi tin cậy
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn thêm task nhập phục hồi tin cậy vào phần việc được phép; mã của task đã được làm trước khi được phép, và sai lệch này được ghi lại.
+
+### DEC-245 - Bản thử cũng được ký bằng khóa chính thức
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Có hai khóa (khóa bản thử và khóa chính thức) làm việc quản lý phức tạp.
+- Đã quyết: Bản thử được ký tự động bằng khóa chính thức. Trình cài đặt chỉ tin khóa này. Khóa bản thử bị bỏ, và bạn xóa phần bí mật của nó. Bản thử vẫn được đánh dấu và chỉ dùng trong công ty và môi trường thử.
+- Nếu muốn đổi: Giữ khóa riêng cho bản thử. Lợi: lộ khóa thử không ảnh hưởng bản chính thức. Hại: hai khóa phải giữ, trình cài đặt phức tạp hơn.
+- Nên xem lại: có
+
+### DEC-246 - Ghi chú phát hành chỉ ghi mã và ngày của quyết định
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ghi chú phát hành đi kèm mọi bản cho khách hàng. Lần build đầu bị chặn vì tiêu đề một quyết định có địa chỉ email.
+- Đã quyết: Ghi chú phát hành chỉ liệt kê mã và thời gian của quyết định, không có tiêu đề hay nội dung. Khách hàng không thấy tên người, địa chỉ hay lựa chọn nội bộ.
+- Nếu muốn đổi: Viết ghi chú tay cho mỗi bản, bạn duyệt. Lợi: khách hàng hiểu thay đổi rõ hơn. Hại: tốn công và dễ lộ thông tin nội bộ do sơ suất.
+- Nên xem lại: có
+
+### DEC-247 - Bản thử được đánh số
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Nhãn phát hành không được di chuyển, nên một phiên bản cần nhiều bản thử.
+- Đã quyết: Bản thử có số thứ tự (bản thử 1, 2, 3...). Bản đóng băng lấy số kế tiếp. Bản chính thức là 1.0.0. (DEC-325 sau đó cho xóa nhãn bị từ chối mà chưa phát hành gì.)
+- Nếu muốn đổi: Chỉ có một bản thử duy nhất là bản đóng băng. Lợi: đơn giản. Hại: lỗi sau đó buộc phải ra 1.0.1 ngay.
+
+### DEC-248 - Quy tắc trạng thái cho mọi thay đổi
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn tìm mọi chỗ có nhiều trạng thái trong ứng dụng và làm tốt hơn cho người dùng, nhà phát triển và agent AI.
+- Đã quyết: Mỗi thứ có nhiều trạng thái chỉ khai báo trạng thái ở một nơi. Mọi chỗ ghi đều qua cùng một kiểm tra. Màn hình luôn đọc trạng thái từ máy chủ, và lỗi nêu tên trạng thái. Nút bấm báo đang xử lý và báo khi thất bại. Thay đổi không được làm xấu trải nghiệm của ai. Rà soát toàn ứng dụng chạy trước mỗi Gate 2.
+- Nếu muốn đổi: Đưa vào hiến chương. Lợi: ràng buộc mạnh nhất. Hại: đóng băng câu chữ chưa thử, khó sửa sau.
+
+### DEC-249 - Nâng gói thiết kế lên 2.8.0
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-292
+- Chuyện gì: Đây là lần nâng duy nhất trước đóng băng; các thay đổi không chạm phần ứng dụng dùng.
+
+### DEC-250 - Một bản sửa đổi cho bảy khoảng trống của rà soát trạng thái
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Rà soát tìm bảy chỗ đặc tả chưa nói rõ, và bạn chọn gộp cả bảy vào một bản sửa đổi 0.16 trước khi viết mã.
+
+### DEC-251 - Tạm dừng AI thì dừng mọi yêu cầu chưa xong
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi AI bị tạm dừng cho một dự án, chưa rõ các yêu cầu đang chờ hay đang chạy sẽ ra sao.
+- Đã quyết: Yêu cầu đang chờ bị từ chối ngay với lý do "tạm dừng". Kết quả của yêu cầu đang chạy không được lưu và không tạo đề xuất. Cũng vậy khi mô hình bị tắt hoặc bỏ chọn.
+- Nếu muốn đổi: Chỉ dừng yêu cầu chưa bắt đầu. Lợi: không phí công việc đang chạy dở. Hại: khách hàng có thể nhận kết quả AI sau khi họ đã ra lệnh dừng.
+- Nên xem lại: có
+
+### DEC-252 - Mọi thành viên dự án được bỏ một đề xuất
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Chưa có cách bỏ một đề xuất đang chờ hoặc đang xung đột.
+- Đã quyết: Mọi thành viên hiện tại của dự án được bỏ đề xuất đang chờ hoặc xung đột. Đề xuất đã áp dụng thì không bỏ được. Việc bỏ ghi lại ai và khi nào.
+- Nếu muốn đổi: Chỉ người tạo đề xuất hoặc người duyệt được bỏ. Lợi: ít người có thể xóa công sức của người khác. Hại: đề xuất kẹt lại khi người đó vắng mặt.
+- Nên xem lại: có
+
+### DEC-253 - Bằng chứng sinh lại ghi trên trang bàn giao
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chọn nơi ghi bằng chứng rằng mã đã được sinh lại.
+- Đã quyết: Ghi trên trang bàn giao, cạnh lần chạy liên quan. Mục nhắc việc "Lần chạy chờ bằng chứng" dẫn tới đó.
+- Nếu muốn đổi: Giữ trên trang phạm vi mã sinh. Lợi: không đổi màn hình. Hại: người duyệt phải đi nhiều trang để thấy đủ thông tin.
+
+### DEC-254 - Chấp nhận năm lựa chọn agent soạn cho bản 0.16
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Năm điểm trong bản 0.16 do agent soạn cần bạn xác nhận.
+- Đã quyết: Giữ như bản soạn. Chỉ admin tổ chức xem được danh sách xác nhận máy. Phần do người không phải người duyệt viết trước quy tắc mới thì không được tính ở Gate 2. Mô hình bị tắt dừng yêu cầu như khi tạm dừng. Ghi đè chỉ đổi màn hình.
+- Nếu muốn đổi: Xét từng điểm một. Lợi: Bạn kiểm soát từng chi tiết. Hại: chậm hơn.
+
+### DEC-255 - Gate 1 duyệt bản sửa đổi 0.16
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản 0.16 cho các khoảng trống trạng thái; reviewer có một ghi chú không chặn và vài câu tóm tắt chưa chính xác, nhưng văn bản đã băm mới là bản có giá trị.
+
+### DEC-256 - Địa chỉ hỗ trợ đến khách hàng qua giấy phép
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mỗi khách hàng cần biết địa chỉ email hỗ trợ của công ty. Nhưng bản phát hành không được chứa thông tin riêng của CyberSkill.
+- Đã quyết: Địa chỉ hỗ trợ nằm trong giấy phép (grant) mà mỗi khách hàng nhận. Hướng dẫn vận hành bảo khách hàng liên hệ người có tên trong giấy phép. Không đổi mã, không đổi đặc tả.
+- Nếu muốn đổi: Đưa địa chỉ hỗ trợ thẳng vào tài liệu đi kèm bản phát hành. Lợi: khách hàng thấy ngay, không cần mở giấy phép. Hại: phải sửa công cụ đóng gói và nới quy tắc "không có thông tin CyberSkill trong bản phát hành".
+
+### DEC-257 - Bản 1.0.0 chưa cho thêm cấu hình AI
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-300
+- Chuyện gì: Owner của một cài đặt chưa có màn hình để tự thêm cấu hình AI. AI đang tắt, nên không mất tính năng nào; việc này được hoãn, sau đó DEC-300 cho owner thêm cấu hình AI đám mây ngay trong bản đầu.
+
+### DEC-258 - Nghiệm thu gói sửa lỗi trạng thái
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu (Cổng 2) gói sửa các lỗ hổng trạng thái mà đợt kiểm tra trạng thái tìm ra, sau khi người kiểm chứng Demo duyệt bằng chứng và không có lỗi nào đáng kể.
+
+### DEC-259 - Việc bổ nhiệm owner sau được đưa vào bản sửa đổi
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Đợt kiểm tra tìm ra rằng hệ thống không có cách bổ nhiệm owner mới hoặc kết thúc vai trò owner. Bản sửa lỗi nhanh lại cho phép hai owner cùng cấp quyền GOD, trái với quy tắc.
+- Đã quyết: Không sửa theo đường sửa lỗi nhanh. Phần mã đã viết bị gỡ bỏ trước khi hợp nhất. Việc này đi vào một bản sửa đổi đặc tả mới, qua Cổng 1, rồi mới viết mã.
+
+### DEC-260 - Cho phép chuyển tiếp nhận xét của agent cho ba lô sửa lỗi
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Agent review độc lập không tự đăng nhận xét lên PR được. Cho ba lô sửa lỗi mức trung bình, phiên viết mã được phép đăng nguyên văn bản nhận xét của reviewer, có ghi rõ là chuyển tiếp.
+
+### DEC-261 - Mỗi lúc chỉ có một owner, bàn giao trực tiếp
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một cài đặt cần cách đổi owner (người đứng đầu tổ chức trong hệ thống). Nếu có nhiều owner, nhiều người có thể cấp quyền GOD.
+- Đã quyết: Mỗi cài đặt luôn có đúng một owner. Owner hiện tại chỉ định một người đã được nhận vào làm owner kế tiếp, và vai trò của chính họ kết thúc trong cùng một thao tác có ghi lại. Không bao giờ có hai owner, cũng không bao giờ không có owner.
+- Nếu muốn đổi: Cho phép nhiều owner cùng lúc, ai cũng bổ nhiệm hoặc kết thúc người khác, owner cuối cùng được bảo vệ. Lợi: không bị kẹt khi một người vắng mặt. Hại: phải sửa yêu cầu gốc và phải đặt luật ai được cấp GOD; nhiều người nắm quyền cao nhất hơn.
+- Nên xem lại: có
+
+### DEC-262 - Bàn giao owner không tự chuyển quyền GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi đổi owner, cần biết quyền ghi đè (GOD) của owner cũ đi đâu.
+- Đã quyết: Bàn giao chỉ đổi người làm owner. Owner cũ vẫn giữ GOD cho đến khi owner mới thu hồi. Owner mới chỉ có GOD khi có một lần cấp riêng, có ghi lại. Màn hình bàn giao cho thấy ai đang giữ GOD.
+- Nếu muốn đổi: GOD của owner cũ tự hết khi bàn giao. Lợi: người đã rời vai trò không còn quyền cao nhất. Hại: có thể có lúc không ai giữ GOD, và owner cũ mất quyền ngay cả khi còn cần giúp.
+- Nên xem lại: có
+
+### DEC-263 - Khôi phục owner bằng lệnh cài đặt khi owner mất truy cập
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Nếu owner duy nhất không còn đăng nhập được, tổ chức bị kẹt. Trước đây chỉ owner mới bổ nhiệm được owner sau, qua giao diện.
+- Đã quyết: Người vận hành cài đặt chạy một lệnh, ghi email của owner mới. Việc này được ghi lại với thời gian, cách làm, người vận hành và lý do. Người được nêu tên trở thành owner ở lần đăng nhập đã xác minh đầu tiên. Đây là ngoại lệ duy nhất so với câu "chỉ owner bổ nhiệm owner sau qua giao diện".
+- Nếu muốn đổi: Chưa có cách khôi phục trong bản 1.0, chỉ ghi rõ giới hạn. Lợi: không có đường vòng nào để chiếm quyền owner. Hại: nếu owner mất truy cập, tổ chức phải sửa thẳng vào cơ sở dữ liệu.
+- Nên xem lại: có
+
+### DEC-264 - Tám chi tiết của cách bàn giao và khôi phục owner
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản sửa đổi về owner có tám điểm do agent phân tích tự chọn.
+- Đã quyết: Bạn chấp nhận cả tám. Chính: lệnh khôi phục chỉ có hiệu lực khi người mới đăng nhập và qua kiểm tra danh tính; yêu cầu khôi phục chờ hết hạn sau bảy ngày, owner hiện tại có thể hủy; lệnh bị từ chối với email ngoài miền đăng nhập; mọi người đang giữ GOD vẫn giữ; trong cài đặt riêng của CyberSkill thì không ai ngoài bạn được làm owner, và lệnh chỉ chạy khi bạn cho phép có ghi lại.
+- Nếu muốn đổi: Xét lại từng điểm một. Lợi: Bạn kiểm soát từng chi tiết. Hại: chậm hơn, phải qua duyệt lại.
+
+### DEC-265 - Duyệt bản sửa đổi về owner
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt (Cổng 1) bản sửa đổi về bàn giao và khôi phục owner, sau khi Demo xem xét và không có lỗi chặn; có hai ghi chú không chặn.
+
+### DEC-266 - Yêu cầu khôi phục owner giữ nguyên như thiết kế
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Demo lưu ý: một yêu cầu khôi phục owner đang chờ chỉ hiện ở màn hình quản trị, và lệnh không có nút hủy. Owner vừa bị khóa ngắn hạn có thể không thấy.
+- Đã quyết: Giữ như thiết kế. Các bảo vệ vẫn còn: hết hạn sau bảy ngày, owner hủy được trên màn hình quản trị, bàn giao thì chấm dứt nó, và mọi thay đổi đều được ghi lại.
+- Nếu muốn đổi: Thêm thông báo trong hàng việc của owner và thêm lệnh hủy. Lợi: owner khó bỏ sót một yêu cầu chiếm quyền. Hại: cần một bản sửa đổi mới và thêm thời gian.
+
+### DEC-267 - Nghiệm thu gói owner sau owner đầu tiên
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu (Cổng 2) tính năng bàn giao và khôi phục owner, sau khi Demo duyệt bằng chứng và không có lỗi nào.
+
+### DEC-268 - Nghiệm thu trên bản đóng băng mới (ứng viên 3)
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản đóng băng ứng viên 2 thiếu một bản sửa cho bộ cài đặt.
+- Đã quyết: Bạn gắn nhãn một bản đóng băng mới (ứng viên 3) có bản sửa đó, và nghiệm thu dựa trên bản này.
+
+### DEC-269 - Demo duyệt bằng chứng cho ứng viên 3
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Demo kiểm tra bằng chứng của gói giao hàng ứng viên 3, mọi tiêu chí đều đạt và không có lỗi chặn.
+
+### DEC-270 - Nghiệm thu ứng viên 3
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu (Cổng 2) gói giao hàng trên ứng viên 3; nghiệm thu không phải là triển khai hay phát hành.
+
+### DEC-271 - Bước tiếp theo: nghiệm thu gói phân phối và nhập dữ liệu
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần chọn việc nào làm trước trên đường tới bản 1.0.0.
+- Đã quyết: Làm nghiệm thu gói phân phối và gói nhập dữ liệu khôi phục trước. Việc chuyển hệ thống chính sang bản mới chờ sau.
+
+### DEC-272 - Cho phép cài thử lần ba bên ngoài, không tốn tiền
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Gói phân phối còn thiếu bằng chứng cài đặt từ bên ngoài.
+- Đã quyết: Bạn cho phép một lần cài thử mới bằng các tài khoản dịch vụ miễn phí hoặc dùng thử, chỉ dữ liệu thử, không tốn tiền. Jay cài, bạn quan sát, Demo đánh giá. Tài khoản dùng thử bị xóa trước khi hết hạn. Chi tiết tài khoản được sửa bởi DEC-273.
+
+### DEC-273 - Tài khoản dùng thử dưới tài khoản cá nhân của bạn
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Tài khoản công ty không có bản dùng thử miễn phí, nên nhóm thử nghiệm được tạo dưới tài khoản cá nhân của bạn, vẫn không tốn tiền và xóa trước khi hết hạn.
+
+### DEC-274 - Kiểm kê mã lần ba lấp khoảng trống bằng chứng
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Một bản kiểm kê mã mới xác nhận các phần còn thiếu đều do người viết tay, nên phần "mã tự sinh" không áp dụng cho gói phân phối.
+
+### DEC-275 - Bước kiểm tra trong quy trình phát hành được coi là đạt
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Quy trình phát hành tự kiểm tra nội dung gói so với danh sách cho phép, và cách đọc này được coi là đạt yêu cầu; DEC-477 xác nhận nó vẫn đúng khi quy trình được tách thành nhiều bước.
+
+### DEC-276 - Demo duyệt bằng chứng gói phân phối
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Demo kiểm tra bằng chứng của gói phân phối, mọi tiêu chí đạt, không có lỗi chặn, có ba ghi chú không chặn (thiếu sót trong hướng dẫn, nút khôi phục chưa có bước xác nhận).
+
+### DEC-277 - Nghiệm thu gói phân phối
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu (Cổng 2) gói phân phối trên ứng viên 3; các ghi chú không chặn của Demo vẫn mở.
+
+### DEC-278 - Demo duyệt bằng chứng gói nhập dữ liệu khôi phục
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Demo kiểm tra bằng chứng của tính năng nhập dữ liệu khôi phục tin cậy, mọi tiêu chí đạt và không có lỗi nào.
+
+### DEC-279 - Nghiệm thu gói nhập dữ liệu khôi phục
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu (Cổng 2) tính năng nhập dữ liệu khôi phục tin cậy.
+
+### DEC-280 - Hoàn tất 1.0.0 trước, chuyển hệ thống chính sau
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-281
+- Chuyện gì: Sau các nghiệm thu, cần chọn thứ tự giữa phát hành 1.0.0 và chuyển hệ thống chính.
+- Đã quyết: Làm xong, ký, công bố và cài đặt bên ngoài bản 1.0.0 trước. Việc chuyển hệ thống chính đến sau, từ bản phát hành đó. Lựa chọn này không tự kích hoạt phát hành.
+
+### DEC-281 - Thêm tài liệu trực quan và đợt cải thiện giao diện vào 1.0.0
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-284
+- Chuyện gì: Bạn thấy các màn hình hiện tại khó hiểu và muốn có tài liệu trực quan.
+- Đã quyết: Trước bản đóng băng, thêm hai việc: một bộ tài liệu trực quan về những gì đang có (vẽ bằng công cụ umlimator, chỉ dùng làm tài liệu), và một đợt cải thiện giao diện cho dễ hiểu, dùng hệ thống thiết kế bản 3.x. Khóa tự mang (BYOK), lõi module và ứng dụng macOS/iOS dời sang sau.
+
+### DEC-282 - Bạn tự cấp quyền GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Quyền GOD (quyền ghi đè cao nhất) đã qua nghiệm thu nhưng chưa ai giữ. Cần người giữ để ghi các lần ghi đè.
+- Đã quyết: Bạn, với vai trò owner, tự cấp GOD cho mình. Bạn là người giữ đầu tiên trong dự án CyberOS. Việc cấp GOD bên trong từng cài đặt của ứng dụng là một việc riêng.
+- Nếu muốn đổi: Thêm một người giữ GOD thứ hai, hoặc không dùng GOD. Lợi: giảm phụ thuộc vào một người, hoặc giảm quyền tập trung. Hại: thêm người nắm quyền cao nhất; hoặc mất cách đi nhanh khi làm một mình.
+- Nên xem lại: có
+
+### DEC-283 - Chế độ một người cho dự án CyberOS
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn là người phát triển duy nhất. Hai cổng duyệt cần thêm người khác duyệt nên rất chậm, và bạn muốn triển khai liên tục.
+- Đã quyết: Dự án chạy ở chế độ một người, dựa trên quyền GOD. Khi bạn ra phán quyết ở một cổng, cùng dòng đó ghi đè yêu cầu "người khác duyệt" và phần việc của người kiểm chứng, nêu rõ lý do. Vẫn giữ cả hai cổng, các bước kiểm tra tự động và review độc lập của agent. Chế độ này được ghi vào hiến chương mới.
+- Nếu muốn đổi: Giữ yêu cầu người thứ hai duyệt. Lợi: có người khác soát lỗi và trách nhiệm được chia. Hại: chậm hơn nhiều, phụ thuộc lịch của người khác.
+- Nên xem lại: có
+
+### DEC-284 - Phạm vi 1.0.0 gồm cả BYOK và ứng dụng macOS/iOS
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-329
+- Chuyện gì: Bạn đổi ý sau DEC-281, sau khi biết ước tính chỉ là vài tuần chứ không phải vài tháng.
+- Đã quyết: Bản 1.0.0 có thêm: khóa AI tự mang (BYOK) và ứng dụng macOS, iOS. Tài liệu trực quan và đợt giao diện vẫn giữ. Lõi module với kênh API và MCP vẫn để sau 1.0.0.
+
+### DEC-285 - Chấp nhận hiến chương bản 0.9
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-316
+- Chuyện gì: Bạn chấp nhận hiến chương bản 0.9, thêm chế độ một người, và ghi rằng dự án CyberOS chạy ở chế độ này từ nay.
+
+### DEC-286 - Duyệt bản sửa đổi chế độ một người, có ghi đè
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt (Cổng 1) bản sửa đổi chứa chế độ một người, dùng GOD để ghi đè yêu cầu người khác duyệt, vì không có ai khác duyệt.
+
+### DEC-287 - Ứng dụng macOS và iOS là vỏ bọc của ứng dụng web
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chọn cách làm ứng dụng macOS và iOS.
+- Đã quyết: Ứng dụng là một lớp vỏ mỏng mở địa chỉ web của cài đặt mà người dùng nhập. Không viết lại màn hình. Phân phối trước bằng TestFlight hoặc phân phối nội bộ, vì App Store có thể từ chối ứng dụng dạng vỏ.
+- Nếu muốn đổi: Viết ứng dụng gốc (native). Lợi: trải nghiệm tốt nhất, dễ lên App Store. Hại: mỗi màn hình viết thêm hai lần, thêm khoảng ba đến sáu tuần.
+
+### DEC-288 - Khóa AI: của tổ chức hoặc của từng thành viên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần quyết AI dùng khóa (key) của ai và ai trả tiền.
+- Đã quyết: Mỗi cấu hình AI dùng khóa của tổ chức do owner giữ, hoặc khóa riêng của thành viên nếu owner cho phép. Khóa thành viên chỉ phục vụ chính người đó, mặc định tắt, không bắt buộc. Hạn mức chi tiêu chung chỉ tính khóa của tổ chức. Owner cho phép khóa thành viên là chấp nhận rằng hệ thống không kiểm tra cài đặt tài khoản riêng của thành viên.
+- Nếu muốn đổi: Chỉ dùng khóa của tổ chức. Lợi: công ty kiểm soát mọi chi tiêu và cài đặt nhà cung cấp. Hại: công ty trả toàn bộ chi phí AI, thành viên không tự dùng được.
+- Nên xem lại: có
+
+### DEC-289 - Chấp nhận bản mô tả sản phẩm gốc 0.4
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-313
+- Chuyện gì: Bạn chấp nhận bản mô tả gốc (baseline) 0.4, thêm BYOK và ứng dụng vỏ bọc; đây không phải lệnh triển khai hay chi tiền.
+
+### DEC-290 - Làm gọn thư mục hồ sơ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Thư mục hồ sơ dự án đã khoảng 135 MB, phần lớn là tệp bằng chứng.
+- Đã quyết: Làm gọn bằng bốn việc: đưa tệp bằng chứng ra kho lưu trữ riêng và chỉ giữ danh sách kèm mã băm; lưu trữ quyết định theo tháng; viết lại sổ đăng ký chỉ còn trạng thái hiện tại; gộp các báo cáo vận hành. Không viết lại lịch sử. Nơi lưu trữ và chi phí cần quyết định riêng; chưa có việc nào được bắt đầu.
+- Nếu muốn đổi: Giữ mọi thứ trong kho mã như hiện tại. Lợi: không tốn công, không cần dịch vụ lưu trữ mới. Hại: kho mã tiếp tục phình to, chậm hơn khi tải về.
+
+### DEC-291 - Duyệt bản sửa đổi đợt giao diện
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt (Cổng 1) đợt cải thiện giao diện ở chế độ một người, có ghi đè yêu cầu người khác duyệt.
+
+### DEC-292 - Dùng hệ thống thiết kế bản 3.3.2
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Đợt giao diện dùng đúng bản 3.3.2 của hệ thống thiết kế của công ty; bản mới hơn cần một quyết định riêng và không đổi giữa bản đóng băng và 1.0.0.
+
+### DEC-293 - Bỏ kiểu giao diện cũ, dùng giao diện mặc định
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hệ thống thiết kế bản 3 không còn các kiểu màu riêng cũ.
+- Đã quyết: Ứng dụng dùng giao diện mặc định của hệ thống thiết kế, nền sáng. Tên nhận diện vẫn giữ, nhưng chỉ là tên. Ảnh màn hình chỉ khác về màu.
+- Nếu muốn đổi: Tự dựng lại kiểu màu cũ trong ứng dụng. Lợi: giữ nét nhận diện cũ. Hại: thêm việc và phải tự bảo trì ngoài hệ thống thiết kế.
+
+### DEC-294 - Dùng umlimator bản 0.44.0 cho tài liệu trực quan
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bộ tài liệu trực quan được vẽ bằng umlimator bản 0.44.0, chỉ là công cụ tài liệu, không đi vào ứng dụng hay bản phát hành.
+
+### DEC-295 - Ngoại lệ nhỏ cho số phiên bản dữ liệu xuất
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Một hằng số trong phần xuất dữ liệu phải theo số thay đổi cơ sở dữ liệu mới nhất, nên được phép đổi dù quy tắc đợt giao diện cấm sửa phần lõi; bản sửa đổi sau đã ghi ngoại lệ này.
+
+### DEC-296 - Tạm giữ ba từ cũ trên màn hình
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-314
+- Chuyện gì: Ba từ cũ ("by S", "Admit", "Organization administration") được giữ trên màn hình vì có bài kiểm tra phụ thuộc vào chúng; sau đó DEC-314 cho thay chúng trong đợt "ngày đầu".
+
+### DEC-297 - Duyệt bản sửa đổi ghi lại hai nợ đặc tả
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt (Cổng 1) bản sửa đổi chỉ viết lại hai quyết định trước vào đặc tả, ở chế độ một người.
+
+### DEC-298 - Nghiệm thu đợt giao diện
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu (Cổng 2) đợt cải thiện giao diện sau khi Demo duyệt bằng chứng.
+
+### DEC-299 - Agent soạn nháp giấy phép cho luật sư xem
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước đây agent không được soạn các văn bản giấy phép. Bạn muốn có bản nháp để luật sư xem.
+- Đã quyết: Agent soạn nháp điều khoản khách hàng, phụ lục bộ công cụ, quyền phân phối lại hệ thống thiết kế và các thông báo giấy phép. Mỗi bản ghi rõ là nháp, chưa có hiệu lực, không cấp quyền gì. Điều khoản cuối cùng vẫn do luật sư xem và bạn quyết.
+- Nếu muốn đổi: Để luật sư soạn từ đầu. Lợi: ít rủi ro sai pháp lý từ bản nháp của máy. Hại: tốn thời gian và chi phí luật sư hơn.
+- Nên xem lại: có
+
+### DEC-300 - Tám câu hỏi về khóa AI và ứng dụng vỏ bọc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản sửa đổi về khóa AI và ứng dụng có tám câu hỏi mở.
+- Đã quyết: Theo khuyến nghị: owner được thêm cấu hình AI đám mây ngay trong 1.0.0, nhà cung cấp đầu tiên là Anthropic. Khi owner cho một thành viên rời, khóa của người đó bị xóa. Khóa thành viên bị từ chối thì yêu cầu thất bại, không tự chuyển sang khóa tổ chức. Tài khoản Apple là tài khoản tổ chức của CyberSkill nếu có số D-U-N-S. Phân phối qua TestFlight.
+- Nếu muốn đổi: Khi khóa thành viên bị từ chối thì dùng khóa tổ chức thay. Lợi: người dùng ít bị gián đoạn. Hại: công ty trả tiền cho yêu cầu mà thành viên lẽ ra tự trả.
+- Nên xem lại: có
+
+### DEC-301 - Đợt "ngày đầu" cho người mới
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Người mới, ở bất kỳ vai trò nào, khó biết mình là ai, việc gì đang chờ mình và bước tiếp theo.
+- Đã quyết: Trước 1.0.0 có một đợt cải thiện để người mới nhìn màn hình là hiểu. Hướng dẫn từng bước (tour) chỉ là phương án cuối. Đợt này đi qua bản mô tả gốc mới và hai cổng duyệt.
+- Nếu muốn đổi: Dùng tour hướng dẫn ngay từ đầu. Lợi: làm nhanh hơn. Hại: màn hình vẫn khó hiểu khi không có tour.
+
+### DEC-302 - EVOLVE là module thứ hai
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-329
+- Chuyện gì: Bạn muốn chiến lược tự cải tiến (auto-evolve) thành một module của CyberOS.
+- Đã quyết: EVOLVE thành module thứ hai: một gói có ký, có phiên bản, kho mã nào cũng cài được. Trong CyberOS, nó tuân theo luật CyberOS: chuẩn bị phát hành nhưng không gắn nhãn, sửa lỗi được nhưng đặc tả sai thì chỉ đề xuất. Thứ tự ban đầu (vòng đầy đủ sau 1.0.0) được DEC-329 thay.
+
+### DEC-303 - Bảng chọn model và mức nỗ lực cho agent
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-351
+- Chuyện gì: Bạn muốn agent không tốn công thừa.
+- Đã quyết: Mỗi loại việc dùng một model và mức nỗ lực cố định: tìm kiếm và sửa máy móc dùng model nhỏ, mức thấp; viết mã theo việc đã duyệt dùng Opus mức trung bình; việc nhạy cảm bảo mật và review dùng Opus mức cao; đặc tả và điều phối dùng Fable mức cao. Việc thất bại hai lần thì lên một bậc. DEC-351 tinh chỉnh thêm theo độ khó.
+
+### DEC-304 - Mỗi module cài như một thứ, bật tắt được
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-329
+- Chuyện gì: Người dùng mới không nên phải chọn giữa cài bộ công cụ hay cài ứng dụng của một module.
+- Đã quyết: Mỗi module độc lập, cài một lần là đủ. Phần trong kho mã luôn được cài; phần ứng dụng kết nối khi tổ chức có cài đặt CyberOS. Tắt module thì ẩn màn hình và dừng việc chạy nền, không xóa hồ sơ nào. DEC-329 cho làm việc này ngay trong bản đầu.
+
+### DEC-305 - Đặt tên bản phát hành theo năm, tháng và số bản
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-372
+- Chuyện gì: Bạn không muốn dùng kiểu số phiên bản 1.2.3 nữa.
+- Đã quyết: Bản phát hành có tên theo năm, tháng và một số đếm tăng dần không bao giờ quay về 1, ví dụ 2027.1.1. DEC-372 mở rộng cách này cho mọi thứ, kể cả tài liệu, và bỏ tên "1.0.0".
+
+### DEC-306 - Duyệt bản sửa đổi khóa AI và ứng dụng vỏ bọc
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt (Cổng 1) gói khóa AI và gói ứng dụng vỏ bọc ở chế độ một người; trong cài đặt riêng của CyberSkill, AI đám mây và khóa thành viên vẫn tắt.
+
+### DEC-307 - Dọn hồ sơ một lần ở bản đóng băng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn hỏi hồ sơ có cần đổi tên hoặc sắp xếp lại để mở rộng không.
+- Đã quyết: Dọn một lần ở bản đóng băng, chỉ bằng cách lưu trữ và thêm, không viết lại lịch sử, không đổi tên. Mục đã đóng chuyển vào lưu trữ. Khi phát hành, nhánh làm việc thành nhánh mặc định.
+- Nếu muốn đổi: Sắp xếp lại toàn bộ hồ sơ ngay. Lợi: gọn sớm hơn. Hại: rủi ro làm hỏng liên kết và dấu vết kiểm toán.
+
+### DEC-308 - Quy tắc duyệt theo số người trong dự án
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Nhiều công ty chỉ có một người. Sản phẩm cần phục vụ cả một người lẫn nhóm.
+- Đã quyết: Cả hai cổng luôn giữ. Một người: chính người đó duyệt và nghiệm thu, nhưng phải đính kèm một review độc lập (của agent hoặc người ngoài), và mọi phán quyết ghi rõ là không có người thứ hai duyệt. Hai người: người kia duyệt. Ba người trở lên: tách vai đầy đủ như hiện nay. Owner có thể bắt buộc tách vai đầy đủ.
+- Nếu muốn đổi: Luôn bắt buộc tách vai đầy đủ. Lợi: kiểm soát chặt hơn. Hại: công ty một người không dùng được sản phẩm.
+- Nên xem lại: có
+
+### DEC-309 - Trả lời các câu hỏi của bản mô tả gốc 0.5
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản nháp mô tả gốc 0.5 có tám câu hỏi đầu vào.
+- Đã quyết: Mỗi màn hình và tiêu đề tab có số việc đang chờ, kèm email không chứa nội dung (tắt đến khi cấu hình). Ví dụ trong phần trợ giúp chỉ để đọc. Tab không dùng gom vào nút "Thêm". Mọi bản sửa đi vào bản mới nhất, hỗ trợ các bản của hai tháng gần nhất. Dự án một người phải có review độc lập trước cả hai cổng. Người rời đi vẫn được tính cho gói họ đã tham gia.
+- Nếu muốn đổi: Hỗ trợ các bản cũ lâu hơn hai tháng. Lợi: khách hàng không phải cập nhật thường xuyên. Hại: công ty phải vá lỗi cho nhiều bản cùng lúc.
+
+### DEC-310 - Định hướng: trợ lý trong sản phẩm sau này
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn cho biết CyberOS sẽ có một agent hướng dẫn người dùng bên trong sản phẩm.
+- Đã quyết: Không làm trong 1.0.0. Nhưng đợt "ngày đầu" và các module khai báo thuật ngữ, bước và thao tác theo một dạng chung, để trợ lý sau này đọc lại. Hình dạng, cấu hình AI và quyền của trợ lý chưa quyết; trợ lý chỉ hướng dẫn, không quyết định.
+- Nếu muốn đổi: Chưa chuẩn bị gì cho trợ lý. Lợi: đỡ việc bây giờ. Hại: sau này phải viết lại nội dung hướng dẫn lần hai.
+
+### DEC-311 - Cho phép đẩy thay đổi cơ sở dữ liệu lên môi trường thử
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn công việc chạy tự động và song song.
+- Đã quyết: Các phiên làm gói khóa AI và gói ứng dụng được đẩy thay đổi cơ sở dữ liệu lên môi trường thử (staging) mà không hỏi từng lần, nhưng vẫn ghi lại. Môi trường thí điểm và chính vẫn cần bạn đồng ý từng lần. Không bao gồm bí mật, tài khoản hay chi tiền. Hết hiệu lực khi cả hai gói được nghiệm thu.
+- Nếu muốn đổi: Hỏi bạn từng lần đẩy. Lợi: kiểm soát chặt. Hại: công việc chậm, phải chờ.
+
+### DEC-312 - Tài khoản Apple là tài khoản tổ chức CyberSkill
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ứng dụng macOS và iOS cần tài khoản nhà phát triển Apple.
+- Đã quyết: Dùng tài khoản tổ chức của CyberSkill vì đã có số D-U-N-S. Việc đăng ký, phí hằng năm và chứng chỉ do bạn tự làm.
+- Nếu muốn đổi: Dùng tài khoản cá nhân của bạn. Lợi: nhanh hơn. Hại: ứng dụng mang tên cá nhân, khó chuyển giao về sau.
+
+### DEC-313 - Chấp nhận bản mô tả gốc 0.5
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-341
+- Chuyện gì: Bạn chấp nhận bản mô tả gốc 0.5 (đợt ngày đầu, tên bản phát hành, quy tắc duyệt theo số người); không phải lệnh triển khai.
+
+### DEC-314 - Bảy câu hỏi của bản sửa đổi 0.23
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản sửa đổi về ngày đầu, tên bản phát hành và quy tắc theo số người có bảy câu hỏi.
+- Đã quyết: Email thông báo chỉ gửi qua giao thức thư chuẩn (SMTP). Bản xem trước và cài đặt riêng của CyberSkill gửi qua tài khoản Resend hiện có; bạn tự tạo và cài khóa. Người thử "phiên đầu" là nhân viên CyberSkill chưa từng dùng sản phẩm. Ba từ cũ được thay. Trong dự án hai người, review của người đã rời vẫn được tính. Người review bên ngoài của dự án một người chỉ nhận đúng mục cần review.
+- Nếu muốn đổi: Cho người review bên ngoài xem toàn bộ dự án. Lợi: họ hiểu bối cảnh tốt hơn. Hại: lộ nhiều dữ liệu hơn cho người ngoài.
+
+### DEC-315 - Kiểm tra bảo mật bằng công cụ của Cloudflare
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn kiểm tra bảo mật sau khi xây xong gói khóa AI và gói ứng dụng.
+- Đã quyết: Dùng kỹ năng kiểm tra bảo mật mã nguồn của Cloudflare, bạn tự cài cho tài khoản của mình, không đưa tệp bên thứ ba vào kho mã. Không kiểm tra hệ thống đang chạy. Không dùng công cụ Claude-BugHunter vì nó dành cho tấn công thử hệ thống bên ngoài và bảo agent không dừng chờ owner.
+- Nếu muốn đổi: Thuê một bên kiểm tra bảo mật độc lập. Lợi: góc nhìn con người, có trách nhiệm pháp lý. Hại: tốn tiền và thời gian.
+
+### DEC-316 - Chấp nhận hiến chương bản 0.10
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-439
+- Chuyện gì: Bạn chấp nhận hiến chương 0.10, thêm quy tắc duyệt theo số người trong dự án mà không bỏ cổng nào.
+
+### DEC-317 - Duyệt bản sửa đổi ngày đầu, tên bản và quy tắc theo số người
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt (Cổng 1) ba gói việc mới ở chế độ một người; duyệt không khởi động chi tiêu nào.
+
+### DEC-318 - Bắt buộc ước tính chi phí cho cấu hình AI đám mây
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Kiểm tra bảo mật tìm ra lỗi: yêu cầu AI đám mây trên khóa tổ chức có thể vượt hạn mức chi tiêu chung mà không bị tính.
+- Đã quyết: Khi owner thêm cấu hình AI đám mây, phải nhập chi phí ước tính mỗi yêu cầu lớn hơn 0. Mỗi yêu cầu trên khóa tổ chức trừ trước số tiền đó vào hạn mức chung. Cấu hình đã có phải nhập ước tính trước khi dùng. Yêu cầu trên khóa thành viên không trừ.
+- Nếu muốn đổi: Tắt hẳn yêu cầu AI đám mây trên khóa tổ chức. Lợi: không có rủi ro chi tiêu. Hại: tổ chức không dùng được AI đám mây bằng khóa chung.
+- Nên xem lại: có
+
+### DEC-319 - Đăng review của agent cho bốn PR không cần hỏi
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cho bốn PR cụ thể, review độc lập của agent được đăng dưới tài khoản GitHub của bạn mà không hỏi từng lần; DEC-322 mở rộng cho mọi PR do agent làm.
+
+### DEC-320 - Cho hợp nhất PR tên bản phát hành với ba lỗi trung bình còn mở
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Ba lỗi mức trung bình là khoảng trống trong văn bản đã duyệt, không phải lỗi mã, nên PR được hợp nhất và ba mục được giải quyết ở bản sửa đổi sau.
+
+### DEC-321 - Giữ cách chọn bằng chứng tái tạo hiện tại
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Văn bản đã duyệt mô tả sai cách hệ thống chọn bằng chứng tái tạo cho dự án từ ba người, nên giữ cách mã đang làm và bản sửa đổi sau viết lại văn bản.
+
+### DEC-322 - Đăng review của agent cho mọi PR do agent làm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn phải đồng ý từng lần để đăng review của agent lên PR, rất chậm.
+- Đã quyết: Review độc lập của agent cho mọi PR do agent làm được đăng dưới tài khoản GitHub của bạn mà không hỏi, đến khi bạn rút lại. Nội dung nguyên văn, có tiêu đề "Agent review - không phải review của người, không phải phê duyệt". Phiên viết mã không bao giờ tự đăng review cho mình. Không bao gồm phê duyệt hay hợp nhất.
+- Nếu muốn đổi: Dùng một tài khoản riêng cho agent để đăng. Lợi: không có gì đăng dưới tên bạn mà bạn không đọc. Hại: phải tạo và quản lý thêm một tài khoản.
+- Nên xem lại: có
+
+### DEC-323 - Tính tiền yêu cầu AI đã gửi khi nhà cung cấp có thể đã thu
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-324
+- Chuyện gì: Một yêu cầu AI đã gửi rồi thất bại thì số tiền đã trừ trước phải xử lý ra sao.
+- Đã quyết: Nếu nhà cung cấp có thể đã thu tiền (trả lời thành công, hoặc không rõ kết quả) thì tính vào hạn mức. Chỉ hoàn lại khi chính nhà cung cấp từ chối bằng lỗi. Khóa thành viên vẫn không trừ.
+
+### DEC-324 - Không tính tiền yêu cầu chưa tới nhà cung cấp
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Có yêu cầu AI thất bại trước khi được gửi đi (không tìm thấy địa chỉ, bị từ chối kết nối, lỗi chứng chỉ).
+- Đã quyết: Những yêu cầu này không tính vào hạn mức chung, tiền trừ trước được hoàn lại. Các lỗi khác (hết giờ chờ, mất kết nối giữa chừng, lỗi không xác định) vẫn tính theo ước tính.
+- Nếu muốn đổi: Tính mọi lần gửi. Lợi: đơn giản, không bao giờ chi vượt. Hại: hạn mức bị trừ cho những yêu cầu không tốn tiền thật.
+- Nên xem lại: có
+
+### DEC-325 - Xóa và gắn lại nhãn phát hành bị từ chối
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Đôi khi một nhãn phát hành bị công cụ từ chối và không có gì được công bố.
+- Đã quyết: Chủ kho mã xóa nhãn đó và đẩy lại với tên đúng, mỗi lần xóa đều được ghi lại. Nhãn đã có bản phát hành được công bố thì không bao giờ bị xóa hay dời.
+- Nếu muốn đổi: Dùng nhãn ứng viên đánh số thay vì xóa. Lợi: không bao giờ xóa nhãn. Hại: nhiều nhãn hơn, công cụ phức tạp hơn.
+
+### DEC-326 - Duyệt bản sửa đổi viết lại các nợ đặc tả
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt (Cổng 1) bản sửa đổi chỉ viết lại sáu quyết định trước vào văn bản, không thêm yêu cầu mới, ở chế độ một người.
+
+### DEC-327 - Agent review đọc hướng dẫn thay người kiểm chứng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở chế độ một người, không có người kiểm chứng đọc các tài liệu hướng dẫn mà gói việc đã thay đổi.
+- Đã quyết: Review độc lập của agent đọc các hướng dẫn đó, đối chiếu với sản phẩm thật, và ghi phát hiện hoặc ghi "không có". Agent chỉ kiểm tra hướng dẫn có đúng không; việc người mới có hiểu không được kiểm tra bằng buổi thử với người thật.
+- Nếu muốn đổi: Bạn tự đọc hướng dẫn. Lợi: một người thật đánh giá độ dễ hiểu. Hại: tốn thời gian của bạn.
+
+### DEC-328 - Ba quy tắc làm việc cho agent
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-409
+- Chuyện gì: Bạn hay dùng ba lời nhắc khi làm việc và muốn ghi thành quy tắc.
+- Đã quyết: Ghi vào hướng dẫn agent: agent làm liên tục trong danh sách việc đã duyệt và chỉ dừng ở các điểm đã nêu (phán quyết cổng, đẩy cơ sở dữ liệu, chi tiền, phát hành, đổi văn bản đã duyệt); review và sửa lặp lại đến khi không còn lỗi trung bình trở lên; làm song song mặc định. DEC-409 biến chúng thành chuẩn cho mọi PR có thay đổi mã.
+
+### DEC-329 - Bản phát hành đầu có hai module SDD và EVOLVE
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn bản phát hành đầu có hai module hoàn chỉnh.
+- Đã quyết: Bản đầu gồm SDD và EVOLVE hoàn chỉnh: phần kho mã (gói có ký, vòng tự kiểm tra và sửa, nút dừng khẩn, trần chi tiêu, một dự án thí điểm thứ hai) và phần ứng dụng (màn hình EVOLVE và công tắc bật tắt từng module). Agent ước tính bản đầu dời sang tháng 2 hoặc tháng 3 năm 2027 thay vì tháng 1.
+- Nếu muốn đổi: Chỉ làm phần kho mã của EVOLVE trong bản đầu. Lợi: phát hành sớm hơn khoảng ba đến bốn tuần. Hại: chưa có màn hình và công tắc module trong ứng dụng.
+- Nên xem lại: có
+
+### DEC-330 - Định hướng các module sau và ba nguyên tắc của BRAIN
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn nêu hướng đi lâu dài: SDD là xương sống quy trình, EVOLVE để cải tiến, BRAIN lưu tri thức, sau đó OBSERVER (giám sát) và LUMI (trợ lý cho ban lãnh đạo).
+- Đã quyết: BRAIN theo ba nguyên tắc: chỉ suy ra từ hồ sơ của SDD và mọi câu trả lời truy được nguồn, không tự quyết; tri thức công việc và hồ sơ cá nhân tách riêng từ lúc thu thập, hồ sơ cá nhân xóa được khi người đó rời đi, không dùng để huấn luyện model; BRAIN đề xuất, con người quyết. Thu thập tính cách, thói quen nhân viên cần luật sư xem luật dữ liệu cá nhân Việt Nam trước. Chưa cho phép làm module nào sau.
+- Nếu muốn đổi: Cho BRAIN tự động làm một số việc ngay từ đầu. Lợi: tiết kiệm công sức nhanh hơn. Hại: rủi ro sai quyết định và rủi ro pháp lý về dữ liệu nhân viên.
+- Nên xem lại: có
+
+### DEC-331 - SDD đọc là "Spec-Driven Delivery"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: SDD dành cho mọi vai trò, không chỉ người viết phần mềm.
+- Đã quyết: SDD đọc là "Spec-Driven Delivery" thay vì "Development". Tên viết tắt, mã gói và nhãn giữ nguyên. Tên các module khác là tên tạm; mã của module là tên viết thường và không bao giờ đổi.
+- Nếu muốn đổi: Giữ "Development". Lợi: không phải sửa tài liệu. Hại: người ngoài nghĩ sản phẩm chỉ cho lập trình viên.
+
+### DEC-332 - Đẩy nhanh bản đầu, ai cũng tiếp tục được bằng lệnh "start"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn làm bản đầu nhanh nhất có thể và tiếp tục được ở máy khác, phiên khác hay agent khác.
+- Đã quyết: Trạng thái công việc được lưu trong kho mã, trong một kế hoạch sống được cập nhật mỗi lần đổi. Tăng tốc bằng làm song song, hỏi bạn sớm, ít PR hơn nhưng lớn hơn. Không nới cổng, review hay quy tắc nào.
+- Nếu muốn đổi: Giữ nhịp bình thường. Lợi: ít áp lực, ít rủi ro sót. Hại: bản đầu ra chậm hơn.
+
+### DEC-333 - Hỏi bạn theo lô đến bản phát hành đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước đây mỗi lần chỉ hỏi bạn một quyết định, rất chậm.
+- Đã quyết: Đến bản phát hành đầu, câu hỏi được gom thành lô theo giai đoạn, mỗi câu có các lựa chọn, được mất và khuyến nghị. Bạn trả lời "theo khuyến nghị" hoặc nêu câu khác ý. Việc tay của bạn vẫn một việc mỗi lần. Mỗi lô được lưu trong kho mã.
+- Nếu muốn đổi: Quay lại hỏi từng câu. Lợi: mỗi quyết định được cân nhắc kỹ hơn. Hại: chậm hơn nhiều.
+
+### DEC-334 - Lô câu hỏi 1: hình dạng của EVOLVE
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-335
+- Chuyện gì: Câu 1 đến 15 của lô 1 định hình EVOLVE và module.
+- Đã quyết: Theo khuyến nghị: EVOLVE chạy theo lịch trên hệ thống CI; trần chi tiêu tính bằng USD theo vòng, tuần, tháng, chỉ owner được nâng; không gắn nhãn phát hành trừ khi dự án bật; owner bật tắt từng module cho mỗi cài đặt; màn hình EVOLVE chủ yếu chỉ đọc. Câu về dự án thí điểm thứ hai được DEC-335 đổi.
+
+### DEC-335 - Lô câu hỏi 2: EVOLVE chạy đầy đủ, tài khoản bot hợp nhất
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-340
+- Chuyện gì: Lô 2 có 12 câu hỏi cho EVOLVE và quy tắc tách vai.
+- Đã quyết: Bản đầu chạy mọi việc chiến lược EVOLVE mô tả (chi phí gấp đôi, phát hành muộn hơn). Một tài khoản bot mở PR và tự hợp nhất khi có phê duyệt của người khác, kiểm tra đạt và review agent; không có thông tin đăng nhập của bạn trên CI. Bộ công cụ có một cài đặt để kiểm tra luôn đạt mà không kiểm, nghĩa là tắt cổng của một dự án bằng một dòng. Tạm bỏ dự án thí điểm thứ hai (DEC-340 đổi lại).
+- Nên xem lại: có
+
+### DEC-336 - Tách buổi thử "phiên đầu"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Buổi thử "phiên đầu" với người mới cần người thật, nhưng bạn đang làm một mình.
+- Đã quyết: Bạn tự đi thử bốn vai trên một cài đặt thử mới, đủ để nghiệm thu đợt ngày đầu. Buổi thử với nhân viên CyberSkill chưa từng dùng sản phẩm dời đến trước bản đóng băng phát hành và là điều kiện để phát hành.
+- Nếu muốn đổi: Giữ buổi thử với người mới trước khi nghiệm thu. Lợi: thấy chỗ khó hiểu sớm. Hại: nghiệm thu phải chờ có người và lịch.
+
+### DEC-337 - Duyệt bản sửa đổi 0.25
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt (Cổng 1) bản sửa đổi ghi lại các câu trả lời lô 1, lô 2 và việc tách buổi thử, ở chế độ một người.
+
+### DEC-338 - Nghiệm thu gói tên bản phát hành
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu (Cổng 2) gói đặt tên bản phát hành theo năm, tháng và số bản, ở chế độ một người.
+
+### DEC-339 - Nghiệm thu gói khóa AI của thành viên và AI đám mây
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu (Cổng 2) gói khóa AI của thành viên và cấu hình AI đám mây, ở chế độ một người; môi trường thí điểm và chính chưa được cập nhật.
+
+### DEC-340 - Lô câu hỏi 3: dự án thí điểm, dừng hẳn và tắt bộ công cụ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Lô 3 trả lời các câu còn lại về EVOLVE.
+- Đã quyết: Dự án thí điểm thứ hai được dùng lại, nhưng mọi thay đổi chỉ vào một nhánh tích hợp, không bao giờ vào nhánh chính, nên không có gì được triển khai. Khi EVOLVE dừng thì không chạy gì, kể cả sửa khẩn; người tự làm bằng tay. PR tắt bộ công cụ theo quy tắc review hiện hành, kể cả tác giả được miễn, nên một owner được miễn có thể tự tắt bộ công cụ một mình.
+- Nếu muốn đổi: PR tắt bộ công cụ luôn cần người khác phê duyệt. Lợi: không ai một mình tắt được cổng kiểm soát. Hại: dự án một người bị kẹt khi cần tắt.
+- Nên xem lại: có
+
+
+### DEC-341 - Chấp nhận bản mô tả sản phẩm v0.6
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận bản mô tả sản phẩm v0.6 (thêm phần lõi module, module EVOLVE và 16 đề xuất), chỉ để lập kế hoạch chi tiết, chưa cho phép xây, chi tiền hay phát hành.
+
+### DEC-342 - Trả lời 10 câu hỏi đợt 4 về EVOLVE và tài khoản agent
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Module EVOLVE (vòng lặp agent AI tự sửa lỗi) cần các luật về ai duyệt, ai dừng và agent dùng tài khoản nào.
+- Đã quyết: Agent AI có tài khoản GitHub riêng; tài khoản cá nhân của bạn chỉ bạn dùng. Chỉ bạn duyệt được một đợt sửa của vòng lặp trong CyberOS, và người duyệt chịu trách nhiệm. Chỉ bạn bật hoặc tắt nút dừng khẩn cấp; các việc chạy theo lịch cần một quyết định riêng bằng lời của bạn.
+- Nếu muốn đổi: Cho thêm một người khác (ví dụ trưởng nhóm) duyệt các đợt sửa nhỏ. Lợi: Bạn bớt việc, vòng lặp chạy nhanh hơn. Hại: công ty phụ thuộc vào phán đoán của người khác, rủi ro lỗi lọt vào cao hơn.
+- Nên xem lại: có
+
+### DEC-343 - Ghi nhận bốn dòng test sửa ngoài phạm vi cho phép
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bốn dòng test bị sửa ngoài hai loại được phép; bạn chọn ghi nhận là sai lệch để xét khi nghiệm thu, không sửa lại.
+
+### DEC-344 - Nghiệm thu gói luật review theo quy mô nhóm (chế độ một người)
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu gói "luật review theo quy mô nhóm" với năm sai lệch đã nêu, bỏ qua phần người review thứ hai vì bạn là lập trình viên duy nhất.
+
+### DEC-345 - Dựng bản cài tạm "daywalk" để thử bốn vai trò
+- Loại: Quy tắc
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cần một bản cài mới, dữ liệu giả, để người thật đi thử sản phẩm theo bốn vai trò.
+- Đã quyết: Dựng một bản cài tạm riêng, chỉ dữ liệu giả, xoá sau khi xong. Công ty trả phí máy chủ theo giờ trong gói hiện có; bạn tự đổi cài đặt và duyệt từng lần đẩy dữ liệu.
+
+### DEC-346 - Sửa lỗi đổi người duyệt không hỏi xác nhận
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-353
+- Chuyện gì: Khi chủ tổ chức chọn người duyệt mới cho dự án, hệ thống thay người cũ ngay, không hỏi lại.
+- Đã quyết: Sửa lỗi trước khi nghiệm thu: hệ thống hỏi xác nhận và nêu tên người bị thay. Việc "đi thử lại vai chủ tổ chức" sau đó được DEC-353 bỏ qua.
+
+### DEC-347 - Rà soát giao diện toàn bộ màn hình
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn thấy giao diện rối và quá nhiều chữ giải thích, trên mọi màn hình, không chỉ các màn hình bạn chụp.
+- Đã quyết: Màn hình vai trò dự án được làm lại ngay cùng bản sửa lỗi. Mọi điểm khác (17 thay đổi trên 16 màn hình, cắt khoảng 59 câu) vào một đợt làm lại giao diện trước khi chốt bản phát hành thử.
+- Nếu muốn đổi: Làm lại giao diện ngay trước khi nghiệm thu gói đang làm. Lợi: người dùng thấy giao diện tốt sớm hơn. Hại: nghiệm thu và phát hành bị chậm lại.
+
+### DEC-348 - Đính chính: người duyệt cũ vẫn là thành viên
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Đính chính DEC-346: thay người duyệt không làm người cũ mất tư cách thành viên; việc mất tư cách là do một thao tác xoá riêng.
+
+### DEC-349 - Sửa lỗi dự án một người không có cách thêm thành viên
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-353
+- Chuyện gì: Khi đi thử lại, màn hình vai trò dự án không có cách thêm thành viên, nên dự án một người bị kẹt.
+- Đã quyết: Màn hình nói rõ dự án một người hoạt động thế nào và có đường dẫn để thêm người thứ hai, không đổi luật. Việc "đi thử lại" sau đó được DEC-353 bỏ qua.
+
+### DEC-350 - Quyền GOD: toàn quyền trên mọi luật
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-357 (sau đó DEC-427 và DEC-429 sửa tiếp)
+- Chuyện gì: Bạn muốn có một vai trò toàn quyền, cả trong sản phẩm lẫn trong kho mã của dự án.
+- Đã quyết: Chủ tổ chức giữ quyền GOD và có thể trao cho bất kỳ ai, kể cả agent AI, và tự chịu trách nhiệm. Trước mỗi hành động mà luật thường cấm, hệ thống nêu rủi ro cho người duyệt; trách nhiệm thuộc về người duyệt và người giữ quyền. Bạn từ chối các giới hạn Claude đề xuất cho agent giữ quyền này (ví dụ việc không thể đảo ngược phải chờ chủ).
+- Nên xem lại: có
+
+### DEC-351 - EVOLVE: tắt dần vùng đã sạch và chọn model theo độ khó
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Vòng lặp EVOLVE kiểm tra mọi vùng mã mỗi vòng, tốn chi phí AI không cần thiết.
+- Đã quyết: Vùng nào sạch hai lần liên tiếp thì tạm tắt, bật lại khi có file đổi hoặc có lỗi. Ba lần liên tiếp không sạch thì vòng lặp dừng và hỏi người. Model AI chọn theo độ khó công việc, thử model rẻ hơn khi ổn, ghi chi phí theo vai trò cho báo cáo tuần.
+- Nếu muốn đổi: Giữ kiểm tra mọi vùng mỗi vòng. Lợi: ít bỏ sót lỗi hơn. Hại: chi phí AI cao hơn nhiều.
+
+### DEC-352 - Sổ ghi hành động GOD không ai sửa hay xoá được
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần biết hành động GOD có được sửa hay xoá chính sổ ghi các hành động GOD hay không.
+- Đã quyết: Sổ ghi GOD chỉ được ghi thêm, kể cả với GOD. Mỗi dòng ghi hành động, người duyệt, người giữ quyền, thời gian, đối tượng và rủi ro đã nêu. DEC-427 từng định bỏ luật này, nhưng DEC-429 giữ lại.
+- Nếu muốn đổi: Cho xoá nhưng để lại dấu "đã xoá bởi ai, lúc nào". Lợi: xoá được thông tin nhạy cảm ghi nhầm. Hại: không còn chứng minh đầy đủ ai chịu trách nhiệm việc gì.
+- Nên xem lại: có
+
+### DEC-353 - Dùng quyền GOD để không đi thử lại vai chủ tổ chức
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn dùng quyền GOD bỏ qua bước "đi thử lại" sau bản sửa lỗi, vì bản sửa đã qua test và nhiều vòng review, và lần đi thử của người mới vẫn chặn trước khi phát hành.
+
+### DEC-354 - Cho merge một PR dù hai kiểm tra bắt buộc báo lỗi
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Một PR chỉ chứa hồ sơ bị chặn vì cảnh báo bảo mật thư viện mới công bố, không liên quan; bạn cho merge một lần bằng quyền admin, và lỗi thư viện được sửa ngay ở PR sau.
+
+### DEC-355 - Nghiệm thu gói ngày đầu dùng tại bản đã sửa lỗi thư viện
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn nghiệm thu tại bản mới nhất đã sửa lỗi thư viện, để sản phẩm giao không còn cảnh báo bảo mật mở.
+
+### DEC-356 - Nghiệm thu gói "ngày đầu sử dụng" (chế độ một người)
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu gói "ngày đầu sử dụng" với các sai lệch đã nêu; lần đi thử của người mới vẫn chặn trước khi phát hành.
+
+### DEC-357 - Giới hạn của GOD: chỉ chủ trao quyền, luôn nêu rủi ro
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-427 (DEC-429 giữ lại một phần)
+- Chuyện gì: Cần luật khi agent AI giữ quyền GOD và hành động lúc không có người theo dõi.
+- Đã quyết: Khi chủ (S) trao GOD cho agent, chủ duyệt sẵn một bản nêu rủi ro dùng chung; mỗi hành động của agent dẫn chiếu bản đó và ghi chủ là người duyệt. Chỉ chủ trao và thu hồi GOD; không hành động GOD nào được bỏ bước nêu rủi ro. DEC-427 sau đó bỏ cả các giới hạn bảo vệ chủ này.
+
+### DEC-358 - Chấp nhận bản mô tả sản phẩm v0.7
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận bản mô tả sản phẩm v0.7, thêm quyền GOD và sổ ghi GOD, chỉ để lập kế hoạch.
+
+### DEC-359 - Làm xong SDD trước, CHAT sau, không đặt ngày
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-407
+- Chuyện gì: Cần chốt thứ tự ưu tiên giữa các module và cách lập kế hoạch.
+- Đã quyết: Ưu tiên số một là làm xong module SDD nhanh nhất có thể. CHAT (nhắn tin giữa nhân viên, sau đó thêm trợ lý AI) là module mới, bắt đầu sau SDD; khi đó bạn mở các module khác song song. Kế hoạch chỉ là danh sách việc theo thứ tự, không ngày, không ước lượng số ngày. DEC-407 mở rộng phạm vi "xong SDD".
+
+### DEC-360 - Duyệt Gate 1 bản sửa v0.26 (lõi module, GOD)
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bộ tài liệu v0.26 (lõi module, tắt bộ công cụ, quyền GOD) để bắt đầu xây; bản hiến chương v0.11 đi kèm về sau không bao giờ được thông qua.
+
+### DEC-361 - Cho phép bản nâng cấp ghi dữ liệu khi SDD đang tắt
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản nâng cấp của người vận hành sẽ hỏng khi module SDD tắt, nên bạn cho sửa ngay trong tài liệu để bản nâng cấp được ghi dữ liệu.
+
+### DEC-362 - Một người review rời công ty: ai duyệt thay đổi cấu hình GitHub
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Người giữ vai trò review bằng chứng và đồng chủ mã đã rời công ty, tài khoản đã xoá.
+- Đã quyết: Bạn duyệt các PR đổi cấu hình GitHub do tài khoản agent mở. Hai thành viên khác (Justin, Ryan) vẫn là chủ mã dự phòng và duyệt thay khi tài khoản agent chưa sẵn sàng. Hiện không ai giữ vai trò review bằng chứng; bạn sẽ chỉ định người mới.
+- Nếu muốn đổi: Chỉ định ngay một người review bằng chứng mới. Lợi: có người thứ hai kiểm tra trước khi nghiệm thu. Hại: tốn thời gian của người đó và chậm hơn.
+- Nên xem lại: có
+
+### DEC-363 - Ghi rủi ro của lần duyệt v0.26
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Ghi lại rủi ro của lần duyệt DEC-360: không có người thứ hai đọc, quyền GOD chạm vào mọi kiểm soát, và người review bằng chứng đã rời đi.
+
+### DEC-364 - Duyệt Gate 1 bản sửa v0.26.1
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản sửa nhỏ v0.26.1 (bản nâng cấp được ghi khi module tắt, thứ tự khoá), chấp nhận rủi ro không có người đọc thứ hai.
+
+### DEC-365 - Nhóm dùng CHAT qua ứng dụng iOS và macOS
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn nhân viên dùng CHAT trên điện thoại và máy Mac ngay khi CHAT xong.
+- Đã quyết: Dùng ứng dụng iOS và macOS đã có trong đặc tả. Năm điểm còn mở (thông báo đẩy, lưu tin nháp, xem khi mất mạng, Android, thời điểm phát hành) sẽ quyết khi đặc tả CHAT.
+- Nếu muốn đổi: Chỉ dùng bản web lúc đầu. Lợi: ít việc hơn. Hại: nhân viên khó dùng hằng ngày trên điện thoại.
+
+### DEC-366 - Tài khoản dịch vụ được nhận ở mọi đường gọi
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tài khoản dịch vụ (dùng cho agent) chưa rõ được dùng ở các đường gọi riêng của máy trạm và việc chạy theo lịch hay không.
+- Đã quyết: Khoá của tài khoản dịch vụ được nhận ở mọi đường gọi, kể cả các đường đó. Trong lúc chờ tài liệu, các đường đó tạm từ chối.
+- Nếu muốn đổi: Giữ các đường của máy trạm và lịch chạy ngoài phạm vi tài khoản dịch vụ. Lợi: bề mặt tấn công nhỏ hơn nếu lộ khoá. Hại: agent giữ GOD không làm được mọi việc.
+- Nên xem lại: có
+
+### DEC-367 - Tài khoản dịch vụ tự làm máy trạm của mình
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn chọn cách để tài khoản dịch vụ giữ GOD tự làm máy trạm, và sửa phần mềm máy trạm để nhận dữ liệu việc từ chính nó.
+
+### DEC-368 - Việc xếp hàng của tài khoản dịch vụ nhận dữ liệu khi nhận việc
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn chọn cách giao dữ liệu cho việc của tài khoản dịch vụ: dữ liệu chỉ trả ra một lần, lúc nhận việc.
+
+### DEC-369 - Duyệt Gate 1 bản sửa v0.26.2
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản sửa v0.26.2 (tài khoản dịch vụ trên mọi đường gọi), chấp nhận rủi ro bề mặt tấn công rộng hơn nếu lộ khoá.
+
+### DEC-370 - Đợt câu hỏi 5: GOD không đổi được ai là chủ
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-427 (DEC-429 giữ lại một phần)
+- Chuyện gì: Cần luật để quyền GOD không lấy mất quyền của chủ tổ chức (S).
+- Đã quyết: Không hành động GOD nào đổi được ai là chủ, hay bắt đầu, kết thúc một quyền GOD. Chỉ người chịu trách nhiệm cho agent hoặc chủ mới tạo được mã điều hướng cho agent. Khi khôi phục quyền chủ, mọi quyền GOD của chủ cũ kết thúc. DEC-427 sau đó bỏ các giới hạn này, DEC-429 giữ lại phần khôi phục chủ.
+
+### DEC-371 - Hướng cho EVOLVE: cách cài chung và chia vùng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần hướng cho bản EVOLVE: cách cài module vào một kho mã có sẵn hay mới, và cách chạy trên kho mã lớn hoặc phụ thuộc kho khác.
+- Đã quyết: Mọi module dùng một cách cài chung: tự nhận dạng kho, báo cáo trước khi ghi, có cách gỡ. Kho mã chia thành các vùng không chồng nhau, mỗi vùng có trần chi phí tuần riêng, chung một trần tháng và một nút dừng. Kho khác mà kho này phụ thuộc chỉ được đọc, không tự đổi phá vỡ qua kho khác.
+- Nếu muốn đổi: Một vùng duy nhất cho cả kho. Lợi: đơn giản hơn. Hại: kho lớn chạy chậm và khó kiểm soát chi phí.
+
+### DEC-372 - Số phiên bản đổi sang dạng năm.tháng.số
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-373 (DEC-380 cho v0.8 và v0.27 giữ số cũ)
+- Chuyện gì: Bạn muốn mọi số phiên bản theo dạng năm.tháng.số (ví dụ 2027.1.5).
+- Đã quyết: Áp dụng cho bản phát hành, bộ công cụ, ứng dụng và tài liệu. Mỗi thứ có bộ đếm riêng, chỉ tăng, không quay về 1. Chưa đổi gì cho đến khi có bản sửa tài liệu được duyệt.
+
+### DEC-373 - Cách chuyển số phiên bản sang dạng mới
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần quyết cách chuyển từ số cũ sang dạng năm.tháng.số.
+- Đã quyết: Bộ đếm tiếp tục từ số hiện tại, không bắt đầu lại. Phiên bản tài liệu lấy tháng viết; bản phát hành lấy tháng dựng bản thử đầu tiên. File, thẻ và hồ sơ cũ giữ số cũ.
+- Nếu muốn đổi: Đếm lại từ 1 mỗi tháng. Lợi: số ngắn, dễ đọc. Hại: khó so sánh phiên bản cũ và mới.
+
+### DEC-374 - Thông báo khi module có bản cập nhật
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn hỏi bên nhận module có tự được báo khi module gốc cập nhật không; hiện chưa có.
+- Đã quyết: Mỗi module có việc chạy theo lịch mở PR cập nhật. Màn hình bảo trì có nút kiểm tra "có bản mới" đọc kênh phát hành riêng. Bản sửa tài liệu sẽ nói rõ gửi gì ra ngoài, gửi đi đâu và cách khách hàng tắt.
+- Nếu muốn đổi: Không gửi gì ra ngoài bản cài, khách tự kiểm tra. Lợi: bảo vệ dữ liệu khách tốt nhất. Hại: khách dễ chạy bản cũ có lỗi.
+- Nên xem lại: có
+
+### DEC-375 - Duyệt Gate 1 bản sửa v0.26.3
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản sửa v0.26.3 (các trả lời của đợt câu hỏi 5 về GOD và chủ tổ chức) với tám cách hiểu đã nêu.
+
+### DEC-376 - Đợt câu hỏi 7: xác nhận khôi phục từ bản sao lưu
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn cách xác nhận một lần khôi phục dữ liệu là hợp lệ bằng biên nhận lưu ngoài cơ sở dữ liệu, và cách kiểm tra sổ GOD hằng đêm.
+
+### DEC-377 - Hướng nền tảng: góp ý module, CLI cho agent, CyberSkill bật tắt module
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn làm ngay các phần nền tảng, không chờ bản 1.0.
+- Đã quyết: Góp ý cải tiến module được thu ở nơi nhận và gửi về gốc để bạn quyết. Có một cổng CLI và MCP chung cho agent. Khách chỉ cài CyberOS; CyberSkill điều khiển module nào được bật theo gói khách mua, và bản cài có thể tự tải file quyền mới. Chi tiết quyết ở DEC-379.
+
+### DEC-378 - Duyệt Gate 1 bản sửa v0.26.4
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản sửa v0.26.4 (biên nhận khôi phục và kiểm tra bản sao lưu), chấp nhận rủi ro người có cả hai quyền truy cập có thể giả một lần khôi phục.
+
+### DEC-379 - Đợt câu hỏi 8: góp ý, quyền truy cập cho agent và bản quyền module
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chi tiết cho góp ý module, cổng cho agent và cách CyberSkill bán quyền dùng module.
+- Đã quyết: Góp ý chỉ rời bản cài khi một người tự gửi sau khi xem trước, đã lọc bí mật. Mỗi người, mỗi thiết bị có khoá riêng, chỉ có quyền của người đó; việc duyệt vẫn phải làm trong trình duyệt. Mọi module trừ lõi cần file quyền có chữ ký của CyberSkill; báo trước 30 ngày khi hết hạn, hết hạn thì module tắt; thanh toán ngoài ứng dụng. Việc tự tải file quyền mặc định tắt, chỉ gửi mã bản cài.
+- Nếu muốn đổi: Không khoá module bằng file quyền. Lợi: khách cài dễ hơn, ít hỗ trợ. Hại: CyberSkill khó thu tiền theo module.
+- Nên xem lại: có
+
+### DEC-380 - Chấp nhận bản mô tả sản phẩm v0.8
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận bản mô tả sản phẩm v0.8 (kênh phân phối, góp ý, bản quyền module, số phiên bản mới, vùng EVOLVE), chỉ để lập kế hoạch.
+
+### DEC-381 - Làm việc qua CyberOS, agent chạy suốt ngày đêm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn chuyển việc từ máy cá nhân sang CyberOS, với agent AI chạy suốt ngày đêm trên máy chủ.
+- Đã quyết: Máy chạy agent dùng tài khoản agent, quyền tối thiểu, không bao giờ giữ GOD. Mỗi chỗ agent phải dừng trở thành một yêu cầu duyệt mà chỉ bạn cấp. Thuê máy chủ là chi tiền và chờ bạn duyệt. Chi tiết ở DEC-382.
+
+### DEC-382 - Đợt câu hỏi 9: tài khoản agent, hộp duyệt và máy chạy agent
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần luật cụ thể cho tài khoản agent, hộp yêu cầu duyệt và máy chạy agent.
+- Đã quyết: Tài khoản agent do chủ đăng ký, có người chịu trách nhiệm, quyền tối thiểu, không bao giờ duyệt việc người phải duyệt. Trong bản cài của CyberSkill, agent không bao giờ giữ GOD (khách vẫn được trao). Việc mới như chi tiền, đẩy dữ liệu, phát hành hay đổi tài liệu đã duyệt cần bạn cấp và được ghi lại. Máy chạy agent có trần chi tiêu ngày và tháng, có nút dừng, không giữ khoá cơ sở dữ liệu thật. DEC-497 (về sau) mở hướng trao GOD cho tài khoản agent nhưng chưa đổi gì.
+- Nếu muốn đổi: Trao GOD cho tài khoản agent trong bản cài của CyberSkill. Lợi: agent tự làm được nhiều hơn, bạn bớt duyệt. Hại: một lỗi hoặc một lệnh độc hại agent đọc phải có thể gây hại lớn.
+- Nên xem lại: có
+
+### DEC-383 - Chấp nhận bản mô tả sản phẩm v0.9
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận bản mô tả sản phẩm v0.9 (tài khoản agent, hộp duyệt, máy chạy agent), chỉ để lập kế hoạch.
+
+### DEC-384 - Duyệt Gate 1 bản sửa v0.27 (kênh, agent, bản quyền module)
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bộ tài liệu v0.27 để xây sáu gói nền tảng; tài khoản agent chỉ có quyền thành viên, và chủ cấp các việc chi tiền, đẩy dữ liệu, phát hành.
+
+### DEC-385 - Đợt câu hỏi 10: cách GOD gạt bỏ một luật
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã sửa bởi DEC-386
+- Chuyện gì: Bạn chọn cách phân loại mọi lời từ chối của hệ thống (luật hay sự thật) để GOD biết luật nào gạt được, và chia việc xây thành ba phần.
+
+### DEC-386 - GOD được hành động trong lúc bảo trì
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-387
+- Chuyện gì: Trong lúc bảo trì (đang khôi phục dữ liệu), chưa rõ GOD có được hành động không.
+- Đã quyết: Kiểm tra bảo trì là một luật như mọi luật khác, GOD được gạt bỏ; hành động ghi trong lúc này có thể mất khi khôi phục, và bản nêu rủi ro nói rõ điều đó.
+
+### DEC-387 - Trong lúc bảo trì chỉ chạy hành động GOD có ghi rõ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Review thấy một hành động GOD không nhắc tới bảo trì vẫn ghi vào dữ liệu đang bị khôi phục mà không cảnh báo.
+- Đã quyết: Trong lúc bảo trì, chỉ hành động GOD nào ghi rõ là chạy trong lúc bảo trì mới được duyệt và dùng. Đề xuất và hủy vẫn làm được, nhưng có thể mất khi khôi phục.
+- Nếu muốn đổi: Cấm mọi hành động GOD trong lúc bảo trì. Lợi: không mất dữ liệu ghi dở. Hại: không sửa được sự cố khẩn trong lúc bảo trì.
+
+### DEC-388 - Duyệt Gate 1 bản sửa v0.26.5
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản sửa v0.26.5 (cách GOD gạt bỏ luật và luật lúc bảo trì), chấp nhận rủi ro phân loại sai khoảng 570 lời từ chối.
+
+### DEC-389 - Agent làm việc bằng tài khoản agent riêng
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-444
+- Chuyện gì: Trước đây agent dùng tài khoản GitHub của bạn.
+- Đã quyết: Agent dùng tài khoản agent riêng, với khoá quyền giới hạn trong kho mã CyberOS, không có quyền admin. Máy của bạn vẫn dùng tài khoản của bạn. Khoá đầu tiên bị lộ qua ảnh chụp màn hình và đã thu hồi trước khi dùng. DEC-444 sau đó đổi cách agent đẩy mã.
+
+### DEC-390 - Đặt kho cấu hình chung của tổ chức GitHub thành công khai
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn đặt kho cấu hình chung của tổ chức GitHub thành công khai để một kiểm tra bắt buộc chạy được; quyết định được ghi sau khi đã làm.
+
+### DEC-391 - PR của agent không cần người duyệt
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-425 (DEC-423 tạm dừng luật này, DEC-424 và DEC-425 thay hẳn)
+- Chuyện gì: Mỗi PR của tài khoản agent cần bạn duyệt, làm chậm công việc.
+- Đã quyết: Tài khoản agent được miễn duyệt của người, áp dụng sau khi một việc xây nhất định xong. Thay đổi cấu hình GitHub vẫn cần chủ mã duyệt.
+
+### DEC-392 - Mã cho các lời từ chối không phải luật
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn chọn mỗi loại lời từ chối "không phải luật" có một mã riêng cho lõi và một mã riêng cho SDD.
+
+### DEC-393 - Bàn giao quyền chủ không bao giờ là hành động GOD
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-427 (DEC-429 giữ lại một phần)
+- Chuyện gì: Review thấy GOD có thể bàn giao quyền chủ tổ chức trong lúc bảo trì.
+- Đã quyết: Việc bàn giao quyền chủ không bao giờ chạy như hành động GOD. Việc này cần một bản sửa tài liệu (v0.26.6).
+
+### DEC-394 - Tách các file ngoài phạm vi sang việc tiếp theo
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã sửa bởi DEC-396
+- Chuyện gì: Bạn chọn chuyển một số màn hình và đường gọi sang một việc tiếp theo; DEC-396 thu hẹp lại vì không gỡ ra được.
+
+### DEC-395 - Bản sửa v0.26.6 gói các trả lời về bàn giao quyền chủ
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn gói DEC-393 và DEC-394 vào một bản sửa tài liệu, và việc xây liên quan chờ bản sửa đó được duyệt mới được merge.
+
+### DEC-396 - Đính chính DEC-393 và DEC-394
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Claude đính chính số tài liệu bị ảnh hưởng và thu hẹp việc tách file vì không gỡ ra được; phần thu hẹp được bạn duyệt ở DEC-397.
+
+### DEC-397 - Duyệt Gate 1 bản sửa v0.26.6
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản sửa v0.26.6: không hành động GOD nào đổi được ai là chủ; rủi ro là trong lúc bảo trì chủ không bàn giao được quyền.
+
+### DEC-398 - Gắn mã cho các lời từ chối còn thiếu mã
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn gắn mã cho vài lời từ chối của lõi trong một việc xây sau, và nêu rõ các thay đổi màn hình đi kèm.
+
+### DEC-399 - Lời từ chối của chính cơ chế GOD không bao giờ bị gạt bỏ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các bước của chính cơ chế GOD (đề xuất, duyệt, trao, thu hồi, mã điều hướng) có lời từ chối chưa có mã.
+- Đã quyết: Lời từ chối của các bước này nằm trong danh sách "không bao giờ gạt bỏ", để GOD không tự phá cơ chế kiểm soát của chính nó.
+- Nếu muốn đổi: Cho GOD gạt bỏ cả các lời từ chối này. Lợi: GOD thật sự không giới hạn. Hại: một hành động sai có thể phá bước nêu rủi ro và duyệt.
+
+### DEC-400 - Bước chọn chủ đầu tiên được bảo vệ như quyền chủ
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn xác nhận hai kiểm tra về việc ai trở thành chủ đầu tiên dùng cùng mã "không phải chủ" và không bao giờ bị gạt bỏ.
+
+### DEC-401 - Tạm giữ khoá chặn GOD đổi các bản ghi về chủ và tài khoản
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-402
+- Chuyện gì: Hệ thống đang tạm chặn mọi hành động GOD đổi bản ghi người dùng và tài khoản dịch vụ.
+- Đã quyết: Giữ khoá chặn tạm thời; câu hỏi nên mở tới đâu được đưa cho bạn trước bước xây tiếp theo.
+
+### DEC-402 - Mở khoá chặn đúng bằng phạm vi tài liệu cho phép
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần quyết GOD được làm gì với bản ghi người dùng và tài khoản dịch vụ.
+- Đã quyết: GOD được nhận người mới, kết thúc tư cách của người thường, cho nghỉ tài khoản dịch vụ không giữ GOD, đổi khoá, và sửa hoặc xoá bản ghi người thường (trừ mã và email). Vẫn cấm mọi việc trên danh sách chủ, danh sách người giữ GOD, khoá dịch vụ, và bản ghi của chủ, người giữ GOD hay tài khoản dịch vụ.
+- Nếu muốn đổi: Chỉ cho GOD đụng tới người, chặn tài khoản dịch vụ. Lợi: an toàn hơn cho tài khoản của agent. Hại: cần thêm bản sửa tài liệu và GOD bị giới hạn.
+- Nên xem lại: có
+
+### DEC-403 - Một luật chung cho mọi lời từ chối chưa có mã
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn chọn một luật chung để phân loại mọi lời từ chối chưa có mã (về chủ, sự thật, cấu hình, hay luật gạt được).
+
+### DEC-404 - Phân việc xử lý ba kiểm tra cho các phần xây
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn phần xây nào xử lý ba kiểm tra cụ thể, không cần bản sửa tài liệu.
+
+### DEC-405 - Phần xây 04b chờ bản sửa v0.26.7 được duyệt
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chọn để một phần xây chờ bản sửa tài liệu v0.26.7 được duyệt rồi mới merge.
+
+### DEC-406 - Duyệt Gate 1 bản sửa v0.26.7
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản sửa v0.26.7 (lời từ chối của cơ chế GOD không bao giờ gạt bỏ, luật chung cho lời từ chối chưa có mã); rủi ro là chuỗi lỗi trả về đổi và ứng dụng khách cũ có thể hỏng.
+
+### DEC-407 - "Xong SDD" gồm cả bản v0.26 và v0.27
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần rõ "làm xong SDD" (DEC-359) gồm những gì.
+- Đã quyết: Xong SDD nghĩa là các gói của v0.26 và sáu gói nền tảng của v0.27 đều được nghiệm thu, mỗi gói một lần. CHAT vẫn bắt đầu sau đó. Bản EVOLVE sau v0.27 không nằm trong phạm vi này.
+- Nếu muốn đổi: Chỉ tính v0.26 là xong SDD. Lợi: bắt đầu CHAT sớm hơn. Hại: các phần nền tảng (agent, bản quyền module) chưa xong khi mở module mới.
+
+### DEC-408 - Sửa hết lỗi nhỏ trước khi đưa ra nghiệm thu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước đây các lỗi nhỏ (low) được gom sửa hằng tháng.
+- Đã quyết: PR chỉ merge khi không còn lỗi mức trung bình trở lên. Mỗi đợt việc sửa mọi lỗi nhỏ đang mở. Không đưa gói nào ra nghiệm thu khi còn lỗi nhỏ mở. DEC-411 và DEC-414 nói rõ cách áp dụng.
+- Nếu muốn đổi: Sửa hết lỗi nhỏ trước mỗi lần merge. Lợi: chất lượng cao nhất. Hại: mỗi PR chậm hơn nhiều.
+
+### DEC-409 - Bốn chuẩn bắt buộc cho mọi PR có đổi mã
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn bốn chuẩn làm việc áp dụng cho mọi PR đổi mã mới, không chỉ mã đã có.
+- Đã quyết: Mỗi PR đổi mã phải (1) giữ hoặc làm tốt hơn trải nghiệm của người dùng, lập trình viên và agent, (2) review và sửa đến khi hết lỗi, (3) làm song song theo gói, mỗi việc một commit, (4) viết chữ theo chuẩn ASD-STE100. Người review kiểm tra cả bốn.
+- Nếu muốn đổi: Chỉ áp dụng cho gói lớn. Lợi: việc nhỏ đi nhanh hơn. Hại: chất lượng không đều.
+
+### DEC-410 - Chuẩn viết ASD-STE100 cho mọi chữ mới và viết lại tài liệu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn tài liệu và cách agent nói chuyện với người dùng theo chuẩn tiếng Anh kỹ thuật đơn giản ASD-STE100.
+- Đã quyết: Mọi chữ mới (hồ sơ, PR, tài liệu, tin nhắn của agent) theo ASD-STE100; tin tiếng Việt theo cùng nguyên tắc: câu ngắn, mỗi câu một ý. Một bản sửa viết lại toàn bộ tài liệu đã duyệt, không đổi nghĩa, có Gate 1 riêng. Bạn chọn viết lại tất cả ngay, không theo khuyến nghị chỉ áp dụng cho chữ mới.
+- Nếu muốn đổi: Chỉ áp dụng cho chữ mới, không viết lại tài liệu cũ. Lợi: tiết kiệm nhiều công và ít rủi ro đổi nghĩa. Hại: tài liệu có hai kiểu viết.
+
+### DEC-411 - Phạm vi xong SDD và cách áp luật lỗi nhỏ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần làm rõ một số điểm của DEC-407, DEC-408 và DEC-409.
+- Đã quyết: Xong SDD không gồm EVOLVE. Luật lỗi nhỏ áp dụng cho mọi lỗi nhỏ trong kho trước mỗi lần nghiệm thu; lỗi cần bạn tự làm thì được nêu trong câu hỏi nghiệm thu. Hiến chương sẽ ghi bốn chuẩn; bộ công cụ cho khách mang bốn chuẩn sau bản phát hành đầu.
+- Nếu muốn đổi: Đưa EVOLVE vào phạm vi xong SDD. Lợi: có vòng lặp tự sửa sớm. Hại: CHAT và các module khác bắt đầu muộn hơn.
+
+### DEC-412 - Cách làm bản viết lại theo ASD-STE100
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chi tiết cho bản viết lại theo ASD-STE100.
+- Đã quyết: Dùng bản ASD-STE100 chính thức (bạn tự xin từ tổ chức ASD). Có công cụ kiểm tra, lúc đầu chỉ cảnh báo. Chữ trên màn hình sản phẩm làm sau. Gộp chung với việc đổi số phiên bản, mỗi nhóm tài liệu một lần duyệt. Chú thích trong mã mới cũng theo chuẩn này.
+- Nếu muốn đổi: Áp chuẩn cho cả chữ trên màn hình sản phẩm ngay. Lợi: khách thấy chữ rõ ràng sớm hơn. Hại: thêm việc trước khi xong SDD.
+
+### DEC-413 - Gia hạn ngoại lệ cho một lỗ hổng trong công cụ phát triển
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-472
+- Chuyện gì: Một thư viện chỉ dùng khi phát triển có lỗ hổng đã biết nhưng chưa có bản vá.
+- Đã quyết: Gia hạn ngoại lệ 30 ngày, chỉ khi phần chạy thật của sản phẩm không có lỗ hổng cao hoặc nghiêm trọng; công cụ cảnh báo trước bảy ngày. DEC-472 gia hạn tiếp.
+
+### DEC-414 - Đợt câu hỏi 11: lấp các khoảng trống trạng thái
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Lần kiểm tra thứ hai tìm ra 15 khoảng trống trong cách sản phẩm xử lý trạng thái và lỗi.
+- Đã quyết: Lỗi nhỏ quyết định "để lại" thì đóng khi lý do được ghi. Các điểm khác gồm: khi hết phiên đăng nhập, màn hình nói rõ và có đường dẫn đăng nhập lại; chỉ chủ được sửa sổ GOD bằng một dòng đính chính; mã điều hướng agent sống tối đa 90 ngày; thành viên tự xoá khoá của mình được.
+- Nếu muốn đổi: Cho mã điều hướng agent sống lâu hơn 90 ngày. Lợi: ít phải tạo lại. Hại: lộ mã thì bị dùng lâu hơn.
+
+### DEC-415 - Duyệt Gate 1 bản sửa v0.26.8
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt bản sửa v0.26.8 (các khoảng trống của lần kiểm tra thứ hai, thêm màn hình "Tài khoản của tôi"); rủi ro là ứng dụng khách đọc mã lỗi cũ có thể hỏng.
+
+### DEC-416 - Ba bản sửa nhỏ: nhãn "đã kết thúc", cờ review, kiểm tra quyền trước
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Lần kiểm tra tìm ra nhãn sai cho người đã kết thúc tư cách, và một lỗi để lộ cấu hình khoá.
+- Đã quyết: Người đã kết thúc tư cách hiện nhãn "đã kết thúc" và vẫn được nhận lại. Việc review độc lập có được tính hay không là một cờ chung mọi màn hình đọc. Người chưa được nhận gọi đường khoá thì bị từ chối trước, không để lộ cấu hình.
+- Nếu muốn đổi: Giữ thứ tự kiểm tra cũ. Lợi: không phải sửa. Hại: người ngoài đoán được cấu hình hệ thống.
+
+### DEC-417 - Tải lại trang vẫn giữ báo cáo review đã gắn
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Sau khi tải lại trang, biểu mẫu review đọc lại file báo cáo đã gắn từ máy chủ, không cần tải lên lại.
+
+### DEC-418 - Người duyệt chỉ ghi review độc lập bằng file chính mình tải lên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tài liệu không nói người duyệt có được dùng file báo cáo người khác tải lên hay không.
+- Đã quyết: Người duyệt chỉ ghi một review độc lập bằng file báo cáo do chính mình tải lên.
+- Nếu muốn đổi: Cho dùng file của bất kỳ thành viên nào trong dự án. Lợi: tiện cho nhóm. Hại: khó biết người duyệt có thật sự đọc báo cáo không.
+
+### DEC-419 - GOD vẫn được sửa và xoá bản ghi khoá và thiết bị của người dùng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Review bảo mật thấy hành động GOD có thể sửa hoặc xoá thiết bị, mã ghép thiết bị và khoá nhà cung cấp AI của người dùng.
+- Đã quyết: Giữ như đã xây; người duyệt từng hành động GOD là lớp bảo vệ. Không có bản sửa tài liệu.
+- Nếu muốn đổi: Cấm GOD sửa các bản ghi khoá, hoặc chỉ cấm chuyển khoá sang người khác. Lợi: giảm rủi ro chiếm khoá của người dùng. Hại: GOD bị giới hạn và cần bản sửa tài liệu.
+- Nên xem lại: có
+
+### DEC-420 - GOD vẫn được đặt trực tiếp trạng thái nhận người
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Review bảo mật thấy hành động GOD có thể đặt thẳng ngày nhận và ngày kết thúc tư cách của một người thường.
+- Đã quyết: Giữ như đã xây, không có bản sửa tài liệu.
+- Nếu muốn đổi: Thêm ba trường này vào danh sách cấm. Lợi: lịch sử nhận người không bị sửa ngầm. Hại: GOD không sửa được dữ liệu sai ở đây.
+
+### DEC-421 - Kết thúc tư cách thì khoá các dự án của người đó
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã sửa bởi DEC-451
+- Chuyện gì: Bạn chọn cho bước kết thúc tư cách khoá các dự án của người đó, để không ai được chỉ định làm người duyệt đúng lúc tư cách kết thúc.
+
+### DEC-422 - Chỉ tài khoản dịch vụ được giữ hành động xếp việc AI
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã thay bằng DEC-427
+- Chuyện gì: Bạn chọn từ chối một người làm chủ hành động GOD xếp việc AI, chỉ tài khoản dịch vụ được; DEC-427 sau đó bỏ lời từ chối này.
+
+### DEC-423 - Tạm dừng miễn duyệt cho PR của agent
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-439
+- Chuyện gì: Review bảo mật thấy agent được miễn duyệt có thể tự sửa chính luật kiểm tra mà không người nào duyệt.
+- Đã quyết: Dừng việc miễn duyệt của DEC-391; mỗi PR của agent vẫn cần bạn duyệt cho tới khi bản sửa tài liệu sau thiết kế lại. Luật này kết thúc khi PR thứ hai của gói đường merge cho agent được merge (DEC-439).
+
+### DEC-424 - Sau Gate 1, agent tự làm và tự merge
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-425
+- Chuyện gì: Bạn muốn sau khi chốt kế hoạch, việc triển khai được tự động hoàn toàn.
+- Đã quyết: Agent tự làm, tự review đến khi hết lỗi và tự merge PR của mình, trừ thay đổi luật kiểm tra và cấu hình GitHub. Vẫn cần người: nghiệm thu, đẩy dữ liệu, chi tiền, phát hành, đổi tài liệu đã duyệt. Agent không bao giờ duyệt hay đổi cài đặt. DEC-425 sửa lại danh sách PR cần bạn duyệt.
+
+### DEC-425 - Chỉ PR "nguy hiểm" của agent cần bạn duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Cần chốt PR nào của agent vẫn cần bạn duyệt.
+- Đã quyết: Chỉ PR nguy hiểm cần bạn duyệt: đổi luật kiểm tra, cấu hình GitHub, công cụ kiểm tra bắt buộc, file cấu hình chính, tài liệu đã duyệt, hoặc ghi hành động của bạn (nghiệm thu, GOD, đẩy dữ liệu thật). Mọi PR khác tự merge khi qua kiểm tra. GitHub không ép buộc việc review độc lập; bạn chấp nhận rủi ro này. Luật áp dụng cho mọi dự án cài SDD có tài khoản agent.
+- Nếu muốn đổi: Thêm một kiểm tra bắt buộc đọc biên bản review gắn với commit, hoặc một tài khoản review riêng. Lợi: GitHub tự chặn PR chưa review. Hại: tốn thêm công xây và chậm hơn.
+- Nên xem lại: có
+
+
+### DEC-426 - GOD đọc được khóa nhà cung cấp ở dạng mã hóa
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Người giữ quyền GOD có thể đọc dòng lưu khóa API của nhà cung cấp AI. Văn bản đã duyệt nói rằng không câu trả lời nào trả về khóa, kể cả dạng mã hóa.
+- Đã quyết: Giữ như đã xây. GOD đọc được khóa ở dạng mã hóa. GOD không bao giờ đọc được khóa gốc, vì khóa giải mã nằm ngoài cơ sở dữ liệu. Văn bản sẽ được sửa cho khớp.
+- Nếu muốn đổi: Không cho GOD đọc dòng khóa, hoặc trả dòng không có phần mã hóa. Lợi: ít dữ liệu nhạy cảm lộ ra hơn. Hại: GOD không còn làm được "mọi thứ" như bạn muốn.
+- Nên xem lại: có
+
+### DEC-427 - GOD là chế độ nhà phát triển, bỏ mọi giới hạn
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-429, DEC-430, DEC-507
+- Chuyện gì: Kiểm tra cho thấy 25 giới hạn trên việc GOD được làm. Bạn nói GOD giống chế độ dev trong game: làm được mọi thứ.
+- Đã quyết: Một bản sửa đổi bỏ mọi giới hạn, kể cả hai giới hạn bảo vệ owner (ai cấp hoặc thu quyền GOD, sổ ghi GOD chỉ được thêm). Khóa gốc vẫn không đọc được vì lý do kỹ thuật. DEC-429 sau đó giữ lại một số giới hạn.
+- Nếu muốn đổi: Giữ hai giới hạn bảo vệ owner. Lợi: một hành động GOD sai không khóa được bạn ra ngoài. Hại: GOD không còn là quyền tuyệt đối.
+- Nên xem lại: có
+
+### DEC-428 - Ba câu trả lời về đường merge của agent
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-440
+- Chuyện gì: Bản nháp về việc agent tự merge còn các câu hỏi mở.
+- Đã quyết: Runner (máy chạy tự động) merge theo cùng luật với agent. Token của agent giữ quyền sửa workflow (DEC-440 sau đó bỏ quyền này). Khi một PR của tác giả được miễn duyệt có commit của tài khoản khác, PR đó cần một lượt duyệt.
+- Nếu muốn đổi: Runner chỉ được đẩy nhánh, không được merge. Lợi: thêm một lớp kiểm soát của người. Hại: Bạn phải merge nhiều hơn.
+
+### DEC-429 - Giữ lại một số giới hạn của GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Sau khi các agent review hai bản nháp, bạn trả lời các câu hỏi còn mở.
+- Đã quyết: Sổ ghi GOD chỉ được thêm, kể cả với GOD. Cơ chế của một hành động GOD (nêu rủi ro, duyệt, hết hạn, dùng một lần) vẫn giữ. GOD không hủy được việc khôi phục owner, và việc khôi phục thu quyền GOD của mọi tài khoản khác. GOD chỉ chạm vào bảng của ứng dụng. Các file quy định hành vi agent là thay đổi nguy hiểm, cần bạn duyệt.
+- Nếu muốn đổi: Cho GOD sửa sổ ghi GOD và hủy việc khôi phục owner. Lợi: GOD thật sự không giới hạn. Hại: một hành động sai hoặc bị lạm dụng có thể xóa dấu vết và khóa owner.
+- Nên xem lại: có
+
+### DEC-430 - Ký commit, merge nguy hiểm của runner, dòng hành động GOD khác
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Còn ba câu hỏi mở trong hai bản nháp.
+- Đã quyết: Mọi tác giả được miễn duyệt phải ký commit, kể cả bạn. Runner chỉ merge PR nguy hiểm khi owner đã cấp trong hộp duyệt và đã duyệt trên GitHub, cả hai cho đúng commit cuối. GOD được sửa hoặc xóa dòng của các hành động GOD khác, nhưng sổ ghi GOD vẫn chỉ được thêm.
+- Nếu muốn đổi: Chỉ tài khoản agent phải ký. Lợi: Bạn không phải cài khóa ký. Hại: không chứng minh được commit mang tên bạn là của bạn.
+
+### DEC-431 - Chấp nhận baseline v0.10
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận baseline sản phẩm v0.10 (thêm đường merge của agent) theo mã băm chính xác; đây chưa phải Gate 1.
+
+### DEC-432 - Gate 1 duyệt bản sửa đổi v0.28
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho đường merge của agent ở chế độ một người, chấp nhận rủi ro là PR thường của agent được merge mà không người nào đọc.
+
+### DEC-433 - GOD bỏ qua được luật "người chịu trách nhiệm phải được nhận vào"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mỗi danh tính dịch vụ (tài khoản máy) cần một người chịu trách nhiệm đã được nhận vào tổ chức. Hai chỗ kiểm luật này theo hai cách khác nhau.
+- Đã quyết: Cả hai chỗ dùng một luật chung, và GOD được bỏ qua luật đó. Người đó vẫn phải tồn tại và phải là người thật.
+- Nếu muốn đổi: GOD không bỏ qua được. Lợi: mọi tài khoản máy luôn có người thật đã được nhận chịu trách nhiệm. Hại: trái với hướng "GOD làm được mọi thứ".
+
+### DEC-434 - Token của danh tính đã nghỉ thì không điều khiển được
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Token điều khiển của một danh tính dịch vụ đã nghỉ vẫn được coi là hợp lệ.
+- Đã quyết: Token đó bị coi là không điều khiển được, nên đề xuất và lượt duyệt dùng nó đều bị từ chối.
+- Nếu muốn đổi: Giữ như cũ. Lợi: không có. Hại: tài khoản đã nghỉ vẫn điều khiển được hành động GOD.
+
+### DEC-435 - GOD không xóa được người còn có tên trong sổ GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi GOD xóa một người mà sổ ghi GOD còn nhắc tên, hệ thống báo lỗi thô.
+- Đã quyết: Việc xóa bị từ chối với một mã lỗi rõ ràng. Sổ ghi GOD giữ nguyên.
+- Nếu muốn đổi: Xóa luôn các dòng liên quan. Lợi: GOD xóa được bất kỳ ai. Hại: mất dấu vết của các hành động GOD.
+
+### DEC-436 - GOD không nối dữ liệu của dự án khác
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một hành động GOD có thể trỏ tới bản ghi thuộc dự án khác.
+- Đã quyết: Bản ghi của dự án khác được coi như không tồn tại, và GOD không bỏ qua được điều này. Như vậy không lộ mã của khách hàng khác. Bản ghi của gói khác trong cùng dự án thì GOD vẫn bỏ qua được.
+- Nếu muốn đổi: Cho GOD bỏ qua. Lợi: GOD làm được mọi việc. Hại: dữ liệu giữa các khách hàng có thể bị trộn hoặc lộ.
+- Nên xem lại: có
+
+### DEC-437 - Người giữ GOD không là thành viên vẫn ghi được ngoại lệ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Người giữ GOD không là thành viên dự án không ghi được ngoại lệ (override) cho một bài nộp, vì luật thành viên chặn lại.
+- Đã quyết: Hành động GOD tự thêm việc bỏ qua luật thành viên, nên việc ghi ngoại lệ thành công.
+- Nếu muốn đổi: Bắt người giữ GOD trở thành thành viên trước. Lợi: rõ ai thuộc dự án. Hại: thêm một bước thủ công.
+
+### DEC-438 - Sửa lỗi ghi chép và xác nhận DEC-437 áp dụng cả cho người
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Sửa hai lỗi ghi chép của DEC-437, và bạn xác nhận DEC-437 áp dụng cho cả người giữ GOD (hành động của người vẫn phải chờ duyệt).
+
+### DEC-439 - Thông qua hiến pháp v0.12
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn thông qua hiến pháp quy trình v0.12: PR thường của agent tự merge khi review độc lập không còn lỗi nào, PR nguy hiểm chờ bạn duyệt.
+
+### DEC-440 - Agent mất quyền sửa workflow
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Thử nghiệm cho thấy một workflow trên nhánh chưa merge có thể tự tạo kết quả kiểm tra "đạt" giả.
+- Đã quyết: Bạn tự bỏ quyền sửa workflow khỏi token của agent. Từ đó bạn tự commit và push mọi thay đổi workflow. Luật này giữ tới khi bản sửa đổi của DEC-479 xong phần thử nghiệm.
+- Nếu muốn đổi: Chấp nhận rủi ro và trả quyền cho agent ngay. Lợi: Bạn bớt việc. Hại: agent có thể làm giả kết quả kiểm tra bắt buộc.
+- Nên xem lại: có
+
+### DEC-441 - GOD: quyền admin tổ chức bỏ qua luật nhánh chính
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-500
+- Chuyện gì: Một PR của bạn sửa thư mục cấu hình GitHub cần một code owner khác duyệt.
+- Đã quyết: Bạn thêm vai trò admin tổ chức vào danh sách được bỏ qua luật nhánh chính (chỉ qua PR), và giữ đăng nhập tài khoản admin của mình trên máy. Rủi ro đã nêu: một phiên agent có thể dùng tài khoản admin đó để vượt mọi luật.
+
+### DEC-442 - Giữ quyền bỏ qua và ghi rõ đây là ngoại lệ
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-500
+- Chuyện gì: Bạn giữ quyền bỏ qua của DEC-441 và ghi rõ việc merge một PR không qua code owner là đi lệch hiến pháp.
+
+### DEC-443 - Chấp nhận rủi ro đường SSH của tài khoản admin
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khóa SSH của tài khoản admin GitHub của bạn trên máy không có mật khẩu, nên mọi phiên trên máy có thể push với quyền admin.
+- Đã quyết: Bạn chấp nhận đây là rủi ro còn lại, vì hỏi mật khẩu mỗi lần push thì phiền. Luật cho agent vẫn là: không bao giờ dùng tài khoản của bạn.
+- Nếu muốn đổi: Đặt mật khẩu hoặc Touch ID cho khóa. Lợi: agent không thể push với quyền admin. Hại: Bạn phải xác nhận mỗi lần push, ở mọi dự án.
+- Nên xem lại: có
+
+### DEC-444 - SSH của agent chỉ còn quyền đọc
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-446
+- Chuyện gì: Tài khoản agent vẫn push được qua SSH, nên việc bỏ quyền workflow ở DEC-440 chỉ đóng một đường.
+- Đã quyết: Khóa SSH của agent chỉ còn quyền đọc kho mã. Agent chỉ push qua HTTPS với token không có quyền workflow.
+- Nếu muốn đổi: Bỏ hẳn SSH. Lợi: đơn giản hơn. Hại: agent tải mã chậm hoặc khó hơn.
+
+### DEC-445 - GOD: một dòng thường trực cho quyền bỏ qua
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-500
+- Chuyện gì: Mỗi lần merge bằng quyền bỏ qua có cần một dòng GOD riêng hay không.
+- Đã quyết: Một dòng GOD thường trực che mọi lần merge bằng quyền bỏ qua, tới khi bạn gỡ quyền đó.
+
+### DEC-446 - Sửa DEC-444: dùng khóa mới
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: GitHub từ chối dùng lại khóa cũ, nên agent dùng một khóa mới chỉ đọc.
+
+### DEC-447 - GOD: bổ sung mã commit cho DEC-441
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: DEC-441 thiếu mã commit chính xác mà luật đòi, nên một dòng GOD mới bổ sung, quyết định không đổi.
+
+### DEC-448 - Sáu việc quan trọng chỉ làm được từ trình duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một token CLI hoặc MCP trên máy (thiết bị đã ghép) vẫn tạo được mã ghép mới, chuyển vai trò owner, bổ nhiệm người duyệt, nhận hoặc cho người nghỉ, bật tắt module. Token bị lấy cắp sẽ giữ được quyền.
+- Đã quyết: Sáu việc này chỉ làm được trong phiên đăng nhập trình duyệt.
+- Nếu muốn đổi: Chỉ khóa việc tạo mã ghép. Lợi: tiện hơn cho người dùng CLI. Hại: token bị lấy cắp vẫn chuyển được quyền.
+- Nên xem lại: có
+
+### DEC-449 - Chấp nhận mọi đề xuất Q1 đến Q7 của v0.27.1
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-507
+- Chuyện gì: Bản sửa đổi v0.27.1 có bảy câu hỏi về các việc chỉ làm từ trình duyệt.
+- Đã quyết: Thêm bốn việc chỉ làm từ trình duyệt: hủy khôi phục owner, tạo dự án, chỉ định người review bằng chứng, bật tách biệt đầy đủ. Chuyển vai trò owner luôn cần trình duyệt (DEC-507 sau đó cho GOD bỏ qua).
+- Nếu muốn đổi: Không thêm bốn việc kia. Lợi: ít ma sát. Hại: token bị lấy cắp làm được nhiều hơn.
+
+### DEC-450 - Gate 1 duyệt bản sửa đổi v0.27.1
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho mười việc chỉ làm từ trình duyệt, ở chế độ một người.
+
+### DEC-451 - Thứ tự khóa khi cho một người nghỉ
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Thứ tự khóa dữ liệu cũ khi cho một người nghỉ có thể gây kẹt; thứ tự mới tránh việc kẹt.
+
+### DEC-452 - Thu hồi thiết bị được cả khi đang bảo trì
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trong lúc bảo trì, không ai thu hồi được thiết bị đã ghép, nhưng thiết bị đó vẫn đọc được dữ liệu.
+- Đã quyết: Người dùng và owner thu hồi được thiết bị cả khi đang bảo trì. Nếu khôi phục từ bản sao lưu cũ hơn, việc thu hồi bị mất, và hướng dẫn vận hành phải nói rõ.
+- Nếu muốn đổi: Giữ luật mọi việc ghi đều bị chặn khi bảo trì. Lợi: luật đơn giản. Hại: thiết bị bị mất không chặn được kịp thời.
+
+### DEC-453 - Đổi tên nhánh tích hợp thành main
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Nhánh tích hợp đổi tên thành main; trong thời gian chuyển, mọi luật về main áp dụng cho cả hai tên.
+
+### DEC-454 - Gate 1 duyệt bản sửa đổi v0.27.2
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho việc thu hồi thiết bị khi bảo trì và việc đổi tên nhánh.
+
+### DEC-455 - Thông qua hiến pháp v0.13
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn thông qua hiến pháp v0.13, chỉ thêm việc đổi tên nhánh thành main.
+
+### DEC-456 - Ba luật của hộp duyệt
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-459
+- Chuyện gì: Hộp duyệt (nơi owner cấp hoặc từ chối yêu cầu) còn ba chỗ chưa rõ.
+- Đã quyết: Yêu cầu nghiệm thu tự đóng khi Gate 2 được ghi. Một yêu cầu merge nguy hiểm mới làm yêu cầu cũ hết hạn. Thay đổi hiến pháp thì chỉ owner (S) cấp.
+- Nếu muốn đổi: Người duyệt dự án cũng cấp được thay đổi hiến pháp. Lợi: owner bớt việc. Hại: luật gốc của công ty đổi mà owner không duyệt.
+
+### DEC-457 - GOD không sửa được ngày nhận người
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-507
+- Chuyện gì: GOD có thể xóa thông tin "đã được nhận" của một người mà không qua bước cho nghỉ, nên thiết bị của người đó vẫn dùng được.
+- Đã quyết: GOD không sửa được thông tin nhận người. Việc nhận và cho nghỉ chỉ đi qua đúng hai bước chính thức. DEC-507 sau đó nới một phần giới hạn này.
+- Nếu muốn đổi: Cho GOD sửa, kèm thu hồi thiết bị tự động. Lợi: GOD làm được mọi thứ. Hại: dễ để lại thiết bị còn quyền.
+
+### DEC-458 - Gate 1 duyệt bản sửa đổi v0.27.3
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho việc GOD không sửa ngày nhận người và các luật hộp duyệt.
+
+### DEC-459 - Hộp duyệt: không tự duyệt yêu cầu của mình
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hộp duyệt còn bốn câu hỏi.
+- Đã quyết: Yêu cầu mới chỉ làm hết hạn yêu cầu cũ của cùng tài khoản. Không ai cấp được yêu cầu của chính mình. Giao diện có đường dẫn tới hộp duyệt. Không đăng ký được agent chạy không người giám sát.
+- Nếu muốn đổi: Cho phép agent chạy không giám sát. Lợi: tự động hơn. Hại: không có người chịu trách nhiệm theo dõi.
+
+### DEC-460 - Gate 1 duyệt bản sửa đổi v0.27.4
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho các luật hộp duyệt; GOD bỏ qua được luật "không tự duyệt" và "không agent không giám sát".
+
+### DEC-461 - Hộp duyệt: người ngoài cuộc chỉ thấy "không tìm thấy"
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Người không liên quan tới yêu cầu thì nhận câu trả lời "không tìm thấy", không có lý do, để không lộ yêu cầu.
+
+### DEC-462 - Gate 1 duyệt bản sửa đổi v0.27.5
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho luật người ngoài cuộc của hộp duyệt và việc giữ các bước ghép thiết bị ngoài hành động GOD.
+
+### DEC-463 - Thu hồi quyền thừa của tài khoản dịch vụ cơ sở dữ liệu
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tài khoản dịch vụ của cơ sở dữ liệu có bốn quyền thừa trên mọi bảng; một bản sửa lỗi thu hồi chúng.
+
+### DEC-464 - Cho phép trước việc đẩy thay đổi lên staging
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mỗi lần đẩy thay đổi cơ sở dữ liệu lên staging cần lời của bạn, nên công việc chậm.
+- Đã quyết: Tới Gate 2, mọi lần đẩy lên staging được cho phép trước, nếu thay đổi đã merge, công cụ đã review, và có báo cáo sau mỗi lần. Production vẫn cần lời của bạn mỗi lần.
+- Nếu muốn đổi: Hỏi mỗi lần như trước. Lợi: Bạn kiểm soát từng bước. Hại: chậm.
+
+### DEC-465 - Agent tự merge PR không nguy hiểm
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-473
+- Chuyện gì: Bạn muốn bớt việc merge.
+- Đã quyết: Agent merge mọi PR không cần bạn duyệt khi CI xanh. PR nguy hiểm chờ bạn duyệt. Agent không bao giờ tự duyệt hay đổi cài đặt GitHub. DEC-473 giới hạn lại: chỉ PR của chính agent.
+- Nếu muốn đổi: Bạn merge mọi PR. Lợi: kiểm soát hoàn toàn. Hại: Bạn thành nút thắt.
+- Nên xem lại: có
+
+### DEC-466 - Hỏi Gate 2 cho từng gói khi gói đó xong
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Có nên chờ mọi gói xong mới hỏi Gate 2 không.
+- Đã quyết: Gói nào đã xong kiểm tra và chạy thử staging thì hỏi Gate 2 ngay.
+- Nếu muốn đổi: Hỏi một lần cho tất cả. Lợi: Bạn xem một lần. Hại: gói xong sớm phải chờ.
+
+### DEC-467 - Chưa đọc thử production trước Gate 2
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Có cần đọc thử production ngay không.
+- Đã quyết: Việc đọc thử production chờ tới ngay trước lần đẩy lên production sau Gate 2. Bây giờ không truy cập production.
+- Nếu muốn đổi: Đọc thử ngay. Lợi: phát hiện vấn đề sớm. Hại: thêm một lần chạm production.
+
+### DEC-468 - Ba mã từ chối mới
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Thêm mã từ chối cho agent không còn hiệu lực, việc AI cục bộ của agent không có GOD, và việc thu hồi thiết bị của người khác.
+
+### DEC-469 - Hoãn việc GOD bỏ qua luật hộp duyệt
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-507
+- Chuyện gì: GOD chưa bỏ qua được luật của hộp duyệt; việc này hoãn tới sau Gate 2, rồi DEC-507 chuyển nó sớm hơn.
+
+### DEC-470 - Thu hồi quyền chạy một hàm nội bộ
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tài khoản dịch vụ có quyền chạy một hàm chuyển quyền admin mà không văn bản nào cho phép; quyền này bị thu hồi.
+
+### DEC-471 - Tách bước test khỏi bước build khi phát hành kit
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bước build và ký bản phát hành kit không còn chạy mã test, để mã test không chạm được vào khóa ký.
+
+### DEC-472 - Gia hạn ngoại lệ lỗ hổng phụ thuộc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một lỗ hổng đã biết trong thư viện phụ thuộc có ngoại lệ sắp hết hạn.
+- Đã quyết: Gia hạn ngoại lệ tới 2027-02-16 với cùng điều kiện cũ. PR này là thay đổi nguy hiểm, cần bạn duyệt.
+- Nếu muốn đổi: Không gia hạn, buộc sửa lỗ hổng. Lợi: bớt rủi ro bảo mật. Hại: có thể chặn bản phát hành.
+- Nên xem lại: có
+
+### DEC-473 - Agent chỉ merge PR của chính mình
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: DEC-465 đọc theo chữ thì agent cũng merge PR của người khác, ví dụ PR cập nhật thư viện tự động.
+- Đã quyết: Hiến pháp giữ nguyên: agent chỉ merge PR của chính nó.
+- Nếu muốn đổi: Sửa hiến pháp cho agent merge PR của tác giả khác. Lợi: ít việc hơn. Hại: mã của bên thứ ba vào nhánh chính mà không người nào đọc.
+
+### DEC-474 - Gate 1 duyệt bản sửa đổi v0.27.6
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho ba mã từ chối mới và một thông báo.
+
+### DEC-475 - Tách bước test khi phát hành SDD
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản phát hành SDD cũng tách test khỏi build và ký, giống DEC-471.
+
+### DEC-476 - Gộp thay đổi nguy hiểm để bớt lượt duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn phải duyệt quá nhiều PR nguy hiểm.
+- Đã quyết: Gộp nhiều thay đổi nguy hiểm vào một PR, để một lượt duyệt che nhiều thay đổi. Luật duyệt không đổi.
+- Nếu muốn đổi: Cho agent quyền bỏ qua, hoặc thu hẹp danh sách nguy hiểm. Lợi: ít duyệt hơn. Hại: ít kiểm soát hơn.
+
+### DEC-477 - File danh mục quyền thành vùng nguy hiểm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Kiểm tra phát hành đọc file danh mục quyền, nhưng file nằm trong thư mục test nên ai cũng sửa được như thay đổi thường.
+- Đã quyết: File chuyển ra ngoài thư mục test và thành vùng nguy hiểm: mọi thay đổi cần bạn duyệt.
+- Nếu muốn đổi: Giữ file ở thư mục test. Lợi: ít PR nguy hiểm. Hại: agent có thể đổi điều mà kiểm tra bắt buộc chấm.
+
+### DEC-478 - Hai thay đổi phát hành vào nhánh bằng một commit của bạn
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hai thay đổi workflow phát hành vào nhánh bằng một commit mới của bạn, để bạn là tác giả duy nhất.
+
+### DEC-479 - Chuyển kiểm tra review lên cấp tổ chức
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Agent không có quyền workflow (DEC-440), nên bạn phải tự commit mọi thay đổi workflow.
+- Đã quyết: Kiểm tra review chạy từ kho cấu hình của tổ chức, không từ nhánh của PR, nên không làm giả được. Sau Gate 1 và thử nghiệm, agent được trả lại quyền workflow và bạn chỉ còn duyệt.
+- Nếu muốn đổi: Giữ DEC-440 như cũ. Lợi: an toàn đã biết. Hại: Bạn tiếp tục làm thủ công.
+
+### DEC-480 - Gate 1 duyệt bản sửa đổi v0.28.1
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho việc chuyển hai kiểm tra bắt buộc lên cấp tổ chức, chấp nhận rủi ro R1 tới R7.
+
+### DEC-481 - Luật của kho cấu hình tổ chức
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-485
+- Chuyện gì: Kho cấu hình GitHub của tổ chức cần bộ luật bảo vệ.
+- Đã quyết: Không cần lượt duyệt thường, nhưng cần code owner duyệt; lượt duyệt cũ mất khi có push mới; cấm xóa nhánh và cấm ghi đè lịch sử.
+- Nếu muốn đổi: Đòi thêm một người duyệt. Lợi: an toàn hơn. Hại: chậm, vì công ty chỉ có một lập trình viên.
+
+### DEC-482 - Bạn merge PR của mình trong kho cấu hình bằng quyền bỏ qua
+- Loại: Quy tắc
+- Trạng thái: Đã thay bằng DEC-486
+- Chuyện gì: Bạn chọn dùng quyền bỏ qua thay vì nhờ code owner dự phòng duyệt, và mở một bản sửa đổi cho việc này.
+
+### DEC-483 - Bạn duyệt PR chứa commit workflow của mình
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: PR do agent mở chứa commit workflow của bạn, nên bạn duyệt nó như đã làm với PR trước.
+
+### DEC-484 - Ba nhóm được bỏ qua luật kho cấu hình, không hạn
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-485, DEC-489
+- Chuyện gì: Cần chọn ai được bỏ qua luật của kho cấu hình tổ chức.
+- Đã quyết: Ba nhóm: tài khoản của bạn, vai trò admin tổ chức, vai trò admin kho. Không có ngày hết hạn. Hai vai trò cho quyền này cả cho các owner và admin khác, không chỉ bạn.
+- Nếu muốn đổi: Chỉ tài khoản của bạn. Lợi: không ai khác vượt được luật. Hại: nếu tài khoản đó gặp sự cố thì không ai thay.
+- Nên xem lại: có
+
+### DEC-485 - Người được bỏ qua merge mọi PR không cần duyệt thêm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu hỏi là ai được merge PR nào bằng quyền bỏ qua.
+- Đã quyết: Bất kỳ ai được bỏ qua đều merge được mọi PR trong kho cấu hình, không cần người thứ hai. Review của agent chỉ được yêu cầu, không bắt buộc. Việc kiểm tra diễn ra sau, trong buổi rà soát hằng tháng.
+- Nếu muốn đổi: Giới hạn cho bạn, hoặc bắt buộc review của agent trước. Lợi: các kiểm tra bắt buộc của mọi PR không bị đổi lặng lẽ. Hại: chậm hơn.
+- Nên xem lại: có
+
+### DEC-486 - Gate 1 duyệt bản sửa đổi v0.28.2
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho quyền bỏ qua của kho cấu hình tổ chức, chấp nhận rủi ro không có người thứ hai review.
+
+### DEC-487 - Thông qua hiến pháp v0.14
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn thông qua hiến pháp v0.14, thêm đoạn về quyền bỏ qua trong kho cấu hình tổ chức.
+
+### DEC-488 - Tên ba nhóm được bỏ qua
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Đã sửa bởi DEC-489
+- Chuyện gì: Ghi chính xác ba nhóm được bỏ qua và cách đọc lại để kiểm tra trước khi bật luật.
+
+### DEC-489 - Quyền bỏ qua ở chế độ "luôn luôn"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tài khoản của bạn đã đổi chế độ bỏ qua từ "chỉ qua PR" sang "luôn luôn" mà không có dòng quyết định trước.
+- Đã quyết: Giữ "luôn luôn" và sửa hiến pháp cho khớp. Người được bỏ qua giờ có thể push thẳng, ghi đè lịch sử hoặc xóa nhánh chính của kho cấu hình.
+- Nếu muốn đổi: Trả về "chỉ qua PR". Lợi: mọi thay đổi đều để lại PR. Hại: sửa gấp chậm hơn.
+- Nên xem lại: có
+
+### DEC-490 - Kho cấu hình chỉ dùng merge commit
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ba PR trong kho cấu hình đã merge kiểu gộp (squash), trái với hiến pháp.
+- Đã quyết: Tắt kiểu gộp và kiểu rebase; chỉ dùng merge commit. Ba PR cũ để nguyên trong lịch sử.
+- Nếu muốn đổi: Cho phép gộp. Lợi: lịch sử gọn. Hại: mất dấu từng commit.
+
+### DEC-491 - Rà soát hằng tháng liệt kê mọi lần bỏ qua
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Với chế độ "luôn luôn", có thể có hành động ngoài PR.
+- Đã quyết: Buổi rà soát hằng tháng liệt kê mọi lần bỏ qua, kể cả push và xóa. Mỗi lần bỏ qua ngoài PR mở một việc cần xử lý. Ghi nhận này không chặn được hành động.
+- Nếu muốn đổi: Chỉ ghi các lần merge. Lợi: ít việc. Hại: hành động ngoài PR không ai thấy.
+
+### DEC-492 - Tiêu đề commit bắt đầu bằng mã task
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hai commit trong kho cấu hình đặt mã task ở cuối.
+- Đã quyết: Tiêu đề commit trong kho cấu hình bắt đầu bằng mã task, như hiến pháp nói. Commit cũ để nguyên.
+- Nếu muốn đổi: Cho phép kiểu đặt tên phổ biến khác. Lợi: quen thuộc hơn. Hại: khó lần theo task.
+
+### DEC-493 - Gate 1 duyệt bản sửa đổi v0.28.3
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho chế độ "luôn luôn", chỉ merge commit và rà soát hằng tháng, và tự đọc báo cáo luật vào ngày 15 mỗi tháng.
+
+### DEC-494 - Thông qua hiến pháp v0.15
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn thông qua hiến pháp v0.15, chỉ đổi phần về kho cấu hình tổ chức.
+
+### DEC-495 - Ghi nhận một thay đổi cài đặt sau khi đã làm
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Tài khoản của bạn đổi một bộ luật cấp tổ chức sang chỉ merge commit mà không có dòng quyết định trước; dòng này ghi lại sau.
+
+### DEC-496 - Chấp nhận bốn lần bỏ qua cũ
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận bốn lần push vượt luật của một nhân viên vào ngày 2026-11-17, vì đó là việc cài workflow có chủ đích.
+
+### DEC-497 - Tài khoản được cấp GOD có quyền ngang bạn
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-499, DEC-503
+- Chuyện gì: Bạn muốn agent và mọi tài khoản được cấp GOD làm được mọi việc như mình.
+- Đã quyết: Tài khoản được cấp GOD hành động với quyền ngang bạn: quyết định gate, sửa workflow, đổi cài đặt, duyệt PR nguy hiểm. Chỉ hỏi bạn khi tiêu tiền hoặc gặp mâu thuẫn logic. Luật này có hiệu lực sau DEC-511.
+- Nếu muốn đổi: Chỉ agent được GOD, hoặc giữ một số việc cho bạn. Lợi: giữ một người kiểm soát cuối. Hại: Bạn lại thành nút thắt.
+- Nên xem lại: có
+
+### DEC-498 - Câu trả lời cho các bước của task đọc lại cài đặt
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-501
+- Chuyện gì: Task kiểm tra cài đặt GitHub có sáu câu hỏi.
+- Đã quyết: Xóa bí mật khỏi ba môi trường nếu có. Bạn thêm tài khoản agent vào danh sách được vượt luật "chỉ owner sửa workflow".
+- Nếu muốn đổi: Không cho agent vượt luật đó. Lợi: agent không sửa được workflow cấp tổ chức. Hại: Bạn phải làm thủ công.
+- Nên xem lại: có
+
+### DEC-499 - Hai mươi câu trả lời về quyền GOD ngang bạn
+- Loại: Quy tắc
+- Trạng thái: Đã sửa bởi DEC-503
+- Chuyện gì: Bản sửa đổi v0.29 hỏi 20 câu để định nghĩa quyền GOD ngang bạn.
+- Đã quyết: Quyền áp dụng cho cả cài đặt của CyberSkill và sản phẩm. Tài khoản được cấp là owner tổ chức, dùng token có hạn và không có quyền thanh toán. Giới hạn chi tiêu 200 USD mỗi tháng, trên mức đó phải hỏi bạn. Chỉ bạn cấp và thu GOD. Đẩy lên production và phát hành phải hỏi bạn. Luôn có ít nhất một owner là người thật không giữ GOD. Mỗi lần cấp hết hạn ở buổi rà soát hằng tháng nếu không gia hạn.
+- Nếu muốn đổi: Giới hạn chi tiêu thấp hơn, hoặc không cho quyền owner tổ chức. Lợi: thiệt hại tối đa nhỏ hơn. Hại: agent phải hỏi nhiều hơn.
+- Nên xem lại: có
+
+### DEC-500 - Tắt quyền Actions tự duyệt PR và gỡ quyền bỏ qua nhánh chính
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước khi cấp GOD cho tài khoản khác, cần đóng hai đường vượt luật.
+- Đã quyết: Tắt việc GitHub Actions tự tạo và duyệt PR. Gỡ quyền bỏ qua của admin tổ chức trên nhánh chính (DEC-441, DEC-445 hết hiệu lực). Sau đó PR của bạn sửa cấu hình cần một code owner khác duyệt.
+- Nếu muốn đổi: Giữ quyền bỏ qua. Lợi: Bạn merge nhanh. Hại: mọi owner và tài khoản GOD sau này cũng vượt được luật.
+- Nên xem lại: có
+
+### DEC-501 - Kết quả đọc cài đặt GitHub
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Kết quả đọc cho thấy phần lớn cài đặt đã đúng, không môi trường nào có bí mật, và mở một việc mới là rà soát các ứng dụng bên thứ ba có quyền ghi rộng.
+
+### DEC-502 - Dựng lại lịch sử nhánh một lần để xóa dữ liệu chưa che
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hai commit chứa kết quả đọc chưa che hết thông tin, nên bạn cho dựng lại nhánh một lần; luật cấm ghi đè lịch sử vẫn giữ.
+
+### DEC-503 - Mười một câu trả lời tiếp theo về quyền GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản sửa đổi v0.29 còn 11 câu hỏi sau DEC-499.
+- Đã quyết: Ở mọi cài đặt sản phẩm, người giữ GOD làm được việc của owner và được ghi tên. Chỉ khoản phí mới tính vào 200 USD. Mỗi token hết hạn không muộn hơn buổi rà soát tháng sau. Một lần đọc định kỳ trạng thái tổ chức mở việc cho mỗi thay đổi. Code owner vẫn phải duyệt. Lượt duyệt GitHub của người giữ GOD không thay review độc lập.
+- Nếu muốn đổi: Token sống lâu hơn. Lợi: ít phải tạo lại. Hại: token bị lộ dùng được lâu hơn.
+- Nên xem lại: có
+
+### DEC-504 - Thêm hai lần dựng lại nhánh, có ký
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Nhánh được dựng lại hai lần nữa để mọi commit có chữ ký và để công cụ quét bí mật không báo nhầm.
+
+### DEC-505 - Ủy quyền thường trực cho agent
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn nói agent của mình có quyền GOD được ủy quyền làm mọi thứ, không cần hỏi.
+- Đã quyết: Agent do bạn điều khiển hành động không cần xin phép, trừ ba trường hợp: tiêu tiền, mâu thuẫn logic, phá hủy không đảo ngược được. Agent không tự ghi quyết định gate hay câu trả lời nhân danh bạn. Đây chưa phải việc cấp GOD chính thức.
+- Nếu muốn đổi: Agent hỏi trước mỗi việc quan trọng. Lợi: Bạn kiểm soát nhiều hơn. Hại: chậm.
+- Nên xem lại: có
+
+### DEC-506 - Dựng lại nhánh lần thứ ba theo ủy quyền
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Agent điều phối tự dựng lại nhánh chưa push lần thứ ba theo ủy quyền của DEC-505, để sửa một thông điệp commit bị công cụ quét bí mật báo nhầm.
+
+### DEC-507 - Bỏ các giới hạn GOD được thêm sau DEC-427
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các bản sửa đổi v0.27.1 tới v0.27.6 đã thêm giới hạn mới cho GOD sau khi bạn nói bỏ mọi giới hạn.
+- Đã quyết: Các giới hạn đó cũng bị bỏ. Ví dụ: GOD được chuyển vai trò owner, được sửa dữ liệu hộp duyệt. Hủy việc khôi phục owner vẫn nằm ngoài GOD.
+- Nếu muốn đổi: Giữ các giới hạn mới. Lợi: bảo vệ dữ liệu nhận người và hộp duyệt. Hại: trái với hướng GOD không giới hạn.
+- Nên xem lại: có
+
+### DEC-508 - Trả lời trước cho baseline, Gate 1 và hiến pháp v0.16
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn trả lời trước rằng sẽ chấp nhận baseline v0.11, duyệt Gate 1 và thông qua hiến pháp v0.16, nhưng các dòng chính thức phải chờ mã băm cuối.
+
+### DEC-509 - Chấp nhận baseline v0.11
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn chấp nhận baseline sản phẩm v0.11 (quyền GOD ngang bạn và GOD là chế độ nhà phát triển) theo mã băm chính xác.
+
+### DEC-510 - Gate 1 duyệt bản sửa đổi v0.29
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn duyệt Gate 1 cho quyền GOD ngang bạn và chế độ nhà phát triển, chấp nhận rủi ro là một hành động GOD có thể khóa owner ra ngoài và việc khôi phục owner là đường quay lại.
+
+### DEC-511 - Thông qua hiến pháp v0.16
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn thông qua hiến pháp v0.16: tài khoản được cấp GOD làm việc của bạn, và GOD bỏ qua được mọi luật trừ vài ngoại lệ.
+
+### DEC-512 - Câu trả lời cho 24 câu hỏi của bản sửa đổi v0.30
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi xây sản phẩm, các nhóm tìm ra 24 chỗ mà văn bản chưa rõ hoặc mâu thuẫn: chi tiêu AI của runner, quyền GOD và owner, thiết bị đã ghép, giấy phép module, review và GitHub.
+- Đã quyết: Bạn chọn phương án đề xuất cho mọi câu. Bạn nói một số câu quá kỹ thuật và bạn sẽ kiểm tra, chỉnh lại sau. Các câu trả lời vẫn có hiệu lực và việc xây tiếp tục. Phần "Bản sửa đổi v0.30 (Q1 đến Q24)" ở cuối tài liệu này giải thích từng câu.
+- Nếu muốn đổi: Chọn lại từng câu bằng một DEC mới. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: câu nào đã xây thì phải sửa code.
+- Nên xem lại: có
+
+### DEC-513 - Gói giấy phép module được gộp nhưng chưa triển khai
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Gói giấy phép module (PR #701) đã xong code, nhưng hệ thống cấp giấy phép của công ty chưa sẵn sàng.
+- Đã quyết: Gộp gói này sau khi đánh số lại hồ sơ. Không triển khai lên môi trường thử hoặc môi trường thật cho đến khi hệ thống cấp giấy phép sẵn sàng.
+- Nếu muốn đổi: Triển khai ngay. Lợi: khách hàng có tính năng sớm hơn. Hại: chưa có nơi cấp giấy phép, nên module có thể bị khóa sai.
+- Nên xem lại: có
+
+### DEC-514 - Cập nhật dấu kiểm của bộ chặn xuất khóa
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một bài kiểm tra giữ dấu của đoạn code chặn việc xuất khóa AI. Khi đoạn code đó đổi, dấu phải đổi theo.
+- Đã quyết: Agent cập nhật dấu sau khi một review độc lập không còn lỗi nào trên đúng commit đó.
+- Nếu muốn đổi: Bạn tự cập nhật dấu. Lợi: thêm một lần người kiểm tra. Hại: chậm hơn.
+- Nên xem lại: không
+
+### DEC-515 - Câu hỏi cho bạn nêu lợi và hại, bằng lời kinh doanh
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước đây mỗi phương án chỉ nêu một điểm đánh đổi, và câu hỏi dùng nhiều từ kỹ thuật.
+- Đã quyết: Mỗi phương án nêu cái lợi và cái hại. Câu hỏi dùng lời kinh doanh và logic thông thường. Chi tiết kỹ thuật nằm trong hồ sơ. Mỗi DEC mới có một mục trong tài liệu này.
+- Nếu muốn đổi: Quay lại một dòng đánh đổi. Lợi: câu hỏi ngắn hơn. Hại: Bạn có ít thông tin hơn để quyết.
+- Nên xem lại: không
+
+### DEC-516 - Lần duyệt Gate 1 đầu của bản sửa đổi v0.30 đã rút lại
+- Loại: Ghi nhận
+- Trạng thái: Đã thay bằng DEC-517
+- Chuyện gì: Bạn đã duyệt Gate 1 lúc 11:51. Trước khi gộp, kiểm tra tự động bắt đổi số các DEC mới, nên văn bản đã duyệt trỏ sai số.
+- Đã quyết: Bạn chọn sửa số rồi duyệt lại. Văn bản mới chỉ khác bảy chỗ ghi số. Lần duyệt 11:51 không còn hiệu lực; Gate 1 mới là DEC-517.
+- Nếu muốn đổi: Giữ số cũ và ghi bảng đổi số. Lợi: không phải duyệt lại. Hại: văn bản trỏ sai số mãi về sau.
+- Nên xem lại: không
+
+### DEC-517 - Gate 1 duyệt bản sửa đổi v0.30 (lần mới)
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Sau khi sửa bảy chỗ ghi số, văn bản của bản sửa đổi v0.30 cần bạn duyệt lại. Nội dung quy tắc không đổi.
+- Đã quyết: Bạn duyệt Gate 1 trên văn bản mới, nên văn bản có hiệu lực. Các nhóm xây theo các câu trả lời Q1 đến Q24. Các mục mở ở nhánh của từng nhóm sẽ đóng khi nhóm đó gộp.
+- Nếu muốn đổi: Sửa một câu trả lời bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: phần đã xây phải sửa lại.
+- Nên xem lại: không
+
+### DEC-518 - Bạn xác nhận 13 đề xuất của baseline v0.11
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Khi chấp nhận baseline v0.11 (DEC-509), 13 đề xuất trong bản nháp được coi là chấp nhận cùng. Bạn chưa nói điều đó bằng lời của bạn.
+- Đã quyết: Bạn nói "đồng ý đề xuất 1 đến 13". Văn bản baseline không đổi. Đây không phải một lần duyệt mới.
+- Nếu muốn đổi: Bỏ một đề xuất bằng một DEC mới. Lợi: bỏ đúng điều bạn thấy chưa hợp. Hại: kế hoạch dựa trên đề xuất đó phải sửa.
+- Nên xem lại: không
+
+### DEC-519 - Người từng giữ quyền GOD vẫn giữ các dòng cũ hợp lệ
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi một người mất quyền GOD, kiểm tra tự động báo lỗi cả các dòng họ đã ghi lúc còn quyền.
+- Đã quyết: Sửa code ngay trong PR #702. Các dòng ghi trước ngày hết quyền vẫn hợp lệ. Các dòng ghi sau ngày đó bị báo lỗi. Văn bản đã duyệt sẽ có câu này trong một bản sửa đổi sau.
+- Nếu muốn đổi: Hoãn sang task sau. Lợi: PR #702 nhỏ hơn. Hại: kiểm tra tự động báo lỗi sai cho đến khi task sau xong.
+- Nên xem lại: không
+
+### DEC-520 - Ít PR hơn và chạy nhiều nhóm song song; vẫn sửa hết lỗi
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Có ba cách để làm nhanh hơn. Cách 1 để các lỗi nhỏ lại cho PR sau. Cách 2 gộp nhiều task vào một PR. Cách 3 chạy các nhóm độc lập cùng lúc.
+- Đã quyết: Làm cách 2 và 3. Không làm cách 1: mỗi PR vẫn phải hết lỗi, kể cả lỗi nhỏ. Ba task T-MERGE01-19 đến -21 đi chung một PR, nên bạn duyệt ít lần hơn.
+- Nếu muốn đổi: Làm cả cách 1. Lợi: gộp nhanh hơn. Hại: lỗi nhỏ tồn lại và dồn về sau.
+- Nên xem lại: không
+
+## Bản sửa đổi v0.30 (Q1 đến Q24)
+
+Phần này giải thích 24 câu hỏi của bản sửa đổi v0.30 bằng ngôn ngữ nghiệp vụ. Bạn đã chọn phương án đề xuất cho mọi câu (DEC-512). Phần này giúp bạn kiểm tra lại sau. Chi tiết kỹ thuật nằm trong sdd/plan/ops/revision-v0.30.md.
+
+Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói điều gì xảy ra bây giờ. "Nếu muốn đổi" nói phương án khác, với cái lợi và cái hại. Câu nào ghi "Chỉ là cách ghi, không đổi hành vi" thì bạn có thể bỏ qua.
+
+### Chi tiêu AI và runner
+
+Runner là máy chạy việc AI cho một tài khoản agent. Mỗi runner có hạn mức chi tiêu theo ngày và theo tháng, và có nút dừng.
+
+#### Q3. Các lý do runner bị từ chối
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: hệ thống đã có bảy lý do mới để từ chối runner (bị dừng, chưa đặt hạn mức, hết hạn mức, hết ngân sách chung, và các lý do khác). Văn bản chưa liệt kê chúng.
+
+Đã chọn: văn bản liệt kê bảy lý do và thứ tự kiểm tra. Hệ thống giữ nguyên.
+
+Nếu muốn đổi: B coi hai lý do là "sự thật" mà không ai được bỏ qua. Lợi: chặt hơn. Hại: phải sửa code và sửa baseline. C gộp bớt lý do. Lợi: ít mã hơn. Hại: người xem không biết lý do thật.
+
+#### Q4. Giới hạn của một báo cáo chi tiêu
+
+Chuyện gì: runner tự báo số tiền đã tiêu. Một runner lỗi hoặc bị đánh cắp có thể báo một số rất lớn và làm hết ngân sách AI chung của cả công ty.
+
+Đã chọn: một báo cáo lớn hơn hạn mức ngày của runner thì không tính và bị từ chối. Khi runner bị dừng, chưa có hạn mức hoặc đã hết hạn mức, báo cáo cũng không tính. S thấy các báo cáo bị từ chối trên màn hình runner. Bạn đã xác nhận đây là cách đọc baseline v0.9, không cần sửa baseline.
+
+Nếu muốn đổi: B tính mọi báo cáo. Lợi: số liệu đầy đủ. Hại: một báo cáo sai có thể dừng mọi việc AI cả tháng. C giữ giới hạn nhưng ghi thêm vào baseline. Lợi: rõ ràng hơn. Hại: thêm một vòng duyệt baseline.
+
+#### Q5a. Báo cáo chi tiêu của runner đang bị từ chối
+
+Chuyện gì: runner bị dừng hoặc hết hạn mức vẫn có thể đã tiêu tiền trước đó và cần báo lại.
+
+Đã chọn: hệ thống luôn nhận báo cáo và ghi lại, nhưng không tính khi runner đang bị từ chối. S vẫn thấy số tiền đã tiêu. Hệ thống giữ nguyên như đã xây.
+
+Nếu muốn đổi: B vẫn tính khi runner bị dừng. Lợi: số liệu đủ. Hại: thông tin đăng nhập của runner đã dừng vẫn tiêu hết hạn mức. C từ chối hẳn. Lợi: đơn giản. Hại: S không thấy khoản tiền đã tiêu sau khi dừng.
+
+#### Q5b. Runner xin thêm hạn mức khi đã hết
+
+Chuyện gì: runner hết hạn mức thì mọi việc ghi đều bị từ chối, kể cả yêu cầu xin thêm tiền.
+
+Đã chọn: khi hết hạn mức hoặc hết ngân sách chung, runner vẫn gửi được yêu cầu xin thêm tiền cho chính nó. Khi bị dừng bằng nút dừng thì không. Mọi yêu cầu khác vẫn bị từ chối. Cần sửa code nhỏ.
+
+Nếu muốn đổi: B cho mọi loại yêu cầu, kể cả khi bị dừng. Lợi: linh hoạt. Hại: runner đã dừng vẫn làm đầy hộp thư. C không cho. Lợi: giữ nguyên code. Hại: một người phải tự gửi yêu cầu thay runner.
+
+#### Q6. Quyền GOD và các quy tắc của runner
+
+Chuyện gì: người có quyền GOD có thể bỏ qua quy tắc. Cần nói rõ GOD gỡ chặn runner bằng cách nào.
+
+Đã chọn: GOD gỡ chặn runner bằng cách đổi trạng thái của runner (bỏ dừng, đặt hạn mức, duyệt yêu cầu tiền) hoặc đổi ngân sách chung. Không có cách tắt bước kiểm tra của runner. Hệ thống giữ nguyên. Bạn đã xác nhận cách này hợp với "mọi quy tắc" của D-082.
+
+Nếu muốn đổi: B cho GOD tắt bước kiểm tra cho từng lần gọi. Lợi: nhanh hơn. Hại: thêm code ở mỗi lần gọi, khó kiểm soát. C ghi thêm vào baseline. Hại: thêm một vòng duyệt baseline.
+
+### Quyền GOD và owner
+
+GOD là quyền cao nhất. S là owner của tổ chức. Mỗi hành động GOD có người đề xuất (holder) và người duyệt (approver), và được ghi vào sổ GOD.
+
+#### Q7. Hai hành động trên chính đường duyệt GOD
+
+Chuyện gì: hai việc là duyệt một hành động GOD và tạo token chỉ đạo. Thường chúng chỉ làm được trong phiên trình duyệt. Quy tắc cho phép một hành động GOD đã duyệt gỡ giới hạn này, nhưng chưa nói hành động đó được chỉ ra thế nào.
+
+Đã chọn: lời gọi phải nêu đúng hành động GOD đã duyệt. Hành động đó chỉ dùng được một lần, cho đúng người, đúng việc. Cần sửa code.
+
+Nếu muốn đổi: B và C cấm hẳn hoặc đổi cách làm. Lợi: đơn giản hơn. Hại: trái với baseline và phải sửa baseline.
+
+#### Q7, câu phụ: mã của thiết bị đã ghép
+
+Chuyện gì: một thiết bị đã ghép (CLI hoặc MCP) không bao giờ có quyền GOD. Hệ thống có một mã cho việc này, nhưng không hành động nào cần bỏ qua mã đó.
+
+Đã chọn: bỏ mã đó khỏi danh sách quy tắc được bỏ qua. Thiết bị đã ghép vẫn không có quyền GOD. Cần sửa code nhỏ.
+
+Nếu muốn đổi: giữ mã trong danh sách. Lợi: không sửa code. Hại: danh sách có một mã mà không hành động nào dùng.
+
+#### Q7, câu phụ: người không phải thành viên đọc dự án
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: một người không phải thành viên thì không đọc được dự án. Cần giữ hay bỏ quy tắc này cho hành động GOD.
+
+Đã chọn: giữ như một quy tắc bình thường mà GOD bỏ qua được bằng một hành động đọc. Bạn đã xác nhận cách đọc đề xuất 12 của baseline v0.11.
+
+Nếu muốn đổi: bỏ quy tắc. Hại: phải sửa code đọc.
+
+#### Q17. Override của dự án khác
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: override là một ngoại lệ được duyệt cho một dự án. Một override của dự án khác không dùng được ở dự án này.
+
+Đã chọn: đây là một sự thật, không phải quy tắc, nên GOD cũng không bỏ qua được. Đúng với quyết định trước (DEC-436).
+
+Nếu muốn đổi: cho GOD bỏ qua. Hại: cần một quyết định mới trái với DEC-436.
+
+#### Q18. Khi nào owner được hủy việc khôi phục owner
+
+Chuyện gì: khi owner mất quyền truy cập, công ty có thể bắt đầu khôi phục owner. Owner hiện tại được hủy việc đó, trừ khi owner này có vai trò nhờ một hành động GOD. Việc chuyển giao owner cũng kết thúc việc khôi phục.
+
+Đã chọn: hệ thống đếm từ lần khôi phục hoặc lần lập owner đầu tiên gần nhất. Nếu từ đó có hành động GOD thay đổi vai trò owner (không tính việc chỉ đọc), owner không được hủy. Việc chuyển giao không kết thúc việc khôi phục khi chuyển giao do GOD làm, hoặc sau một hành động GOD như vậy. Bạn đã xác nhận đây là quy tắc mới và cách đọc D-082. Cần sửa code.
+
+Nếu muốn đổi: B giữ như đã xây. Lợi: không sửa code. Hại: một hành động chỉ đọc cũng chặn owner hủy, và một số trường hợp bị chặn sai.
+
+#### Q21. Người có quyền GOD và có phần trong việc cần duyệt
+
+Chuyện gì: người làm một việc không được tự duyệt việc đó. Quy tắc này cũng áp dụng cho người có quyền GOD.
+
+Đã chọn: người có quyền GOD có phần trong việc thì bị từ chối như S. Trong dự án một người, một review độc lập thay thế được, nhưng chỉ khi người review không phải approver và không phải người có quyền GOD đó. Cần sửa code.
+
+Nếu muốn đổi: A giữ như đã xây, review độc lập không thay thế được. Hại: dự án một người bị kẹt. C dùng một mã riêng. Hại: thêm mã. D không kiểm tra. Hại: trái nguyên tắc C-11.
+
+#### Q22. Địa chỉ email của owner cần khôi phục đang ở tài khoản khác
+
+Chuyện gì: việc khôi phục owner nêu một địa chỉ email. Một tài khoản khác có thể đang giữ địa chỉ đó. Khi đó người được khôi phục không đăng nhập được.
+
+Đã chọn: trong cùng một bước khôi phục, hệ thống chuyển địa chỉ đó khỏi tài khoản kia, sang địa chỉ đăng nhập riêng của tài khoản kia, hoặc sang một địa chỉ không nhận thư. Hệ thống ghi một quyết định cho việc chuyển này, và GOD không sửa được quyết định đó. Tài khoản đăng nhập bằng chính địa chỉ đó thì không bị chuyển. Cần sửa code.
+
+Nếu muốn đổi: B bỏ việc chuyển. Hại: trái quy tắc khôi phục. C giữ như đã xây. Hại: có bốn lỗi đã biết. D không chuyển tài khoản kia mà cho owner một địa chỉ tạm. Hại: owner không có địa chỉ thật để nhận thư.
+
+#### Q23. Chuyển giao owner bằng hành động GOD
+
+Chuyện gì: owner cũ có thể giữ quyền GOD sau khi chuyển giao. Cần nói ai là người cấp quyền đó khi việc chuyển giao do GOD làm. Cũng cần chặn các hành động GOD khác tự thêm bản ghi chuyển giao.
+
+Đã chọn: owner cũ được ghi là người cấp. Chỉ hành động chuyển giao mới được thêm bản ghi chuyển giao. Cần sửa code nhỏ.
+
+Nếu muốn đổi: B ghi người có quyền GOD là người cấp. Hại: sổ ghi sai nguồn gốc của quyền.
+
+#### Q24. Ai được ghi là người duyệt
+
+Chuyện gì: một hành động GOD có thể cấp, thu hồi hoặc sửa nhiều thứ. Mỗi việc có một dòng trong sổ GOD. Hiện tại dòng đó ghi người đề xuất là người duyệt.
+
+Đã chọn: mọi dòng ghi đúng người đã duyệt hành động. Khi một agent làm việc, sổ ghi người chỉ đạo agent hoặc S, không ghi agent. Cần sửa code.
+
+Nếu muốn đổi: B giữ người đề xuất. Lợi: ít code hơn. Hại: sổ có thể ghi một agent là người duyệt, mà quy tắc không cho agent duyệt.
+
+### Thiết bị và đăng nhập
+
+#### Q2. Các yêu cầu không đi qua cơ chế chung
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: hầu hết nút bấm đi qua một cơ chế chung chống bấm hai lần. Hai việc không đi qua: tải tệp lên kho và nút đăng xuất dự phòng cho trình duyệt không chạy script.
+
+Đã chọn: văn bản nêu tên hai ngoại lệ này. Hệ thống giữ nguyên.
+
+Nếu muốn đổi: B đưa việc tải tệp qua cơ chế chung. Hại: không có lợi thêm. C bỏ nút dự phòng. Hại: trình duyệt không chạy script không đăng xuất được.
+
+#### Q8. Các bước ghép thiết bị
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: ghép thiết bị có bốn bước. Hai bước không có người thực hiện cụ thể, nên GOD không thể làm thay.
+
+Đã chọn: chỉ hai bước có người thực hiện là việc GOD làm được. Hai bước còn lại giữ các kiểm tra của chúng.
+
+Nếu muốn đổi: B thêm người thực hiện cho cả bốn bước. Hại: đổi thiết kế ghép thiết bị.
+
+#### Q9. Cách đọc danh sách thiết bị
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: danh sách thiết bị được đọc qua các hàm riêng. Kế hoạch chưa nêu tên chúng.
+
+Đã chọn: kế hoạch và task nêu tên chúng.
+
+Nếu muốn đổi: B không ghi. Hại: một mục mở chặn bước nghiệm thu của gói CH-01.
+
+#### Q10. Thiết bị tự thu hồi
+
+Chuyện gì: lệnh đăng xuất của CLI thu hồi thông tin đăng nhập của chính nó.
+
+Đã chọn: một thiết bị chỉ thu hồi được chính nó. Thu hồi thiết bị khác vẫn phải làm trong phiên trình duyệt. GOD không bỏ qua được giới hạn này.
+
+Nếu muốn đổi: B cho GOD bỏ qua. Hại: một thiết bị có thể thu hồi các thiết bị khác của người đó. C chỉ cho thu hồi trong trình duyệt. Hại: thông tin bị sao chép vẫn còn hiệu lực sau khi đăng xuất.
+
+### Giấy phép module
+
+#### Q15. Các tệp của task thông báo hết hạn giấy phép
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: task này còn hai phần chưa làm: dòng email thông báo và phần cài đặt.
+
+Đã chọn: thêm các tệp đó vào task. Nhóm làm task xây hai phần này.
+
+Nếu muốn đổi: B tạo task mới. Hại: thêm một task. C bỏ hai phần. Hại: S chỉ thấy thông báo ở tab Modules.
+
+#### Q16. Ghi nhật ký xuất dữ liệu khi giấy phép đã hết
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: khi giấy phép hết, S vẫn được xuất dữ liệu, và việc xuất phải được ghi nhật ký.
+
+Đã chọn: văn bản nêu một loại ghi thứ ba chỉ giữ dòng nhật ký của S. Hệ thống giữ nguyên.
+
+Nếu muốn đổi: B dùng loại ghi khác. Hại: các việc ghi khác cũng lọt qua khi giấy phép đã hết. C không cho xuất. Hại: trái quy tắc giấy phép.
+
+#### Q16b. Khóa giấy phép đã thay
+
+Chuyện gì: khi công ty thay khóa ký giấy phép, khóa cũ không được dùng lại.
+
+Đã chọn: hệ thống giữ mỗi khóa một lần và từ chối khóa cũ. Cần sửa code nhỏ.
+
+Nếu muốn đổi: B chỉ ghi trong văn bản. Hại: một bản phát hành có thể đưa khóa cũ trở lại, và các tệp nó đã ký lại được tin.
+
+### Review và GitHub
+
+#### Q1. Lý do từ chối của một quy tắc override
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: khi bị từ chối, màn hình hiện mã lý do. Năm quy tắc override cũ dùng mã ngắn, khác các mã mới.
+
+Đã chọn: mã ngắn là đúng cho năm quy tắc này. Hệ thống giữ nguyên.
+
+Nếu muốn đổi: B thêm tiền tố mới. Hại: sửa code và màn hình, và một quy tắc có hai mã. C không ghi. Hại: bước nghiệm thu của gói STATE-02 phải chờ.
+
+#### Q11. Bản ghi của người từng có quyền GOD
+
+Chuyện gì: một người từng giữ quyền GOD trong repo này. Cần biết bản ghi nào của họ vẫn hợp lệ sau khi quyền kết thúc.
+
+Đã chọn: bản ghi chỉ hợp lệ khi được viết trước lúc quyền kết thúc. Khi không xác định được thời điểm đó, không bản ghi nào hợp lệ. Câu này xác nhận quyết định của coordinator đã đóng mục liên quan.
+
+Nếu muốn đổi: B coi mọi bản ghi là không hợp lệ. Hại: hồ sơ cũ làm hỏng CI.
+
+#### Q12. Bình luận review bị xóa
+
+Chuyện gì: công cụ kiểm tra đọc các bình luận review trên GitHub. Nếu ai đó xóa bình luận báo lỗi, công cụ không thấy việc xóa.
+
+Đã chọn: ghi đây là một rủi ro còn lại. Không sửa code.
+
+Nếu muốn đổi: B đọc thêm lịch sử để thấy việc xóa. Lợi: an toàn hơn. Hại: thêm code và phải thử trước.
+
+#### Q13. Bộ luật GitHub của tổ chức
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: tổ chức có một bộ luật chặn thay đổi các tệp workflow. Bộ luật này chỉ có hiệu lực với repo riêng tư. Repo hiện là công khai.
+
+Đã chọn: văn bản ghi bộ luật, điều kiện của nó và rủi ro nếu repo đổi sang riêng tư.
+
+Nếu muốn đổi: B không ghi. Hại: mục này vẫn mở.
+
+#### Q14. Cách gọi lại một lần chạy CI
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: văn bản nói về việc chạy lại CI. Có hai cách gọi.
+
+Đã chọn: không sửa văn bản. Một dòng ghi nhận cách đọc là đủ.
+
+Nếu muốn đổi: B ghi cả hai cách. Hại: phải chờ nhóm đang giữ tệp AGENTS.md.
+
+### Các câu còn lại
+
+#### Q19. Quyền đối với khóa của thành viên
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: một dòng kế hoạch nói người có quyền GOD không được cho phép khóa của thành viên. Spec đã cho phép việc đó.
+
+Đã chọn: kế hoạch theo spec.
+
+Nếu muốn đổi: B không sửa. Hại: kế hoạch và spec mâu thuẫn.
+
+#### Q20. Phạm vi một task GOD
+
+Chỉ là cách ghi, không đổi hành vi.
+
+Chuyện gì: task cuối của gói GOD-03 đã làm thêm bốn việc nhỏ mà văn bản chưa nêu.
+
+Đã chọn: task nêu bốn việc và các tệp của chúng.
+
+Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một vòng duyệt.

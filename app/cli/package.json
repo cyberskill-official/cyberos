@@ -1,0 +1,9 @@
+{
+  "name": "cyberos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The CyberOS CLI and local MCP (T-CH01-04; ADR-017 point 5): it calls an installation's API with a paired credential. Published with the release; not part of the web application's build. No dependencies.",
+  "bin": { "cyberos": "cyberos.mjs" },
+  "engines": { "node": ">=22" }
+}

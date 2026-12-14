@@ -9,7 +9,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { openLocalAt, seed, U } from "../db";
+import { openLocalAt, seed, U, TEST_SIGNER_FINGERPRINT } from "../db";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { MemoryStore } from "../mirror-fakes";
 import { main } from "../../installer/cli.mjs";
@@ -49,6 +49,8 @@ function onPglite(db: PGlite, w: World) {
     for (const f of pending) {
       await db.exec(readFileSync(join(cwd, "supabase", "migrations", f), "utf8"));
       await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [f.slice(0, 4), f.slice(5, -4)]);
+      // the release's key: the harness key that the backup's key rows hold (tests/db.ts), as the release migration adds it
+      if (f.endsWith("_entitlement.sql")) await db.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test')`, [TEST_SIGNER_FINGERPRINT]);
     }
     return { status: 0, stdout: "Finished supabase db push." };
   };

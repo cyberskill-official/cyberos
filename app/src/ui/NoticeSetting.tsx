@@ -12,7 +12,7 @@ export function NoticeSetting({ on, verified }: { on: boolean; verified: boolean
       {!verified && <p>Email is not set up for this organization.</p>}
       <p>{on ? "Email notices are on: you get an email when more things wait for you, at most once an hour. It says only how many."
         : "Email notices are off."}</p>
-      <button disabled={busy} onClick={() => void run({ url: "/api/v1/me/notices", method: "PUT", body: { on: !on } }, on ? "Email notices are off." : "Email notices are on.")}>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/me/notices", stateful: true, method: "PUT", body: { on: !on } }, on ? "Email notices are off." : "Email notices are on.")}>
         {on ? "Turn email notices off" : "Turn email notices on"}
       </button>
       {region}

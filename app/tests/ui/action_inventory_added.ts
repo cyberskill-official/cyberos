@@ -18,4 +18,5 @@ export const ADDED_SINCE = [
   "POST /api/v1/god/direction-tokens/:param/revocation",   // T-GOD02-09 (REQ-GOD-09, the token's person or S revokes a token)
   "POST /api/v1/god/record/corrections",   // T-GOD02-09 (REQ-GOD-06, S corrects a GOD record entry by a new entry)
   "POST /api/v1/requests/:param/grant", "POST /api/v1/requests/:param/decline", "POST /api/v1/requests/:param/withdrawal",   // T-AGT01-03 (REQ-INB-01, REQ-INB-03)
+  "PUT /api/v1/admin/entitlement/fetch",   // T-ENT01-03 (REQ-UPD-02, S's switch of the entitlement fetch)
 ];

@@ -26,11 +26,12 @@ import { POST as propose } from "@/app/api/v1/god/acts/route";
 import { GET as readDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 
 const APP = join(__dirname, "../..");
-const API = join(APP, "src/app/api");
+/** Every route of src/app, /api and /connect (T-CH01-02) alike, except the sign-in flow under /auth, which no credential uses. */
+const SIGN_IN_FLOW = join(APP, "src/app/auth");
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 type Handler = (req: Request, c?: unknown) => Promise<Response>;
 const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
-const ROUTES = walk(API).filter((f) => f.endsWith(`${sep}route.ts`)).map((file) => {
+const ROUTES = walk(join(APP, "src/app")).filter((f) => f.endsWith(`${sep}route.ts`) && !f.startsWith(SIGN_IN_FLOW + sep)).map((file) => {
   const segs = relative(join(APP, "src/app"), file).split(sep).slice(0, -1);
   const params: Record<string, string> = {};
   const concrete = segs.map((s) => { const m = /^\[(\w+)\]$/.exec(s); if (!m) return s; params[m[1]] = randomUUID(); return params[m[1]]; });
@@ -83,7 +84,7 @@ describe("S registers, rotates and retires an identity; the credential is shown 
   it("anyone but S is refused 403 `god:not_owner` (never set aside, T-GOD02-04a review round 1, H3); an expiry not in the future is 422", async () => {
     as(U.demo);
     const r = await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: true, expiresAt: later(), requestId: randomUUID() })));
-    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_owner",
+    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "god:not_owner",
       message: "[god:not_owner] Only the organization owner registers an agent or service identity, also not by a GOD act." } });
     as(U.stephen);
     for (const expiresAt of [undefined, "soon", new Date(Date.now() - 1000).toISOString()])
@@ -109,17 +110,17 @@ describe("S registers, rotates and retires an identity; the credential is shown 
     const r = await res(rotate(post({ expiresAt: later(), requestId: randomUUID() }, {}, `http://test.local/api/v1/admin/identities/${id}/credentials`), ctx({ identityId: id })));
     expect(r).toMatchObject({ status: 201, body: { status: "rotated", identity_id: id } });
     credentials.push(r.body.credential);
-    expect(await read(first)).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED", reason: "credential_expired" } });
+    expect(await read(first)).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED", reason: "god:credential_expired" } });
     expect((await read(r.body.credential)).status).toBe(403);
     const t = await res(retire(post({ requestId: randomUUID() }, {}, `http://test.local/api/v1/admin/identities/${id}/retirement`), ctx({ identityId: id })));
     expect(t).toMatchObject({ status: 200, body: { status: "retired", identity_id: id } });
-    expect(await read(r.body.credential)).toMatchObject({ status: 401, body: { reason: "credential_expired" } });
+    expect(await read(r.body.credential)).toMatchObject({ status: 401, body: { reason: "god:credential_expired" } });
   });
   it("an expired credential answers 401 credential_expired; an unknown one 401 with no reason", async () => {
     const { body } = await registerOne();
     await state.db!.query(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 second' where identity = $1`, [body.identity_id]);
     const call = (c: string) => asIdentity(c, (h) => propose(post({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, h, "http://test.local/api/v1/god/acts")));
-    expect(await call(body.credential)).toMatchObject({ status: 401, body: { reason: "credential_expired" } });
+    expect(await call(body.credential)).toMatchObject({ status: 401, body: { reason: "god:credential_expired" } });
     const unknown = await call(`cyos_svc_${"A".repeat(43)}`);
     expect(unknown.status).toBe(401); expect(unknown.body.reason).toBeUndefined();
   });
@@ -149,7 +150,7 @@ describe("the credential on the routes (ADR-016 point 1)", () => {
       else reached.push(`${method} ${r.pattern}`);
     }
     expect(refused).toEqual([]);
-    expect(jobs.length).toBe(7);   // cron: export, inference, mirror, notices; ops: god-check (T-GOD02-06), health-check, journal-check
+    expect(jobs.length).toBe(8);   // cron: entitlement (T-ENT01-03), export, inference, mirror, notices; ops: god-check (T-GOD02-06), health-check, journal-check
     expect(reached.length).toBeGreaterThan(50);
     // the device routes among them: the identity reaches each as its own connector (tests/api/service_device_routes.test.ts)
     for (const p of [...SIGN_IN_BY.device, ...SIGN_IN_BY.none]) expect(reached.some((x) => pathMatches(p, x.split(" ")[1])), p).toBe(true);

@@ -1,7 +1,7 @@
 ---
 id: ADR-013
 title: Review rules by team size — the case, the gate functions, the independent review, the label and the setting
-status: proposed (revision v0.23; amended in revisions v0.24, v0.25, v0.28 and v0.27.1)
+status: proposed (revision v0.23; amended in revisions v0.24, v0.25, v0.28 and v0.27.1; the journal line qualified by revision v0.30)
 derives_from: baseline v0.5 D-045, D-043, the clauses on D-006, U-06 A, D-013, D-014, AC-03, AC-10, §3, §4 and the non-goal on the gates, §4 "Review rules by team size — v0.5 (D-045)", AC-TEAM-01 to 06, AC-DAY-10, U-29 A, U-30 A, R-27, R-30 to R-33, proposals 14 to 23 (DEC-308, DEC-309, DEC-313); spec §23 REQ-TEAM-01…11, AC-80 to AC-82, AC-84 (v0.15); REQ-ACC-07, REQ-J01-05, REQ-J05-03, REQ-J05-08, REQ-J05-09; ADR-001; ADR-007; ADR-008; DEC-248; REC-AUDIT-005; plan §21; as restated by revision v0.24: DEC-321, spec v0.16; as restated by revision v0.25: DEC-335 answers 11 and 12, spec v0.17; as restated by revision v0.28: DEC-416 DB1-10 A, DEC-418, spec v0.28; DEC-421 and DEC-451 (revision v0.27.1)
 ---
 
@@ -14,7 +14,7 @@ derives_from: baseline v0.5 D-045, D-043, the clauses on D-006, U-06 A, D-013, D
 - `record_proof` refuses only the run's creator; any other member may record a proof, but only the evidence reviewer's of its time counts (`run_reviewer_proof`, `generation_proof_assessor_ok`), and `delivery_view` offers the control by that rule (`can_prove`).
 - `remove_member` is the approver's only, locks the project `for update`, refuses the current approver and ends the person's evidence-reviewer designation. `designate_evidence_reviewer` is S's and refuses the approver and non-members. `org_admin_view` lists each project's current members for S.
 - Revision contributors must be admitted, not members (`declare_contribution`); delivery declarations name contributors and operators (`submission_declarations`).
-- `decisions` is immutable; the journal (`app/src/ops/journal.ts`) hashes all its columns under `cyberos/decision/v2` and fails its test when the columns and the current format differ. `org_policy` has no history.
+- `decisions` is immutable; the journal (`app/src/ops/journal.ts`) hashes all its columns under the current format (`cyberos/decision/v2` when this ADR was written; v3 adds `team_label`, migration 0125, point 6; revision v0.30: v4 adds `holder_id`, migration 0183) and fails its test when the columns and the current format differ. `org_policy` has no history.
 - Refusals reach the client as `ERR_*` prefixes mapped by substring (`app/src/domain/errors.ts`), with the rest of the message as prose.
 - The project archive holds four record types and carries no attachment bytes (0102); the task bundle's `trace.json` comes from `trace_revision`.
 

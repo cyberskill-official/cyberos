@@ -1,0 +1,36 @@
+// Types for cli/lib.mjs (T-CH01-04), so TypeScript tests can import it.
+export const CLIENT_ID: "cyberos-cli";
+export const SERVICE: "cyberos-cli";
+export const CREDENTIAL_RE: RegExp;
+export const LOGIN_WAIT_MS: number;
+export const CALL_TIMEOUT_MS: number;
+export class CliError extends Error { constructor(code: string, message: string); code: string; }
+export type Exec = (cmd: string, args: string[], stdin?: string) => Promise<{ code: number; stdout: string; stderr: string }>;
+export type Keychain = { get(account: string): Promise<string | null>; set(account: string, credential: string): Promise<void>; remove(account: string): Promise<void> };
+export type Settings = { installation?: string; credentialId?: string | null; device?: string };
+export type ApiResult = { status: number; ok: boolean; data: unknown };
+export type Api = { call(method: string, path: string, body?: unknown): Promise<ApiResult>; installation: string };
+export type Tool = { name: string; module: string; kind: "read" | "write"; method: string; route: string; summary: string;
+  inputSchema: { type: "object"; properties: Record<string, unknown>; required: string[]; additionalProperties: false } };
+export function installationOrigin(text: string): string;
+export function settingsPath(env?: Record<string, string | undefined>): string;
+export function readSettings(path?: string): Settings;
+export function writeSettings(settings: Settings, path?: string): void;
+export const exec: Exec;
+export function macKeychain(run?: Exec): Keychain;
+export function secretService(run?: Exec): Keychain;
+export function platformKeychain(platform?: string, run?: Exec): Keychain;
+export function base64url(b: Uint8Array): string;
+export function pkce(): { verifier: string; challenge: string };
+export function openBrowser(url: string, platform?: string): Promise<boolean>;
+export function waitForCode(o: { state: string; onListen: (redirectUri: string) => void; waitMs?: number; host?: string }): Promise<string>;
+export function exchangeCode(o: { origin: string; code: string; verifier: string; redirectUri: string; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<{ credential: string; credentialId: string; expiresIn: number }>;
+export function login(o: { installation: string; device?: string; keychain: Keychain; fetchImpl?: typeof fetch; open?: (url: string) => unknown;
+  say?: (s: string) => void; waitMs?: number; settingsFile?: string }): Promise<Settings>;
+export function apiClient(o: { keychain: Keychain; settings?: Settings; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<Api>;
+export function listTools(api: Api): Promise<Tool[]>;
+export function toolRequest(tool: Tool, input?: Record<string, unknown>): { method: string; path: string; body: Record<string, unknown> | undefined };
+export function callTool(api: Api, name: string, input?: Record<string, unknown>): Promise<ApiResult>;
+export function refusalText(r: ApiResult): string;
+export function logout(o: { keychain: Keychain; settings?: Settings; fetchImpl?: typeof fetch; say?: (s: string) => void; settingsFile?: string }): Promise<void>;
+export function revokeCredential(o: { origin: string; credential: string; credentialId: string; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<"revoked" | "already_invalid">;

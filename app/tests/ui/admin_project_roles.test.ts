@@ -64,8 +64,8 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
     expect(roles).toContain("members.filter((m) => m.user_id !== approverId && m.user_id !== reviewerId)");
   });
   it("sends through the shared action hook's { url, body } form, so one request id per intent (DEC-248 clause 5; no rid() per click)", () => {
-    expect(roles).toContain("run({ url: `/api/v1/projects/${projectId}/approver`, body: { userId: pickNow } }");
-    expect(roles).toContain("run({ url: `/api/v1/projects/${projectId}/evidence-reviewer`, body: { userId: pickNow } }");
+    expect(roles).toContain("run({ url: `/api/v1/projects/${projectId}/approver`, stateful: true, body: { userId: pickNow } }");
+    expect(roles).toContain("run({ url: `/api/v1/projects/${projectId}/evidence-reviewer`, stateful: true, body: { userId: pickNow } }");
     expect(roles).not.toContain("rid()");
   });
   it("says a non-member chosen as approver joins, and uses one value for what is shown, stated and sent (round 2 L1, L2)", () => {

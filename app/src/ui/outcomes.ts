@@ -118,17 +118,24 @@ export function intentIds(fresh: () => string) {
  *  `idIn: "query"` sends the request id in the query string, for a route that reads it there (a DELETE has no body).
  *  `settled(r)` says that the server recorded the request under its id, so the intent ends; the default is `r.ok`. A route that
  *  stores a refusal under the request id (a refused AI request, REQ-AI-13) gives its own test: otherwise the next click replays the
- *  old refusal after the cause is gone (REC-AUDIT-006 review round 1, H-1). */
+ *  old refusal after the cause is gone (REC-AUDIT-006 review round 1, H-1).
+ *  `version`: the version of the state that the screen showed when the person clicked. It is a part of the intent. A retry of
+ *  the same intent sends the same id, so the server gives its first answer again (REQ-UI-03 (7)). A new version marks a new
+ *  intent: the state that the screen showed has changed. useAction gives each call a default version: the count of the area's
+ *  successes. A call that can come back to the same body after a change (`stateful`) adds the page's read id.
+ *  A call gives its own version only when one intent spans more than one success (a chain).
+ *  `key`: what names the intent in place of the body. Give it when the body changes for one intent (a form that a person edits
+ *  after a lost answer) or when the body is too large to keep (an archive: a digest of it). */
 export type IntentCall = { url: string; body: Record<string, unknown>; method?: string; idIn?: "query";
-  settled?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean };
+  settled?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean; version?: number | string; key?: string };
 
 /** Sends each request with the request id of its intent (DEC-248 clause 5; REC-AUDIT-006 UI-1). The intent is the method, the
- *  route and the body. Two sends of one intent before an answer, or a retry after no answer or a refusal, use the same id, so the
- *  server records the intent once and replays its answer. A success ends the intent (or what `settled` says): the next send of
- *  the same body is new. */
+ *  route and the body (or `key`), and `version` when given. Two sends of one intent before an answer, or a retry after no answer
+ *  or a refusal, use the same id, so the server records the intent once and replays its answer. A success ends the intent (or
+ *  what `settled` says): the next send of the same body is new. */
 export function intentSender<R extends { ok: boolean }>(intents: ReturnType<typeof intentIds>, fetcher: (url: string, body?: unknown, method?: string) => Promise<R>) {
   return async (c: IntentCall): Promise<R> => {
-    const key = JSON.stringify([c.method ?? "POST", c.url, c.body]);
+    const key = JSON.stringify([c.method ?? "POST", c.url, c.key ?? c.body, ...(c.version === undefined ? [] : [c.version])]);
     const id = intents.id(key);
     const r = c.idIn === "query"
       ? await fetcher(`${c.url}${c.url.includes("?") ? "&" : "?"}requestId=${encodeURIComponent(id)}`, undefined, c.method ?? "POST")
@@ -200,3 +207,8 @@ export function proofBlockers(o: { changed: readonly string[]; contract: { id: s
   else if (r.assessment.verdict !== "pass") out.push("the independent assessment of the run failed");
   return out;
 }
+
+/** True when the storage PUT of an upload put the bytes in place (T-STATE02-02 review rounds 2 and 3). The upload address is the
+ *  staged upload's own path (project, SHA-256, upload id). The PUT does not overwrite (`x-upsert: false`). A 409 means that the
+ *  bytes are at the path. The bind measures them. So after a 409 the form goes on to bind. */
+export const putStored = (r: { ok: boolean; status: number }) => r.ok || r.status === 409;

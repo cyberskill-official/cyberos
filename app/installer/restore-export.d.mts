@@ -2,6 +2,8 @@
 export declare const EXPORT_FORMAT: string;
 export declare const MIGRATION_SEEDED: Record<string, number>;
 export declare const MIGRATION_DECLARED: readonly string[];
+export declare const INSTALLATION_OWN: readonly string[];
+export declare const ENTITLEMENT_KEYS: string;
 export declare const CORE_WRITER: string;
 export declare class RestoreRefused extends Error {}
 export type ExportSource = { read(rel: string): Promise<Uint8Array | null>; dir?: string };
@@ -15,7 +17,7 @@ export declare function dependencyOrder(tables: string[], fks: Array<{ child: st
 /** `identity`: the target's identity in the store, derived from its project reference (refused before loading without it); `store`:
  *  the store the confirm step writes to (none: the receipt waits for --receipt); `pendingDir`: where the pending receipt file goes. */
 export declare function restoreExport(o: { source: ExportSource; db: QueryDb; log?: (line: string) => void; manifestSha256?: string; clock?: () => number;
-  identity: string | null | undefined; store?: WritableStore | null; pendingDir?: string | null }):
+  identity: string | null | undefined; store?: WritableStore | null; pendingDir?: string | null; entitlementSigner?: string | null }):
   Promise<{ exportId: string; manifestSha256: string; order: string[]; timings: RestoreTimings; /** the GOD record's restore entry (T-GOD02-06), null when none was appended */ restoreEntry: number | null;
     /** the pending receipt file's path, null when none was written */ pending: string | null; /** whether the confirm step wrote the receipt */ confirmed: boolean }>;
 export declare function writePending(fields: ReceiptFields, o?: { into?: string | null; beside?: string | null; log?: (line: string) => void }): Promise<string | null>;

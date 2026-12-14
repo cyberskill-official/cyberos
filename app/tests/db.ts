@@ -56,12 +56,15 @@ async function openRemote(url: string): Promise<Db> {
   // record (0146) refuses TRUNCATE always, also here (D-066), so it keeps its entries from run to run and tests read it from its head.
   // A consequence on staging (review round 1, L6): its entries outlive the users and records they name, and a test that restores a
   // backup into the database or needs an empty record must run on PGlite (openLocal, openLocalAt) or on a fresh branch, never here
-  const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename not in ('schema_migrations', 'module_record_kinds', 'module_core_writers', 'god_record')`);
+  // the installation row and the entitlement tables (migration entitlement) refuse TRUNCATE for everyone too: the reset leaves
+  // them, and testEntitlement below gives a run the harness's file when the database holds none
+  const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename not in ('schema_migrations', 'module_record_kinds', 'module_core_writers', 'god_record', 'installation', 'entitlement_signers', 'entitlement_files')`);
   // the immutable tables refuse TRUNCATE (0064) except in this reset: the migration role, one transaction, the setting on. The
   // module guard (0144) has no exit for it: the reset runs as the tables' owner, which it accepts as an owner session (ADR-014
   // point 4); the setting lets no other role past it
   if (t.rows.length) await pool.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);
   await pool.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);
+  await testEntitlement(db);
   // No harness grants: the privileges under test are exactly those the migrations declare (T-SEC01-04, ADR-008).
   return db;
 }
@@ -69,6 +72,54 @@ async function openRemote(url: string): Promise<Db> {
 /** Per-test limit for the few tests that make hundreds of sequential calls: over the staging pooler they need minutes
  *  (137 s and 83 s on 2026-10-22), locally the config's 60 s holds (pending:remote-suite-slow-tests). */
 export const REMOTE_SLOW = process.env.STAGING_DATABASE_URL ? 300_000 : undefined;
+
+/** The harness's entitlement (T-ENT01-01; REQ-ENT-06): the release's key stands in as a synthetic fingerprint, and one file names
+ *  this installation, SDD and EVOLVE until 2999, so a test database starts as an installation with a file (SDD on, EVOLVE off). The
+ *  database checks only the fingerprint, never a signature (the application verifies it first; tests/entitlement_verify.test.ts
+ *  signs real files with a key it makes). A test that changes the entitlement runs on a database of its own (openLocal) or inside
+ *  withRollback: the tables are append-only, so a staging run keeps what a test adds. */
+export const TEST_INSTALLATION = "00000000-0000-4000-8000-00000000e171";
+export const TEST_SIGNER_FINGERPRINT = "e".repeat(64);
+export const testEntitlementBody = (a: { serial: number; modules?: string[]; notAfter?: string; installationId?: string }) => ({
+  format: "cyberos-entitlement/1", installation_id: a.installationId ?? TEST_INSTALLATION, modules: a.modules ?? ["sdd", "evolve"],
+  not_after: a.notAfter ?? "2999-01-01T00:00:00Z", serial: a.serial, issued_at: "2026-01-01T00:00:00Z", signature: "test" });
+/** Installs a new harness file of this installation that names these modules (a test's own module too, as a release's file would
+ *  name it), with the next serial. Use it on a database of the test's own or inside withRollback. */
+export async function entitleModules(db: Pick<Db, "query">, modules: string[], a: { notAfter?: string } = {}): Promise<void> {
+  const id = (await db.query<{ id: string }>(`select id::text as id from installation`)).rows[0].id;
+  const next = (await db.query<{ n: number }>(`select coalesce(max(serial), 0)::int + 1 as n from entitlement_files where body ->> 'installation_id' = $1`, [id])).rows[0].n;
+  const fp = (await db.query<{ f: string }>(`select entitlement_signer_at(clock_timestamp()) as f`)).rows[0].f;
+  await db.query(`select install_entitlement($1::jsonb, $2, 'installer')`, [JSON.stringify(testEntitlementBody({ serial: next, installationId: id, modules, notAfter: a.notAfter })), fp]);
+}
+async function testEntitlement(db: Db): Promise<void> {
+  const has = (await db.query<{ n: boolean }>(`select exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'installation') as n`)).rows[0].n;
+  if (!has) return;   // an earlier release's database (openLocalAt before the entitlement)
+  await db.query(`insert into installation (id) select $1 where not exists (select 1 from installation)`, [TEST_INSTALLATION]);
+  // the harness key is added once; a key in the history is never added again (ADR-018 point 2; revision v0.30 Q16b): when it is
+  // there but another key is current, a test replaced the key outside withRollback or a database of its own, so the run stops
+  const k = (await db.query<{ known: boolean; current: string | null }>(`select exists (select 1 from entitlement_signers where fingerprint = $1) as known, entitlement_signer_at(clock_timestamp()) as current`, [TEST_SIGNER_FINGERPRINT])).rows[0];
+  if (!k.known) await db.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test')`, [TEST_SIGNER_FINGERPRINT]);
+  else if (k.current !== TEST_SIGNER_FINGERPRINT)
+    throw new Error(`test database: the harness entitlement key is in entitlement_signers but is not the current key (current: ${k.current}). A test replaced the key outside withRollback or a database of its own; a key in the history is never added again (ADR-018 point 2). Reset the database.`);
+  const ok = (await db.query<{ ok: boolean }>(`select is_entitled('sdd') and is_entitled('evolve') as ok`)).rows[0].ok;
+  if (ok) return;
+  const next = (await db.query<{ n: number }>(`select coalesce(max(serial), 0)::int + 1 as n from entitlement_files where body ->> 'installation_id' = (select id::text from installation)`)).rows[0].n;
+  const id = (await db.query<{ id: string }>(`select id::text as id from installation`)).rows[0].id;
+  await db.query(`select install_entitlement($1::jsonb, $2, 'installer')`, [JSON.stringify(testEntitlementBody({ serial: next, installationId: id })), TEST_SIGNER_FINGERPRINT]);
+}
+
+/** A restore's target, as a new project is: the schema, the release's keys (the harness key), an installation id of its own and
+ *  no accepted entitlement file (the restore refuses a target that holds one, installer/restore-export.mjs). The harness file and
+ *  id of openLocal are replaced by the tables' owner with triggers off, as nothing in the application can do (the tables are
+ *  append-only). The export's files then name another installation: they are history, and a test that writes after the restore
+ *  installs a file for the target's id first (entitleModules). */
+export async function openRestoreTarget(): Promise<PGlite> {
+  const db = await openLocal();
+  await db.query("begin"); await db.query("set local session_replication_role = replica");
+  await db.query("delete from entitlement_files"); await db.query("delete from installation");
+  await db.query("insert into installation (id) values (gen_random_uuid())"); await db.query("commit");
+  return db;
+}
 
 export async function open(): Promise<Db> {
   if (process.env.STAGING_DATABASE_URL) return openRemote(process.env.STAGING_DATABASE_URL);
@@ -137,6 +188,7 @@ async function migrated(upTo?: string): Promise<PGlite> {
     grant execute on function storage.foldername(text) to authenticated, anon, service_role;
   `);
   for (const f of files) await db.exec(readFileSync(join(dir, f), "utf8"));
+  await testEntitlement(db as unknown as Db);
   const tar = Buffer.from(await (await db.dumpDataDir("none")).arrayBuffer()); await db.close();
   // builds a day old or more go first, about 35 MB each; a newer one may be another checkout's, in use
   const dayAgo = Date.now() - 86_400_000;
