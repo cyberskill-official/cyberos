@@ -3,7 +3,7 @@ id: REV-SDD-030
 title: Revision v0.30 - change manifest (the open text questions that the implementation lanes of SDD-STATE-02, SDD-RUN-01, SDD-GOD-03, SDD-CH-01, SDD-MERGE-01 and SDD-ENT-01 found)
 date: 2026-12-14
 status: candidate 4, for Gate 1 (not approved). Candidate 4 fixes review round 3 of candidate 3 (ff76978bf). Questions Q1 to Q16 of section 5 are open. No approved text is changed yet; section 3 gives the proposed changes and section 2 gives the exact proposed wording of each.
-derives_from: the lane rows PRG-3589, PRG-3592, PRG-3593, PRG-3600, PRG-3601 (impl/state02-2026-12-13 at fff82467d, pushed as PR #700); PRG-3584, PRG-3585, PRG-3587, PRG-3592, PRG-3593, PRG-3599 to PRG-3601, PRG-3604 and the code at a72535d44 (impl/run01-2026-12-14); the T-GOD03-02 commit c0b66e7f3, god.ts, channels.ts and schema.snapshot.sql of impl/god03-2026-12-13 at fc59262e5 (the pairing functions as at 650adf117); PRG-3589, PRG-3590 and sdd/records/ch01-02-04-deviations-2026-12-14.md (impl/ch01-note01-2026-12-13 at 802d9e524); PRG-3582, PRG-3584, PRG-3592, DEC-513 and AGENTS.md line 85 as 3e038c4ea wrote it (impl/merge01-19-2026-12-13 at 929b76c35); PRG-3582, PRG-3595, modules.ts and migration 0174_entitlement.sql (impl/ent01-2026-12-14 at ad6db2289); PRG-2838, PRG-3566 (ch01-session-setaside-mechanism); PRG-3444 (ruleset-27135947-texts); PRG-3379 (merge01-15-rerun-wording); spec v0.38, plan v0.43, tasks v0.43, ADR-011, ADR-014, ADR-016, ADR-017, ADR-018, ADR-019 (Gate 1 DEC-510); baseline v0.11 (DEC-509)
+derives_from: the lane rows PRG-3589, PRG-3592, PRG-3593, PRG-3600, PRG-3601 (impl/state02-2026-12-13 at fff82467d, pushed as PR #700); PRG-3584, PRG-3585, PRG-3587, PRG-3592, PRG-3593, PRG-3599 to PRG-3601, PRG-3604 and the code at a72535d44 (impl/run01-2026-12-14); the T-GOD03-02 commit c0b66e7f3, god.ts, channels.ts and schema.snapshot.sql of impl/god03-2026-12-13 at fc59262e5 (the pairing functions as at 650adf117); PRG-3589, PRG-3590 and sdd/records/ch01-02-04-deviations-2026-12-14.md (impl/ch01-note01-2026-12-13 at 802d9e524); PRG-3582, PRG-3584, PRG-3592, DEC-513 and AGENTS.md line 85 as 3e038c4ea wrote it (impl/merge01-19-2026-12-13 at 929b76c35); PRG-3582, PRG-3595, modules.ts and migration 0174_entitlement.sql (impl/ent01-2026-12-14 at ad6db2289; R16 Q16b at c7644925a); PRG-2838, PRG-3566 (ch01-session-setaside-mechanism); PRG-3444 (ruleset-27135947-texts); PRG-3379 (merge01-15-rerun-wording); spec v0.38, plan v0.43, tasks v0.43, ADR-011, ADR-014, ADR-016, ADR-017, ADR-018, ADR-019 (Gate 1 DEC-510); baseline v0.11 (DEC-509)
 owner: Stephen Cheng (answers, Gate 1); Claude (analyst, draft)
 branch: analyst/rev030-2026-12-14
 ---
@@ -41,7 +41,7 @@ Each row names each open item by one name only: the name of the row that opens i
 | R13. Ruleset 27135947 in the texts | ruleset-27135947-texts | SDD-MERGE-01 | plan section 31 "Required workflows" item 4; ADR-007 Decision 10 | Q13 | A: state what it restricts and its condition |
 | R14. The rerun wording | merge01-15-rerun-wording | SDD-MERGE-01 | plan section 31 "The agent merge path" item 7; AGENTS.md line 76 | Q14 | A: no text change, close by a reading |
 | R15. The files of T-ENT01-03 | ent01-03-files-conflict | SDD-ENT-01 | T-ENT01-03 | Q15 | A: add the three missing paths to its Files |
-| R16. A core writer of kind row trigger | ent01-row-trigger-writer (PRG-3595) | SDD-ENT-01 | ADR-014 points 1 and 4; ADR-018 point 5a | Q16 | A: name the third kind |
+| R16. A core writer of kind row trigger | ent01-row-trigger-writer (PRG-3595) | SDD-ENT-01 | ADR-014 points 1 and 4; ADR-018 point 5a | Q16 | A: name the third kind; Q16b A: a replaced key never becomes current again |
 
 Q1 to Q16 are independent of each other, except Q5, which reads with Q4, and Q6, which reads with Q5. Section 6 lists what text cannot settle.
 
@@ -350,18 +350,28 @@ Proposed text (A).
 - ADR-014 point 4 (ADR-014:21): "in one of two ways, by its kind" becomes "in one of three ways, by its kind"; add: "(revision v0.30) A writer of kind `row trigger` passes only an insert, only into the table where that trigger is installed, and only while the module is not entitled; the trigger keeps only the rows it allows. It marks no transaction."
 - ADR-018 point 5a (ADR-018:18), after "the export log's writer being a declared core writer for this case": "(revision v0.30) of kind `row trigger` (`exports_entitled_export`, ADR-014 point 4): only S's export entries are kept".
 
+A second point of R16 (Q16b; from the ENT-01 review). ADR-018 point 2 makes `entitlement_signers` append-only and takes the latest row as the current fingerprint. It does not say that a replaced key stays replaced. The table has no unique fingerprint (impl/ent01-2026-12-14 at c7644925a, `0174_entitlement.sql` lines 48 to 52; `current_signer` at line 111 takes the latest row). So a later release migration can add a row with a key that an earlier release replaced. That key then becomes current again, and an accepted file that the key verified, which `entitlement_state` gave as `invalid`, becomes the current entitled file again with no new verification.
+
+Options.
+- A (recommended): ADR-018 point 2 says that a replaced key never becomes current again, and `entitlement_signers` keeps each fingerprint once (a unique fingerprint), so a release migration that adds a fingerprint already in the history fails. A small code change in T-ENT01-01 (its migration and a test). Trade-off: a release cannot go back to an earlier key; it must bring a new key.
+- B: text only, as built: ADR-018 point 2 says that a release can bring back an earlier key, and that the files that key verified count again. Trade-off: an old file can become current with no new verification.
+
+Proposed text (A).
+- ADR-018 point 2 (ADR-018:14), after "the current fingerprint is the latest row's, the SHA-256 of the release's `entitlement-signer.pub`": "(revision v0.30) A replaced key never becomes current again: each fingerprint is in `entitlement_signers` once, and a release migration that adds a fingerprint already there fails."
+- tasks T-ENT01-01 (tasks.md:564), Acceptance: add "(revision v0.30) a second row with the same fingerprint in `entitlement_signers` is refused (ADR-018 point 2)".
+
 ## 3. Changes to the approved subject (all after the answers; none made yet)
 
 | File | Change | Items |
 |---|---|---|
 | `sdd/specs/sdd-first-gui/spec.md` | version 0.39. REQ-UI-02, REQ-UI-03 (7), AC-92, AC-93; REQ-RUN-04, REQ-RUN-07, REQ-AGT-03; REQ-GOD-05, REQ-GOD-11 (spec.md:838, the declared exceptions and the used act), AC-89 (spec.md:517, the runner check and the paired credential's functions) and the SPEC v0.27 paragraph; section 2 row "Pair or revoke one's own CLI or MCP credential", REQ-CH-03; REQ-MERGE-06. One "Decided for SPEC v0.39" paragraph and one trace row for revision v0.30 | R1, R2, R4 to R8, R10, R11 |
 | `sdd/plan/plan.md` | version 0.44 (derives from spec v0.39). section 6 rows 89 (plan.md:366, the runner check), 92 and 93; section 24a mechanism; section 25 planned migrations; section 31 "Required workflows" item 4; section 31 holder item 2 and the residual risks | R1, R2, R6 to R9, R11 to R13 |
-| `sdd/tasks/tasks.md` | version 0.44. T-STATE02-02; T-RUN01-01 (and T-RUN01-03 if Q5b is C); T-GOD03-02; T-CH01-02 files; T-ENT01-03 files; the package row of v0.30 in section 1 | R2, R5, R7 to R9, R15 |
+| `sdd/tasks/tasks.md` | version 0.44. T-STATE02-02; T-RUN01-01 (and T-RUN01-03 if Q5b is C); T-GOD03-02; T-CH01-02 files; T-ENT01-01 acceptance if Q16b is A; T-ENT01-03 files; the package row of v0.30 in section 1 | R2, R5, R7 to R9, R15, R16 |
 | `sdd/plan/adr/ADR-019-agent-account-inbox-runner.md` | status line; point 4; point 6; "GOD and these rules" | R3 to R6 |
 | `sdd/plan/adr/ADR-017-access-channels.md` | status line; point 2; point 4 | R7, R10 |
 | `sdd/plan/adr/ADR-016-god-record.md` | status line; point 4 (the functions that take no actor; the paired credential's operations) | R8 |
 | `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | status line; points 1 and 4 | R16 |
-| `sdd/plan/adr/ADR-018-entitlement.md` | status line; point 5a | R16 |
+| `sdd/plan/adr/ADR-018-entitlement.md` | status line; points 2 and 5a | R16 |
 | `sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md` | status line; Decision 10 | R13 |
 
 The constitution, the architecture, ADR-011 and the other ADRs do not change. The baseline does not change with the recommended answers. Q4 C, Q6 C, Q7 B and Q7 C each need a baseline delta (section 6).
@@ -396,6 +406,7 @@ Each question has options, the trade-off of each and a recommendation. None is d
 - Q14 (R14). The rerun wording. A (recommended): no text change; a reading row closes the item. B: the texts name the REST call too; AGENTS.md waits for the T-MERGE01-19 to -21 lane.
 - Q15 (R15). The files of T-ENT01-03. A (recommended): add `notices.ts`, `installation.ts` and the installer to its Files (they are in the Files of T-ENT01-02, T-DIST01-01 and the notice tasks T-DAY01-05, T-AGT01-03 and T-STATE02-05 already); the lane builds the email line and the installer's part. B: a new task for the two parts. C: remove the two parts from the task; S sees the notice only on the Modules tab.
 - Q16 (R16). A core writer of kind row trigger. A (recommended): ADR-014 names the third kind and ADR-018 point 5a its writer; no code change. B: the export log's writer of kind `function`; other writes of the export's transaction pass while not entitled. C: no export after the end; against ADR-018 point 5a.
+- Q16b (R16). A replaced entitlement key. A (recommended): ADR-018 point 2 says that a replaced key never becomes current again, and `entitlement_signers` keeps each fingerprint once; a small code change in T-ENT01-01. B: text only; a release can bring back an earlier key, and the files it verified count again.
 
 ## 6. What text cannot settle
 
@@ -420,7 +431,7 @@ Scope: the open items of the six packages of section 0, and the items that revis
 ## 8. Path to governing and the build work after the answers (ordered, no dates; DEC-359)
 
 1. Independent text review rounds of this manifest until none is open at any severity (DEC-408).
-2. Stephen answers Q1 to Q16 (Q5 as Q5a and Q5b). A decision row records the answers.
+2. Stephen answers Q1 to Q16 (Q5 as Q5a and Q5b, Q16 as Q16 and Q16b). A decision row records the answers.
 3. The analyst writes the approved-text changes of section 3 under the answers (the next candidate), with independent review rounds to 0 high, 0 medium and 0 low.
 4. The reading row of R14 on impl/first-wave (section 4).
 5. The Gate 1 question names the package commit, the scope of section 0 and one-person mode with the overrides of DEC-283. Stephen's verdict row closes the items of section 1 that the answers settle.
@@ -438,4 +449,4 @@ Candidate 2, second commit. R3 to R6, Q3, Q5a, Q6 and section 6 are brought to i
 
 Review round 2 of candidate 2 (d11c0ff6a): 1 high, 2 medium, 13 low. Candidate 3 fixes all of them. Q6 A now carries the text that names the reader's runner check as a declared exception in AC-89, REQ-GOD-11 and plan row 89 (H-1). R8 says that `credential_invalid` and `remote_mcp_off` are channel codes that are not rules (M-1). R4 says that a report of more than the daily cap does not count at all (M-2). The lows: the 404 with no code; the function names in R3; the anchor of T-RUN01-01; 3e038c4ea for AGENTS.md line 85; the tasks that hold the paths of R15; PRG-3595 for R16 and the notices-off writer; PR #700; Q5b A limited to a spending request; one name for each item; the source note of the R14 row; the scope of section 7; shorter sentences in R3, R5 and R6; and the row of this branch that states the in-place correction of PRG-3582. The lane heads are those of derives_from.
 
-Review round 3 of candidate 3 (ff76978bf): 0 high, 3 medium, 5 low. Candidate 4 fixes all of them. The exception of the reader's runner check names the state that each refusal reads: the runner's state by a declared operation, and the shared budget by a GOD change of `org_policy` (T-GOD03-04), which needs impl/god03-2026-12-13 to merge (M-1). R8 says that the answers of the two functions that take no actor are not split (M-2). R11 states the time condition of the build in point 2 and in the proposed text (M-3). The lows: the notice tasks of R15; "which the test also lists" in AC-89; the credential lookups of ADR-016 point 4; the shared budget in Q5b A; one sentence for each writer kind in R16. R3 to R6 cite impl/run01-2026-12-14 at a72535d44 (the migration's lines moved by one; the facts are unchanged).
+Review round 3 of candidate 3 (ff76978bf): 0 high, 3 medium, 5 low. Candidate 4 fixes all of them. The exception of the reader's runner check names the state that each refusal reads: the runner's state by a declared operation, and the shared budget by a GOD change of `org_policy` (T-GOD03-04), which needs impl/god03-2026-12-13 to merge (M-1). R8 says that the answers of the two functions that take no actor are not split (M-2). R11 states the time condition of the build in point 2 and in the proposed text (M-3). The lows: the notice tasks of R15; "which the test also lists" in AC-89; the credential lookups of ADR-016 point 4; the shared budget in Q5b A; one sentence for each writer kind in R16. R3 to R6 cite impl/run01-2026-12-14 at a72535d44 (the migration's lines moved by one; the facts are unchanged). Candidate 4 also adds Q16b to R16 from the ENT-01 review: a replaced entitlement key never becomes current again (ADR-018 point 2; `entitlement_signers` has no unique fingerprint at c7644925a).
