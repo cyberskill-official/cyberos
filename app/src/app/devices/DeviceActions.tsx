@@ -80,7 +80,7 @@ export function PairingCode({ primary = false, open = null, paired = null, readI
     const sentAt = Date.now();
     const r = await api("/api/v1/devices/pairing-codes", { requestId: rid() });
     // a replay of the same request answers issued_before with no code (connector.ts PairingCodeIssue; migration 0191)
-    if (r.ok && r.data.status === "issued_before") s.say("This request issued its code before, and a code is shown only once. Get a new code.");
+    if (r.ok && r.data.status === "issued_before") s.say("This request got its code before. A code shows only once. Get a new code.");
     else if (r.ok) {
       setCode({ code: r.data.code as string, deadline: codeDeadline(sentAt, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
       s.say("Pairing code issued, valid for 10 minutes.", { refresh: true });

@@ -67,7 +67,7 @@ describe("what the pairing code part shows (UI-6)", () => {
   // the review of ea4d103c1, L-1 (migration 0191): a replay of the same request answers issued_before with no code
   it("an answer issued_before shows no code and tells the person to get a new code; the type in connector.ts has both states", () => {
     const s = src("DeviceActions.tsx");
-    expect(s).toMatch(/if \(r\.ok && r\.data\.status === "issued_before"\) s\.say\("This request issued its code before, and a code is shown only once\. Get a new code\."\);\s+else if \(r\.ok\) \{/);
+    expect(s).toMatch(/if \(r\.ok && r\.data\.status === "issued_before"\) s\.say\("This request got its code before\. A code shows only once\. Get a new code\."\);\s+else if \(r\.ok\) \{/);
     const c = readFileSync(join(__dirname, "..", "..", "src", "domain", "connector.ts"), "utf8");
     expect(c).toMatch(/export type PairingCodeIssue = \{ status: "issued"; code: string; expires_in_seconds: number \} \| \{ status: "issued_before" \};/);
   });
