@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 335 quy tắc, 140 ghi nhận, 41 kỹ thuật nội bộ. 201 mục còn hiệu lực, 190 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 335 quy tắc, 140 ghi nhận, 41 kỹ thuật nội bộ. 201 mục còn hiệu lực, 189 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (94 mục)
 
@@ -3274,12 +3274,12 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Nếu muốn đổi: Quay lại một dòng đánh đổi. Lợi: câu hỏi ngắn hơn. Hại: Bạn có ít thông tin hơn để quyết.
 - Nên xem lại: không
 
-### DEC-516 - Gate 1 duyệt bản sửa đổi v0.30
+### DEC-516 - Lần duyệt Gate 1 đầu của bản sửa đổi v0.30 đã rút lại
 - Loại: Ghi nhận
-- Trạng thái: Đã xong (việc một lần)
-- Chuyện gì: 24 câu trả lời của bạn cho bản sửa đổi v0.30 đã được chép vào spec, plan, tasks và bảy ADR. Review độc lập không còn lỗi sau 30 vòng.
-- Đã quyết: Bạn duyệt Gate 1, nên các văn bản này có hiệu lực. Các nhóm xây theo các câu trả lời đó. Các mục mở ở nhánh của từng nhóm sẽ đóng khi nhóm đó gộp.
-- Nếu muốn đổi: Sửa một câu trả lời bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: phần đã xây phải sửa lại.
+- Trạng thái: Đã thay (chờ lần duyệt mới)
+- Chuyện gì: Bạn đã duyệt Gate 1 lúc 11:51. Trước khi gộp, kiểm tra tự động bắt đổi số các DEC mới, nên văn bản đã duyệt trỏ sai số.
+- Đã quyết: Bạn chọn sửa số rồi duyệt lại. Văn bản mới chỉ khác bảy chỗ ghi số. Lần duyệt 11:51 không còn hiệu lực; Gate 1 mới sẽ có dòng riêng.
+- Nếu muốn đổi: Giữ số cũ và ghi bảng đổi số. Lợi: không phải duyệt lại. Hại: văn bản trỏ sai số mãi về sau.
 - Nên xem lại: không
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)
