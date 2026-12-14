@@ -949,6 +949,68 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
       expect((await entries()).map((e) => (e as { entry_kind: string }).entry_kind)).toEqual(["revocation", "grant"]);
     });
   });
+  // the review of ea4d103c1, M-2 (migration 0190): a GOD delete of a live holding, also as a dependent of the holder's users row,
+  // is a revocation; a GOD change or delete of S's org_admins row that ends, starts or moves S's holding as S is a revocation or a
+  // grant. Each is one entry, the approver the act's (REQ-GOD-01, AC-GOD-01)
+  const holdingEntries = async (kind: string, id: string) => q(`select entry_kind, operation, holder_id, granter_id, approver_id from god_record
+    where subject_kind = $1 and subject_id = $2 and operation in ('god_change', 'god_delete') and entry_kind in ('grant', 'revocation') order by seq`, [kind, id]);
+  it("a GOD delete of a live holding writes its revocation entry; a delete of an ended holding writes none", async () => {
+    await withRollback(db, async () => {
+      const other = await f.person("Deleted Holding");
+      await rpc("grant_god", [other, U.stephen, rid()]);
+      const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [other]);
+      expect(await applied(await propose({ op: "god_delete", codes: ["core:record_immutable", "god:not_owner"], kind: "god_holders", id: gh, actor: holder })))
+        .toMatchObject({ status: "applied", result: { status: "deleted" } });
+      expect(await rpc("is_current_god", [other])).toBe(false);
+      expect(await holdingEntries("god_holders", gh)).toEqual([{ entry_kind: "revocation", operation: "god_delete", holder_id: other, granter_id: U.stephen, approver_id: holder }]);
+      await rpc("grant_god", [other, U.stephen, rid()]);
+      await rpc("revoke_god", [other, U.stephen, rid()]);
+      const [{ id: ended }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is not null`, [other]);
+      expect(await applied(await propose({ op: "god_delete", codes: ["core:record_immutable", "god:not_owner"], kind: "god_holders", id: ended, actor: holder })))
+        .toMatchObject({ status: "applied" });
+      expect(await holdingEntries("god_holders", ended)).toEqual([]);
+    });
+  });
+  it("a GOD delete of a holder's users row writes the revocation entry of the holding that goes with it", async () => {
+    await withRollback(db, async () => {
+      const other = await f.person("Deleted Holder");
+      await rpc("grant_god", [other, U.stephen, rid()]);
+      const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [other]);
+      expect(await applied(await propose({ op: "god_delete", codes: ["C-26", "core:record_immutable", "god:not_owner"], kind: "users", id: other, actor: holder })))
+        .toMatchObject({ status: "applied", result: { status: "deleted" } });
+      expect(await q(`select 1 from god_holders where id = $1`, [gh])).toEqual([]);
+      expect(await holdingEntries("god_holders", gh)).toEqual([{ entry_kind: "revocation", operation: "god_delete", holder_id: other, granter_id: U.stephen, approver_id: holder }]);
+    });
+  });
+  it("a GOD change of S's org_admins row that moves it, ends it, or revokes and gives back S's holding as S writes each revocation and grant entry", async () => {
+    await withRollback(db, async () => {
+      const [{ id: row }] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
+      const change = async (fields: Record<string, unknown>) =>
+        expect(await applied(await propose({ op: "god_change", codes: ["core:range_ended_once", "god:not_owner"], kind: "org_admins", id: row, actor: holder,
+          args: { p_fields: fields } }))).toMatchObject({ status: "applied" });
+      const kinds = async () => (await holdingEntries("org_admins", row)).map((e) => [(e as { entry_kind: string }).entry_kind, (e as { holder_id: string }).holder_id]);
+      await change({ god_revoked_at: "2020-01-02T03:04:05+00:00" });
+      expect(await holdingEntries("org_admins", row)).toEqual([{ entry_kind: "revocation", operation: "god_change", holder_id: U.stephen, granter_id: null, approver_id: holder }]);
+      await change({ god_revoked_at: null });
+      expect(await kinds()).toEqual([["revocation", U.stephen], ["grant", U.stephen]]);
+      await change({ user_id: member });
+      expect(await kinds()).toEqual([["revocation", U.stephen], ["grant", U.stephen], ["revocation", U.stephen], ["grant", member]]);
+      await change({ effective_to: "2020-01-02T03:04:05+00:00" });
+      expect(await kinds()).toEqual([["revocation", U.stephen], ["grant", U.stephen], ["revocation", U.stephen], ["grant", member], ["revocation", member]]);
+      // a change that leaves the holding as it is writes no entry
+      const n = (await kinds()).length;
+      await change({ created_by: holder });
+      expect(await kinds()).toHaveLength(n);
+    });
+  });
+  it("a GOD delete of S's current org_admins row writes the revocation entry of S's holding as S", async () => {
+    await withRollback(db, async () => {
+      const [{ id: row }] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
+      expect(await applied(await propose({ op: "god_delete", codes: ["core:record_immutable", "god:not_owner"], kind: "org_admins", id: row, actor: holder })))
+        .toMatchObject({ status: "applied", result: { status: "deleted" } });
+      expect(await holdingEntries("org_admins", row)).toEqual([{ entry_kind: "revocation", operation: "god_delete", holder_id: U.stephen, granter_id: null, approver_id: holder }]);
+    });
+  });
   // the review of fc59262e5, M-2 (migration 0185): the granter of an identity's holding approved its standing statement
   it("a GOD change of the granter of an agent's holding is refused god:standing_statement_missing, also by an act that names god:not_owner", async () => {
     await withRollback(db, async () => {
