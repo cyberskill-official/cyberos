@@ -278,7 +278,7 @@ export function EntitlementFetchSwitch({ state }: { state: "on" | "off" }) {
   const next = state === "on" ? "off" : "on";
   return (
     <div>
-      <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/entitlement/fetch", body: { state: next }, method: "PUT" }, (r) => fetchSwitched(r.data))}>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/entitlement/fetch", stateful: true, body: { state: next }, method: "PUT" }, (r) => fetchSwitched(r.data))}>
         {`Turn the entitlement fetch ${next}`}</button>
       {region}
     </div>
