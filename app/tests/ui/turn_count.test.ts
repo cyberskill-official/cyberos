@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { Frame } from "@/ui/Shell";
 import { SIGN_IN_HREF, TURN_INTERVAL_MS, TURN_OFF, TURN_SIGNED_OUT, countText, readTurn, startTurnRefresh, TurnCountView, type TurnRead } from "@/ui/TurnCount";
 import { MODULES, moduleOffMessage } from "@/domain/modules";
+import { entitlementMessage } from "@/domain/entitlement";
 import { groupQueue, titleFor, turnCount, type QueueView } from "@/ui/steps";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 
@@ -81,6 +82,8 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     const sdd = MODULES.find((m) => m.id === "sdd")!;
     const off = () => Response.json({ error: "UNPROCESSABLE", reason: "module:module_off", module: "sdd", state: "off", message: moduleOffMessage(sdd) }, { status: 422 });
     expect(await withFetch(async () => off())).toBe(TURN_OFF);
+    // a module that is not entitled is off too (REQ-ENT-04; T-ENT01-03)
+    expect(await withFetch(async () => Response.json({ error: "UNPROCESSABLE", reason: "entitlement:entitlement_missing", module: "sdd", state: "off", entitlement: "ended", message: entitlementMessage(sdd, "ended") }, { status: 422 }))).toBe(TURN_OFF);
     expect(await withFetch(async () => Response.json({ error: "UNPROCESSABLE", message: "[module:core:off] x" }, { status: 422 }))).toBeNull();
     expect(await withFetch(async () => Response.json({ error: "INTERNAL" }, { status: 500 }))).toBeNull();
     expect(renderToStaticMarkup(createElement(TurnCountView, { n: TURN_OFF }))).toBe("");
