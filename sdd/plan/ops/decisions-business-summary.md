@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-517)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-520)
 
-Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-517 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
+Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-520 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 335 quy tắc, 141 ghi nhận, 41 kỹ thuật nội bộ. 201 mục còn hiệu lực, 190 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 336 quy tắc, 142 ghi nhận, 42 kỹ thuật nội bộ. 203 mục còn hiệu lực, 191 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (94 mục)
 
@@ -3288,6 +3288,30 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: Sau khi sửa bảy chỗ ghi số, văn bản của bản sửa đổi v0.30 cần bạn duyệt lại. Nội dung quy tắc không đổi.
 - Đã quyết: Bạn duyệt Gate 1 trên văn bản mới, nên văn bản có hiệu lực. Các nhóm xây theo các câu trả lời Q1 đến Q24. Các mục mở ở nhánh của từng nhóm sẽ đóng khi nhóm đó gộp.
 - Nếu muốn đổi: Sửa một câu trả lời bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: phần đã xây phải sửa lại.
+- Nên xem lại: không
+
+### DEC-518 - Bạn xác nhận 13 đề xuất của baseline v0.11
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Khi chấp nhận baseline v0.11 (DEC-509), 13 đề xuất trong bản nháp được coi là chấp nhận cùng. Bạn chưa nói điều đó bằng lời của bạn.
+- Đã quyết: Bạn nói "đồng ý đề xuất 1 đến 13". Văn bản baseline không đổi. Đây không phải một lần duyệt mới.
+- Nếu muốn đổi: Bỏ một đề xuất bằng một DEC mới. Lợi: bỏ đúng điều bạn thấy chưa hợp. Hại: kế hoạch dựa trên đề xuất đó phải sửa.
+- Nên xem lại: không
+
+### DEC-519 - Người từng giữ quyền GOD vẫn giữ các dòng cũ hợp lệ
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi một người mất quyền GOD, kiểm tra tự động báo lỗi cả các dòng họ đã ghi lúc còn quyền.
+- Đã quyết: Sửa code ngay trong PR #702. Các dòng ghi trước ngày hết quyền vẫn hợp lệ. Các dòng ghi sau ngày đó bị báo lỗi. Bản sửa đổi v0.30 đã đưa quy tắc này vào văn bản đã duyệt (DEC-517).
+- Nếu muốn đổi: Hoãn sang task sau. Lợi: PR #702 nhỏ hơn. Hại: kiểm tra tự động báo lỗi sai cho đến khi task sau xong.
+- Nên xem lại: không
+
+### DEC-520 - Ít PR hơn và chạy nhiều nhóm song song; vẫn sửa hết lỗi
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Có ba cách để làm nhanh hơn. Cách 1 để các lỗi nhỏ lại cho PR sau. Cách 2 gộp nhiều task vào một PR. Cách 3 chạy các nhóm độc lập cùng lúc.
+- Đã quyết: Làm cách 2 và 3. Không làm cách 1: mỗi PR vẫn phải hết lỗi, kể cả lỗi nhỏ. Ba task T-MERGE01-19 đến -21 đi chung một PR, nên bạn duyệt ít lần hơn.
+- Nếu muốn đổi: Làm cả cách 1. Lợi: gộp nhanh hơn. Hại: lỗi nhỏ tồn lại và dồn về sau.
 - Nên xem lại: không
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)

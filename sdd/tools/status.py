@@ -669,11 +669,219 @@ def held_by(role, cell, t):
     if any(n.strip() and norm(n) in names for n in current): return True
     return any(f["role"] == role and norm(f["name"]) in names and t and sdd_config.parse_time(f["until"]) and t <= sdd_config.parse_time(f["until"])
                for f in ROLES["former"])
+# A GOD holder acting as the approver (REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2; T-MERGE01-19). A
+# holder is an entry of roles.god other than the approver (sdd_config.holders()); its rows carry the plain label
+# "<holder> for <approver>" in the actor cell. Each check of a holder acts only when roles.god lists a holder, so a
+# project that lists only its approver sees no change. The grant, renewal and revocation tokens (Q28 A, DEC-503) are
+# read only on decision rows whose actor cell names the approver with no holder label. A roles.god entry matches a
+# token's <login> as exact text, case ignored.
+GOD_TOKEN = re.compile(r"(?<![\w-])god-(grant|renew|revoke):(" + sdd_config.LOGIN.pattern + r")(?![\w-])")
+HOLDERS = sdd_config.holders(ROLES)
+FORMER_HOLDERS = [f for f in ROLES["former"] if f["role"] == "god" and str(f["name"]).strip()
+                  and sdd_config.person(f["name"]) != sdd_config.person(ROLES["approver"])]
+GOD_TOKENS = {}   # login, casefolded -> [(kind, row id, row time, position in decs)] in log order
+if HOLDERS or FORMER_HOLDERS:
+    labels_ = list(HOLDERS) + [f["name"] for f in FORMER_HOLDERS]
+    for k_, (i, c, line) in enumerate(decs):
+        if not sdd_config.names_approver_unlabelled(c[3], ROLES["approver"], labels_): continue
+        for m in GOD_TOKEN.finditer(line): GOD_TOKENS.setdefault(m.group(2).casefold(), []).append((m.group(1), i, when(c[1]), k_))
+_ADDED_BY = {}
+def added_by(dec_id):
+    """The oldest commit that adds the decision row `dec_id` to the decision log (git log -S). None when git cannot
+    find it: no history, or no commit adds it."""
+    if dec_id not in _ADDED_BY:
+        added = git("log", "--reverse", "--format=%H", "-S", f"| {dec_id} |", "--",
+                    DECISIONS.relative_to(ROOT).as_posix())
+        _ADDED_BY[dec_id] = added.split()[0] if added else None
+    return _ADDED_BY[dec_id]
+_PRG_ANCHOR = {}
+def prg_anchor(dec_id):
+    """The highest progress row number in the progress log at the parent of the commit that added the decision row
+    `dec_id` (git log -S, oldest first). Progress row ids have no gaps, so each row with a higher number came after the
+    event. 0 when that commit has no parent in this clone (the root, or a shallow boundary). None when git cannot place
+    the row: no history, or no commit adds it (fail closed for the caller)."""
+    if dec_id not in _PRG_ANCHOR:
+        n = None
+        added = added_by(dec_id)
+        if added:
+            parent = git("rev-parse", "--verify", "-q", added + "^")
+            text = git("show", f"{parent}:{PROGRESS.relative_to(ROOT).as_posix()}") if parent else ""
+            if text is not None: n = max((int(m) for m in re.findall(r"(?m)^\| PRG-(\d+) \|", text)), default=0)
+        _PRG_ANCHOR[dec_id] = n
+    return _PRG_ANCHOR[dec_id]
+def rows_since(dpos, t, dec_id):
+    """The ids of the rows after an event. The position in the log places a row, not the time that the row states
+    (round 3 security review, S-1 and S-2). The event is the decision row `dec_id` at position `dpos` of decs, with the
+    time `t`. The set holds each decision row after that position. It also holds each progress row with a number higher
+    than prg_anchor(). These are the rows written after the parent of the event's commit. When git cannot place the
+    event, the set holds every progress row (fail closed). The time is an extra condition. The set also holds each
+    progress row from the first progress row dated at or after `t`. It holds each progress row whose time cannot be
+    read. When `t` cannot be read, or no progress row is dated at or after it, it holds every progress row."""
+    out = {i for i, _, _ in decs[dpos + 1:]}
+    anchor = prg_anchor(dec_id)
+    first = next((k_ for k_, (_, c, _) in enumerate(prg) if t and when(c[1]) and when(c[1]) >= t), None)
+    return out | {i for k_, (i, c, _) in enumerate(prg)
+                  if anchor is None or num(i) > anchor or first is None or k_ >= first or not when(c[1])}
+def ids_at(rev, path, prefix):
+    """The highest row number with `prefix` (DEC or PRG) in the log `path` at commit `rev`: 0 when the file is not there
+    at `rev`. None when git cannot read the commit."""
+    if git("rev-parse", "--verify", "-q", f"{rev}^{{commit}}") is None: return None
+    text = git("show", f"{rev}:{path.relative_to(ROOT).as_posix()}")
+    return max((int(m) for m in re.findall(rf"(?m)^\| {prefix}-(\d+) \|", text or "")), default=0)
+def former_move_anchor(name, since=None):
+    """(highest DEC number, highest PRG number) at the parent of the oldest commit whose sdd/sdd.toml lists `name` in
+    [[roles.former]] with role god and not in [roles] god. This commit is the end of a grant with no god-revoke: row
+    (an end by non-renewal, AGENTS.md "The end"). With `since` (a commit), only the commits after it are read. (0, 0)
+    when that commit has no parent in this clone. None when git cannot place the move (fail closed)."""
+    rel = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
+    # git reads -G as a POSIX pattern: only a name of letters, digits, spaces, dots and "-" is given as it is. The case
+    # of the name is ignored (-i), as person() ignores it.
+    plain = re.fullmatch(r"[A-Za-z0-9 .-]+", name) and not name.startswith("-")
+    span = [f"{since}..HEAD"] if since else []
+    listed = (git("log", "--reverse", "--format=%H", "-i", "-G", name.replace(".", "[.]"), *span, "--", rel)
+              if rel and plain else None)
+    who = sdd_config.person(name)
+    for c_ in (listed or "").split():
+        try:
+            roles = sdd_config.loads(git("show", f"{c_}:{rel}") or "").get("roles", {})
+        except Exception:
+            continue
+        former = roles.get("former", []) if isinstance(roles, dict) else []
+        if (any(isinstance(e, dict) and e.get("role") == "god" and sdd_config.person(str(e.get("name", ""))) == who
+                for e in (former if isinstance(former, list) else []))
+                and who not in {sdd_config.person(h) for h in sdd_config.holders(roles)}):
+            parent = git("rev-parse", "--verify", "-q", c_ + "^")
+            if not parent: return 0, 0
+            d_, p_ = ids_at(parent, DECISIONS, "DEC"), ids_at(parent, PROGRESS, "PRG")
+            return None if d_ is None or p_ is None else (d_, p_)
+    return None
+def latest_until(name):
+    """The [[roles.former]] god entry of `name` (person()) with the latest `until` that can be read, else None."""
+    entries = [(u, f) for f in FORMER_HOLDERS if sdd_config.person(f["name"]) == sdd_config.person(name)
+               if (u := sdd_config.parse_time(f["until"]))]
+    return max(entries, key=lambda e: e[0])[1] if entries else None
+def former_end(name):
+    """The ids of the rows after the end of the latest grant of the former holder `name`. The end is the latest
+    god-revoke: row after its latest god-grant: row (rows_since()). With no such row (an end by non-renewal), the end
+    is the commit that moved it into [[roles.former]] (former_move_anchor()), read only in the commits after the commit
+    of that grant row. The set then holds each decision row and each progress row with a higher number than the parent
+    of the move commit held. As an extra condition, it holds the progress rows from the first one dated at or after the
+    latest `until` of the name. When git cannot place the end, the set holds each row (fail closed)."""
+    tokens = GOD_TOKENS.get(name.casefold(), [])
+    grants = [r for r in tokens if r[0] == "grant"]
+    grant = grants[-1] if grants else None
+    revokes = [r for r in tokens if r[0] == "revoke" and (grant is None or r[3] > grant[3])]
+    if revokes: return rows_since(revokes[-1][3], revokes[-1][2], revokes[-1][1])
+    since = added_by(grant[1]) if grant else None
+    moved = former_move_anchor(name, since) if since or not grant else None
+    if moved is None: return {i for i, _, _ in decs + prg}
+    t = sdd_config.parse_time(latest_until(name)["until"]) if latest_until(name) else None
+    first = next((k_ for k_, (_, c, _) in enumerate(prg) if t and when(c[1]) and when(c[1]) >= t), None)
+    return ({i for i, _, _ in decs if num(i) > moved[0]}
+            | {i for k_, (i, c, _) in enumerate(prg)
+               if num(i) > moved[1] or first is None or k_ >= first or not when(c[1])})
+# The rows after the end of the latest grant of each former holder, by its name (person()).
+FORMER_LATE = {}
+for f in FORMER_HOLDERS:
+    if (who_ := sdd_config.person(f["name"])) not in FORMER_LATE: FORMER_LATE[who_] = former_end(f["name"])
+def former_label(cell):
+    """The [[roles.former]] god entry other than the approver whose label "<holder> for <approver>" the actor cell `cell`
+    carries, else None."""
+    for f in FORMER_HOLDERS:
+        if sdd_config.holder_label(cell, ROLES["approver"], [f["name"]]): return f
+    return None
+def holder_of(cell, t=None, row=None):
+    """The holder whose label "<holder> for <approver>" the actor cell `cell` carries, else None. A current holder of
+    roles.god counts at any time. A former holder ([[roles.former]], role god) counts only when both of these are true:
+    the row's time `t` is not after the `until` of one of its [[roles.former]] entries, as in held_by(); and the row
+    `row` (its id) is not after the end of its latest grant (FORMER_LATE). That end is the latest god-revoke: row after
+    the latest god-grant: row, or, with no such row, the commit that moved it into [[roles.former]] (former_end()).
+    With no time, no row id, or no `until` that can be read, a former holder does not count (fail closed). This is the
+    analyst reading P of M-2, round 3 of T-MERGE01-19. It is now the rule of REQ-MERGE-06 (spec v0.39) and plan v0.44
+    section 31 item 2."""
+    if HOLDERS and (h_ := sdd_config.holder_label(cell, ROLES["approver"], HOLDERS)): return h_
+    f = former_label(cell)
+    if not f or not t or row is None or row in FORMER_LATE[sdd_config.person(f["name"])]: return None
+    covers = any(sdd_config.person(e["name"]) == sdd_config.person(f["name"])
+                 and (u := sdd_config.parse_time(e["until"])) and t <= u for e in FORMER_HOLDERS)
+    return f["name"] if covers else None
+# the review a holder's gate verdict row names (DEC-499 Q5 B): kind and identity are single tokens, then the reviewed
+# commit, the SHA-256 of the report and the three counts
+HOLDER_REVIEW = re.compile(r"review: (\S+) (\S+) reviewed:([0-9a-f]{40}) sha256:([0-9a-f]{64}) findings: (\d+) high, (\d+) medium, (\d+) low")
+HOLDER_REVIEW_FORM = "review: <kind> <identity> reviewed:<40-hex SHA> sha256:<64-hex> findings: 0 high, 0 medium, 0 low"
+_EVIDENCE_HASHES = []
+def evidence_hashes():
+    """The SHA-256 of each regular file under the evidence directory ([evidence] dir), read once. A symlink is not read."""
+    if not _EVIDENCE_HASHES:
+        found = set()
+        top = ROOT / CFG["evidence"]["dir"]
+        for d, dirs, files in os.walk(top):
+            for name in files:
+                p = Path(d) / name
+                if p.is_file() and not p.is_symlink(): found.add(sha256(p.read_bytes()))
+        _EVIDENCE_HASHES.append(found)
+    return _EVIDENCE_HASHES[0]
+def holder_verdict_problem(line):
+    """None when a holder's gate verdict row names an independent review of its exact subject in the form
+    HOLDER_REVIEW_FORM: the verdict's subject is a prefix of the reviewed SHA, a file under the evidence directory has the
+    SHA-256, and the three counts are 0. Else what is missing. The form only, never the report's content (C-36)."""
+    gv = records_grammar.GATE_VERDICT.search(line)
+    if not gv: return "the token form gate:<1|2> verdict:<word> subject:<commit>"
+    whys = []
+    for m in HOLDER_REVIEW.finditer(line):
+        if not m.group(3).startswith(gv.group(3)): whys.append(f"a review of its subject {gv.group(3)} (reviewed:{m.group(3)[:12]})"); continue
+        if (m.group(5), m.group(6), m.group(7)) != ("0", "0", "0"): whys.append(f"a review with no finding ({m.group(5)} high, {m.group(6)} medium, {m.group(7)} low)"); continue
+        if m.group(4) not in evidence_hashes(): whys.append(f"a report under {CFG['evidence']['dir']}/ with SHA-256 {m.group(4)[:12]}"); continue
+        return None
+    return whys[0] if whys else f"`{HOLDER_REVIEW_FORM}`"
 if ROLES["approver"].strip():
     for i, c, line in decs:
-        if num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line) and not held_by("approver", c[3], when(c[1])):
+        if not re.search(r"gate:[12]\s+verdict:", line): continue
+        holder = holder_of(c[3], when(c[1]), i)
+        if holder:   # DEC-499 Q5 B: a holder's verdict only with an independent review of the exact subject, no finding
+            why = holder_verdict_problem(line)
+            if why: fail(f"{i} records a gate verdict of {holder} for {ROLES['approver']} without {why} (REQ-MERGE-06, Q5 B)")
+            continue
+        if num(i) >= ENFORCE_DEC and not held_by("approver", c[3], when(c[1])):
             fail(f"{i} records a gate verdict not signed by the designated approver {ROLES['approver']} (roles.approver, or a"
                  f" [[roles.former]] approver at that time) — its author cell reads {short(c[3], 60)!r}")
+
+# A former holder (M-2, round 3 of T-MERGE01-19): a row that carries the label of a [[roles.former]] god entry counts
+# only up to its `until`, and only when it is in the log before the end of its latest grant (former_end()). A later
+# row, or a row whose time or `until` cannot be read, fails.
+for i, c, line in decs + prg:
+    k_ = 3 if i.startswith("DEC") else 4
+    by = c[k_] if len(c) > k_ else ""
+    f = former_label(by)
+    if f and not holder_of(by, when(c[1]), i):
+        until_ = (latest_until(f["name"]) or f)["until"]   # the latest `until` of the name, as former_end() reads it
+        fail(f"{i} carries the label {f['name']} for {ROLES['approver']}, but {f['name']} held roles.god only until "
+             f"{until_} ([[roles.former]]); a row after that time, a row after the end of the grant (its "
+             f"god-revoke:{f['name']} row, or the commit that moved it into [[roles.former]]), or a row with a time "
+             "that cannot be read, does not count (REQ-MERGE-06)")
+
+# The grant of GOD to a holder (REQ-MERGE-06): each holder of roles.god needs a god-grant: row, and its latest
+# god-grant:, god-renew: or god-revoke: row is not a god-revoke: row. On arrival, each row of a holder since its latest
+# god-grant: row is listed (a renewal does not restart the list; a row of the holder cannot shorten it). The list goes
+# by position in the log, not by the time a row states (round 3, M-1; rows_since()). A back-dated row of the holder is
+# listed too. With no progress row dated at or after the grant, each progress row of the holder is listed (S-2).
+if HOLDERS:
+    h("GOD holders other than the approver (REQ-MERGE-06)")
+    for holder in HOLDERS:
+        rows_ = GOD_TOKENS.get(holder.casefold(), [])
+        grants = [r for r in rows_ if r[0] == "grant"]
+        if not grants:
+            fail(f"roles.god lists {holder}, but no decision row of the approver {ROLES['approver']} carries god-grant:{holder} (REQ-MERGE-06)")
+            continue
+        if rows_[-1][0] == "revoke":
+            fail(f"roles.god lists {holder}, but its latest grant token row {rows_[-1][1]} is god-revoke:{holder} — move it to [[roles.former]] (REQ-MERGE-06)")
+        _, gi, gt, gpos = grants[-1]
+        name_re = re.compile(sdd_config.name_re(holder), re.I)
+        since_ = rows_since(gpos, gt, gi)
+        mine = [(i, c) for i, c, _ in decs + prg if i in since_
+                and name_re.search(c[3] if i.startswith("DEC") else c[4] if len(c) > 4 else "")]
+        print(f"  {holder}: granted by {gi} ({str(gt)[:16]}); {len(mine)} row(s) of the holder since then:")
+        for i, c in mine: print(f"    {i} {c[1][:16]} {short(c[2], 100)}")
 
 # 8b. GOD overrides (T-GOD-02): every recorded override is listed on arrival — none is silent (AC-34) — and must be
 # recorded by a holder named in roles.god.
@@ -698,7 +906,7 @@ for i, c, line in decs + prg:
         ovs.append((i, rule, sub.group(1)[:12] if sub else "?", c[1][:16]))
         k_ = 3 if i.startswith("DEC") else 4
         by = c[k_] if len(c) > k_ else ""   # a malformed row (failed above) names nobody
-        if not held_by("god", by, when(c[1])):
+        if not (held_by("god", by, when(c[1])) or holder_of(by, when(c[1]), i)):   # REQ-MERGE-06: "<holder> for <approver>"
             fail(f"{i} records override:{rule} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
 if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in the app's overrides table and its views)")
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
@@ -2194,6 +2402,11 @@ spans = sessions + ([["lock", max(locked[1], prev_row[1]) if prev_row and prev_r
                     if locked and locked[0] == "analyst" and (NOW - locked[1]).total_seconds() < LIVE_SESSION_HOURS * 3600 else [])
 for i, c, line in decs:
     t = when(c[1])
+    holder = holder_of(c[3], t, i)
+    if holder:   # REQ-MERGE-06 (C-35): a holder's decision row is recorded in an analyst session, whatever the cut-over
+        if not any(x[2] == "analyst" and x[1] and t and x[1] <= t and (x[3] is None or t <= x[3]) for x in spans):
+            fail(f"{i} is a decision row of {holder} for {ROLES['approver']} outside an analyst session (C-35, REQ-MERGE-06)")
+        continue
     if t is None or first_session is None or t < first_session: continue
     inside = [x for x in spans if x[1] and x[1] <= t and (x[3] is None or t <= x[3])]
     # minute-resolution times: several sessions can share the decision's minute; any analyst session containing it suffices
@@ -2475,7 +2688,8 @@ if ages: print(f"  open items: {len(ages)}; median age {ages[len(ages) // 2]} d;
 print(f"  spec debt open: {sum(1 for k in open_items if k.startswith('spec-debt-'))}")
 print(f"  corrections recorded (escaped defects in the ledger): {sum(1 for i, c, l in prg if re.match(r'Correction', c[2]))}")
 ms = [(m.group(1), i) for i, c, l in prg for m in records_grammar.MAIN_SCHEMA.finditer(l)]
-# LSN-010: a row that moves the main database names who authorized it: the approver or a GOD holder at the row's time,
+# LSN-010: a row that moves the main database names who authorized it: the approver or a GOD holder at the row's time
+# (the approver only while roles.god lists a holder other than the approver: DEC-499 Q19 A),
 # whose label begins with "authoriz…" and is not negated ("Stephen Cheng (authorization, push)"); the SHA-256 of each
 # migration since the previous main-schema: row as the file reads in the tree (one SHA-256 for each file the tree does
 # not hold); and the configuration digest: a further SHA-256 right after "digest" and its label words (L3, review
@@ -2568,9 +2782,11 @@ for i, c, l in prg:
         unicodedata.normalize("NFKC", w) == w for w in written)
     if bare or not shape or not others_ok or hidden or not names_ok or HELD.search(c[4]) or not any(any(authorizes(lab) for lab in labs)
                and all(authorizes(lab) or all(it.casefold() == "record" for it in label_items(lab)) for lab in labs)
-               and (held_by("approver", nm, t) or held_by("god", nm, t))
+               and (held_by("approver", nm, t) or (not HOLDERS and held_by("god", nm, t)))   # DEC-499 Q19 A: with a holder, the approver only
                for nm, labs in by_person.items()):
-        missing.append("who authorized it (the approver or a GOD holder labelled \"(authorization …)\" in the author cell)")
+        missing.append("who authorized it (the approver labelled \"(authorization …)\" in the author cell: while roles.god lists a"
+                       " holder, a holder does not authorize a push of the main database, DEC-499 Q19 A)" if HOLDERS else
+                       "who authorized it (the approver or a GOD holder labelled \"(authorization …)\" in the author cell)")
     present = [n for n in nums if n in MIG_FILES]
     absent_hash = [f"{n:04d}" for n in present if MIG_FILES[n] not in found]
     if absent_hash: missing.append(f"the SHA-256 of migration(s) {', '.join(absent_hash)} as they read in the tree")
