@@ -755,6 +755,11 @@ def former_move_anchor(name, since=None):
             d_, p_ = ids_at(parent, DECISIONS, "DEC"), ids_at(parent, PROGRESS, "PRG")
             return None if d_ is None or p_ is None else (d_, p_)
     return None
+def latest_until(name):
+    """The [[roles.former]] god entry of `name` (person()) with the latest `until` that can be read, else None."""
+    entries = [(u, f) for f in FORMER_HOLDERS if sdd_config.person(f["name"]) == sdd_config.person(name)
+               if (u := sdd_config.parse_time(f["until"]))]
+    return max(entries, key=lambda e: e[0])[1] if entries else None
 def former_end(name):
     """The ids of the rows after the end of the latest grant of the former holder `name`. The end is the latest
     god-revoke: row after its latest god-grant: row (rows_since()). With no such row (an end by non-renewal), the end
@@ -770,9 +775,7 @@ def former_end(name):
     since = added_by(grant[1]) if grant else None
     moved = former_move_anchor(name, since) if since or not grant else None
     if moved is None: return {i for i, _, _ in decs + prg}
-    untils = [u for f in FORMER_HOLDERS if sdd_config.person(f["name"]) == sdd_config.person(name)
-              if (u := sdd_config.parse_time(f["until"]))]
-    t = max(untils) if untils else None
+    t = sdd_config.parse_time(latest_until(name)["until"]) if latest_until(name) else None
     first = next((k_ for k_, (_, c, _) in enumerate(prg) if t and when(c[1]) and when(c[1]) >= t), None)
     return ({i for i, _, _ in decs if num(i) > moved[0]}
             | {i for k_, (i, c, _) in enumerate(prg)
@@ -794,8 +797,7 @@ def holder_of(cell, t=None, row=None):
     `row` (its id) is not after the end of its latest grant (FORMER_LATE). That end is the latest god-revoke: row after
     the latest god-grant: row, or, with no such row, the commit that moved it into [[roles.former]] (former_end()).
     With no time, no row id, or no `until` that can be read, a former holder does not count (fail closed). This is the
-    analyst reading P of M-2, round 3 of T-MERGE01-19, and the coordinator decision on merge01-19-revoke-text;
-    T-MERGE01-21 adds the sentence to the texts."""
+    analyst reading P of M-2, round 3 of T-MERGE01-19; T-MERGE01-21 adds the sentence to the texts."""
     if HOLDERS and (h_ := sdd_config.holder_label(cell, ROLES["approver"], HOLDERS)): return h_
     f = former_label(cell)
     if not f or not t or row is None or row in FORMER_LATE[sdd_config.person(f["name"])]: return None
@@ -851,8 +853,9 @@ for i, c, line in decs + prg:
     by = c[k_] if len(c) > k_ else ""
     f = former_label(by)
     if f and not holder_of(by, when(c[1]), i):
+        until_ = (latest_until(f["name"]) or f)["until"]   # the latest `until` of the name, as former_end() reads it
         fail(f"{i} carries the label {f['name']} for {ROLES['approver']}, but {f['name']} held roles.god only until "
-             f"{f['until']} ([[roles.former]]); a row after that time, a row after the end of the grant (its "
+             f"{until_} ([[roles.former]]); a row after that time, a row after the end of the grant (its "
              f"god-revoke:{f['name']} row, or the commit that moved it into [[roles.former]]), or a row with a time "
              "that cannot be read, does not count (REQ-MERGE-06)")
 

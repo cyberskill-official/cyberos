@@ -4513,6 +4513,31 @@ class GodHolderRecords(unittest.TestCase):
         """A row counts when any [[roles.former]] entry of the name covers its time."""
         self.regrant(second_entry=True)
 
+    def test_a_revoke_then_a_regrant_then_an_end_by_non_renewal(self):
+        """Round-2 review of 36b54bd5a, L-11: a grant ends by its god-revoke: row, a new grant follows, and the new grant
+        ends by non-renewal. The god-revoke: row is before the latest god-grant: row, so the move commit after the new
+        grant places the end: the rows of both grants pass, and a later row fails. The failure names the latest `until`
+        of the name (L-9)."""
+        p = self.root / "sdd/sdd.toml"
+        self.records([self.GRANT], [f"| PRG-004 | 2099-01-01 10:15 +0700 | holder work 1 | reported complete | {self.HOLDER} (analyst) | f |"])
+        self.revoke(commit=False)   # the first end: a god-revoke: row, and the move with until 10:30
+        self.records(["| DEC-002 | 2099-01-01 10:30 +0700 | **Revoked.** god-revoke:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"],
+                     session=False)
+        self.set_god('["Kit Tester", "kit-agent"]')   # the new grant; the first [[roles.former]] entry stays
+        code, out = self.records(["| DEC-003 | 2099-01-01 10:50 +0700 | **GOD granted again.** god-grant:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"],
+                                 [f"| PRG-006 | 2099-01-01 10:55 +0700 | holder work 2 | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 0, out[-3000:])
+        self.set_god('["Kit Tester"]')   # the end by non-renewal: a second entry with until 11:30
+        with open(p, "a", encoding="utf-8") as f: f.write('\n[[roles.former]]\nrole = "god"\nname = "kit-agent"\nuntil = "2099-01-01 11:30 +0700"\n')
+        self.commit()
+        code, out = self.records([], ["| PRG-007 | 2099-01-01 11:40 +0700 | Grant DEC-003 not renewed | done | Claude (analyst) | f |"], session=False)
+        self.assertEqual(code, 0, out[-3000:])   # PRG-004 and PRG-006 pass
+        code, out = self.records([], [f"| PRG-008 | 2099-01-01 11:00 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("PRG-008 carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until 2099-01-01 11:30 +0700", out)
+        for old in ("PRG-004", "PRG-006"):
+            self.assertNotIn(f"{old} carries the label", out)
+
     def test_a_move_with_a_name_in_another_case(self):
         """Review of 2d119b94e, L-6: the move commit writes the name in another case, and a later commit changes only the
         case. The search ignores the case, so the move commit is the end, and a row after it fails."""
