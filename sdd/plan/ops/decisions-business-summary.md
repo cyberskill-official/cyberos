@@ -1,6 +1,6 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-519)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-516)
 
-Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-515 đến DEC-519 thêm sau. DEC-512 đến DEC-514 nằm ở các nhánh khác và sẽ có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-518). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
+Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-516 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
@@ -102,8 +102,8 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-503 - Mười một câu trả lời tiếp theo về quyền GOD
 - DEC-505 - Ủy quyền thường trực cho agent
 - DEC-507 - Bỏ các giới hạn GOD được thêm sau DEC-427
-- DEC-515 - Câu trả lời cho 24 câu hỏi của bản sửa đổi v0.30
-- DEC-516 - Gói giấy phép module được gộp nhưng chưa triển khai
+- DEC-512 - Câu trả lời cho 24 câu hỏi của bản sửa đổi v0.30
+- DEC-513 - Gói giấy phép module được gộp nhưng chưa triển khai
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -3242,7 +3242,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Trạng thái: Đã xong (việc một lần)
 - Chuyện gì: Bạn thông qua hiến pháp v0.16: tài khoản được cấp GOD làm việc của bạn, và GOD bỏ qua được mọi luật trừ vài ngoại lệ.
 
-### DEC-515 - Câu trả lời cho 24 câu hỏi của bản sửa đổi v0.30
+### DEC-512 - Câu trả lời cho 24 câu hỏi của bản sửa đổi v0.30
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Khi xây sản phẩm, các nhóm tìm ra 24 chỗ mà văn bản chưa rõ hoặc mâu thuẫn: chi tiêu AI của runner, quyền GOD và owner, thiết bị đã ghép, giấy phép module, review và GitHub.
@@ -3250,7 +3250,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Nếu muốn đổi: Chọn lại từng câu bằng một DEC mới. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: câu nào đã xây thì phải sửa code.
 - Nên xem lại: có
 
-### DEC-516 - Gói giấy phép module được gộp nhưng chưa triển khai
+### DEC-513 - Gói giấy phép module được gộp nhưng chưa triển khai
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Gói giấy phép module (PR #701) đã xong code, nhưng hệ thống cấp giấy phép của công ty chưa sẵn sàng.
@@ -3258,7 +3258,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Nếu muốn đổi: Triển khai ngay. Lợi: khách hàng có tính năng sớm hơn. Hại: chưa có nơi cấp giấy phép, nên module có thể bị khóa sai.
 - Nên xem lại: có
 
-### DEC-517 - Cập nhật dấu kiểm của bộ chặn xuất khóa
+### DEC-514 - Cập nhật dấu kiểm của bộ chặn xuất khóa
 - Loại: Kỹ thuật nội bộ
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Một bài kiểm tra giữ dấu của đoạn code chặn việc xuất khóa AI. Khi đoạn code đó đổi, dấu phải đổi theo.
@@ -3266,7 +3266,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Nếu muốn đổi: Bạn tự cập nhật dấu. Lợi: thêm một lần người kiểm tra. Hại: chậm hơn.
 - Nên xem lại: không
 
-### DEC-518 - Câu hỏi cho bạn nêu lợi và hại, bằng lời kinh doanh
+### DEC-515 - Câu hỏi cho bạn nêu lợi và hại, bằng lời kinh doanh
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Trước đây mỗi phương án chỉ nêu một điểm đánh đổi, và câu hỏi dùng nhiều từ kỹ thuật.
@@ -3274,7 +3274,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Nếu muốn đổi: Quay lại một dòng đánh đổi. Lợi: câu hỏi ngắn hơn. Hại: Bạn có ít thông tin hơn để quyết.
 - Nên xem lại: không
 
-### DEC-519 - Gate 1 duyệt bản sửa đổi v0.30
+### DEC-516 - Gate 1 duyệt bản sửa đổi v0.30
 - Loại: Ghi nhận
 - Trạng thái: Đã xong (việc một lần)
 - Chuyện gì: 24 câu trả lời của bạn cho bản sửa đổi v0.30 đã được chép vào spec, plan, tasks và bảy ADR. Review độc lập không còn lỗi sau 30 vòng.
@@ -3284,7 +3284,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)
 
-Phần này giải thích 24 câu hỏi của bản sửa đổi v0.30 bằng ngôn ngữ nghiệp vụ. Bạn đã chọn phương án đề xuất cho mọi câu (DEC-515). Phần này giúp bạn kiểm tra lại sau. Chi tiết kỹ thuật nằm trong sdd/plan/ops/revision-v0.30.md.
+Phần này giải thích 24 câu hỏi của bản sửa đổi v0.30 bằng ngôn ngữ nghiệp vụ. Bạn đã chọn phương án đề xuất cho mọi câu (DEC-512). Phần này giúp bạn kiểm tra lại sau. Chi tiết kỹ thuật nằm trong sdd/plan/ops/revision-v0.30.md.
 
 Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói điều gì xảy ra bây giờ. "Nếu muốn đổi" nói phương án khác, với cái lợi và cái hại. Câu nào ghi "Chỉ là cách ghi, không đổi hành vi" thì bạn có thể bỏ qua.
 
