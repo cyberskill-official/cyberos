@@ -319,7 +319,8 @@ describe("grant and decline: only who_grants's person, in a session (REQ-INB-02,
       expect([kind, (await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g]).toEqual([kind, turned]);
       for (const route of [grant, decline]) {   // before the 422 of an act kind's grant
         const x = await decide(route, id, turned);
-        expect([kind, x.status, x.body.reason]).toEqual([kind, 403, "agent:request_own_grant"]);
+        // the person raised the request: the declared sentence, with no Detail (0194, the review of 2cb808ceb, L-2)
+        expect([kind, x.status, x.body.reason, x.body.message]).toEqual([kind, 403, "agent:request_own_grant", `[agent:request_own_grant] ${AGENT_CODES.request_own_grant}`]);
       }
       expect([kind, await stateOf(id), (await grants(id)).length]).toEqual([kind, "pending", 0]);
     }
@@ -880,7 +881,9 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
     const id = r.body.request.id;
     expect((await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g).toBe(U.stephen);
     const x = await decide(grant, id, holder);
-    expect([x.status, x.body.reason]).toEqual([403, "agent:request_own_grant"]);
+    // the holder did not raise it: the Detail says who raised it and for whom the holder grants (0194, the review of 2cb808ceb, L-2)
+    expect([x.status, x.body.reason, x.body.message]).toEqual([403, "agent:request_own_grant", `[agent:request_own_grant] ${AGENT_CODES.request_own_grant}`
+      + " Detail: the organization owner raised this request. The GOD holder grants it for the organization owner."]);
     expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
   });
   it("an agent holder records S's Gate 1 verdict only by a GOD act that names channel:approval_needs_session; a runner's agent never (ADR-019 point 4)", async () => {
