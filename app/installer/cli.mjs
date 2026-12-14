@@ -321,7 +321,7 @@ export async function main(argv, io = {}) {
       if (!opts.entitlement && !opts.installationId) {
         const id = randomUUID();
         throw new PreflightError(`this release brings entitlement, and the installation has no installation id yet. The new installation id is ${id}. `
-          + "The upgrade stores it when it runs. Ask CyberSkill for an entitlement file for that id. "
+          + "The upgrade stores it when it runs. Ask the entitlement issuer for an entitlement file for that id. "
           + `Then run this upgrade again with --installation-id ${id} --entitlement FILE. `
           + `To go on with only the core, run it with --installation-id ${id} --entitlement core. Nothing was changed`);
       }
@@ -375,7 +375,7 @@ export async function main(argv, io = {}) {
       outcome = checks.every((c) => c.ok) ? "installed" : "verify failed";
       if (outcome === "installed" && release.migrations.some((m) => m.name === "entitlement")) {   // REQ-ENT-02: made at install
         const id = await withClient((c) => c.query("select public.make_installation()::text as id")).then((r) => r.rows[0].id);
-        steps.push({ step: "installation id", result: "ok", detail: `${id}: ask CyberSkill for an entitlement file for it, then run cli.mjs entitlement FILE; until then only the core is on`, at: new Date().toISOString() });
+        steps.push({ step: "installation id", result: "ok", detail: `${id}: ask the entitlement issuer for an entitlement file for it, then run cli.mjs entitlement FILE; until then only the core is on`, at: new Date().toISOString() });
       }
       if (outcome === "installed") {   // (5b) the application build, only onto a verified database
         try {

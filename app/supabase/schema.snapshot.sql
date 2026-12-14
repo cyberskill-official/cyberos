@@ -7845,7 +7845,7 @@ AS $function$
     ('sdd:requester_not_member'),
     -- T-AGT01-02: a stale request is never granted (REQ-INB-03)
     ('agent:request_stale'),
-    -- T-ENT01-01: the entitlement is CyberSkill's licence term, not a rule of the installation (REQ-ENT-04)
+    -- T-ENT01-01: the entitlement is the entitlement issuer's licence term, not a rule of the installation (REQ-ENT-04)
     ('entitlement:entitlement_missing'),
     ('entitlement:append_only'),
     ('entitlement:file_malformed'),

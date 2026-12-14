@@ -1,6 +1,6 @@
-# The release's entitlement key (ADR-018 point 1; spec REQ-ENT-01): one ssh-ed25519 public key line, the key CyberSkill signs
-# entitlement files with (ssh-keygen -Y sign -n cyberos-entitlement). Its private half is held offline in CyberSkill's own
-# repository and never reaches an installation or this repository's CI (R-59).
+# The release's entitlement key (ADR-018 point 1; spec REQ-ENT-01): one ssh-ed25519 public key line, the key the entitlement
+# issuer signs entitlement files with (ssh-keygen -Y sign -n cyberos-entitlement). Its private half is held offline in the
+# issuer's own repository and never reaches an installation or this repository's CI (R-59).
 # No key line yet: the open item entitlement-issuer (Stephen) brings the key, with the release migration that adds its fingerprint
 # (the SHA-256 of its key blob) to entitlement_signers and the same line in app/src/security/entitlement.ts. Until then this
 # release accepts no entitlement file: every file is refused no_signer (fail closed).

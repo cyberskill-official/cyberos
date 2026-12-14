@@ -9,7 +9,7 @@
 //       then installs it through install_entitlement, which checks the installation id, the key's fingerprint and the serial. A refused
 //       file stores nothing and the current file stays. It prints the installation id, the serial, the end and the modules.
 //   cli.mjs entitlement id [--config FILE]
-//       prints this installation's id (REQ-ENT-02), for the operator to ask CyberSkill for a file.
+//       prints this installation's id (REQ-ENT-02), for the operator to ask the entitlement issuer for a file.
 // The release holds no entitlement key until the open item entitlement-issuer closes: entitlement-signer.pub then holds comment lines
 // only, and every file is refused `no_signer` (fail closed). Security-sensitive (key handling): reviewed at high effort.
 // Exit codes: 0 done, 1 refused or failed (nothing stored), 2 usage.

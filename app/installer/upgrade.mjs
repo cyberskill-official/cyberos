@@ -211,7 +211,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
       failed("entitlement file", refusalText(e) ?? `failed (${code(e) || "unexpected"})`);
       return { steps, checks, outcome: "upgraded and deployed; the entitlement file was not installed, so only the core is on: run cli.mjs entitlement FILE", flagOn, restore: null, backup, runId };
     }
-  } else if (entitlement) ok("entitlement file", "none: the operator chose to go on with only the core; run cli.mjs entitlement FILE once CyberSkill issues one");
+  } else if (entitlement) ok("entitlement file", "none: the operator chose to go on with only the core; run cli.mjs entitlement FILE once the entitlement issuer issues one");
   return { steps, checks, outcome: "upgraded", flagOn, restore: null, backup, runId };
 }
 
@@ -281,7 +281,7 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     steps.push({ step: "load backup", result: "ok", detail: `${r.order.length} tables loaded and checked, manifest sha256 ${r.manifestSha256}`, at: at() });
     // a restore onto a new project is a new install with a new id (REQ-ENT-02): the backup's files do not verify under it
     const id = await withClient(installationIdOf);
-    if (id) steps.push({ step: "installation id", result: "ok", detail: `${id}, this project's own: ask CyberSkill for an entitlement file for it, then run cli.mjs entitlement FILE`, at: at() });
+    if (id) steps.push({ step: "installation id", result: "ok", detail: `${id}, this project's own: ask the entitlement issuer for an entitlement file for it, then run cli.mjs entitlement FILE`, at: at() });
     if (r.restoreEntry !== null && !r.confirmed) unconfirmed = { seq: r.restoreEntry, pending: r.pending ?? null };
     if (r.restoreEntry !== null)
       steps.push({ step: "GOD record receipt", result: r.confirmed ? "ok" : "failed", detail: r.confirmed ? `restore entry ${r.restoreEntry} confirmed: its receipt and manifest copy written to the store`
