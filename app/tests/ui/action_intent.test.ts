@@ -13,12 +13,13 @@ import { join, relative } from "node:path";
 import { intentIds, intentSender, putStored } from "@/ui/outcomes";
 import { areaVersion } from "@/ui/announce";
 import { CREDENTIAL_LOST, credentialShown } from "@/app/admin/AdminActions";
+import { approvalSettled } from "@/app/connect/ConnectActions";
 
 const SRC = join(__dirname, "..", "..", "src");
 const files = (dir: string): string[] => readdirSync(dir).sort().flatMap((n) => {
   const p = join(dir, n);
-  if (statSync(p).isDirectory()) return p === join(SRC, "app", "api") || p === join(SRC, "app", "auth") ? [] : files(p);
-  return /\.tsx?$/.test(n) ? [p] : [];
+  if (statSync(p).isDirectory()) return p === join(SRC, "app", "api") ? [] : files(p);
+  return /\.tsx?$/.test(n) && n !== "route.ts" ? [p] : [];   // a route handler is server code, not a screen
 });
 const MODULES = [...files(join(SRC, "app")), ...files(join(SRC, "ui"))];
 /** The hook and its parts, which make the id of each intent and send it. */
@@ -126,6 +127,9 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
     const rel = MODULES.map((f) => relative(SRC, f));
     expect(rel).toEqual(expect.arrayContaining(["app/admin/AdminActions.tsx", "app/keys/KeyActions.tsx", "ui/announce.tsx", "ui/api.ts", "ui/outcomes.ts"]));
     expect(rel.some((r) => r.startsWith("app/api/"))).toBe(false);
+    // the pairing screens are scanned; a route handler is not, in any folder (T-STATE02-02, after the merge of T-CH01-02)
+    expect(rel).toContain("app/connect/ConnectActions.tsx");
+    expect(rel.filter((r) => r.endsWith("/route.ts"))).toEqual([]);
   });
   it("no module sends a body or writes a request id outside the hook, except the named ones", () => {
     const found: string[] = []; const used = new Set<RegExp>();
@@ -315,5 +319,39 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
     expect(credentialShown({ data: { credential: "cyos_svc_" + "a".repeat(40) } })).toBe("cyos_svc_" + "a".repeat(40));
     expect(credentialShown({ data: {} })).toBe(false);   // the stored answer of a retried register or rotate
     expect(CREDENTIAL_LOST).toMatch(/sent the credential once\. That answer did not arrive\. Rotate the credential/);
+  });
+  it("the pairing approval and the revocation use the intent form; a 409 replay ends the approval's intent (T-CH01-02 screens)", async () => {
+    const src = readFileSync(join(SRC, "app/connect/ConnectActions.tsx"), "utf8");
+    expect(src).toMatch(/sendIntent\(\{ url: "\/connect\/authorize", body: \{ \.\.\.request, deviceLabel: label\.trim\(\) \}, settled: approvalSettled \}\)/);
+    expect(src).toMatch(/sendIntent\(\{ url: `\/connect\/credentials\/\$\{credentialId\}`, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
+    expect([approvalSettled({ ok: true, status: 200 }), approvalSettled({ ok: false, status: 409 }), approvalSettled({ ok: false, status: 0 }), approvalSettled({ ok: false, status: 403 })])
+      .toEqual([true, true, false, false]);
+    // the approval: the first answer is lost; the retry sends the same id and gets 409 (the route never redirects with a code the
+    // database does not hold); the 409 ends the intent, so the next click gets a new id and a new pairing
+    const pairings = new Map<string, number>(); const ids: string[] = []; let lose = true;
+    const authorize = async (_url: string, body?: unknown) => {
+      const id = (body as { requestId: string }).requestId; ids.push(id);
+      const replay = pairings.has(id); if (!replay) pairings.set(id, pairings.size + 1);
+      if (lose) { lose = false; return { ok: false, status: 0, data: null }; }
+      return replay ? { ok: false, status: 409, data: { error: "CONFLICT" } } : { ok: true, status: 200, data: { redirect: "http://127.0.0.1:1/cb" } };
+    };
+    let n = 0; const approve = intentSender(intentIds(() => `id-${++n}`), authorize);
+    const call = { url: "/connect/authorize", body: { clientId: "cyberos-cli", deviceLabel: "laptop" }, settled: approvalSettled };
+    expect((await approve(call)).status).toBe(0);
+    expect((await approve(call)).status).toBe(409);
+    expect((await approve(call)).ok).toBe(true);
+    expect(ids).toEqual(["id-1", "id-1", "id-2"]);
+    // the revocation: the request id goes in the query; the retry after a lost answer sends the same id and gets the first answer
+    const urls: string[] = []; let lost = true;
+    const revoke = async (url: string, body?: unknown, method?: string) => {
+      urls.push(`${method} ${url}`); expect(body).toBeUndefined();
+      if (lost) { lost = false; return { ok: false, status: 0, data: null }; }
+      return { ok: true, status: 200, data: { status: "revoked" } };
+    };
+    let m = 0; const send = intentSender(intentIds(() => `rid-${++m}`), revoke);
+    const del = { url: "/connect/credentials/c-1", body: {}, method: "DELETE", idIn: "query" as const };
+    expect((await send(del)).status).toBe(0);
+    expect((await send(del)).ok).toBe(true);
+    expect(urls).toEqual(["DELETE /connect/credentials/c-1?requestId=rid-1", "DELETE /connect/credentials/c-1?requestId=rid-1"]);
   });
 });

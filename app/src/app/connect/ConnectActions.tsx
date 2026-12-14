@@ -4,24 +4,29 @@
 // hook: busy until the answer, one request id for each intent, and a refusal announced with its code.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
+import { useActionStatus, useIntentSend } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
 import type { PairingRequest } from "@/domain/pairing";
 
 /** The attributes of a screen's primary action (REQ-UI-03 (3)): the marker and the design system's primary button. */
 const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
 
+/** When the server recorded an approval under its request id, so the intent ends (spec REQ-UI-03 (7), AC-93). A success ends it.
+ *  A 409 ends it too: a retry of the same id gets a 409 from /connect/authorize, because the earlier pairing holds another code.
+ *  The route then tells the person to approve again. That next click must be a new intent with a new request id. Without this
+ *  rule, each click sends the same id again and gets the same 409. */
+export const approvalSettled = (r: { ok: boolean; status?: number }): boolean => r.ok || r.status === 409;
+
 /** The approval of a CLI pairing. After the approval, the browser sends the one-time code to the CLI's loopback address. The
  *  CLI exchanges the code for the credential, so the credential never shows in the browser. There is no control to refuse. A
  *  person who does not approve closes the page. The CLI then gets no code and stops after 10 minutes. */
 export function ApprovePairing({ request }: { request: PairingRequest }) {
-  const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
+  const router = useRouter(); const s = useActionStatus(router); const sendIntent = useIntentSend(); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
   const [label, setLabel] = useState(request.deviceLabel);
   const ready = !busy && !done && label.trim().length >= 1 && label.trim().length <= 120;
   async function approve() {
     s.begin(); setBusy(true);
-    const r = await api("/connect/authorize", { ...request, deviceLabel: label.trim(), requestId: rid() });
+    const r = await sendIntent({ url: "/connect/authorize", body: { ...request, deviceLabel: label.trim() }, settled: approvalSettled });
     if (r.ok && typeof r.data?.redirect === "string") {
       setDone(true);
       s.say(`Pairing of ${label.trim()} approved. Go back to the terminal; this page can be closed.`);
@@ -38,11 +43,11 @@ export function ApprovePairing({ request }: { request: PairingRequest }) {
 
 /** Revokes one paired credential. The person revokes their own; S revokes any. The credential is refused at its next request. */
 export function RevokeCredential({ credentialId, device, person }: { credentialId: string; device: string; person?: string }) {
-  const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false);
+  const router = useRouter(); const s = useActionStatus(router); const sendIntent = useIntentSend(); const [busy, setBusy] = useState(false);
   const what = person ? `${device} of ${person}` : device;
   async function revoke() {
     s.begin(); setBusy(true);
-    const r = await api(`/connect/credentials/${credentialId}?requestId=${rid()}`, undefined, "DELETE");
+    const r = await sendIntent({ url: `/connect/credentials/${credentialId}`, body: {}, method: "DELETE", idIn: "query" });
     if (r.ok) s.say(`The credential of ${what} is revoked. Its next request is refused.`, { refresh: true });   // stays busy: the refreshed page shows it revoked, with no control
     else { s.fail(refusal(r, "Not revoked: ")); setBusy(false); }
   }
