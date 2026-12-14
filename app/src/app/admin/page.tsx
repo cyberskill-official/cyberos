@@ -14,6 +14,9 @@ import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { DirectionTokenList } from "@/ui/DirectionTokens";
 import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
 import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
+import { RevokeCredential } from "../connect/ConnectActions";
+import { SOURCE_TEXT, STATE_TEXT } from "../connect/text";
+import type { PairedCredentialAdminRow } from "@/domain/pairing";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
@@ -97,6 +100,9 @@ export default async function AdminPage(props?: AdminProps) {
   const catalog = "data" in pc ? pc.data : null;
   const al = ok(PART_OPERATIONS.attestations) ? await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {}) : null;
   const attestations = al && "data" in al ? al.data.attestations : null;
+  // every paired credential by person and device (REQ-CH-03; migration 0174; T-CH01-02): the core's record, read on every tab as the others
+  const pcv = await loadView<PairedCredentialAdminRow[]>("paired_credentials_admin_view", {});
+  const credentials = "data" in pcv ? pcv.data : null;
   const or = await loadView<OwnerRecoveryView>("owner_recovery_view", {});
   const recovery = "data" in or ? or.data : null;
   const sv = ok(tabHref("projects")) ? await loadView<SeparationView>("separation_view", {}) : null;   // the setting as the server holds it (REQ-TEAM-07, REQ-TEAM-10)
@@ -147,6 +153,17 @@ export default async function AdminPage(props?: AdminProps) {
               {/* revision v0.26.8 (REQ-GOD-09): its direction tokens with their states, and the acts that wait on a token that is not valid */}
               {!i.unattended && <DirectionTokenList tokens={i.tokens ?? []} who="person" cancel />}</li>)}</ul>)}
           <IdentityRegister people={v.users} />
+        </Panel>
+      </section>
+      <section id="paired-credentials">
+        <Panel title="Paired credentials">
+          <p>A paired credential lets a person&apos;s CLI or MCP client act with the rights of that person. It lasts 90 days or less. Revoke a credential that must not act. Its next request is then refused.</p>
+          {!credentials ? <p>The paired credentials are unavailable right now.</p> : credentials.length === 0 ? <p>No person has a paired credential.</p> :
+            <ul>{credentials.map((c) => <li key={c.id} data-credential-state={c.state}>{c.email}: <strong>{c.device_label}</strong> <small>through {SOURCE_TEXT[c.source]}</small>{" "}
+              <span className="app-tag">{STATE_TEXT[c.state]}</span>{" "}
+              <small>paired {when(c.created_at)}, {c.state === "expired" ? "expired" : "expires"} {when(c.expires_at)}, {c.last_used_at ? `last used ${when(c.last_used_at)}` : "never used"}
+                {c.revoked_at ? `, revoked ${when(c.revoked_at)}${c.revoked_by_email ? ` by ${c.revoked_by_email}` : ""}` : ""}</small>
+              {c.state === "valid" && <RevokeCredential credentialId={c.id} device={c.device_label} person={c.email} />}</li>)}</ul>}
         </Panel>
       </section>
       <section id="admission-end">

@@ -17,13 +17,15 @@ vi.mock("@/db/server", () => serverMock());
 import { SIGN_IN_BY } from "@/app/api/_lib";
 
 const APP = join(__dirname, "../..");
-const API = join(APP, "src/app/api");
 const SDD = MODULES.find((m) => m.id === "sdd")!;
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 type Handler = (req: Request, c?: unknown) => Promise<Response>;
 const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
 /** Each route file with its served pattern, a concrete path (each `[name]` a fresh UUID), its params and its source. */
-const ROUTES = walk(API).filter((f) => f.endsWith(`${sep}route.ts`)).map((file) => {
+/** The sign-in flow under /auth answers before any sign-in exists, so it runs outside handle(); every other route of src/app,
+ *  /api and /connect (T-CH01-02) alike, is walked. */
+const SIGN_IN_FLOW = join(APP, "src/app/auth");
+const ROUTES = walk(join(APP, "src/app")).filter((f) => f.endsWith(`${sep}route.ts`) && !f.startsWith(SIGN_IN_FLOW + sep)).map((file) => {
   const segs = relative(join(APP, "src/app"), file).split(sep).slice(0, -1);
   const params: Record<string, string> = {};
   const concrete = segs.map((s) => { const m = /^\[(\w+)\]$/.exec(s); if (!m) return s; params[m[1]] = randomUUID(); return params[m[1]]; });
@@ -73,7 +75,13 @@ describe("the route files", () => {
       else if (noSignIn(r.pattern)) expect(r.src, r.pattern).not.toMatch(/\bactor\(\)|bearer\(req\)|connectorCaller\(req\)/);
       else expect(r.src, r.pattern).toMatch(/\bactor\(\)/);
     }
-    for (const p of [...SIGN_IN_BY.device, ...SIGN_IN_BY.none]) expect(sddRoutes.some((r) => pathMatches(p, r.pattern)), p).toBe(true);
+    for (const p of SIGN_IN_BY.device) expect(sddRoutes.some((r) => pathMatches(p, r.pattern)), p).toBe(true);
+    // the routes with no sign-in, of any module: each names a route file, and none signs a caller in (the token endpoint
+    // of T-CH01-02 is the core's: its client proves itself by the code and the PKCE verifier)
+    for (const p of SIGN_IN_BY.none) expect(ROUTES.some((r) => pathMatches(p, r.pattern)), p).toBe(true);
+    for (const r of ROUTES.filter((x) => noSignIn(x.pattern))) expect(r.src, r.pattern).not.toMatch(/\bactor\(\)|bearer\(req\)|connectorCaller\(req\)/);
+    expect(ROUTES.filter((x) => noSignIn(x.pattern)).map((x) => x.pattern).sort()).toEqual(["/api/v1/connector/pair", "/connect/token"]);
+    expect(readdirSync(SIGN_IN_FLOW).length).toBeGreaterThan(0);
   });
 });
 

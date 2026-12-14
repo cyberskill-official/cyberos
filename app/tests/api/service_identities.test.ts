@@ -26,11 +26,12 @@ import { POST as propose } from "@/app/api/v1/god/acts/route";
 import { GET as readDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 
 const APP = join(__dirname, "../..");
-const API = join(APP, "src/app/api");
+/** Every route of src/app, /api and /connect (T-CH01-02) alike, except the sign-in flow under /auth, which no credential uses. */
+const SIGN_IN_FLOW = join(APP, "src/app/auth");
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 type Handler = (req: Request, c?: unknown) => Promise<Response>;
 const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
-const ROUTES = walk(API).filter((f) => f.endsWith(`${sep}route.ts`)).map((file) => {
+const ROUTES = walk(join(APP, "src/app")).filter((f) => f.endsWith(`${sep}route.ts`) && !f.startsWith(SIGN_IN_FLOW + sep)).map((file) => {
   const segs = relative(join(APP, "src/app"), file).split(sep).slice(0, -1);
   const params: Record<string, string> = {};
   const concrete = segs.map((s) => { const m = /^\[(\w+)\]$/.exec(s); if (!m) return s; params[m[1]] = randomUUID(); return params[m[1]]; });
