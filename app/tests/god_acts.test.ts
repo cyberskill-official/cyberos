@@ -155,8 +155,8 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
       await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "unnamed_kind", id, actor: holder })).rejects.toThrow(/unnamed_kind has no plain name/);
     });
   });
-  it("the schema test: every table of schema public is a subject an act names, other than god.ts's GOD_KINDS_NEVER_NAMED, only the GOD record (T-GOD03-03, T-GOD03-04, DEC-430)", async () => {
-    expect([...GOD_KINDS_NEVER_NAMED]).toEqual(["god_record"]);
+  it("the schema test: every table of schema public is a subject an act names, other than god.ts's GOD_KINDS_NEVER_NAMED, the GOD record and the entitlement's tables (T-GOD03-03, T-GOD03-04, DEC-430; ADR-018 point 5, migration 0198)", async () => {
+    expect([...GOD_KINDS_NEVER_NAMED].sort()).toEqual(["entitlement_fetch_switches", "entitlement_files", "entitlement_signers", "god_record", "installation"]);
     // every table of schema public, whatever its key type: named unless god.ts lists it, both ways. A table with no primary key is
     // one an act cannot name, so it fails here (T-GOD03-04)
     const kinds = await q<{ k: string; named: boolean; key: string[] | null }>(`
@@ -164,7 +164,7 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where n.nspname = 'public' and c.relkind in ('r', 'p') order by 1`);
     expect(kinds.length).toBeGreaterThan(90);
-    expect(kinds.filter((r) => !r.named).map((r) => r.k)).toEqual([...GOD_KINDS_NEVER_NAMED]);
+    expect(kinds.filter((r) => !r.named).map((r) => r.k)).toEqual([...GOD_KINDS_NEVER_NAMED].sort());
     expect(kinds.filter((r) => r.key === null).map((r) => r.k)).toEqual([]);
     // the kinds with no uuid id are subjects too: the journal by its entry number, an identity by its user_id, a composite key
     for (const k of ["journal", "service_identities", "installation_settings", "project_profiles", "request_log", "pairing_failures"])

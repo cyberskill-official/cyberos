@@ -138,7 +138,7 @@ describe("AC-65 no route of the GUI or API starts an owner recovery", () => {
 // seeded member, and on the staging branch that grant stays after the run.
 describe.skipIf(!!process.env.STAGING_DATABASE_URL)("AC-65 the lock-out drill: no holder's GOD act cancels a pending owner recovery (T-GOD03-08)", () => {
   const acts = (path: string, body: unknown) => new Request(`http://test.local/api/v1/god/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const REFUSED = { error: "FORBIDDEN", reason: "recovery_cancel_not_owner", message: "[god:recovery_cancel_not_owner] Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act." };
+  const REFUSED = { error: "FORBIDDEN", reason: "god:recovery_cancel_not_owner", message: "[god:recovery_cancel_not_owner] Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act." };
   it("the cancel route refuses the holder; the act route refuses an act of the cancel, and an act that clears the pending recovery is refused when approved", async () => {
     await q(`select grant_god($1, $2, $3)`, [U.demo, U.stephen, rid()]);
     const started = await start();
@@ -160,7 +160,7 @@ describe.skipIf(!!process.env.STAGING_DATABASE_URL)("AC-65 the lock-out drill: n
         args: { p_fields: { owner_recovery_email: null, owner_recovery_started_at: null, owner_recovery_decision_id: null } }, requestId: rid() })));
       expect(change.status, label).toBe(201);
       const approved = await res(approvalRoute(acts(`acts/${change.body.act_id}/approval`, { statementSha256: change.body.statement_sha256, requestId: rid() }), ctx({ actId: change.body.act_id })));
-      expect(approved, label).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "recovery_cancel_not_owner", message: expect.stringMatching(/^\[god:recovery_cancel_not_owner\] /) } });
+      expect(approved, label).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "god:recovery_cancel_not_owner", message: expect.stringMatching(/^\[god:recovery_cancel_not_owner\] /) } });
     }
     expect(await world()).toEqual(before);
     as(U.stephen);
