@@ -1,6 +1,6 @@
 # T-STATE02-01: the routes and screens whose answer changes
 
-This note is the delivery list of T-STATE02-01 (spec REQ-UI-02, AC-92; plan section 6 row 92). PRG-3580 cites it.
+This note is the delivery list of T-STATE02-01 (spec REQ-UI-02, AC-92; plan section 6 row 92). PRG-3606 cites it.
 
 ## What changes
 
