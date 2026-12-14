@@ -4347,6 +4347,352 @@ class StatusCheck(unittest.TestCase):
                 else:
                     self.assertNotRegex(out, notmerge); self.assertRegex(out, local)
 
+class GodHolderRecords(unittest.TestCase):
+    """AC-GRANT-02 (REQ-MERGE-06, plan §6 row GRANT-02; T-MERGE01-19) on a fixture project that sdd_init.py scaffolds:
+    its [roles] god lists the approver "Kit Tester" and the holder "kit-agent". A row of the holder carries the plain
+    label "kit-agent for Kit Tester" in its actor cell."""
+
+    VALUES = {"name": "Kit Pilot", "owner": "Kit Tester", "approver": "Kit Tester", "evidence_reviewer": "Kit Reviewer",
+              "god": "none", "approvers": "kit-tester,kit-reviewer", "exempt": "kit-tester", "branch": "main"}
+    HOLDER = "kit-agent for Kit Tester"
+    GRANT = "| DEC-001 | 2099-01-01 10:01 +0700 | **GOD granted.** god-grant:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"
+
+    def setUp(self):
+        sys.path.insert(0, str(TOOL.parent))
+        import sdd_init
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-holder-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root, _ = sdd_init.init(self.tmp / "pilot", self.VALUES, out=lambda *_: None)
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=self.root, check=True)
+        self.set_god('["Kit Tester", "kit-agent"]')
+        self.commit()
+
+    def set_god(self, value):
+        p = self.root / "sdd/sdd.toml"
+        p.write_text(re.sub(r"(?m)^god = .*$", f"god = {value}", p.read_text(encoding="utf-8"), count=1), encoding="utf-8")
+
+    def commit(self):
+        g = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false", *a],
+                                      cwd=self.root, capture_output=True, check=True)
+        g("add", "-A"); g("commit", "-q", "--allow-empty", "-m", "fixture")
+
+    def records(self, decisions, progress=(), session=True, docs=False):
+        """Writes `decisions` and `progress` rows inside one analyst session (PRG-003 to the last row), each decision
+        named in the standing register, and runs the check. With `docs`, the generated status blocks are written again
+        first (they list the gate verdicts)."""
+        prg = ["| PRG-003 | 2099-01-01 10:00 +0700 | session:start — analyst session: fixture | in progress | Claude (analyst) | f |"] if session else []
+        prg += list(progress)
+        prg += [f"| PRG-{len(prg) + 3:03d} | 2099-01-01 10:59 +0700 | session:end — fixture | reported complete | Claude (analyst) | next: none |"] if session else []
+        with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f: f.write("".join(r + "\n" for r in decisions))
+        with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f: f.write("".join(r + "\n" for r in prg))
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f:
+            f.write("".join(f"\n- fixture {re.match(r'[|] (DEC-[0-9]+)', r).group(1)}\n" for r in decisions))
+        if docs:
+            subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py"), "--write"], env={**os.environ, "SDD_ROOT": str(self.root)},
+                           check=True, capture_output=True)
+        self.commit()
+        return run(self.root)
+
+    def holder_dec(self, n, text, minute=10):
+        return f"| DEC-{n:03d} | 2099-01-01 10:{minute:02d} +0700 | {text} | {self.HOLDER} (analyst) | f |"
+
+    def test_the_arrival_list_and_a_holders_rows(self):
+        progress = [f"| PRG-004 | 2099-01-01 10:20 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                    "| PRG-005 | 2099-01-01 10:21 +0700 | other work | reported complete | Claude (analyst) | f |"]
+        code, out = self.records([self.GRANT, self.holder_dec(2, "**A decision of the holder.**"),
+                                  "| DEC-003 | 2099-01-01 10:30 +0700 | **Renewed.** god-renew:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |",
+                                  self.holder_dec(4, "**Another.** god-revoke:kit-agent", 40)], progress)
+        self.assertEqual(code, 0, out[-3000:])   # the holder's own god-revoke: token is not read
+        listed = re.search(r"kit-agent: granted by DEC-001 .*?\n((?:    .*\n)*)", out)
+        self.assertTrue(listed, out[-3000:])   # the renewal does not restart the list
+        self.assertEqual(re.findall(r"^    (\S+)", listed.group(1), re.M), ["DEC-002", "DEC-004", "PRG-004"])
+
+    def test_the_arrival_list_goes_by_position(self):
+        """Round 3, M-1: a back-dated row of the holder, or one whose time cannot be read, cannot shorten the list."""
+        progress = [f"| PRG-004 | 2099-01-01 10:20 +0700 | other work | reported complete | Claude (analyst) | f |",
+                    f"| PRG-005 | 2099-01-01 09:00 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                    f"| PRG-006 | soon | holder work with no time | reported complete | {self.HOLDER} (analyst) | f |"]
+        code, out = self.records([self.GRANT, self.holder_dec(2, "**A back-dated decision of the holder.**", 0)
+                                  .replace("2099-01-01 10:00", "2099-01-01 09:00")], progress)
+        listed = re.search(r"kit-agent: granted by DEC-001 .*?\n((?:    .*\n)*)", out)
+        self.assertTrue(listed, out[-3000:])
+        self.assertEqual(re.findall(r"^    (\S+)", listed.group(1), re.M), ["DEC-002", "PRG-005", "PRG-006"])
+
+    def test_with_no_progress_row_after_the_grant_every_holder_row_is_listed(self):
+        """Round 3 security review, S-2: with no progress row dated at or after the grant, the list cannot place the
+        progress rows, so it lists each progress row of the holder (fail closed)."""
+        progress = [f"| PRG-003 | 2099-01-01 09:00 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                    "| PRG-004 | 2099-01-01 09:10 +0700 | other work | reported complete | Claude (analyst) | f |"]
+        code, out = self.records([self.GRANT], progress, session=False)
+        listed = re.search(r"kit-agent: granted by DEC-001 .*?\n((?:    .*\n)*)", out)
+        self.assertTrue(listed, out[-3000:])
+        self.assertEqual(re.findall(r"^    (\S+)", listed.group(1), re.M), ["PRG-003"])
+
+    def listed(self, out):
+        m = re.search(r"kit-agent: granted by DEC-001 .*?\n((?:    .*\n)*)", out)
+        self.assertTrue(m, out[-3000:])
+        return re.findall(r"^    (\S+)", m.group(1), re.M)
+
+    def test_a_later_dated_row_cannot_move_the_anchor(self):
+        """Round 3 security review of 08b10ac2e: the progress rows are placed by the number of progress rows at the
+        commit before the event's commit, not by a stated time. A row with a later date, appended after a back-dated row
+        of the holder, does not move that row out of the list."""
+        self.records([self.GRANT], session=False)   # the grant's own commit; no progress row is dated after it
+        code, out = self.records([], [f"| PRG-003 | 2099-01-01 09:00 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                                      "| PRG-004 | 2099-01-01 12:00 +0700 | later work | reported complete | Claude (analyst) | f |"], session=False)
+        self.assertEqual(self.listed(out), ["PRG-003"])
+
+    def test_a_later_dated_row_cannot_save_a_former_holders_row(self):
+        self.revoke()
+        self.records([self.GRANT], [f"| PRG-003 | 2099-01-01 10:05 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.records(["| DEC-002 | 2099-01-01 10:30 +0700 | **Revoked.** god-revoke:kit-agent | Kit Tester (decision) | f |"], session=False)
+        code, out = self.records([], [f"| PRG-004 | 2099-01-01 10:20 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                                      "| PRG-005 | 2099-01-01 11:30 +0700 | later work | reported complete | Claude (analyst) | f |"], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("PRG-004 carries the label kit-agent for Kit Tester", out)
+        self.assertNotIn("PRG-003 carries the label", out)   # written before the revocation's commit
+
+    def test_an_end_by_non_renewal(self):
+        """Coordinator decision on merge01-19-nonrenewal-revoke: an end by non-renewal has no god-revoke: row. The commit
+        that moves the holder into [[roles.former]] places its rows: the rows before it count, the rows after it fail,
+        whatever time they state."""
+        override = f"**Set aside.** override:C-12 subject:{'d' * 40}"
+        self.records([self.GRANT, self.holder_dec(2, override)],
+                     [f"| PRG-004 | 2099-01-01 10:15 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |"])
+        self.revoke()   # the move into [[roles.former]], with until 10:30
+        self.records([], ["| PRG-006 | 2099-01-01 10:59 +0700 | Grant DEC-001 not renewed at the monthly review | done | Claude (analyst) | f |"], session=False)
+        code, out = self.records([], session=False)
+        self.assertEqual(code, 0, out[-3000:])   # the rows before the move still count
+        code, out = self.records([self.holder_dec(3, override, 20)],
+                                 [f"| PRG-007 | 2099-01-01 10:20 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        for late in ("DEC-003", "PRG-007"):
+            self.assertIn(f"{late} carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until", out)
+        for old in ("DEC-002", "PRG-004"):
+            self.assertNotIn(f"{old} carries the label", out)
+
+    def test_a_move_git_cannot_place(self):
+        """With no commit that moves the holder into [[roles.former]] (here the move is not committed), no row of the
+        former holder counts (fail closed)."""
+        self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}")])
+        self.revoke(commit=False)
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("DEC-002 carries the label kit-agent for Kit Tester", out)
+
+    def regrant(self, second_entry):
+        """A grant, an end by non-renewal, a new grant and a second end by non-renewal (review of 2d119b94e, H-1). The
+        second end either moves the `until` of the one [[roles.former]] entry to 11:30, or, with `second_entry`, adds a
+        second entry with that `until`."""
+        p = self.root / "sdd/sdd.toml"
+        self.records([self.GRANT], [f"| PRG-004 | 2099-01-01 10:15 +0700 | holder work 1 | reported complete | {self.HOLDER} (analyst) | f |"])
+        self.revoke()   # the first end: until 10:30, in its own commit
+        self.records([], ["| PRG-006 | 2099-01-01 10:40 +0700 | Grant DEC-001 not renewed | done | Claude (analyst) | f |"], session=False)
+        self.set_god('["Kit Tester", "kit-agent"]')   # the new grant; the first [[roles.former]] entry stays
+        code, out = self.records(["| DEC-002 | 2099-01-01 10:50 +0700 | **GOD granted again.** god-grant:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"],
+                                 [f"| PRG-007 | 2099-01-01 10:55 +0700 | holder work 2 | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 0, out[-3000:])
+        self.set_god('["Kit Tester"]')   # the second end
+        if second_entry:
+            with open(p, "a", encoding="utf-8") as f: f.write('\n[[roles.former]]\nrole = "god"\nname = "kit-agent"\nuntil = "2099-01-01 11:30 +0700"\n')
+        else:
+            p.write_text(p.read_text(encoding="utf-8").replace("2099-01-01 10:30 +0700", "2099-01-01 11:30 +0700"), encoding="utf-8")
+        self.commit()
+        code, out = self.records([], ["| PRG-008 | 2099-01-01 11:40 +0700 | Grant DEC-002 not renewed | done | Claude (analyst) | f |"], session=False)
+        self.assertEqual(code, 0, out[-3000:])   # the rows of both grants count: the end is the end of the latest grant
+        code, out = self.records([], [f"| PRG-009 | 2099-01-01 11:00 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("PRG-009 carries the label kit-agent for Kit Tester", out)
+        for old in ("PRG-004", "PRG-007"):
+            self.assertNotIn(f"{old} carries the label", out)
+
+    def test_a_regrant_then_a_second_end(self):
+        self.regrant(second_entry=False)
+
+    def test_a_regrant_with_a_second_former_entry(self):
+        """A row counts when any [[roles.former]] entry of the name covers its time."""
+        self.regrant(second_entry=True)
+
+    def test_a_revoke_then_a_regrant_then_an_end_by_non_renewal(self):
+        """Round-2 review of 36b54bd5a, L-11: a grant ends by its god-revoke: row, a new grant follows, and the new grant
+        ends by non-renewal. The god-revoke: row is before the latest god-grant: row, so the move commit after the new
+        grant places the end: the rows of both grants pass, and a later row fails. The failure names the latest `until`
+        of the name (L-9)."""
+        p = self.root / "sdd/sdd.toml"
+        self.records([self.GRANT], [f"| PRG-004 | 2099-01-01 10:15 +0700 | holder work 1 | reported complete | {self.HOLDER} (analyst) | f |"])
+        self.revoke(commit=False)   # the first end: a god-revoke: row, and the move with until 10:30
+        self.records(["| DEC-002 | 2099-01-01 10:30 +0700 | **Revoked.** god-revoke:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"],
+                     session=False)
+        self.set_god('["Kit Tester", "kit-agent"]')   # the new grant; the first [[roles.former]] entry stays
+        code, out = self.records(["| DEC-003 | 2099-01-01 10:50 +0700 | **GOD granted again.** god-grant:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"],
+                                 [f"| PRG-006 | 2099-01-01 10:55 +0700 | holder work 2 | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 0, out[-3000:])
+        self.set_god('["Kit Tester"]')   # the end by non-renewal: a second entry with until 11:30
+        with open(p, "a", encoding="utf-8") as f: f.write('\n[[roles.former]]\nrole = "god"\nname = "kit-agent"\nuntil = "2099-01-01 11:30 +0700"\n')
+        self.commit()
+        code, out = self.records([], ["| PRG-007 | 2099-01-01 11:40 +0700 | Grant DEC-003 not renewed | done | Claude (analyst) | f |"], session=False)
+        self.assertEqual(code, 0, out[-3000:])   # PRG-004 and PRG-006 pass
+        code, out = self.records([], [f"| PRG-008 | 2099-01-01 11:00 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("PRG-008 carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until 2099-01-01 11:30 +0700", out)
+        for old in ("PRG-004", "PRG-006"):
+            self.assertNotIn(f"{old} carries the label", out)
+
+    def test_a_move_with_a_name_in_another_case(self):
+        """Review of 2d119b94e, L-6: the move commit writes the name in another case, and a later commit changes only the
+        case. The search ignores the case, so the move commit is the end, and a row after it fails."""
+        p = self.root / "sdd/sdd.toml"
+        self.set_god('["Kit Tester", "KIT-AGENT"]')
+        self.commit()
+        self.records([self.GRANT], [f"| PRG-003 | 2099-01-01 10:15 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |"], session=False)
+        self.set_god('["Kit Tester"]')
+        with open(p, "a", encoding="utf-8") as f: f.write('\n[[roles.former]]\nrole = "god"\nname = "Kit-Agent"\nuntil = "2099-01-01 10:30 +0700"\n')
+        self.commit()   # the move, with the name in another case
+        # no progress row before PRG-004 is dated after `until`, so only the move commit can place PRG-004
+        self.records([], [f"| PRG-004 | 2099-01-01 10:20 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                          "| PRG-005 | 2099-01-01 11:00 +0700 | later work | reported complete | Claude (analyst) | f |"], session=False)
+        p.write_text(p.read_text(encoding="utf-8").replace('name = "Kit-Agent"', 'name = "kit-agent"'), encoding="utf-8")
+        self.commit()   # a change of the case only
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("PRG-004 carries the label kit-agent for Kit Tester", out)
+        self.assertNotIn("PRG-003 carries the label", out)
+
+    def test_with_no_commit_of_the_grant_every_holder_row_is_listed(self):
+        """When git cannot place the grant row (here it is not committed), every progress row counts as after it."""
+        self.records([], [f"| PRG-003 | 2099-01-01 09:00 +0700 | holder work | reported complete | {self.HOLDER} (analyst) | f |",
+                          "| PRG-004 | 2099-01-01 12:00 +0700 | later work | reported complete | Claude (analyst) | f |"], session=False)
+        with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f: f.write(self.GRANT + "\n")
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write("\n- fixture DEC-001\n")
+        self.assertEqual(self.listed(run(self.root)[1]), ["PRG-003"])
+
+    def revoke(self, until="2099-01-01 10:30 +0700", commit=True):
+        """Moves the holder to [[roles.former]] with `until` (M-2, round 3), in its own commit unless `commit` is False."""
+        self.set_god('["Kit Tester"]')
+        with open(self.root / "sdd/sdd.toml", "a", encoding="utf-8") as f:
+            f.write(f'\n[[roles.former]]\nrole = "god"\nname = "kit-agent"\nuntil = "{until}"\n')
+        if commit: self.commit()
+
+    def test_a_former_holders_rows(self):
+        """M-2 (owner decision, round 3): after the revocation, the rows the holder wrote while it held the role still
+        count; a row after `until` fails."""
+        body = "Agent review: 0 findings\n".encode()
+        digest = hashlib.sha256(body).hexdigest()
+        subject = "c" * 40
+        verdict = (f"**Gate 1.** gate:1 verdict:approve subject:{subject[:8]} review: agent sdd-reviewer reviewed:{subject} "
+                   f"sha256:{digest} findings: 0 high, 0 medium, 0 low")
+        revoked = "| DEC-004 | 2099-01-01 10:30 +0700 | **Revoked.** god-revoke:kit-agent | Kit Tester (decision); Claude (analyst, record) | f |"
+        old_rows = [self.GRANT, self.holder_dec(2, verdict), self.holder_dec(3, f"**Set aside.** override:C-12 subject:{'d' * 40}", 20), revoked]
+        cases = {"old rows pass": (old_rows, None),
+                 "a row after until": (old_rows + [self.holder_dec(5, f"**Late.** override:C-12 subject:{'d' * 40}", 40)], "DEC-005"),
+                 "a verdict after until": (old_rows + [self.holder_dec(5, verdict, 40)], "DEC-005")}
+        for name, (decs, late) in cases.items():
+            with self.subTest(name):
+                self.setUp(); self.revoke()
+                report = self.root / "sdd/records/evidence/review.md"
+                report.parent.mkdir(parents=True, exist_ok=True); report.write_bytes(body)
+                code, out = self.records(decs, docs=True)
+                self.assertNotIn("DEC-002 records a gate verdict", out)
+                self.assertNotIn("DEC-003 records override:C-12 but its author cell names no GOD holder", out)
+                self.assertNotIn("DEC-002 carries the label", out); self.assertNotIn("DEC-003 carries the label", out)
+                if late is None:
+                    self.assertEqual(code, 0, out[-3000:])
+                else:
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertIn(f"{late} carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until 2099-01-01 10:30 +0700", out)
+        # round 3 security review, S-1: a row appended after the god-revoke: row fails, whatever time it states
+        late_dec = self.holder_dec(5, f"**Back-dated.** override:C-12 subject:{'d' * 40}", 20)
+        late_prg = [f"| PRG-004 | 2099-01-01 10:35 +0700 | other work | reported complete | Claude (analyst) | f |",
+                    f"| PRG-005 | 2099-01-01 10:20 +0700 | back-dated holder work | reported complete | {self.HOLDER} (analyst) | f |"]
+        for name, (decs, progress, late) in {"a back-dated decision row after the revoke row": (old_rows + [late_dec], [], "DEC-005"),
+                                             "a back-dated progress row after the revocation": (old_rows, late_prg, "PRG-005")}.items():
+            with self.subTest(name):
+                self.setUp(); self.revoke()
+                code, out = self.records(decs, late_prg if progress else (), docs=True)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertIn(f"{late} carries the label kit-agent for Kit Tester, but kit-agent held roles.god only until", out)
+                self.assertNotIn("DEC-003 carries the label", out)
+        # with no god-revoke: row, the move into [[roles.former]] places the rows: rows committed after it fail
+        self.setUp(); self.revoke()
+        code, out = self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}")])
+        self.assertEqual(code, 1, out[-3000:]); self.assertIn("DEC-002 carries the label kit-agent for Kit Tester", out)
+        # an until that cannot be read fails closed (sdd_config reports it too)
+        self.setUp(); self.revoke("later")
+        code, out = self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}"), revoked])
+        self.assertEqual(code, 1, out[-3000:])
+
+    def test_grant_tokens(self):
+        cases = {"no grant": ([], "no decision row of the approver Kit Tester carries god-grant:kit-agent"),
+                 "a holder's grant": ([self.holder_dec(1, "god-grant:kit-agent")], "carries god-grant:kit-agent"),
+                 "revoked": ([self.GRANT, "| DEC-002 | 2099-01-01 10:10 +0700 | **Revoked.** god-revoke:kit-agent | Kit Tester (decision) | f |"],
+                             "its latest grant token row DEC-002 is god-revoke:kit-agent"),
+                 "another login": ([self.GRANT.replace("god-grant:kit-agent", "god-grant:kit-agent2")], "carries god-grant:kit-agent")}
+        for name, (decs, needle) in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                code, out = self.records(decs)
+                self.assertEqual(code, 1, out[-3000:]); self.assertIn(needle, out)
+        self.setUp()
+        code, out = self.records([self.GRANT.replace("god-grant:kit-agent", "god-grant:Kit-Agent"),
+                                  "| DEC-002 | 2099-01-01 10:10 +0700 | **Revoked, then granted again.** god-revoke:kit-agent | Kit Tester (decision) | f |",
+                                  "| DEC-003 | 2099-01-01 10:20 +0700 | **Granted.** god-grant:KIT-AGENT | Kit Tester (decision) | f |"])
+        self.assertEqual(code, 0, out[-3000:])   # case ignored; the latest token row decides
+
+    def test_a_holders_decision_row_outside_an_analyst_session(self):
+        code, out = self.records([self.GRANT, self.holder_dec(2, "**x**")], session=False)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertIn("DEC-002 is a decision row of kit-agent for Kit Tester outside an analyst session (C-35, REQ-MERGE-06)", out)
+
+    def test_a_holders_gate_verdict(self):
+        body = "Agent review: 0 findings\n".encode()
+        digest = hashlib.sha256(body).hexdigest()
+        subject = "c" * 40
+        good = f"gate:1 verdict:approve subject:{subject[:8]} review: agent sdd-reviewer reviewed:{subject} sha256:{digest} findings: 0 high, 0 medium, 0 low"
+        cases = {"good": (good, None),
+                 "no review": (f"gate:1 verdict:approve subject:{subject[:8]}", "without `review: <kind>"),
+                 "another subject": (good.replace(f"reviewed:{subject}", f"reviewed:{'d' * 40}"), "without a review of its subject cccccccc"),
+                 "a finding": (good.replace("0 low", "1 low"), "without a review with no finding (0 high, 0 medium, 1 low)"),
+                 "no report": (good.replace(digest, "e" * 64), "without a report under sdd/records/evidence/ with SHA-256 eeeeeeeeeeee"),
+                 "a short reviewed SHA": (good.replace(f"reviewed:{subject}", f"reviewed:{subject[:12]}"), "without `review: <kind>"),
+                 "a kind with a space": (good.replace("agent sdd-reviewer", "agent sdd reviewer"), "without `review: <kind>")}
+        for name, (text, needle) in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                report = self.root / "sdd/records/evidence/review.md"
+                report.parent.mkdir(parents=True, exist_ok=True); report.write_bytes(body)
+                code, out = self.records([self.GRANT, self.holder_dec(2, f"**Gate 1.** {text}")])
+                if needle is None:
+                    self.assertNotIn("records a gate verdict", out)
+                else:
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertIn(f"DEC-002 records a gate verdict of kit-agent for Kit Tester {needle}", out)
+
+    def test_the_authorizer_of_a_main_push_is_the_approver_only(self):
+        hashes = f"0001_init.sql SHA-256 {'a' * 64}, configuration digest SHA-256 {'b' * 64}"
+        row = lambda actor: f"| PRG-004 | 2099-01-01 10:20 +0700 | Main migrated: {hashes} | reported complete | {actor} | main-schema:0001_init |"
+        for actor, want in (("Kit Tester (authorization); Claude (push)", 0), ("kit-agent (authorization); Claude (push)", 1),
+                            (f"{self.HOLDER} (authorization); Claude (push)", 1)):
+            with self.subTest(actor):
+                self.setUp()
+                code, out = self.records([self.GRANT], [row(actor)])
+                self.assertEqual(code, want, out[-3000:])
+                if want: self.assertIn("PRG-004 records a main-database push (main-schema:) without who authorized it", out)
+
+    def test_a_holders_override_reads_as_the_god_holders(self):
+        code, out = self.records([self.GRANT, self.holder_dec(2, f"**Set aside.** override:C-12 subject:{'d' * 40}")])
+        self.assertNotIn("names no GOD holder", out)
+        self.setUp()
+        code, out = self.records([self.GRANT, f"| DEC-002 | 2099-01-01 10:10 +0700 | **x** override:C-12 subject:{'d' * 40} | Claude for Kit Tester (analyst) | f |"])
+        self.assertIn("DEC-002 records override:C-12 but its author cell names no GOD holder", out)
+
+    def test_only_the_approver_listed_sees_no_change(self):
+        self.set_god('["Kit Tester"]'); self.commit()
+        code, out = self.records([self.holder_dec(1, "**Gate 1.** gate:1 verdict:approve subject:cccccccc")], session=False)
+        self.assertNotIn("GOD holders other than the approver", out)
+        self.assertIn("DEC-001 records a gate verdict not signed by the designated approver Kit Tester", out)
+        self.assertNotIn("outside an analyst session (C-35, REQ-MERGE-06)", out)
+
+
 def num(i): return int(re.search(r"(\d+)$", i).group(1))
 
 

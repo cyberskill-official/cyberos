@@ -114,7 +114,7 @@ describe("Record proof sends one proof per intent", () => {
   it("the control is off while a record is in flight or the page refreshes, and sends the intent's request id", () => {
     const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "deliveries", "[deliveryId]", "ProofActions.tsx"), "utf8");
     expect(src).toMatch(/setBusy\(true\);\s*try \{[\s\S]*\} finally \{ setBusy\(false\); \}/);
-    expect(src).toMatch(/intent\.current = intentRequest\(intent\.current, [^;]+\);\s*const r = await api\(c\.url, \{ \.\.\.c\.body, requestId: intent\.current\.id \}\)/);
+    expect(src).toMatch(/const c = proofCall\([^;]+\);\s*const r = await sendIntent\(c\);/);   // the intent form (T-STATE02-02)
     expect(src).toMatch(/disabled=\{busy \|\| s\.refreshing\} onClick=\{\(\) => void record\(\)\}>Record proof</);
   });
 });

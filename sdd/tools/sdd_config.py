@@ -303,6 +303,12 @@ def _toml_reader():
 
 
 TOML_PARSER = _toml_reader()[1]
+
+
+def loads(text):
+    """The TOML text `text` as a dict, read as load() reads the file (tomllib, else the subset parser). It raises when
+    the text is not TOML. It adds no defaults."""
+    return _toml_reader()[0](text)
 BASELINE_KEYS = {"version": str, "path": str, "tag": str, "marker_id": str, "required": bool, "sha256": str, "bytes": int}
 
 
@@ -434,8 +440,11 @@ def check_values(cfg, missing=()):
     if agent and not LOGIN.fullmatch(agent): problems.append(f"roles.agent_account: {agent!r} is not a GitHub login")
     elif agent and agent.casefold() not in exempt:
         problems.append(f"roles.agent_account: {agent} is not in review.approval_optional_authors — list it there (C-37 v0.11) or leave agent_account empty")
-    if agent and agent.casefold() in approvers:   # the agent approves nothing (C-08, C-37 v0.11)
-        problems.append(f"roles.agent_account: {agent} is in review.approvers — an agent session's account never approves (C-37 v0.11); remove it there")
+    # The agent account approves nothing, also when it is a holder. For another holder this is a rule only (Q28 A, Q29 A,
+    # DEC-503).
+    if agent and agent.casefold() in approvers:
+        problems.append(f"roles.agent_account: {agent} is in review.approvers — an agent session's account never approves, "
+                        "also when it is a holder of roles.god (C-37 v0.11; Q29 A, DEC-503); remove it there")
     if agent and not approvers:   # any non-author's approval would count, the agent's own included (review round 3, L-4)
         problems.append(f"roles.agent_account: {agent} is set but review.approvers is empty, so an approval by any account other than"
                         " the author counts, the agent's included (C-37 v0.11); list the approvers")
@@ -663,6 +672,61 @@ def signers(cell, signing_only=False):
             signs = SIGNING.search(NEGATED.sub(" ", label))
             if name and (not signing_only or not label.strip() or signs): out.append(name)
     return out
+
+
+# --- a GOD holder acting as the approver (REQ-MERGE-05, REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2;
+# T-MERGE01-19). A holder is an entry of [roles] god other than the person that [roles] approver names. A holder label
+# is the plain text "<holder> for <approver>" in an actor cell (for example "cyberskill-agent for Stephen Cheng"). It
+# is not a label in parentheses of signers(). These functions are the one definition that governed_paths.py,
+# review_evidence.py and status.py use. Each check that uses them acts only when holders() is not empty.
+
+def person(name):
+    """A name as the records compare it: spaces collapsed, casefolded. The one rule for a holder's name and login."""
+    return " ".join(str(name).split()).casefold()
+
+
+def holders(roles):
+    """The entries of [roles] god other than the approver, as written (stripped), in their order. `roles` is the [roles]
+    table. An entry that is not a string, or is empty, is not a holder (check_values reports it)."""
+    approver = person(roles.get("approver", "") if isinstance(roles, dict) else "")
+    god = roles.get("god", []) if isinstance(roles, dict) else []
+    return [g.strip() for g in (god if isinstance(god, list) else []) if isinstance(g, str) and g.strip()
+            and person(g) != approver]
+
+
+def name_re(name):
+    """A pattern for `name` as a whole name: its words joined by any spaces, with no letter, digit, "_" or "-" next to
+    it, so "cyberskill-agent" is not found in "cyberskill-agent-2"."""
+    return r"(?<![\w-])" + r"\s+".join(re.escape(w) for w in str(name).split()) + r"(?![\w-])"
+
+
+def _label_re(holder, approver):
+    return re.compile(name_re(holder) + r"\s+for\s+" + name_re(approver), re.I)
+
+
+def holder_label(cell, approver, names):
+    """The first entry of `names` whose holder label "<holder> for <approver>" is in the actor cell `cell`, or None.
+    The comparison ignores case and collapses spaces. With no approver or no names, None."""
+    if not str(approver).strip() or not isinstance(cell, str):
+        return None
+    for name in names:
+        if str(name).strip() and _label_re(name, approver).search(cell):
+            return name
+    return None
+
+
+def names_approver_unlabelled(cell, approver, names):
+    """True when the actor cell `cell` names the approver outside each holder label "<holder> for <approver>" of
+    `names`. The function uses two readings, so it never finds less than the status check. The first reading finds the
+    approver's words as a whole name in the text. The second finds the approver among the names that signers() reads.
+    signers() drops the text in parentheses, so it reads "Stephen(verdict)Cheng" as the approver too. A cell that holds
+    only holder labels does not name the approver."""
+    if not str(approver).strip() or not isinstance(cell, str):
+        return False
+    for name in names:
+        if str(name).strip():
+            cell = _label_re(name, approver).sub(" ; ", cell)
+    return bool(re.search(name_re(approver), cell, re.I)) or person(approver) in signers(cell)
 
 
 def parse_time(text):

@@ -16,6 +16,7 @@ import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { GOD_CARRIED_STATEMENT } from "@/domain/god";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
+import { afterMigration, entitlementOptionsFor } from "./_entitlement";
 import { configFile, tmp, world, type World } from "./_world";
 
 const SIGNER = makeSigner();
@@ -65,6 +66,7 @@ function onPglite(db: PGlite, w: World) {
     if (args.includes("--dry-run")) return { status: 0, stdout: pending.map((f) => ` • ${f}`).join("\n") };
     for (const f of pending) {
       await db.exec(readFileSync(join(cwd, "supabase", "migrations", f), "utf8"));
+      await afterMigration(db, f);   // the entitlement key's row of the release migration (T-ENT01-02)
       await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [f.slice(0, 4), f.slice(5, -4)]);
     }
     return { status: 0, stdout: "Finished supabase db push." };
@@ -78,7 +80,8 @@ async function runUpgrade(db: PGlite, w: World) {
   writeFileSync(a, bytes); writeFileSync(`${a}.sig`, sshsig(bytes, SIGNER));
   const report = join(dir, "upgrade-report.json"), backup = join(dir, "backup");
   const code = await main(["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL,
-    "--target", releaseName(r.manifest as Manifest), "--backup", backup, "--report", report], w.io);
+    "--target", releaseName(r.manifest as Manifest), "--backup", backup, "--report", report,
+    ...await entitlementOptionsFor(db, r, dir, w)], w.io);
   return { code, report: JSON.parse(readFileSync(report, "utf8")) };
 }
 
@@ -103,11 +106,12 @@ describe("the installer's upgrade carries the GOD history into the record (AC-88
     expect((await db.query(`select verify_god_chain($1, $2) as v`, [head.seq, head.sha])).rows).toEqual([{ v: null }]);
     const after = await tableRows(db, [...FLAG_TABLES, "module_events"]);
     // every row kept, held to the columns it had: 0147's god_holders statement columns are null, users.kind is person
-    // a later migration adds a declared core writer (0165, T-AGT01-01): that row is new, and every row that was there is kept
+    // later migrations add declared core writers (0165, T-AGT01-01; 0175, T-ENT01-01): those rows are new, and every row that was
+    // there is kept
     const added = (after.module_core_writers as Record<string, unknown>[] | undefined)?.filter((r) =>
       !(before.module_core_writers as Record<string, unknown>[]).some((b) => b.name === r.name)).map((r) => r.name);
     if (added) {
-      expect(added).toEqual(["service_identity_retired_memberships"]);
+      expect(added).toEqual(["exports_entitled_export", "service_identity_retired_memberships"]);
       after.module_core_writers = (after.module_core_writers as Record<string, unknown>[]).filter((r) => !added.includes(r.name));
     }
     for (const [t, rows] of Object.entries(before)) {

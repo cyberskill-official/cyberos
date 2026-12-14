@@ -16,7 +16,7 @@ const NAMES: Record<string, string> = { speckit: "Spec Kit", openspec: "OpenSpec
 function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: string; c: Cfg; isApprover: boolean; shipped: AdaptersView["shipped"]; migrations: Migration[] }) {
   const [version, setVersion] = useState(c.declared?.version ?? "");
   const { run, busy, region } = useAction();   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
-  const save = (enabled: boolean) => run({ url: `/api/v1/projects/${projectId}/adapters`, body: { adapter: c.adapter, enabled, declared: version ? { version } : {} } },
+  const save = (enabled: boolean) => run({ url: `/api/v1/projects/${projectId}/adapters`, stateful: true, body: { adapter: c.adapter, enabled, declared: version ? { version } : {} } },
     (r) => `Saved as settings version ${r.data.generation}${r.data.probe && !r.data.probe.compatible ? " — incompatible: projections stay disabled" : ""}.`, { lead: "Not saved: " });
   const migrate = (action: "dry_run" | "apply" | "rollback", toVersion?: string, reportSha256?: string) =>
     run({ url: `/api/v1/projects/${projectId}/adapters/migrations`, body: { action, adapter: c.adapter, toVersion, reportSha256 } },

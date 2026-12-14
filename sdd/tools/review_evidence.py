@@ -23,6 +23,20 @@ account and an exempt person alike, covers a pull request only when each of its 
 foreign_commits() reads the commits through the API, every page, and a commit counts only when GitHub shows it as
 verified and its committer's login is the author's. Anything it cannot tell needs an approval.
 
+A GOD holder (REQ-MERGE-05, REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2; T-MERGE01-19). A holder is
+an entry of [roles] god other than the approver (sdd_config.holders()). This rule is for the agent account only, and
+only while it is a holder (Q28 A, DEC-503). For that account, the independent-review comment takes the place of the
+approval of a dangerous pull request. holder_review() reads the issue comments of the pull request through the API, not
+the reviews. It takes the latest comment by that login whose first line has the form COMMENT. That comment must name the
+full head commit SHA and report 0 high, 0 medium and 0 low. These do not pass: a comment by another account, a comment
+in another form, a short SHA, a later comment of that form with a finding, and an edited comment (round 3, H-1). An
+edit of a later comment by that login also stops the comment from counting. The exceptions above still hold: each
+commit must be the holder's own signed commit, and "cannot tell" needs an approval. A pull request with a change kept
+for the approver (governed_paths.KEPT: a kept records line, or any change of sdd/sdd.toml, Q30 A, DEC-503) needs an
+approval by an account in [review] approvers on its head commit.
+While the kit is off, a change of sdd/kit.py or of a workflow file needs that approval too; the comment does not count.
+A holder that is another account follows the ordinary rule. With no holder, nothing here changes.
+
 While the kit is off on the base branch ([kit] off = true in sdd/sdd.toml; plan §23, REQ-KITOFF-02 to -04) the run
 says "kit off since <commit>" and passes without asking for reviews, unless the pull request changes sdd/sdd.toml in
 anything but the off setting alone, or sdd/kit.py, or any workflow file under .github/workflows/ (T-MERGE01-03): then
@@ -103,15 +117,79 @@ def dangerous_changes(base, head, root=None):
                          "by the agent account needs an approval") from None
 
 
+# the first line of the independent-review comment of a holder's dangerous pull request (plan §31 "A GOD holder acting as
+# Stephen" item 2): a full 40-hex head SHA and three counts
+COMMENT = re.compile(r"Independent agent review \(not human\) - head ([0-9a-f]{40}): (\d+) high, (\d+) medium, (\d+) low")
+
+
+def holder_review(author, head, comments):
+    """(passed, line): whether the independent-review comment takes the place of the approval of a holder's dangerous
+    pull request (the one function that decides it, REQ-MERGE-05). `comments` is a callable that returns the issue
+    comments of the pull request in order (oldest first), every page. Only a comment by `author` (compared casefolded)
+    whose first line, stripped, has the form COMMENT counts, and of those only the latest. It passes when that comment
+    names `head` (the full SHA) and its three counts are 0. A failure to read the comments, or no such comment, does not
+    pass (fail closed). An edit can change a finding to 0 or take a comment out of the form. So the check fails when the
+    latest comment of the form was edited, or when a later comment by `author` was edited. A comment is edited when its
+    updated_at is not its created_at, or when one of the two is missing."""
+    try:
+        if comments is None:
+            raise ValueError("no comment reader was given")
+        found = comments()
+    except (Exception, SystemExit) as e:
+        return False, (f"review-evidence: cannot read the independent-review comment ({type(e).__name__}: {e}), so this "
+                       "pull request needs an approval")
+    latest, edited = None, False
+    for c in found if isinstance(found, list) else []:
+        if not isinstance(c, dict):
+            continue
+        login = (c.get("user") or {}).get("login")
+        body = c.get("body")
+        if not isinstance(login, str) or login.casefold() != author.casefold() or not isinstance(body, str):
+            continue
+        made, changed = c.get("created_at"), c.get("updated_at")
+        was_edited = not (isinstance(made, str) and made and made == changed)
+        m = COMMENT.fullmatch((body.split("\n", 1)[0]).strip())
+        if m:
+            latest, edited = m, was_edited
+        elif was_edited:
+            edited = True   # an edit can take a later finding comment out of the form
+    if edited:
+        return False, (f"review-evidence: an independent-review comment by {author}, or a later comment by {author}, was "
+                       "edited after it was posted, so the comment does not count; post a new independent-review comment "
+                       "on the head commit, or get an approval")
+    if latest is None:
+        return False, (f"review-evidence: no independent-review comment by {author} in the form \"Independent agent review "
+                       "(not human) - head <40-hex SHA>: <n> high, <n> medium, <n> low\", so this pull request needs an "
+                       "approval")
+    sha, counts = latest.group(1), tuple(int(n) for n in latest.groups()[1:])
+    if sha != head:
+        return False, (f"review-evidence: the latest independent-review comment by {author} names {sha[:12]}, not the head "
+                       f"commit {head[:12]}, so this pull request needs an approval or a new review of its head")
+    if counts != (0, 0, 0):
+        return False, (f"review-evidence: the latest independent-review comment by {author} on the head commit reports "
+                       f"{counts[0]} high, {counts[1]} medium, {counts[2]} low, so this pull request needs an approval")
+    return True, (f"review-evidence: the independent-review comment by {author} on the head commit {head[:12]} reports 0 "
+                  "high, 0 medium, 0 low, and takes the place of the approval (REQ-MERGE-05)")
+
+
+def is_holder(author, agent, holders):
+    """True when `author` is the agent account ([roles] agent_account) and that account is a holder of [roles] god
+    (Q28 A, DEC-503: the comment path covers only that login). Logins compare casefolded."""
+    import sdd_config
+    return is_agent(author, agent) and sdd_config.person(author) in {sdd_config.person(h) for h in holders}
+
+
 def is_agent(author, agent):
     """True when `agent` ([roles] agent_account of the base branch) is set and names `author`, compared casefolded."""
     return bool(agent) and author.casefold() == agent.casefold()
 
 
-def agent_exception(author, agent, dangerous):
+def agent_exception(author, agent, dangerous, holders=(), head="", comments=None, notes=None):
     """The log lines that say why the agent account's exemption does not cover this pull request, [] when it does or
     when the author is not the agent account. `dangerous` is a callable that returns [(kind, detail)]; it is asked only
-    for the agent account. No callable, or any failure of it, is "cannot tell" (fail closed)."""
+    for the agent account. No callable, or any failure of it, is "cannot tell" (fail closed). When the agent account
+    is a holder (is_holder), a dangerous pull request with no KEPT change is covered when holder_review() passes on
+    `head` and `comments`; the lines that say so go to `notes` (a list) when one is given."""
     if not is_agent(author, agent):
         return []
     try:
@@ -126,7 +204,22 @@ def agent_exception(author, agent, dangerous):
                 "pull request by the agent account needs an approval"]
     if not found:
         return []
-    return [f"dangerous change ({kind}): {detail}" for kind, detail in found] + [
+    lines = [f"dangerous change ({kind}): {detail}" for kind, detail in found]
+    if is_holder(author, agent, holders):
+        try:
+            import governed_paths   # its KEPT is the one declaration of the kind
+        except ImportError:
+            return lines + [GP_MISSING]
+        if any(kind == governed_paths.KEPT for kind, _ in found):
+            return lines + [f"review-evidence: {author} is a holder of [roles] god, and this pull request has a change kept "
+                            "for the approver (REQ-MERGE-06), so it needs an approval on its head commit by an account in "
+                            "[review] approvers; the independent-review comment does not count"]
+        passed, line = holder_review(author, head, comments)
+        if passed:
+            if notes is not None: notes.extend(lines + [line])
+            return []
+        return lines + [line]
+    return lines + [
         f"review-evidence: {author} is the agent account ([roles] agent_account) and this pull request is dangerous "
         "(REQ-MERGE-01), so its exemption does not apply: it needs Stephen's approval on its head commit"]
 
@@ -219,16 +312,20 @@ def commits_exception(author, commits, approvers=()):
         "than its author"]
 
 
-def decide(reviews, author, head, optional_authors, approvers=(), agent="", dangerous=None, commits=None):
+def decide(reviews, author, head, optional_authors, approvers=(), agent="", dangerous=None, commits=None, holders=(),
+           comments=None):
     """(passed, lines): the check's verdict and the log lines explaining it. `agent` is [roles] agent_account of the
     base branch; `dangerous` is asked only when the author is that account (agent_exception); `commits` is asked for
-    every exempt author (commits_exception, foreign_commits)."""
+    every exempt author (commits_exception, foreign_commits). `holders` are the holders of [roles] god of the base
+    branch, and `comments` (a callable) returns the pull request's issue comments, asked only for a holder's dangerous
+    pull request (holder_review)."""
     passing, problems = verdict(reviews, author, head, approvers)
     lines = [f"ok: {login} — {text}" for login, text in passing] + [f"not counted: {p}" for p in problems]
     if author.casefold() in {a.casefold() for a in optional_authors}:
-        lost = agent_exception(author, agent, dangerous) + commits_exception(author, commits, approvers)
+        notes = []
+        lost = agent_exception(author, agent, dangerous, holders, head, comments, notes) + commits_exception(author, commits, approvers)
         if not lost:
-            return True, lines + [f"review-evidence: passed — approval optional for {author} ([review] approval_optional_authors); a human review happens on request"]   # C-37 v0.6, DEC-086
+            return True, lines + notes + [f"review-evidence: passed — approval optional for {author} ([review] approval_optional_authors); a human review happens on request"]   # C-37 v0.6, DEC-086
         lines += lost
     if passing:
         return True, lines + ["review-evidence: passed"]
@@ -250,23 +347,24 @@ class ConfigUnreadable(Exception):
 
 
 def review_config(path=None, root=None):
-    """(exempt authors, approvers): review_roles() without the agent account."""
+    """(exempt authors, approvers): review_roles() without the agent account and the holders."""
     return review_roles(path, root)[:2]
 
 
 def review_roles(path=None, root=None):
-    """(exempt authors, approvers, agent account), read from sdd/sdd.toml as committed at HEAD (the workflow checks out the base
-    branch): the blob's bytes, decoded strictly, never the checked-out file, so a .gitattributes line (such as a
-    working-tree-encoding) cannot change what is read. With no such blob (the pull request that adopts the kit, whose
-    own sdd/sdd.toml the workflow writes out with git show) the file in the working tree is read; `path` reads that
-    file instead (tests). Raises ConfigUnreadable when there is no file, when it is not UTF-8 or not TOML, or when
-    sdd_config (load and check_values, no second validator) reports a problem in [review]: [review] not a table, an
-    unknown key, a wrong type such as `approvers = "zintaen"` or a non-string entry, a malformed or repeated login, a
-    bot exempt from approval, or an approver whose own pull requests could never be approved. The check then fails,
-    whatever the approvals, rather than letting any non-author approval count. A problem
-    outside [review] exempts nobody and keeps the approver list (RV6-F3, REC-AUDIT-004 F-137), so a broken base never
-    widens who may approve. A base this refuses blocks the pull request that repairs it too: only a merge that
-    bypasses the check repairs it."""
+    """(exempt authors, approvers, agent account, holders of [roles] god other than the approver), read from sdd/sdd.toml
+    as committed at HEAD (the workflow checks out the base branch): the blob's bytes, decoded strictly, never the
+    checked-out file, so a .gitattributes line (such as a working-tree-encoding) cannot change what is read. With no
+    such blob (the pull request that adopts the kit, whose own sdd/sdd.toml the workflow writes out with git show) the
+    file in the working tree is read; `path` reads that file instead (tests). Raises ConfigUnreadable when there is no
+    file, when it is not UTF-8 or not TOML, or when sdd_config (load and check_values, no second validator) reports a
+    problem in [review]: [review] not a table, an unknown key, a wrong type such as `approvers = "zintaen"` or a non-
+    string entry, a malformed or repeated login, a bot exempt from approval, or an approver whose own pull requests
+    could never be approved. The check then fails, whatever the approvals, rather than letting any non-author approval
+    count. A problem outside [review] exempts nobody and keeps the approver list (RV6-F3, REC-AUDIT-004 F-137), so a
+    broken base never widens who may approve. A base this refuses blocks the pull request that repairs it too: only a
+    merge that bypasses the check repairs it. With a problem outside [review], the holders are [] (no comment path).
+    """
     import sdd_config
     if path is None:
         raw = _blob(Path(root) if root else sdd_config.ROOT, "HEAD", CONFIG_REL)
@@ -286,9 +384,9 @@ def review_roles(path=None, root=None):
         approvers = list(cfg["review"]["approvers"])
         print("config: problems outside [review] — no author is exempt from the approval; approvers kept: "
               + (", ".join(approvers) if approvers else "[] (any non-author approval counts, as configured)"))
-        return [], approvers, cfg["roles"].get("agent_account", "")
+        return [], approvers, cfg["roles"].get("agent_account", ""), []
     return (list(cfg["review"]["approval_optional_authors"]), list(cfg["review"]["approvers"]),
-            cfg["roles"].get("agent_account", ""))
+            cfg["roles"].get("agent_account", ""), sdd_config.holders(cfg["roles"]))
 
 
 def _review_checked(raw, where):
@@ -664,14 +762,16 @@ def _guarded_changes(base, head, root):
     return sorted(out)
 
 
-def judge(since, author, head, exempt, approvers, reviews, guarded, agent="", dangerous=None, commits=None):
-    """(passed, lines) for a pull request, given the kit's state `since` (None = on). `reviews`, `guarded` and
-    `dangerous` are callables, asked only when the answer needs them. While the kit is off, a pull request of the agent
-    account that changes nothing guarded is still asked for its dangerous changes (REQ-MERGE-01, T-MERGE01-02), and a
-    pull request of any exempt author for its commits (REQ-MERGE-02, T-MERGE01-11: "the same while the kit is off"). An
-    author who is not exempt is asked for neither."""
+def judge(since, author, head, exempt, approvers, reviews, guarded, agent="", dangerous=None, commits=None, holders=(),
+          comments=None):
+    """(passed, lines) for a pull request, given the kit's state `since` (None = on). `reviews`, `guarded`,
+    `dangerous` and `comments` are callables, asked only when the answer needs them. While the kit is off, a pull
+    request of the agent account that changes nothing guarded is still asked for its dangerous changes (REQ-MERGE-01,
+    T-MERGE01-02), and a pull request of any exempt author for its commits (REQ-MERGE-02, T-MERGE01-11: "the same while
+    the kit is off"). An author who is not exempt is asked for neither. A holder's independent-review comment counts
+    only when the pull request changes nothing guarded (REQ-MERGE-05)."""
     if since is None:
-        return decide(reviews(), author, head, exempt, approvers, agent, dangerous, commits)
+        return decide(reviews(), author, head, exempt, approvers, agent, dangerous, commits, holders, comments)
     try:
         g = guarded()
     except ConfigUnfetched as e:
@@ -702,15 +802,16 @@ def judge(since, author, head, exempt, approvers, reviews, guarded, agent="", da
                        "does not change this)"]
     if g == []:
         is_exempt = author.casefold() in {a.casefold() for a in exempt}
-        lost = agent_exception(author, agent, dangerous) + (commits_exception(author, commits, approvers) if is_exempt else [])
+        notes = []
+        lost = (agent_exception(author, agent, dangerous, holders if is_exempt else (), head, comments, notes)
+                + (commits_exception(author, commits, approvers) if is_exempt else []))
         if lost:
             passed, lines = decide(reviews(), author, head, [], approvers)
             who = "the agent account" if is_agent(author, agent) else "an exempt author"
             return passed, [f"kit off since {since}, but this pull request is by {who}, and the exceptions to its "
                             "exemption hold while the kit is off (REQ-MERGE-01, REQ-MERGE-02)"] + lost + lines
         return True, [f"kit off since {since}: the kit is off in this repository, and this pull request changes nothing "
-                      "the review rule still covers while it is off",
-                      f"review-evidence: passed — kit off since {since}"]
+                      "the review rule still covers while it is off"] + notes + [f"review-evidence: passed — kit off since {since}"]
     what = "git cannot tell what this pull request changes" if g is None else f"this pull request changes {', '.join(g)}"
     passed, lines = decide(reviews(), author, head, [], approvers)
     return passed, [f"kit off since {since}, but {what}: the project's review rule applies, with no author exempt"] + lines
@@ -734,6 +835,14 @@ def event_commits():
     return n if isinstance(n, int) and not isinstance(n, bool) else None
 
 
+def fetch_comments(repo, pr):
+    """The pull request's issue comments, every page, as the API lists them (oldest first): the independent-review
+    comment of a holder is an issue comment, not a review (REQ-MERGE-05)."""
+    out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/issues/{pr}/comments?per_page=100", "--jq", ".[]"],
+                         capture_output=True, text=True, check=True, timeout=120).stdout
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+
 def fetch_reviews(repo, pr):
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/reviews", "--jq", ".[]"],
                          capture_output=True, text=True, check=True).stdout
@@ -754,7 +863,7 @@ def main(argv=None):
     since, notes = kit_state("HEAD")   # the workflow checks out the base branch: its configuration and history
     for n in notes: print(n)
     try:
-        exempt, approvers, agent = review_roles()
+        exempt, approvers, agent, holders = review_roles()
     except ConfigUnreadable as e:
         print(f"config: {e}")
         print("review-evidence: failed — sdd/sdd.toml on the base branch cannot be read, or its [review] has a "
@@ -763,7 +872,8 @@ def main(argv=None):
         return 1
     passed, lines = judge(since, author, head, exempt, approvers, lambda: fetch_reviews(repo, pr),
                           lambda: guarded_changes("HEAD", head), agent, lambda: dangerous_changes("HEAD", head),
-                          lambda: foreign_commits(author, head, event_commits(), lambda: fetch_commits(repo, pr)))
+                          lambda: foreign_commits(author, head, event_commits(), lambda: fetch_commits(repo, pr)),
+                          holders, lambda: fetch_comments(repo, pr))
     for line in lines: print(line)
     return 0 if passed else 1
 

@@ -11,14 +11,13 @@ import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest, type ContextSelection, type OpenJob } from "./ContextAndRequest";
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
-import { applyDisabled, intentRequest, type Resp } from "@/ui/outcomes";
+import { applyDisabled, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
 
-const rid = () => crypto.randomUUID();
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
-const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method);
+const call = (url: string): Promise<Resp> => api(url);
 const refused = (what: string, r: Resp) => refusal(r, `${what}: `);
 
 /** A stored proposal of this conversation still to act on, read by the page (REC-AUDIT-005 H3; REQ-J02-07): a proposed AI one can
@@ -53,8 +52,10 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   const aiProposals = (proposals ?? []).filter((x) => x.source === "ai" && x.status === "proposed");
   // one request id per call of an apply intent (this text on this base version; the proposal applied), reused when the same intent
   // is sent again after a call got no answer, so propose and apply replay what happened instead of filing a second proposal that
-  // conflicts with the user's own apply (REC-AUDIT-005 db-discovery-ai-1#7); new ones once the server decided the apply
-  const proposeIntent = useRef<{ key: string; id: string } | null>(null); const applyIntent = useRef<{ key: string; id: string } | null>(null);
+  // conflicts with the user's own apply (REC-AUDIT-005 db-discovery-ai-1#7); new ones once the server decided the apply.
+  // Both calls use the hook's intent form (T-STATE02-02 review M-3). The propose intent does not end on its own success. It ends
+  // when the server decides the apply. `decided` counts the decided applies, and it is the version of the propose intent.
+  const decided = useRef(0);
 
   // re-reads the conversation and returns the response; the caller says what it means (a failed load is not an action's result)
   const refresh = useCallback(async () => {
@@ -94,7 +95,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   });
   const setAssumption = (id: string, status: "confirmed" | "retracted") => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/assumptions/${id}`, body: { status }, method: "PATCH" });
+    const r = await send({ url: `/api/v1/assumptions/${id}`, stateful: true, body: { status }, method: "PATCH" });
     if (r.ok) await done(`Assumption ${status}.`); else s.fail(refused(`Assumption not ${status}`, r));
   });
   // the button that loads disables itself (the box now holds text), so focus goes to the box and the result is announced (REQ-UI-01)
@@ -123,19 +124,19 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     const c = applyCall(aiLoaded && aiProposals.some((x) => x.id === aiLoaded) ? aiLoaded : null, content);
     let id = c.proposalId;
     if (c.propose) {
-      proposeIntent.current = intentRequest(proposeIntent.current, JSON.stringify([base, content]), rid);
-      const p = await call(`/api/v1/conversations/${conversationId}/proposals`, { baseVersion: base, content, source: "manual", requestId: proposeIntent.current.id });
+      const p = await send({ url: `/api/v1/conversations/${conversationId}/proposals`, body: { baseVersion: base, content, source: "manual" },
+        version: decided.current, settled: () => false });
       if (!p?.ok) { s.fail(refused("Not proposed", p)); return; }
       id = (p.data as { proposal_id: string }).proposal_id;
     }
-    applyIntent.current = intentRequest(applyIntent.current, JSON.stringify([id, c.body]), rid);
-    const a = await call(`/api/v1/proposals/${id}/apply`, { ...c.body, requestId: applyIntent.current.id });
+    const a = await send({ url: `/api/v1/proposals/${id}/apply`, body: c.body, settled: (x) => x.ok || x.status === 409 });
     // an apply the server answered has ended an AI proposal whatever the answer (applied, conflicted or refused): the id is dropped
     // and the page reads the list again; an apply that got no answer keeps it, so the retry replays the same apply
     if (a && a.status !== 0) setAiLoaded(null);
-    if (a?.ok || a?.status === 409) { proposeIntent.current = null; applyIntent.current = null; }
+    if (a?.ok || a?.status === 409) decided.current += 1;
     if (a?.status === 409) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); s.fail("Not applied: someone saved a newer draft version (both are shown below)."); if (!c.propose) router.refresh(); return; }
-    if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose) router.refresh(); return; }
+    // only an answer refreshes the page: no answer keeps the page's read, so a retry sends the same id (round 3, H-1)
+    if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose && a?.status !== 0) router.refresh(); return; }
     const v = (a.data as { version: number }).version;
     setVersion(v); setConflict(null); s.say(`Applied to the draft as version ${v}. Approval is unaffected.`, { refresh: !c.propose });
   }
@@ -144,7 +145,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     s.begin();
     const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, body: {} });
     if (r.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
-    else { s.fail(refused("Not discarded", r)); router.refresh(); }
+    else { s.fail(refused("Not discarded", r)); if (r.status !== 0) router.refresh(); }   // only an answer refreshes (H-1)
   });
 
   // the one primary act (REQ-UI-04; F-UX-01): an open question's answer first (the queue's question item); else the proposal waiting:

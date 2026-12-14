@@ -38,7 +38,7 @@ describe("POST /api/v1/god/record/corrections (AC-96)", () => {
     const n = await head();
     for (const who of [U.demo, U.pending]) {
       as(who);
-      expect(await correct({ seq, reason: "x", fields: { operation: "grant" } })).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_corrector" } });
+      expect(await correct({ seq, reason: "x", fields: { operation: "grant" } })).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "god:not_corrector" } });
     }
     as(U.stephen);
     expect(await correct({ seq: n + 100, reason: "x", fields: { operation: "grant" } })).toMatchObject({ status: 404 });

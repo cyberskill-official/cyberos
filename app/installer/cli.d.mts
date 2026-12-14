@@ -15,6 +15,8 @@ export type Io = {
   signer?: string;
   /** In place of installer/signer.pub (tests): the file pinnedSigner reads when `signer` is not given. */
   signerFile?: string;
+  /** In place of the release's entitlement key, installer/entitlement-signer.pub (tests): the key line, or null for none. */
+  entitlementSigner?: string | null;
   nodeVersion?: string;
   /** Tests only (notices verify): the SMTP sink's port and its CA, added to the trusted roots; certificate verification stays on. */
   smtp?: { port?: number; ca?: string };
