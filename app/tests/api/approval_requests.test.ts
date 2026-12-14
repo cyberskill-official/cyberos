@@ -808,6 +808,34 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
     expect(await failure(f.approve(other, holder))).not.toBe("ran");
     expect(await f.count(`decisions where revision_id = $1`, [other.id])).toBe(0);
   });
+  // the security review of 0183 (HIGH; migration 0188): the separation check runs for the holder as well as for S (C-11)
+  it("a holder who has a part in the subject is refused C-11 as S, the screen shows the review condition not met, until another person reviews it", async () => {
+    const { project, pkg } = await f.project(U.stephen, [memberB, holder]);
+    const reviewer = await f.person("Evidence reviewer H");
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, reviewer, U.stephen]);
+    await f.designate(project, reviewer);
+    // Gate 1: the holder authored the revision; S did not, so S's own condition holds
+    const rev = await f.revision(pkg, holder);
+    expect((await rpc("revision_view", [rev.id, holder, "session"])).review_condition_met).toBe(false);
+    expect((await rpc("revision_view", [rev.id, U.stephen, "session"])).review_condition_met).toBe(true);
+    expect(await failure(f.approve(rev, holder))).toBe("C-11");
+    expect(await f.count(`decisions where revision_id = $1`, [rev.id])).toBe(0);
+    await f.review(rev, memberB);
+    expect((await rpc("revision_view", [rev.id, holder, "session"])).review_condition_met).toBe(true);
+    const a = await f.approve(rev, holder);
+    expect(await q(`select actor_id, holder_id from decisions where id = $1`, [a.decision_id])).toEqual([{ actor_id: U.stephen, holder_id: holder }]);
+    // Gate 2: the holder submitted the delivery version
+    const sub = await f.submit(pkg, rev, holder);
+    await f.assess(sub, reviewer);
+    const met = async () => ((await rpc("delivery_view", [sub.delivery, holder, "session"])).submissions as { id: string; review_condition_met: boolean }[])
+      .find((v) => v.id === sub.id)!.review_condition_met;
+    expect(await met()).toBe(false);
+    expect(await failure(f.accept(sub, holder))).toBe("C-11");
+    expect(await f.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
+    await f.deliveryReview(sub, memberB);
+    expect(await met()).toBe(true);
+    expect((await f.accept(sub, holder)).status).toBe("accepted");
+  });
   it("an agent holder records S's Gate 1 verdict only by a GOD act that names channel:approval_needs_session; a runner's agent never (ADR-019 point 4)", async () => {
     const holderAgent = await agentHolder("Gate agent");
     const { pkg } = await f.project(U.stephen, [memberB]);

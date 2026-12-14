@@ -332,8 +332,9 @@ describe("only the declared writers set the mark, and only the acceptance and th
     // god_subject_row reads it for god_read; god_delete_files (0157), which god_dependents calls, walks the subject's dependents)
     // god_act_subject_lock (T-CH01-01, 0163) locks the act's subject by its declared table name for approve_god_act and propose_god_act;
     // T-GOD03-04 (0180): god_row_id and god_key_record put a key into the kind's row type, and god_statement reads the row through
-    // god_subject_row
-    const dynamic = ["export_snapshot", "god_act_subject_lock", "god_change", "god_delete", "god_delete_files", "god_delete_row", "god_key_record", "god_row_id",
+    // god_subject_row; T-GOD03-10 (0183): agent_has_runner reads public.runners only when to_regclass finds it, by a fixed text
+    // with the user passed through USING (no caller input in the text)
+    const dynamic = ["agent_has_runner", "export_snapshot", "god_act_subject_lock", "god_change", "god_delete", "god_delete_files", "god_delete_row", "god_key_record", "god_row_id",
       "god_run_operation", "god_set_aside_record", "god_subject_project", "god_subject_row", "god_subject_sha256"];
     expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name).sort()).toEqual(dynamic);
     for (const n of dynamic) for (const d of functionDefs.filter((x) => x.name === n)) expect(d.header, n).toMatch(/\bSECURITY DEFINER\b/);   // why none can change the role
