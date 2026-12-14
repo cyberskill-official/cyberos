@@ -174,14 +174,17 @@ describe("migration 0091: export_snapshot", () => {
     finally { await db.exec(`reset timezone; reset datestyle; reset extra_float_digits`); }
   });
 
-  it("no secret leaves the database: a live pairing code and the response carrying it are omitted; a used one is exported", async () => {
+  // the review of fc59262e5, H-6 (migration 0186): the database keeps a code's SHA-256 and logs no code, so no plain code is exported
+  it("no secret leaves the database: no plain pairing code is exported; a live code's digest is omitted; a used one's digest is exported", async () => {
     const snap = (await db.query<{ r: Snapshot }>(`select export_snapshot() as r`)).rows[0].r;
     const text = JSON.stringify(snap);
     expect(text).not.toContain(codes.liveCode);
-    expect(text).toContain(codes.usedCode);
+    expect(text).not.toContain(codes.usedCode);
+    expect(text).not.toContain(sha(codes.liveCode));
+    expect(text).toContain(sha(codes.usedCode));
     expect(snap.tables.find((t) => t.name === "pairing_codes")!.omitted).toBe(1);
-    expect(snap.tables.find((t) => t.name === "request_log")!.omitted).toBe(1);
-    expect(snap.tables.filter((t) => t.omitted > 0).map((t) => t.name)).toEqual(["pairing_codes", "request_log"]);
+    expect(snap.tables.find((t) => t.name === "request_log")!.omitted).toBe(0);
+    expect(snap.tables.filter((t) => t.omitted > 0).map((t) => t.name)).toEqual(["pairing_codes"]);
   });
 
   it("SCHEMA_MIGRATION names the newest migration (bump it with every migration: the manifest records it)", () => {
@@ -232,7 +235,8 @@ describe("the export job (in-memory Blob store)", () => {
   it("writes one file per table and the manifest under exports/<identity>/<id>/, each read back and verified", async () => {
     const store = new MemoryExportStore();
     const r = await runExport(client, store, { identity: IDENTITY, now: clock });
-    expect(r).toMatchObject({ schema: "logical-export/1", verified: true, store: "cyberos-blob", omitted: 2, warnings: [], retention: { deleted: [], kept: 1 } });
+    // one row omitted: the live pairing code's; the request log keeps no code (0186, the review of fc59262e5, H-6)
+    expect(r).toMatchObject({ schema: "logical-export/1", verified: true, store: "cyberos-blob", omitted: 1, warnings: [], retention: { deleted: [], kept: 1 } });
     expect(r.prefix).toBe(`exports/${IDENTITY}/${r.export_id}/`);
     const manifest = JSON.parse(new TextDecoder().decode(store.files.get(`${r.prefix}manifest.json`)!.bytes)) as Manifest;
     expect(sha(store.files.get(`${r.prefix}manifest.json`)!.bytes)).toBe(r.manifest_sha256);
@@ -347,14 +351,14 @@ describe("restore proof: export, restore into an empty database, compare every t
     // the restore appends its own GOD record entry and that entry's stream event (T-GOD02-06, 0149): every table is otherwise the export's
     const before = await tableRows(source); const after = await restoredTableRows(target) as Record<string, unknown[]>;
     const nonEmpty = Object.keys(before).filter((t) => before[t].length > 0);
-    // the live pairing code and the response carrying it were never exported, nor the run's own export_runs row (recorded after
-    // its snapshot); every other row is restored exactly
+    // the live pairing code's row (its digest) was never exported, nor the run's own export_runs row (recorded after its snapshot);
+    // every other row is restored exactly
     const exportedId = prefix.split("/")[2];
-    const live = (r: unknown) => JSON.stringify(r).includes(liveCode) || JSON.stringify(r).includes(exportedId);
+    const live = (r: unknown) => JSON.stringify(r).includes(sha(liveCode)) || JSON.stringify(r).includes(exportedId);
     expect(before.export_runs.filter(live)).toHaveLength(1);
     for (const t of Object.keys(before)) expect(after[t], t).toEqual(before[t].filter((r) => !live(r)));
     expect(before.pairing_codes.filter(live)).toHaveLength(1);
-    expect(before.request_log.filter(live)).toHaveLength(1);
+    expect(before.request_log.filter(live)).toHaveLength(0);   // the request log keeps no code (0186, H-6)
     // byte for byte: the target's own export equals the source's, file by file
     const again = new MemoryExportStore();
     const r2 = await runExport(rpcClient(target), again, { identity: IDENTITY });
