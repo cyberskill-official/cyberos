@@ -797,7 +797,8 @@ def holder_of(cell, t=None, row=None):
     `row` (its id) is not after the end of its latest grant (FORMER_LATE). That end is the latest god-revoke: row after
     the latest god-grant: row, or, with no such row, the commit that moved it into [[roles.former]] (former_end()).
     With no time, no row id, or no `until` that can be read, a former holder does not count (fail closed). This is the
-    analyst reading P of M-2, round 3 of T-MERGE01-19; T-MERGE01-21 adds the sentence to the texts."""
+    analyst reading P of M-2, round 3 of T-MERGE01-19. It is now the rule of REQ-MERGE-06 (spec v0.39) and plan v0.44
+    section 31 item 2."""
     if HOLDERS and (h_ := sdd_config.holder_label(cell, ROLES["approver"], HOLDERS)): return h_
     f = former_label(cell)
     if not f or not t or row is None or row in FORMER_LATE[sdd_config.person(f["name"])]: return None

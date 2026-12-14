@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 335 quy tắc, 141 ghi nhận, 41 kỹ thuật nội bộ. 201 mục còn hiệu lực, 190 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 336 quy tắc, 142 ghi nhận, 42 kỹ thuật nội bộ. 203 mục còn hiệu lực, 191 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (94 mục)
 
@@ -3302,7 +3302,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Kỹ thuật nội bộ
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Khi một người mất quyền GOD, kiểm tra tự động báo lỗi cả các dòng họ đã ghi lúc còn quyền.
-- Đã quyết: Sửa code ngay trong PR #702. Các dòng ghi trước ngày hết quyền vẫn hợp lệ. Các dòng ghi sau ngày đó bị báo lỗi. Văn bản đã duyệt sẽ có câu này trong một bản sửa đổi sau.
+- Đã quyết: Sửa code ngay trong PR #702. Các dòng ghi trước ngày hết quyền vẫn hợp lệ. Các dòng ghi sau ngày đó bị báo lỗi. Bản sửa đổi v0.30 đã đưa quy tắc này vào văn bản đã duyệt (DEC-517).
 - Nếu muốn đổi: Hoãn sang task sau. Lợi: PR #702 nhỏ hơn. Hại: kiểm tra tự động báo lỗi sai cho đến khi task sau xong.
 - Nên xem lại: không
 
