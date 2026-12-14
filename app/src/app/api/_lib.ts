@@ -4,7 +4,7 @@
 // The guard: `handle(req, fn)` looks the request's path up in the module declaration (app/src/domain/modules.ts). For a path of a
 // switchable module it first signs the caller in as the route does (a session; for the connector's device routes a paired device's token;
 // for a job the scheduler's secret), then reads the module's state from module_state, the one state function, and only then runs
-// the route. While the module is off a route answers 422 `[module:<id>:off]` (reason `module_off`, with the module and its state)
+// the route. While the module is off a route answers 422 `[module:<id>:off]` (reason `module:module_off`, with the module and its state)
 // and runs nothing; a job logs `skipped: module <id> off` and answers 200, so the scheduler does not retry. A state that cannot be
 // read answers 500 and runs nothing. The core's paths pass untouched. A request already past this check when S switches off still
 // stores nothing: the record-kind trigger of migration 0144 refuses the write in the database.
@@ -165,7 +165,7 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
   return runWithChannel("session", () => signedIn.run({}, async () => { await bearerActor(req); return (await moduleGuard(req)) ?? (await fn()); })).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
-      const reason = e.reason ? { reason: e.reason } : {};   // a team-size refusal's code (REQ-TEAM-10); absent otherwise, so other answers are as before
+      const reason = e.reason ? { reason: e.reason } : {};   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
       const module = e.module ? { module: e.module, state: "off" } : {};   // an off module's refusal names the module and its state (AC-85)
       const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
       return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...token, ...extra }, { status: e.status });

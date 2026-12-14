@@ -84,7 +84,7 @@ describe("S registers, rotates and retires an identity; the credential is shown 
   it("anyone but S is refused 403 `god:not_owner` (never set aside, T-GOD02-04a review round 1, H3); an expiry not in the future is 422", async () => {
     as(U.demo);
     const r = await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: true, expiresAt: later(), requestId: randomUUID() })));
-    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_owner",
+    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "god:not_owner",
       message: "[god:not_owner] Only the organization owner registers an agent or service identity, also not by a GOD act." } });
     as(U.stephen);
     for (const expiresAt of [undefined, "soon", new Date(Date.now() - 1000).toISOString()])
@@ -110,17 +110,17 @@ describe("S registers, rotates and retires an identity; the credential is shown 
     const r = await res(rotate(post({ expiresAt: later(), requestId: randomUUID() }, {}, `http://test.local/api/v1/admin/identities/${id}/credentials`), ctx({ identityId: id })));
     expect(r).toMatchObject({ status: 201, body: { status: "rotated", identity_id: id } });
     credentials.push(r.body.credential);
-    expect(await read(first)).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED", reason: "credential_expired" } });
+    expect(await read(first)).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED", reason: "god:credential_expired" } });
     expect((await read(r.body.credential)).status).toBe(403);
     const t = await res(retire(post({ requestId: randomUUID() }, {}, `http://test.local/api/v1/admin/identities/${id}/retirement`), ctx({ identityId: id })));
     expect(t).toMatchObject({ status: 200, body: { status: "retired", identity_id: id } });
-    expect(await read(r.body.credential)).toMatchObject({ status: 401, body: { reason: "credential_expired" } });
+    expect(await read(r.body.credential)).toMatchObject({ status: 401, body: { reason: "god:credential_expired" } });
   });
   it("an expired credential answers 401 credential_expired; an unknown one 401 with no reason", async () => {
     const { body } = await registerOne();
     await state.db!.query(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 second' where identity = $1`, [body.identity_id]);
     const call = (c: string) => asIdentity(c, (h) => propose(post({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, h, "http://test.local/api/v1/god/acts")));
-    expect(await call(body.credential)).toMatchObject({ status: 401, body: { reason: "credential_expired" } });
+    expect(await call(body.credential)).toMatchObject({ status: 401, body: { reason: "god:credential_expired" } });
     const unknown = await call(`cyos_svc_${"A".repeat(43)}`);
     expect(unknown.status).toBe(401); expect(unknown.body.reason).toBeUndefined();
   });

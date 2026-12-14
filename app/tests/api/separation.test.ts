@@ -1,6 +1,6 @@
 // T-TEAM01-01 deciding evidence, plan §6 row TEAM-06's route part (spec REQ-TEAM-07, AC-TEAM-06 authority and history; ADR-013
 // point 8; migration 0122): only S turns "Require full separation" on or off through PUT /api/v1/admin/separation; a member, an
-// approver, a GOD holder and an unadmitted user are refused 403 with reason not_owner and nothing is written; it is off on a new
+// approver, a GOD holder and an unadmitted user are refused 403 with reason team:not_owner and nothing is written; it is off on a new
 // installation with no history row; each change is one history row with actor and time; an unchanged value writes nothing.
 // Real route on PGlite.
 import { describe, it, expect, beforeAll, vi } from "vitest";
@@ -37,7 +37,7 @@ describe("Require full separation (REQ-TEAM-07, AC-TEAM-06)", () => {
       as(who);
       for (const required of [true, false]) {
         const r = await put({ required, requestId: randomUUID() });
-        expect([r.status, r.body.error, r.body.reason], who).toEqual([403, "FORBIDDEN", "not_owner"]);
+        expect([r.status, r.body.error, r.body.reason], who).toEqual([403, "FORBIDDEN", "team:not_owner"]);
         expect(r.body.message).toMatch(/^\[team:not_owner\] /);
         expect(refusalSentence({ ok: false, status: r.status, data: r.body })).toBe(`${TEAM_CODES.not_owner.sentence} ${TEAM_CODES.not_owner.clears}`);
       }

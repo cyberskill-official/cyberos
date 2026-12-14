@@ -83,7 +83,7 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
   it("refused for the organization owner: 403 god:not_owner, never set aside (DEC-370 B1; T-GOD02-04a review round 1, H3), changing nothing", async () => {
     as(U.stephen);
     const before = await footprint(U.stephen);
-    expect(await end(U.stephen)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_owner",
+    expect(await end(U.stephen)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "god:not_owner",
       message: "[god:not_owner] The organization owner's own admission is not ended, also not by a GOD act." } });
     expect(await footprint(U.stephen)).toEqual(before);
   });
@@ -160,14 +160,14 @@ describe("AC-97: the person who answers for an identity, and another answerable 
     as(U.stephen);
     const u = await person(), heir = await person(), id = await identity(u);
     await rpc("retire_service_identity", [id, U.stephen, randomUUID()]);
-    expect(await give(id, heir)).toMatchObject({ status: 422, body: { error: "UNPROCESSABLE", reason: "identity_retired" } });
+    expect(await give(id, heir)).toMatchObject({ status: 422, body: { error: "UNPROCESSABLE", reason: "god:identity_retired" } });
     expect(await changes(id)).toEqual([]);
     expect(await end(u)).toMatchObject({ status: 200, body: { status: "ended" } });
   });
   it("refused, nothing changed: anyone but S (403), a person not admitted, an identity or no user as the new person (422), an unknown identity (404)", async () => {
     as(U.stephen);
     const u = await person(), heir = await person(), id = await identity(u);
-    for (const who of [U.demo, u, heir]) { as(who); expect(await give(id, heir)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_answerable_changer" } }); }
+    for (const who of [U.demo, u, heir]) { as(who); expect(await give(id, heir)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "god:not_answerable_changer" } }); }
     as(U.stephen);
     // the rule (an act may set it aside) and the fact (no act sets it aside) have their own codes (T-GOD02-08, audit M-4)
     expect(await give(id, U.pending)).toMatchObject({ status: 422, body: { reason: "core:answerable_not_admitted" } });

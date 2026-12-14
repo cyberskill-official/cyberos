@@ -297,6 +297,11 @@ describe("AC-76 the declared states and refusals, and the privileges (ADR-008)",
       expect(html).toContain(v.replace(/'/g, "&#x27;"));
     }
     expect(renderToStaticMarkup(SignInScreen({ signin: "shell-<b>made-up" }))).not.toContain("role=\"alert\"");
+    // a key of Object.prototype is not a reason: nothing renders, and nothing throws (review round 7)
+    for (const k of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
+      const html = renderToStaticMarkup(SignInScreen({ signin: k }));
+      expect(html, k).not.toContain("role=\"alert\""); expect(html, k).not.toContain(k);
+    }
   });
   it("the SQL states and refusal words are the module's", async () => {
     const states = await q<{ s: string }>(`select shell_handover_state(u, e) as s from (values (now(), now() + interval '1 minute'), (null, now() - interval '1 second'), (null, now() + interval '1 minute')) v(u, e)`);

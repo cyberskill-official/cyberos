@@ -166,6 +166,8 @@ export class FakeAuth {
   revoked = new Set<string>();
   /** the callback's users upsert fails, as with the public schema not exposed in the Data API */
   usersFail = false;
+  /** the logout endpoint fails with 500, as when Supabase Auth is down: the session is not revoked */
+  logoutFail = false;
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
@@ -190,6 +192,7 @@ export class FakeAuth {
       return json(s.user);
     }
     if (ep === "POST /auth/v1/logout") {
+      if (this.logoutFail) return json({ code: 500, error_code: "unexpected_failure", msg: "auth down" }, 500);
       const s = this.byAccess.get(auth.replace(/^Bearer /i, ""));
       if (s) this.revoked.add(s.sid);
       return new Response(null, { status: 204 });

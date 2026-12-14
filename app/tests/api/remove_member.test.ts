@@ -44,7 +44,7 @@ describe("the approver's removal that lowers the case is S's act (REQ-TEAM-08, A
       const { p, people } = await project(from - 1); const before = await members(p);
       as(approver);
       const r = await viaRoute(p, people[0]);
-      expect([r.status, r.body.error, r.body.reason]).toEqual([422, "UNPROCESSABLE", "removal_lowers_case"]);
+      expect([r.status, r.body.error, r.body.reason]).toEqual([422, "UNPROCESSABLE", "team:removal_lowers_case"]);
       expect(r.body.message).toMatch(/^\[team:removal_lowers_case\] .*Only the organization owner makes it/);
       // the People tab's refusal: the declared sentence and who clears it, which names the organization owner
       expect(refusalSentence({ ok: false, status: r.status, data: r.body })).toBe(`${TEAM_CODES.removal_lowers_case.sentence} ${TEAM_CODES.removal_lowers_case.clears}`);
@@ -64,7 +64,7 @@ describe("the approver's removal that lowers the case is S's act (REQ-TEAM-08, A
     await q(`select set_full_separation(true, $1, $2)`, [U.stephen, randomUUID()]);
     try {
       as(approver);
-      expect((await viaRoute(p, people[0])).body.reason).toBe("removal_lowers_case");
+      expect((await viaRoute(p, people[0])).body.reason).toBe("team:removal_lowers_case");
     } finally { await q(`select set_full_separation(false, $1, $2)`, [U.stephen, randomUUID()]); }
   });
   it("4 to 3 is allowed as before, and the person's evidence-reviewer designation ends", async () => {

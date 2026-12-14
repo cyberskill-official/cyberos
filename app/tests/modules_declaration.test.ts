@@ -60,7 +60,7 @@ describe("the modules (REQ-MOD-01, REQ-MOD-02)", () => {
     expect(new Set(off.map((r) => r.text)).size).toBe(1);
     for (const m of MODULES.filter((x) => x.switchable)) {
       const e = fromPostgres({ message: off[0].text.replace("%", m.id) });
-      expect(e, m.id).toMatchObject({ code: "UNPROCESSABLE", reason: "module_off", module: m.id, message: moduleOffMessage(m) });
+      expect(e, m.id).toMatchObject({ code: "UNPROCESSABLE", reason: "module:module_off", module: m.id, message: moduleOffMessage(m) });
     }
     // not_owner carries its declared sentence wherever it is raised
     const owner = coded.filter((r) => codeOf(r.text) === "not_owner");

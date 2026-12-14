@@ -7,7 +7,7 @@ import { createElement, type ReactElement } from "react";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { Frame } from "@/ui/Shell";
-import { TURN_INTERVAL_MS, TURN_OFF, countText, readTurn, startTurnRefresh, TurnCountView, type TurnRead } from "@/ui/TurnCount";
+import { SIGN_IN_HREF, TURN_INTERVAL_MS, TURN_OFF, TURN_SIGNED_OUT, countText, readTurn, startTurnRefresh, TurnCountView, type TurnRead } from "@/ui/TurnCount";
 import { MODULES, moduleOffMessage } from "@/domain/modules";
 import { groupQueue, titleFor, turnCount, type QueueView } from "@/ui/steps";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -79,14 +79,14 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
   // T-MOD01-08 audit, L-5: the count's module switched off while the page is open
   it("a module_off answer is read from its code; the refresh hands it on and the part hides the count", async () => {
     const sdd = MODULES.find((m) => m.id === "sdd")!;
-    const off = () => Response.json({ error: "UNPROCESSABLE", reason: "module_off", module: "sdd", state: "off", message: moduleOffMessage(sdd) }, { status: 422 });
+    const off = () => Response.json({ error: "UNPROCESSABLE", reason: "module:module_off", module: "sdd", state: "off", message: moduleOffMessage(sdd) }, { status: 422 });
     expect(await withFetch(async () => off())).toBe(TURN_OFF);
     expect(await withFetch(async () => Response.json({ error: "UNPROCESSABLE", message: "[module:core:off] x" }, { status: 422 }))).toBeNull();
     expect(await withFetch(async () => Response.json({ error: "INTERNAL" }, { status: 500 }))).toBeNull();
     expect(renderToStaticMarkup(createElement(TurnCountView, { n: TURN_OFF }))).toBe("");
     const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
     expect(src).toMatch(/if \(n === TURN_OFF\) return null;/);
-    expect(src).toMatch(/document\.title = n === TURN_OFF \? TITLE : titleFor\(n\);/);
+    expect(src).toMatch(/document\.title = n === TURN_OFF \|\| n === TURN_SIGNED_OUT \? TITLE : titleFor\(n\);/);
   });
   // review round 10, M1 (REQ-DAY-04): SDD switched on again while the page is open shows the count again without a reload
   it("polling continues after TURN_OFF, and a later number shows the count again", async () => {
@@ -108,5 +108,35 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
     expect(src).toMatch(/if \(!poll\) return;/);
     expect(src).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie/);
+  });
+});
+
+// T-STATE02-03 deciding evidence, plan §6 row 94 (spec REQ-DAY-04, AC-94; revision v0.26.8, R3): a read whose answer is 401 (the
+// session ended) has its own signed-out value. The frame shows "Signed out. Sign in again." with a link to the sign-in screen and
+// reads the count no more. "not known" stays for another failed read.
+describe("the frame on an ended session (AC-94)", () => {
+  it("a 401 answer reads as signed out, not as not known", async () => {
+    expect(await withFetch(async () => Response.json({ error: "UNAUTHENTICATED", message: "UNAUTHENTICATED" }, { status: 401 }))).toBe(TURN_SIGNED_OUT);
+    expect(await withFetch(async () => new Response("", { status: 401 }))).toBe(TURN_SIGNED_OUT);
+    expect(await withFetch(async () => Response.json({ error: "FORBIDDEN" }, { status: 403 }))).toBeNull();
+  });
+  it("the frame shows the signed-out text with a link to the sign-in screen", () => {
+    const html = renderToStaticMarkup(createElement(TurnCountView, { n: TURN_SIGNED_OUT }));
+    expect(html).toContain("Signed out. ");
+    expect(html).toContain(`<a href="${SIGN_IN_HREF}">Sign in again.</a>`);
+    expect(html).not.toContain("not known");
+    expect(SIGN_IN_HREF).toBe("/?signin=ended");
+  });
+  it("after a 401 answer the refresh stops: no more reads, on the clock or on a return to the page", async () => {
+    vi.useFakeTimers();
+    const doc = fakeDoc(); const answers: TurnRead[] = [3, TURN_SIGNED_OUT, 4]; const read = vi.fn(async () => answers.shift()!); const seen: TurnRead[] = [];
+    const stop = startTurnRefresh({ doc, read, set: (n) => { seen.push(n); } });
+    await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS * 2);
+    expect(seen).toEqual([3, TURN_SIGNED_OUT]);
+    await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS * 3);
+    doc.fire(); await vi.advanceTimersByTimeAsync(0);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([3, TURN_SIGNED_OUT]);
+    stop();
   });
 });

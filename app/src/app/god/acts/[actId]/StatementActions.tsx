@@ -5,6 +5,7 @@
 // reads the state back from the server.
 import { useAction } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
+import { codeOf } from "@/ui/refusal";
 
 /** The approval's result in words, from the state the server answered. */
 export function approvedText(r: Pick<ApiResult, "data">): string {
@@ -19,7 +20,7 @@ export function cancelledText(r: Pick<ApiResult, "data">): string {
 /** A refusal naming a newer state of the act (stale, or no longer proposed), or of its direction token (no longer valid; revision
  *  v0.26.8), changes what the screen shows: refresh it. */
 export const actStateMoved = (r: Pick<ApiResult, "status"> & { data?: unknown }) =>
-  r.status === 412 || r.status === 409 || (r.data as { reason?: unknown } | null)?.reason === "direction_missing";   // the answer's reason: the bare GOD code (errors.ts)
+  r.status === 412 || r.status === 409 || codeOf(r.data, "god") === "direction_missing";   // the answer's reason, qualified (REQ-UI-02): its bare GOD code
 
 export function StatementActions({ actId, digest, canApprove, canCancel }: { actId: string; digest: string; canApprove: boolean; canCancel: boolean }) {
   const { run, busy, region } = useAction({ lead: "Not done: " });

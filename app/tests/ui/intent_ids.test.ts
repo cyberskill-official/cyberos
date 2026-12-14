@@ -36,7 +36,7 @@ describe("one request id per intent in an action area", () => {
   });
   it("the action hook sends each call with its intent's id and drops it only on that call's success", () => {
     const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "announce.tsx"), "utf8");
-    expect(src).toMatch(/const \[intents\] = useState\(\(\) => intentIds\(rid\)\);/);
+    expect(src).toMatch(/const \[send\] = useState\(\(\) => intentSender\(intentIds\(rid\), api\)\);/);   // useIntentSend (T-STATE02-02)
     expect(src).not.toMatch(/intentRequest/);
   });
 });

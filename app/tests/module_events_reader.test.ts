@@ -75,7 +75,7 @@ describe("the test reader probe (AC-MOD-05; ADR-015 points 3 and 5)", () => {
     for (const reader of ["probe", "sdd", "evolve", "core", "PROBE", ""])
       await expect(read(reader), reader).rejects.toThrow(REFUSED);
     const err = await read("probe").catch((e: Error) => e);
-    expect(fromPostgres({ message: (err as Error).message })).toMatchObject({ code: "FORBIDDEN", reason: "stream_not_permitted" });
+    expect(fromPostgres({ message: (err as Error).message })).toMatchObject({ code: "FORBIDDEN", reason: "module:stream_not_permitted" });
   });
   it("with its entry reads every event of sdd and evolve, in order and by pages, and none of the core's", async () => {
     const sdd = await stream(["sdd", "evolve"]);
@@ -120,7 +120,7 @@ describe("a reader module that is off reads nothing (review round 2, L7)", () =>
       await db.exec("savepoint s");
       const err = await read("probe").catch((e: Error) => e);
       expect((err as Error).message).toMatch(/ERR_UNPROCESSABLE: \[module:probe:off\] this module is off on this installation/);
-      expect(fromPostgres({ message: (err as Error).message })).toMatchObject({ code: "UNPROCESSABLE", reason: "module_off", module: "probe" });
+      expect(fromPostgres({ message: (err as Error).message })).toMatchObject({ code: "UNPROCESSABLE", reason: "module:module_off", module: "probe" });
       await db.exec("rollback to savepoint s");
       await setProbe("on");
       expect(await read("probe")).toEqual(sdd);
