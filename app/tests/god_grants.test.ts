@@ -396,7 +396,7 @@ describe("ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-
       [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id, x.subject_kind, x.subject_id].join(" ");
     expect(e.filter((x) => x.entry_kind === "revocation").map(row).sort())
       .toEqual([...holders.map((h) => ["revocation", "owner_recovery_sign_in", h.user_id, h.granted_by, named, "god_holders", h.id].join(" ")),
-        // the outgoing S's holding as S ends with its own entry, which names the recovery (the review of fc59262e5, H-4; migration 0184)
+        // the outgoing S's holding as S ends with its own entry, which names the recovery (the review of fc59262e5, H-4; migration 0186)
         ["revocation", "owner_recovery_sign_in", outgoing, "", named, "installation_decisions", r.decision_id].join(" ")].sort());
     expect(e.filter((x) => x.entry_kind !== "revocation").map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id, x.subject_kind]))
       .toEqual([["grant", "owner_recovery_sign_in", named, null, named, "installation_decisions"]]);   // the new S holds it as S, with no grant

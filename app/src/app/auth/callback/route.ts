@@ -6,7 +6,7 @@
 // the step, records nothing and continues as before. A failure of the step never blocks the sign-in.
 // Owner recovery (T-OWNER01-02; REQ-DIST-15, AC-65): before that step, recover_owner moves the owner role to the person a pending
 // owner recovery names, at their verified sign-in; any other sign-in gets the same answer and redirect as before.
-// The address of a pending owner recovery (T-GOD03-02; migration 0189, the review of ea4d103c1, M-1): when the users upsert fails
+// The address of a pending owner recovery (T-GOD03-02; migration 0191, the review of ea4d103c1, M-1): when the users upsert fails
 // because another users row holds the address, owner_recovery_users_row moves the address off that row and makes the person's
 // row, but only for the address that the pending recovery names. Then recover_owner runs. Every other sign-in fails as before.
 // The sign-in domain (T-DIST01-01): Google's `hd` is only a hint, so an account outside GOOGLE_WORKSPACE_DOMAIN is signed out here,
@@ -54,7 +54,7 @@ export async function GET(req: Request) {
   const service = transitionClient();
   const displayName: string | null = data.user.user_metadata?.full_name ?? null;
   let { error: upsertError } = await service.from("users").upsert({ id: data.user.id, email: data.user.email ?? "", display_name: displayName }, { onConflict: "id", ignoreDuplicates: true });
-  // another users row holds the address: the database acts only when a pending owner recovery names it (0189). Fixed words only.
+  // another users row holds the address: the database acts only when a pending owner recovery names it (0191). Fixed words only.
   if (upsertError?.code === "23505" && upsertError.message.includes("users_email_key")) {
     try {
       if ((await recoveryUsersRow(service, { userId: data.user.id, displayName, requestId: crypto.randomUUID() })).status === "made") upsertError = null;

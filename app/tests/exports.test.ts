@@ -109,11 +109,11 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
     // (the owner recovery of migration 0111 moves the owner role at a verified sign-in and takes no archive, manifest or record)
     // (0149's record_god_restore appends a restore entry, no role's, citing a backup's manifest digest; it takes no archive, manifest
     // or record: T-GOD02-06; the restore entries are read from the record in application code, v0.26.4)
-    // (0175's end_maintenance_for_owner_recovery ends an open maintenance window for the installer's recovery command; it takes no
+    // (0177's end_maintenance_for_owner_recovery ends an open maintenance window for the installer's recovery command; it takes no
     // archive, manifest or record: T-GOD03-02)
-    // (0176's installation_settings_recovery_fixed is a trigger that refuses a GOD change of the pending recovery's columns; it takes
+    // (0178's installation_settings_recovery_fixed is a trigger that refuses a GOD change of the pending recovery's columns; it takes
     // no archive, manifest or record: T-GOD03-03)
-    // (0189's owner_recovery_users_row makes the users row of the person a pending recovery names, at the sign-in; it takes no
+    // (0191's owner_recovery_users_row makes the users row of the person a pending recovery names, at the sign-in; it takes no
     // archive, manifest or record: T-GOD03-02)
     expect(importers.rows.map((r) => r.proname).sort()).toEqual(["cancel_owner_recovery", "end_maintenance_for_owner_recovery", "import_project_archive",
       "installation_settings_recovery_fixed", "owner_recovery_pending", "owner_recovery_status", "owner_recovery_users_row",

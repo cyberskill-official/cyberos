@@ -32,7 +32,7 @@ export async function deviceTokenValid(db: SupabaseClient, tokenHash: string): P
   return (await call<boolean>(db, "device_token_valid", { p_token_hash: tokenHash })) === true;
 }
 /** The answer of create_pairing_code. The code comes once, in the first answer. A replay of the same request answers
- *  `issued_before` with no code (migration 0191): the person gets a new code. The pairing code part of the workstation screen
+ *  `issued_before` with no code (migration 0193): the person gets a new code. The pairing code part of the workstation screen
  *  (app/devices/DeviceActions.tsx) reads both states, and tests/ui/pairing_code_state.test.ts checks it. */
 export type PairingCodeIssue = { status: "issued"; code: string; expires_in_seconds: number } | { status: "issued_before" };
 export const createPairingCode = (db: SupabaseClient, actorId: string, requestId: string) => call<PairingCodeIssue>(db, "create_pairing_code", { p_actor: actorId, p_request_id: requestId });

@@ -258,7 +258,7 @@ describe("AC-65 the recovered sign-in through the callback", () => {
     expect((await db.query<{ r: { status: string; reason: string } }>(`select first_owner($1, $2) as r`, [heir.id, randomUUID()])).rows[0].r).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
   });
 
-  // the review of ea4d103c1, M-1 (migration 0189): another users row holds the address that the pending recovery names. (a) An act
+  // the review of ea4d103c1, M-1 (migration 0191): another users row holds the address that the pending recovery names. (a) An act
   // gave the address to another person before the start; (b) an act changed the id of the named person's users row. The users
   // upsert fails on users_email_key; the callback calls owner_recovery_users_row, then recover_owner. The drill makes both states by
   // real GOD acts (tests/first_owner.test.ts); here the rows are written as those acts leave them.

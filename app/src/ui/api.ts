@@ -7,7 +7,7 @@ export async function api(url: string, body?: unknown, method = body === undefin
   let r: Response;
   // A request that got no answer (offline, a dropped connection) is a result with status 0, never a rejection: every caller's
   // not-ok branch then announces it and clears its busy state (REC-AUDIT-005 H12). @/ui/refusal words status 0.
-  try { r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: payload, cache: "no-store" }); }
+  try { r = await fetch(url, { method, headers: { "content-type": "application/json", accept: "application/json" }, body: payload, cache: "no-store" }); }
   catch { return { ok: false, status: 0, data }; }
   try { data = await r.json(); } catch { /* no body */ }
   return { ok: r.ok, status: r.status, data };

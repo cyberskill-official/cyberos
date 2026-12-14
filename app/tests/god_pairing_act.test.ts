@@ -87,7 +87,7 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
       await rpc("set_maintenance", [false, "drill over", U.stephen, rid()]);
     });
   });
-  // the review of fc59262e5, H-6 (migration 0186): the table keeps the code's SHA-256, so no act, entry or log holds a live code
+  // the review of fc59262e5, H-6 (migration 0188): the table keeps the code's SHA-256, so no act, entry or log holds a live code
   it("a code is kept as its SHA-256: the table, the request log, a replay and a GOD act's statement and entry hold no plain code", async () => {
     await withRollback(db, async () => {
       const req = rid();
@@ -96,7 +96,7 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
       expect(code).toMatch(/^[0-9A-F]{20}$/);
       expect(await q(`select user_id from pairing_codes where code_sha256 = $1`, [sha(code)])).toEqual([{ user_id: U.demo }]);
       expect(await q(`select 1 from pairing_codes where code_sha256 = $1 or code_sha256 = lower($1)`, [code])).toEqual([]);
-      // the request log keeps no code, so a replay of the same request answers issued_before, with no code (0191, L-1)
+      // the request log keeps no code, so a replay of the same request answers issued_before, with no code (0193, L-1)
       expect(JSON.stringify(await q(`select response from request_log where request_id = $1`, [req]))).not.toContain(code);
       expect(await rpc("create_pairing_code", [U.demo, req])).toEqual({ status: "issued_before" });
       // an act on the row names its digest: the act, its statement and its entry hold no code
@@ -109,11 +109,11 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
       expect(await rpc("pair_device", [` ${code.slice(0, 10).toLowerCase()}-${code.slice(10)} `, "mac", sha("t7")])).toMatchObject({ status: "paired", user_id: U.demo });
     });
   });
-  // the review of ea4d103c1, L-2 (migration 0191): the migration stops while a GOD act or a GOD record entry names a pairing_codes
+  // the review of ea4d103c1, L-2 (migration 0193): the migration stops while a GOD act or a GOD record entry names a pairing_codes
   // row by its plain code. The review of 2cb808ceb, L-1: it stops only when that code is live (not used and not expired). This runs
   // the migration's check block on such states, and on the state as it is.
-  it("the check of 0191 raises only when a GOD record entry names a live pairing code by its plain code", async () => {
-    const text = readFileSync(join(__dirname, "..", "supabase", "migrations", "0191_pairing_code_replay.sql"), "utf8");
+  it("the check of 0193 raises only when a GOD record entry names a live pairing code by its plain code", async () => {
+    const text = readFileSync(join(__dirname, "..", "supabase", "migrations", "0193_pairing_code_replay.sql"), "utf8");
     const check = /^do \$check\$[\s\S]*?^end \$check\$;/m.exec(text)![0];
     const plain = "ABCDEF0123456789ABCD";
     await withRollback(db, async () => {
@@ -123,7 +123,7 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
       await q(`insert into pairing_codes (code_sha256, user_id, expires_at) values ($1, $2, now() + interval '10 minutes')`, [sha(plain), U.demo]);
       await db.exec("savepoint c");   // the refusal aborts the transaction: the savepoint keeps it usable
       await expect(db.exec(check)).rejects.toThrow(
-        /^0191: a GOD act or a GOD record entry names a pairing code by its plain code\. The code is not used and not expired\. Wait until the expires_at time of its pairing_codes row\. Then run the migration again\.$/);
+        /^0193: a GOD act or a GOD record entry names a pairing code by its plain code\. The code is not used and not expired\. Wait until the expires_at time of its pairing_codes row\. Then run the migration again\.$/);
       await db.exec("rollback to savepoint c");
       await q(`update pairing_codes set used_at = now() where code_sha256 = $1`, [sha(plain)]);
       await db.exec(check);   // a used code is no key

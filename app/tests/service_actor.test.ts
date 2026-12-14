@@ -71,7 +71,7 @@ describe("it is stored as an actor where a person is (ADR-016 point 1)", () => {
     // check of the role's holder, never its actor (owner_never_service on org_admins, never S; role_holder_person_only on
     // memberships, approver_assignments and evidence_reviewer_designations, no membership or role; review round 1, L8; round 4, L-d),
     // and the check of a change of the kind itself (users_kind_fixed: the person whom a pending owner recovery names, and a
-    // holder with no standing statement, stay persons; T-GOD03-02 and T-GOD03-03, migrations 0178 and 0179), never an actor
+    // holder with no standing statement, stay persons; T-GOD03-02 and T-GOD03-03, migrations 0180 and 0181), never an actor
     const limits = (await state.db!.query<{ fn: string }>(`
       select distinct p.proname as fn from pg_trigger t join pg_proc p on p.oid = t.tgfoid
        where not t.tgisinternal and p.prosrc ~ $1 order by 1`, ["\\mkind\\M[\\s\\S]*'(person|service)'"])).rows.map((x) => x.fn);

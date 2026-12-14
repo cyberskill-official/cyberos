@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { buildExport, type Snapshot } from "@/domain/export";
 import { main } from "../../installer/cli.mjs";
 import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
-import { openLocal, seed, U } from "../db";
+import { openLocal, seed, U, openRestoreTarget } from "../db";
 import { installed } from "./_installed";
 import { configFile, tmp, values, world } from "./_world";
 import { mkdtempSync as mkdtempPending } from "node:fs";
@@ -45,7 +45,7 @@ describe("an export taken with seeded keys restores with an empty key table", ()
     expect(snap.tables.map((t) => t.name)).not.toContain("provider_keys");
     const dir = join(tmp(), "export"); writeExport(dir, snap);
     expect(snap.tables.find((t) => t.name === "schema_migrations")).toBeUndefined();
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: await sha(join(dir, "manifest.json")) });
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
   });
@@ -57,7 +57,7 @@ describe("an export taken with seeded keys restores with an empty key table", ()
     snap.tables.push({ name: "provider_keys", columns: cols, key: ["id"], rows: keys, omitted: 0 } as never);
     snap.tables.sort((a, b) => (a.name < b.name ? -1 : 1));
     const dir = join(tmp(), "export-with-keys"); writeExport(dir, snap);
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     await expect(restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: await sha(join(dir, "manifest.json")) })).rejects.toThrow(/holds provider_keys, which no copy may hold/);
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
   });

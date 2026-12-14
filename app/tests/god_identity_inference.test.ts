@@ -473,23 +473,23 @@ describe("a directed agent act's GOD read, delivered at the identity's next requ
     expect(r).toMatchObject({ status: 200, body: { status: "read", act_id: act, kind: "projects", id: state.project } });
     expect(r.body.record).toMatchObject({ id: state.project });
     expect(r.body.sha256).toBe((await q<{ s: string }>(`select subject_sha256 as s from god_acts where id = $1`, [act]))[0].s);
-    expect(await read(directed, act)).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(await read(directed, act)).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
   });
   it("a subject changed since the approval: act_not_usable with nothing returned, and the act stays used", async () => {
     const act = await approvedRead();
     await q(`update projects set name = name || ' (renamed)' where id = $1`, [state.project]);
     const r = await read(directed, act);
-    expect(r).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(r).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
     expect(JSON.stringify(r.body)).not.toContain("renamed");
     expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [act]))[0].used).toBe(true);
   });
   it("another identity's credential, or an act of another operation, is act_not_usable and uses nothing (controls)", async () => {
     const act = await approvedRead();
-    expect(await read(unattended, act)).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(await read(unattended, act)).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
     expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [act]))[0].used).toBe(false);
     const conv = await conversation();
     const queued = await queue(unattended, conv, local);
-    expect(await read(unattended, queued.body.act_id)).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(await read(unattended, queued.body.act_id)).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
     expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [queued.body.act_id]))[0].used).toBe(false);
     await q(`update inference_jobs set status = 'cancelled', expires_at = null where id = $1`, [queued.body.result.job_id]);
     expect(await read(directed, act)).toMatchObject({ status: 200 });          // the holder's own request still takes it
@@ -499,6 +499,6 @@ describe("a directed agent act's GOD read, delivered at the identity's next requ
     const p = await bearerCall(unattended.credential, proposeRoute as never, "/api/v1/god/acts", { body: { operation: "god_read", ruleCodes: ["C-26"],
       subjectKind: "projects", subjectId: state.project, subjectSha256: s, args: {}, requestId: rid() } });
     expect(p.body).toMatchObject({ status: "applied" });
-    expect(await read(unattended, p.body.act_id)).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(await read(unattended, p.body.act_id)).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
   });
 });

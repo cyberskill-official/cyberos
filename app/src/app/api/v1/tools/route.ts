@@ -1,7 +1,9 @@
 // GET /api/v1/tools — the tools the caller may use now (spec REQ-CH-02, REQ-CH-05; ADR-017 point 3; T-CH01-03): each declared tool
 // of the core and of each module that is on, which the caller's rights allow: an `owner` tool for the organization owner only, an
 // `admitted` tool for an admitted person. A caller who is not admitted (an agent or service identity too) sees no tool. The
-// entitlement's filter is T-ENT01-01's. Any sign-in reads it: the browser session, a paired credential or an agent's credential.
+// entitlement's filter (T-ENT01-01; REQ-ENT-04, AC-CH-03): a module that is not entitled lists no tool, whatever its switch, since
+// module_state, the one state function, answers off for it (migration entitlement, module_status), so no second check decides it
+// here. Any sign-in reads it: the browser session, a paired credential or an agent's credential.
 // A tool listed gives no right: its route checks again, as for the browser. Never cached. 200 · 401 · 500 when a read fails.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

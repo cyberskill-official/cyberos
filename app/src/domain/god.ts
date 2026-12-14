@@ -144,7 +144,7 @@ export const GOD_CODES = {
     { sentence: "Only an account whose identities are all Google, with no password, becomes the organization owner.",
       clears: "The person signs in with an account that has only a Google identity." },
     // the causes a GOD act checks at its proposal, and god_change and god_delete when they apply (DEC-370, DEC-402; T-GOD02-05).
-    // Each is settable under revision v0.29 (REQ-GOD-11); 0185 (the review of fc59262e5, H-2) puts back the causes of ADR-016 point 4
+    // Each is settable under revision v0.29 (REQ-GOD-11); 0187 (the review of fc59262e5, H-2) puts back the causes of ADR-016 point 4
     { sentence: "A holding, the organization owner's record and the agents and credentials they name change through a grant, a revocation, a retirement or the end of an admission.",
       clears: "The organization owner, on the People tab or the Organization screen; or a GOD act that names this rule on the record." },
     { sentence: "The installation settings hold the first owner's address and the pending owner recovery, and they are not changed or deleted.",
@@ -253,10 +253,10 @@ export const GOD_CODES = {
       clears: "Nobody: the decisions of the owner's role are kept as made." },
     { sentence: "A GOD act does not change or delete the pending owner recovery in the installation settings.",
       clears: "The person the recovery names signs in, or the organization owner cancels the recovery." },
-    // the review of 0175, M-1 (D-082): the person whom a pending recovery names stays a person
+    // the review of 0177, M-1 (D-082): the person whom a pending recovery names stays a person
     { sentence: "A GOD act does not change whether the person whom a pending owner recovery names is a person or an identity.",
       clears: "The person the recovery names signs in, or the organization owner cancels the recovery." },
-    // the review of fc59262e5, M-7 (migration 0184): the address of a pending recovery stays free for the person it names
+    // the review of fc59262e5, M-7 (migration 0186): the address of a pending recovery stays free for the person it names
     { sentence: "A GOD act does not give the address that a pending owner recovery names to another person.",
       clears: "The person the recovery names signs in, or the organization owner cancels the recovery." }] },
   token_created_fixed: { sentence: "The time when a direction token was made is never changed, also not by a GOD act.",
@@ -350,7 +350,7 @@ export type GodStatusNeverCode = keyof typeof GOD_STATUS_NEVER_CODES;
 /** The causes of god:not_owner that status-form refusals answer as `cause` (who is or becomes S; DEC-403; T-GOD02-04c). Each has
  *  its sentence and who clears it. They are also in GOD_CODES.not_owner.also. first_owner's `closed` is the first-owner step's
  *  cause, declared there. Under revision v0.29 (DEC-427, DEC-507; T-GOD03-01) a GOD act that names god:not_owner sets aside each
- *  cause. Migration 0185 (the review of fc59262e5, H-2) puts back `holding-record`, `owner-row`,
+ *  cause. Migration 0187 (the review of fc59262e5, H-2) puts back `holding-record`, `owner-row`,
  *  `user-admission` and the other causes of ADR-016 point 4, each settable. */
 export const GOD_NOT_OWNER_CAUSES = {
   "current-owner": { sentence: "An owner recovery is not started for the current organization owner's address.",
@@ -371,7 +371,7 @@ export const GOD_NOT_OWNER_CAUSES = {
     clears: "The person signs in with an account that has only a Google identity." },
   // the causes a GOD act checks at its proposal, and god_change and god_delete when they apply (revision v0.26.3, DEC-370; DEC-402;
   // T-GOD02-05). Under revision v0.29 (DEC-427, DEC-430, DEC-507) each row is a subject, and an act that names god:not_owner on the
-  // record sets each cause aside (REQ-GOD-11). Migration 0185 (the review of fc59262e5, H-2) puts back the causes of the rows that
+  // record sets each cause aside (REQ-GOD-11). Migration 0187 (the review of fc59262e5, H-2) puts back the causes of the rows that
   // ADR-016 point 4 names. user-id and user-email do not come back (REQ-GOD-05).
   "holding-record": { sentence: "A holding, the organization owner's record and the agents and credentials they name change through a grant, a revocation, a retirement or the end of an admission.",
     clears: "The organization owner, on the People tab or the Organization screen; or a GOD act that names this rule on the record." },
@@ -659,7 +659,7 @@ export function statusRefusalAnswer(reason: unknown, cause?: unknown):
     const c = typeof cause === "string" && Object.hasOwn(GOD_NOT_OWNER_CAUSES, cause) ? GOD_NOT_OWNER_CAUSES[cause as GodNotOwnerCause] : null;
     const sentence = cause === "closed" ? GOD_CODES.not_owner.also.find((a) => a.sentence.startsWith("The first-owner step"))!.sentence
       : (c?.sentence ?? GOD_CODES.not_owner.sentence);
-    return { error: "FORBIDDEN", reason: "not_owner", message: `[god:not_owner] ${sentence}` };
+    return { error: "FORBIDDEN", reason: "god:not_owner", message: `[god:not_owner] ${sentence}` };
   }
   const sentence = declaredCodeSentence(reason);
   if (sentence === null || typeof reason !== "string") return null;
@@ -1165,8 +1165,11 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
  *  the pending owner recovery's columns of installation_settings and the decisions of the owner's role (the cancel's code), a
  *  token's created_at (token_created_fixed) and the row of the act being applied. Under T-GOD03-04 an act names a row by its table
  *  and its primary key, of any type: a key of one column by its value, a key of more columns by one canonical JSON object of those
- *  columns. So every other table of schema public is a subject, the journal and the kinds keyed by user_id included. */
-export const GOD_KINDS_NEVER_NAMED = ["god_record"] as const;
+ *  columns. So every other table of schema public is a subject, the journal and the kinds keyed by user_id included, except the
+ *  installation id, the release's entitlement keys, the accepted entitlement files and the history of S's switch of the entitlement
+ *  fetch (REQ-ENT-04, ADR-018 point 5, REQ-UPD-02; migration entitlement, T-ENT01-01 and -03). */
+export const GOD_KINDS_NEVER_NAMED = ["god_record", "installation", "entitlement_signers", "entitlement_files",
+  "entitlement_fetch_switches"] as const;
 /** The state of an agent or service identity's credential (REQ-GOD-02; state audit of T-GOD02-08, L-6), in the order the database's
  *  service_credential_state() decides them: retired (its identity is retired); ended (rotated out); expired; else usable. Only a
  *  usable credential signs in (resolve_service_credential). Each with its plain words for the Organization screen. */
@@ -1272,9 +1275,9 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
     "is_current_evidence_reviewer", "is_admitted", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
-    "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_projects", "my_provider_keys_view",
+    "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_paired_credentials", "my_projects", "my_provider_keys_view",
     "notice_mail_settings", "notice_setting_view", "ops_freshness", "org_admin_view", "owner_recovery_view", "package_deliveries",
-    "package_handoffs", "package_view", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
+    "package_handoffs", "package_view", "paired_credentials_admin_view", "paired_credential_id", "pairing_code_matches", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
     "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",
     "projection_files", "projection_source", "provider_keys_admin_view", "recovery_imports_view", "replay",
     "resume_view", "revision_projections", "revision_view", "run_candidates", "separation_view", "staged_attachment",
@@ -1287,6 +1290,10 @@ export const GOD_OUTSIDE_OPERATIONS = {
   // the approval inbox's reads (ADR-019 points 2 and 3; T-AGT01-02). Its four functions that change a request are operations, and
   // their guards ask god_set_aside (revision v0.29, Q32 A, DEC-507: agt01-inbox-setaside settled; T-GOD03-02)
   inbox: ["requests_view", "request_view", "requests_waiting"],
+  // the entitlement (REQ-ENT-04; ADR-018 points 3 to 6; T-ENT01-01 and -03): the vendor's licence term, outside a GOD act. The
+  // installer and the fetch job install a file; the Modules tab reads it; S alone turns the fetch on or off, in the session only
+  entitlement: ["install_entitlement", "installation_id", "current_entitlement", "entitlement_state", "entitlement_view",
+    "entitlement_fetch_state", "set_entitlement_fetch"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job

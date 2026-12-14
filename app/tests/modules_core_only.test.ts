@@ -130,7 +130,7 @@ describe.each([
 
   it("SDD is really off: its routes answer module_off (the checks below are not passing by an SDD that is on)", async () => {
     const r = await res(projects(req("GET", undefined, "http://test.local/api/v1/projects")));
-    expect(r).toMatchObject({ status: 422, body: { reason: "module_off", module: "sdd", state: "off" } });
+    expect(r).toMatchObject({ status: 422, body: { reason: "module:module_off", module: "sdd", state: "off" } });
   });
 
   it("sign-in: a new person's sign-in completes unadmitted, with their users row; S's own sign-in completes as before", async () => {

@@ -54,6 +54,10 @@ export const CHANNEL_CODES = {
    *  the credential's person nor S, 404 with this sentence and no detail, as for a credential that does not exist (DEC-160). */
   not_credential_party: { sentence: "This is refused because only the credential's person and the organization owner see it.",
     clears: "The credential's person or the organization owner revokes it." },
+  /** T-CH01-02 (the coordinator's reading M-4; pending:ch01-bearer-revoke): a bearer on the revoke route revokes only the
+   *  credential that signs the request. A browser session keeps the rules of revoke_paired_credential. */
+  credential_not_self: { sentence: "A credential revokes only itself.",
+    clears: "Revoke another device in the browser, on the Connected devices screen." },
 } as const satisfies Record<string, { sentence: string; clears: string }>;
 export type ChannelCode = keyof typeof CHANNEL_CODES;
 export const isChannelCode = (c: unknown): c is ChannelCode => typeof c === "string" && Object.hasOwn(CHANNEL_CODES, c);
@@ -74,7 +78,9 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   "grant_god", "revoke_god", "correct_god_entry", "set_answerable_person",
   "create_pairing_code", "hand_over_org_admin", "admit_user", "end_admission", "appoint_approver", "set_module_state",
   "cancel_owner_recovery", "create_project", "designate_evidence_reviewer", "set_full_separation",
-  "grant_request", "decline_request"] as const;
+  "grant_request", "decline_request",
+  // T-ENT01-03: S's switch of the entitlement fetch (REQ-UPD-02, ADR-018 point 6)
+  "set_entitlement_fetch"] as const;
 /** The functions that refuse with the `god:` code `session_only` in place of approval_needs_session: these acts are session-only
  *  by the specification (REQ-CH-06, REQ-GOD-05; revision v0.26.8). Each is an operation of a GOD act, and its channel guard asks
  *  god_set_aside for god:session_only, so an applied act that names the code runs it (revision v0.29, Q32 A, DEC-507;

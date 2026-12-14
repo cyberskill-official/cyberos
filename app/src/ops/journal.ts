@@ -35,7 +35,7 @@ export const FORMATS: Readonly<Record<string, readonly string[]>> = {
   "cyberos/decision/v3": ["actor_id", "decided_at", "gate", "generated_scope", "id", "override_id", "package_id", "project_id",
     "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "team_label", "verdict"],   // 0125: v2 plus team_label
   "cyberos/decision/v4": ["actor_id", "decided_at", "gate", "generated_scope", "holder_id", "id", "override_id", "package_id", "project_id",
-    "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "team_label", "verdict"],   // 0183: v3 plus holder_id (D-083)
+    "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "team_label", "verdict"],   // 0185: v3 plus holder_id (D-083)
 };
 export const CURRENT_FORMAT = "cyberos/decision/v4";
 export const DECISION_COLUMNS = FORMATS[CURRENT_FORMAT];

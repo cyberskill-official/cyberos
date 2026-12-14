@@ -220,11 +220,11 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     const answer = (reason: string, message: string) => ({ ok: false, status: 403, data: { error: "FORBIDDEN", reason, message } });
     const ASK = "; ask someone whose role allows it if this needs doing.";
     const cases: Array<[string, string, string]> = [
-      ["not_owner", "[god:not_owner] Only the organization owner grants or revokes GOD.",
+      ["god:not_owner", "[god:not_owner] Only the organization owner grants or revokes GOD.",
         `Only the organization owner grants or revokes the override right${ASK}`],
       ["core:not_owner", "[core:not_owner] Only the organization owner does this.", `Only the organization owner does this${ASK}`],
       ["core:not_admitted", "[core:not_admitted] Only an admitted person does this.", `Only an admitted person does this${ASK}`],
-      ["not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`, `${TEAM_CODES.not_owner.sentence} ${teamClears("not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`)}`],
+      ["team:not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`, `${TEAM_CODES.not_owner.sentence} ${teamClears("not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`)}`],
     ];
     for (const [reason, message, shown] of cases) {
       expect(refusalSentence(answer(reason, message)), message).toBe(shown);

@@ -82,7 +82,7 @@ describe.skipIf(REMOTE)("a person's act through the routes (AC-GOD-02, the state
     expect(p.body.statement_sha256).toBe(sha(p.body.statement));
     const v = await view(p.body.act_id);
     expect(v).toMatchObject({ status: 200, body: { act_id: p.body.act_id, state: "proposed", statement: p.body.statement, can_approve: true, can_cancel: true } });
-    expect(await approve(p.body.act_id, "0".repeat(64))).toMatchObject({ status: 422, body: { reason: "statement_not_approved" } });
+    expect(await approve(p.body.act_id, "0".repeat(64))).toMatchObject({ status: 422, body: { reason: "god:statement_not_approved" } });
     const before = await head();
     const a = await approve(p.body.act_id, p.body.statement_sha256);
     expect(a).toMatchObject({ status: 200, body: { status: "applied", state: "applied", approved_by: U.stephen, entry_seq: before + 1 } });
@@ -103,7 +103,7 @@ describe.skipIf(REMOTE)("a person's act through the routes (AC-GOD-02, the state
     const other = await inst(`?operation=create_project&args=${encodeURIComponent(JSON.stringify({ ...args, p_name: "Another" }))}`);
     expect(other.body.subject_sha256).not.toBe(d.body.subject_sha256);
     expect(await propose({ operation: "create_project", ruleCodes: ["core:not_owner", "channel:approval_needs_session"], subjectKind: "installation", subjectId: zero, subjectSha256: other.body.subject_sha256, args }))
-      .toMatchObject({ status: 412, body: { reason: "subject_stale" } });   // a god: code never set aside (revision v0.26.7)
+      .toMatchObject({ status: 412, body: { reason: "god:subject_stale" } });   // a god: code never set aside (revision v0.26.7)
     const pi = await propose({ operation: "create_project", ruleCodes: ["core:not_owner", "channel:approval_needs_session"], subjectKind: "installation", subjectId: zero, subjectSha256: d.body.subject_sha256, args });
     expect(pi).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "installation" } });
     expect(pi.body.statement).toContain("the installation");
@@ -152,22 +152,22 @@ describe.skipIf(REMOTE)("a person's act through the routes (AC-GOD-02, the state
       expect(mine.status).toBe(404);
       expect(mine.body).toEqual(missing.body);
     }
-    expect(await res(subjectRoute(get(`/api/v1/god/subjects/users/${U.demo}`), ctx({ kind: "users", id: U.demo })))).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
+    expect(await res(subjectRoute(get(`/api/v1/god/subjects/users/${U.demo}`), ctx({ kind: "users", id: U.demo })))).toMatchObject({ status: 403, body: { reason: "god:not_god_holder" } });
     as(U.stephen);
     expect(await cancel(p.body.act_id)).toMatchObject({ status: 200, body: { status: "cancelled" } });
     // a cancelled act is neither approved nor cancelled again: 409 act_not_proposed, a god: code never set aside (revision v0.26.7)
-    expect(await cancel(p.body.act_id)).toMatchObject({ status: 409, body: { reason: "act_not_proposed" } });
-    expect(await approve(p.body.act_id, p.body.statement_sha256)).toMatchObject({ status: 409, body: { reason: "act_not_proposed" } });
+    expect(await cancel(p.body.act_id)).toMatchObject({ status: 409, body: { reason: "god:act_not_proposed" } });
+    expect(await approve(p.body.act_id, p.body.statement_sha256)).toMatchObject({ status: 409, body: { reason: "god:act_not_proposed" } });
     expect(await cancel(p.body.act_id)).toMatchObject({ status: 409 });
   });
   it("refusals at proposal: 403 not_god_holder, 403 with a never-set-aside code, 412 for an old digest, 422 for an undeclared code", async () => {
     as(U.stephen);
     const sub = await digestOf("users", U.stephen);
     as(U.outsider);
-    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub })).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
+    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub })).toMatchObject({ status: 403, body: { reason: "god:not_god_holder" } });
     as(U.stephen);
     // a code no act sets aside; god:not_owner is one an act names from revision v0.29 (T-GOD03-02: tests/god_acts.test.ts)
-    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["god:statement_not_approved"] })).toMatchObject({ status: 403, body: { reason: "statement_not_approved" } });
+    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["god:statement_not_approved"] })).toMatchObject({ status: 403, body: { reason: "god:statement_not_approved" } });
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: "0".repeat(64) })).toMatchObject({ status: 412 });
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["C-99"] })).toMatchObject({ status: 422 });
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: "C-26" })).toMatchObject({ status: 422 });
@@ -176,7 +176,7 @@ describe.skipIf(REMOTE)("a person's act through the routes (AC-GOD-02, the state
     as(U.stephen);
     const p = await propose({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: await digestOf("users", U.demo) });
     await state.db!.query(`update users set display_name = 'Renamed' where id = $1`, [U.demo]);
-    expect(await approve(p.body.act_id, p.body.statement_sha256)).toMatchObject({ status: 412, body: { reason: "statement_stale" } });
+    expect(await approve(p.body.act_id, p.body.statement_sha256)).toMatchObject({ status: 412, body: { reason: "god:statement_stale" } });
     expect((await view(p.body.act_id)).body.state).toBe("stale");
   });
 });
@@ -195,8 +195,8 @@ describe.skipIf(REMOTE)("an agent's acts through the routes (AC-GOD-04)", () => 
     const sub = await digestOf("users", U.outsider);
     as(null);
     const body = { operation: "probe", subjectKind: "users", subjectId: U.outsider, subjectSha256: sub };
-    expect(await propose(body, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "direction_missing" } });
-    expect(await propose({ ...body, directionToken: t.body.token, sessionId: "another" }, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "direction_missing" } });
+    expect(await propose(body, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "god:direction_missing" } });
+    expect(await propose({ ...body, directionToken: t.body.token, sessionId: "another" }, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "god:direction_missing" } });
     const p = await propose({ ...body, directionToken: t.body.token, sessionId: "route-session" }, bearer(directed.credential));
     expect(p).toMatchObject({ status: 201, body: { status: "proposed", approver_id: U.demo } });
     // the agent reads its act but does not approve it
@@ -214,7 +214,7 @@ describe.skipIf(REMOTE)("an agent's acts through the routes (AC-GOD-04)", () => 
     await state.db!.query(`select revoke_direction_token(id, $1, $2) from god_direction_tokens where session_id = 'revoked-session'`, [U.demo, randomUUID()]);
     as(null);
     const refused = await propose({ ...body, directionToken: r.body.token, sessionId: "revoked-session" }, bearer(directed.credential));
-    expect(refused).toMatchObject({ status: 403, body: { reason: "direction_missing", token_state: "revoked" } });
+    expect(refused).toMatchObject({ status: 403, body: { reason: "god:direction_missing", token_state: "revoked" } });
     expect((await propose(body, bearer(directed.credential))).body.token_state).toBeUndefined();
     // the approval route names the state too, when the token is revoked after the proposal; another refusal of the approval has no
     // such field (review of 7977ca3a9, L-1)
@@ -225,7 +225,7 @@ describe.skipIf(REMOTE)("an agent's acts through the routes (AC-GOD-04)", () => 
     expect(waiting).toMatchObject({ status: 201, body: { status: "proposed", approver_id: U.demo } });
     await state.db!.query(`select revoke_direction_token(id, $1, $2) from god_direction_tokens where session_id = 'approval-session'`, [U.demo, randomUUID()]);
     as(U.demo);
-    expect(await approve(waiting.body.act_id, waiting.body.statement_sha256)).toMatchObject({ status: 403, body: { reason: "direction_missing", token_state: "revoked" } });
+    expect(await approve(waiting.body.act_id, waiting.body.statement_sha256)).toMatchObject({ status: 403, body: { reason: "god:direction_missing", token_state: "revoked" } });
     expect((await approve(waiting.body.act_id, "0".repeat(64))).body.token_state).toBeUndefined();
     as(U.stephen);
   });
@@ -251,7 +251,7 @@ describe.skipIf(REMOTE)("an agent's acts through the routes (AC-GOD-04)", () => 
     expect(JSON.stringify(notMaker.body)).not.toMatch(/not_direction_maker|not_owner|answers for/);
     as(U.demo);
     expect((await makeToken({ identityId: randomUUID(), sessionId: "s" })).status).toBe(404);
-    expect(await makeToken({ identityId: unattended.id, sessionId: "s" })).toMatchObject({ status: 422, body: { reason: "identity_unattended" } });
+    expect(await makeToken({ identityId: unattended.id, sessionId: "s" })).toMatchObject({ status: 422, body: { reason: "god:identity_unattended" } });
     expect((await makeToken({ identityId: directed.id, sessionId: "s", expiresAt: new Date(Date.now() - 1000).toISOString() })).status).toBe(422);
     expect((await makeToken({ identityId: directed.id, sessionId: "s", expiresAt: "soon" })).status).toBe(422);
     as(U.stephen);

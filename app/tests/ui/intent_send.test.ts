@@ -70,17 +70,18 @@ describe("the discovery screen sends through the shared hook (UI-1)", () => {
     expect(s).not.toMatch(/\.catch\(\(\) => null\)/);   // api() never rejects (L-12)
     expect(s).not.toMatch(/useActionStatus/);
   });
-  it("Discovery: every write goes through send; only the apply intents keep their own id (intentRequest)", () => {
+  it("Discovery: every write goes through send, the propose-and-apply chain too (T-STATE02-02 review M-3)", () => {
     const s = src(...DISC, "Discovery.tsx");
     for (const fn of ["submitAnswer", "queueQuestion", "addAssumption", "setAssumption", "discard", "applyProposal", "keepMine"])
       expect(s, fn).toMatch(new RegExp(`const ${fn} = \\([^)]*\\) => guard\\(async \\(\\) => \\{`));
-    expect(s.match(/await send\(\{/g)).toHaveLength(5);
+    expect(s.match(/await send\(\{/g)).toHaveLength(7);
+    expect(s).not.toMatch(/intentRequest|requestId/);
     expect(s.match(/requestId: rid\(\)/g)).toBeNull();
   });
   it("ContextAndRequest: add, remove, request and cancel go through send; remove sends its id in the query", () => {
     const s = src(...DISC, "ContextAndRequest.tsx");
     for (const fn of ["add", "remove", "request", "cancel"]) expect(s, fn).toMatch(new RegExp(`const ${fn} = \\([^)]*\\) => guard\\(async \\(\\) => \\{`));
-    expect(s).toMatch(/send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/context\/\$\{x\}`, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
+    expect(s).toMatch(/send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/context\/\$\{x\}`, stateful: true, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
     expect(s).toMatch(/cancel: \(id\) => send\(\{ url: `\/api\/v1\/inference\/jobs\/\$\{id\}\/cancel`, body: \{\} \}\)/);
   });
 });

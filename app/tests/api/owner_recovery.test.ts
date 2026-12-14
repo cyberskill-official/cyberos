@@ -65,7 +65,7 @@ describe("AC-65 the cancel route", () => {
       as(who);
       const r = await post({ decisionId, requestId: rid() });
       // the cancel's own code, which no GOD act sets aside (DEC-429; T-GOD03-01)
-      expect(r, who).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "recovery_cancel_not_owner", message: "[god:recovery_cancel_not_owner] Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act." } });
+      expect(r, who).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "god:recovery_cancel_not_owner", message: "[god:recovery_cancel_not_owner] Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act." } });
     }
     expect(await world()).toEqual(before);
   });
@@ -146,7 +146,7 @@ describe.skipIf(!!process.env.STAGING_DATABASE_URL)("AC-65 the lock-out drill: n
     as(U.demo);
     expect(await post({ decisionId: started.decision_id, requestId: rid() })).toEqual({ status: 403, body: REFUSED });
     const settable = Object.keys(godRuleCodes()).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(c));
-    // the settings row is a row of who is S, so each act names god:not_owner too (0185, the review of fc59262e5, H-2)
+    // the settings row is a row of who is S, so each act names god:not_owner too (0187, the review of fc59262e5, H-2)
     for (const ruleCodes of [["core:record_immutable", "god:not_owner"], settable]) {
       const label = ruleCodes.length > 2 ? "every settable code" : ruleCodes.join();
       // the cancel is no operation of an act: 422, and no act is written

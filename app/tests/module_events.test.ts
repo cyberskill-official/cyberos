@@ -410,7 +410,7 @@ describe("memberships.ended_by: who ended a membership (T-MOD01-05)", () => {
 
 describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-015 points 2 and 3, ADR-016 point 3)", () => {
   it("publish_event is the only function that writes the stream, and with read_module_events the only one that names it", () => {
-    // god_kind_names gives each record kind its plain name (T-GOD03-04, migration 0180); it names the table as a word, and it
+    // god_kind_names gives each record kind its plain name (T-GOD03-04, migration 0182); it names the table as a word, and it
     // neither reads nor writes the stream, so the scan reads it without that one name
     const naming = [...functionBodies]
       .filter(([n, b]) => /\bmodule_events\b/.test(n === "god_kind_names" ? b.replace('"module_events": "module record events",', "") : b))

@@ -16,6 +16,7 @@ import { main } from "../../installer/cli.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
+import { afterMigration, entitlementOptionsFor } from "./_entitlement";
 import { configFile, scanReports, tmp, world, type World } from "./_world";
 
 const SIGNER = makeSigner();
@@ -70,6 +71,7 @@ function onPglite(db: PGlite, w: World) {
     if (args.includes("--dry-run")) return { status: 0, stdout: pending.map((f) => ` • ${f}`).join("\n") };
     for (const f of pending) {
       await db.exec(readFileSync(join(cwd, "supabase", "migrations", f), "utf8"));
+      await afterMigration(db, f);   // the entitlement key's row of the release migration (T-ENT01-02)
       await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [f.slice(0, 4), f.slice(5, -4)]);
     }
     return { status: 0, stdout: "Finished supabase db push." };
@@ -89,7 +91,8 @@ async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"
   w.io.signer = SIGNER.line;
   const report = join(dir, "upgrade-report.json"), backup = backupDir ?? join(dir, "backup");
   const code = await main(["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", operator,
-    "--target", releaseName(r.manifest as Manifest), "--backup", backup, "--report", report, ...extra], w.io);
+    "--target", releaseName(r.manifest as Manifest), "--backup", backup, "--report", report, ...extra,
+    ...await entitlementOptionsFor(db, r, dir, w, extra)], w.io);
   return { code, out: w.output(), report: existsSync(report) ? JSON.parse(readFileSync(report, "utf8")) : null, backup, dir };
 }
 const openWindows = async (db: PGlite) => Number((await db.query<{ n: number }>(`select count(*)::int as n from maintenance_windows where ended_at is null`)).rows[0].n);
@@ -105,7 +108,8 @@ describe.each(["0092", "0093"])("upgrade from the installation of the release up
     expect(r.code).toBe(0);
     expect(r.report.outcome).toBe("upgraded");
     expect(r.report.steps.map((s: { step: string }) => s.step)).toEqual(["authorization", "backup", "recovery flag on", "no writes since the backup",
-      "stored files", "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "deploy", "recovery flag off"]);
+      "stored files", "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)",
+      "installation id", "deploy", "recovery flag off", "entitlement file"]);   // the release brings the entitlement (T-ENT01-02)
     const after = await tableRows(db, FLAG_TABLES);
     // a column a later migration adds (0125: decisions.team_label) is compared on the columns the installation had; the kept rows'
     // values are unchanged, and a verdict recorded before the migration keeps no label (plan §21)

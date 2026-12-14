@@ -1,4 +1,4 @@
-// The review fixes of 0175 (T-GOD03-02; migration god_owner_act_review; revision v0.29; DEC-248 clause 2; D-082, REQ-DIST-15).
+// The review fixes of 0177 (T-GOD03-02; migration god_owner_act_review; revision v0.29; DEC-248 clause 2; D-082, REQ-DIST-15).
 // H-1: a cause of god:not_owner lets an act through only by god_set_aside, when the act applies. The proposal and the approval
 // only refuse early. M-1: inside a GOD act, the kind of the person whom a pending owner recovery names does not change.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";

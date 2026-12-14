@@ -477,7 +477,7 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
 
 // T-TEAM01-03 (plan §6 row 80, journal part; ADR-013 point 6; migration 0125): decisions gains team_label, so the format
 // cyberos/decision/v3 (v2's columns plus team_label) was made current; entries already written under v2 keep verifying under v2.
-// T-GOD03-10 (D-083; migration 0183): decisions gains holder_id, so v4 (v3's columns plus holder_id) is current now.
+// T-GOD03-10 (D-083; migration 0185): decisions gains holder_id, so v4 (v3's columns plus holder_id) is current now.
 describe("T-TEAM01-03: the format cyberos/decision/v3", () => {
   it("v3 is v2's columns plus team_label; v2 is kept unedited", () => {
     expect([...FORMATS["cyberos/decision/v3"]].sort()).toEqual([...FORMATS["cyberos/decision/v2"], "team_label"].sort());
@@ -506,7 +506,7 @@ describe("T-TEAM01-03: the format cyberos/decision/v3", () => {
   });
 });
 
-// T-GOD03-10 (D-083; migration 0183): a holder's verdict names S as actor_id and the holder as holder_id, so the journal hashes
+// T-GOD03-10 (D-083; migration 0185): a holder's verdict names S as actor_id and the holder as holder_id, so the journal hashes
 // holder_id under the format cyberos/decision/v4; entries already written under v3 keep verifying under v3.
 describe("T-GOD03-10: the format cyberos/decision/v4", () => {
   it("v4 is current and is v3's columns plus holder_id; v3 is kept unedited", () => {

@@ -17,6 +17,7 @@ import {
   GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS, DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_STATES, GOD_CORRECTION_FIELDS,
   GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES, GOD_SETTABLE_CODES, GOD_RISK_TEXT,
 } from "@/domain/god";
+import { ENTITLEMENT_NEVER_SET_ASIDE } from "@/domain/entitlement";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
 import { APPROVAL_FUNCTIONS, CHANNEL_RULE_CODES, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
 import { readdirSync, statSync } from "node:fs";
@@ -301,7 +302,7 @@ describe("errors.ts reads [god:<code>] against the declaration (REQ-GOD-11; DEC-
   it("a declared code is the error's reason, with the message as the database wrote it", () => {
     for (const code of Object.keys(GOD_CODES) as GodCode[]) {
       const e = fromPostgres({ message: `ERR_FORBIDDEN: [god:${code}] ${GOD_CODES[code].sentence}` }) as DomainError;
-      expect([e.code, e.reason, e.message], code).toEqual(["FORBIDDEN", code, `[god:${code}] ${GOD_CODES[code].sentence}`]);
+      expect([e.code, e.reason, e.message], code).toEqual(["FORBIDDEN", `god:${code}`, `[god:${code}] ${GOD_CODES[code].sentence}`]);
     }
   });
   it("only god:direction_missing reads a token state from its detail; another code's detail sets none (review of 7977ca3a9, L-1)", () => {
@@ -596,7 +597,7 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     expect([...sessionRaisers].sort()).toEqual(SESSION_CODE_RAISERS);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
     // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), the cancel's
-    // code, which cancel_owner_recovery raises, token_created_fixed, which a trigger function raises (0176, T-GOD03-03), and the three codes of a
+    // code, which cancel_owner_recovery raises, token_created_fixed, which a trigger function raises (0178, T-GOD03-03), and the three codes of a
     // grant's statement, which grant_god raises: from revision v0.29 a declared operation, no longer a function of the act path
     // (T-GOD03-02); a GOD act names none of the three, as each is on the never list
     expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:standing_statement_missing", "god:statement_stale",
@@ -647,6 +648,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       if (rule.has(c) || (c.startsWith("god:") && isGodCode(c.slice(4)))) sorted.refusal++;
       else if (c in GOD_NOT_A_RULE_CODES) sorted.notARule++;
       else if (c in GOD_STATUS_NEVER_CODES) sorted.refusal++;
+      else if ((ENTITLEMENT_NEVER_SET_ASIDE as readonly string[]).includes(c)) sorted.refusal++;   // the entitlement's (T-ENT01-01)
       else undeclared.push(code);
     }
     expect(undeclared, "a bracketed code neither a declared rule code, a GOD code nor declared not a rule").toEqual([]);
@@ -792,11 +794,11 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "god_change#3": "god_acts",
       "god_change#4": "god_acts",
       "god_change#5": "god_acts",
-      "god_change#6": "god_acts",   // 0176 (T-GOD03-03): a foreign key that the change breaks
+      "god_change#6": "god_acts",   // 0178 (T-GOD03-03): a foreign key that the change breaks
       "god_delete#1": "god_acts",
       "god_delete#2": "god_acts",
       "god_delete#3": "god_acts",
-      "god_delete#4": "god_acts",   // 0176 (T-GOD03-03): a foreign key that the delete breaks
+      "god_delete#4": "god_acts",   // 0178 (T-GOD03-03): a foreign key that the delete breaks
       "propose_god_act#1": "god_acts",
       "propose_god_act#2": "god_acts",
       "propose_god_act#3": "god_acts",
@@ -826,8 +828,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "god_acts_guard#4": "god_acts",
       "god_acts_guard#5": "god_acts",
       "god_acts_guard#6": "god_acts",
-      "god_acts_guard#7": "god_acts",   // 0176 (T-GOD03-03): the act being applied does not change its own row
-      "god_acts_guard#8": "god_acts",   // 0177 (the review of 0176, M-1): a GOD change of another act changes only its request_id
+      "god_acts_guard#7": "god_acts",   // 0178 (T-GOD03-03): the act being applied does not change its own row
+      "god_acts_guard#8": "god_acts",   // 0179 (the review of 0178, M-1): a GOD change of another act changes only its request_id
       "god_acts_no_truncate#1": "god_acts",
       "profile_enable_guard#1": "profiles",
       "god_run_operation#3": "god_acts",                  // T-GOD02-04c: a reason no declaration holds
@@ -1112,6 +1114,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "raise_request#10": "god_acts", "raise_request#11": "approval_requests", "raise_request#12": "approval_requests",
       "raise_request#13": "approval_requests", "raise_request#14": "approval_requests", "raise_request#15": "projects",
       "raise_request#16": "approval_requests",
+      "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);

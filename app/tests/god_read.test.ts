@@ -76,10 +76,10 @@ describe("god_change: the named fields of the subject, inside the act that names
     });
   });
   // revision v0.29 (DEC-427, DEC-430, DEC-507; T-GOD03-03): the users row of S, of a holder and of an identity, its address and its
-  // admission included (L7), the sign-in handovers and the installation settings are subjects of a GOD change. Migration 0185 (the
+  // admission included (L7), the sign-in handovers and the installation settings are subjects of a GOD change. Migration 0187 (the
   // review of fc59262e5, H-2) puts back their causes of god:not_owner: an act that changes them names god:not_owner, which sets the
   // cause aside (REQ-GOD-04, REQ-GOD-11). No cause refuses a change of another person's id or address (REQ-GOD-05).
-  it("a person's address changes by an act to any address; S's row, with other fields too, by an act that names god:not_owner (T-GOD03-03; 0185, H-2)", async () => {
+  it("a person's address changes by an act to any address; S's row, with other fields too, by an act that names god:not_owner (T-GOD03-03; 0187, H-2)", async () => {
     await withRollback(db, async () => {
       await signIn(member, "member.signin@example.test");
       const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { email: "other@example.test" } });
@@ -98,7 +98,7 @@ describe("god_change: the named fields of the subject, inside the act that names
         .toEqual({ email: "s.elsewhere@example.test", display_name: "Renamed S" });
     });
   });
-  it("a change of a person's admitted_at or admitted_by is applied by an act that names god:not_owner, which sets user-admission aside (L7; 0185, H-2)", async () => {
+  it("a change of a person's admitted_at or admitted_by is applied by an act that names god:not_owner, which sets user-admission aside (L7; 0187, H-2)", async () => {
     await withRollback(db, async () => {
       const admission = async (id: string) => (await q<{ at: string | null; by: string | null }>(`select admitted_at::text as at, admitted_by::text as by from users where id = $1`, [id]))[0];
       const waiting = randomUUID();
@@ -113,7 +113,7 @@ describe("god_change: the named fields of the subject, inside the act that names
       expect((await admission(waiting)).by).toBe(U.stephen);
     });
   });
-  it("a person who becomes a GOD holder after the proposal: the act is stale, unless it names god:not_owner (T-GOD03-03; 0185, H-2)", async () => {
+  it("a person who becomes a GOD holder after the proposal: the act is stale, unless it names god:not_owner (T-GOD03-03; 0187, H-2)", async () => {
     await withRollback(db, async () => {
       const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { display_name: "Renamed" } });
       const named = await propose("god_change", ["C-26", "god:not_owner"], "users", member, { p_fields: { display_name: "Renamed" } });
@@ -124,7 +124,7 @@ describe("god_change: the named fields of the subject, inside the act that names
       expect((await q<{ d: string }>(`select display_name as d from users where id = $1`, [member]))[0].d).toBe("Renamed");
     });
   });
-  it("a sign-in handover is changed by an act, and a person whose rows include one is proposed for a delete, each by an act that names god:not_owner (T-GOD03-03; 0185, H-2)", async () => {
+  it("a sign-in handover is changed by an act, and a person whose rows include one is proposed for a delete, each by an act that names god:not_owner (T-GOD03-03; 0187, H-2)", async () => {
     await withRollback(db, async () => {
       const [{ id: h }] = await q<{ id: string }>(`insert into shell_handovers (code_hash, challenge, user_id, expires_at) values ($1, $2, $3, now() + interval '1 minute') returning id`,
         ["a".repeat(64), "b".repeat(43), member]);

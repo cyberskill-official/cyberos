@@ -1,7 +1,7 @@
 "use client";
 // Toolkit projections of this revision (T-ADAPT01-01; spec §9; AC-25): exports only — never approval, scope or acceptance.
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
+import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Shell";
 import { downloadZip } from "@/ui/zip";
@@ -15,11 +15,11 @@ export type ProjectionsView = { adapters: Cfg[]; projections: Proj[] };
 const NAMES: Record<string, string> = { speckit: "Spec Kit", openspec: "OpenSpec" };
 
 export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: string; status: string; view: ProjectionsView }) {
-  const { guard, busy, region, s } = useAction(); const [diag, setDiag] = useState<Proj["diagnostics"]>([]);   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
+  const { guard, send, busy, region, s } = useAction(); const [diag, setDiag] = useState<Proj["diagnostics"]>([]);   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const projectable = status === "approved" || status === "superseded";
   const run = (adapter: string) => guard(async () => {
     s.begin(); setDiag([]);
-    const r = await api(`/api/v1/revisions/${revisionId}/projections`, { adapter, requestId: rid() });
+    const r = await send({ url: `/api/v1/revisions/${revisionId}/projections`, body: { adapter } });
     if (!r.ok) { s.fail(refusal(r, "Not projected: ")); setDiag(r.data?.diagnostics ?? []); return; }
     s.say(r.data.status === "unchanged" ? "Already projected for this revision and configuration — the existing projection stands." : `Published ${r.data.files} files (${r.data.losses} losses, ${r.data.gaps} gaps disclosed).`, { refresh: true });
   });

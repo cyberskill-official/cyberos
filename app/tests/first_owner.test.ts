@@ -1174,7 +1174,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
       ] as const) {
         const out = await i.refusal(() => i!.act(holder.id, op, codes, kind, id, args));
         // the settings row is a row of who is S, and a delete of the recovery's decision deletes it too: an act that does not name
-        // god:not_owner is refused that first (0185, the review of fc59262e5, H-2); an act that names it meets the pending
+        // god:not_owner is refused that first (0187, the review of fc59262e5, H-2); an act that names it meets the pending
         // recovery's own refusal
         expect(out, `${label} ${op} ${kind} ${JSON.stringify(args)}`).toMatch(codes.includes("god:recovery_cancel_not_owner")
           ? /^ERR_UNPROCESSABLE: \[core:input_shape\] .*the rule code god:recovery_cancel_not_owner is never set aside/
@@ -1223,9 +1223,9 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.refusal(() => i!.cancel(holder.id, started.decision_id))).toMatch(CANCEL);
   });
 
-  // a reading (migration 0182): a GOD act since the cut on an ended row of the chain counts, also when it changed no column that
+  // a reading (migration 0184): a GOD act since the cut on an ended row of the chain counts, also when it changed no column that
   // says who is S; the rule cannot tell which column an act changed, so the cancel is refused and the owner recovery is the way out
-  it("a GOD change since the cut of an ended org_admins row of the chain refuses the first owner's cancel (the reading of 0182)", async () => {
+  it("a GOD change since the cut of an ended org_admins row of the chain refuses the first owner's cancel (the reading of 0184)", async () => {
     i = await installation();
     const { first, holder } = i;
     const next = await i.signedIn("next");
@@ -1237,7 +1237,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.refusal(() => i!.cancel(first.id, started.decision_id))).toMatch(CANCEL);
   });
 
-  // the review of fc59262e5, H-3 (migration 0184): S's holding as S ends when a GOD act revokes it (REQ-GOD-01). S has no god_holders
+  // the review of fc59262e5, H-3 (migration 0186): S's holding as S ends when a GOD act revokes it (REQ-GOD-01). S has no god_holders
   // row here, so only the holding as S makes S a holder
   it("a holder's act revokes S's holding as S, with no god_holders row of S: S holds GOD no more, and S grants it again with no act", async () => {
     i = await installation();
@@ -1257,7 +1257,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await god()).toBe(true);
   });
 
-  // the review of fc59262e5, H-3 (migration 0184): the recovery that names the current S gives S GOD as S again (REQ-DIST-15)
+  // the review of fc59262e5, H-3 (migration 0186): the recovery that names the current S gives S GOD as S again (REQ-DIST-15)
   it("after a holder's act revoked S's holding as S, the recovery that names S gives S GOD as S again, on a new org_admins row with a grant entry", async () => {
     i = await installation();
     const { first, holder } = i;
@@ -1276,7 +1276,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
       .toEqual([{ holder_id: first.id }]);
   });
 
-  // the review of fc59262e5, H-4 (migration 0184): the recovery ends the outgoing S's holding as S with its own revocation entry
+  // the review of fc59262e5, H-4 (migration 0186): the recovery ends the outgoing S's holding as S with its own revocation entry
   it("the owner recovery writes a revocation entry for the outgoing S's holding as S, also when S has no god_holders row", async () => {
     i = await installation();
     const { first } = i;
@@ -1288,7 +1288,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.xq(`select is_current_god($1) as g`, [first.id])).toEqual([{ g: false }]);
   });
 
-  // the review of fc59262e5, H-5 (migration 0184): no maintenance window starts while a recovery is pending (REQ-DIST-15), so a GOD
+  // the review of fc59262e5, H-5 (migration 0186): no maintenance window starts while a recovery is pending (REQ-DIST-15), so a GOD
   // change does not open an ended window again
   it("while a recovery is pending, a holder's act does not open an ended maintenance window again; the recovered sign-in completes", async () => {
     i = await installation();
@@ -1304,7 +1304,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(r).toMatchObject({ status: "moved", to_user_id: heir.id });
   });
 
-  // the review of fc59262e5, M-7 (migration 0184): while a recovery is pending, no GOD change gives its address to another person,
+  // the review of fc59262e5, M-7 (migration 0186): while a recovery is pending, no GOD change gives its address to another person,
   // so the named person's sign-in does not fail on the unique address
   it("while a recovery is pending, a holder's act does not give the pending address to another person's users row", async () => {
     i = await installation();
@@ -1318,7 +1318,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.xq(`select count(*)::int as n from users where lower(email) = lower($1) and id <> $2`, [heir.email, heir.id])).toEqual([{ n: 0 }]);
   });
 
-  // the review of ea4d103c1, M-1 (migration 0189): two cases that the guard of M-7 does not cover. The callback's users upsert
+  // the review of ea4d103c1, M-1 (migration 0191): two cases that the guard of M-7 does not cover. The callback's users upsert
   // fails on users_email_key; owner_recovery_users_row moves the address off the other row and makes the named person's row, so
   // recover_owner runs. The function acts only for the address that the pending recovery names.
   const signInRow = (x: Installation, who: { id: string; email: string }) =>
@@ -1364,7 +1364,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.owners()).toEqual([heir.id]);
   });
 
-  // the review of 0175 by the drill (migration 0182): an S whom a holder's GOD change made S cancels the pending recovery, when the same change also moves the row's
+  // the review of 0177 by the drill (migration 0184): an S whom a holder's GOD change made S cancels the pending recovery, when the same change also moves the row's
   // effective_from to before the last first-owner decision, or gives the row a new id (the GOD record's entry then names no row)
   for (const fields of [{ effective_from: "2000-01-01T00:00:00+00:00" }, { id: "NEWID" }] as Array<Record<string, string>>) {
     it(`an S made by a GOD change of the current org_admins row that also changes ${Object.keys(fields)[0]} cannot cancel`, async () => {

@@ -7,7 +7,7 @@ import Link from "next/link";
 // place of the C-11 review or the C-10 readiness condition; the verdict names it and is badged (§13, AC-34).
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
+import { api } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
@@ -24,7 +24,7 @@ import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
   content: unknown; is_approver: boolean; is_god: boolean; actor_contributed: boolean; readiness_blockers: string[];
-  /** 0183 (D-083): true when the reader is a current GOD holder and the organization owner is the approver. The reader records
+  /** 0185 (D-083): true when the reader is a current GOD holder and the organization owner is the approver. The reader records
    *  the verdict for the owner, and the decision names both; review_condition_met is then the owner's, as gate1_approve decides
    *  for the owner. reader_member is false for a holder who is no member: the members' controls are not offered. */
   for_owner?: boolean; reader_member?: boolean;
@@ -66,7 +66,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
 
   const approve = (overrideId: string | null = null) => act.guard(async () => {
     s.begin(); setStale(null); setDecided(null);
-    const r = await api(`/api/v1/revisions/${rev.id}/approve`, { subjectSha256: subject, requestId: rid(), overrideId, rationale: gateRationale });
+    const r = await act.send({ url: `/api/v1/revisions/${rev.id}/approve`, body: { subjectSha256: subject, overrideId, rationale: gateRationale } });
     if (r.status === 412) {   // stale client: show the current subject, do not substitute
       const cur = await api(`/api/v1/revisions/${rev.id}/trace`);
       setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); s.fail("Not approved: your view is out of date (see below)."); return;
@@ -77,7 +77,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   });
   const exportBundle = () => act.guard(async () => {
     s.begin();
-    const r = await api(`/api/v1/exports`, { kind: "task-bundle", scope: { revisionId: rev.id }, requestId: rid() });
+    const r = await act.send({ url: `/api/v1/exports`, body: { kind: "task-bundle", scope: { revisionId: rev.id } } });
     if (!r.ok) { s.fail(refusal(r, "Not exported: ")); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     downloadZip(`task-bundle-${r.data.export_id}`, r.data); s.say("Task bundle exported; its contents are listed above.", { refresh: true });
@@ -144,7 +144,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
             {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
-              <button disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
+              <button disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
                 () => setResolutions((cur) => ({ ...cur, [key]: "" })))}>Resolve the finding</button></>}</li>; })}</ul>}</li>; })}</ul>
         {canReview && <p>
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />{" "}

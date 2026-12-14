@@ -84,7 +84,7 @@ export const recoverOwner = (db: SupabaseClient, a: { userId: string; requestId:
   call<RecoverOwnerResult>(db, "recover_owner", { p_actor: a.userId, p_request_id: a.requestId });
 /** The sign-in callback calls this only after its users upsert fails on the unique address (users_email_key). It acts only when a
  *  pending owner recovery names the verified address of this sign-in. The person must have no users row. Then it moves the address
- *  off the other users row. It makes the person's users row (migration 0189). Then recoverOwner runs. Every other call answers
+ *  off the other users row. It makes the person's users row (migration 0191). Then recoverOwner runs. Every other call answers
  *  `nothing` and changes nothing. */
 export type RecoveryUsersRowResult = { status: "made"; user_id: string; moved_from: string[] } | { status: "nothing" };
 export const recoveryUsersRow = (db: SupabaseClient, a: { userId: string; displayName: string | null; requestId: string }) =>

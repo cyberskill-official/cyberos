@@ -1,0 +1,281 @@
+{
+ "about": "A recorded read of a made-up organization, in the shape of the GitHub REST answers (each list holds every page). No real account, repository or token. test_org_alert.py replays it.",
+ "answers": {
+  "orgs/example-org/members?role=admin&per_page=100": [
+   {
+    "id": 1,
+    "login": "owner-one",
+    "node_id": "U_1",
+    "site_admin": false,
+    "type": "User",
+    "url": "https://api.github.com/users/owner-one"
+   }
+  ],
+  "orgs/example-org/members?role=all&per_page=100": [
+   {
+    "id": 1,
+    "login": "owner-one",
+    "node_id": "U_1",
+    "site_admin": false,
+    "type": "User",
+    "url": "https://api.github.com/users/owner-one"
+   },
+   {
+    "id": 2,
+    "login": "member-two",
+    "node_id": "U_2",
+    "site_admin": false,
+    "type": "User",
+    "url": "https://api.github.com/users/member-two"
+   },
+   {
+    "id": 3,
+    "login": "member-three",
+    "node_id": "U_3",
+    "site_admin": false,
+    "type": "User",
+    "url": "https://api.github.com/users/member-three"
+   }
+  ],
+  "orgs/example-org/repos?type=all&per_page=100": [
+   {
+    "archived": false,
+    "full_name": "example-org/.github",
+    "id": 11,
+    "name": ".github",
+    "private": true,
+    "pushed_at": "2026-12-01T00:00:00Z",
+    "visibility": "private"
+   },
+   {
+    "archived": false,
+    "full_name": "example-org/app",
+    "id": 12,
+    "name": "app",
+    "private": true,
+    "pushed_at": "2026-12-01T00:00:00Z",
+    "visibility": "private"
+   },
+   {
+    "archived": false,
+    "full_name": "example-org/site",
+    "id": 13,
+    "name": "site",
+    "private": false,
+    "pushed_at": "2026-12-01T00:00:00Z",
+    "visibility": "public"
+   }
+  ],
+  "orgs/example-org/rulesets/101": {
+   "_links": {
+    "html": {
+     "href": "https://github.com/orgs/example-org/rulesets/101"
+    },
+    "self": {
+     "href": "https://api.github.com/orgs/example-org/rulesets/101"
+    }
+   },
+   "bypass_actors": [
+    {
+     "actor_id": 1,
+     "actor_type": "OrganizationAdmin",
+     "bypass_mode": "always"
+    }
+   ],
+   "conditions": {
+    "ref_name": {
+     "exclude": [],
+     "include": [
+      "~DEFAULT_BRANCH"
+     ]
+    },
+    "repository_name": {
+     "exclude": [],
+     "include": [
+      "~ALL"
+     ],
+     "protected": true
+    }
+   },
+   "created_at": "2026-11-01T00:00:00Z",
+   "current_user_can_bypass": "never",
+   "enforcement": "active",
+   "id": 101,
+   "name": "baseline-default-branch",
+   "node_id": "RRS_101",
+   "rules": [
+    {
+     "type": "deletion"
+    },
+    {
+     "parameters": {
+      "dismiss_stale_reviews_on_push": true,
+      "require_code_owner_review": true,
+      "require_last_push_approval": false,
+      "required_approving_review_count": 1,
+      "required_review_thread_resolution": false
+     },
+     "type": "pull_request"
+    }
+   ],
+   "source": "example-org",
+   "source_type": "Organization",
+   "target": "branch",
+   "updated_at": "2026-12-01T00:00:00Z"
+  },
+  "orgs/example-org/rulesets?per_page=100": [
+   {
+    "_links": {
+     "html": {
+      "href": "https://github.com/orgs/example-org/rulesets/101"
+     },
+     "self": {
+      "href": "https://api.github.com/orgs/example-org/rulesets/101"
+     }
+    },
+    "created_at": "2026-11-01T00:00:00Z",
+    "enforcement": "active",
+    "id": 101,
+    "name": "baseline-default-branch",
+    "node_id": "RRS_101",
+    "source": "example-org",
+    "source_type": "Organization",
+    "target": "branch",
+    "updated_at": "2026-12-01T00:00:00Z"
+   }
+  ],
+  "repos/example-org/.github/rulesets/201": {
+   "_links": {
+    "html": {
+     "href": "https://github.com/repos/example-org/.github/rulesets/201"
+    },
+    "self": {
+     "href": "https://api.github.com/repos/example-org/.github/rulesets/201"
+    }
+   },
+   "bypass_actors": [
+    {
+     "actor_id": 1,
+     "actor_type": "OrganizationAdmin",
+     "bypass_mode": "always"
+    },
+    {
+     "actor_id": 5,
+     "actor_type": "RepositoryRole",
+     "bypass_mode": "always"
+    }
+   ],
+   "conditions": {
+    "ref_name": {
+     "exclude": [],
+     "include": [
+      "refs/heads/main"
+     ]
+    }
+   },
+   "created_at": "2026-11-01T00:00:00Z",
+   "current_user_can_bypass": "never",
+   "enforcement": "active",
+   "id": 201,
+   "name": "protect-dotgithub-main",
+   "node_id": "RRS_201",
+   "rules": [
+    {
+     "type": "deletion"
+    },
+    {
+     "parameters": {
+      "dismiss_stale_reviews_on_push": true,
+      "require_code_owner_review": true,
+      "require_last_push_approval": false,
+      "required_approving_review_count": 1,
+      "required_review_thread_resolution": false
+     },
+     "type": "pull_request"
+    }
+   ],
+   "source": "example-org/.github",
+   "source_type": "Repository",
+   "target": "branch",
+   "updated_at": "2026-12-01T00:00:00Z"
+  },
+  "repos/example-org/.github/rulesets?includes_parents=false&per_page=100": [
+   {
+    "_links": {
+     "html": {
+      "href": "https://github.com/repos/example-org/.github/rulesets/201"
+     },
+     "self": {
+      "href": "https://api.github.com/repos/example-org/.github/rulesets/201"
+     }
+    },
+    "created_at": "2026-11-01T00:00:00Z",
+    "enforcement": "active",
+    "id": 201,
+    "name": "protect-dotgithub-main",
+    "node_id": "RRS_201",
+    "source": "example-org/.github",
+    "source_type": "Repository",
+    "target": "branch",
+    "updated_at": "2026-12-01T00:00:00Z"
+   }
+  ],
+  "repos/example-org/app/rulesets?includes_parents=false&per_page=100": [],
+  "repos/example-org/site/rulesets/301": {
+   "_links": {
+    "html": {
+     "href": "https://github.com/repos/example-org/site/rulesets/301"
+    },
+    "self": {
+     "href": "https://api.github.com/repos/example-org/site/rulesets/301"
+    }
+   },
+   "bypass_actors": [],
+   "conditions": {
+    "ref_name": {
+     "exclude": [],
+     "include": [
+      "~DEFAULT_BRANCH"
+     ]
+    }
+   },
+   "created_at": "2026-11-01T00:00:00Z",
+   "current_user_can_bypass": "never",
+   "enforcement": "active",
+   "id": 301,
+   "name": "site-main",
+   "node_id": "RRS_301",
+   "rules": [
+    {
+     "type": "non_fast_forward"
+    }
+   ],
+   "source": "example-org/site",
+   "source_type": "Repository",
+   "target": "branch",
+   "updated_at": "2026-12-01T00:00:00Z"
+  },
+  "repos/example-org/site/rulesets?includes_parents=false&per_page=100": [
+   {
+    "_links": {
+     "html": {
+      "href": "https://github.com/repos/example-org/site/rulesets/301"
+     },
+     "self": {
+      "href": "https://api.github.com/repos/example-org/site/rulesets/301"
+     }
+    },
+    "created_at": "2026-11-01T00:00:00Z",
+    "enforcement": "active",
+    "id": 301,
+    "name": "site-main",
+    "node_id": "RRS_301",
+    "source": "example-org/site",
+    "source_type": "Repository",
+    "target": "branch",
+    "updated_at": "2026-12-01T00:00:00Z"
+   }
+  ]
+ },
+ "org": "example-org"
+}

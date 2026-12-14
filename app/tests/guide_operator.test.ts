@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parseArgs } from "../installer/cli.mjs";
 import { parseKeysArgs } from "../installer/keys.mjs";
 import { parseNoticesArgs } from "../installer/notices.mjs";
+import { parseEntitlementArgs } from "../installer/entitlement.mjs";
 import { FIELDS } from "../installer/config.mjs";
 import { NODE_MAJOR_MIN, TOOLS } from "../installer/preflight.mjs";
 
@@ -19,7 +20,8 @@ const MODE_OPTIONS = literal("MODE_OPTIONS");
 const keysSrc = readFileSync(join(APP, "installer", "keys.mjs"), "utf8");
 // the mail verification (installer/notices.mjs, T-DAY01-06): `notices verify --to …`, read from its parser
 const noticesSrc = readFileSync(join(APP, "installer", "notices.mjs"), "utf8");
-const MODES = [...Object.keys(MODE_OPTIONS), "keys", "notices"];
+// the entitlement commands (installer/entitlement.mjs, T-ENT01-02): `entitlement FILE` and `entitlement id`, read by its parser
+const MODES = [...Object.keys(MODE_OPTIONS), "keys", "notices", "entitlement"];
 const OPTION_KEYS = Object.fromEntries([...(/const OPTIONS = \{([\s\S]*?)\};/.exec(cli)![1]).matchAll(/"(--[a-z0-9-]+)": "(\w+)"/g)].map((m) => [m[1], m[2]]));
 const OPTIONS = [...new Set([...Object.keys(OPTION_KEYS), ...[...keysSrc.matchAll(/"(--[a-z]+)": "\w+"/g)].map((m) => m[1]),
   ...[...noticesSrc.matchAll(/"(--[a-z]+)": "\w+"/g)].map((m) => m[1])])];
@@ -52,14 +54,14 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
       // the guide's placeholders, given sample values of their kind
       const filled = l.replaceAll("YEAR.MONTH.BUILD", "2027.1.1").replace(/\bHEX\b/, "0".repeat(64));
       const argv = [...filled.slice(filled.indexOf("installer/cli.mjs") + "installer/cli.mjs".length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
-      expect(argv[0] === "keys" ? parseKeysArgs(argv) : argv[0] === "notices" ? parseNoticesArgs(argv) : parseArgs(argv), l).not.toBeNull();
+      expect(argv[0] === "keys" ? parseKeysArgs(argv) : argv[0] === "notices" ? parseNoticesArgs(argv) : argv[0] === "entitlement" ? parseEntitlementArgs(argv) : parseArgs(argv), l).not.toBeNull();
     }
   });
   it("the tool versions, the Node.js minimum, the default report names and the job schedule are the code's", () => {
     for (const t of TOOLS) expect(guide).toContain(`version ${t.version} (\`${t.name} --version\`)`);
     expect(guide).toContain(`Node.js ${NODE_MAJOR_MIN} or later`);
     expect(cli).toContain("`${opts.mode}-report.json`");   // the default report name, per mode
-    for (const m of MODES.filter((x) => x !== "diagnostics" && x !== "keys" && x !== "notices")) expect(guide).toContain(`\`${m}-report.json\``);
+    for (const m of MODES.filter((x) => x !== "diagnostics" && x !== "keys" && x !== "notices" && x !== "entitlement")) expect(guide).toContain(`\`${m}-report.json\``);
     const crons = (JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }).crons;
     expect(crons.find((c) => c.path === "/api/v1/cron/export")?.schedule).toBe("*/30 * * * *");
     expect(crons.find((c) => c.path === "/api/v1/ops/health-check")?.schedule).toBe("*/15 * * * *");
@@ -223,7 +225,7 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     expect(g).toContain("Its jobs are the AI requests, the email notices and the nightly journal check.");
     expect(evolve.screens.length + evolve.jobs.length + evolve.recordKinds.length).toBe(0);
     expect(g).toContain("EVOLVE holds only its name in this release");
-    expect(g).toContain("has SDD on and EVOLVE off");
+    expect(g).toContain("Your installation shows only the core until your operator installs an entitlement file. With a file that names SDD, SDD is on and EVOLVE off.");   // REQ-ENT-06 (T-ENT01-05)
     // the stream's switch event and the help roles that stay
     expect(core.eventKinds.map((e) => e.kind)).toContain("module_switched"); expect(g).toContain("`module_switched`");
     expect(g).toContain("nothing is replayed"); expect(g).toContain("Switching off deletes nothing");
@@ -251,15 +253,15 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     expect(g).toContain(`\`skipped: module ${sdd.id} off\``);
     // the refusal: status, error, reason, module and state, and the message's code and sentence
     const e = new DomainError("UNPROCESSABLE", moduleOffMessage(sdd));
-    expect([e.status, e.code, e.reason, e.module]).toEqual([422, "UNPROCESSABLE", "module_off", sdd.id]);
+    expect([e.status, e.code, e.reason, e.module]).toEqual([422, "UNPROCESSABLE", "module:module_off", sdd.id]);
     expect(lib).toContain('{ module: e.module, state: "off" }');
     // the route layer's guard throws exactly this refusal for a module that is off (review round 6, L3)
     expect(lib).toContain('throw new DomainError("UNPROCESSABLE", moduleOffMessage(m));');
     expect(g).toContain(`status 422`);
     for (const f of [`"error": "${e.code}"`, `"reason": "${e.reason}"`, `"module": "${sdd.id}"`, `"state": "off"`]) expect(g, f).toContain(`\`${f}\``);
     expect(g).toContain(`\`${moduleOffCode(sdd.id)}\` followed by "${moduleOffStatement(sdd)}"`);
-    expect(new DomainError("FORBIDDEN", "[module:not_owner]").reason).toBe("not_owner");
-    expect(g).toContain('status 403 and `"reason": "not_owner"`');
+    expect(new DomainError("FORBIDDEN", "[module:not_owner]").reason).toBe("module:not_owner");
+    expect(g).toContain('status 403 and `"reason": "module:not_owner"`');
     // backups leave the AI key table out (0118's export_excluded_tables): no sentence of the whole operator guide that speaks of a
     // backup, an export or a restore says "every table" without that exception, or a form that is true of what a copy holds
     // (review round 6, M3; review round 7, the scan widened to the whole guide). The guide's hard-wrapped lines are joined first.

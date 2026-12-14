@@ -5,6 +5,7 @@
     { "path": "/api/v1/cron/mirror", "schedule": "17 * * * *" },
     { "path": "/api/v1/cron/inference", "schedule": "* * * * *" },
     { "path": "/api/v1/cron/notices", "schedule": "*/15 * * * *" },
+    { "path": "/api/v1/cron/entitlement", "schedule": "40 2 * * *" },
     { "path": "/api/v1/ops/health-check", "schedule": "*/15 * * * *" },
     { "path": "/api/v1/ops/journal-check", "schedule": "0 19 * * *" },
     { "path": "/api/v1/ops/god-check", "schedule": "30 19 * * *" }

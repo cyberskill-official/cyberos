@@ -319,7 +319,7 @@ describe("grant and decline: only who_grants's person, in a session (REQ-INB-02,
       expect([kind, (await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g]).toEqual([kind, turned]);
       for (const route of [grant, decline]) {   // before the 422 of an act kind's grant
         const x = await decide(route, id, turned);
-        // the person raised the request: the declared sentence, with no Detail (0194, the review of 2cb808ceb, L-2)
+        // the person raised the request: the declared sentence, with no Detail (0196, the review of 2cb808ceb, L-2)
         expect([kind, x.status, x.body.reason, x.body.message]).toEqual([kind, 403, "agent:request_own_grant", `[agent:request_own_grant] ${AGENT_CODES.request_own_grant}`]);
       }
       expect([kind, await stateOf(id), (await grants(id)).length]).toEqual([kind, "pending", 0]);
@@ -809,7 +809,7 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
     expect(await failure(f.approve(other, holder))).not.toBe("ran");
     expect(await f.count(`decisions where revision_id = $1`, [other.id])).toBe(0);
   });
-  // the security review of 0183 (HIGH; migration 0188): the separation check runs for the holder as well as for S (C-11)
+  // the security review of 0185 (HIGH; migration 0190): the separation check runs for the holder as well as for S (C-11)
   it("a holder who has a part in the subject is refused C-11 as S, the screen shows the review condition not met, until another person reviews it", async () => {
     const { project, pkg } = await f.project(U.stephen, [memberB, holder]);
     const reviewer = await f.person("Evidence reviewer H");
@@ -837,7 +837,7 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
     expect(await met()).toBe(true);
     expect((await f.accept(sub, holder)).status).toBe("accepted");
   });
-  // the review of ea4d103c1, L-3: one case for each part that 0188 reads, each refused C-11 alone
+  // the review of ea4d103c1, L-3: one case for each part that 0190 reads, each refused C-11 alone
   it("each part of the holder alone is refused C-11 as S: a declared contribution, ready_by, a raised gate1 request; a submission declaration, a raised gate2 or acceptance request", async () => {
     const { project } = await f.project(U.stephen, [memberB, holder]);
     const reviewer = await f.person("Evidence reviewer L3");
@@ -881,7 +881,7 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
     const id = r.body.request.id;
     expect((await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g).toBe(U.stephen);
     const x = await decide(grant, id, holder);
-    // the holder did not raise it: the Detail says who raised it and for whom the holder grants (0194, the review of 2cb808ceb, L-2)
+    // the holder did not raise it: the Detail says who raised it and for whom the holder grants (0196, the review of 2cb808ceb, L-2)
     expect([x.status, x.body.reason, x.body.message]).toEqual([403, "agent:request_own_grant", `[agent:request_own_grant] ${AGENT_CODES.request_own_grant}`
       + " Detail: the organization owner raised this request. The GOD holder grants it for the organization owner."]);
     expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);

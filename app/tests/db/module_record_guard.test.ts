@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, withSessions, type Db } from "../db";
+import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, withSessions, type Db, openRestoreTarget, entitleModules } from "../db";
 import { MODULES, switchableIds, type CoreWriter } from "@/domain/modules";
 import { fromPostgres } from "@/domain/errors";
 import { buildExport, type Snapshot } from "@/domain/export";
@@ -151,8 +151,8 @@ describe("while SDD is off its record kinds refuse every write; the core's do no
       // session's role (service_role) decides (ADR-014 point 4; review round 1, M1)
       const err = await asService(() => q(`select create_package($1, 'While off', $2, $3)`, [project, U.stephen, rid])).catch((e: Error) => e);
       expect(err).toBeInstanceOf(Error); expect((err as Error).message).toMatch(OFF);
-      // the route maps it to 422 with the reason module_off and the module named (src/domain/errors.ts)
-      expect(fromPostgres({ message: (err as Error).message })).toMatchObject({ code: "UNPROCESSABLE", reason: "module_off", module: "sdd" });
+      // the route maps it to 422 with the reason module:module_off and the module named (src/domain/errors.ts)
+      expect(fromPostgres({ message: (err as Error).message })).toMatchObject({ code: "UNPROCESSABLE", reason: "module:module_off", module: "sdd" });
       expect(await q(`select (select count(*)::int from packages) as p, (select count(*)::int from request_log) as l`)).toEqual(before);
     } finally { await setSdd("on"); }
     expect((await q<{ r: { package_id: string } }>(`select create_package($1, 'On again', $2, $3) as r`, [project, U.stephen, randomUUID()]))[0].r.package_id).toBeTruthy();
@@ -246,7 +246,7 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
       const at = e.files[0].path.indexOf("tables/");
       for (const f of e.files) { const p = join(dir, f.path.slice(at)); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, f.bytes); }
       writeFileSync(join(dir, "manifest.json"), e.manifestBytes);
-      const target = await openLocal(); const seen: Array<[string, unknown]> = [];
+      const target = await openRestoreTarget(); const seen: Array<[string, unknown]> = [];
       const traced = { query: (sql: string, p?: unknown[]) => { seen.push([sql, p]); return target.query(sql, p); } };
       await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: traced, log: () => {} });
       const begin = seen.findIndex(([s]) => s === "begin"), mark = seen.findIndex(([s]) => /set_config\('cyberos\.core_write'/.test(s));
@@ -254,6 +254,7 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
       expect(seen[mark][1]).toEqual([CORE_WRITER]); expect(CORE_WRITER).toBe("restore");
       expect(seen.findIndex(([s]) => /^insert into/i.test(s))).toBeGreaterThan(mark);
       const read = async (sql: string) => (await target.query<Record<string, unknown>>(sql)).rows;
+      await entitleModules(target, ["sdd", "evolve"]);   // the export's files name the source's id: a file for the target's own
       expect(await read(`select module_state('sdd') as s`)).toEqual([{ s: "off" }]);
       expect(await read(`select count(*)::int as n from projects`)).toEqual(await (async () => (await source.query(`select count(*)::int as n from projects`)).rows)());
       expect(await read(`select count(*)::int as n from module_record_kinds`)).toEqual([{ n: switchableKinds.length }]);
@@ -331,8 +332,8 @@ describe("only the declared writers set the mark, and only the acceptance and th
     // god_change, god_delete and god_delete_row (T-GOD02-05) change or delete a row of the act's subject kind by name, and
     // god_subject_row reads it for god_read; god_delete_files (0157), which god_dependents calls, walks the subject's dependents)
     // god_act_subject_lock (T-CH01-01, 0163) locks the act's subject by its declared table name for approve_god_act and propose_god_act;
-    // T-GOD03-04 (0180): god_row_id and god_key_record put a key into the kind's row type, and god_statement reads the row through
-    // god_subject_row; T-GOD03-10 (0183): agent_has_runner reads public.runners only when to_regclass finds it, by a fixed text
+    // T-GOD03-04 (0182): god_row_id and god_key_record put a key into the kind's row type, and god_statement reads the row through
+    // god_subject_row; T-GOD03-10 (0185): agent_has_runner reads public.runners only when to_regclass finds it, by a fixed text
     // with the user passed through USING (no caller input in the text)
     const dynamic = ["agent_has_runner", "export_snapshot", "god_act_subject_lock", "god_change", "god_delete", "god_delete_files", "god_delete_row", "god_key_record", "god_row_id",
       "god_run_operation", "god_set_aside_record", "god_subject_project", "god_subject_row", "god_subject_sha256"];
@@ -505,8 +506,12 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     const sw = functionBodies.get("set_module_state")!;
     expect(takes(sw)).toEqual(["pg_advisory_xact_lock module:switch"]);
     expect(sw.indexOf("pg_advisory_xact_lock")).toBeLessThan(sw.indexOf("module_state(p_module)"));
+    // install_entitlement takes it exclusively too: a file that ends a module's entitlement is ordered against writes under way
+    // (ADR-018 point 3; T-ENT01-01)
+    const install = functionBodies.get("install_entitlement")!;
+    expect(takes(install)).toEqual(["pg_advisory_xact_lock module:switch"]);
     expect(functionPairs.filter(([, b]) => b.includes("'module:switch'")).map(([n]) => n).sort())
-      .toEqual(["module_record_guard", "set_module_state", "set_profile_enabled"]);
+      .toEqual(["install_entitlement", "module_record_guard", "set_module_state", "set_profile_enabled"]);
   });
   it("lock order: set_module_state takes the switch's lock before it publishes (the stream's lock); publish_event never takes the switch's", () => {
     const sw = functionBodies.get("set_module_state")!;

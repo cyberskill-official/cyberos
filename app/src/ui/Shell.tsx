@@ -3,7 +3,9 @@ import { forbidden, notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
-import { PageStatus } from "@/ui/announce";
+import { PageRead, PageStatus } from "@/ui/announce";
+import { SignOut } from "@/ui/SignOut";
+import { signOutNotice } from "@/ui/signOutText";
 import { InstallationConfigError, organizationName } from "@/config/installation";
 import { when } from "@/ui/ItemList";
 import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
@@ -11,10 +13,9 @@ import { arrange } from "@/ui/roles";
 import { More } from "@/ui/More";
 import { TurnCount } from "@/ui/TurnCount";
 import { PART_OPERATIONS, offeredIn } from "@/domain/modules";
-/** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
-export const SignOut = () => (
-  <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
-);
+/** Sign-out is a same-origin POST through the shared action hook: a link, a prefetch or a cross-site navigation cannot end the
+ *  session (REC-AUDIT-004 F-039; ui/SignOut.tsx). */
+export { SignOut };
 /** The frame of every signed-in screen (REQ-UI-03 (1); T-UX01-03): the product name, My work, My workstation, for the
  *  organization owner Organization, while an enabled profile allows member keys My AI keys (REQ-KEY-03; T-KEYS01-03), for every
  *  signed-in person the Approval inbox (/inbox; REQ-INB-01; revision v0.27.4, T-AGT01-03), the signed-in account, which opens
@@ -60,7 +61,8 @@ export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; f
       {trail.length > 0 && <nav aria-label="Trail" className="app-crumbs"><ol>{trail.map((c, i) =>
         <li key={i}><Link href={c.href} aria-current={i === trail.length - 1 ? "page" : undefined}>{c.label}</Link></li>)}</ol></nav>}
       {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}
-      <PageStatus>{children}</PageStatus>
+      {/* a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1) */}
+      <PageRead id={crypto.randomUUID()}><PageStatus>{children}</PageStatus></PageRead>
     </main></>
   );
 }
@@ -68,17 +70,23 @@ export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; f
  *  project the person is not a member of (the view functions answer NOT_FOUND for both since migration 0086, so existence is never confirmed), 403
  *  where the page says FORBIDDEN means a role the person lacks (`role`: /admin is S only). Signed-out keeps the sign-in prompt. A
  *  failed read (ERROR) is thrown to the error boundary (app/error.tsx), which offers a retry and a way home (REC-AUDIT-005 ui-server-1#2). */
-export const Gate = ({ state, role = false, signin }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean; signin?: string }) => {
+export const Gate = ({ state, role = false, signin, signout }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean; signin?: string; signout?: string }) => {
   if (state === "NOT_FOUND" || (state === "FORBIDDEN" && !role)) notFound();
   if (state === "FORBIDDEN") forbidden();
   if (state === "ERROR") throw new Error("page view read failed");
-  return <SignInScreen signin={signin} />;
+  return <SignInScreen signin={signin} signout={signout} />;
 };
 /** The one screen a signed-out person sees at every address (REQ-J01-07 (1)): the organization's name, the reason the last
  *  session ended when there is one, and sign-in as its only action. */
-export const SignInScreen = ({ signin }: { signin?: string }) => (
-  <main className="app-signin"><h1>Sign in</h1><SignInReason reason={signin} /><SignInPrompt /></main>
+export const SignInScreen = ({ signin, signout }: { signin?: string; signout?: string }) => (
+  <main className="app-signin"><h1>Sign in</h1><SignOutNotice value={signout} /><SignInReason reason={signin} /><SignInPrompt /></main>
 );
+/** The result of the last sign-out, from the `?signout=` value that the sign-out control sets (T-STATE02-02 review round 6, M-1):
+ *  a fixed sentence per known value, never the value itself. */
+const SignOutNotice = ({ value }: { value?: string }) => {
+  const text = signOutNotice(value);
+  return text ? <p role="status" data-signout={value}>{text}</p> : null;
+};
 /** Why the last sign-in ended, from the ?signin= value the callback and the middleware set (PR #364 review L1): a fixed text
  *  per known value, never the value itself, so the address cannot put words on the page. */
 const SIGNIN_REASONS: Record<string, string> = {
@@ -93,7 +101,7 @@ const SIGNIN_REASONS: Record<string, string> = {
   ...Object.fromEntries(Object.entries(SHELL_EXCHANGE_REFUSALS).map(([k, v]) => [`shell-${k}`, v])),
 };
 const SignInReason = ({ reason }: { reason?: string }) => {
-  const text = reason ? SIGNIN_REASONS[reason] : undefined;
+  const text = reason && Object.hasOwn(SIGNIN_REASONS, reason) ? SIGNIN_REASONS[reason] : undefined;   // an own key only, so "constructor" shows nothing
   // the shells' exchange refusals name their state as a code too (DEC-248 (4)); a known key only, so the address puts no words here
   return text ? <p role="alert" data-refusal={reason}>{text}{reason!.startsWith("shell-") ? ` (code: ${reason})` : null}</p> : null;
 };

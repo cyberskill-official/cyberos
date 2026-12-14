@@ -2,7 +2,7 @@
 import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { useState, type ReactNode } from "react";
-import { api, rid, type ApiResult } from "@/ui/api";
+import { api, type ApiResult } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
 import { type Override } from "@/ui/Shell";
 import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
@@ -20,7 +20,7 @@ export type GeneratedScopeContext = { coverage_version: string; generated_units:
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
 export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, isApprover, canAccept, member = true, needsReview, reviewPrimary, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed, oneCase = false }: {
   deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean;
-  /** false for a GOD holder who is no member and reads the screen only to accept for the organization owner (D-083; 0183) */
+  /** false for a GOD holder who is no member and reads the screen only to accept for the organization owner (D-083; 0185) */
   member?: boolean; needsReview: boolean; /** the requested review is this viewer's one primary act (F-UX-01) */ reviewPrimary?: boolean; blockers: string[]; scopeBlockers: string[];
   projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[]; generatedScope: GeneratedScopeContext;
   /** a contributor is declared on this version: attribution, which no override stands in for (C-32; gate2_accept checks it first) */
@@ -95,7 +95,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
         <p><strong>Resolve / reopen</strong>{" "}
           <select aria-label="Finding to resolve or reopen" value={finding} onChange={(e) => setFinding(e.target.value)}>{findings.map((f) => <option key={f.id} value={f.id}>{findingLabel(f.code)} ({f.status})</option>)}</select>{" "}
           <input aria-label="Resolution rationale" value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" className="app-w-sm" />{" "}
-          <button disabled={busy || !rText.trim() || !current} onClick={() => void run({ url: `/api/v1/findings/${finding}/resolutions`, body: { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText } }, "Recorded.", () => setRText(""))}>
+          <button disabled={busy || !rText.trim() || !current} onClick={() => void run({ url: `/api/v1/findings/${finding}/resolutions`, stateful: true, body: { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText } }, "Recorded.", () => setRText(""))}>
             {current?.status === "open" ? "Resolve the finding" : "Reopen the finding"}</button></p>
       )}
       {needsReview && (
@@ -135,10 +135,10 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
               run {r.id.slice(0, 8)} recorded by {r.recorded_by}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
           <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
           <button disabled={busy || !acceptable} {...(blockers.length === 0 && (!reviewRequired || reviewOverride) && attributed ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
-            onClick={() => void accept(() => api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null, rationale: gateRationale,
+            onClick={() => void accept(() => act.send({ url: `/api/v1/submissions/${submissionId}/accept`, body: { submissionSha256: submissionSha, overrideId: cite?.id ?? null, rationale: gateRationale,
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,
-                acknowledgedRuns: toAcknowledge.map((r) => r.id).filter((id) => acked.includes(id)) } }),
+                acknowledgedRuns: toAcknowledge.map((r) => r.id).filter((id) => acked.includes(id)) } } }),
               cite ? `Accepted at delivery acceptance (Gate 2) — ${ruleName(cite.rule_id)} overridden by ${cite.actor_email}.` : "Accepted at delivery acceptance (Gate 2).")}>
             {cite ? `Accept this delivery citing the override of ${ruleName(cite.rule_id)}` : "Accept this delivery"}</button>{" "}
           <small>{hint}</small></div>

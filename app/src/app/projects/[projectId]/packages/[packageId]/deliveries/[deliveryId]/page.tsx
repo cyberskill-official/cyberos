@@ -42,7 +42,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
 type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean; can_add_version: boolean;
   evidence_reviewer: EvidenceReviewer; is_evidence_reviewer: boolean;
   is_god: boolean; override_rules: string[]; submissions: Sub[]; team_case: TeamCase;
-  /** 0183 (D-083): true when the reader is a current GOD holder and the organization owner is the approver. The reader accepts
+  /** 0185 (D-083): true when the reader is a current GOD holder and the organization owner is the approver. The reader accepts
    *  for the owner, and the decision names both; each version's review_condition_met is then the owner's, as gate2_accept decides
    *  for the owner. reader_member is false for a holder who is no member: the members' controls are not offered. */
   for_owner?: boolean; reader_member?: boolean };
