@@ -188,7 +188,8 @@ describe("a route never asks about the actor's GOD holding without the channel (
 });
 
 describe("each route that calls an approval function is an approval route (REQ-CH-06; ADR-017 point 4)", () => {
-  const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app/api")) && f.endsWith(`${sep}route.ts`));
+  // every route file of the application: the pairing routes are under /connect, outside /api (T-CH01-02)
+  const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app")) && f.endsWith(`${sep}route.ts`));
   it("each approval function is called in src by one exported wrapper or by a route", () => {
     const calls = srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn));
     expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(APPROVAL_FUNCTIONS));
@@ -280,7 +281,7 @@ describe("each route that calls an approval function is an approval route (REQ-C
         if (holder && at >= 0) work.push({ holder, at }); else bad.push(`${relative(APP, f)}: ${m[3]} through ${client || "?"}`);
       }
     }
-    const NOT_YET_CALLED = ["approvePairing"];
+    const NOT_YET_CALLED: string[] = [];   // approvePairing has its route since T-CH01-02 (/connect/authorize)
     const seen = new Set<string>();
     while (work.length) {
       const { holder, at } = work.pop()!;

@@ -54,6 +54,10 @@ export const CHANNEL_CODES = {
    *  the credential's person nor S, 404 with this sentence and no detail, as for a credential that does not exist (DEC-160). */
   not_credential_party: { sentence: "This is refused because only the credential's person and the organization owner see it.",
     clears: "The credential's person or the organization owner revokes it." },
+  /** T-CH01-02 (the coordinator's reading M-4; pending:ch01-bearer-revoke): a bearer on the revoke route revokes only the
+   *  credential that signs the request. A browser session keeps the rules of revoke_paired_credential. */
+  credential_not_self: { sentence: "A credential revokes only itself.",
+    clears: "Revoke another device in the browser, on the Connected devices screen." },
 } as const satisfies Record<string, { sentence: string; clears: string }>;
 export type ChannelCode = keyof typeof CHANNEL_CODES;
 export const isChannelCode = (c: unknown): c is ChannelCode => typeof c === "string" && Object.hasOwn(CHANNEL_CODES, c);
