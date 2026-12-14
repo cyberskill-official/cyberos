@@ -769,7 +769,7 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
     const id = r.body.request.id;
     expect(await failure(q(`select grant_request($1, $2, $3)`, [id, runnerAgent, rid()]))).toBe("agent:runner_owner_act");
     expect(await failure(act(runnerAgent, "grant_request", ["channel:approval_needs_session", "agent:runner_owner_act"], "approval_requests", id, {})))
-      .toMatch(/^(agent:runner_owner_act|core:input_shape)$/);
+      .toBe("core:input_shape");   // agent:runner_owner_act is never set aside, so the proposal is refused (L-4 of the review of ea4d103c1)
     expect(await failure(act(runnerAgent, "grant_request", ["channel:approval_needs_session"], "approval_requests", id, {}))).toBe("agent:runner_owner_act");
     expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
     expect((await q<{ n: number }>(`select count(*)::int as n from god_never_set_aside() where code = 'agent:runner_owner_act'`))[0].n).toBe(1);
@@ -835,6 +835,53 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
     await f.deliveryReview(sub, memberB);
     expect(await met()).toBe(true);
     expect((await f.accept(sub, holder)).status).toBe("accepted");
+  });
+  // the review of ea4d103c1, L-3: one case for each part that 0188 reads, each refused C-11 alone
+  it("each part of the holder alone is refused C-11 as S: a declared contribution, ready_by, a raised gate1 request; a submission declaration, a raised gate2 or acceptance request", async () => {
+    const { project } = await f.project(U.stephen, [memberB, holder]);
+    const reviewer = await f.person("Evidence reviewer L3");
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, reviewer, U.stephen]);
+    await f.designate(project, reviewer);
+    const pkg = async () => (await rpc("create_package", [project, `Package ${randomUUID()}`, U.stephen, rid()])).package_id as string;
+    // Gate 1: memberB made each revision; the holder has one part in each
+    const declared = await f.revision(await pkg(), memberB, { ready: false });
+    await rpc("declare_contribution", [declared.id, holder, "authored", null, holder, rid()]);
+    await rpc("mark_ready", [declared.id, declared.sha, memberB, rid()]);
+    const ready = await f.revision(await pkg(), memberB, { ready: false });
+    await rpc("mark_ready", [ready.id, ready.sha, holder, rid()]);
+    const raised = await f.revision(await pkg(), memberB);
+    expect((await raiseAs(holder, "gate1", { revision: raised.id })).status).toBe(200);
+    for (const [what, rev] of [["declared", declared], ["ready_by", ready], ["gate1 raised", raised]] as const) {
+      expect([what, await failure(f.approve(rev, holder))]).toEqual([what, "C-11"]);
+      expect([what, await f.count(`decisions where revision_id = $1`, [rev.id])]).toEqual([what, 0]);
+    }
+    // Gate 2: S approved the revision; memberB submitted each delivery version; the holder has one part in each
+    const p2 = await pkg();
+    const rev = await f.revision(p2, memberB);
+    expect((await f.approve(rev, U.stephen)).status).toBe("approved");
+    const subDeclared = await f.submit(p2, rev, memberB, { declared: [memberB, holder] });
+    const subGate2 = await f.submit(p2, rev, memberB);
+    expect((await raiseAs(holder, "gate2", { submission: subGate2.id })).status).toBe(200);
+    const subAcceptance = await f.submit(p2, rev, memberB);
+    expect((await raiseAs(holder, "acceptance", { submission: subAcceptance.id })).status).toBe(200);
+    for (const [what, sub] of [["declared", subDeclared], ["gate2 raised", subGate2], ["acceptance raised", subAcceptance]] as const) {
+      await f.assess(sub, reviewer);
+      expect([what, await failure(f.accept(sub, holder))]).toEqual([what, "C-11"]);
+      expect([what, await f.count(`decisions where submission_id = $1`, [sub.id])]).toEqual([what, 0]);
+    }
+  });
+  // the review of ea4d103c1, M-4: the own-grant rule holds for S when a holder grants for S
+  it("a holder's grant for S of a request that S raised is refused 403 request_own_grant, and nothing is written", async () => {
+    const first = await f.person("Approver at S's raise");
+    const { project } = await f.project(first, [U.stephen]);
+    const r = await raiseAs(U.stephen, "open_choice", { question: "Mine, later?" }, project);
+    expect(r.status).toBe(200);
+    await rpc("appoint_approver", [project, U.stephen, U.stephen, rid()]);
+    const id = r.body.request.id;
+    expect((await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g).toBe(U.stephen);
+    const x = await decide(grant, id, holder);
+    expect([x.status, x.body.reason]).toEqual([403, "agent:request_own_grant"]);
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
   });
   it("an agent holder records S's Gate 1 verdict only by a GOD act that names channel:approval_needs_session; a runner's agent never (ADR-019 point 4)", async () => {
     const holderAgent = await agentHolder("Gate agent");

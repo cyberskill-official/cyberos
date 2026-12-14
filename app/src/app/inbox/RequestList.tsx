@@ -64,7 +64,7 @@ export function RequestList({ requests, list }: { requests: ApprovalRequest[]; l
             {list === "inbox" && waiting && !isActKind(r.kind) && <>{" "}
               <button disabled={busy} {...about} {...primary(r.id)} onClick={() => void run({ url: `/api/v1/requests/${r.id}/grant`, body: {} },
                 (x) => doneWords(x, `Granted. ${r.if_granted}`))}>Grant this request</button></>}
-            {list === "inbox" && waiting && r.as_holder && <p>You act for the organization owner here: you grant this request for the owner, or make its act for the owner. The record names the owner and you. Only the owner declines it.</p>}
+            {list === "inbox" && waiting && r.as_holder && <p>You act for the organization owner here. You grant this request for the owner. For a gate request, you record the owner&apos;s verdict on its own screen. The record names the owner and you. Only the owner declines the request.</p>}
             {list === "inbox" && waiting && !r.as_holder && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/decline`, body: {} },
                 (x) => doneWords(x, `Declined. ${r.if_declined}`))}>Decline this request</button></>}
