@@ -40,7 +40,7 @@ describe("S's removal (AC-82)", () => {
     for (const who of [member, approver, otherApprover, god, U.outsider, U.pending]) {
       as(who);
       const r = await remove(p, reviewer);
-      expect([r.status, r.body.error, r.body.reason], who).toEqual([403, "FORBIDDEN", "not_owner"]);
+      expect([r.status, r.body.error, r.body.reason], who).toEqual([403, "FORBIDDEN", "team:not_owner"]);
       expect(r.body.message).toMatch(/^\[team:not_owner\] /);
       expect(refusalSentence({ ok: false, status: r.status, data: r.body })).toContain(TEAM_CODES.not_owner.sentence);
     }

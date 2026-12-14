@@ -3,9 +3,8 @@ import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DraftContent, SaveResult } from "@/domain/drafts";
-import { api, rid } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
-import { intentRequest, saveOutcome, unsavedKey } from "@/ui/outcomes";
+import { useActionStatus, useIntentSend } from "@/ui/announce";
+import { saveOutcome, unsavedKey } from "@/ui/outcomes";
 import { ConflictState } from "./ConflictState";
 import { draftPrimary, useEditorHolds } from "./DraftActions";
 
@@ -48,7 +47,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   // one request id per intent (this draft, this version, this content), reused after an unanswered save, so save_draft replays
   // the save that did happen instead of recording it again as a conflict (REC-AUDIT-005 db-discovery-ai-1#1, #2)
   const [saving, setSaving] = useState(false);
-  const intent = useRef<{ key: string; id: string } | null>(null);
+  const sendIntent = useIntentSend();
   const typed = useRef(saved);                      // the box's text now, for a save's answer that arrives after an await
   const atConflict = useRef<string | null>(saved);  // the box's text when the conflict appeared (keptContent); a read one: at load
 
@@ -60,11 +59,11 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   async function save(expectedVersion: number, content: DraftContent, sent: string, shown = false) {
     setSaving(true);
     try {
-      intent.current = intentRequest(intent.current, JSON.stringify([draftId, expectedVersion, content]), rid);
-      const r = await api(`/api/v1/projects/${projectId}/drafts/${draftId}`, { expectedVersion, content, requestId: intent.current.id }, "PUT");
+      // the intent form (REQ-UI-03 (7)): a retry of the same save keeps its request id; a conflict settles the intent, as a success does
+      const r = await sendIntent({ url: `/api/v1/projects/${projectId}/drafts/${draftId}`, body: { expectedVersion, content }, method: "PUT",
+        settled: (x) => saveOutcome({ ok: x.ok, status: x.status ?? 0, data: x.data }).kind !== "message" });
       const o = saveOutcome<Extract<SaveResult, { status: "conflict" }>>(r);
       if (o.kind === "message") { s.fail(o.message); return; }   // no answer or a refusal: the same intent keeps its request id
-      intent.current = null;
       if (o.kind === "conflict") { atConflict.current = typed.current === sent ? sent : null; setConflict(o.conflict); s.fail("Not saved: someone saved a newer version (both are shown below)."); return; }
       // the kept copy goes only when it is the text that was saved: text typed while the save was in flight stays kept
       if (store.get(key) === sent) store.del(key);

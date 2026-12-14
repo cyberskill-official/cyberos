@@ -1,5 +1,5 @@
 // T-MOD01-03 deciding evidence, the routes (spec §24 REQ-MOD-04, REQ-MOD-09, AC-MOD-03, AC-85; ADR-014 points 3 and 6; DEC-248
-// clauses 2 and 4): every route file of SDD, each of its methods, answers 422 `[module:sdd:off]` (reason module_off, with the
+// clauses 2 and 4): every route file of SDD, each of its methods, answers 422 `[module:sdd:off]` (reason module:module_off, with the
 // module and its state) while SDD is off, after sign-in and before any other check: a signed-in person gets the refusal, an
 // anonymous caller 401 and nothing of the module's state, the connector's device routes 401 without a device token, 403 `unknown
 // or revoked device` with a token no paired device holds (whatever the state), and the refusal with a paired device's token,
@@ -45,7 +45,7 @@ const methodsOf = (r: (typeof ROUTES)[number]) => METHODS.filter((m) => new RegE
 const setSdd = (s: "on" | "off") => state.db!.query(`select set_module_state('sdd', $1, $2, $3)`, [s, U.stephen, randomUUID()]);
 const stored = async () => (await state.db!.query<{ n: number }>(`select (select count(*)::int from request_log) + (select count(*)::int from projects)
   + (select count(*)::int from packages) + (select count(*)::int from pairing_failures) + (select count(*)::int from journal) as n`)).rows[0].n;
-const OFF_BODY = { error: "UNPROCESSABLE", message: moduleOffMessage(SDD), reason: "module_off", module: "sdd", state: "off" };
+const OFF_BODY = { error: "UNPROCESSABLE", message: moduleOffMessage(SDD), reason: "module:module_off", module: "sdd", state: "off" };
 const DEVICE_TOKEN = "device-token-for-module-tests-0123456789";
 /** A paired device's token (its device row is stored before SDD goes off) and a token no device holds. */
 const TOKEN = { authorization: `Bearer ${DEVICE_TOKEN}` };
