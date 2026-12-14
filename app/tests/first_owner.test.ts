@@ -1233,6 +1233,87 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.refusal(() => i!.cancel(first.id, started.decision_id))).toMatch(CANCEL);
   });
 
+  // the review of fc59262e5, H-3 (migration 0184): S's holding as S ends when a GOD act revokes it (REQ-GOD-01). S has no god_holders
+  // row here, so only the holding as S makes S a holder
+  it("a holder's act revokes S's holding as S, with no god_holders row of S: S holds GOD no more, and S grants it again with no act", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const god = async () => (await i!.xq<{ g: boolean }>(`select is_current_god($1) as g`, [first.id]))[0].g;
+    // S's own revocation with no act ends S's row only; S still holds GOD as S
+    expect(await i.xr("revoke_god", [first.id, first.id, rid()])).toMatchObject({ status: "revoked" });
+    expect(await i.xq(`select count(*)::int as n from god_holders where user_id = $1 and effective_to is null`, [first.id])).toEqual([{ n: 0 }]);
+    expect(await god()).toBe(true);
+    expect(await i.act(holder.id, "revoke_god", ["god:not_owner", "god:session_only"], "users", first.id)).toMatchObject({ status: "applied", result: { status: "revoked" } });
+    expect(await god()).toBe(false);
+    expect(await i.owners()).toEqual([first.id]);
+    const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
+    expect(await i.xq(`select operation, holder_id, approver_id from god_record where entry_kind = 'revocation' and subject_kind = 'org_admins' and subject_id = $1`, [row]))
+      .toEqual([{ operation: "revoke_god", holder_id: first.id, approver_id: holder.id }]);
+    expect(await i.xr("grant_god", [first.id, first.id, rid()])).toMatchObject({ status: "granted" });
+    expect(await god()).toBe(true);
+  });
+
+  // the review of fc59262e5, H-3 (migration 0184): the recovery that names the current S gives S GOD as S again (REQ-DIST-15)
+  it("after a holder's act revoked S's holding as S, the recovery that names S gives S GOD as S again, on a new org_admins row with a grant entry", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    expect(await i.act(holder.id, "revoke_god", ["god:not_owner", "god:session_only"], "users", first.id)).toMatchObject({ status: "applied" });
+    expect(await i.xq(`select is_current_god($1) as g`, [first.id])).toEqual([{ g: false }]);
+    // the recovery may name S when S's sign-in address is no longer S's users email (current-owner, revision v0.29)
+    const present = `renamed.${randomUUID().slice(0, 8)}@${DOMAIN}`;
+    await i.xq(`update auth.users set email = $2 where id = $1`, [first.id, present]);
+    await i.xq(`update auth.identities set identity_data = $2 where user_id = $1`, [first.id, JSON.stringify({ email: present, email_verified: true })]);
+    expect(await i.start(present)).toMatchObject({ status: "started" });
+    const r = await i.xr("recover_owner", [first.id, rid()]);
+    expect(r).toMatchObject({ status: "moved", method: "owner-recovery-sign-in", from_user_id: first.id, to_user_id: first.id });
+    expect(await i.xq(`select is_current_god($1) as g`, [first.id])).toEqual([{ g: true }]);
+    expect(await i.xq(`select count(*)::int as n from org_admins where user_id = $1`, [first.id])).toEqual([{ n: 2 }]);
+    expect(await i.xq(`select holder_id from god_record where entry_kind = 'grant' and subject_kind = 'installation_decisions' and subject_id = $1`, [r.decision_id]))
+      .toEqual([{ holder_id: first.id }]);
+  });
+
+  // the review of fc59262e5, H-4 (migration 0184): the recovery ends the outgoing S's holding as S with its own revocation entry
+  it("the owner recovery writes a revocation entry for the outgoing S's holding as S, also when S has no god_holders row", async () => {
+    i = await installation();
+    const { first } = i;
+    expect(await i.xr("revoke_god", [first.id, first.id, rid()])).toMatchObject({ status: "revoked" });
+    const heir = await i.signedIn("heir");
+    const r = await i.recovered(heir, first.id);
+    expect(await i.xq(`select operation, holder_id, approver_id, granter_id from god_record where entry_kind = 'revocation' and subject_kind = 'installation_decisions' and subject_id = $1`,
+      [r.decision_id])).toEqual([{ operation: "owner_recovery_sign_in", holder_id: first.id, approver_id: heir.id, granter_id: null }]);
+    expect(await i.xq(`select is_current_god($1) as g`, [first.id])).toEqual([{ g: false }]);
+  });
+
+  // the review of fc59262e5, H-5 (migration 0184): no maintenance window starts while a recovery is pending (REQ-DIST-15), so a GOD
+  // change does not open an ended window again
+  it("while a recovery is pending, a holder's act does not open an ended maintenance window again; the recovered sign-in completes", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const set = await i.xr("set_maintenance", [true, "The drill", first.id, rid()]);
+    await i.xr("set_maintenance", [false, "The drill ends", first.id, rid()]);
+    const heir = await i.signedIn("heir");
+    await i.start(heir.email);
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["core:range_ended_once", "core:maintenance"], "maintenance_windows", set.window_id,
+      { p_fields: { ended_at: null, ended_by: null, end_reason: null } }))).toMatch(/^ERR_CONFLICT: \[god:recovery_cancel_not_owner\] A maintenance window does not start while an owner recovery is pending/);
+    expect(await i.xq(`select count(*)::int as n from maintenance_windows where ended_at is null`)).toEqual([{ n: 0 }]);
+    const r = await i.xr("recover_owner", [heir.id, rid()]);
+    expect(r).toMatchObject({ status: "moved", to_user_id: heir.id });
+  });
+
+  // the review of fc59262e5, M-7 (migration 0184): while a recovery is pending, no GOD change gives its address to another person,
+  // so the named person's sign-in does not fail on the unique address
+  it("while a recovery is pending, a holder's act does not give the pending address to another person's users row", async () => {
+    i = await installation();
+    const { holder, other } = i;
+    const heir = await i.signedIn("heir");
+    await i.start(heir.email);
+    // the named person's users row deleted first, so the address is free (the review's case)
+    expect(await i.act(holder.id, "god_delete", ["core:record_immutable"], "users", heir.id)).toMatchObject({ status: "applied" });
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["C-26", "god:not_owner"], "users", other.id, { p_fields: { email: heir.email } })))
+      .toBe(`ERR_FORBIDDEN: [god:recovery_cancel_not_owner] ${GOD_CODES.recovery_cancel_not_owner.also.find((a) => a.sentence.includes("address that a pending"))!.sentence}`);
+    expect(await i.xq(`select count(*)::int as n from users where lower(email) = lower($1) and id <> $2`, [heir.email, heir.id])).toEqual([{ n: 0 }]);
+  });
+
   // the review of 0175 by the drill (migration 0182): an S whom a holder's GOD change made S cancels the pending recovery, when the same change also moves the row's
   // effective_from to before the last first-owner decision, or gives the row a new id (the GOD record's entry then names no row)
   for (const fields of [{ effective_from: "2000-01-01T00:00:00+00:00" }, { id: "NEWID" }] as Array<Record<string, string>>) {

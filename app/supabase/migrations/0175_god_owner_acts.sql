@@ -29,9 +29,11 @@
 --                        set_maintenance refuses to start a window while a recovery is pending. The installer ends an open
 --                        window first with end_maintenance_for_owner_recovery, which records the operator.
 -- installation_decisions a handover's decision names the GOD act that made it (god_act_id). A GOD change of method, decided_at
---                        or god_act_id, a GOD delete of the decision of a handover by a GOD act, and a GOD insert of a decision of the
---                        first owner or of the owner recovery are refused with god:recovery_cancel_not_owner. A handover by a
---                        GOD act, or by an S who got the role by one, keeps a pending owner recovery.
+--                        or god_act_id is refused with god:recovery_cancel_not_owner. A GOD insert of a decision of the first
+--                        owner or of the owner recovery is refused with the same code. 0176 replaced the delete rule of this
+--                        migration. It refuses a GOD change or delete of each decision of the first owner, of a handover and
+--                        of the owner recovery. A handover by a GOD act keeps a pending owner recovery. A handover by an S
+--                        who got the role by a GOD act keeps it too.
 -- Privileges: end_maintenance_for_owner_recovery and owner_role_by_god_act are granted to no role (the installer connects as the
 -- owner). A patched function keeps its grants.
 

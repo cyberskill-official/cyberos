@@ -243,6 +243,9 @@ export const GOD_CODES = {
       clears: "The person the recovery names signs in, or the organization owner cancels the recovery." },
     // the review of 0175, M-1 (D-082): the person whom a pending recovery names stays a person
     { sentence: "A GOD act does not change whether the person whom a pending owner recovery names is a person or an identity.",
+      clears: "The person the recovery names signs in, or the organization owner cancels the recovery." },
+    // the review of fc59262e5, M-7 (migration 0184): the address of a pending recovery stays free for the person it names
+    { sentence: "A GOD act does not give the address that a pending owner recovery names to another person.",
       clears: "The person the recovery names signs in, or the organization owner cancels the recovery." }] },
   token_created_fixed: { sentence: "The time when a direction token was made is never changed, also not by a GOD act.",
     clears: "Nobody: revoke the token, and make a new one." },
