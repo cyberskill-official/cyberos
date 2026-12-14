@@ -100,8 +100,9 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  refusal. propose_god_act refuses at the proposal, with `core:input_shape`, an act whose operation would refuse its channel: a
  *  session-only function when the act does not name god:session_only, an approval function when it does not name
  *  channel:approval_needs_session. tests/channels_declaration.test.ts keeps the SQL lists of both equal to these lists. The
- *  owner's handover is an operation, and the act's channel sets aside its approval_needs_session. How a used GOD act sets aside approval_needs_session of approve_god_act and
- *  create_direction_token, and paired_not_god, is open (pending:ch01-session-setaside-mechanism).
+ *  owner's handover is an operation. The act's channel sets aside its approval_needs_session. It is open how a used GOD act sets
+ *  aside approval_needs_session of approve_god_act and create_direction_token, and paired_not_god
+ *  (pending:ch01-session-setaside-mechanism).
  *
  *  Some functions ask is_current_god about another person: the subject of an act, the holder of an act, or a listed person.
  *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes

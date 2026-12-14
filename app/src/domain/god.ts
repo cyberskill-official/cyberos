@@ -1038,7 +1038,7 @@ export const GOD_STATEMENT_TEXT = {
   keptFiles: "Kept, because another record still names it, each file with the records that keep it:",
   // revision v0.29 (T-GOD03-05): the claim filter is the rule inference:identity_unattested, which the act names, so the agent's
   // connector may claim the job. Only the act of an agent or service identity carries this sentence (god_statement)
-  queueUnattested: "The job needs an attested workstation, and no attestation covers an agent. This act names inference:identity_unattested, so the agent's own connector may claim the job. The job then runs with no attestation.",
+  queueUnattested: "The job needs an attested workstation. No attestation covers an agent. This act names inference:identity_unattested, so the agent's own connector may claim the job. The job then runs with no attestation.",
   approverPerson: "The holder approves it, in their own session.",
   approverDirected: "The person directing this agent's session approves it, in their own signed-in session.",
   approverUnattended: "No person directs this session: the person who granted this agent the override right approves it through the standing statement approved at the grant, and it applies at once.",
@@ -1247,17 +1247,23 @@ export const isGodJobRoute = (p: unknown): p is GodJobRoute => typeof p === "str
 export const GOD_JOB_ROUTE_KIND = "job_route";
 export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 
-/** The functions granted to service_role that a route calls and no GOD act runs (revision v0.26.5, DEC-385 S2; T-GOD02-04a), by
- *  why, as the row lists them: the act functions and create_direction_token, the cancel of a pending owner recovery (category
- *  `owner`: open only to the current S who did not get the role by a GOD act, ADR-016 point 2; revision v0.29, DEC-429), the
- *  read-only functions, the sign-in functions (each acts only for the person signing in), the
- *  functions that take no actor (pair_device, and cloud_claim, cloud_fail, cloud_result and record_object_mirror, which take none
- *  either; the key module's two are declared beside it, as KEY_FUNCTIONS_WITHOUT_ACTOR in keys.ts, so that no module but the key
- *  module and the sender names its secret function, REQ-KEY-08), the connector functions (the device-token and the p_actor
- *  overloads alike), the credential lookups and the pairing redemption (T-CH01-01; resolve_paired_credential and redeem_pairing_code
- *  take no actor, so god_run_operation does not run them: T-GOD03-02 reports it), the functions only the job routes call, and the
- *  approval inbox's reads (T-AGT01-02). tests/god_declaration.test.ts fails on a called
- *  function neither in GOD_OPERATIONS nor here (with keys.ts KEY_FUNCTIONS_WITHOUT_ACTOR), or in both. */
+/** The functions granted to service_role that a route calls and no GOD act runs (revision v0.26.5, DEC-385 S2; T-GOD02-04a). Each
+ *  category says why, as the row lists them:
+ *  - `act`: the act functions and create_direction_token.
+ *  - `owner`: the cancel of a pending owner recovery. Only the current S who did not get the role by a GOD act can use it (ADR-016
+ *    point 2; revision v0.29, DEC-429).
+ *  - the read-only functions.
+ *  - the sign-in functions. Each acts only for the person who signs in.
+ *  - the functions that take no actor: pair_device, cloud_claim, cloud_fail, cloud_result and record_object_mirror. The key module
+ *    declares its two in keys.ts, as KEY_FUNCTIONS_WITHOUT_ACTOR. Thus only the key module and the sender name its secret function
+ *    (REQ-KEY-08).
+ *  - the connector functions, the device-token and the p_actor overloads alike.
+ *  - the credential lookups and the pairing redemption (T-CH01-01). resolve_paired_credential and redeem_pairing_code take no
+ *    actor, so god_run_operation does not run them. T-GOD03-02 reports it.
+ *  - the functions that only the job routes call.
+ *  - the reads of the approval inbox (T-AGT01-02).
+ *  tests/god_declaration.test.ts fails on a called function that is in neither GOD_OPERATIONS nor this list (with keys.ts
+ *  KEY_FUNCTIONS_WITHOUT_ACTOR). It also fails on a function in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token"],
   owner: ["cancel_owner_recovery"],
