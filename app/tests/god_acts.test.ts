@@ -1012,18 +1012,40 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
     });
   });
   // the review of 2cb808ceb, L-6 (migration 0193): one row-level rule says when S holds GOD as S. god_owner_holds and
-  // org_admins_god_entries call it, and neither keeps its own copy of the rule (DEC-248)
-  it("god_owner_row_holds is the one rule of S's holding as S on an org_admins row; god_owner_holds and org_admins_god_entries call it", async () => {
+  // org_admins_god_entries call it, and neither keeps its own copy of the rule (DEC-248). The review of d3dad9ea0, L-4 (migration
+  // 0195): move_org_admin and revoke_god call it too.
+  it("god_owner_row_holds is the one rule of S's holding as S on an org_admins row; each function that reads that holding calls it", async () => {
     const t = "2020-01-02T03:04:05+00:00";
     expect(await q(`select god_owner_row_holds(a, b) as h from (values (null::timestamptz, null::timestamptz), ($1::timestamptz, null), (null, $1::timestamptz), ($1::timestamptz, $1::timestamptz)) v(a, b)`, [t]))
       .toEqual([{ h: true }, { h: false }, { h: false }, { h: false }]);
-    for (const fn of ["god_owner_holds(uuid)", "org_admins_god_entries()"]) {
+    for (const fn of ["god_owner_holds(uuid)", "org_admins_god_entries()", "move_org_admin(uuid, text, uuid, uuid)", "revoke_god(uuid, uuid, uuid, text)"]) {
       const def = (await q<{ d: string }>(`select pg_get_functiondef($1::regprocedure) as d`, [fn]))[0].d;
-      expect(def).toContain("god_owner_row_holds(");
-      expect(def).not.toMatch(/effective_to is null and \w+\.god_revoked_at is null/);
+      expect(def, fn).toContain("god_owner_row_holds(");
+      expect(def, fn).not.toMatch(/\bgod_revoked_at is (?:not )?null/);
     }
     expect(await q(`select has_function_privilege(r, 'god_owner_row_holds(timestamptz, timestamptz)', 'execute') as x from unnest(array['anon', 'authenticated', 'service_role']) r`))
       .toEqual([{ x: false }, { x: false }, { x: false }]);
+  });
+  // the review of d3dad9ea0, M-1 (migration 0195): the three triggers of the holdings name no operation in their text. They read
+  // the operation of the applying act. Two facts make that equal to the earlier checks of the operation's name. This test pins them.
+  it("no declared operation names a holding as its subject, only a GOD delete deletes a holding, and the holding triggers name no operation", async () => {
+    // fact 1: no declared operation names god_holders or org_admins as its subject kind. Only god_change, god_delete and god_read
+    // take any kind as the subject, and god_read is stable, so it writes nothing.
+    expect(await q(`select name, change from god_operations() where subject_kind is null or subject_kind in ('god_holders', 'org_admins') order by name`))
+      .toEqual([{ name: "god_change", change: "change" }, { name: "god_delete", change: "delete" }, { name: "god_read", change: "none" }]);
+    expect(await q(`select provolatile as v from pg_proc where oid = 'god_read(text, text, uuid)'::regprocedure`)).toEqual([{ v: "s" }]);
+    // fact 2: no function body deletes from god_holders or org_admins by name, and only god_delete and its god_delete_row delete
+    // from a table that a format names
+    const bodies = await q<{ name: string; body: string }>(`select p.proname as name, lower(p.prosrc) as body from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ('pg_catalog', 'information_schema')`);
+    expect(bodies.length).toBeGreaterThan(100);
+    expect(bodies.filter((b) => /\bdelete\s+from\s+(?:only\s+)?(?:"?public"?\s*\.\s*)?"?(?:god_holders|org_admins)\b/.test(b.body)).map((b) => b.name)).toEqual([]);
+    expect([...new Set(bodies.filter((b) => /\bdelete\s+from\s+(?:only\s+)?(?:"?public"?\s*\.\s*)?%/.test(b.body)).map((b) => b.name))].sort())
+      .toEqual(["god_delete", "god_delete_row"]);
+    for (const fn of ["god_holders_service_statement()", "org_admins_god_entries()"]) {
+      const def = (await q<{ d: string }>(`select pg_get_functiondef($1::regprocedure) as d`, [fn]))[0].d;
+      expect(def, fn).not.toMatch(/'god_(?:change|delete)'/);
+    }
   });
   // the review of fc59262e5, M-2 (migration 0185): the granter of an identity's holding approved its standing statement
   it("a GOD change of the granter of an agent's holding is refused god:standing_statement_missing, also by an act that names god:not_owner", async () => {
