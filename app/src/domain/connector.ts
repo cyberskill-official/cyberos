@@ -31,7 +31,11 @@ const claimantArgs = (who: Claimant) => ("actor" in who ? { p_actor: who.actor }
 export async function deviceTokenValid(db: SupabaseClient, tokenHash: string): Promise<boolean> {
   return (await call<boolean>(db, "device_token_valid", { p_token_hash: tokenHash })) === true;
 }
-export const createPairingCode = (db: SupabaseClient, actorId: string, requestId: string) => call<{ status: "issued"; code: string; expires_in_seconds: number }>(db, "create_pairing_code", { p_actor: actorId, p_request_id: requestId });
+/** The answer of create_pairing_code. The code comes once, in the first answer. A replay of the same request answers
+ *  `issued_before` with no code (migration 0191): the person gets a new code. The pairing code part of the workstation screen
+ *  (app/devices/DeviceActions.tsx) reads both states, and tests/ui/pairing_code_state.test.ts checks it. */
+export type PairingCodeIssue = { status: "issued"; code: string; expires_in_seconds: number } | { status: "issued_before" };
+export const createPairingCode = (db: SupabaseClient, actorId: string, requestId: string) => call<PairingCodeIssue>(db, "create_pairing_code", { p_actor: actorId, p_request_id: requestId });
 /** A refused exchange (wrong, used or expired code; or, past the ceiling of 0065, a wrong code answered as locked) is returned by the database so
  *  the failure is recorded; it is 403 here, as before. Its code is sdd:pairing_invalid or sdd:pairing_locked, on the never list
  *  (T-GOD02-04c, DEC-403), and leads the message, so the answer carries it as the reason. */

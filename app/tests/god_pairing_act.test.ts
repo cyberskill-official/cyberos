@@ -6,6 +6,8 @@
 // Security-sensitive (sign-in and access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { open, seed, U, withRollback, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 
@@ -94,9 +96,9 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
       expect(code).toMatch(/^[0-9A-F]{20}$/);
       expect(await q(`select user_id from pairing_codes where code_sha256 = $1`, [sha(code)])).toEqual([{ user_id: U.demo }]);
       expect(await q(`select 1 from pairing_codes where code_sha256 = $1 or code_sha256 = lower($1)`, [code])).toEqual([]);
-      // the request log keeps no code, so a replay of the same request returns none
+      // the request log keeps no code, so a replay of the same request answers issued_before, with no code (0191, L-1)
       expect(JSON.stringify(await q(`select response from request_log where request_id = $1`, [req]))).not.toContain(code);
-      expect(await rpc("create_pairing_code", [U.demo, req])).toEqual({ status: "issued", expires_in_seconds: 600 });
+      expect(await rpc("create_pairing_code", [U.demo, req])).toEqual({ status: "issued_before" });
       // an act on the row names its digest: the act, its statement and its entry hold no code
       const s = (await q<{ s: string }>(`select god_subject_sha256('pairing_codes', $1) as s`, [sha(code)]))[0].s;
       const a = await rpc("propose_god_act", ["god_read", JSON.stringify(["C-26"]), "pairing_codes", sha(code), s, "{}", null, null, nightly, rid()]);
@@ -105,6 +107,17 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
       expect(JSON.stringify(await q(`select * from god_record where act_id = $1`, [a.act_id]))).not.toContain(code);
       // the person still pairs with the plain code, in any case and with spaces or dashes
       expect(await rpc("pair_device", [` ${code.slice(0, 10).toLowerCase()}-${code.slice(10)} `, "mac", sha("t7")])).toMatchObject({ status: "paired", user_id: U.demo });
+    });
+  });
+  // the review of ea4d103c1, L-2 (migration 0191): the migration stops while a GOD act or a GOD record entry names a pairing_codes
+  // row by its plain code. This runs the migration's check block on such a state, and on the state as it is.
+  it("the check of 0191 raises when a GOD record entry names a pairing code by its plain code, and passes on digests", async () => {
+    const text = readFileSync(join(__dirname, "..", "supabase", "migrations", "0191_pairing_code_replay.sql"), "utf8");
+    const check = /^do \$check\$[\s\S]*?^end \$check\$;/m.exec(text)![0];
+    await withRollback(db, async () => {
+      await db.exec(check);   // every row names its digest: the check passes
+      await q(`select append_god_entry('act', jsonb_build_object('operation', 'god_read', 'subject_kind', 'pairing_codes', 'subject_id', 'ABCDEF0123456789ABCD'))`);
+      await expect(db.exec(check)).rejects.toThrow(/^0191: a GOD act or a GOD record entry names a pairing code by its plain code/);
     });
   });
   it("a person's code is unchanged: no act recorded, redeemed as before", async () => {

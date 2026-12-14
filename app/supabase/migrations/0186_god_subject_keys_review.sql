@@ -6,8 +6,9 @@
 -- pairing_codes      (H-6) the table keeps the SHA-256 of a pairing code, never the code (plan §25: a paired credential is never
 --                    logged; REQ-GOD-05: a key's plain form is a fact). The column code becomes code_sha256, its primary key. An
 --                    act on a pairing_codes row, its entry and its statement name the digest, so the GOD record holds no live code.
--- create_pairing_code  stores the digest and returns the plain code once. Its request_log copy keeps no code, so a replay of the
---                    same request returns no code: the person asks for a new code. The GUI sends a new request id at each click.
+-- create_pairing_code  stores the digest and returns the plain code once. Its request_log copy keeps no code. Thus a replay of
+--                    the same request returns no code, and the person asks for a new code. The GUI sends a new request id at
+--                    each click.
 -- pair_device        hashes the code that it takes, after the code is normalized, and finds the row by the digest.
 -- export_snapshot    a create_pairing_code response that an earlier version logged with its code is omitted while that code is
 --                    live, found by the code's digest.

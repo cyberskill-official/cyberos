@@ -41,9 +41,9 @@ describe("F-033 replay is scoped to actor and operation", () => {
   it("the same actor reusing an id on another operation gets a conflict; on the same operation the recorded response", async () => {
     const r = randomUUID();
     const first = await rpc("create_pairing_code", [U.demo, r]);
-    // the recorded response; a pairing code is returned once and the log keeps no code (0186, the review of fc59262e5, H-6)
+    // the recorded response; a pairing code is returned once and the log keeps no code (0186, H-6): a replay answers issued_before (0191, L-1)
     expect(first).toMatchObject({ status: "issued", code: expect.stringMatching(/^[0-9A-F]{20}$/) });
-    expect(await rpc("create_pairing_code", [U.demo, r])).toEqual({ status: "issued", expires_in_seconds: 600 });
+    expect(await rpc("create_pairing_code", [U.demo, r])).toEqual({ status: "issued_before" });
     await expect(rpc("create_package", [project, "Q", U.demo, r])).rejects.toThrow(/ERR_CONFLICT/);
     // the inline replays (save_draft, create_draft, reserve_allowance, settle_reservation) follow the same rule
     const d = randomUUID();
