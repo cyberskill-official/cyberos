@@ -1011,6 +1011,20 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
       expect(await holdingEntries("org_admins", row)).toEqual([{ entry_kind: "revocation", operation: "god_delete", holder_id: U.stephen, granter_id: null, approver_id: holder }]);
     });
   });
+  // the review of 2cb808ceb, L-6 (migration 0193): one row-level rule says when S holds GOD as S. god_owner_holds and
+  // org_admins_god_entries call it, and neither keeps its own copy of the rule (DEC-248)
+  it("god_owner_row_holds is the one rule of S's holding as S on an org_admins row; god_owner_holds and org_admins_god_entries call it", async () => {
+    const t = "2020-01-02T03:04:05+00:00";
+    expect(await q(`select god_owner_row_holds(a, b) as h from (values (null::timestamptz, null::timestamptz), ($1::timestamptz, null), (null, $1::timestamptz), ($1::timestamptz, $1::timestamptz)) v(a, b)`, [t]))
+      .toEqual([{ h: true }, { h: false }, { h: false }, { h: false }]);
+    for (const fn of ["god_owner_holds(uuid)", "org_admins_god_entries()"]) {
+      const def = (await q<{ d: string }>(`select pg_get_functiondef($1::regprocedure) as d`, [fn]))[0].d;
+      expect(def).toContain("god_owner_row_holds(");
+      expect(def).not.toMatch(/effective_to is null and \w+\.god_revoked_at is null/);
+    }
+    expect(await q(`select has_function_privilege(r, 'god_owner_row_holds(timestamptz, timestamptz)', 'execute') as x from unnest(array['anon', 'authenticated', 'service_role']) r`))
+      .toEqual([{ x: false }, { x: false }, { x: false }]);
+  });
   // the review of fc59262e5, M-2 (migration 0185): the granter of an identity's holding approved its standing statement
   it("a GOD change of the granter of an agent's holding is refused god:standing_statement_missing, also by an act that names god:not_owner", async () => {
     await withRollback(db, async () => {

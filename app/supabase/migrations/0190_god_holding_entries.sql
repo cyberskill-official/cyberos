@@ -13,11 +13,12 @@
 --                       holder, the granter, the act's approver, subject the god_holders row. This covers the holding as the
 --                       act's subject and as a dependent of the holder's users row. A delete of an ended holding writes none.
 --                       The new trigger god_holders_deleted_entry runs it after each deleted row.
--- org_admins_god_entries  a new trigger function. S holds GOD as S while the row is current (effective_to null) and its
---                       god_revoked_at is null. Inside the GOD change of the row, the end or the move of that holding is one
---                       revocation entry, and its start or its move is one grant entry. Inside a GOD delete, the delete of a
---                       row that holds is one revocation entry. Each entry names operation god_change or god_delete, the
---                       holder, no granter (S holds GOD as S with no grant), the act's approver and the org_admins row.
+-- org_admins_god_entries  a new trigger function. S holds GOD as S while the row is current (effective_to null). Its
+--                       god_revoked_at must also be null. Inside the GOD change of the row, the end of that holding is one
+--                       revocation entry. Its start is one grant entry. A move is one revocation entry and one grant entry.
+--                       Inside a GOD delete, the delete of a row that holds is one revocation entry. Each entry names
+--                       operation god_change or god_delete, the holder, no granter (S holds GOD as S with no grant), the
+--                       act's approver and the org_admins row.
 --                       The other writers of org_admins (move_org_admin, revoke_god) write their own entries. They are not
 --                       god_change or god_delete, so this trigger writes no second entry for them.
 -- Privileges: org_admins_god_entries is granted to no role. A patched function keeps its grants.
