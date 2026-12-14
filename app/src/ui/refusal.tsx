@@ -49,7 +49,7 @@ export function refusalSentence(r: Resp): string {
   const off = moduleOffIn(str(r.data, "message"));
   if (off) return moduleOffStatement(off);
   // a module that is not entitled (`[entitlement:entitlement_missing]`, REQ-ENT-04; T-ENT01-03): the statement of the module and
-  // the reason the message names; the code and the detail stay in the detail
+  // the reason the message names; the code and the message's Detail part stay in the folded detail
   const ent = entitlementIn(str(r.data, "message"));
   const entModule = ent ? MODULES.find((m) => m.id === ent.module && m.switchable) : undefined;
   if (ent && entModule) return entitlementStatement(entModule, ent.reason);
