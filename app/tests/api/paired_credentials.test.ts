@@ -246,7 +246,7 @@ describe("pairing makes a credential that signs its person in (REQ-CH-03; ADR-01
 
 describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 4)", () => {
   const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
-  const files = walk(join(APP, "src/app/api")).filter((f) => f.endsWith(`${sep}route.ts`));
+  const files = walk(join(APP, "src/app")).filter((f) => f.endsWith(`${sep}route.ts`));   // the pairing approval is under /connect (T-CH01-02)
   /** Each marked approval (`<METHOD> <pattern>`) with its route file and a path that fills each parameter with a new id. */
   const routes = MODULES.flatMap((m) => m.approvals ?? []).map(approvalMark).map(({ method, pattern }) => {
     const file = files.find((f) => "/" + relative(join(APP, "src/app"), f).split(sep).slice(0, -1).join("/") === pattern);
@@ -256,7 +256,7 @@ describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 
   });
 
   it("the declaration marks each approval route of REQ-CH-06 and of revision v0.27.1 by its method, and each mark names a route file", () => {
-    expect(routes.length).toBe(24);   // 12, the ten session-only acts of revision v0.27.1 (DEC-448, DEC-449), and the grant and decline of a request (T-AGT01-02)
+    expect(routes.length).toBe(25);   // 12, the ten session-only acts of revision v0.27.1 (DEC-448, DEC-449), the grant and decline of a request (T-AGT01-02), and the approval of a pairing (T-CH01-02)
     for (const r of routes) expect(r.file, `${r.method} ${r.path}`).toBeDefined();
     for (const r of routes) expect(isApprovalRoute(r.method, r.path), `${r.method} ${r.path}`).toBe(true);
   });

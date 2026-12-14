@@ -61,9 +61,9 @@ describe("every page passes the page loader's gate first, with its own path (ADR
       expect(first, p.pattern).toMatch(new RegExp(`^const moduleOff = await offScreen\\("${p.pattern.replace(/[[\]]/g, "\\$&")}"\\); if \\(moduleOff\\) return moduleOff;`));
     }
   });
-  it("every page belongs to the core or SDD, and the core's are My work, My account, the Organization screen, help, the GOD record, the statement of a GOD act and the approval inbox (REQ-MOD-05; T-GOD02-03, T-GOD02-06, T-GOD02-09, T-AGT01-03)", () => {
+  it("every page belongs to the core or SDD, and the core's are My work, My account, the Organization screen, help, the GOD record, the statement of a GOD act, the approval inbox and Connected devices with the CLI's approval (REQ-MOD-05; T-GOD02-03, T-GOD02-06, T-GOD02-09, T-AGT01-03, T-CH01-02)", () => {
     for (const p of PAGES) expect(moduleOf(p.pattern, ["screens"]), p.pattern).not.toBeNull();
-    expect(PAGES.filter((p) => moduleOf(p.pattern, ["screens"])?.id === "core").map((p) => p.pattern).sort()).toEqual(["/", "/account", "/admin", "/god", "/god/acts/[actId]", "/help", "/inbox"]);
+    expect(PAGES.filter((p) => moduleOf(p.pattern, ["screens"])?.id === "core").map((p) => p.pattern).sort()).toEqual(["/", "/account", "/admin", "/connect", "/connect/cli", "/god", "/god/acts/[actId]", "/help", "/inbox"]);
   });
 });
 
