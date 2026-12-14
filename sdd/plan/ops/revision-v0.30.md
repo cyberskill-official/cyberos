@@ -756,6 +756,8 @@ Review round 28 of da7b3a32e (the applied texts): 0 high, 5 medium, 13 low. The 
 
 Review round 29 of 7407b758c (the round 28 fixes): 0 high, 0 medium, 2 low, both in the business file (ten words for Stephen were still "ông" or "Ông", and the file did not say who "bạn" is); fixed in 20d60678f.
 
-Review round 30 of 20d60678f: 0 high, 0 medium, 0 low. Stephen gave the Gate 1 verdict on 2ff9e60ac; it was withdrawn before merge (DEC-516), and the texts at 6969e3c16 fix seven id citations after the renumber of PRG-3707 and wait for his new verdict.
+Review round 30 of 20d60678f: 0 high, 0 medium, 0 low. Stephen gave the Gate 1 verdict on 2ff9e60ac; it was withdrawn before merge (DEC-516), and the texts at 6969e3c16 fix seven id citations after the renumber of PRG-3707. Stephen gave the Gate 1 verdict on 6969e3c16 on 2026-12-14 at 18:20 +07 (DEC-517).
 
 Review round 31 of ad458c95f (the merge of e4e34cb9d and the Gate 1 verdict records): 0 high, 0 medium, 3 low. The fixes, made in place under DEC-178: DEC-516 states the residual risks of plan section 31 (L-1); PRG-3697 to PRG-3699 and the round 28 note say the lane pull requests close the lane items, citing DEC-516 (L-2); this section lists rounds 29 to 31 (L-3).
+
+Review rounds 32 to 34 checked the renumber of PRG-3707, the fixed citations at 6969e3c16 and the records of the withdrawn verdict (DEC-516); their findings are fixed, the last (a low of round 34: PRG-3708 gives its real start) in a7e5630bc. Review round 35 of a7e5630bc: 0 high, 0 medium, 0 low. Stephen gave the Gate 1 verdict on 6969e3c16 (DEC-517).

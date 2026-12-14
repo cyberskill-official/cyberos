@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-516)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-517)
 
-Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-516 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
+Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-517 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 335 quy tắc, 140 ghi nhận, 41 kỹ thuật nội bộ. 201 mục còn hiệu lực, 189 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 335 quy tắc, 141 ghi nhận, 41 kỹ thuật nội bộ. 201 mục còn hiệu lực, 190 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (94 mục)
 
@@ -3280,6 +3280,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: Bạn đã duyệt Gate 1 lúc 11:51. Trước khi gộp, kiểm tra tự động bắt đổi số các DEC mới, nên văn bản đã duyệt trỏ sai số.
 - Đã quyết: Bạn chọn sửa số rồi duyệt lại. Văn bản mới chỉ khác bảy chỗ ghi số. Lần duyệt 11:51 không còn hiệu lực; Gate 1 mới sẽ có dòng riêng.
 - Nếu muốn đổi: Giữ số cũ và ghi bảng đổi số. Lợi: không phải duyệt lại. Hại: văn bản trỏ sai số mãi về sau.
+- Nên xem lại: không
+
+### DEC-517 - Gate 1 duyệt bản sửa đổi v0.30 (lần mới)
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Sau khi sửa bảy chỗ ghi số, văn bản của bản sửa đổi v0.30 cần bạn duyệt lại. Nội dung quy tắc không đổi.
+- Đã quyết: Bạn duyệt Gate 1 trên văn bản mới, nên văn bản có hiệu lực. Các nhóm xây theo các câu trả lời Q1 đến Q24. Các mục mở ở nhánh của từng nhóm sẽ đóng khi nhóm đó gộp.
+- Nếu muốn đổi: Sửa một câu trả lời bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: phần đã xây phải sửa lại.
 - Nên xem lại: không
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)
