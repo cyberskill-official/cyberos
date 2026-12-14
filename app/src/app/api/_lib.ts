@@ -8,6 +8,12 @@
 // and runs nothing; a job logs `skipped: module <id> off` and answers 200, so the scheduler does not retry. A state that cannot be
 // read answers 500 and runs nothing. The core's paths pass untouched. A request already past this check when S switches off still
 // stores nothing: the record-kind trigger of migration 0144 refuses the write in the database.
+//
+// The entitlement (T-ENT01-01; spec REQ-ENT-04, REQ-ENT-05; ADR-018 points 5 and 5a): module_state is off for a module that is not
+// entitled, whatever its switch. For an off module the guard then reads the reason from entitlement_state, the one function. A
+// module that is not entitled answers 422 `[entitlement:entitlement_missing]` (reason `entitlement:entitlement_missing`, with the
+// module and the reason), never the module-off code; a job logs `skipped: module <id> not entitled (<reason>)`. Only the organization owner's
+// exports of the module (modules.ts `exports`) pass, and the route then makes its own checks. Security-sensitive (access rules).
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NextResponse } from "next/server";
 import { currentUserId, transitionClient } from "@/db/server";
@@ -16,7 +22,8 @@ import { channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } f
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { DomainError } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
-import { isApprovalRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
+import { isApprovalRoute, isExportRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
+import { entitlementMessage, isEntitlementState } from "@/domain/entitlement";
 import { resolvePairedCredential, secretDigest } from "@/domain/pairing";
 import { jobGate } from "./_jobGate";
 import { refusalWords } from "../../../connector/refusal.ts";
@@ -151,6 +158,23 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   const state = (await moduleStates(transitionClient(), [m.id]))[m.id];
   if (!state) throw new Error(`module guard: the state of ${m.id} could not be read`);   // 500, nothing run (no screen fallback here)
   if (state !== "off") return null;
+  // off: the entitlement's reason first (ADR-018 point 5), read from the one function; a read that fails answers 500
+  const ent = await transitionClient().rpc("entitlement_state", { p_module: m.id });
+  if (ent.error || !isEntitlementState(ent.data)) throw new Error(`module guard: the entitlement of ${m.id} could not be read`);
+  if (ent.data !== "entitled") {
+    const reason = ent.data;
+    if (job) {
+      console.log(`skipped: module ${m.id} not entitled (${reason})`);
+      return NextResponse.json({ skipped: `module ${m.id} not entitled`, module: m.id, state: "off", entitlement: reason }, { headers: { "cache-control": "no-store" } });
+    }
+    // S's export passes (REQ-ENT-05); the caller was signed in above. A read that fails is a 500, never a pass
+    if (isExportRoute(m, req.method, path)) {
+      const owner = await transitionClient().rpc("is_org_admin", { p_user: await actor() });
+      if (owner.error || typeof owner.data !== "boolean") throw new Error("module guard: the caller's role could not be read");
+      if (owner.data) return null;
+    }
+    throw new DomainError("UNPROCESSABLE", entitlementMessage(m, reason));
+  }
   if (job) {
     console.log(`skipped: module ${m.id} off`);
     return NextResponse.json({ skipped: `module ${m.id} off`, module: m.id, state: "off" }, { headers: { "cache-control": "no-store" } });
@@ -167,8 +191,9 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       const reason = e.reason ? { reason: e.reason } : {};   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
       const module = e.module ? { module: e.module, state: "off" } : {};   // an off module's refusal names the module and its state (AC-85)
+      const entitlement = e.entitlement ? { entitlement: e.entitlement } : {};   // and, when it is not entitled, the reason (REQ-ENT-04)
       const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
-      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...token, ...extra }, { status: e.status });
+      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...entitlement, ...token, ...extra }, { status: e.status });
     }
     // the address without the flow's parameters (REQ-CH-08); the bearer's header is never logged and was removed by bearerActor
     console.error(`internal error: ${req.method} ${loggableUrl(req.url)}`, e);

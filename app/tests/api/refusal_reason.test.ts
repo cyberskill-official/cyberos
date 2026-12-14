@@ -107,8 +107,12 @@ describe("a not-found answer carries no code (AC-92, DEC-160)", () => {
     expect(r.body).not.toHaveProperty("reason");
   });
   it("a NOT_FOUND error sets no reason, also when its message carries a declared code", () => {
-    for (const m of ["[god:not_owner] x", "[team:not_owner] x", "[module:sdd:off] x", "[core:not_owner] x", "[job:scheduler_only] x"])
+    for (const m of ["[god:not_owner] x", "[team:not_owner] x", "[module:sdd:off] x", "[core:not_owner] x", "[job:scheduler_only] x",
+      "[entitlement:entitlement_missing] x Detail: module sdd, reason missing"])
       expect(new DomainError("NOT_FOUND", m).reason, m).toBeUndefined();
+    // the entitlement refusal names no module and no reason in a not-found answer (T-ENT01-01)
+    const nf = new DomainError("NOT_FOUND", "[entitlement:entitlement_missing] x Detail: module sdd, reason missing");
+    expect([nf.module, nf.entitlement]).toEqual([undefined, undefined]);
     expect(new DomainError("FORBIDDEN", "[god:not_owner] x").reason).toBe("god:not_owner");
     expect(new DomainError("FORBIDDEN", "[team:not_owner] x").reason).toBe("team:not_owner");
     expect(new DomainError("FORBIDDEN", "[module:not_owner] x").reason).toBe("module:not_owner");

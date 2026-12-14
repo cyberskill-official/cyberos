@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openLocal, seed } from "../db";
+import { openLocal, seed, openRestoreTarget } from "../db";
 import { takeBackup } from "../../installer/backup.mjs";
 import { carryFrom, confirmPending, dirSource, main, restoreExport, RestoreRefused } from "../../installer/restore-export.mjs";
 import { checkGodRecord, copyPath, installationIdentity, markerBytes, markerPath, pendingBytes, pendingName, projectRef, receiptBytes, receiptPath,
@@ -26,7 +26,7 @@ async function restored(identity: string, store: MemoryStore | null, source = SR
   const db = await openLocal(); await seed(db);
   const dir = join(tmp(), `backup-${identity}-${Math.random().toString(16).slice(2)}`);
   const b = await takeBackup(db, { dir, migration: "x", sourceIdentity: source });
-  const target = await openLocal(); const into = pendingDir(); const { lines, log } = quiet();
+  const target = await openRestoreTarget(); const into = pendingDir(); const { lines, log } = quiet();
   const r = await restoreExport({ source: dirSource(dir), db: target, log, manifestSha256: b.manifestSha256, identity, store, pendingDir: into });
   return { db, dir, b, target, into, r, lines, manifestBytes: new Uint8Array(readFileSync(join(dir, "manifest.json"))) };
 }
@@ -106,7 +106,7 @@ describe("the restore's receipt (reading 2)", () => {
   it("a target whose project reference cannot be derived is refused before loading", async () => {
     const db = await openLocal(); await seed(db);
     const dir = join(tmp(), "backup-noid"); const b = await takeBackup(db, { dir, migration: "x", sourceIdentity: SRC });
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     for (const identity of [null, undefined, "", "not-an-identity"])
       await expect(restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256, identity, pendingDir: pendingDir() }))
         .rejects.toThrow(/project reference/);
@@ -137,7 +137,7 @@ describe("a restore of a backup from another installation, and the carry run (re
     const first = await restored(A, store);
     const dir = join(tmp(), `backup-of-a-${Math.random().toString(16).slice(2)}`);
     const b = await takeBackup(first.target, { dir, migration: "x", sourceIdentity: A });
-    const target = await openLocal(); const { lines, log } = quiet();
+    const target = await openRestoreTarget(); const { lines, log } = quiet();
     const r = await restoreExport({ source: dirSource(dir), db: target, log, manifestSha256: b.manifestSha256, identity: B, store: withToken ? store : null, pendingDir: pendingDir() });
     return { store, first, target, dir, r, lines };
   }
@@ -155,7 +155,7 @@ describe("a restore of a backup from another installation, and the carry run (re
     const first = await restored(A, null);   // A never confirmed
     const dir = join(tmp(), `backup-of-a-${Math.random().toString(16).slice(2)}`);
     const b = await takeBackup(first.target, { dir, migration: "x", sourceIdentity: A });
-    const target = await openLocal(); const { lines, log } = quiet();
+    const target = await openRestoreTarget(); const { lines, log } = quiet();
     const r = await restoreExport({ source: dirSource(dir), db: target, log, manifestSha256: b.manifestSha256, identity: B, store, pendingDir: pendingDir() });
     expect(r.confirmed).toBe(true);
     expect(lines.join("\n")).toMatch(new RegExp(`earlier restore entries with no receipt or manifest copy to carry: ${first.r.restoreEntry}`));
@@ -177,7 +177,7 @@ describe("a restore of a backup from another installation, and the carry run (re
     // B: A's database restored by other means (here its backup loaded without a store), so A's receipts are not under B
     const dir = join(tmp(), `backup-of-a-${Math.random().toString(16).slice(2)}`);
     const b = await takeBackup(first.target, { dir, migration: "x", sourceIdentity: A });
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256, identity: B, store: null, pendingDir: pendingDir() });
     expect(await checkGodRecord(target, { store, identity: B })).toMatchObject({ ok: false, first_bad_seq: first.r.restoreEntry, reason: "restore_unconfirmed" });
     const run = (from: string, identity: string | null = B) => carryFrom({ store, db: target, identity, from, log: () => {} });
@@ -223,7 +223,7 @@ describe("the carry run and the confirm step, review round 1 of v0.26.4 (M1, M3,
   }
   /** `dir` loaded into a new database as B by other means: no restore entry is appended (the target has no record_god_restore). */
   async function byOtherMeans(dir: string, manifestSha256: string) {
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     await target.exec("drop function public.record_god_restore(text, text, bigint, text)");
     const r = await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256, identity: B, store: null, pendingDir: pendingDir() });
     expect(r.restoreEntry).toBeNull();
@@ -237,7 +237,7 @@ describe("the carry run and the confirm step, review round 1 of v0.26.4 (M1, M3,
     const store = new MemoryStore();
     const first = await restored(A, store);   // A's restore, its original receipt under A
     const { dir, b } = await backupOf(first.target, A);
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     const r = await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256, identity: B, store: null, pendingDir: pendingDir() });
     expect(r.restoreEntry).toBeGreaterThan(first.r.restoreEntry!);
     // the later entry (B's own restore) altered, its digest not recomputed: the lowest break is still A's restore_unconfirmed
@@ -277,11 +277,11 @@ describe("the carry run and the confirm step, review round 1 of v0.26.4 (M1, M3,
     const first = await restored(A, store);
     const { dir, b } = await backupOf(first.target, A);
     // the drill: A's backup restored as D with the token (A's receipt carried to D, D's own receipt of its restore entry k)
-    const drill = await openLocal();
+    const drill = await openRestoreTarget();
     const d = await restoreExport({ source: dirSource(dir), db: drill, log: () => {}, manifestSha256: b.manifestSha256, identity: D, store, pendingDir: pendingDir() });
     expect(d.confirmed).toBe(true);
     // B: the same backup restored without the token; its restore entry has D's number and another digest
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     const r = await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256, identity: B, store: null, pendingDir: pendingDir() });
     expect(r.restoreEntry).toBe(d.restoreEntry);
     expect(await entryOf(target, r.restoreEntry!)).not.toBe(await entryOf(drill, d.restoreEntry!));
@@ -317,7 +317,7 @@ describe("the carry run and the confirm step, review round 1 of v0.26.4 (M1, M3,
     expect(await checkGodRecord(target, { store, identity: B })).toMatchObject({ ok: true, first_bad_seq: null });
     // a later target restored by the tool from B's backup: its confirm step carries A's receipt on from B
     const later = await backupOf(target, B);
-    const into = await openLocal();
+    const into = await openRestoreTarget();
     const r = await restoreExport({ source: dirSource(later.dir), db: into, log: () => {}, manifestSha256: later.b.manifestSha256, identity: C, store, pendingDir: pendingDir() });
     expect(r.confirmed).toBe(true);
     expect(await checkGodRecord(into, { store, identity: C })).toMatchObject({ ok: true, first_bad_seq: null });
@@ -347,7 +347,7 @@ describe("the carry run and the confirm step, review round 1 of v0.26.4 (M1, M3,
     const k = first.r.restoreEntry!; const e = await entryOf(first.target, k);
     store.files.delete(copyPath(A, k, e));   // A's receipt stays, its manifest copy is gone
     const { dir, b } = await backupOf(first.target, A);
-    const target = await openLocal(); const { lines, log } = quiet();
+    const target = await openRestoreTarget(); const { lines, log } = quiet();
     const r = await restoreExport({ source: dirSource(dir), db: target, log, manifestSha256: b.manifestSha256, identity: B, store, pendingDir: pendingDir() });
     expect(r.confirmed).toBe(true);
     expect(lines.join("\n")).toMatch(new RegExp(`earlier restore entries with no receipt or manifest copy to carry: ${k}`));
@@ -362,7 +362,7 @@ describe("restore chains (M3)", () => {
     return { dir, b: await takeBackup(db, { dir, migration: "x", sourceIdentity: source }) };
   };
   const into = async (dir: string, sha: string, identity: string, store: MemoryStore | null) => {
-    const target = await openLocal(); const { lines, log } = quiet();
+    const target = await openRestoreTarget(); const { lines, log } = quiet();
     return { target, lines, r: await restoreExport({ source: dirSource(dir), db: target, log, manifestSha256: sha, identity, store, pendingDir: pendingDir() }) };
   };
   it("three projects, two restores unconfirmed: the third's confirm step names both; each pending file confirms against the last target, and its own then carries both", async () => {
@@ -406,7 +406,7 @@ describe("the receipt step's failures (M3)", () => {
     const parent = mkdtempSync(join(tmpdir(), "god-ro-")); const dir = join(parent, "backup");
     const b = await takeBackup(db, { dir, migration: "x", sourceIdentity: SRC });
     const into = pendingDir(); const { lines, log } = quiet();
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     chmodSync(parent, 0o555);
     let r: Awaited<ReturnType<typeof restoreExport>>;
     try { r = await restoreExport({ source: dirSource(dir), db: target, log, manifestSha256: b.manifestSha256, identity: A, store: null, pendingDir: into }); }
@@ -425,7 +425,7 @@ describe("the receipt step's failures (M3)", () => {
     const dir = join(tmp(), "backup-blob"); const b = await takeBackup(db, { dir, migration: "x", sourceIdentity: SRC });
     const store = new MemoryStore(); store.failWrites = true;
     const into = pendingDir(); const { lines, log } = quiet();
-    const target = await openLocal();
+    const target = await openRestoreTarget();
     const r = await restoreExport({ source: { read: dirSource(dir).read }, db: target, log, manifestSha256: b.manifestSha256, identity: A, store, pendingDir: into });
     expect(r).toMatchObject({ confirmed: false });
     expect(dirname(r.pending!)).toBe(into);

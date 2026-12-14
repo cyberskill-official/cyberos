@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { TITLE, titleFor } from "@/ui/steps";
 import { moduleOffIn } from "@/domain/modules";
+import { entitlementIn } from "@/domain/entitlement";
 // The count of waiting items in the frame and the tab's title (spec REQ-DAY-04; ADR-012 point 1; T-DAY01-04). The server renders the
 // first number with the screen; this part asks GET /api/v1/me/turn again every 60 seconds while the page is visible and sets the
 // number and document.title. A failed read shows "not known", never zero. A person not yet admitted sees 0 and nothing is asked.
@@ -24,14 +25,15 @@ export const SIGN_IN_HREF = "/?signin=ended";
 export const countText = (n: number | null) => (n === null ? "not known" : String(n));
 
 /** One read of the route: the count; TURN_SIGNED_OUT when the answer is 401; TURN_OFF when the answer is the refusal of an off
- *  module; null on any other failure. */
+ *  module or of a module that is not entitled; null on any other failure. */
 export async function readTurn(): Promise<TurnRead> {
   try {
     const r = await fetch("/api/v1/me/turn", { method: "GET", cache: "no-store", credentials: "same-origin" });
     if (r.status === 401) return TURN_SIGNED_OUT;
     if (!r.ok) {
       const e = (await r.json().catch(() => null)) as { message?: unknown } | null;
-      return typeof e?.message === "string" && moduleOffIn(e.message) ? TURN_OFF : null;
+      // a module that is not entitled is off too (REQ-ENT-04; T-ENT01-03): the count goes as for an off module
+      return typeof e?.message === "string" && (moduleOffIn(e.message) || entitlementIn(e.message)) ? TURN_OFF : null;
     }
     const b = (await r.json()) as { count?: unknown };
     return typeof b.count === "number" && Number.isInteger(b.count) && b.count >= 0 ? b.count : null;

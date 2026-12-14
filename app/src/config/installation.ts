@@ -132,3 +132,17 @@ export function providerKeyEncryptionKeys(env: Env = process.env): ProviderKeks 
   if (!keys.has(Number(cur))) throw new InstallationConfigError(providerKekName(Number(cur)), "missing", KEK_EXPECT);
   return { current: Number(cur), keys };
 }
+
+/** ENTITLEMENT_ENDPOINT (T-ENT01-03; spec REQ-UPD-02; ADR-018 point 6): optional, no default. The address of the issuer's endpoint
+ *  that the daily entitlement fetch asks for a newer file. An https address with no user, query or fragment; null when unset
+ *  (the fetch then sends nothing), and refused with its name when of another form. Never a value in the source (AC-DIST-06). */
+export const ENTITLEMENT_ENDPOINT = "ENTITLEMENT_ENDPOINT";
+export function entitlementEndpoint(env: Env = process.env): URL | null {
+  const raw = env[ENTITLEMENT_ENDPOINT]?.trim();
+  if (!raw) return null;
+  const malformed = () => new InstallationConfigError(ENTITLEMENT_ENDPOINT, "malformed", "the issuer's entitlement endpoint, an https address with no user, query or fragment");
+  let u: URL;
+  try { u = new URL(raw); } catch { throw malformed(); }
+  if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash || raw.includes("?") || raw.includes("#")) throw malformed();
+  return u;
+}

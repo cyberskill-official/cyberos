@@ -18,6 +18,7 @@ import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.m
 import { releaseName } from "./preflight.mjs";
 import { blobStore, installationIdentity, targetIdentity } from "./god-anchor.mjs";
 import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
+import { installationIdOf, installVerified, makeInstallation, refusalText } from "./entitlement.mjs";
 import { readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
 
 export class UpgradeError extends Error {
@@ -62,7 +63,7 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
  * a new directory for the backup. Returns {steps, checks, outcome, flagOn, restore, backup}; `restore` holds the procedure
  * lines when the database changed and the upgrade did not complete.
  */
-export async function upgrade({ release, values, catalog, connect, runCli, runVercel, fetch, operator, backupDir, resume = null, log = () => {}, ambient = process.env }) {
+export async function upgrade({ release, values, catalog, connect, runCli, runVercel, fetch, operator, backupDir, resume = null, log = () => {}, ambient = process.env, entitlement = null }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
@@ -170,6 +171,12 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     catch (e) { checks.push({ name: "database", ok: false, detail: `the database checks did not complete${code(e) ? ` (${code(e)})` : ""}` }); }
     checks.push(await verifySignIn(values, fetch));
     if (!checks.every((c) => c.ok)) return stopAfterApply("upgrade failed verify after apply; the new application was not deployed", true);
+    // the upgrade that brings entitlement (REQ-ENT-06; ADR-018 point 2): the installation id the cli made at its first step, from the
+    // operator's file or from a random source, now stored; an id the installation already holds is kept
+    if (entitlement) {
+      const id = await withClient((c) => makeInstallation(c, entitlement.id));
+      ok("installation id", id === entitlement.id ? `${id} made` : `${id}, held already`);
+    }
     try {
       const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log });
       ok("deploy", deployedDetail(d));
@@ -194,6 +201,17 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     flagOffFailed(e);
     return { steps, checks, outcome: e instanceof UpgradeError ? `upgraded and deployed; ${e.message}` : "upgraded and deployed; the recovery flag is still on (S clears it in the GUI)", flagOn, restore: null, backup, runId };
   }
+  // the operator's entitlement file, verified by the cli before anything ran, installed once writes resume (install_entitlement
+  // refuses under the flag); a refusal leaves the upgrade done and only the core on, and the operator runs cli.mjs entitlement FILE
+  if (entitlement?.verified) {
+    try {
+      const r = await withClient((c) => installVerified(c, entitlement.verified, "installer"));
+      ok("entitlement file", `serial ${r.serial} installed, until ${r.not_after}, naming ${r.modules.join(", ")}`);
+    } catch (e) {
+      failed("entitlement file", refusalText(e) ?? `failed (${code(e) || "unexpected"})`);
+      return { steps, checks, outcome: "upgraded and deployed; the entitlement file was not installed, so only the core is on: run cli.mjs entitlement FILE", flagOn, restore: null, backup, runId };
+    }
+  } else if (entitlement) ok("entitlement file", "none: the operator chose to go on with only the core; run cli.mjs entitlement FILE once the entitlement issuer issues one");
   return { steps, checks, outcome: "upgraded", flagOn, restore: null, backup, runId };
 }
 
@@ -261,6 +279,9 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     const store = godStore !== undefined ? godStore : ambient.BLOB_READ_WRITE_TOKEN ? await blobStore(ambient.BLOB_READ_WRITE_TOKEN).catch(() => null) : null;
     const r = await withClient((c) => restoreExport({ source: dirSource(backupDir), db: c, log, manifestSha256, identity, store }));
     steps.push({ step: "load backup", result: "ok", detail: `${r.order.length} tables loaded and checked, manifest sha256 ${r.manifestSha256}`, at: at() });
+    // a restore onto a new project is a new install with a new id (REQ-ENT-02): the backup's files do not verify under it
+    const id = await withClient(installationIdOf);
+    if (id) steps.push({ step: "installation id", result: "ok", detail: `${id}, this project's own: ask the entitlement issuer for an entitlement file for it, then run cli.mjs entitlement FILE`, at: at() });
     if (r.restoreEntry !== null && !r.confirmed) unconfirmed = { seq: r.restoreEntry, pending: r.pending ?? null };
     if (r.restoreEntry !== null)
       steps.push({ step: "GOD record receipt", result: r.confirmed ? "ok" : "failed", detail: r.confirmed ? `restore entry ${r.restoreEntry} confirmed: its receipt and manifest copy written to the store`

@@ -78,7 +78,9 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   "grant_god", "revoke_god", "correct_god_entry", "set_answerable_person",
   "create_pairing_code", "hand_over_org_admin", "admit_user", "end_admission", "appoint_approver", "set_module_state",
   "cancel_owner_recovery", "create_project", "designate_evidence_reviewer", "set_full_separation",
-  "grant_request", "decline_request"] as const;
+  "grant_request", "decline_request",
+  // T-ENT01-03: S's switch of the entitlement fetch (REQ-UPD-02, ADR-018 point 6)
+  "set_entitlement_fetch"] as const;
 /** The functions that refuse with the `god:` code `session_only` in place of approval_needs_session: these acts are session-only
  *  by the specification, and no GOD act runs them (REQ-CH-06, REQ-GOD-05; revision v0.26.8). */
 export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const satisfies readonly (typeof APPROVAL_FUNCTIONS)[number][];

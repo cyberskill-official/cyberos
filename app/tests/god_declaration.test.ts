@@ -17,6 +17,7 @@ import {
   GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS, DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_STATES, GOD_CORRECTION_FIELDS,
   GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES,
 } from "@/domain/god";
+import { ENTITLEMENT_NEVER_SET_ASIDE } from "@/domain/entitlement";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
 import { APPROVAL_FUNCTIONS, CHANNEL_RULE_CODES, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
 import { readdirSync, statSync } from "node:fs";
@@ -592,6 +593,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       if (rule.has(c) || (c.startsWith("god:") && isGodCode(c.slice(4)))) sorted.refusal++;
       else if (c in GOD_NOT_A_RULE_CODES) sorted.notARule++;
       else if (c in GOD_STATUS_NEVER_CODES) sorted.refusal++;
+      else if ((ENTITLEMENT_NEVER_SET_ASIDE as readonly string[]).includes(c)) sorted.refusal++;   // the entitlement's (T-ENT01-01)
       else undeclared.push(code);
     }
     expect(undeclared, "a bracketed code neither a declared rule code, a GOD code nor declared not a rule").toEqual([]);
@@ -1050,6 +1052,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "raise_request#10": "god_acts", "raise_request#11": "approval_requests", "raise_request#12": "approval_requests",
       "raise_request#13": "approval_requests", "raise_request#14": "approval_requests", "raise_request#15": "projects",
       "raise_request#16": "approval_requests",
+      "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);

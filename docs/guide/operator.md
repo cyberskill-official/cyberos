@@ -6,9 +6,7 @@ upgrade, recovery (export, restore, drill), support diagnostics, the security se
 which versions are supported. Follow it in order the first time. You never need an SQL editor, a database console or a
 hand-edited JSON file.
 
-**One organization per installation.** An installation serves exactly one organization, on that organization's own Supabase
-and Vercel accounts. CyberSkill operates nothing in it, holds no account in it and receives nothing from it: the application
-sends no telemetry, no licence check and no update ping. A second organization needs a second installation.
+**One organization per installation.** An installation serves exactly one organization, on that organization's own Supabase and Vercel accounts. CyberSkill operates nothing in it, holds no account in it and receives nothing from it: the application sends no telemetry, no licence check and no update ping. The only exception is the daily entitlement fetch (section 15): it is off until the organization owner switches it on, and it sends only the installation id and the serial of the current entitlement file. A second organization needs a second installation.
 
 ## 1. What you need
 
@@ -123,6 +121,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `PROVIDER_KEY_ENCRYPTION_KEY_V1` | optional, only when your organization will save AI provider keys: 32 random bytes in base64, the output of `openssl rand -base64 32` (Type Secret); never in the database, never pasted anywhere else (section 9) |
    | `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT` | optional, with the one above: the version new keys are saved under, `1` at first; without both, every AI key action answers that keys are unavailable and nothing else changes |
    | `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM` | optional, all five or none: your mail provider for email notices (section 13); `NOTICE_SMTP_PASSWORD` Type Secret |
+   | `ENTITLEMENT_ENDPOINT` | optional, no default: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15); without it the fetch sends nothing |
 
    The application refuses to start a page with a missing or malformed value and names it; it has no defaults.
 
@@ -271,7 +270,7 @@ application was never deployed onto that database), and in the Supabase project 
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
 sign-in makes that person the organization's administrator (the role the application calls S) and records it; the step then
 closes for good, and later administrators are appointed in the application. Go to Organization (People tab), admit the
-people who have signed in, then open the Projects tab and create the first project with its approver. Keep the install report with your records.
+people who have signed in. When an entitlement file that names SDD is installed (section 15), open the Projects tab and create the first project with its approver. Keep the install report with your records.
 
 **When no owner can sign in (owner recovery).** The organization owner passes the role on in the application (Organization (People tab) →
 "Owner handover"). Only when the one owner can no longer sign in (they left, or lost
@@ -440,12 +439,13 @@ back.
    If you rolled the project back (Instant Rollback) during the incident, production does not take the restore's deployment
    until it is promoted: the deploy step then fails with `production-not-promoted` and names the deployment to promote
    (section 5, "When production does not serve the deploy").
+   The restored installation has a new installation id and only the core on: install an entitlement file for it (section 15).
 
 **Recovery in progress.** While you repair anything by hand, the administrator can switch the whole application to read-only
 under Organization → Maintenance → "Recovery mode", with a reason everyone sees, and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it. The revocation of a paired credential also stays open.
 
 **Drill.** At least as often as your policy says, restore the newest export onto a spare empty Supabase project with a
-configuration that names a spare Vercel project (its variables set to the spare Supabase project), check that people and projects are there, then delete the spare projects.
+configuration that names a spare Vercel project (its variables set to the spare Supabase project), check that people and projects are there (for the projects, install an entitlement file for the spare installation's id first, section 14 and section 15), then delete the spare projects.
 Record the date and the restore report.
 
 ## 8. Support diagnostics
@@ -599,14 +599,48 @@ outcome (`sent`, `smtp_refused`, `smtp_unreachable`, `smtp_timeout` or `address_
 
 ## 14. Modules switched off
 
-CyberOS is made of modules: SDD (Spec-Driven Delivery) and EVOLVE in this release, around a core that is always on. The organization owner switches a module on or off on the Organization screen's Modules tab (organization owner guide, "Modules"); no installer command switches one, and you never need to. A fresh installation, and one upgraded from the release before the modules, has SDD on and EVOLVE off. Switching off deletes nothing: every record of the module stays in the database.
+CyberOS is made of modules: SDD (Spec-Driven Delivery) and EVOLVE in this release, around a core that is always on. The organization owner switches a module on or off on the Organization screen's Modules tab (organization owner guide, "Modules"); no installer command switches one, and you never need to. With an entitlement file that names SDD, a fresh installation has SDD on and EVOLVE off. An installation upgraded from the release before the modules keeps SDD on and has EVOLVE off when the upgrade installs a file that names SDD. Without a file that verifies, only the core is on (section 15). Switching off deletes nothing: every record of the module stays in the database.
 
-**Jobs.** The core's jobs run whatever the modules' states: the export (`/api/v1/cron/export`, every 30 minutes), the attachment mirror (`/api/v1/cron/mirror`, hourly), the health check (`/api/v1/ops/health-check`, every 15 minutes) and the GOD record check (`/api/v1/ops/god-check`, nightly), which verifies the GOD record's chain against the newest backup's head and raises a critical alert naming the first entry that does not match. SDD's jobs, the AI requests (`/api/v1/cron/inference`), the email notices (`/api/v1/cron/notices`) and the nightly journal check (`/api/v1/ops/journal-check`), do no work while SDD is off: each run answers 200, so the scheduler does not retry, and logs `skipped: module sdd off`. The email notices send nothing then, and nothing afterwards for that time: switching SDD on replays nothing.
+**Jobs.** The core's jobs run whatever the modules' states: the export (`/api/v1/cron/export`, every 30 minutes), the attachment mirror (`/api/v1/cron/mirror`, hourly), the health check (`/api/v1/ops/health-check`, every 15 minutes), and the GOD record check (`/api/v1/ops/god-check`, nightly), which verifies the GOD record's chain against the newest backup's head and raises a critical alert naming the first entry that does not match. The entitlement fetch (`/api/v1/cron/entitlement`, daily) is a core job too. It sends nothing while the organization owner's fetch switch is off (section 15). SDD's jobs, the AI requests (`/api/v1/cron/inference`), the email notices (`/api/v1/cron/notices`) and the nightly journal check (`/api/v1/ops/journal-check`), do no work while SDD is off: each run answers 200, so the scheduler does not retry, and logs `skipped: module sdd off`. The email notices send nothing then, and nothing afterwards for that time: switching SDD on replays nothing.
 
-**Backups and restore with a module off.** The export every 30 minutes and an upgrade's backup cover every table except the AI key table (section 7, "What a restore brings back"), the records of a module that is off included, and the history of the switches with them. A restore (section 7) loads every table the backup holds, whatever the modules' states in the backup or in the new project: the restore is one of the core's declared writers, run in your session as the database's owner, whose writes the module guard lets through. The restored installation has the states the backup had, so if SDD was off, it is off after the restore too: people sign in, and the organization owner switches SDD on on the Modules tab to see the projects again. In a drill (section 7) with SDD off, check the people on Organization > People; to check the projects, the owner switches SDD on in the spare installation.
+**Backups and restore with a module off.** The export every 30 minutes and an upgrade's backup cover every table except the AI key table (section 7, "What a restore brings back"), the records of a module that is off included, and the history of the switches with them. A restore (section 7) loads every table the backup holds, whatever the modules' states in the backup or in the new project: the restore is one of the core's declared writers, run in your session as the database's owner, whose writes the module guard lets through. The restore keeps the switch history, not the states. A restore onto a new project makes a new installation id, so only the core is on after the restore, whatever the states in the backup (section 15). Install an entitlement file for the new id. Then the organization owner switches SDD on on the Modules tab to see the projects again. In a drill (section 7), check the people on Organization > People. To check the projects, install an entitlement file for the spare installation's id first, then the owner switches SDD on there.
 
 **The upgrade with SDD off.** An upgrade (section 6) works with SDD off: every switch and its history are kept, no switch is added, and SDD is still off afterwards. The upgrade is one of the core's declared writers: its migrations run in your session as the database's owner (the connection the installer opens with the database password you hold), and the module guard lets the owner's writes through, so a migration that inserts, updates or deletes rows of SDD's tables applies with SDD off as it does with SDD on. You do not need the organization owner to switch SDD on before an upgrade. The same holds for any session of yours as the owner, such as the hosting provider's SQL editor or psql: it writes SDD's tables while SDD is off, so the switch limits the application's requests, not your own SQL.
 
 **The module_off refusal.** While SDD is off, every request of SDD, through the screens, a direct request or the workstation connector, reads and exports included, is refused with status 422 and a JSON body naming the module and its state: `"error": "UNPROCESSABLE"`, `"reason": "module:module_off"`, `"module": "sdd"`, `"state": "off"`, and a message that starts with the code `[module:sdd:off]` followed by "SDD (Spec-Driven Delivery) is off on this installation. The organization owner switches it on, on the Organization screen's Modules tab.". A screen of SDD shows the same sentence. The database refuses a request's write of SDD's records with the same code, so a request under way when the owner switches off stores nothing. This is expected, not a fault: the remedy is the owner's switch. A request to switch a module from anyone but the organization owner is refused with status 403 and `"reason": "module:not_owner"`.
 
 **The unread state.** When the database does not answer a module's state (it is down, or the connection failed), nothing of that module runs: its requests and its jobs answer 500 (`"error": "INTERNAL"`) and do nothing, and a job is run again at its next scheduled time. The screens hide the module's parts as if it were off, without the `module_off` code, and say "Whether SDD (Spec-Driven Delivery) is on could not be read just now; try again shortly."; the Modules tab offers no switch for it. Nothing is lost: once the database answers, every screen and job works as before. If it lasts, check the health check's alerts and run the support diagnostics (section 8), which do not report the module states themselves: the organization owner reads those on the Modules tab.
+
+## 15. Entitlement
+
+Each module except the core needs an entitlement, SDD included. The entitlement is a signed file from the entitlement issuer. The file names one installation id, the modules, an end time and a serial. The installation checks the file offline with the release's entitlement key. Without a file that verifies, only the core is on: people sign in, the organization owner manages people, and the export and the restore work. The organization owner switches each named module on, on the Organization screen's Modules tab. A new file never switches a module on by itself.
+
+**No key in this release yet.** This release ships no entitlement key. The key comes in a later release, when the open item entitlement-issuer closes. Until then the installer refuses every entitlement file with `[entitlement:no_signer]`, and nothing is stored. An installation of this release therefore runs with only the core on. Do not try to make or edit an entitlement file yourself: the installation refuses a file that the release's key did not sign.
+
+**The installation id.** Install (section 5) makes the installation id. The install report shows it in the step `installation id`. The id never changes for that project. To read it again, run:
+
+```bash
+node installer/cli.mjs entitlement id --config install.env
+```
+
+Send this id to the entitlement issuer and ask for an entitlement file for it.
+
+**Installing a file.** When you have the file, run:
+
+```bash
+node installer/cli.mjs entitlement entitlement.json --config install.env
+```
+
+The installer verifies the file's signature before it connects. Then the database checks the installation id, the key and the serial. A refused file stores nothing, and the current file stays. The refusals are: `[entitlement:wrong_installation]` (the file names another installation id), `[entitlement:serial_not_newer]` (the file's serial is not newer than the installed file's), `[entitlement:key_not_current]` (the file was not verified with the key this release holds), `[entitlement:signature_invalid]`, `[entitlement:file_malformed]` and `[entitlement:no_signer]`. On success the installer prints the installation id, the serial, the end time and the modules. Then the organization owner switches the named modules on. Exit codes: 0 installed, 1 refused or failed (nothing stored), 2 a wrong command line.
+
+**The upgrade that brings entitlement.** An installation of an earlier release has no installation id. The first upgrade to a release that brings entitlement stops before it changes anything. It prints a new installation id and the two ways to go on. Ask the entitlement issuer for a file for that id, then run the upgrade again with the id and the file:
+
+```bash
+node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator admin@example.org --target YEAR.MONTH.BUILD --backup backups/before-YEAR.MONTH.BUILD --config install.env --installation-id 0b6f2c1e-6a1d-4c3e-9f7a-2d5b8e4c1a90 --entitlement entitlement.json
+```
+
+Replace the example id with the id that the first run printed, in lower case. The installer verifies the file before the backup, and refuses a file that names another id. The upgrade stores the id and installs the file after the migrations. To go on with only the core, give `--entitlement core` in place of the file, and install a file later with the `entitlement` command above. `--installation-id` and `--entitlement` go together, and only for this one upgrade. For a later upgrade, use the `entitlement` command. While this release holds no entitlement key, use `--entitlement core`.
+
+**A restore into a new project.** A restore (section 7) onto a new Supabase project is a new installation: it gets a new installation id of its own. The restore report shows it in the step `installation id`. The entitlement files in the backup name the old id, so they do not verify on the new project, and only the core is on after the restore. Ask the entitlement issuer for a file for the new id, then install it with the `entitlement` command.
+
+**The daily entitlement fetch.** The installation can ask the entitlement issuer once a day for a newer file (`/api/v1/cron/entitlement`). It asks only when two conditions are true: `ENTITLEMENT_ENDPOINT` is set in Vercel (section 2, step 5), and the organization owner switched the fetch on, on the Modules tab. The fetch is off by default. A request sends only the installation id and the serial of the current file. A newer file goes through the same checks as a file that you install.

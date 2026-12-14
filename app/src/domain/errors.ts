@@ -1,10 +1,11 @@
 // Fixed error taxonomy (architecture §3) so direct-request tests assert exact codes.
 // modules.ts and god.ts import this file too; each side uses the other only inside functions, so the cycles are safe at load.
-import { isModuleCode, moduleOffIn, moduleOffMessage } from "./modules";
+import { MODULES, isModuleCode, moduleOffIn, moduleOffMessage } from "./modules";
 import { isTeamCode } from "./team";
 import { carriesTokenState, declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState } from "./god";
 import { isChannelCode } from "./channels";
 import { isAgentCode } from "./agents";
+import { ENTITLEMENT_CODE, ENTITLEMENT_RULE_CODE, entitlementIn, entitlementMessage, isEntitlementInstallCode, type EntitlementReason } from "./entitlement";
 export class DomainError extends Error {
   /** The declared code of the refusal, with the qualifier of its declaration (spec REQ-UI-02, AC-92; revision v0.26.8, R1). The
    *  route layer sends it as `reason`. Each code is read against its declaration:
@@ -17,12 +18,17 @@ export class DomainError extends Error {
    *    before v0.26.5, so its codes keep their form (REQ-GOD-11; ADR-016).
    *  - `[connector:<code>]`, `[job:<code>]` and `[inference:<code>]` keep their qualifier (god.ts GOD_ROUTE_CODES; v0.26.2).
    *  - `[channel:<code>]` and `[agent:<code>]` keep their qualifier (channels.ts, agents.ts).
+   *  - `[entitlement:<code>]` keeps its qualifier (entitlement.ts; REQ-ENT-03, REQ-ENT-04). A module that is not entitled gives
+   *    `entitlement:entitlement_missing`, with the module and the reason.
    *  An undeclared code sets no reason. Any other message sets no reason. A NOT_FOUND never has a reason (DEC-160). A screen that
    *  compares a bare code removes the qualifier with ui/refusal.tsx codeOf. */
   readonly reason?: string;
   /** The module an off-module refusal names (`[module:<id>:off]`, reason `module:module_off`; REQ-MOD-04, AC-85), carried to the answer
    *  with its state; unset otherwise. */
   readonly module?: string;
+  /** Why a module is not entitled, when the refusal is the entitlement's (`[entitlement:entitlement_missing]`, reason
+   *  `entitlement:entitlement_missing`, with the module; REQ-ENT-04, ADR-018 point 5); unset otherwise. */
+  readonly entitlement?: EntitlementReason;
   /** The state of the direction token that a GOD refusal names when the token is not valid: revoked, expired or not_directable
    *  (REQ-GOD-09). The database writes it in the refusal's fixed detail from direction_token_state(). This class reads it from
    *  that detail and checks it against god.ts's DIRECTION_TOKEN_STATES. The route layer sends it as `token_state` (state audit
@@ -39,8 +45,18 @@ export class DomainError extends Error {
     const channel = /^\[channel:([a-z_]+)\]/.exec(message ?? "");
     // an agent refusal (`[agent:<code>]`, read against agents.ts and kept qualified; ADR-019 point 6; T-AGT01-02)
     const agent = /^\[agent:([a-z_]+)\]/.exec(message ?? "");
+    // the entitlement's refusals (T-ENT01-01): a module that is not entitled names the module and the reason; an install refusal
+    // keeps the qualified code, read against entitlement.ts
+    const entitled = entitlementIn(message);
+    const install = /^\[entitlement:([a-z_]+)\]/.exec(message ?? "");
     let reason: string | undefined;
-    if (channel) { if (isChannelCode(channel[1])) reason = `channel:${channel[1]}`; }
+    // a not-found answer names no module and no reason either (DEC-160)
+    if (entitled) { reason = ENTITLEMENT_RULE_CODE; if (code !== "NOT_FOUND") { this.module = entitled.module; this.entitlement = entitled.reason; } }
+    else if (install) {
+      if (install[1] === ENTITLEMENT_CODE) reason = ENTITLEMENT_RULE_CODE;
+      else if (isEntitlementInstallCode(install[1])) reason = `entitlement:${install[1]}`;
+    }
+    else if (channel) { if (isChannelCode(channel[1])) reason = `channel:${channel[1]}`; }
     else if (agent) { if (isAgentCode(agent[1])) reason = `agent:${agent[1]}`; }
     else if (off) { reason = "module:module_off"; this.module = off[1]; }
     else if (god) {
@@ -86,7 +102,11 @@ export function fromPostgres(err: { message?: string } | null): DomainError | Er
     // an off module's refusal from the database (the record-kind trigger, 0144) is worded as the route's guard words it, so a
     // person reads one module-off sentence wherever the refusal came from (review round 1, L3)
     const off = moduleOffIn(text);
-    return new DomainError("UNPROCESSABLE", off ? moduleOffMessage(off) : text);
+    // a module that is not entitled (the record-kind trigger, set_module_state) is worded as the route's guard words it, with the
+    // module's name (T-ENT01-01)
+    const ent = entitlementIn(text);
+    const entModule = ent ? MODULES.find((x) => x.id === ent.module && x.switchable) : undefined;
+    return new DomainError("UNPROCESSABLE", off ? moduleOffMessage(off) : ent && entModule ? entitlementMessage(entModule, ent.reason) : text);
   }
   return new Error(`database error: ${m || "unknown"}`);
 }

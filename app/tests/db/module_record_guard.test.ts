@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, withSessions, type Db } from "../db";
+import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, withSessions, type Db, openRestoreTarget, entitleModules } from "../db";
 import { MODULES, switchableIds, type CoreWriter } from "@/domain/modules";
 import { fromPostgres } from "@/domain/errors";
 import { buildExport, type Snapshot } from "@/domain/export";
@@ -246,7 +246,7 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
       const at = e.files[0].path.indexOf("tables/");
       for (const f of e.files) { const p = join(dir, f.path.slice(at)); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, f.bytes); }
       writeFileSync(join(dir, "manifest.json"), e.manifestBytes);
-      const target = await openLocal(); const seen: Array<[string, unknown]> = [];
+      const target = await openRestoreTarget(); const seen: Array<[string, unknown]> = [];
       const traced = { query: (sql: string, p?: unknown[]) => { seen.push([sql, p]); return target.query(sql, p); } };
       await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: traced, log: () => {} });
       const begin = seen.findIndex(([s]) => s === "begin"), mark = seen.findIndex(([s]) => /set_config\('cyberos\.core_write'/.test(s));
@@ -254,6 +254,7 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
       expect(seen[mark][1]).toEqual([CORE_WRITER]); expect(CORE_WRITER).toBe("restore");
       expect(seen.findIndex(([s]) => /^insert into/i.test(s))).toBeGreaterThan(mark);
       const read = async (sql: string) => (await target.query<Record<string, unknown>>(sql)).rows;
+      await entitleModules(target, ["sdd", "evolve"]);   // the export's files name the source's id: a file for the target's own
       expect(await read(`select module_state('sdd') as s`)).toEqual([{ s: "off" }]);
       expect(await read(`select count(*)::int as n from projects`)).toEqual(await (async () => (await source.query(`select count(*)::int as n from projects`)).rows)());
       expect(await read(`select count(*)::int as n from module_record_kinds`)).toEqual([{ n: switchableKinds.length }]);
@@ -502,8 +503,12 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     const sw = functionBodies.get("set_module_state")!;
     expect(takes(sw)).toEqual(["pg_advisory_xact_lock module:switch"]);
     expect(sw.indexOf("pg_advisory_xact_lock")).toBeLessThan(sw.indexOf("module_state(p_module)"));
+    // install_entitlement takes it exclusively too: a file that ends a module's entitlement is ordered against writes under way
+    // (ADR-018 point 3; T-ENT01-01)
+    const install = functionBodies.get("install_entitlement")!;
+    expect(takes(install)).toEqual(["pg_advisory_xact_lock module:switch"]);
     expect(functionPairs.filter(([, b]) => b.includes("'module:switch'")).map(([n]) => n).sort())
-      .toEqual(["module_record_guard", "set_module_state", "set_profile_enabled"]);
+      .toEqual(["install_entitlement", "module_record_guard", "set_module_state", "set_profile_enabled"]);
   });
   it("lock order: set_module_state takes the switch's lock before it publishes (the stream's lock); publish_event never takes the switch's", () => {
     const sw = functionBodies.get("set_module_state")!;

@@ -105,7 +105,9 @@ const longTextIn = (description: string): ToolInputField => ({ type: "string", d
 const input = (properties: Record<string, ToolInputField>, required: readonly string[] = Object.keys(properties)): ToolInputSchema =>
   ({ type: "object", properties, required, additionalProperties: false });
 
-export type CoreWriter = { name: string; does: string; by: "function" } | { name: string; does: string; by: "owner session"; path: string };
+// "row trigger": a function that is a row trigger on a module's table; while the module is not entitled, module_write_allowed lets
+// an insert into that table pass, and the trigger keeps only the rows it allows (ADR-018 point 5a; migration entitlement)
+export type CoreWriter = { name: string; does: string; by: "function" | "row trigger" } | { name: string; does: string; by: "owner session"; path: string };
 
 export type ModuleEntry = {
   /** The identifier: the name in lower case, never changed (REQ-MOD-01). */
@@ -128,6 +130,11 @@ export type ModuleEntry = {
    *  the function behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails
    *  on a route that calls an approval function and is not marked here. */
   approvals?: readonly `${"POST" | "PUT" | "PATCH" | "DELETE"} /${string}`[];
+  /** S's exports of this module (REQ-MOD-04's list; REQ-ENT-05, ADR-018 point 5a; T-ENT01-01), each `<METHOD> <pattern>` of this
+   *  entry's operations. While the module is not entitled, the guard lets these requests of the organization owner through (the
+   *  route then makes its own checks), and the record-kind trigger stores S's export log entry; every other request is refused.
+   *  An entitled module that is off refuses them too (REQ-MOD-04). */
+  exports?: readonly `${"GET" | "POST"} /${string}`[];
   /** The tools this entry offers to the CLI and to MCP (REQ-CH-05; T-CH01-03). None while the module is off. */
   tools?: readonly ToolEntry[];
   jobs: readonly string[];
@@ -165,6 +172,7 @@ const CORE: ModuleEntry = {
     "/api/v1/god/*",                    // GOD acts, their statement, approval and cancellation, and direction tokens (REQ-GOD-04, REQ-GOD-09); the GOD record, its export and a project's entries (REQ-GOD-08)
     "/api/v1/admin/maintenance",
     "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
+    "/api/v1/admin/entitlement/*",      // S's switch of the entitlement fetch (the Modules tab; REQ-UPD-02, T-ENT01-03)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
     "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
@@ -185,6 +193,7 @@ const CORE: ModuleEntry = {
     "POST /api/v1/admin/users",                                             // admit_user
     "DELETE /api/v1/admin/users/[userId]/admission",                        // end_admission
     "PUT /api/v1/admin/modules/[module]",                                   // set_module_state
+    "PUT /api/v1/admin/entitlement/fetch",                                  // set_entitlement_fetch (REQ-UPD-02; T-ENT01-03)
     "POST /api/v1/requests/[requestId]/grant",                              // grant_request (ADR-019 point 3; T-AGT01-02)
     "POST /api/v1/requests/[requestId]/decline",                            // decline_request
     "POST /connect/authorize",                                              // approve_pairing (ADR-017 point 4; T-CH01-02)
@@ -198,7 +207,8 @@ const CORE: ModuleEntry = {
       inputSchema: input({ actId: uuidIn("The GOD act."), requestId: REQUEST_ID }) },
   ],
   // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
-  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check"],
+  // the daily entitlement fetch (REQ-UPD-02; T-ENT01-03): the core's, so it runs whatever a module's state
+  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check", "/api/v1/cron/entitlement"],
   recordKinds: [
     "users", "org_admins", "god_holders", "installation_settings", "installation_decisions", "shell_handovers", "maintenance_windows",
     "org_policy", "profiles", "profile_enablements", "request_log", "export_runs", "export_files", "objects", "object_mirror_log",
@@ -215,6 +225,8 @@ const CORE: ModuleEntry = {
     "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
     "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
     "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
+    "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
+    "entitlement_fetch_switches",                                // S's switch of the entitlement fetch (T-ENT01-03)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },
@@ -229,6 +241,9 @@ const CORE: ModuleEntry = {
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
     // the trigger of 0165 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
     { name: "service_identity_retired_memberships", does: "the end of a retired identity's memberships", by: "function" },
+    // the export log's row trigger of migration entitlement (ADR-018 point 5a; T-ENT01-01): while a module is not entitled, S's
+    // export of it is stored and no other write
+    { name: "exports_entitled_export", does: "S's export of a module that is not entitled", by: "row trigger" },
     { name: "restore", does: "the restore of a backup", by: "owner session", path: "installer/restore-export.mjs" },
     // the upgrade's migrations, pushed by the installer's apply step through the Supabase CLI (revision v0.26.1)
     { name: "upgrade", does: "the upgrade's migrations", by: "owner session", path: "installer/apply.mjs" },
@@ -259,6 +274,9 @@ const SDD: ModuleEntry = {
     "POST /api/v1/projects/[projectId]/evidence-reviewer",                  // designate_evidence_reviewer; GET reads the reviewer
     "PUT /api/v1/admin/separation",                                         // set_full_separation
   ],
+  // REQ-MOD-04's exports: the complete project archive, the task bundle and the review bundle (one route), the trace and the
+  // handoff export
+  exports: ["POST /api/v1/exports", "GET /api/v1/revisions/[revisionId]/trace", "GET /api/v1/handoffs/[handoffId]"],
   tools: [
     { name: "my_turn", kind: "read", method: "GET", route: "/api/v1/me/turn", rights: "admitted",
       summary: "Counts the items that wait for you in My work.",
@@ -367,6 +385,12 @@ export const isApprovalRoute = (method: string, path: string, modules: readonly 
     const mark = approvalMark(a);
     return mark.method === method.toUpperCase() && pathMatches(mark.pattern, path);
   }));
+/** Whether a request is one of S's exports of a module (ADR-018 point 5a): its method and its path are one of the entry's exports. */
+export const isExportRoute = (m: Pick<ModuleEntry, "exports">, method: string, path: string): boolean =>
+  (m.exports ?? []).some((e) => {
+    const mark = approvalMark(e);
+    return mark.method === method.toUpperCase() && pathMatches(mark.pattern, path);
+  });
 /** The module a path belongs to, or null for a path no entry declares. */
 export function moduleOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry | null {
   return entriesOf(path, kinds, modules)[0] ?? null;

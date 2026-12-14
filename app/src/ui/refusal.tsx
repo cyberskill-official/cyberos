@@ -4,7 +4,8 @@
 import type { ReactNode } from "react";
 import type { Resp } from "@/ui/outcomes";
 import { isTeamCode, TEAM_CODES, teamClears } from "@/domain/team";
-import { MODULE_CODE_TEXT, moduleOffIn, moduleOffStatement } from "@/domain/modules";
+import { MODULE_CODE_TEXT, MODULES, moduleOffIn, moduleOffStatement } from "@/domain/modules";
+import { entitlementIn, entitlementStatement } from "@/domain/entitlement";
 
 /** Per error code the API returns (architecture §3: DomainError codes, plus INTERNAL from the route layer): what happened, used
  *  only when the server gave no message, and what to do. */
@@ -47,6 +48,11 @@ export function refusalSentence(r: Resp): string {
   // an off module's refusal (`[module:<id>:off]`, code module_off, REQ-MOD-04): the module-off statement of the module the code names
   const off = moduleOffIn(str(r.data, "message"));
   if (off) return moduleOffStatement(off);
+  // a module that is not entitled (`[entitlement:entitlement_missing]`, REQ-ENT-04; T-ENT01-03): the statement of the module and
+  // the reason the message names; the code and the message's Detail part stay in the folded detail
+  const ent = entitlementIn(str(r.data, "message"));
+  const entModule = ent ? MODULES.find((m) => m.id === ent.module && m.switchable) : undefined;
+  if (ent && entModule) return entitlementStatement(entModule, ent.reason);
   const mod = /^\[module:([a-z_]+)\]/.exec(str(r.data, "message") ?? "")?.[1];
   if (mod && Object.hasOwn(MODULE_CODE_TEXT, mod)) { const t = MODULE_CODE_TEXT[mod as keyof typeof MODULE_CODE_TEXT]; return `${t.sentence} ${t.clears}`; }
   // a team-size refusal: its declared sentence and who clears it; the code stays in the detail (REQ-TEAM-09). Read only when the
@@ -95,8 +101,9 @@ export function plain(text: string): { text: string; refs: string[] } {
   const refs: string[] = [];
   // F-n: only the two shapes the database writes ("raised F-n", "finding F-n"); a package's own F-n ids stay; no lookbehind, which older Safari cannot parse
   // a declared rule code (`[team:<code>]` in a gate's blocker list, REQ-TEAM-09; `[core:<code>]`, `[god:<code>]` and `[module:<code>]`
-  // in a refusal's message, migration 0147, review round 1) goes to the detail; its sentence and who clears it stay
-  const t = text.replace(/\[(team|core|god|module):([a-z_]+(?::off)?)\]\s*/g, (_m, k: string, c: string) => { refs.push(`${k}:${c}`); return ""; }).replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\b([Aa]) GOD (act|record)\b/g, (_m, a: string, w: string) => `${a}n override ${w}`).replace(/\bGOD (act|record)\b/g, "override $1").replace(/\b(grants or revokes|grant of|granted|grants) GOD\b/g, "$1 the override right").replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
+  // in a refusal's message, migration 0147, review round 1; `[entitlement:<code>]`, T-ENT01-03) goes to the detail; its sentence and
+  // who clears it stay
+  const t = text.replace(/\[(team|core|god|module|entitlement):([a-z_]+(?::off)?)\]\s*/g, (_m, k: string, c: string) => { refs.push(`${k}:${c}`); return ""; }).replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\b([Aa]) GOD (act|record)\b/g, (_m, a: string, w: string) => `${a}n override ${w}`).replace(/\bGOD (act|record)\b/g, "override $1").replace(/\b(grants or revokes|grant of|granted|grants) GOD\b/g, "$1 the override right").replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
     .replace(BARE, (id) => { refs.push(id); return RULES[id] ?? "a process rule"; });
   return { text: t, refs };
 }
