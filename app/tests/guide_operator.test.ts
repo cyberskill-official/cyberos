@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parseArgs } from "../installer/cli.mjs";
 import { parseKeysArgs } from "../installer/keys.mjs";
 import { parseNoticesArgs } from "../installer/notices.mjs";
+import { parseEntitlementArgs } from "../installer/entitlement.mjs";
 import { FIELDS } from "../installer/config.mjs";
 import { NODE_MAJOR_MIN, TOOLS } from "../installer/preflight.mjs";
 
@@ -19,7 +20,8 @@ const MODE_OPTIONS = literal("MODE_OPTIONS");
 const keysSrc = readFileSync(join(APP, "installer", "keys.mjs"), "utf8");
 // the mail verification (installer/notices.mjs, T-DAY01-06): `notices verify --to …`, read from its parser
 const noticesSrc = readFileSync(join(APP, "installer", "notices.mjs"), "utf8");
-const MODES = [...Object.keys(MODE_OPTIONS), "keys", "notices"];
+// the entitlement commands (installer/entitlement.mjs, T-ENT01-02): `entitlement FILE` and `entitlement id`, read by its parser
+const MODES = [...Object.keys(MODE_OPTIONS), "keys", "notices", "entitlement"];
 const OPTION_KEYS = Object.fromEntries([...(/const OPTIONS = \{([\s\S]*?)\};/.exec(cli)![1]).matchAll(/"(--[a-z0-9-]+)": "(\w+)"/g)].map((m) => [m[1], m[2]]));
 const OPTIONS = [...new Set([...Object.keys(OPTION_KEYS), ...[...keysSrc.matchAll(/"(--[a-z]+)": "\w+"/g)].map((m) => m[1]),
   ...[...noticesSrc.matchAll(/"(--[a-z]+)": "\w+"/g)].map((m) => m[1])])];
@@ -52,14 +54,14 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
       // the guide's placeholders, given sample values of their kind
       const filled = l.replaceAll("YEAR.MONTH.BUILD", "2027.1.1").replace(/\bHEX\b/, "0".repeat(64));
       const argv = [...filled.slice(filled.indexOf("installer/cli.mjs") + "installer/cli.mjs".length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
-      expect(argv[0] === "keys" ? parseKeysArgs(argv) : argv[0] === "notices" ? parseNoticesArgs(argv) : parseArgs(argv), l).not.toBeNull();
+      expect(argv[0] === "keys" ? parseKeysArgs(argv) : argv[0] === "notices" ? parseNoticesArgs(argv) : argv[0] === "entitlement" ? parseEntitlementArgs(argv) : parseArgs(argv), l).not.toBeNull();
     }
   });
   it("the tool versions, the Node.js minimum, the default report names and the job schedule are the code's", () => {
     for (const t of TOOLS) expect(guide).toContain(`version ${t.version} (\`${t.name} --version\`)`);
     expect(guide).toContain(`Node.js ${NODE_MAJOR_MIN} or later`);
     expect(cli).toContain("`${opts.mode}-report.json`");   // the default report name, per mode
-    for (const m of MODES.filter((x) => x !== "diagnostics" && x !== "keys" && x !== "notices")) expect(guide).toContain(`\`${m}-report.json\``);
+    for (const m of MODES.filter((x) => x !== "diagnostics" && x !== "keys" && x !== "notices" && x !== "entitlement")) expect(guide).toContain(`\`${m}-report.json\``);
     const crons = (JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }).crons;
     expect(crons.find((c) => c.path === "/api/v1/cron/export")?.schedule).toBe("*/30 * * * *");
     expect(crons.find((c) => c.path === "/api/v1/ops/health-check")?.schedule).toBe("*/15 * * * *");
