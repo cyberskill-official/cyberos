@@ -1,6 +1,6 @@
 # Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-518)
 
-Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-515 đến DEC-518 thêm sau. DEC-512 đến DEC-514 nằm ở các nhánh khác và sẽ có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-518).
+Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-515 đến DEC-518 thêm sau. DEC-512 đến DEC-514 nằm ở các nhánh khác và sẽ có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-518). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
@@ -122,7 +122,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Bản mô tả sản phẩm đã chấp nhận phải được giữ nguyên vẹn, không ai sửa lén được.
-- Đã quyết: Bản gốc được giữ trong kho mã riêng tư và có thêm một bản sao thứ hai do công ty kiểm soát. Bạn là người giữ, trừ khi ông giao cho người khác.
+- Đã quyết: Bản gốc được giữ trong kho mã riêng tư và có thêm một bản sao thứ hai do công ty kiểm soát. Bạn là người giữ, trừ khi bạn giao cho người khác.
 - Nếu muốn đổi: Chỉ giữ trong kho mã. Lợi: ít việc hơn. Hại: mất kho mã hoặc mất tài khoản là mất luôn bản gốc.
 
 ### DEC-004 - Chuyển kho mã sang riêng tư
@@ -160,7 +160,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 ### DEC-010 - Người duyệt và người review thứ hai
 - Loại: Quy tắc
 - Trạng thái: Đã sửa bởi DEC-362
-- Chuyện gì: Bạn chỉ đạo AI soạn đặc tả, nên ông là người góp phần và không thể tự review công việc của mình.
+- Chuyện gì: Bạn chỉ đạo AI soạn đặc tả, nên bạn là người góp phần và không thể tự review công việc của mình.
 - Đã quyết: Bạn là người duyệt dự án đầu tiên. Một thành viên khác phải review đúng gói việc mà bạn góp phần trước khi bạn duyệt. Sau này Demo (người review) nghỉ việc, và dự án chạy ở chế độ một người: Bạn dùng quyền GOD để bỏ qua bước review của người thứ hai.
 - Nếu muốn đổi: Chỉ định một người review mới. Lợi: có người thứ hai kiểm tra trước khi duyệt. Hại: chậm hơn và cần thêm người.
 - Nên xem lại: có
@@ -181,7 +181,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 ### DEC-013 - Xác nhận đội ngũ dự án đầu tiên
 - Loại: Quy tắc
 - Trạng thái: Đã sửa bởi DEC-362
-- Chuyện gì: Bạn xác nhận Demo là một đồng nghiệp thật, không phải tài khoản do ông điều khiển.
+- Chuyện gì: Bạn xác nhận Demo là một đồng nghiệp thật, không phải tài khoản do bạn điều khiển.
 - Đã quyết: Bạn là người duyệt và người giữ bản gốc; Demo là người review thứ hai. Demo review bằng tay gói Gate 1 đầu tiên cho đến khi có giao diện. Demo đã nghỉ việc và tài khoản đã bị xóa (DEC-362).
 
 ### DEC-014 - Dữ liệu đặt tại Singapore
@@ -1826,14 +1826,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Quyền GOD (quyền ghi đè cao nhất) đã qua nghiệm thu nhưng chưa ai giữ. Cần người giữ để ghi các lần ghi đè.
-- Đã quyết: Bạn, với vai trò owner, tự cấp GOD cho mình. Ông là người giữ đầu tiên trong dự án CyberOS. Việc cấp GOD bên trong từng cài đặt của ứng dụng là một việc riêng.
+- Đã quyết: Bạn, với vai trò owner, tự cấp GOD cho mình. Bạn là người giữ đầu tiên trong dự án CyberOS. Việc cấp GOD bên trong từng cài đặt của ứng dụng là một việc riêng.
 - Nếu muốn đổi: Thêm một người giữ GOD thứ hai, hoặc không dùng GOD. Lợi: giảm phụ thuộc vào một người, hoặc giảm quyền tập trung. Hại: thêm người nắm quyền cao nhất; hoặc mất cách đi nhanh khi làm một mình.
 - Nên xem lại: có
 
 ### DEC-283 - Chế độ một người cho dự án CyberOS
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
-- Chuyện gì: Bạn là người phát triển duy nhất. Hai cổng duyệt cần thêm người khác duyệt nên rất chậm, và ông muốn triển khai liên tục.
+- Chuyện gì: Bạn là người phát triển duy nhất. Hai cổng duyệt cần thêm người khác duyệt nên rất chậm, và bạn muốn triển khai liên tục.
 - Đã quyết: Dự án chạy ở chế độ một người, dựa trên quyền GOD. Khi bạn ra phán quyết ở một cổng, cùng dòng đó ghi đè yêu cầu "người khác duyệt" và phần việc của người kiểm chứng, nêu rõ lý do. Vẫn giữ cả hai cổng, các bước kiểm tra tự động và review độc lập của agent. Chế độ này được ghi vào hiến chương mới.
 - Nếu muốn đổi: Giữ yêu cầu người thứ hai duyệt. Lợi: có người khác soát lỗi và trách nhiệm được chia. Hại: chậm hơn nhiều, phụ thuộc lịch của người khác.
 - Nên xem lại: có
@@ -2074,8 +2074,8 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Bạn phải đồng ý từng lần để đăng review của agent lên PR, rất chậm.
-- Đã quyết: Review độc lập của agent cho mọi PR do agent làm được đăng dưới tài khoản GitHub của bạn mà không hỏi, đến khi ông rút lại. Nội dung nguyên văn, có tiêu đề "Agent review - không phải review của người, không phải phê duyệt". Phiên viết mã không bao giờ tự đăng review cho mình. Không bao gồm phê duyệt hay hợp nhất.
-- Nếu muốn đổi: Dùng một tài khoản riêng cho agent để đăng. Lợi: không có gì đăng dưới tên bạn mà ông không đọc. Hại: phải tạo và quản lý thêm một tài khoản.
+- Đã quyết: Review độc lập của agent cho mọi PR do agent làm được đăng dưới tài khoản GitHub của bạn mà không hỏi, đến khi bạn rút lại. Nội dung nguyên văn, có tiêu đề "Agent review - không phải review của người, không phải phê duyệt". Phiên viết mã không bao giờ tự đăng review cho mình. Không bao gồm phê duyệt hay hợp nhất.
+- Nếu muốn đổi: Dùng một tài khoản riêng cho agent để đăng. Lợi: không có gì đăng dưới tên bạn mà bạn không đọc. Hại: phải tạo và quản lý thêm một tài khoản.
 - Nên xem lại: có
 
 ### DEC-323 - Tính tiền yêu cầu AI đã gửi khi nhà cung cấp có thể đã thu
@@ -2151,7 +2151,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Trước đây mỗi lần chỉ hỏi bạn một quyết định, rất chậm.
-- Đã quyết: Đến bản phát hành đầu, câu hỏi được gom thành lô theo giai đoạn, mỗi câu có các lựa chọn, được mất và khuyến nghị. Bạn trả lời "theo khuyến nghị" hoặc nêu câu khác ý. Việc tay của ông vẫn một việc mỗi lần. Mỗi lô được lưu trong kho mã.
+- Đã quyết: Đến bản phát hành đầu, câu hỏi được gom thành lô theo giai đoạn, mỗi câu có các lựa chọn, được mất và khuyến nghị. Bạn trả lời "theo khuyến nghị" hoặc nêu câu khác ý. Việc tay của bạn vẫn một việc mỗi lần. Mỗi lô được lưu trong kho mã.
 - Nếu muốn đổi: Quay lại hỏi từng câu. Lợi: mỗi quyết định được cân nhắc kỹ hơn. Hại: chậm hơn nhiều.
 
 ### DEC-334 - Lô câu hỏi 1: hình dạng của EVOLVE
@@ -3246,7 +3246,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Khi xây sản phẩm, các nhóm tìm ra 24 chỗ mà văn bản chưa rõ hoặc mâu thuẫn: chi tiêu AI của runner, quyền GOD và owner, thiết bị đã ghép, giấy phép module, review và GitHub.
-- Đã quyết: Bạn chọn phương án đề xuất cho mọi câu. Ông nói một số câu quá kỹ thuật và ông sẽ kiểm tra, chỉnh lại sau. Các câu trả lời vẫn có hiệu lực và việc xây tiếp tục. Phần "Bản sửa đổi v0.30 (Q1 đến Q24)" ở cuối tài liệu này giải thích từng câu.
+- Đã quyết: Bạn chọn phương án đề xuất cho mọi câu. Bạn nói một số câu quá kỹ thuật và bạn sẽ kiểm tra, chỉnh lại sau. Các câu trả lời vẫn có hiệu lực và việc xây tiếp tục. Phần "Bản sửa đổi v0.30 (Q1 đến Q24)" ở cuối tài liệu này giải thích từng câu.
 - Nếu muốn đổi: Chọn lại từng câu bằng một DEC mới. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: câu nào đã xây thì phải sửa code.
 - Nên xem lại: có
 
