@@ -1257,6 +1257,22 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
       expect(await q(`delete from installation_settings returning id`)).toHaveLength(1);
     });
     await withRollback(db, async () => {
+      // a TRUNCATE fires no row trigger: inside the act, the statement trigger of 0200 refuses it while a recovery is pending
+      // (review4 M5); with no pending recovery it empties the table, as the delete above does
+      const [{ id: d }] = await q<{ id: string }>(`insert into installation_decisions (method, operator, reason, email, request_id) values ('owner-recovery-started', 'fixture', 'fixture', 'r@example.test', $1) returning id`,
+        [rid()]);
+      await q(`insert into installation_settings (id, owner_recovery_email, owner_recovery_started_at, owner_recovery_decision_id) values (1, 'r@example.test', now(), $1)
+        on conflict (id) do update set owner_recovery_email = excluded.owner_recovery_email, owner_recovery_started_at = excluded.owner_recovery_started_at,
+        owner_recovery_decision_id = excluded.owner_recovery_decision_id`, [d]);
+      await applyingFixture(["core:record_immutable", "core:range_ended_once"], "installation_settings", "1");
+      await db.exec("savepoint a");
+      await expect(q(`truncate installation_settings`)).rejects.toThrow(`ERR_FORBIDDEN: [god:recovery_cancel_not_owner] ${SETTINGS}`);
+      await db.exec("rollback to savepoint a");
+      await db.exec("set local cyberos.god_act = ''");
+      await q(`truncate installation_settings`);
+      expect(await q(`select id from installation_settings`)).toHaveLength(0);
+    });
+    await withRollback(db, async () => {
       // the first owner's decision: refused, also when the act names core:record_immutable on it
       const [{ id: d }] = await q<{ id: string }>(`insert into installation_decisions (method, actor_id, email, request_id) values ('first-owner', $1, 's@example.test', $2) returning id`,
         [U.stephen, rid()]);
