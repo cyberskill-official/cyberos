@@ -2593,7 +2593,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (499 names, 513 signatures): final definitions after all migrations
+-- Functions (500 names, 514 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -9871,17 +9871,11 @@ begin
     return false;
   end if;
   -- The team case (revision v0.30, R21). In a one-person project, an independent review of C-11 stands in for the holder, as it
-  -- does for S. The review must not name the holder. Each valid review counts, not only the newest one (review of 50bfeead3,
-  -- L-1). A review is valid on the conditions of independent_review_ok: the exact digest, the report still bound to the project,
-  -- and an identity that does not name the current approver.
+  -- does for S. Each valid review counts, not only the newest one (review of 50bfeead3, L-1). independent_reviews_valid holds
+  -- the conditions of a valid review. The review must also not name the holder.
   if team_case(v_package)->>'case' = 'one' then
-    return exists (select 1 from independent_reviews r
-                    where r.subject_kind = p_kind and r.subject_id = p_subject and r.subject_sha256 = v_sha
-                      and exists (select 1 from object_bindings b
-                                   where b.sha256 = r.report_sha256 and b.project_id = r.project_id and b.tombstoned_at is null)
-                      and not exists (select 1 from approver_assignments a
-                                       where a.project_id = r.project_id and a.effective_to is null and independent_review_names(r.identity, a.user_id))
-                      and not coalesce(independent_review_names(r.identity, p_holder), true));
+    return exists (select 1 from independent_reviews_valid(p_kind, p_subject, v_sha) r
+                    where not coalesce(independent_review_names(r.identity, p_holder), true));
   end if;
   return false;
 end $function$;
@@ -10196,14 +10190,27 @@ CREATE OR REPLACE FUNCTION public.independent_review_ok(p_kind text, p_subject u
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select r.id from independent_reviews r where r.subject_kind = p_kind and r.subject_id = p_subject and r.subject_sha256 = p_sha
-    -- the checks that can change after the record was written, read again: the report still bound to the project (a tombstone
-    -- ends it) and the identity not naming the project's current approver (one appointed after the record)
-    and exists (select 1 from object_bindings b where b.sha256 = r.report_sha256 and b.project_id = r.project_id and b.tombstoned_at is null)
-    and not exists (select 1 from approver_assignments a where a.project_id = r.project_id and a.effective_to is null and independent_review_names(r.identity, a.user_id))
-  order by r.recorded_at desc, r.id desc limit 1;
+  -- the newest valid review, as before: the newest recorded_at, then the highest id
+  select r.id from independent_reviews_valid(p_kind, p_subject, p_sha) r order by r.recorded_at desc, r.id desc limit 1;
 $function$;
 GRANT EXECUTE ON FUNCTION public.independent_review_ok(p_kind text, p_subject uuid, p_sha text) TO service_role;
+
+-- independent_reviews_valid
+CREATE OR REPLACE FUNCTION public.independent_reviews_valid(p_kind text, p_subject uuid, p_sha text)
+ RETURNS SETOF independent_reviews
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  -- The valid independent reviews of a subject's exact digest. A check that can change after the record was written is read
+  -- again: the report must still be bound to the project (a tombstone ends it), and the identity must not name the project's
+  -- current approver (one appointed after the record).
+  select r.* from independent_reviews r
+   where r.subject_kind = p_kind and r.subject_id = p_subject and r.subject_sha256 = p_sha
+     and exists (select 1 from object_bindings b where b.sha256 = r.report_sha256 and b.project_id = r.project_id and b.tombstoned_at is null)
+     and not exists (select 1 from approver_assignments a where a.project_id = r.project_id and a.effective_to is null and independent_review_names(r.identity, a.user_id));
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.independent_reviews_valid(p_kind text, p_subject uuid, p_sha text)
 
 -- inference_admitted
 CREATE OR REPLACE FUNCTION public.inference_admitted(p_user uuid)
