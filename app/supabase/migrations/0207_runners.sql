@@ -26,8 +26,9 @@
 --                    the write refusals of a runner that hold now (ADR-019 point 4), in this order: agent:runner_stopped,
 --                    agent:runner_cap_reached, agent:runner_budget_reached. runner_write_refusal is the first of them, null
 --                    when none holds. may_runner_write is true when it is null. runner_write_check gives both to the API
---                    reader before each write of a runner's agent account. heartbeat_runner and report_work_item check each
---                    write refusal.
+--                    reader before each write of a runner's agent account, except the two writes of ADR-019 point 4 (the
+--                    spending report, and a spending request for the own runner at a cap or the shared budget).
+--                    heartbeat_runner and report_work_item check each write refusal.
 -- runner_refusals    the claim refusals of a runner that hold now (DEC-248 clause 2), in the order of agents.ts
 --                    RUNNER_REFUSALS: agent:runner_stopped, agent:runner_caps_unset, agent:runner_profile_not_enabled,
 --                    agent:runner_cap_reached, agent:runner_budget_reached. runner_refusal is the first of them, null when

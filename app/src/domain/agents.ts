@@ -76,9 +76,9 @@ export const AGENT_CODES = {
    *  agent account that is retired or has no current credential, 403. The detail names the cause: "the agent account is retired" or
    *  "the agent account has no current credential" (Gate 1 reading Q3 A). */
   account_not_current: "This is refused because the agent account is retired or has no current credential.",
-  /** T-RUN01-01 (migration runners): the runner's other refusals. REQ-RUN-03, REQ-RUN-04 and REQ-RUN-07 state the rules. ADR-019
-   *  point 6 names these seven codes as ordinary rule codes (revision v0.30, R3). runner_refusal gives the first three with
-   *  runner_stopped and runner_cap_reached, in the order of RUNNER_REFUSALS. */
+  /** T-RUN01-01 (migration runners): the runner's other refusals. REQ-RUN-03, REQ-RUN-04 and REQ-RUN-07 state the rules.
+   *  ADR-019 point 6 lists these seven codes. Its paragraph "GOD and these rules" makes them ordinary rule codes (revision v0.30,
+   *  R3). The first three are claim refusals of RUNNER_REFUSALS, with runner_stopped and runner_cap_reached. */
   runner_caps_unset: "This is refused because the runner's daily or monthly spending cap is not set. The organization owner sets both caps.",
   runner_profile_not_enabled: "This is refused because the runner's AI profile is not an enabled profile of the organization owner's catalog. The organization owner enables it and names it for the runner.",
   runner_budget_reached: "This is refused because the organization's shared AI budget for this month is reached. The organization owner raises the budget, or the runner waits for the next month.",
@@ -97,9 +97,9 @@ export const AGENT_CODES = {
   runner_owner_act: "This is refused because an agent account that has a runner does not do the acts of the organization owner: a gate verdict, an acceptance, the grant of a request or a decision on member keys. No GOD act sets this aside.",
 } as const;
 export type AgentCode = keyof typeof AGENT_CODES;
-/** The refusals of runner_refusal, in the order it decides them (ADR-019 point 4; REQ-RUN-03, REQ-RUN-04, REQ-RUN-07). One of them
- *  refuses a runner's claim and each write of its agent account. The screen shows the runner `stopped` for the first and
- *  `paused_at_cap` for the others (runner_state). */
+/** The refusals of runner_refusal, in the order it decides them (ADR-019 point 4; REQ-RUN-03, REQ-RUN-04, REQ-RUN-07). Each of
+ *  them refuses a claim. The first, the fourth and the fifth also refuse each write of the agent account (runner_write_refusals).
+ *  The screen shows the runner `stopped` for the first and `paused_at_cap` for the others (runner_state). */
 export const RUNNER_REFUSALS = ["runner_stopped", "runner_caps_unset", "runner_profile_not_enabled", "runner_cap_reached",
   "runner_budget_reached"] as const satisfies readonly AgentCode[];
 export type RunnerRefusal = (typeof RUNNER_REFUSALS)[number];

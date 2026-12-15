@@ -166,9 +166,9 @@ async function namesOwnSpendingRequest(req: Request, path: string, runner: unkno
  *  credential, the reader asks runner_write_check. It gives may_runner_write and runner_write_refusal's code (ADR-019 point 4).
  *  The write is refused 403 with the refusal's code while the stop switch is set, a cap is reached or the shared budget is
  *  reached. An agent account that has no runner passes. A read passes. Two writes pass in other states (revision v0.30; ADR-019
- *  point 4): the spending report (RUNNER_CHECK_EXEMPT) in every state, and a spending request whose subject names the account's
- *  own runner while a cap or the shared budget is reached, not while the stop switch is set (RUNNER_SPENDING_REQUEST_REFUSALS).
- *  The check asks no god_set_aside: it is a declared exception (god.ts GOD_DECLARED_EXCEPTIONS.runnerCheck). */
+ *  point 4). The spending report passes in every state (RUNNER_CHECK_EXEMPT). A spending request for the account's own runner
+ *  passes while a cap or the shared budget is reached (RUNNER_SPENDING_REQUEST_REFUSALS). It does not pass while the stop switch
+ *  is set. The check asks no god_set_aside: it is a declared exception (god.ts GOD_DECLARED_EXCEPTIONS.runnerCheck). */
 async function runnerWriteGuard(req: Request): Promise<void> {
   if (!actorIsService() || !WRITE_METHODS.has(req.method)) return;
   const path = servedPath(req.url);
