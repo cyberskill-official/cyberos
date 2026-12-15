@@ -351,7 +351,9 @@ const outside = (): (readonly [string, string])[] => [
   ...Object.entries(GOD_OUTSIDE_OPERATIONS).flatMap(([why, fns]) => (fns as readonly string[]).map((fn) => [fn, why] as const)),
   ...KEY_FUNCTIONS_WITHOUT_ACTOR.map((fn) => [fn, "noActor"] as const)];
 const declaredFns = (): Set<string> => new Set((Object.values(GOD_OPERATIONS).map((o) => o.fn) as (string | null)[]).filter((f): f is string => f !== null));
-const functionSource = (name: string) => [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?^\\$function\\$;`, "gm"))].map((m) => m[0]).join("\n");
+// each form's own text: up to its first `$function$;`, at the end of a line or on its own. A plpgsql body ends `end $function$;`,
+// so the end is not only at a line's start (T-RUN01-01: before, a plpgsql form ran on to the next SQL form's end, or matched nothing)
+const functionSource = (name: string) => [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$;`, "gm"))].map((m) => m[0]).join("\n");
 
 describe("every function a route calls is declared, as an operation or outside (DEC-385 S2; T-GOD02-04a)", () => {
   it("the scan finds the calls by the first string literal, never a type argument, of .rpc( and of call, rpc and loadView", () => {
@@ -401,8 +403,17 @@ describe("every function a route calls is declared, as an operation or outside (
       expect(src, path).toContain(`takeJobAct(req, db, "${path}")`);
     }
   });
-  it("the job routes' gate and pair_device are the two declared exceptions, by function: each uses an act by use_god_act and neither calls god_set_aside", async () => {
-    expect(Object.keys(GOD_DECLARED_EXCEPTIONS).sort()).toEqual(["jobGate", "pair_device"]);
+  it("the declared exceptions, by function: the job routes' gate and pair_device use an act by use_god_act, the reader's runner check uses none, and none calls god_set_aside", async () => {
+    expect(Object.keys(GOD_DECLARED_EXCEPTIONS).sort()).toEqual(["jobGate", "pair_device", "runnerCheck"]);
+    // the request reader's runner check (revision v0.30, R6; plan row 89): runnerWriteGuard in _lib.ts calls runner_write_check,
+    // and neither asks god_set_aside nor uses an act. A GOD act reaches its refusals by changing the state that they read.
+    const check = functionSource(GOD_DECLARED_EXCEPTIONS.runnerCheck).replace(/--.*$/gm, "");
+    expect(check).toContain("runner_write_refusal(r)");
+    expect(check).not.toMatch(/god_set_aside|use_god_act/);
+    const lib = readFileSync(join(APP, "src/app/api/_lib.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    const guard = lib.slice(lib.indexOf("async function runnerWriteGuard("), lib.indexOf("export async function connectorCaller("));
+    expect(guard).toContain(`rpc("${GOD_DECLARED_EXCEPTIONS.runnerCheck}"`);
+    expect(guard).not.toMatch(/god_set_aside|use_god_act/);
     // the gate's code, its comments left out (they name god_set_aside to say it is not called)
     const gate = readFileSync(join(APP, "..", GOD_DECLARED_EXCEPTIONS.jobGate), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     expect(gate).toMatch(/"use_god_act"/); expect(gate).not.toMatch(/god_set_aside/);
@@ -473,6 +484,48 @@ describe("every function a route calls is declared, as an operation or outside (
       // the maintenance check stays its own (DEC-386): the raise, the withdrawal and request_decide call it
       expect([fn, /maintenance_guard\(/.test(forms[0])]).toEqual([fn, ["raise_request", "withdraw_request", "request_decide"].includes(fn)]);
     }
+  });
+  it("the guards of the runner's functions are listed by function: each asks god_set_aside for its rule code (AC-89; T-RUN01-01; review of 64814ecab, H2)", async () => {
+    // ADR-019 makes agent:runner_stopped and agent:runner_cap_reached settable; REQ-AGT-03 lets a GOD act set aside the runner's
+    // rules. So god_operations() declares the runner's acts, and each guard that raises a rule code asks god_set_aside first. The
+    // channel guard does not (ADR-017 point 4): god_run_operation sets it aside by the channel it gives.
+    const rules = new Set((await db.query<{ code: string }>(`select code from god_rule_texts()`)).rows.map((r) => r.code));
+    const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
+    const guards: Record<string, string[]> = {
+      set_runner: ["agent:runner_limit_not_confirmed", "channel:approval_needs_session", "core:identity_retired", "core:not_owner"],
+      set_runner_stop: ["agent:not_runner_manager"],
+      clear_runner_stop: ["channel:approval_needs_session", "core:not_owner"],
+      create_work_item: ["C-06-membership", "agent:not_runner_manager"],
+      stop_work_item: ["agent:not_runner_manager"],
+      claim_work_item: [], heartbeat_runner: [], report_runner_spend: [],
+      report_work_item: ["agent:lease_lost"],
+      // the runner's refusals, raised for claim_work_item, heartbeat_runner and report_work_item; no role calls it. Each of the three
+      // asks god_set_aside for each refusal that holds, with its own subject, before it calls runner_refuse (review of 8ed0ce58e, H-1).
+      runner_refuse: ["agent:runner_budget_reached", "agent:runner_cap_reached", "agent:runner_caps_unset", "agent:runner_profile_not_enabled", "agent:runner_stopped"],
+    };
+    for (const [fn, codes] of Object.entries(guards)) {
+      const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$`, "gm"))].map((m) => m[1].replace(/--.*$/gm, ""));
+      expect(forms.length, fn).toBe(1);
+      const raised = [...new Set([...forms[0].matchAll(/raise exception '[A-Z_]+: \[([A-Za-z_0-9:-]+)\]/g)].map((m) => m[1]))].filter((c) => rules.has(c)).sort();
+      expect([fn, raised]).toEqual([fn, codes]);
+      for (const c of codes) {
+        expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
+        if (c.startsWith("channel:")) continue;
+        if (fn !== "runner_refuse") expect(forms[0], `${fn}: ${c}`).toContain(`god_set_aside('${c}', `);
+      }
+      if (fn !== "runner_refuse") expect(ops.has(fn), fn).toBe(true);
+    }
+    // each refusal that holds is asked, so an act sets aside only the codes it names; a claim checks the claim refusals, a heartbeat
+    // and a report the write refusals (ADR-019 point 4; review of 8ed0ce58e, H-1 and M-3)
+    for (const [fn, list, subject] of [["claim_work_item", "runner_refusals", "'users', p_actor"], ["heartbeat_runner", "runner_write_refusals", "'users', p_actor"],
+      ["report_work_item", "runner_write_refusals", "'work_items', p_work_item"]]) {
+      const b = functionSource(fn).replace(/--.*$/gm, "").replace(/\s+/g, " ");
+      expect(b, fn).toContain(`foreach v_code in array ${list}(r) loop if not god_set_aside(v_code, ${subject}) then perform runner_refuse(v_code); end if; end loop;`);
+      expect(b, fn).not.toMatch(/runner_refusal\(|runner_write_refusal\(/);
+    }
+    // the reads and the reader's write check are declared outside, as reads
+    for (const fn of ["runners_view", "work_items_view", "work_item_view", "runner_write_check"]) expect(GOD_OUTSIDE_OPERATIONS.read, fn).toContain(fn);
+    expect(Object.keys(GOD_OUTSIDE_OPERATIONS)).not.toContain("runner");
   });
   it("the guards of the paired credential's functions with an actor ask god_set_aside, and those two are operations (plan row 89; revision v0.29, Q32 A, DEC-507)", async () => {
     // AC-89 (revision v0.29): approve_pairing and revoke_paired_credential are operations, and each rule code they raise but the
@@ -1128,6 +1181,11 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "raise_request#10": "god_acts", "raise_request#11": "approval_requests", "raise_request#12": "approval_requests",
       "raise_request#13": "approval_requests", "raise_request#14": "approval_requests", "raise_request#15": "projects",
       "raise_request#16": "approval_requests",
+      "approval_requests_runner_spending_shape#1": "approval_requests", "clear_runner_stop#1": "runners",   // T-RUN01-01
+      "create_work_item#1": "work_items", "create_work_item#2": "work_items", "report_runner_spend#1": "runner_spend",
+      "report_runner_spend#2": "work_items", "report_work_item#1": "work_items", "report_work_item#2": "work_items",
+      "runner_of_actor#1": "runners", "runner_refuse#1": "runners", "set_runner#1": "service_identities", "set_runner#2": "runners",
+      "set_runner#3": "profiles", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
       "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };

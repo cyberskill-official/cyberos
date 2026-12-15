@@ -20,7 +20,8 @@ import { currentUserId, transitionClient } from "@/db/server";
 import { runWithChannel, setChannel } from "@/db/channel";
 import { channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
-import { DomainError } from "@/domain/errors";
+import { AGENT_CODES, isAgentCode, RUNNER_SPENDING_REQUEST_REFUSALS, type RequestKind } from "@/domain/agents";
+import { DomainError, fromPostgres } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { isApprovalRoute, isExportRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { entitlementMessage, isEntitlementState } from "@/domain/entitlement";
@@ -138,6 +139,51 @@ async function bearerActor(req: Request): Promise<boolean> {
   return true;
 }
 
+/** The routes a runner's agent account writes to in every state of its runner (T-RUN01-01; ADR-019 point 4, revision v0.30): the
+ *  spending report only. It records what the runner spent, so the caps count it or it is recorded as refused (REQ-RUN-04), and
+ *  its answer carries the refusal. tests/api/runners.test.ts checks this list. */
+export const RUNNER_CHECK_EXEMPT: readonly string[] = ["/api/v1/runners/me/spend"];
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+/** The route of a spending request that a refused runner's agent account may still raise (revision v0.30, Q5b A; ADR-019 point 4;
+ *  spec REQ-RUN-07). agents.ts RUNNER_SPENDING_REQUEST_REFUSALS gives the refusals under which it passes. */
+export const RUNNER_SPENDING_REQUEST_ROUTE = "POST /api/v1/requests";
+const SPENDING: RequestKind = "spending";
+
+/** True when the write is a spending request whose subject names the runner `runner`: the route RUNNER_SPENDING_REQUEST_ROUTE,
+ *  `kind` "spending" and `subject.runner` the runner's id. The body is read from a copy, so the route still reads it. A body that
+ *  is not JSON is no such request. The route and the database then make every check of the request (raise_request). */
+async function namesOwnSpendingRequest(req: Request, path: string, runner: unknown): Promise<boolean> {
+  const [method, route] = RUNNER_SPENDING_REQUEST_ROUTE.split(" ");
+  if (typeof runner !== "string" || req.method.toUpperCase() !== method || !pathMatches(route, path)) return false;
+  const b: unknown = await req.clone().json().catch(() => null);
+  if (typeof b !== "object" || b === null || (b as { kind?: unknown }).kind !== SPENDING) return false;
+  const subject: unknown = (b as { subject?: unknown }).subject;
+  const named = typeof subject === "object" && subject !== null ? (subject as { runner?: unknown }).runner : null;
+  return typeof named === "string" && named.toLowerCase() === runner.toLowerCase();
+}
+
+/** The reader's runner check (T-RUN01-01; ADR-019 point 4; REQ-RUN-07): before each write of an agent account signed in by its
+ *  credential, the reader asks runner_write_check. It gives may_runner_write and runner_write_refusal's code (ADR-019 point 4).
+ *  The write is refused 403 with the refusal's code while the stop switch is set, a cap is reached or the shared budget is
+ *  reached. An agent account that has no runner passes. A read passes. Two writes pass in other states (revision v0.30; ADR-019
+ *  point 4). The spending report passes in every state (RUNNER_CHECK_EXEMPT). A spending request for the account's own runner
+ *  passes while a cap or the shared budget is reached (RUNNER_SPENDING_REQUEST_REFUSALS). It does not pass while the stop switch
+ *  is set. The check asks no god_set_aside: it is a declared exception (god.ts GOD_DECLARED_EXCEPTIONS.runnerCheck). */
+async function runnerWriteGuard(req: Request): Promise<void> {
+  if (!actorIsService() || !WRITE_METHODS.has(req.method)) return;
+  const path = servedPath(req.url);
+  if (RUNNER_CHECK_EXEMPT.some((p) => pathMatches(p, path))) return;
+  const { data, error } = await transitionClient().rpc("runner_write_check", { p_actor: await actor() });
+  if (error) throw fromPostgres(error);
+  const check = data as { runner: string | null; may_write: boolean; refusal: string | null } | null;
+  if (check?.may_write === true) return;
+  const refusal = check?.refusal ?? "";   // may_write false always comes with its code; anything else fails closed, 500
+  const code = refusal.replace(/^agent:/, "");
+  if (!isAgentCode(code)) throw new Error(`runner check: an undeclared refusal ${refusal}`);   // 500, nothing run
+  if ((RUNNER_SPENDING_REQUEST_REFUSALS as readonly string[]).includes(code) && await namesOwnSpendingRequest(req, path, check?.runner)) return;
+  throw new DomainError("FORBIDDEN", `[agent:${code}] ${AGENT_CODES[code]}`);
+}
+
 /** Who calls a connector device route (revision v0.26.2, DEC-367): a service identity signed in by its credential, as its own
  *  connector (the database function's `p_actor` overload), else a paired device by its token's hash (`bearer`, 401 without one). */
 export async function connectorCaller(req: Request): Promise<Claimant> {
@@ -196,11 +242,11 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   throw new DomainError("UNPROCESSABLE", moduleOffMessage(m));
 }
 
-/** Every route's wrapper: the sign-in by a bearer, the module guard, then the route, its errors answered with the fixed codes. The
+/** Every route's wrapper: the sign-in by a bearer, the runner check, the module guard, then the route, its errors answered with the fixed codes. The
  *  route runs with the reader's channel (`session` unless a bearer signed the request in). Every call of a channel function
  *  carries it to the database (app/src/db/channel.ts). */
 export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<NextResponse> {
-  return runWithChannel("session", () => signedIn.run({}, async () => { await bearerActor(req); return (await moduleGuard(req)) ?? (await fn()); })).catch((e: unknown) => {
+  return runWithChannel("session", () => signedIn.run({}, async () => { await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); })).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       const reason = e.reason ? { reason: e.reason } : {};   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404

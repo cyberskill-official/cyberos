@@ -47,9 +47,11 @@ describe("the identity is the actor passed to the database (review round 2, N9)"
     as(U.stephen);
     expect(r).toMatchObject({ status: 422, body: { reason: "core:input_shape" } });   // no file declares this operation, so the function refuses it
     const acting = calls.filter((c) => "p_actor" in c.args);
-    expect(acting.map((c) => [c.fn, c.args.p_actor])).toEqual([["propose_god_act", identity]]);
+    // the reader's runner check comes first for each write of a service identity (T-RUN01-01; ADR-019 point 4): it reads the
+    // identity's runner, and an identity with no runner passes it
+    expect(acting.map((c) => [c.fn, c.args.p_actor])).toEqual([["runner_write_check", identity], ["propose_god_act", identity]]);
     // the only other call is the credential's lookup, by digest; no call checks admission or membership for the identity
-    expect(calls.map((c) => c.fn).filter((f) => f !== "propose_god_act")).toEqual(["resolve_service_credential"]);
+    expect(calls.map((c) => c.fn).filter((f) => !["runner_write_check", "propose_god_act"].includes(f))).toEqual(["resolve_service_credential"]);
   });
   it("a membership-limited read answers it as the function answers any non-member: not found, uncoded (DEC-160)", async () => {
     as(null); calls.length = 0;

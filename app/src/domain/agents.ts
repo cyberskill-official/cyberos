@@ -7,7 +7,7 @@
 // Which part is in the database now:
 // - IDENTITY_PURPOSES: migration agent_accounts (service_identities.purpose), this task.
 // - REQUEST_KINDS, REQUEST_STATES, GRANT_DECISIONS: migration approval_inbox (T-AGT01-02).
-// - WORK_ITEM_STATES, RUNNER_STATES: migration runners (SDD-RUN-01).
+// - WORK_ITEM_STATES, RUNNER_STATES, RUNNER_REFUSALS: migration runners (T-RUN01-01).
 // - AGENT_CODES: raised by approval_inbox, runners and agent_account_refusals (account_not_current, revision v0.27.6).
 //   `approval_needs_session` (ADR-019 point 6) is declared in channels.ts by T-CH01-01, which owns it; this module does not
 //   declare it a second time.
@@ -76,10 +76,40 @@ export const AGENT_CODES = {
    *  agent account that is retired or has no current credential, 403. The detail names the cause: "the agent account is retired" or
    *  "the agent account has no current credential" (Gate 1 reading Q3 A). */
   account_not_current: "This is refused because the agent account is retired or has no current credential.",
+  /** T-RUN01-01 (migration runners): the runner's other refusals. REQ-RUN-03, REQ-RUN-04 and REQ-RUN-07 state the rules.
+   *  ADR-019 point 6 lists these seven codes. Its paragraph "GOD and these rules" makes them ordinary rule codes (revision v0.30,
+   *  R3). The first three are claim refusals of RUNNER_REFUSALS, with runner_stopped and runner_cap_reached. */
+  runner_caps_unset: "This is refused because the runner's daily or monthly spending cap is not set. The organization owner sets both caps.",
+  runner_profile_not_enabled: "This is refused because the runner's AI profile is not an enabled profile of the organization owner's catalog. The organization owner enables it and names it for the runner.",
+  runner_budget_reached: "This is refused because the organization's shared AI budget for this month is reached. The organization owner raises the budget, or the runner waits for the next month.",
+  /** set_runner without S's confirmation of the provider's own limit on the runner's key (REQ-RUN-04). */
+  runner_limit_not_confirmed: "This is refused because the organization owner names an AI profile for a runner only after confirming that the provider's own spending limit on the runner's key is no higher than its daily cap. Confirm it.",
+  /** set_runner_stop, create_work_item and stop_work_item for a person who is neither S nor an approver of the project (REQ-RUN-07). */
+  not_runner_manager: "This is refused because only the organization owner, or the approver of a project where the runner's agent account works, does this.",
+  /** report_work_item for a work item that the runner no longer holds (REQ-RUN-07). */
+  lease_lost: "This is refused because the runner no longer holds the work item: its lease ended, it was stopped or it is done. The runner claims work again.",
+  /** report_runner_spend for a report above the runner's daily cap, after a cap is reached, or while a cap is not set (security
+   *  review of T-RUN01-01, budget integrity). The report is recorded in runner_spend_refused; it does not count. */
+  runner_spend_refused: "This is refused because a spending report counts only up to the runner's daily cap, and not after a cap is reached or while a cap is not set. The report is recorded as refused, and each reader of the runner sees it.",
   /** T-GOD03-10 (D-083; ADR-019 point 4; REQ-CH-06, AC-RUN-01): gate1_approve, gate2_accept, grant_request and set_member_keys
    *  refuse an agent account that has a runner, also when a GOD act runs them. No GOD act sets it aside: god.ts
    *  GOD_STATUS_NEVER_CODES lists it, and godRuleCodes leaves it out, as request_stale. */
   runner_owner_act: "This is refused because an agent account that has a runner does not do the acts of the organization owner: a gate verdict, an acceptance, the grant of a request or a decision on member keys. No GOD act sets this aside.",
 } as const;
 export type AgentCode = keyof typeof AGENT_CODES;
+/** The refusals of runner_refusal, in the order it decides them (ADR-019 point 4; REQ-RUN-03, REQ-RUN-04, REQ-RUN-07). Each of
+ *  them refuses a claim. The first, the fourth and the fifth also refuse each write of the agent account (runner_write_refusals).
+ *  The screen shows the runner `stopped` for the first and `paused_at_cap` for the others (runner_state). */
+export const RUNNER_REFUSALS = ["runner_stopped", "runner_caps_unset", "runner_profile_not_enabled", "runner_cap_reached",
+  "runner_budget_reached"] as const satisfies readonly AgentCode[];
+export type RunnerRefusal = (typeof RUNNER_REFUSALS)[number];
+/** The write refusals under which the API still takes a spending request of the runner's agent account whose subject names that
+ *  runner: a cap or the shared budget is reached. The stop switch is not one of them (revision v0.30, Q5b A; ADR-019 point 4; spec
+ *  REQ-RUN-07, AC-RUN-01). So a runner at its cap asks S for an allowance, and a stopped runner asks for nothing. */
+export const RUNNER_SPENDING_REQUEST_REFUSALS = ["runner_cap_reached", "runner_budget_reached"] as const satisfies readonly RunnerRefusal[];
+/** The states a runner may report for a work item it holds (report_work_item). `claimed` is the claim's, `queued` the lease's end
+ *  (work_item_state), `stopped` the maker's (stop_work_item). */
+export const WORK_ITEM_REPORT_STATES = ["working", "waiting_on_request", "done"] as const satisfies readonly WorkItemState[];
+/** The states in which a runner holds a work item under its lease. */
+export const WORK_ITEM_HELD_STATES = ["claimed", "working", "waiting_on_request"] as const satisfies readonly WorkItemState[];
 export const isAgentCode = (c: unknown): c is AgentCode => typeof c === "string" && Object.hasOwn(AGENT_CODES, c);

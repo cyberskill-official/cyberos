@@ -37,10 +37,13 @@ export const INFERENCE_REFUSAL_CODES = { cap: "sdd:allowance_cap", paused: "sdd:
   key_unavailable: "sdd:key_unavailable", key_invalid: "sdd:key_invalid", requester_not_member: "sdd:requester_not_member" } as const satisfies Record<RefusalReason, string>;
 export type InferenceRefusalCode = (typeof INFERENCE_REFUSAL_CODES)[RefusalReason];
 
+/** The shared AI budget of the period, as an inference answer gives it. `runner_usd` is all runners' spending of the period
+ *  (migration runners, REQ-RUN-04). It is absent from a response stored before that migration. */
+export type InferenceAllowance = { cap_usd: string; reset_period: string; period: string; reserved_usd: string; settled_usd: string; runner_usd?: string };
 export type InferenceRequestResult = {
   status: "queued" | "refused"; reason: InferenceRefusalCode | null; job_id: string;
   request: Record<string, unknown>; request_sha256: string;
-  allowance: { cap_usd: string; reset_period: string; period: string; reserved_usd: string; settled_usd: string };
+  allowance: InferenceAllowance;
   /** The pause reason in force when a sdd:ai_paused refusal was made, else null (0109); absent from a response logged before 0109. */
   paused_reason?: string | null;
 };

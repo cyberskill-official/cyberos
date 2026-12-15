@@ -19,4 +19,6 @@ export const ADDED_SINCE = [
   "POST /api/v1/god/record/corrections",   // T-GOD02-09 (REQ-GOD-06, S corrects a GOD record entry by a new entry)
   "POST /api/v1/requests/:param/grant", "POST /api/v1/requests/:param/decline", "POST /api/v1/requests/:param/withdrawal",   // T-AGT01-03 (REQ-INB-01, REQ-INB-03)
   "PUT /api/v1/admin/entitlement/fetch",   // T-ENT01-03 (REQ-UPD-02, S's switch of the entitlement fetch)
+  "POST /api/v1/runners", "POST /api/v1/runners/:param/stop", "POST /api/v1/runners/:param/stop/clearance",   // T-RUN01-02 (REQ-RUN-03, REQ-RUN-04, REQ-RUN-07)
+  "POST /api/v1/work-items", "POST /api/v1/work-items/:param/stop",   // T-RUN01-02 (REQ-RUN-07)
 ];
