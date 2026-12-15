@@ -2,7 +2,7 @@
 id: REV-SDD-031
 title: Revision v0.31 - change manifest (the open points of the reference runner of SDD-RUN-01, T-RUN01-03)
 date: 2026-12-15
-status: package candidate (section 3 applied with the six mechanical corrections of section 8), for review and then the Gate 1 verdict on this package commit. The manifest was approved as the text to apply (DEC-527, Stephen's answer to the Gate 1 question on candidate 4 at ca154c166, scope SDD-RUN-01; no gate token while spec debt was open); G1 answered A (DEC-526). Stephen answered four of the points on 2026-12-15 (DEC-522 to DEC-525). Section 2 gives the exact wording of each change. This package commit changes spec, plan, tasks, ADR-007 and ADR-019 as section 3 says; under C-13 they govern only after the Gate 1 verdict on this package commit (section 8).
+status: package candidate (section 3 applied with the seven mechanical corrections of section 8), for review and then the Gate 1 verdict on this package commit. The manifest was approved as the text to apply (DEC-527, Stephen's answer to the Gate 1 question on candidate 4 at ca154c166, scope SDD-RUN-01; no gate token while spec debt was open); G1 answered A (DEC-526). Stephen answered four of the points on 2026-12-15 (DEC-522 to DEC-525). Section 2 gives the exact wording of each change. This package commit changes spec, plan, tasks, ADR-007 and ADR-019 as section 3 says; under C-13 they govern only after the Gate 1 verdict on this package commit (section 8).
 derives_from: DEC-522 to DEC-525 (Stephen's answers to Q5, Q1, Q3 and Q4 of the T-RUN01-03 questions draft); the lane rows PRG-3944 to PRG-3950 (impl/first-wave, from PR #711) and the code at 43b99845d of impl/run01-runner-2026-12-15 (merged with PR #711) (app/cli/runner.mjs, runner_github.mjs, runner_merge.mjs; migration 0207_runners.sql, a lane number); the routes under app/src/app/api, app/src/domain/modules.ts, app/src/ui/load.ts and the function `package_view` of app/supabase/schema.snapshot.sql at 1a44554d9 (origin/impl/first-wave); spec v0.39, plan v0.44, tasks v0.44, ADR-007 and ADR-019 (Gate 1 DEC-517); baseline v0.11 (DEC-509: D-077, D-078, R-62, R-70, R-71, R-76)
 owner: Stephen Cheng (answers, Gate 1); Claude (analyst, draft)
 branch: analyst/run01-v031-2026-12-15
@@ -22,7 +22,7 @@ Scope of the Gate 1: SDD-RUN-01.
 
 ## 1. The items
 
-Each row names each open item by one name only: the name of the row that opens it. The run01 items are open on impl/first-wave (PRG-3944 to PRG-3950, merged with PR #711). The Gate 1 verdict row on the package commit closes them, with spec-debt-DEC-522 to spec-debt-DEC-526 (the package row) and rev031-gate1; the code of section 3 is built in a later T-RUN01-03 pull request.
+Each row names each open item by one name only: the name of the row that opens it. The run01 items are open on impl/first-wave (PRG-3944 to PRG-3950, merged with PR #711). The Gate 1 verdict row on the package commit closes them and rev031-gate1; the package row closes spec-debt-DEC-522 to spec-debt-DEC-526 before it; the code of section 3 is built in a later T-RUN01-03 pull request.
 
 | Item | Open items it closes | Texts | Source | Proposed |
 |---|---|---|---|---|
@@ -285,19 +285,20 @@ With his Gate 1 verdict Stephen also approves the readings of R6 to R8 and the a
 
 1. Independent text review rounds of this manifest until none is open at any severity (DEC-408).
 2. The analyst writes the approved-text changes of section 3 as the package candidate, with independent review rounds to 0 high, 0 medium and 0 low.
-3. The Gate 1 question names the package commit, the scope SDD-RUN-01, G1 and one-person mode with the overrides of DEC-283. Stephen's verdict row closes spec-debt-DEC-522 to spec-debt-DEC-525 and rev031-gate1.
+3. The Gate 1 question names the package commit, the scope SDD-RUN-01, G1 and one-person mode with the overrides of DEC-283. Stephen's verdict row closes rev031-gate1. Rev031-gate1 stays open until that verdict; the package row closes spec-debt-DEC-522 to spec-debt-DEC-526 before it, because status.py fails a verdict row while spec debt is open.
 
-After DEC-527. Stephen approved this manifest at ca154c166 (DEC-527) before step 2, with G1 A (DEC-526). Steps 2 and 3 stay, because under C-13 the applied texts are a new revision of the approved files: the verdict on their package commit also closes spec-debt-DEC-526.
+After DEC-527. Stephen approved this manifest at ca154c166 (DEC-527) before step 2, with G1 A (DEC-526). Steps 2 and 3 stay, because under C-13 the applied texts are a new revision of the approved files: rev031-gate1 stays open until that verdict; the package row closes spec-debt-DEC-522 to spec-debt-DEC-526 before it, because status.py fails a verdict row while spec debt is open.
 
-Mechanical corrections in the package candidate. Section 2 gives the words; these six points give a place or a punctuation mark that section 2 does not give exactly, or that reads wrong when applied literally. The package applies each point as follows, and changes no other word:
+Mechanical corrections in the package candidate. Section 2 gives the words; these seven points give a place or a punctuation mark that section 2 does not give exactly, or that reads wrong when applied literally. The package applies each point as follows, and changes no other word:
 - (1) spec REQ-RUN-08 (R2): the inserted text begins "(SPEC v0.40, revision v0.31), starts", with no space before the comma.
 - (2) ADR-019 point 5 (R6): "after the R5 sentence" falls inside the sentence that ends ", and its AI key.", because the R5 text is a phrase within it. The R6 text is its own sentence, directly after the sentence that ends ", and its AI key.", before the R1 and R4 sentences.
 - (3) T-RUN01-04 (R5): "in the list of scopes that it must not hold" names no anchor. The text goes after "no database credential", inside the parenthesis, as "; (tasks v0.45, revision v0.31) no Actions write".
 - (4) T-RUN01-03 (R3, R7): "the tests add" names no anchor. The added tests go after "push only where a condition is false", each after "; ". The two files of R7 go at the end of the Files cell.
 - (5) The derives_from lines of plan v0.45 and tasks v0.45: section 3 gives only "derives from spec v0.40". They cite "SPEC-SDD-001 v0.40 (revision v0.31, DEC-522 to DEC-526)" in plan and "SPEC-SDD-001 v0.40; PLAN-SDD-001 v0.45 (revision v0.31, DEC-522 to DEC-526)" in tasks.
 - (6) ADR-019 point 4 (R3): the anchor "written by `grant_request` for a granted spending request naming the runner)" closes a parenthetical sentence, and a full stop follows it. Literally applied, the inserted sentences end "it raises none.." before that full stop. The text goes after that full stop.
+- (7) spec "Decided for SPEC v0.40" and its trace row (section 3): the proposed paragraph says "G1 at this Gate 1", and the trace row says "revision v0.31 G1". After DEC-526 they say "G1 A, DEC-526" and "revision v0.31 G1 (DEC-526)".
 
-4. (Restored and updated after the merge of PR #711; the package commit 1fa25084d dropped steps 4 and 5 by mistake.) The Gate 1 verdict row on the package commit closes the run01 items PRG-3944 to PRG-3950 on impl/first-wave, citing the reading rows of section 4. Build, in a T-RUN01-03 pull request from impl/first-wave: the code of section 3, with its tests.
+4. (The analyst restored and updated steps 4 and 5 after the merge of PR #711, because the package commit 1fa25084d dropped them by mistake.) The Gate 1 verdict row on the package commit closes the run01 items PRG-3944 to PRG-3950 on impl/first-wave, citing the reading rows of section 4. Build, in a T-RUN01-03 pull request from impl/first-wave: the code of section 3, with its tests.
 5. T-RUN01-04: the guide of R1, R2, R4, R5 and R6.
 
 ## 9. Review history
@@ -315,3 +316,5 @@ Review round 4 of candidate 4 (c44862def): 0 high, 0 medium, 2 low, fixed in pla
 Approval of the manifest: Stephen approved candidate 4 at ca154c166 on 2026-12-15 21:40 +07 (DEC-527) and chose G1 A (DEC-526). The package candidate of section 8 step 2 follows.
 
 Package candidate: section 3 is applied (spec v0.40, plan v0.45, tasks v0.45, ADR-007, ADR-019) with the six mechanical corrections of section 8, for review to 0/0/0 and then the Gate 1 verdict on the package commit.
+
+Review of 263c851c8: 0 high, 1 medium, 2 low, fixed. M-1: rev031-gate1 stays open until the verdict; the package row closes the spec-debt items before it (section 8, DEC-527). L-1: correction (7), "G1 A, DEC-526" in the spec paragraph and trace row. L-2: the note of section 8 step 4.
