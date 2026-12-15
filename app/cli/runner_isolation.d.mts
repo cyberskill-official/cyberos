@@ -9,7 +9,8 @@ export function probeIsolation(o: { wrapper: string[]; node?: string; runnerDir:
 export const SNAPSHOT_FILE_MAX: number;
 export const KILL_CHECK_MARK: string;
 export const SEPARATE_CHECK_MARK: string;
-export function checkSeparateUsers(o: { wrapper: string[]; reviewWrapper: string[]; node?: string; run?: Run; env?: Record<string, string | undefined>; timeoutMs?: number }): Promise<{ ok: boolean; why: string }>;
+export function checkSeparateUsers(o: { wrapper: string[]; reviewWrapper: string[]; node?: string; run?: Run; env?: Record<string, string | undefined>; reviewEnv?: Record<string, string | undefined>; timeoutMs?: number }): Promise<{ ok: boolean; why: string }>;
+export function reviewHomeEmpty(o: { reviewWrapper: string[]; node?: string; run?: Run; env?: Record<string, string | undefined>; timeoutMs?: number }): Promise<boolean>;
 export function checkKillAll(o: { wrapper: string[]; node?: string; killAll: string[]; run?: Run; env?: Record<string, string | undefined>; timeoutMs?: number }): Promise<{ ok: boolean; why: string }>;
 export function dotGit(segment: string): boolean;
 export function refused(path: string): boolean;

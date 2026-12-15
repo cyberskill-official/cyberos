@@ -1519,3 +1519,31 @@ describe("review of f784dd515: a foreign head under auto-merge, one OS user for 
   });
 });
 
+
+describe("review of d4acad365: the review environment in the separation check, the home check before each review session", () => {
+  it("L-3: the separation check runs the review program with the review session's environment, with no HOME", async () => {
+    const s = await setup();
+    const seen: { script: string; home: string | undefined }[] = [];
+    const run: Run = async (cmd, args, opt) => {
+      if (args.includes(SEPARATE_CHECK_MARK)) seen.push({ script: args[args.indexOf("-e") + 1] ?? "", home: (opt?.env as Record<string, string | undefined> | undefined)?.HOME });
+      return separateFake(args) ?? (args.includes("--input-type=module")
+        ? { code: 0, stdout: JSON.stringify({ read_file: false, read_env: false, read_memory: false, write_file: false }), stderr: "" } : execFile(cmd, args, opt));
+    };
+    s.r.config.isolation = { ...s.r.config.isolation, killAll: ["/usr/bin/pkill", "-f", KILL_CHECK_MARK] };
+    const r = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run, env: { ...process.env, HOME: "/home/runner-test" }, config: s.r.config });
+    await expect(startRunner(r)).resolves.toBeUndefined();
+    expect(seen.find((x) => x.script.includes("randomUUID"))?.home).toBe("/home/runner-test");   // the coding agent's wrapper
+    expect(seen.find((x) => x.script.includes("readable"))).toMatchObject({ home: undefined });   // the review wrapper: no HOME
+  });
+
+  it("L-4: a review home that is not empty gives review_failed for the head, and no review session starts", async () => {
+    const s = await setup();
+    const home = mkdtempSync(join(tmpdir(), "cyberos-dirty-home-"));
+    writeFileSync(join(home, ".left"), "x\n");
+    s.r.config.isolation = { ...s.r.config.isolation, reviewWrapper: ["/usr/bin/env", `HOME=${home}`] };
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("review_failed");
+    expect(existsSync(join(s.reviewFile, "..", "runs.txt"))).toBe(false);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:review_failed\]/);
+  });
+});

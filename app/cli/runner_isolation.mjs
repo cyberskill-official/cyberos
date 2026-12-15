@@ -99,9 +99,10 @@ for (const p of JSON.parse(process.argv[1])) { try { fs.rmSync(p, { force: true 
 /** The start check that the coding agent and the review session do not share an OS user (review M-3 of f784dd515). Through
  *  `wrapper` a program writes a marker into its home folder and its temporary folder. Through `reviewWrapper` a program tries to
  *  read both markers and reads its own home folder. Gives {ok, why}. `ok` is true only when the review program read no marker and
- *  found its home folder empty. The runner deletes the markers through `wrapper` in each case. */
-export async function checkSeparateUsers({ wrapper, reviewWrapper, node = "node", run = execFile, env = {}, timeoutMs = PROBE_TIMEOUT_MS }) {
-  const via = (w, args) => run(w[0], [...w.slice(1), node, ...args, SEPARATE_CHECK_MARK], { env, timeoutMs });
+ *  found its home folder empty. The runner deletes the markers through `wrapper` in each case. `reviewEnv` is the environment of
+ *  the program through `reviewWrapper`: the review session's environment, with no HOME. */
+export async function checkSeparateUsers({ wrapper, reviewWrapper, node = "node", run = execFile, env = {}, reviewEnv = env, timeoutMs = PROBE_TIMEOUT_MS }) {
+  const via = (w, args, e = env) => run(w[0], [...w.slice(1), node, ...args, SEPARATE_CHECK_MARK], { env: e, timeoutMs });
   const w = await via(wrapper, ["-e", MARK_WRITE_JS]);
   let paths;
   try { paths = JSON.parse(String(w.stdout ?? "").trim()); } catch { paths = null; }
@@ -109,7 +110,7 @@ export async function checkSeparateUsers({ wrapper, reviewWrapper, node = "node"
     return { ok: false, why: `the separation check could not write its markers (exit ${w.code})` };
   }
   try {
-    const r = await via(reviewWrapper, ["-e", MARK_READ_JS, JSON.stringify(paths)]);
+    const r = await via(reviewWrapper, ["-e", MARK_READ_JS, JSON.stringify(paths)], reviewEnv);
     let out = null;
     try { out = JSON.parse(String(r.stdout ?? "").trim()); } catch { out = null; }
     if (r.code !== 0 || !out || !Array.isArray(out.readable)) return { ok: false, why: `the separation check could not run through isolation.reviewWrapper (exit ${r.code})` };
@@ -119,6 +120,15 @@ export async function checkSeparateUsers({ wrapper, reviewWrapper, node = "node"
   } finally {
     await via(wrapper, ["-e", MARK_CLEAN_JS, JSON.stringify(paths)]);
   }
+}
+
+/** Reads, through the review wrapper, whether the review session's home folder is empty (review L-4 of d4acad365). The runner
+ *  reads it before each review session. Gives true only when the program ran and found the folder empty. */
+export async function reviewHomeEmpty({ reviewWrapper, node = "node", run = execFile, env = {}, timeoutMs = PROBE_TIMEOUT_MS }) {
+  const r = await run(reviewWrapper[0], [...reviewWrapper.slice(1), node, "-e", MARK_READ_JS, "[]", SEPARATE_CHECK_MARK], { env, timeoutMs });
+  let out;
+  try { out = JSON.parse(String(r.stdout ?? "").trim()); } catch { out = null; }
+  return r.code === 0 && !!out && out.homeEmpty === true;
 }
 
 /** Runs the probe in the agent's place (R1).

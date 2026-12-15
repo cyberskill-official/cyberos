@@ -65,7 +65,7 @@ import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timer
 import { apiClient, CliError, refusalText } from "./lib.mjs";
 import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, reviewLine, sameLogin } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
-import { checkKillAll, checkSeparateUsers, godList, listsLogin, mergeTree, probeIsolation, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
+import { checkKillAll, checkSeparateUsers, godList, listsLogin, mergeTree, probeIsolation, reviewHomeEmpty, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
 
 /** The environment variables that hold the runner's two credentials. No program that the runner starts gets them. */
 export const RUNNER_ENV = { credential: "CYBEROS_AGENT_CREDENTIAL", token: "CYBEROS_CODE_HOST_TOKEN" };
@@ -458,6 +458,11 @@ function makeReviewRoot(r) {
 /** Runs the review session of `head` (reviewHead). Gives {counts, summary}, {failed} or {refusal}. */
 async function runReview(r, h, head) {
   await endAgentProcesses(r);
+  // the review session's home folder must be empty before each session (review L-4 of d4acad365)
+  if (!(await reviewHomeEmpty({ reviewWrapper: r.config.isolation.reviewWrapper, node: r.config.isolation.node ?? "node", run: r.run,
+    env: withoutHome(agentEnv(r.env)) }))) {
+    return { failed: "the review session's home folder is not empty, or the runner could not read it, so no session started" };
+  }
   const base = await storeBase(r, h);
   // mkdtemp gives a name that another user cannot guess, and mode 0700
   const dir = mkdtempSync(join(makeReviewRoot(r), `review-${h.item.id}-`));
@@ -756,9 +761,9 @@ async function reportRestarted(r, self) {
   return ok;
 }
 
-/** Says a code of the runner once for each period: in its log, and so in its exit message after `--once`. */
 /** Writes a line with no code to the runner's log, once for each key and text. */
 const sayText = (r, key, text) => { if (r.said[key] === text) return; r.said[key] = text; r.say(text); };
+/** Says a code of the runner once for each period: in its log, and so in its exit message after `--once`. */
 const sayOnce = (r, key, code, extra = "") => {
   if (r.said[key] === code) return;
   r.said[key] = code;
@@ -834,7 +839,8 @@ export async function startRunner(r) {
     if (!k.ok) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} Through ${name}: ${k.why}.`);
   }
   // the coding agent and the review session are not one OS user (review M-3 of f784dd515)
-  const sep = await checkSeparateUsers({ wrapper: iso.wrapper, reviewWrapper: iso.reviewWrapper, node: iso.node ?? "node", run: r.run, env: agentEnv(r.env) });
+  const sep = await checkSeparateUsers({ wrapper: iso.wrapper, reviewWrapper: iso.reviewWrapper, node: iso.node ?? "node", run: r.run, env: agentEnv(r.env),
+    reviewEnv: withoutHome(agentEnv(r.env)) });
   if (!sep.ok) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} ${sep.why}.`);
   makeReviewRoot(r);
   if (!existsSync(r.config.signing.key)) throw new RunnerError("bad_config", "The signing key file of the config does not exist.");
