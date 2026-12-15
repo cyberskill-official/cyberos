@@ -1159,7 +1159,8 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
 } as const;
 
 /** The record kinds no GOD act names as its subject, so no GOD change, GOD delete or statement names them (migration 0148; state
- *  audit of T-GOD02-08, L-4): the GOD record (REQ-GOD-06). Equal to the list in the database's god_kind_named()
+ *  audit of T-GOD02-08, L-4): the GOD record (REQ-GOD-06) and the four kinds of the entitlement (REQ-ENT-04, ADR-018 point 5).
+ *  Equal to the list in the database's god_kind_named() of migration 0198
  *  (tests/god_declaration.test.ts, tests/god_acts.test.ts). Under revision v0.29 (DEC-430; T-GOD03-03) another act's row and a
  *  direction token are subjects. The rows that ADR-016 point 4 keeps out of a GOD change or delete refuse in their own triggers:
  *  the pending owner recovery's columns of installation_settings and the decisions of the owner's role (the cancel's code), a
@@ -1167,7 +1168,7 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
  *  and its primary key, of any type: a key of one column by its value, a key of more columns by one canonical JSON object of those
  *  columns. So every other table of schema public is a subject, the journal and the kinds keyed by user_id included, except the
  *  installation id, the release's entitlement keys, the accepted entitlement files and the history of S's switch of the entitlement
- *  fetch (REQ-ENT-04, ADR-018 point 5, REQ-UPD-02; migration entitlement, T-ENT01-01 and -03). */
+ *  fetch (REQ-ENT-04, ADR-018 point 5, REQ-UPD-02; migrations 0175 and 0198, T-ENT01-01 and -03). */
 export const GOD_KINDS_NEVER_NAMED = ["god_record", "installation", "entitlement_signers", "entitlement_files",
   "entitlement_fetch_switches"] as const;
 /** The state of an agent or service identity's credential (REQ-GOD-02; state audit of T-GOD02-08, L-6), in the order the database's
