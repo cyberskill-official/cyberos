@@ -201,9 +201,15 @@ declare v_def text := pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid,te
   end if;
   perform set_config('cyberos.god_act_fn', 'approve_god_act', true);$o$;
         v_new text := $n$begin
-  -- The owner lock and the GOD record's lock come first, before the channel guard and its use of a used act (review of
-  -- 50bfeead3, M-1 and L-A). The two locks are taken in one place, and the condition of the owner lock is read once. Thus no
-  -- path takes the GOD record's lock and then the owner lock. The use takes the GOD record's lock in its shared form, after it.
+  if p_channel is distinct from 'session' and p_god_act is null then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  -- The channel guard above comes first (REQ-CH-06; ADR-017 point 4). A channel that is not a browser session is refused at
+  -- once when the call names no used GOD act. Only a used act named by the call sets the code aside, once (revision v0.30,
+  -- R7; spec REQ-GOD-11).
+  -- Then the owner lock and the GOD record's lock, in one place, on every path that goes on. The condition of the owner lock is
+  -- read once. The use of a used act below takes the GOD record's lock in its shared form, so it comes after both locks. Thus
+  -- no path takes the GOD record's lock and then the owner lock (reviews of 50bfeead3, M-1, and of 0693992d5, L-A).
   -- An act of hand_over_org_admin takes the owner lock before the GOD record's lock (0177). hand_over_org_admin and
   -- move_org_admin take the two locks in this order. Without this order, the act holds god:record and waits for
   -- installation_settings, and a handover holds installation_settings and waits for god:record (review of e10bed65c, M1).
@@ -216,13 +222,10 @@ declare v_def text := pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid,te
   end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));      -- the GOD record's lock first (ADR-016 point 3)
   if p_channel is distinct from 'session' then
-    -- a channel that is not a browser session (REQ-CH-06): only a used GOD act named by the call sets the code aside, once
-    -- (revision v0.30, R7; spec REQ-GOD-11). The act's holder is the caller, it names the code, and its subject is the act to
-    -- approve. A replay of the same request answers as before and uses nothing.
-    if p_god_act is not null then
-      v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
-      perform use_god_act(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
-    end if;
+    -- The used act: its holder is the caller, it names the code, and its subject is the act to approve. A replay of the same
+    -- request answers as before and uses nothing.
+    v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+    perform use_god_act(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
     if not god_set_aside('channel:approval_needs_session', 'god_acts', p_act::text) then
       raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
     end if;
