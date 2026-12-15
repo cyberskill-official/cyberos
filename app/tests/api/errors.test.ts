@@ -38,3 +38,38 @@ describe("untagged database errors are 500 without the raw text (audit4-F038)", 
     }
   });
 });
+
+// Open item god02-errors-includes (PRG-2799): the database raises each tag at the start of its message. Only that first tag decides
+// the error, so a tag that the message echoes later does not change the answer.
+describe("only the tag at the start of the message decides the error (god02-errors-includes)", () => {
+  const answer = (message: string) => { const e = fromPostgres({ message }); return e instanceof DomainError ? [e.code, e.status, e.message] : ["plain", 500, e.message]; };
+  it("a 422 that echoes another tag stays 422 and keeps its text", () => {
+    // the form god_acts.test.ts reads from propose_god_act: an input-shape refusal that echoes the rule code it was given
+    const shape = "ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule code ERR_FORBIDDEN: [module:not_owner] is not declared";
+    expect(answer(shape)).toEqual(["UNPROCESSABLE", 422, shape.slice("ERR_UNPROCESSABLE: ".length)]);
+    for (const echoed of ["ERR_FORBIDDEN", "ERR_MAINTENANCE", "ERR_NOT_FOUND", "ERR_CONFLICT", "ERR_STALE", "ERR_MAINTENANCE: [core:maintenance] x"])
+      expect(answer(`ERR_UNPROCESSABLE: the name ${echoed} is not allowed`)).toEqual(["UNPROCESSABLE", 422, `the name ${echoed} is not allowed`]);
+  });
+  it("a tag that another tag's text echoes keeps the first tag's answer", () => {
+    expect(answer("ERR_FORBIDDEN: the value ERR_UNPROCESSABLE stays text")).toEqual(["FORBIDDEN", 403, "the value ERR_UNPROCESSABLE stays text"]);
+    expect(answer("ERR_CONFLICT: a profile named ERR_MAINTENANCE exists")).toEqual(["CONFLICT", 409, "a profile named ERR_MAINTENANCE exists"]);
+    expect(answer("ERR_STALE: ERR_FORBIDDEN")).toEqual(["STALE", 412, "ERR_FORBIDDEN"]);
+    expect(answer("ERR_NOT_FOUND: ERR_FORBIDDEN")).toEqual(["NOT_FOUND", 404, "NOT_FOUND"]);   // DEC-160: never a reason
+  });
+  it("a tag that is not at the start, or that is part of a longer word, is not a client error", () => {
+    for (const m of ["the value ERR_FORBIDDEN", " ERR_UNPROCESSABLE: x", "ERR_FORBIDDENX: y", "ERR_MAINTENANCE_WINDOW", "ERR_UNKNOWN: z"])
+      expect(answer(m)).toEqual(["plain", 500, `database error: ${m}`]);
+  });
+  it("each tag keeps its answer and its text, as before", () => {
+    expect(answer("ERR_MAINTENANCE: [core:maintenance] A write is refused. Recovery in progress since 10:00.")).toEqual(["UNAVAILABLE", 503, "[core:maintenance] A write is refused. Recovery in progress since 10:00."]);
+    expect(answer("ERR_FORBIDDEN: [core:not_owner] only the organization owner adds a catalog entry")).toEqual(["FORBIDDEN", 403, "[core:not_owner] only the organization owner adds a catalog entry"]);
+    expect(answer("ERR_NOT_FOUND")).toEqual(["NOT_FOUND", 404, "NOT_FOUND"]);
+    expect(answer("ERR_CONFLICT: a profile with this name exists")).toEqual(["CONFLICT", 409, "a profile with this name exists"]);
+    expect(answer("ERR_STALE")).toEqual(["STALE", 412, ""]);
+    expect(answer("ERR_UNPROCESSABLE:no space")).toEqual(["UNPROCESSABLE", 422, "no space"]);
+    expect(answer("ERR_CONFLICT\nCONTEXT: PL/pgSQL function f() line 1 at RAISE")).toEqual(["CONFLICT", 409, "CONTEXT: PL/pgSQL function f() line 1 at RAISE"]);
+    expect((fromPostgres({ message: "ERR_FORBIDDEN: [god:not_owner] x" }) as DomainError).reason).toBe("god:not_owner");
+    expect(answer("")).toEqual(["plain", 500, "database error: unknown"]);
+    expect(fromPostgres(null)).not.toBeInstanceOf(DomainError);
+  });
+});
