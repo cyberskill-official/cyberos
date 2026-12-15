@@ -43,6 +43,7 @@ export const MERGE_STEPS = {
   agent_failed: { done: true, waits: false, text: "The coding agent exited with an error code." },
   no_change: { done: true, waits: false, text: "The coding agent made no commit." },
   pr_closed: { done: true, waits: false, text: "The pull request of the branch is merged or closed, so the runner did not push." },
+  deliver_failed: { done: true, waits: false, text: "The delivery failed after the coding agent finished. The runner did not complete the push, the pull request or the requests. A person makes a new work item." },
   not_pushed: { done: false, waits: false, text: "Auto-merge is on for the pull request, so the runner did not push." },
   waiting_on_request: { done: false, waits: true, text: "The runner raised the request that the coding agent asked for." },
   // the merge rule (mergeStep)
@@ -63,13 +64,17 @@ export const MERGE_STEPS = {
   stopped: { done: false, waits: false, text: "The runner may not write now (its stop switch or a cap), so it did not write on the code host." },
 };
 
-/** The environment of each git command of the runner: no system or global config, no replace object, no prompt. With
- *  GIT_SAFE_ARGS, the runner's git reads only the config of the repository that it runs in. */
+/** The environment of each git command of the runner: no system or global config, no replace object, no prompt.
+ *  gitSafe removes each variable whose name starts with GIT_ first, and then adds these.
+ *  With GIT_SAFE_ARGS, the runner's git reads only the config of the repository that it runs in. */
 export const GIT_SAFE_ENV = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_REPLACE_OBJECTS: "1", GIT_TERMINAL_PROMPT: "0",
   GIT_ATTR_NOSYSTEM: "1" };
 export const GIT_SAFE_ARGS = ["--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
-/** git in `cwd` with GIT_SAFE_ARGS and GIT_SAFE_ENV over `env`. */
-export const gitSafe = (run, cwd, args, env = {}) => run("git", [...GIT_SAFE_ARGS, "-C", cwd, ...args], { env: { ...env, ...GIT_SAFE_ENV } });
+/** `env` without each variable whose name starts with GIT_ (GIT_DIR, GIT_CONFIG_PARAMETERS, GIT_SSH_COMMAND and the others), with
+ *  GIT_SAFE_ENV added. */
+export const gitEnv = (env = {}) => ({ ...Object.fromEntries(Object.entries(env).filter(([k]) => !k.toUpperCase().startsWith("GIT_"))), ...GIT_SAFE_ENV });
+/** git in `cwd` with GIT_SAFE_ARGS and gitEnv(env). */
+export const gitSafe = (run, cwd, args, env = {}) => run("git", [...GIT_SAFE_ARGS, "-C", cwd, ...args], { env: gitEnv(env) });
 
 /** Runs a program with no shell. Gives its exit code and output. */
 export const execFile = (cmd, args, o = {}) => new Promise((resolve) => {
@@ -114,13 +119,15 @@ except BaseException as e:
 print(json.dumps(out))
 `;
 
-/** Asks the kit's function at the base tip (REQ-RUN-01 condition 3). The tools come from the base tip itself, never from the pull
- *  request or the worktree: a pull request that changes governed_paths.py does not judge itself. `store` is the runner's own
- *  bare repository, which the coding agent does not use. Each git command, the kit's own included, gets GIT_SAFE_ENV, so a
- *  replace ref or a system or global config does not change the verdict.
- *  Gives {available, agentAccount, approvers, dangerous, dangers, why}. `available` is false when the base tip has no
- *  governed_paths.py or Python cannot import it: then condition 3 is false. `dangerous` is true when the function names a
- *  change or cannot tell. */
+/** Asks the kit's function at the base tip (REQ-RUN-01 condition 3).
+ *  The tools come from the base tip itself, never from the pull request or the worktree. So a pull request that changes
+ *  governed_paths.py does not judge itself.
+ *  `store` is the runner's own bare repository. The coding agent does not use it.
+ *  Each git command, the kit's own included, gets gitEnv(). So a replace ref or a system or global config does not change the
+ *  verdict.
+ *  Gives {available, agentAccount, approvers, dangerous, dangers, why}.
+ *  `available` is false when the base tip has no governed_paths.py or Python cannot import it. Then condition 3 is false.
+ *  `dangerous` is true when the function names a change or cannot tell. */
 export async function kitJudge({ store, baseSha, head, run = execFile, python = "python3", env = {} }) {
   let toolsRel = null;
   for (const d of TOOLS_DIRS) {
@@ -134,7 +141,7 @@ export async function kitJudge({ store, baseSha, head, run = execFile, python = 
     const x = a.code === 0 ? await run("tar", ["-xf", tar, "-C", dir], { env }) : a;
     if (x.code !== 0) return { available: false, agentAccount: null, approvers: null, dangerous: true, dangers: [], why: "the kit's tools at the base tip are not readable" };
     // -I: no environment variable, user site or current directory reaches the import path; -B: no .pyc is written
-    const r = await run(python, ["-I", "-B", "-c", JUDGE_PY, join(dir, toolsRel), store, baseSha, head], { env: { ...env, ...GIT_SAFE_ENV } });
+    const r = await run(python, ["-I", "-B", "-c", JUDGE_PY, join(dir, toolsRel), store, baseSha, head], { env: gitEnv(env) });
     let out = null;
     try { out = JSON.parse(r.stdout.trim().split("\n").pop() ?? ""); } catch { out = null; }
     if (r.code !== 0 || !out || typeof out !== "object" || out.error) {
@@ -174,10 +181,13 @@ export function grantCovers(requests, { agentAccount, repo, pr, head }) {
     && q.subject && q.subject.repository === fold(repo).trim() && q.subject.pull_request === pr && q.subject.head_sha === head);
 }
 
-/** The approval read-back (plan section 31 item 8): the latest review of each account, comments left out, is an approval of `head`
- *  by an account in `approvers` ([review] approvers at the base tip), and not by the author. When the list is missing, empty
- *  or not a list of strings, nobody approves: the runner fails closed, as review_evidence.py does for a config that it cannot
- *  read (ConfigUnreadable). */
+/** The approval read-back (plan section 31 item 8).
+ *  The latest review of each account, comments left out, must be an approval of `head`.
+ *  The account must be in `approvers` ([review] approvers at the base tip), and it must not be the author.
+ *  When the list is missing or is not a list of strings, nobody approves, as in review_evidence.py (ConfigUnreadable).
+ *  When the list is empty, the runner is stricter than review_evidence.py: DEC-099 counts any account other than the author
+ *  there. The runner merges with no person present, so it fails closed. A dangerous pull request of the runner then waits for
+ *  an approver that the config names. */
 export function approvalCovers(reviews, { approvers, author, head }) {
   if (!Array.isArray(reviews) || !Array.isArray(approvers) || !approvers.length
       || !approvers.every((a) => typeof a === "string" && a.trim())) return false;

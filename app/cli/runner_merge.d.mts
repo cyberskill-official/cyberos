@@ -23,7 +23,7 @@ export type CodeHost = {
   branchTip(repo: string, branch: string): Promise<{ sha: string; at: string }>;
 };
 export type MergeStep = "working" | "failed" | "restarted" | "no_repository" | "not_started" | "agent_stopped" | "agent_failed" | "no_change"
-  | "pr_closed" | "not_pushed" | "waiting_on_request" | "open_only" | "merged" | "closed" | "auto_merge_on" | "waiting_review"
+  | "pr_closed" | "deliver_failed" | "not_pushed" | "waiting_on_request" | "open_only" | "merged" | "closed" | "auto_merge_on" | "waiting_review"
   | "review_form_open" | "head_moved" | "base_changed" | "records_failed" | "waiting_grant" | "waiting_approval" | "waiting_checks"
   | "rerun" | "stopped";
 export const GATE_CHECK: "gate";
@@ -35,6 +35,7 @@ export const MERGE_STEPS: Record<MergeStep, { done: boolean; waits: boolean; tex
 export const execFile: Run;
 export const GIT_SAFE_ENV: Record<string, string>;
 export const GIT_SAFE_ARGS: string[];
+export function gitEnv(env?: Record<string, string | undefined>): Record<string, string | undefined>;
 export function gitSafe(run: Run, cwd: string, args: string[], env?: Record<string, string | undefined>): Promise<RunResult>;
 export type KitJudge = { available: boolean; agentAccount: string | null; approvers: string[] | null; dangerous: boolean; dangers: [string, string][]; why: string | null };
 export function kitJudge(o: { store: string; baseSha: string; head: string; run?: Run; python?: string; env?: Record<string, string | undefined> }): Promise<KitJudge>;

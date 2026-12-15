@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,11 +33,11 @@ import { GET as workItemsRoute } from "@/app/api/v1/work-items/route";
 import { POST as reportRoute } from "@/app/api/v1/work-items/[workItemId]/report/route";
 import { GET as requestsList, POST as raiseRoute } from "@/app/api/v1/requests/route";
 import { POST as grantRoute } from "@/app/api/v1/requests/[requestId]/grant/route";
-import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance, branchName, checkRunnerConfig, newRunner, runRunner, runnerApi, runnerTick,
+import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance, branchName, checkRunnerConfig, newRunner, runAgent, runRunner, runnerApi, runnerTick,
   storePath, type Runner } from "../../cli/runner.mjs";
-import { approvalCovers, execFile, grantCovers, MERGE_STEPS, mergeStep, REVIEW_CHECK, GATE_CHECK, type CheckRun, type CodeHost, type Findings,
+import { approvalCovers, execFile, gitEnv, GIT_SAFE_ENV, grantCovers, MERGE_STEPS, mergeStep, REVIEW_CHECK, GATE_CHECK, type CheckRun, type CodeHost, type Findings,
   type Review, type Run } from "../../cli/runner_merge.mjs";
-import { githubHost } from "../../cli/runner_github.mjs";
+import { CodeHostError, githubHost } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
 
 const ORIGIN = "https://cyberos.example.test";
@@ -160,7 +160,8 @@ function codeHost(fx: Fixture) {
   const log: string[] = [];
   const st = { login: AGENT_LOGIN, required: [GATE_CHECK, REVIEW_CHECK], prs: new Map<number, Pr>(), next: 1, findings: null as Findings,
     reviews: [] as Review[], checks: new Map<string, CheckRun[]>(), runs: [] as { id: number; started_at: string; base_sha?: string | null }[],
-    tipAt: "2000-01-01T00:00:00Z", reran: [] as number[], merged: [] as string[], autoMerged: [] as string[], remoteUrl: fx.bare };
+    tipAt: "2000-01-01T00:00:00Z", reran: [] as number[], merged: [] as string[], autoMerged: [] as string[], remoteUrl: fx.bare,
+    failOpen: false };
   const headOf = (branch: string) => git(fx.bare, "rev-parse", `refs/heads/${branch}`);
   const host: CodeHost = {
     login: async () => st.login,
@@ -168,6 +169,7 @@ function codeHost(fx: Fixture) {
     remote: () => ({ url: st.remoteUrl, host: "code.example.test" }),
     findPullRequest: async (_repo, branch) => [...st.prs.values()].find((p) => p.branch === branch && p.state === "open")?.number ?? null,
     openPullRequest: async (_repo, o) => {
+      if (st.failOpen) throw new CodeHostError("refused", "POST /repos/x/pulls answered HTTP 422: Validation Failed", 422);
       log.push("open"); const n = st.next++;
       st.prs.set(n, { number: n, branch: o.branch, base: o.base, state: "open", merged: false, autoMerge: false, author: st.login });
       return n;
@@ -771,5 +773,68 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     await g.enableAutoMerge("o/r", 7, "c".repeat(40));
     expect(urls).toEqual(["https://ghe.example.test/api/v3/repos/o/r/pulls/7/merge", "https://ghe.example.test/api/v3/repos/o/r/pulls/7",
       "https://ghe.example.test/api/graphql"]);
+  });
+});
+
+describe("review round of bb06f8cb6: the agent's process group, report ids, delivery failures", () => {
+  it("M-1: a child of the agent that keeps standard output open does not keep the runner waiting, and it is killed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cyberos-agent-group-"));
+    const pidFile = join(dir, "pid");
+    const line = JSON.stringify({ event: "result", summary: "s" });
+    const started = Date.now();
+    const ran = await runAgent({ argv: ["/bin/sh", "-c", `(sleep 30 & echo $! > ${pidFile}); echo '${line}'`], cwd: dir, item: {},
+      onSpend: async () => null, graceMs: 300 });
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(ran).toMatchObject({ code: 0, refusal: null, result: { summary: "s" } });
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(() => process.kill(pid, 0)).toThrow();
+  });
+
+  it("M-2: a step reported again after another step is a new write (A, B, A gives three reports)", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
+    const head = headOf(s);
+    s.h.st.findings = { head, high: 0, medium: 0, low: 0 };
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\] /);
+    s.h.st.findings = { head, high: 0, medium: 1, low: 0 };
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
+  });
+
+  it("M-3: a delivery that fails with an answer 4xx ends the item with deliver_failed; a bad branch name fails before the agent", async () => {
+    const s = await setup();
+    s.h.st.failOpen = true;
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("deliver_failed");
+    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:deliver_failed\] .*422/);
+    expect(s.r.held.size).toBe(0);
+    s.h.st.failOpen = false;
+    const bad = await workItem(s.a, s.fx.repo, { files: ORDINARY }, "T..1");
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    expect(await itemOf(bad)).toMatchObject({ state: "done" });
+    expect((await itemOf(bad)).progress).toMatch(/^\[runner:failed\] .*branch name/);
+  });
+
+  it("L-1: an agent program that does not start ends the item with the step failed", async () => {
+    const s = await setup();
+    s.r.config.agent = [join(s.fx.root, "no-such-agent")];
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:failed\] .*agent_not_started/);
+  });
+
+  it("L-2: a folder whose name starts with two dots is inside; L-3: git gets no variable whose name starts with GIT_", () => {
+    const ok = { installation: ORIGIN, store: "/srv/w", repositories: ["a/b"], worktrees: "/srv/wt", agent: ["x"] };
+    expect(() => checkRunnerConfig({ ...ok, worktrees: "/srv/w/..s" })).toThrow(/bad_config/);
+    expect(checkRunnerConfig({ ...ok, worktrees: "/srv/w..s" })).toMatchObject({ worktrees: "/srv/w..s" });
+    const env = gitEnv({ PATH: "/bin", GIT_DIR: "/x", GIT_CONFIG_PARAMETERS: "'a.b'='c'", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "k",
+      GIT_SSH_COMMAND: "x", git_ssl_no_verify: "1", CYBEROS_CODE_HOST_TOKEN: TOKEN });
+    expect(Object.keys(env).filter((k) => k.toUpperCase().startsWith("GIT_")).sort()).toEqual(Object.keys(GIT_SAFE_ENV).sort());
+    expect(env).toMatchObject({ PATH: "/bin", CYBEROS_CODE_HOST_TOKEN: TOKEN, GIT_NO_REPLACE_OBJECTS: "1" });
   });
 });

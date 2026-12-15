@@ -7,6 +7,7 @@ export const AGENT_ENV_REMOVED: string[];
 export const AGENT_CREDENTIAL_RE: RegExp;
 export const HEARTBEAT_MS: number;
 export const AGENT_KILL_GRACE_MS: number;
+export const DELIVER_TRIES: number;
 export const HELD_STATES: string[];
 export const CREDENTIAL_HELPER: string;
 export type RunnerApi = {

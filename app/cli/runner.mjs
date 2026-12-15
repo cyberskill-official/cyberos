@@ -2,17 +2,20 @@
 // plan section 29 and section 31 item 8; DEC-456, DEC-459). This file is in the dangerous set (sdd/tools/governed_paths.py
 // RUNNER_GRANT_FILES): it gives the grant check its inputs. The runner contract on a host that the organization runs:
 //
-// - It acts under an agent account's credential (`cyos_svc_`, from CYBEROS_AGENT_CREDENTIAL). It pushes with its own code-host
-//   token (CYBEROS_CODE_HOST_TOKEN; REQ-RUN-02: Contents write and Pull requests write, no administration right). It holds no
-//   database credential. It reads the two from its environment, then removes them from process.env. The environment of the
-//   coding agent and of each other program that it starts has neither of the two, and the runner never prints them. The coding
-//   agent runs as the same operating-system user, so it can still read the runner's memory or files: whether it must run as
-//   another user or in a sandbox is open item run01-agent-isolation.
+// - It acts under an agent account's credential (`cyos_svc_`, from CYBEROS_AGENT_CREDENTIAL).
+//   It pushes with its own code-host token (CYBEROS_CODE_HOST_TOKEN).
+//   REQ-RUN-02 gives that token Contents write and Pull requests write, and no administration right.
+//   It holds no database credential.
+//   It reads the two credentials from its environment. Then it removes them from process.env.
+//   The coding agent and each other program that the runner starts get neither of the two.
+//   The runner never prints them.
+//   The coding agent runs as the same operating-system user. So it can still read the runner's memory or files.
+//   Open item run01-agent-isolation decides whether it must run as another user or in a sandbox.
 // - Git: each call that carries the token runs in a bare repository that the runner owns (the store, one for each repository,
 //   under `store` of the config). The worktree of a work item is a repository of its own, made from the store, with no remote.
 //   The runner takes the agent's commits into the store with a fetch from the worktree that carries no token, and it pushes
 //   from the store. So a config, a hook or a replace ref that the agent writes in the worktree does not reach a call with the
-//   token. Each git command of the runner gets GIT_SAFE_ENV and GIT_SAFE_ARGS (runner_merge.mjs).
+//   token. Each git command of the runner gets gitEnv() and GIT_SAFE_ARGS (runner_merge.mjs).
 // - Each tick: a heartbeat, a step of each work item that it holds, then a claim (POST /api/v1/runners/me/claim). At its first
 //   tick it reports done each work item that it holds from an earlier process (the step `restarted`).
 // - A work item: a worktree of its own, from the base branch or from the runner's branch of the same task when that exists; the
@@ -41,12 +44,12 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { clearInterval, setInterval, setTimeout } from "node:timers";
 import { apiClient, CliError, refusalText } from "./lib.mjs";
-import { execFile, gitSafe, MERGE_STEPS, mergeConditions, mergeStep } from "./runner_merge.mjs";
-import { githubHost } from "./runner_github.mjs";
+import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep } from "./runner_merge.mjs";
+import { CodeHostError, githubHost } from "./runner_github.mjs";
 
 /** The environment variables that hold the runner's two credentials. No program that the runner starts gets them. */
 export const RUNNER_ENV = { credential: "CYBEROS_AGENT_CREDENTIAL", token: "CYBEROS_CODE_HOST_TOKEN" };
@@ -169,7 +172,7 @@ async function ensureStore(r, repo) {
   const store = storePath(r.config, repo);
   if (!existsSync(join(store, "HEAD"))) {
     mkdirSync(store, { recursive: true });
-    await must(r.run("git", ["init", "-q", "--bare", store], { env: { ...agentEnv(r.env), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" } }), "git init of the store");
+    await must(r.run("git", ["init", "-q", "--bare", store], { env: gitEnv(agentEnv(r.env)) }), "git init of the store");
   }
   return store;
 }
@@ -193,15 +196,23 @@ export function agentEnv(env = process.env) {
   return out;
 }
 
-/** Runs the coding agent in the worktree with the protocol of the file header, in a process group of its own. `onSpend(phase,
- *  usd)` gives null when the call may go on, else a refusal code. When onSpend fails, the answer is the refusal
- *  runner:spend_unreadable. Gives {code, result, refusal}. */
+/** Runs the coding agent in the worktree with the protocol of the file header, in a process group of its own.
+ *  `onSpend(phase, usd)` gives null when the call may go on, else a refusal code.
+ *  When onSpend fails, the answer is the refusal runner:spend_unreadable.
+ *  When the agent's own process exits, the runner ends the rest of its group (SIGTERM, then SIGKILL after `graceMs`). A child
+ *  that keeps standard output open does not keep the runner waiting: after the grace period the runner closes the pipe.
+ *  Gives {code, result, refusal}. */
 export function runAgent({ argv, cwd, item, env = agentEnv(), onSpend, onProgress, graceMs = AGENT_KILL_GRACE_MS }) {
   return new Promise((resolveRun) => {
-    let result = null, refusal = null, chain = Promise.resolve();
+    let result = null, refusal = null, chain = Promise.resolve(), exitCode = null, settled = false;
     const p = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ["pipe", "pipe", "inherit"], detached: true });
     const group = (sig) => { try { process.kill(-p.pid, sig); } catch { /* the group has ended */ } };
     const end = () => { group("SIGTERM"); setTimeout(() => group("SIGKILL"), graceMs).unref(); };
+    const settle = (code) => {
+      if (settled) return;
+      settled = true;
+      void chain.then(() => resolveRun({ code: code ?? 1, result, refusal }));
+    };
     const answer = (o) => { if (!p.stdin.destroyed) p.stdin.write(`${JSON.stringify(o)}\n`); };
     p.stdin.on("error", () => {});
     answer({ work_item: item });
@@ -224,7 +235,13 @@ export function runAgent({ argv, cwd, item, env = agentEnv(), onSpend, onProgres
       }).catch(() => {});
     });
     p.on("error", () => { refusal = refusal ?? "runner:agent_not_started"; });
-    p.on("close", (code) => { if (refusal) group("SIGKILL"); void chain.then(() => resolveRun({ code: code ?? 1, result, refusal })); });
+    p.on("exit", (code) => {
+      exitCode = code;
+      end();
+      // the pipe closes when the group ends; when a process keeps it open past the grace period, the runner closes it
+      setTimeout(() => { p.stdout.destroy(); settle(exitCode); }, graceMs + 1000).unref();
+    });
+    p.on("close", (code) => { group("SIGKILL"); settle(exitCode ?? code); });
   });
 }
 
@@ -237,7 +254,8 @@ export function newRunner({ api, host, config, token, run = execFile, python = "
   return { api, host, config, token, run: safeRun, python, say, env: agentEnv(env), held: new Map(), restartChecked: false };
 }
 
-/** The request id of one intent of a work item: the same id each time the runner tries that write again. */
+/** The request id of one intent of a work item: the same id each time the runner tries that write again. A report's key holds
+ *  its sequence number, so a later report of the same step is a new write. */
 const idFor = (h, key) => (h.ids[key] ??= randomUUID());
 
 /** The progress of a work item for a step: the step's code first, so that a screen or a person reads the state. */
@@ -258,7 +276,9 @@ async function reportStep(r, h, step, extra = "") {
   const refusal = await r.api.mayWrite();
   if (refusal) return refusal;
   const progress = progressOf(step, h, extra);
-  await r.api.report(h.item.id, stateOf(step), progress, idFor(h, `report:${step}`));
+  h.reportSeq = h.reportSeq ?? 0;
+  await r.api.report(h.item.id, stateOf(step), progress, idFor(h, `report:${step}:${h.reportSeq}`));
+  h.reportSeq += 1;
   h.reported = step;
   if (MERGE_STEPS[step].done) await finish(r, h);
   return null;
@@ -352,16 +372,17 @@ export async function runWorkItem(r, item, agentAccount) {
       return (await reportStep(r, h, "no_repository", item.repository)) ? { step: "stopped" } : { step: "no_repository" };
     }
     h.store = await ensureStore(r, item.repository);
+    await must(gitLocal(r, h.store, ["check-ref-format", "--branch", h.branch]), `the branch name ${h.branch}`);
     const hasBranch = await fetchRemote(r, h, { branch: true });
     const refs = refsOf(item.id);
     h.startSha = await must(gitLocal(r, h.store, ["rev-parse", "--verify", `${hasBranch ? refs.branch : refs.base}^{commit}`]), "git rev-parse");
     h.pushed = hasBranch ? h.startSha : null;
-    // the worktree: a repository of its own, with no remote; the store is not one of its remotes, so the agent's git does not
-    // write there
+    // the worktree: a repository of its own, with no remote. The store is not one of its remotes. So the agent's git does not
+    // write there.
     h.worktree = join(resolve(r.config.worktrees), item.id);
     rmSync(h.worktree, { recursive: true, force: true });
     mkdirSync(h.worktree, { recursive: true });
-    await must(r.run("git", ["init", "-q", h.worktree], { env: { ...agentEnv(r.env), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" } }), "git init of the worktree");
+    await must(r.run("git", ["init", "-q", h.worktree], { env: gitEnv(agentEnv(r.env)) }), "git init of the worktree");
     await must(gitLocal(r, h.worktree, ["fetch", "-q", "--no-tags", "--no-write-fetch-head", h.store, `+${hasBranch ? refs.branch : refs.base}:refs/heads/${h.branch}`]), "git fetch into the worktree");
     await must(gitLocal(r, h.worktree, ["checkout", "-q", h.branch]), "git checkout");
     if (await reportStep(r, h, "working")) { h.phase = "not_started"; return { step: "stopped" }; }
@@ -370,15 +391,16 @@ export async function runWorkItem(r, item, agentAccount) {
     let ran;
     try {
       ran = await runAgent({ argv: r.config.agent, cwd: h.worktree, item, env: agentEnv(r.env),
-        // at agent:runner_cap_reached or agent:runner_budget_reached the runner stops the agent and raises no spending request:
-        // a spending request names amount_usd above zero, and no approved text gives that amount (open item
-        // run01-cap-request-amount). So it fails closed, and a person raises the request.
+        // At agent:runner_cap_reached or agent:runner_budget_reached the runner stops the agent. It raises no spending request.
+        // A spending request names amount_usd above zero, and no approved text gives that amount (open item
+        // run01-cap-request-amount). So the runner fails closed, and a person raises the request.
         onSpend: async (_phase, usd) => { const s = await r.api.spend(usd, item.id); return s.refusal ?? null; },
         onProgress: async (text) => { if (!(await r.api.mayWrite())) await r.api.report(item.id, "working", text); } });
     } finally { clearInterval(beat); }
+    if (ran.refusal === "runner:agent_not_started") throw new RunnerError("agent_not_started", "The coding agent did not start.");
     if (ran.refusal) {
-      // the agent stopped before a model call: its work is not complete, so the runner pushes nothing of it. When the runner may
-      // write, it reports the item done with this code, and a person makes a new work item for the rest
+      // The agent stopped before a model call. Its work is not complete, so the runner pushes nothing of it.
+      // When the runner may write, it reports the item done with this code. A person makes a new work item for the rest.
       r.say(`The runner stopped the coding agent: ${ran.refusal}`);
       h.phase = "agent_stopped"; h.refusal = ran.refusal;
       await reportStep(r, h, "agent_stopped", `(${ran.refusal})`);
@@ -390,18 +412,35 @@ export async function runWorkItem(r, item, agentAccount) {
     const why = e instanceof Error ? e.message : String(e);
     r.say(`The work item ${item.id} failed: ${why}`);
     if (!h.ran) {
-      // before the coding agent finished: the item ends with the step `failed` when the runner may write; else a later tick
-      // reports it
+      // Before the coding agent finished, the item ends with the step `failed` when the runner may write.
+      // Else a later tick reports it.
       h.phase = "failed"; h.error = why;
       await reportStep(r, h, "failed", why.slice(0, 500)).catch(() => {});
+      return { step: "failed", error: e };
     }
-    return { step: "failed", error: e };
+    return deliverFailed(r, h, e);
   }
 }
 
+/** The most tries of a delivery that fails for a reason that can go away (a network error, an answer 5xx of the code host). */
+export const DELIVER_TRIES = 5;
+
+/** A delivery that failed after the coding agent finished. A git failure or an answer 4xx of the code host does not go away
+ *  when the runner tries again. So the runner ends the item with the step deliver_failed. Another failure ends it so after
+ *  DELIVER_TRIES tries. The stop switch is read first (reportStep). */
+async function deliverFailed(r, h, e) {
+  h.deliverTries = (h.deliverTries ?? 0) + 1;
+  const lasting = (e instanceof RunnerError && e.code === "git_failed") || (e instanceof CodeHostError && e.status >= 400 && e.status < 500);
+  if (!lasting && h.deliverTries < DELIVER_TRIES) return { step: "failed", error: e };
+  h.phase = "deliver_failed"; h.error = e instanceof Error ? e.message : String(e);
+  await reportStep(r, h, "deliver_failed", h.error.slice(0, 500)).catch(() => {});
+  return { step: "deliver_failed", error: e };
+}
+
 /** After the coding agent: the push, the pull request, the dangerous_merge request, the evidence, the agent's request and the
- *  first step of the merge rule. Each part is done once. When the runner may not write, it returns, and a later tick calls it
- *  again. */
+ *  first step of the merge rule.
+ *  Each part is done once.
+ *  When the runner may not write, it returns. A later tick calls it again. */
 export async function deliver(r, h) {
   const { item, ran } = h;
   const summary = typeof ran.result?.summary === "string" ? ran.result.summary : "";
@@ -497,13 +536,13 @@ export async function runnerTick(r) {
       if (!w || w.claimed_by !== self.id || !HELD_STATES.includes(w.state)) { await finish(r, h); continue; }
       if (h.reported === "waiting_on_request") continue;   // a request of the agent: the work item waits on it (REQ-RUN-07)
       if (await r.api.mayWrite()) continue;
-      if (h.phase === "not_started" || h.phase === "agent_stopped" || h.phase === "failed" || h.phase === "no_repository") {
-        const extra = h.phase === "agent_stopped" ? `(${h.refusal})` : h.phase === "failed" ? String(h.error ?? "").slice(0, 500)
+      if (["not_started", "agent_stopped", "failed", "no_repository", "deliver_failed"].includes(h.phase)) {
+        const extra = h.phase === "agent_stopped" ? `(${h.refusal})` : h.phase === "failed" || h.phase === "deliver_failed" ? String(h.error ?? "").slice(0, 500)
           : h.phase === "no_repository" ? h.item.repository : "";
         await reportStep(r, h, h.phase, extra);
         continue;
       }
-      if (h.ran && !h.delivered) await deliver(r, h);
+      if (h.ran && !h.delivered) { try { await deliver(r, h); } catch (e) { await deliverFailed(r, h, e); throw e; } }
       else if (h.delivered) await advance(r, h);
     } catch (e) { r.say(`The work item ${h.item.id} failed: ${e instanceof Error ? e.message : String(e)}`); }
   }
@@ -528,7 +567,7 @@ export function checkRunnerConfig(c) {
     throw new RunnerError("bad_config", "The config needs installation, store, repositories (owner/name), worktrees and agent.");
   }
   if (!isAbsolute(c.store) || !isAbsolute(c.worktrees)) throw new RunnerError("bad_config", "store and worktrees must be absolute paths.");
-  const inside = (a, b) => { const rel = relative(resolve(b), resolve(a)); return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel)); };
+  const inside = (a, b) => { const rel = relative(resolve(b), resolve(a)); return rel === "" || !(rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)); };
   if (inside(c.store, c.worktrees) || inside(c.worktrees, c.store)) throw new RunnerError("bad_config", "store and worktrees must not be in each other.");
   return c;
 }
