@@ -1254,11 +1254,17 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
       }
       // another column of the settings changes; the row with no pending recovery is deleted
       expect(await q(`update installation_settings set remote_mcp_on = not remote_mcp_on returning id`)).toHaveLength(1);
+      // inside the act, with no pending recovery, the statement trigger of 0200 lets a TRUNCATE empty the table (rolled back to
+      // the savepoint, so the delete below has its row)
+      await db.exec("savepoint t");
+      await q(`truncate installation_settings`);
+      expect(await q(`select id from installation_settings`)).toHaveLength(0);
+      await db.exec("rollback to savepoint t");
       expect(await q(`delete from installation_settings returning id`)).toHaveLength(1);
     });
     await withRollback(db, async () => {
       // a TRUNCATE fires no row trigger: inside the act, the statement trigger of 0200 refuses it while a recovery is pending
-      // (review4 M5); with no pending recovery it empties the table, as the delete above does
+      // (review4 M5); outside the act (the setting is empty) it empties the table
       const [{ id: d }] = await q<{ id: string }>(`insert into installation_decisions (method, operator, reason, email, request_id) values ('owner-recovery-started', 'fixture', 'fixture', 'r@example.test', $1) returning id`,
         [rid()]);
       await q(`insert into installation_settings (id, owner_recovery_email, owner_recovery_started_at, owner_recovery_decision_id) values (1, 'r@example.test', now(), $1)

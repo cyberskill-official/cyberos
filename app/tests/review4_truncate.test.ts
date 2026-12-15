@@ -2,6 +2,7 @@
 // DELETE, and TRUNCATE fires neither; service_role kept TRUNCATE from `grant all`, so `truncate assessments cascade` as the
 // service role emptied Gate 2 records. Since 0064 every table a BEFORE DELETE row trigger guards has TRUNCATE revoked from
 // every client and service role, and a BEFORE TRUNCATE statement trigger refuses it as a second guard, owner included.
+// installation_settings (0200): its guard refuses what its row trigger refuses, a TRUNCATE inside a GOD act while a recovery is pending.
 import { describe, it, expect, beforeAll } from "vitest";
 import { asRole, open, seed, type Db } from "./db";
 
