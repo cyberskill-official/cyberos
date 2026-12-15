@@ -37,7 +37,7 @@ export const REVIEW_CHECK: "review-evidence";
 export const REVIEW_RUN: "review evidence";
 export const RECORDS_CHECK: "records";
 export const TOOLS_DIRS: string[];
-export const MERGE_STEPS: Record<MergeStep, { done: boolean; waits: boolean; text: string; via?: "report" | "exit" | "log"; stops?: boolean; atStart?: "exit" }>;
+export const MERGE_STEPS: Record<MergeStep, { done: boolean; waits: boolean; text: string; via?: "report" | "phase" | "exit" | "log"; stops?: boolean }>;
 export const execFile: Run;
 export const GIT_SAFE_ENV: Record<string, string>;
 export const GIT_SAFE_ARGS: string[];
@@ -50,6 +50,7 @@ export type Conditions = { login: string; agentAccount: string | null; approvers
 export function mergeConditions(o: { host: CodeHost; repo: string; baseBranch: string; store: string; baseSha: string; head: string; run?: Run; python?: string;
   env?: Record<string, string | undefined> }): Promise<Conditions>;
 export const REVIEW_LINE_RE: RegExp;
+export function sameLogin(a: unknown, b: unknown): boolean;
 export function reviewLine(head: string, c: { high: number; medium: number; low: number }): string;
 export function latestReview(comments: IssueComment[], login: string): Findings;
 export function zeroFindings(review: Findings, head: string): boolean;

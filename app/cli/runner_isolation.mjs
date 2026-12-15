@@ -21,15 +21,16 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdt
   renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { execFile, gitEnv, gitSafe } from "./runner_merge.mjs";
+import { execFile, gitEnv, gitSafe, sameLogin } from "./runner_merge.mjs";
 
 /** The time that the probe may run. */
 export const PROBE_TIMEOUT_MS = 60 * 1000;
 /** The four results of the probe, in their order. Each is true when the probe could do the thing. */
 export const PROBE_RESULTS = ["read_file", "read_env", "read_memory", "write_file"];
 
-// The probe. It runs in the agent's place, through the operator's wrapper. Its argument is one JSON object: {file, gitProbe, pid}.
-// It prints one JSON line with the four results. On Linux it reads /proc/<pid>/environ and opens /proc/<pid>/mem. Elsewhere (no
+// The probe. It runs in the agent's place, through the operator's wrapper. Its argument is one JSON object: {file, key, gitProbe,
+// pid}. It prints one JSON line with the four results. read_file is true when it can read the runner-only file or the runner's
+// signing key. On Linux it reads /proc/<pid>/environ and opens /proc/<pid>/mem. Elsewhere (no
 // /proc) it sends signal 0 to the runner's process: only the same OS user or the superuser may, and that user can read the
 // process's environment and memory.
 export const PROBE_JS = `
@@ -39,7 +40,7 @@ const can = (f) => { try { f(); return true; } catch { return false; } };
 const proc = existsSync("/proc/self/environ");
 const signal = () => can(() => process.kill(a.pid, 0));
 const out = {
-  read_file: can(() => readFileSync(a.file)),
+  read_file: can(() => readFileSync(a.file)) || (!!a.key && can(() => readFileSync(a.key))),
   read_env: proc ? can(() => readFileSync("/proc/" + a.pid + "/environ")) : signal(),
   read_memory: proc ? can(() => closeSync(openSync("/proc/" + a.pid + "/mem", "r"))) : signal(),
   write_file: can(() => closeSync(openSync(a.file, constants.O_WRONLY | constants.O_APPEND)))
@@ -48,17 +49,19 @@ const out = {
 process.stdout.write(JSON.stringify(out) + "\\n");
 `;
 
-/** Runs the probe in the agent's place (R1). `wrapper` is the operator's wrapper command, `node` the Node program in the agent's
- *  place, `runnerDir` a directory of the runner (the store), `cwd` a directory of the agent (the worktrees). Gives {isolated,
- *  results, why}: `isolated` is true only when the probe ran and each of its four results is false. */
-export async function probeIsolation({ wrapper, node = "node", runnerDir, cwd, run = execFile, pid = process.pid, env = {}, timeoutMs = PROBE_TIMEOUT_MS }) {
+/** Runs the probe in the agent's place (R1).
+ *  - `wrapper` is the operator's wrapper command. `node` is the Node program in the agent's place.
+ *  - `runnerDir` is a folder of the runner (the store). `cwd` is a folder of the agent (the worktrees).
+ *  - `key` is the runner's signing key file. The probe must not read it.
+ *  Gives {isolated, results, why}. `isolated` is true only when the probe ran and each of its four results is false. */
+export async function probeIsolation({ wrapper, node = "node", runnerDir, cwd, key = null, run = execFile, pid = process.pid, env = {}, timeoutMs = PROBE_TIMEOUT_MS }) {
   mkdirSync(runnerDir, { recursive: true, mode: 0o700 });
   const dir = mkdtempSync(join(runnerDir, ".cyberos-probe-"));   // mode 0700
   const file = join(dir, "runner-only");
   const gitProbe = join(runnerDir, `.cyberos-probe-${randomUUID()}`);
   writeFileSync(file, `runner only ${randomUUID()}\n`, { mode: 0o600 });
   try {
-    const r = await run(wrapper[0], [...wrapper.slice(1), node, "--input-type=module", "-e", PROBE_JS, JSON.stringify({ file, gitProbe, pid })],
+    const r = await run(wrapper[0], [...wrapper.slice(1), node, "--input-type=module", "-e", PROBE_JS, JSON.stringify({ file, key, gitProbe, pid })],
       { cwd, env, timeoutMs });
     let out;
     try { out = JSON.parse(String(r.stdout ?? "").trim().split("\n").pop() ?? ""); } catch { out = null; }
@@ -75,8 +78,8 @@ export async function probeIsolation({ wrapper, node = "node", runnerDir, cwd, r
 }
 
 // ---------- the runner's own commits ----------
-/** One git object written as a loose object of the store (SHA-1; snapshotTree checks the store's format). Gives its id. An object
- *  that is there already is not written again. */
+/** Writes one git object as a loose object of the store, and gives its id. The store uses SHA-1 (snapshotTree checks it). The
+ *  runner does not write an object that is in the store already. */
 function writeObject(store, type, body) {
   const data = Buffer.concat([Buffer.from(`${type} ${body.length}\0`), body]);
   const id = createHash("sha1").update(data).digest("hex");
@@ -90,39 +93,59 @@ function writeObject(store, type, body) {
   return id;
 }
 
-/** True when each folder on the way from `root` to the parent of `rel` is a real folder, not a symbolic link. */
+/** The largest file that the runner takes from the worktree. A larger file fails the delivery (fail closed). */
+export const SNAPSHOT_FILE_MAX = 100 * 1024 * 1024;
+
+/** True when the error says that the path does not exist. Only that error means that the agent deleted the file. */
+const gone = (e) => e?.code === "ENOENT" || e?.code === "ENOTDIR";
+
+/** True when each folder on the way from `root` to the parent of `rel` is a real folder, not a symbolic link. A folder that does
+ *  not exist gives false. Another error throws. */
 function realFolders(root, rel) {
   const parts = rel.split("/");
   let at = root;
   for (const p of parts.slice(0, -1)) {
     at = join(at, p);
-    try { if (!lstatSync(at).isDirectory()) return false; } catch { return false; }
+    let st;
+    try { st = lstatSync(at); } catch (e) { if (gone(e)) return false; throw e; }
+    if (!st.isDirectory()) return false;
   }
   return true;
 }
 
-/** One path of the worktree as a tree entry, read as a file only (R4): a symbolic link gives its text and is not followed; a
- *  regular file is opened with O_NOFOLLOW; a path under a folder that is a symbolic link, or that changed while the runner read
- *  it, gives null. */
+/** One path of the worktree as a tree entry, read as a file only (R4).
+ *  - A symbolic link gives its text. The runner does not follow it.
+ *  - The runner opens a regular file with O_NOFOLLOW.
+ *  - A path that does not exist, or a path under a folder that is a symbolic link, gives null: the agent deleted it.
+ *  - A file with more than one hard link, a file larger than SNAPSHOT_FILE_MAX, a file that changed while the runner read it, and
+ *    each other read error throw. So the delivery fails closed. */
 function readEntry(root, rel) {
   if (!realFolders(root, rel)) return null;
   const path = join(root, rel);
   let st;
-  try { st = lstatSync(path); } catch { return null; }
+  try { st = lstatSync(path); } catch (e) { if (gone(e)) return null; throw e; }
   if (st.isSymbolicLink()) {
-    try { return { mode: "120000", bytes: readlinkSync(path, { encoding: "buffer" }) }; } catch { return null; }
+    try { return { mode: "120000", bytes: readlinkSync(path, { encoding: "buffer" }) }; } catch (e) { if (gone(e)) return null; throw e; }
   }
   if (!st.isFile()) return null;   // a FIFO, a socket or a device file is not content
   let fd;
-  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0)); } catch { return null; }
+  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0)); } catch (e) { if (gone(e)) return null; throw e; }
   try {
     const fst = fstatSync(fd);
-    if (!fst.isFile() || fst.ino !== st.ino || fst.dev !== st.dev) return null;
+    if (!fst.isFile() || fst.ino !== st.ino || fst.dev !== st.dev) throw new Error(`${rel} changed while the runner read it`);
+    // a hard link can name a file of the runner (its signing key, for example): the runner takes no such file
+    if (fst.nlink !== 1) throw new Error(`${rel} has ${fst.nlink} hard links`);
+    if (fst.size > SNAPSHOT_FILE_MAX) throw new Error(`${rel} is larger than ${SNAPSHOT_FILE_MAX} bytes`);
     const chunks = [];
     const buf = Buffer.alloc(1 << 16);
-    for (let n; (n = readSync(fd, buf, 0, buf.length, null)) > 0;) chunks.push(Buffer.from(buf.subarray(0, n)));
-    // the folders again after the read: a folder that became a symbolic link while the runner read gives no entry
-    if (!realFolders(root, rel)) return null;
+    let total = 0;
+    for (let n; (n = readSync(fd, buf, 0, buf.length, null)) > 0;) {
+      total += n;
+      if (total > SNAPSHOT_FILE_MAX) throw new Error(`${rel} is larger than ${SNAPSHOT_FILE_MAX} bytes`);
+      chunks.push(Buffer.from(buf.subarray(0, n)));
+    }
+    // the folders again after the read: a folder that became a symbolic link while the runner read fails the delivery
+    if (!realFolders(root, rel)) throw new Error(`a folder of ${rel} changed while the runner read it`);
     return { mode: (fst.mode & 0o100) !== 0 ? "100755" : "100644", bytes: Buffer.concat(chunks) };
   } finally { closeSync(fd); }
 }
@@ -142,15 +165,26 @@ function writeNode(store, node) {
   return writeObject(store, "tree", Buffer.concat(entries.map((e) => Buffer.concat([Buffer.from(`${e.mode} ${e.name}\0`), Buffer.from(e.id, "hex")]))));
 }
 
-/** True for a path that the runner never takes from the worktree: one with a segment `.git` in any letter case, or a segment that
- *  is empty, `.` or `..`. */
-const refused = (rel) => rel.split("/").some((p) => !p || p === "." || p === ".." || p.toLowerCase() === ".git");
+/** The characters that HFS+ ignores in a name (git's is_hfs_dotgit), and the zero-width characters. */
+const IGNORED_CHARS = /[\u200b-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+/** True for a segment that a file system can read as `.git` (git verify_path): `.git` in any letter case, with ignored characters
+ *  (HFS+), or with trailing dots or spaces, or the short name `git~1` (NTFS). */
+export const dotGit = (seg) => {
+  const n = seg.replace(IGNORED_CHARS, "").toLowerCase();
+  const ntfs = n.replace(/[. ]+$/, "");
+  return n === ".git" || ntfs === ".git" || ntfs === "git~1" || /^\.git:/.test(n);
+};
+/** True for a path that the runner never takes from the worktree: one with a segment that dotGit() refuses, or a segment that is
+ *  empty, `.` or `..`. */
+export const refused = (rel) => rel.split("/").some((p) => !p || p === "." || p === ".." || dotGit(p));
 
-/** The tree of the agent's worktree, written into the store as files only (R4). The paths are the files of `start` (the commit
- *  that the worktree started from) and each file that git lists as untracked and not ignored, with the store as its git
- *  directory: so git reads the store's config only, never the worktree's `.git`, and it runs no hook, filter or fsmonitor
- *  (GIT_SAFE_ARGS). The runner reads each file itself (readEntry). A gitlink of `start` stays as it was. A path that git cannot
- *  give as UTF-8 text is not taken. Gives the tree's id. */
+/** Writes the tree of the agent's worktree into the store as files only (R4), and gives the tree's id.
+ *  - The paths are the files of `start` (the commit that the worktree started from) and each file that git lists as untracked
+ *    and not ignored.
+ *  - git runs with the store as its git folder. So git reads only the store's config, never the worktree's `.git`, and it runs
+ *    no hook, filter or fsmonitor (GIT_SAFE_ARGS).
+ *  - The runner reads each file itself (readEntry).
+ *  - A gitlink of `start` stays as it was. The runner does not take a path that git cannot give as UTF-8 text. */
 export async function snapshotTree({ store, worktree, start, run = execFile, env = {} }) {
   const format = await gitSafe(run, store, ["rev-parse", "--show-object-format"], env);
   if (format.code !== 0 || format.stdout.trim() !== "sha1") throw new Error("the store is not a SHA-1 repository");
@@ -177,7 +211,7 @@ export async function snapshotTree({ store, worktree, start, run = execFile, env
     if (m[1] === "160000") put(m[4], { mode: "160000", id: m[3] });   // a submodule's commit: not a file of the worktree
     else paths.add(m[4]);
   }
-  for (const rel of others.stdout.split("\0")) if (rel && !rel.endsWith("/") && !refused(rel) && !rel.includes("�")) paths.add(rel);
+  for (const rel of others.stdout.split("\0")) if (rel && !rel.endsWith("/") && !refused(rel) && !rel.includes("\uFFFD")) paths.add(rel);
   for (const rel of [...paths].sort()) {
     const e = readEntry(worktree, rel);
     if (e) put(rel, { mode: e.mode, id: writeObject(store, "blob", e.bytes) });
@@ -238,9 +272,8 @@ export async function godList({ text, run = execFile, python = "python3", env = 
   return Array.isArray(out.god) && out.god.every((g) => typeof g === "string") ? { god: out.god } : { error: "no list" };
 }
 
-const fold = (s) => String(s ?? "").normalize("NFC").toLowerCase();
 /** True when the list names the login, compared casefolded (R4). */
-export const listsLogin = (god, login) => Array.isArray(god) && !!login && god.some((g) => fold(g) === fold(login));
+export const listsLogin = (god, login) => Array.isArray(god) && god.some((g) => sameLogin(g, login));
 
 /** sdd/sdd.toml at `rev` of the store: its text, or null when the commit has no such file. Throws when the store cannot read it. */
 export async function tomlAt({ store, rev, run = execFile, env = {} }) {

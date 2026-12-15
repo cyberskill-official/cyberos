@@ -6,6 +6,7 @@ export const RUNNER_ENV: { credential: "CYBEROS_AGENT_CREDENTIAL"; token: "CYBER
 export const AGENT_ENV_REMOVED: string[];
 export const AGENT_ENV_REMOVED_RE: RegExp;
 export const REVIEW_DIFF_MAX: number;
+export const KILL_ALL_TIMEOUT_MS: number;
 export const AGENT_CREDENTIAL_RE: RegExp;
 export const HEARTBEAT_MS: number;
 export const AGENT_KILL_GRACE_MS: number;
@@ -29,7 +30,7 @@ export type RunnerApi = {
 };
 export type WorkItem = { id: string; project_id: string; repository: string; base_branch: string; task_ref: string; instructions: string } & Record<string, unknown>;
 export type RunnerConfig = { installation: string; store: string; repositories: string[]; worktrees: string; agent: string[]; review: string[];
-  isolation: { wrapper: string[]; node?: string }; signing: { key: string; name: string; email: string }; codeHost?: { api?: string; web?: string } };
+  isolation: { wrapper: string[]; reviewWrapper: string[]; killAll: string[]; node?: string }; signing: { key: string; name: string; email: string }; codeHost?: { api?: string; web?: string } };
 export type Held = { item: WorkItem; store: string | null; branch: string; pr: number | null; prUrl: string | null; worktree: string | null;
   cond: Conditions | null; condFor: { base: string; head: string } | null; agentAccount: string; reported: string | null; delivered: boolean;
   phase: string | null; ids: Record<string, string> } & Record<string, unknown>;

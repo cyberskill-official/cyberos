@@ -5,8 +5,8 @@
 // It calls the REST API (and GraphQL for auto-merge, which REST does not have) with the runner's own token (REQ-RUN-02: Contents
 // write and Pull requests write, no administration right; revision v0.31 R6: also Metadata read, Checks read, Actions read and
 // Commit statuses read; no Actions write, so it has no rerun call, R5). Each call goes under the API's base address only and follows
-// no redirect. The issue comments of the runner's pull requests are read and written under Pull requests write (R2).
-// The token is never printed. The tests use a test double with the same methods (tests/cli/cyberos_runner.test.ts).
+// no redirect. The runner reads and writes the issue comments of its pull requests with Pull requests write (R2).
+// The runner never prints the token. The tests use a test double with the same methods (tests/cli/cyberos_runner.test.ts).
 // Standard library only. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { REVIEW_RUN } from "./runner_merge.mjs";
 
@@ -62,24 +62,31 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
     }
     return { data, link: r.headers.get("link") };
   };
-  /** Every page of a list (the Link header's next page, under the REST base only). `pick` takes the items from one page. */
-  /** A page that is not a list throws, so a caller that reads a list fails closed. */
+  /** Throws for a page that is not a list, so a caller that reads a list fails closed. */
   const listOnly = (d) => { if (!Array.isArray(d)) throw new CodeHostError("unreadable", "The code host's answer is not a list."); return d; };
+  /** The most pages that the runner reads of one list. */
+  const PAGES_MAX = 50;
+  /** Every page of a list: the Link header's next page, under the REST base only. `pick` takes the items from one page. A next
+   *  link that leaves the REST base, or a next link after PAGES_MAX pages, throws: the runner does not use a part of a list. */
   const pages = async (path, pick = (d) => d) => {
     const items = [];
-    for (let next = path, n = 0; next && n < 50; n++) {
+    let next = path;
+    for (let n = 0; next; n++) {
+      if (n >= PAGES_MAX) throw new CodeHostError("unreadable", `The list ${path} has more than ${PAGES_MAX} pages.`);
       const { data, link } = await call("GET", next);
       items.push(...(pick(data) ?? []));
       const m = /<([^>]+)>;\s*rel="next"/.exec(link ?? "");
-      next = m && allowed(new URL(m[1])) ? new URL(m[1]).href : null;
+      if (m && !allowed(new URL(m[1]))) throw new CodeHostError("unreadable", `The next page of ${path} is not under the API's base address.`);
+      next = m ? new URL(m[1]).href : null;
     }
     return items;
   };
   const prOf = (d) => ({ number: d.number, head: d.head?.sha, headRef: d.head?.ref, base: d.base?.ref, author: d.user?.login ?? "",
     state: d.state, merged: !!d.merged, autoMerge: d.auto_merge != null, url: d.html_url, nodeId: d.node_id });
   return {
+    /** The login of the token's account. */
     async login() { return (await call("GET", "/user")).data?.login ?? ""; },
-    /** The status checks that the rules of the branch require (rulesets and branch rules alike): their names. */
+    /** The names of the status checks that the rules of the branch require. The rules are the rulesets and the branch rules. */
     async requiredChecks(repo, branch) {
       const rules = await pages(`${repoPath(repo)}/rules/branches/${refPath(branch)}?per_page=100`);
       return rules.filter((r) => r?.type === "required_status_checks")

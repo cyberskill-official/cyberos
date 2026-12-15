@@ -40,7 +40,7 @@ import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance,
   runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
 import { approvalCovers, execFile, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK, type CheckRun,
   type CodeHost, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
-import { godList, listsLogin, probeIsolation, PROBE_RESULTS } from "../../cli/runner_isolation.mjs";
+import { dotGit, godList, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
 
@@ -107,7 +107,8 @@ async function newAgent(name: string): Promise<Agent> {
 }
 /** S (or the project's approver) makes a work item; `plan` is what the coding agent double does. */
 type Plan = { files?: Record<string, string>; calls?: number[]; summary?: string; exit?: number; evidence?: unknown; request?: unknown;
-  replaceHead?: boolean; gitConfig?: string[][]; links?: Record<string, string>; after?: Record<string, string> };
+  replaceHead?: boolean; gitConfig?: string[][]; links?: Record<string, string>; after?: Record<string, string>; hardlinks?: Record<string, string>;
+  modes?: Record<string, number>; daemonPid?: string; gitFile?: string };
 const workItem = async (a: Agent, repo: string, plan: Plan, task = "T-EX-01") =>
   (await rpc("create_work_item", [project, a.id, repo, "main", task, JSON.stringify(plan), false, U.stephen, rid()])).work_item.id as string;
 /** A package of `projectId`, made by its approver `by` (R7: the runner reads its project before it submits evidence). */
@@ -168,7 +169,7 @@ function codeHost(fx: Fixture) {
   const st = { login: AGENT_LOGIN, required: [GATE_CHECK, REVIEW_CHECK], prs: new Map<number, Pr>(), next: 1, comments: [] as IssueComment[],
     reviews: [] as Review[], checks: new Map<string, CheckRun[]>(), runs: [] as { id: number; started_at: string; base_sha?: string | null }[],
     tipAt: "2000-01-01T00:00:00Z", merged: [] as string[], autoMerged: [] as string[], remoteUrl: fx.bare,
-    failOpen: false, openFailures: [] as number[], commentFailures: [] as number[], files: new Map<string, string | null | Error>(), extraRepos: [] as string[] };
+    failOpen: false, openFailures: [] as number[], commentFailures: [] as number[], postFailures: [] as number[], files: new Map<string, string | null | Error>(), extraRepos: [] as string[] };
   const headOf = (branch: string) => git(fx.bare, "rev-parse", `refs/heads/${branch}`);
   const host: CodeHost = {
     login: async () => st.login,
@@ -193,6 +194,8 @@ function codeHost(fx: Fixture) {
       return st.comments.map((c) => ({ ...c }));
     },
     postComment: async (_repo, _n, body) => {
+      const failure = st.postFailures.shift();
+      if (failure) throw new CodeHostError("refused", `POST comment answered HTTP ${failure}`, failure, true);
       log.push("comment"); const at = new Date().toISOString();
       st.comments.push({ login: st.login, body, created_at: at, updated_at: at });
     },
@@ -223,8 +226,8 @@ const green = (h: ReturnType<typeof codeHost>, head: string, fx: Fixture) => {
 // ---------- the coding agent's test double ----------
 const AGENT_JS = `
 import { createInterface } from "node:readline";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, linkSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const next = async () => JSON.parse((await lines.next()).value);
@@ -246,6 +249,12 @@ for (const [k, v] of plan.gitConfig ?? []) execFileSync("git", ["config", k, v])
 if (plan.replaceHead) execFileSync("git", ["replace", "-f", "HEAD", "HEAD~1"]);
 say({ event: "progress", text: "[agent] the work is committed" });
 for (const [p, t] of Object.entries(plan.links ?? {})) symlinkSync(t, p);
+for (const [p, t] of Object.entries(plan.hardlinks ?? {})) linkSync(t, p);
+for (const [p, m] of Object.entries(plan.modes ?? {})) chmodSync(p, m);
+// a hostile agent: a process that leaves the agent's process group and keeps running
+if (plan.daemonPid) { const d = spawn("sleep", ["30"], { detached: true, stdio: "ignore" }); d.unref(); writeFileSync(plan.daemonPid, String(d.pid)); }
+// a hostile agent: the worktree's own .git becomes a gitdir file that names another repository
+if (plan.gitFile) { rmSync(".git", { recursive: true, force: true }); writeFileSync(".git", "gitdir: " + plan.gitFile + "\\n"); }
 for (const [p, c] of Object.entries(plan.after ?? {})) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); }
 const secrets = ${JSON.stringify(["CYBEROS_AGENT_CREDENTIAL", "CYBEROS_CODE_HOST_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CYBEROS_RUNNER_GIT_HOST",
   "SSH_AUTH_SOCK", "EXAMPLE_API_KEY"])}.filter((k) => k in process.env);
@@ -259,7 +268,7 @@ let agentScript: string;
 // {none: true} (no result line). It writes the files that it sees into `seen` of that file's folder.
 const REVIEW_JS = `
 import { createInterface } from "node:readline";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const next = async () => JSON.parse((await lines.next()).value);
@@ -268,7 +277,9 @@ const { review } = await next();
 const file = process.argv[2];
 const a = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { high: 0, medium: 0, low: 0 };
 writeFileSync(join(dirname(file), "seen.json"), JSON.stringify({ head: review.head, base: review.base, hasDiff: review.diff.length > 0,
-  files: existsSync("app/a.ts"), secrets: Object.keys(process.env).filter((k) => /TOKEN|CREDENTIAL|API_KEY|SSH_AUTH_SOCK/.test(k)) }));
+  files: existsSync("app/a.ts"), secrets: Object.keys(process.env).filter((k) => /TOKEN|CREDENTIAL|API_KEY|SSH_AUTH_SOCK/.test(k)),
+  home: process.env.HOME, homeEmpty: readdirSync(process.env.HOME).length === 0, wrapped: process.env.REVIEW_WRAPPED ?? null }));
+appendFileSync(join(dirname(file), "runs.txt"), "1");
 for (const usd of a.calls ?? []) {
   say({ event: "model_call", phase: "before", usd: 0 }); if (!(await next()).ok) process.exit(3);
   say({ event: "model_call", phase: "after", usd }); if (!(await next()).ok) process.exit(3);
@@ -286,7 +297,8 @@ type Setup = { a: Agent; fx: Fixture; h: ReturnType<typeof codeHost>; r: Runner;
  *  so the tests that tick call newRunner, not runRunner). */
 const configOf = (fx: Fixture, repositories: string[], reviewFile: string): RunnerConfig => ({ installation: ORIGIN, store: fx.store, repositories,
   worktrees: fx.worktrees, agent: [process.execPath, agentScript], review: [process.execPath, reviewScript, reviewFile],
-  isolation: { wrapper: ["/usr/bin/env"], node: process.execPath }, signing: { key: signingKey, name: AGENT_LOGIN, email: SIGNER_EMAIL } });
+  isolation: { wrapper: ["/usr/bin/env"], reviewWrapper: ["/usr/bin/env", "REVIEW_WRAPPED=1"], killAll: ["/usr/bin/true"], node: process.execPath },
+  signing: { key: signingKey, name: AGENT_LOGIN, email: SIGNER_EMAIL } });
 /** A new agent account with a ready runner, a fixture repository, the code host's double and the runner over the real API. */
 async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void>; failSpend?: boolean; repositories?: string[]; failPushes?: number } = {}): Promise<Setup> {
   const a = await newAgent(`Runner agent ${randomUUID().slice(0, 8)}`);
@@ -862,7 +874,10 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     await workItem(s.a, s.fx.repo, { files: ORDINARY });
     expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
     const seen = JSON.parse(readFileSync(join(s.reviewFile, "..", "seen.json"), "utf8"));
-    expect(seen).toMatchObject({ head: headOf(s), base: git(s.fx.bare, "rev-parse", "refs/heads/main"), hasDiff: true, files: true, secrets: [] });
+    expect(seen).toMatchObject({ head: headOf(s), base: git(s.fx.bare, "rev-parse", "refs/heads/main"), hasDiff: true, files: true, secrets: [],
+      wrapped: "1", homeEmpty: true });   // M-2: the review wrapper, and a new empty home folder
+    expect(seen.home).not.toBe(process.env.HOME);
+    expect(existsSync(seen.home)).toBe(false);   // the runner deleted it after the session
     const spent = await q<{ usd: string }>(`select usd from runner_spend where runner_id = $1 order by at`, [s.a.runner]);
     expect(spent.map((x) => Number(x.usd))).toEqual([0, 0.125]);
   });
@@ -890,10 +905,11 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     expect(await itemOf(id)).toMatchObject({ state: "done" });
     expect(s.h.log).not.toContain("push");
     const ok = { installation: ORIGIN, store: "/srv/runner/store", repositories: ["a/b"], worktrees: "/srv/runner/wt", agent: ["x"], review: ["y"],
-      isolation: { wrapper: ["sudo", "-u", "agent", "--"] }, signing: { key: "/srv/runner/key", name: AGENT_LOGIN, email: SIGNER_EMAIL } };
+      isolation: { wrapper: ["sudo", "-u", "agent", "--"], reviewWrapper: ["sudo", "-u", "review", "--"], killAll: ["/srv/runner/kill-all"] }, signing: { key: "/srv/runner/key", name: AGENT_LOGIN, email: SIGNER_EMAIL } };
     expect(checkRunnerConfig(ok)).toEqual(ok);
     // R1, R2, R4: no wrapper, no review program, no signing key: the config is refused (fail closed)
-    for (const bad of [{ isolation: undefined }, { isolation: { wrapper: [] } }, { review: [] }, { signing: undefined }, { signing: { ...ok.signing, key: "key" } },
+    for (const bad of [{ isolation: undefined }, { isolation: { ...ok.isolation, wrapper: [] } }, { isolation: { ...ok.isolation, reviewWrapper: undefined } },
+      { isolation: { ...ok.isolation, killAll: [] } }, { review: [] }, { signing: undefined }, { signing: { ...ok.signing, key: "key" } },
       { signing: { ...ok.signing, email: "no address" } }]) expect(() => checkRunnerConfig({ ...ok, ...bad })).toThrow(/bad_config/);
     expect(() => checkRunnerConfig({ ...ok, worktrees: "/srv/runner/store/wt" })).toThrow(/bad_config/);
     expect(() => checkRunnerConfig({ ...ok, store: "relative" })).toThrow(/bad_config/);
@@ -905,7 +921,7 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     const dir = mkdtempSync(join(tmpdir(), "cyberos-runner-config-"));
     const configPath = join(dir, "runner.json");
     writeFileSync(configPath, JSON.stringify({ installation: ORIGIN, store: join(dir, "store"), repositories: ["example-org/x"], worktrees: join(dir, "wt"), agent: ["true"],
-      review: ["true"], isolation: { wrapper: ["/usr/bin/env"], node: process.execPath }, signing: { key: signingKey, name: AGENT_LOGIN, email: SIGNER_EMAIL } }));
+      review: ["true"], isolation: { wrapper: ["/usr/bin/env"], reviewWrapper: ["/usr/bin/env"], killAll: ["true"], node: process.execPath }, signing: { key: signingKey, name: AGENT_LOGIN, email: SIGNER_EMAIL } }));
     const env: Record<string, string | undefined> = { PATH: process.env.PATH, [RUNNER_ENV.credential]: a.credential, [RUNNER_ENV.token]: TOKEN };
     const inst = installation();
     // the wrapper /usr/bin/env runs the probe as the runner's own OS user: it reads the runner's file, so the runner refuses to start
@@ -985,7 +1001,7 @@ describe("review round of bb06f8cb6: the agent's process group, report ids, deli
   });
 
   it("L-2: a folder whose name starts with two dots is inside; L-3: git gets no variable whose name starts with GIT_", () => {
-    const ok = { installation: ORIGIN, store: "/srv/w", repositories: ["a/b"], worktrees: "/srv/wt", agent: ["x"], review: ["y"], isolation: { wrapper: ["w"] },
+    const ok = { installation: ORIGIN, store: "/srv/w", repositories: ["a/b"], worktrees: "/srv/wt", agent: ["x"], review: ["y"], isolation: { wrapper: ["w"], reviewWrapper: ["v"], killAll: ["k"] },
       signing: { key: "/srv/key", name: AGENT_LOGIN, email: SIGNER_EMAIL } };
     expect(() => checkRunnerConfig({ ...ok, worktrees: "/srv/w/..s" })).toThrow(/bad_config/);
     expect(checkRunnerConfig({ ...ok, worktrees: "/srv/w..s" })).toMatchObject({ worktrees: "/srv/w..s" });
@@ -1139,7 +1155,7 @@ describe("revision v0.31: isolation, signing, [roles] god, the spending request 
     await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_login_holds_god\] .*not readable/);
     expect(await godList({ text: "[other]\nx = 1\n" })).toEqual({ god: [] });
     expect(await godList({ text: null })).toEqual({ god: [] });
-    expect(listsLogin(["Ä-bot"], "ä-BOT")).toBe(true);
+    expect(listsLogin(["\u00c4-bot"], "\u00e4-BOT")).toBe(true);
   });
 
   it("R7: evidence for a package of another project, or a package that the runner cannot read, submits and pushes nothing", async () => {
@@ -1203,3 +1219,130 @@ describe("revision v0.31: isolation, signing, [roles] god, the spending request 
     expect((held.ran as { result: { secrets: string[] } }).result.secrets).toEqual([]);
   });
 });
+
+describe("review of 968eaa480: hard links, read errors, the agent's processes, the review wrapper, the base under auto-merge", () => {
+  it("H-1: a hard link to a file of the runner fails the delivery, and nothing is pushed", async () => {
+    const s = await setup();
+    const secret = join(s.fx.root, "runner-key");
+    writeFileSync(secret, "runner key\n", { mode: 0o600 });
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, hardlinks: { "app/key": secret } });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    expect(s.h.log).not.toContain("push");
+    expect(() => headOf(s)).toThrow();
+    expect(String(s.r.held.get(id)?.deliverTries)).toBe("1");
+  });
+
+  it("M-3: a file that the runner cannot read fails the delivery", async () => {
+    const s = await setup();
+    await workItem(s.a, s.fx.repo, { files: { ...ORDINARY, "app/locked.ts": "x\n" }, modes: { "app/locked.ts": 0 } });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    expect(s.h.log).not.toContain("push");
+  });
+
+  it("M-1: a process that the agent detached is ended by isolation.killAll before the runner reads the worktree", async () => {
+    const s = await setup();
+    const dir = mkdtempSync(join(tmpdir(), "cyberos-kill-"));
+    const pidFile = join(dir, "pid"), killer = join(dir, "kill-all.mjs");
+    writeFileSync(killer, `import { readFileSync, existsSync } from "node:fs";
+const f = process.argv[2];
+if (!existsSync(f)) process.exit(0);
+const pid = Number(readFileSync(f, "utf8"));
+try { process.kill(pid, "SIGKILL"); } catch {}
+for (let i = 0; i < 40; i++) { try { process.kill(pid, 0); } catch { process.exit(0); } await new Promise((r) => setTimeout(r, 50)); }
+process.exit(1);
+`);
+    s.r.config.isolation.killAll = [process.execPath, killer, pidFile];
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, daemonPid: pidFile });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    expect(() => process.kill(Number(readFileSync(pidFile, "utf8")), 0)).toThrow();
+  });
+
+  it("M-1: when isolation.killAll fails, the item fails and the runner neither reads nor deletes the worktree", async () => {
+    const s = await setup();
+    s.r.config.isolation.killAll = ["/usr/bin/false"];
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    expect(s.h.log).not.toContain("push");
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:failed\] .*agent_not_ended/);
+    expect(existsSync(join(s.fx.worktrees, id))).toBe(true);
+  });
+
+  it("M-4: a base that moved under auto-merge: auto-merge is turned off and read back before the update push", async () => {
+    const s = await setup();
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    const head = headOf(s);
+    s.h.st.prs.get(1)!.autoMerge = true;
+    s.h.st.runs = [{ id: 91, started_at: "2030-01-01T00:00:00Z", base_sha: git(s.fx.bare, "rev-parse", "refs/heads/main") }];
+    moveBase(s.fx);
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    const off = s.h.log.indexOf("auto-merge-off"), push = s.h.log.indexOf("push");
+    expect(off).toBeGreaterThanOrEqual(0);
+    expect(s.h.log.slice(off, push)).toContain("read-pr");   // the read-back between the turn-off and the push
+    expect(push).toBeGreaterThan(off);
+    expect(git(s.fx.bare, "log", "-1", "--format=%P", headOf(s))).toBe(`${head} ${git(s.fx.bare, "rev-parse", "refs/heads/main")}`);
+    expect(s.h.st.autoMerged).toEqual([]);
+  });
+
+  it("M-4: before it turns on auto-merge, the runner updates a branch whose base moved", async () => {
+    const s = await setup();
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    await runnerTick(s.r);
+    const head = headOf(s);
+    s.h.st.runs = [{ id: 92, started_at: "2030-01-01T00:00:00Z", base_sha: git(s.fx.bare, "rev-parse", "refs/heads/main") }];
+    s.h.st.checks.set(head, [{ name: "records", conclusion: "success" }]);
+    moveBase(s.fx);
+    await runnerTick(s.r);
+    expect(s.h.st.autoMerged).toEqual([]);
+    expect(headOf(s)).not.toBe(head);
+  });
+
+  it("L-10: a failed post of the review comment posts again on the next tick, with no new review session", async () => {
+    const s = await setup();
+    s.h.st.postFailures = [502];
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    expect(s.h.st.comments).toEqual([]);
+    await runnerTick(s.r);
+    expect(s.h.st.comments.length).toBe(1);
+    expect(readFileSync(join(s.reviewFile, "..", "runs.txt"), "utf8")).toBe("1");
+  });
+
+  it("L-11: a gitdir file in place of the worktree's .git changes nothing that the runner pushes", async () => {
+    const s = await setup();
+    const evil = join(s.fx.root, "evil-gitdir.git");
+    execFileSync("git", ["init", "-q", "--bare", evil]);
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, summary: "Add b", gitFile: evil });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    expect(git(s.fx.bare, "ls-tree", "-r", "--name-only", headOf(s)).split("\n")).toEqual(expect.arrayContaining(["app/b.ts"]));
+    expect(git(s.fx.bare, "ls-tree", "-r", "--name-only", headOf(s))).not.toMatch(/(^|\n)\.git/);
+    expect(git(evil, "for-each-ref")).toBe("");
+  });
+
+  it("L-2, L-12, L-4, L-3: the .git forms, the signing key in the probe, start-check read errors, pages", async () => {
+    for (const seg of [".git", ".GIT", ".git.", ".git ", ".git. .", "git~1", "GIT~1", ".g\u200cit", "\ufeff.git", ".git:stream"]) expect([seg, dotGit(seg)]).toEqual([seg, true]);
+    for (const seg of [".github", ".gitignore", "git", "x.git"]) expect([seg, dotGit(seg)]).toEqual([seg, false]);
+    expect(refused("a/.Git./b")).toBe(true);
+    expect(SNAPSHOT_FILE_MAX).toBe(100 * 1024 * 1024);
+    // L-12: the probe gets the signing key's path and tries to read it
+    let arg = "";
+    const dir = mkdtempSync(join(tmpdir(), "cyberos-probe-key-"));
+    await probeIsolation({ wrapper: ["w"], runnerDir: join(dir, "store"), cwd: dir, key: "/srv/runner/key",
+      run: async (_c, args) => { arg = args[args.length - 1]; return { code: 0, stdout: JSON.stringify({ read_file: false, read_env: false, read_memory: false, write_file: false }), stderr: "" }; } });
+    expect(JSON.parse(arg)).toMatchObject({ key: "/srv/runner/key" });
+    // L-4: a list that the runner cannot read refuses the start with runner_login_holds_god
+    const s = await setup();
+    const r = newRunner({ api: s.r.api, host: { ...s.h.host, listRepositories: async () => { throw new CodeHostError("refused", "GET /user/repos answered HTTP 500", 500); } },
+      token: TOKEN, env: process.env, config: s.r.config,
+      run: async (cmd, args, opt) => (args.includes("--input-type=module") ? { code: 0, stdout: JSON.stringify({ read_file: false, read_env: false, read_memory: false, write_file: false }), stderr: "" } : execFile(cmd, args, opt)) });
+    await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_login_holds_god\] .*not readable/);
+    // L-3: a next page that leaves the API's base, or more than 50 pages, throws
+    const g = (link: (n: number) => string) => githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test",
+      fetchImpl: (async (input: string) => { const n = Number(new URL(input).searchParams.get("page") ?? "1");
+        return new Response("[]", { headers: { "content-type": "application/json", link: link(n) } }); }) as unknown as typeof fetch });
+    await expect(g(() => `<https://evil.example.test/user/repos?page=2>; rel="next"`).listRepositories()).rejects.toThrow(/not under the API's base/);
+    await expect(g((n) => `<https://api.example.test/user/repos?page=${n + 1}>; rel="next"`).listRepositories()).rejects.toThrow(/more than 50 pages/);
+  });
+});
+

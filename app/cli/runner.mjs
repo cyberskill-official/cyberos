@@ -11,12 +11,15 @@
 //   No program that the runner starts gets the two credentials, and the coding agent gets no SSH agent of the runner.
 //   The runner never prints them.
 // - The isolation (R1, DEC-522): the coding agent and the review session run through the operator's wrapper command
-//   (`isolation.wrapper`): a separate OS user or a container. At start the runner probes the isolation in the agent's place
-//   (runner_isolation.mjs) and refuses to start with `runner_not_isolated` when the probe passes a limit or cannot run.
+//   (`isolation.wrapper`): a separate OS user or a container. The review session runs through `isolation.reviewWrapper`. After each
+//   program, the runner ends each of its processes with `isolation.killAll`. At start the runner probes the isolation in the
+//   agent's place (runner_isolation.mjs) and refuses to start with `runner_not_isolated` when the probe passes a limit or cannot
+//   run.
 // - The [roles] god check (R4): at start the runner reads sdd/sdd.toml on the default branch of each repository that its token can
 //   list, and of each repository of its config. It refuses to start with `runner_login_holds_god` when [roles] god names its
-//   code-host login, or when it cannot read or parse the file. Before the work on a work item, before the push and before each
-//   merge it reads [roles] god of the base tip. When it names its login, or cannot be read, the runner stops the item.
+//   code-host login, or when it cannot read or parse the file. It reads [roles] god of the base tip before the work on a work
+//   item, at each new base tip and before each merge. When the list names its login, or the runner cannot read it, the runner
+//   stops the item.
 // - Git: each call that carries the token runs in a bare repository that the runner owns (the store, one for each repository,
 //   under `store` of the config). The worktree of a work item is a repository of its own, made from the store, with no remote.
 //   After the agent started, the runner reads the worktree as files only (R4). It never runs git there and does not follow its
@@ -55,12 +58,12 @@
 // Standard library only, Node 22 or later. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
 import { apiClient, CliError, refusalText } from "./lib.mjs";
-import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, reviewLine } from "./runner_merge.mjs";
+import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, reviewLine, sameLogin } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
 import { godList, listsLogin, mergeTree, probeIsolation, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
 
@@ -232,8 +235,9 @@ export function runAgent({ argv, cwd, item, first = { work_item: item }, env = a
     let result = null, refusal = null, chain = Promise.resolve(), exitCode = null, settled = false;
     const p = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ["pipe", "pipe", "inherit"], detached: true });
     const group = (sig) => { try { process.kill(-p.pid, sig); } catch { /* the group has ended */ } };
-    /** True while a process of the group lives (signal 0 sends nothing; ESRCH means the group has ended). */
-    const alive = () => { try { process.kill(-p.pid, 0); return true; } catch { return false; } };
+    /** True while a process of the group lives. ESRCH means that the group has ended. EPERM means that a process of another OS
+     *  user lives (the wrapper's user), so it is true. */
+    const alive = () => { try { process.kill(-p.pid, 0); return true; } catch (e) { return e?.code === "EPERM"; } };
     let killTimer = null, pipeTimer = null;
     const end = () => {
       group("SIGTERM");
@@ -341,7 +345,7 @@ async function rejudge(r, h) {
   const [baseSha, head] = [await storeBase(r, h), await storeHead(r, h)];
   const was = h.cond?.mergeRule && h.cond?.dangerous && h.condFor?.head === head;
   await judge(r, h, baseSha, head);
-  // [roles] god of the new base tip before the request is raised (R4): advance() stops the item then
+  // the runner reads [roles] god of the new base tip before it raises the request (R4); when it names the login, advance() stops the item
   h.godBlock = await godRefusal(r, h, baseSha);
   if (h.godBlock) return null;
   if (h.cond.mergeRule && h.cond.dangerous && !was) {
@@ -379,46 +383,89 @@ async function godRefusal(r, h, rev) {
   return listsLogin(g.god, login) ? `[roles] god at ${rev.slice(0, 12)} names the runner's login ${login}` : null;
 }
 
-/** The longest diff that a review session gets on its first line; a longer one is cut, and diff_truncated says so. */
+/** The time that the command isolation.killAll may run. */
+export const KILL_ALL_TIMEOUT_MS = 60 * 1000;
+/** Ends each process of the coding agent and of the review session (M-1 of the review of 968eaa480). The runner runs the
+ *  operator's command isolation.killAll. The command must end each process of the agent's OS user or container, and it must exit
+ *  with code 0 only when no process remains. Another exit code throws: the runner then does not read or delete the worktree. A
+ *  process that the agent detached from its process group does not escape this command. */
+async function endAgentProcesses(r) {
+  const k = r.config.isolation.killAll;
+  const out = await r.run(k[0], k.slice(1), { env: agentEnv(r.env), timeoutMs: KILL_ALL_TIMEOUT_MS });
+  if (out.code !== 0) {
+    throw new RunnerError("agent_not_ended", `The command isolation.killAll exited with code ${out.code}, so a process of the agent can remain. ${String(out.stderr ?? "").trim().split("\n").pop() ?? ""}`.trim());
+  }
+}
+
+/** The longest diff that a review session gets on its first line. The runner cuts a longer diff, and diff_truncated says so. */
 export const REVIEW_DIFF_MAX = 200_000;
-/** The review session of a head commit (R2): a fresh program, through the operator's wrapper, in a new folder with the files of
- *  the head commit. Its spending is reported like the coding agent's. The runner posts its result as an issue comment whose first
- *  line has the form of reviewLine(). Once for each head: a head whose session failed is not reviewed again. Gives {} when the
- *  comment is posted, {refusal} when the runner may not write or the session was stopped before a model call, {failed} else. */
+/** The review session of a head commit (R2).
+ *  - The runner ends each process of the agent first. Then it starts a fresh program through the review wrapper
+ *    (isolation.reviewWrapper), in a new folder with the files of the head commit, with a new empty home folder.
+ *  - The runner reports the session's spending like the coding agent's.
+ *  - The runner posts the result as an issue comment. Its first line has the form of reviewLine().
+ *  - One session for each head. The runner keeps the result before it posts it, so a failed post tries the post again, not a new
+ *    session. The runner does not review again a head whose session failed.
+ *  Gives {} when the comment is posted, {refusal} when the runner may not write or the session was stopped before a model call,
+ *  and {failed} for a session that gave no result. */
 async function reviewHead(r, h, head) {
   h.reviews = h.reviews ?? {};
   const was = h.reviews[head];
-  if (was) return was.failed ? { failed: was.failed } : {};
-  const refusal = await r.api.mayWrite();
-  if (refusal) return { refusal };
+  if (was?.failed) return { failed: was.failed };
+  if (was?.posted) return {};
+  if (!was) {
+    const refusal = await r.api.mayWrite();
+    if (refusal) return { refusal };
+    const out = await runReview(r, h, head);
+    if (out.refusal) return { refusal: out.refusal };
+    h.reviews[head] = out;
+    if (out.failed) return { failed: out.failed };
+  }
+  const kept = h.reviews[head];
+  const again = await r.api.mayWrite();
+  if (again) return { refusal: again };
+  await r.host.postComment(h.item.repository, h.pr, `${reviewLine(head, kept.counts)}\n\n${kept.summary}`.trim());
+  kept.posted = true;
+  return {};
+}
+
+/** Runs the review session of `head` (reviewHead). Gives {counts, summary}, {failed} or {refusal}. */
+async function runReview(r, h, head) {
+  await endAgentProcesses(r);
   const base = await storeBase(r, h);
-  const dir = mkdtempSync(join(resolve(r.config.worktrees), `review-${h.item.id}-`));
+  const root = resolve(r.config.worktrees);
+  const dir = mkdtempSync(join(root, `review-${h.item.id}-`));
+  const home = mkdtempSync(join(root, `review-home-${h.item.id}-`));
+  let ended = false;
   try {
-    const tar = join(dir, "..", `${dir.split(sep).pop()}.tar`);
+    // the archive is in the runner's own folder (the store's root), not in the folder that the agent can write
+    const tar = join(resolve(r.config.store), `.review-${randomUUID()}.tar`);
     try {
       await must(gitLocal(r, h.store, ["archive", "--format=tar", "-o", tar, head]), "git archive of the head commit");
       await must(r.run("tar", ["-xf", tar, "-C", dir]), "tar of the head commit");
     } finally { rmSync(tar, { force: true }); }
+    // the review wrapper's user reads the files and writes its home folder
+    chmodSync(dir, 0o755); chmodSync(home, 0o777);
     const d = await gitLocal(r, h.store, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", `${base}...${head}`]);
     if (d.code !== 0) throw new RunnerError("git_failed", "git diff of the head commit failed");
     const diff = d.stdout.length > REVIEW_DIFF_MAX ? d.stdout.slice(0, REVIEW_DIFF_MAX) : d.stdout;
-    const ran = await runAgent({ argv: [...r.config.isolation.wrapper, ...r.config.review], cwd: dir, item: h.item, env: agentEnv(r.env),
+    const ran = await runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item, env: { ...agentEnv(r.env), HOME: home },
       first: { review: { work_item: h.item, head, base, diff, diff_truncated: diff.length < d.stdout.length } },
       onSpend: async (_phase, usd) => { const s = await r.api.spend(usd, h.item.id); return s.refusal ?? null; } });
+    await endAgentProcesses(r);
+    ended = true;
     if (ran.refusal && ran.refusal !== "runner:agent_not_started") return { refusal: ran.refusal };
     const c = ran.result?.review;
     const count = (n) => Number.isSafeInteger(n) && n >= 0;
     if (ran.refusal || ran.code !== 0 || !c || !count(c.high) || !count(c.medium) || !count(c.low)) {
-      h.reviews[head] = { failed: ran.refusal ?? (ran.code !== 0 ? `the review session exited with code ${ran.code}` : "the review session gave no result") };
-      return { failed: h.reviews[head].failed };
+      return { failed: ran.refusal ?? (ran.code !== 0 ? `the review session exited with code ${ran.code}` : "the review session gave no result") };
     }
-    const again = await r.api.mayWrite();
-    if (again) return { refusal: again };
     const summary = typeof ran.result.summary === "string" ? ran.result.summary.slice(0, 60_000) : "";
-    await r.host.postComment(h.item.repository, h.pr, `${reviewLine(head, c)}\n\n${summary}`.trim());
-    h.reviews[head] = { posted: true };
-    return {};
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    return { counts: { high: c.high, medium: c.medium, low: c.low }, summary };
+  } finally {
+    // the runner deletes the two folders only when no process of the session remains
+    if (ended) { rmSync(dir, { recursive: true, force: true }); rmSync(home, { recursive: true, force: true }); }
+  }
 }
 
 /** The base branch moved after the last review evidence run (R5): the runner merges the base tip into its branch by a signed merge
@@ -464,7 +511,7 @@ export async function advance(r, h) {
 /** Lets a work item go: it removes the item's worktree and its refs in the store. */
 async function finish(r, h) {
   r.held.delete(h.item.id);
-  if (h.worktree) rmSync(h.worktree, { recursive: true, force: true });
+  if (h.worktree && !h.keepWorktree) rmSync(h.worktree, { recursive: true, force: true });
   if (h.store) for (const ref of Object.values(refsOf(h.item.id))) await gitLocal(r, h.store, ["update-ref", "-d", ref]);
 }
 
@@ -526,6 +573,8 @@ export async function runWorkItem(r, item, agentAccount) {
         onSpend: async (_phase, usd) => { const s = await r.api.spend(usd, item.id); return s.refusal ?? null; },
         onProgress: async (text) => { if (!(await r.api.mayWrite())) await r.api.report(item.id, "working", text); } });
     } finally { clearInterval(beat); }
+    // each process of the agent ends before the runner reads or deletes the worktree (M-1 of the review of 968eaa480)
+    try { await endAgentProcesses(r); } catch (e) { h.keepWorktree = true; throw e; }
     if (ran.refusal === "runner:agent_not_started") throw new RunnerError("agent_not_started", "The coding agent did not start.");
     if (ran.refusal) {
       // The agent stopped before a model call. Its work is not complete, so the runner pushes nothing of it.
@@ -593,8 +642,8 @@ export async function deliver(r, h) {
     }
     h.evidenceChecked = true;
   }
-  // the agent's work comes into the store as files only, in a commit that the runner makes and signs (R4); no commit of the agent
-  // is pushed as it is
+  // the runner takes the agent's work into the store as files only, and makes and signs the commit itself (R4); it does not push a
+  // commit of the agent as it is
   const refs = refsOf(item.id);
   if (!h.made) {
     const tree = await snapshotTree({ store: h.store, worktree: h.worktree, start: h.startSha, run: r.run, env: agentEnv(r.env) });
@@ -734,24 +783,28 @@ export async function startRunner(r) {
   const iso = r.config.isolation;
   mkdirSync(resolve(r.config.worktrees), { recursive: true });
   const p = await probeIsolation({ wrapper: iso.wrapper, node: iso.node ?? "node", runnerDir: resolve(r.config.store), cwd: resolve(r.config.worktrees),
-    run: r.run, env: agentEnv(r.env) });
+    key: r.config.signing.key, run: r.run, env: agentEnv(r.env) });
   if (!p.isolated) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} ${p.why}.`);
   if (!existsSync(r.config.signing.key)) throw new RunnerError("bad_config", "The signing key file of the config does not exist.");
   const login = await loginOf(r);
   if (!login) throw new RunnerError("no_login", "The runner cannot read its code-host login.");
-  if (r.config.signing.name.normalize("NFC").toLowerCase() !== login.normalize("NFC").toLowerCase()) {
+  if (!sameLogin(r.config.signing.name, login)) {
     throw new RunnerError("bad_config", `The committer name of the config is not the runner's code-host login ${login}.`);
   }
-  const repos = new Map((await r.host.listRepositories()).map((x) => [x.repo.toLowerCase(), x]));
-  for (const repo of r.config.repositories) if (!repos.has(repo.toLowerCase())) repos.set(repo.toLowerCase(), await r.host.repository(repo));
+  const held = (repo, why) => new RunnerError("runner_login_holds_god", `${MERGE_STEPS.runner_login_holds_god.text} ${repo}: ${why}`);
+  const msg = (e) => (e instanceof Error ? e.message : String(e));
+  let repos;
+  try {
+    repos = new Map((await r.host.listRepositories()).map((x) => [x.repo.toLowerCase(), x]));
+    for (const repo of r.config.repositories) if (!repos.has(repo.toLowerCase())) repos.set(repo.toLowerCase(), await r.host.repository(repo));
+  } catch (e) { throw held("the repositories", `the list is not readable (${msg(e)})`); }
   for (const { repo, defaultBranch } of repos.values()) {
-    const held = (why) => new RunnerError("runner_login_holds_god", `${MERGE_STEPS.runner_login_holds_god.text} ${repo}: ${why}`);
-    if (!defaultBranch) throw held("the default branch is not readable");
+    if (!defaultBranch) throw held(repo, "the default branch is not readable");
     let text;
-    try { text = await r.host.fileAt(repo, defaultBranch, "sdd/sdd.toml"); } catch (e) { throw held(`sdd/sdd.toml is not readable (${e instanceof Error ? e.message : String(e)})`); }
+    try { text = await r.host.fileAt(repo, defaultBranch, "sdd/sdd.toml"); } catch (e) { throw held(repo, `sdd/sdd.toml is not readable (${msg(e)})`); }
     const g = await godList({ text, run: r.run, python: r.python, env: agentEnv(r.env) });
-    if (g.error) throw held(`sdd/sdd.toml is not parsable (${g.error})`);
-    if (listsLogin(g.god, login)) throw held(`[roles] god names the login ${login}`);
+    if (g.error) throw held(repo, `sdd/sdd.toml is not parsable (${g.error})`);
+    if (listsLogin(g.god, login)) throw held(repo, `[roles] god names the login ${login}`);
   }
 }
 
@@ -769,7 +822,7 @@ export async function runnerTick(r) {
       if (!w || w.claimed_by !== self.id || !HELD_STATES.includes(w.state)) { await finish(r, h); continue; }
       if (h.reported === "waiting_on_request") continue;   // a request of the agent: the work item waits on it (REQ-RUN-07)
       if (await r.api.mayWrite()) continue;
-      if (["not_started", "agent_stopped", "failed", "no_repository", "deliver_failed", "runner_login_holds_god", "evidence_other_project", "base_conflict"].includes(h.phase)) {
+      if (h.phase && MERGE_STEPS[h.phase]?.via === "phase") {
         const extra = h.phase === "agent_stopped" ? `(${h.refusal})` : ["failed", "deliver_failed", "runner_login_holds_god", "evidence_other_project"].includes(h.phase)
           ? String(h.error ?? "").slice(0, 500) : h.phase === "no_repository" ? h.item.repository : "";
         await reportStep(r, h, h.phase, extra);
@@ -787,7 +840,8 @@ export async function runnerTick(r) {
 }
 
 /** Reads the runner's config file: {installation, store, repositories: ["owner/name"], worktrees, agent: [program, ...args],
- *  review: [program, ...args], isolation: {wrapper: [program, ...args], node?}, signing: {key, name, email}, codeHost?: {api, web}}.
+ *  review: [program, ...args], isolation: {wrapper, reviewWrapper, killAll (each [program, ...args]), node?}, signing: {key, name,
+ *  email}, codeHost?: {api, web}}.
  *  `store` and `worktrees` are absolute, and neither is in the other. `signing.key` is the absolute path of the runner's own SSH
  *  private key file; the coding agent cannot read it. `signing.name` is the agent account's code-host login. It holds no
  *  credential. */
@@ -805,8 +859,9 @@ export function checkRunnerConfig(c) {
   if (!isAbsolute(c.store) || !isAbsolute(c.worktrees)) throw new RunnerError("bad_config", "store and worktrees must be absolute paths.");
   const argv = (x) => Array.isArray(x) && x.length > 0 && x.every((a) => typeof a === "string" && a.length > 0);
   if (!argv(c.review)) throw new RunnerError("bad_config", "The config needs review: the program of the review session (R2).");
-  if (!c.isolation || !argv(c.isolation.wrapper) || (c.isolation.node !== undefined && (typeof c.isolation.node !== "string" || !c.isolation.node))) {
-    throw new RunnerError("bad_config", "The config needs isolation.wrapper: the command that runs the coding agent as another OS user or in a container (R1).");
+  if (!c.isolation || !argv(c.isolation.wrapper) || !argv(c.isolation.reviewWrapper) || !argv(c.isolation.killAll)
+      || (c.isolation.node !== undefined && (typeof c.isolation.node !== "string" || !c.isolation.node))) {
+    throw new RunnerError("bad_config", "The config needs isolation.wrapper (the coding agent as another OS user or in a container, R1), isolation.reviewWrapper (the review session apart from the agent, R2) and isolation.killAll (the command that ends each of their processes).");
   }
   const sg = c.signing;
   if (!sg || typeof sg.key !== "string" || !isAbsolute(sg.key) || typeof sg.name !== "string" || !sg.name.trim() || typeof sg.email !== "string"
