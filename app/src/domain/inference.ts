@@ -59,7 +59,8 @@ export const inferenceHttpStatus = (r: InferenceRequestResult) =>
  *  "unavailable" with its reason while no paired workstation of the requester is connected. Never rerouted. A claim's holder is a
  *  workstation, a service identity as its own connector, or the server (revision v0.26.2, migration 0147): `held_by` names it while
  *  claimed, `waiting_for` names who will take a queued job, and `identity` names the identity a job belongs to or is held by (an
- *  identity's queued local job waits for that identity, never for a workstation). */
+ *  identity's queued local job waits for that identity, never for a workstation). A person's job that the person's GOD act queued
+ *  waits for a workstation of that person, as each job of theirs does (DEC-422 option 2; T-GOD03-05). */
 export const JOB_CLAIMANTS = ["workstation", "identity", "server"] as const;
 /** The events of a job's availability log, each written by expire_jobs only: a lapsed lease requeued (`lease_lapsed`), a job that
  *  expired waiting or running, and a lapsed claim of an identity's job whose queuing act was used at the claim, which ends the job

@@ -22,7 +22,8 @@ import { MODULES, moduleOf, moduleOffMessage, moduleOffStatement, offeredIn, typ
 import { FRAME_ENTRIES, screenOff } from "@/ui/load";
 import { Frame } from "@/ui/Shell";
 import { createElement } from "react";
-import { refusalDetail, refusalSentence } from "@/ui/refusal";
+import { plain, refusalDetail, refusalSentence } from "@/ui/refusal";
+import { entitlementMessage, entitlementStatement } from "@/domain/entitlement";
 import { generateMetadata } from "@/app/layout";
 import { STAGES, TITLE } from "@/ui/steps";
 import { ROLES } from "@/ui/roles";
@@ -61,9 +62,9 @@ describe("every page passes the page loader's gate first, with its own path (ADR
       expect(first, p.pattern).toMatch(new RegExp(`^const moduleOff = await offScreen\\("${p.pattern.replace(/[[\]]/g, "\\$&")}"\\); if \\(moduleOff\\) return moduleOff;`));
     }
   });
-  it("every page belongs to the core or SDD, and the core's are My work, My account, the Organization screen, help, the GOD record, the statement of a GOD act and the approval inbox (REQ-MOD-05; T-GOD02-03, T-GOD02-06, T-GOD02-09, T-AGT01-03)", () => {
+  it("every page belongs to the core or SDD, and the core's are My work, My account, the Organization screen, help, the GOD record, the statement of a GOD act, the approval inbox and Connected devices with the CLI's approval (REQ-MOD-05; T-GOD02-03, T-GOD02-06, T-GOD02-09, T-AGT01-03, T-CH01-02)", () => {
     for (const p of PAGES) expect(moduleOf(p.pattern, ["screens"]), p.pattern).not.toBeNull();
-    expect(PAGES.filter((p) => moduleOf(p.pattern, ["screens"])?.id === "core").map((p) => p.pattern).sort()).toEqual(["/", "/account", "/admin", "/god", "/god/acts/[actId]", "/help", "/inbox", "/runners"]);
+    expect(PAGES.filter((p) => moduleOf(p.pattern, ["screens"])?.id === "core").map((p) => p.pattern).sort()).toEqual(["/", "/account", "/admin", "/connect", "/connect/cli", "/god", "/god/acts/[actId]", "/help", "/inbox", "/runners"]);
   });
 });
 
@@ -207,5 +208,12 @@ describe("a route's module_off refusal on a screen (DEC-248 clause 4)", () => {
     expect(refusalDetail(r)).toBe(`UNPROCESSABLE (422): ${moduleOffMessage(SDD)}`);
     const db = { ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "[module:sdd:off] this module is off on this installation; the organization owner switches it on, on the Organization screen's Modules tab", reason: "module_off", module: "sdd", state: "off" } };
     expect(refusalSentence(db)).toBe(moduleOffStatement(SDD));
+  });
+  it("a module that is not entitled reads as its statement; the code and the reason stay in the detail (REQ-ENT-04; T-ENT01-03)", () => {
+    const r = { ok: false, status: 422, data: { error: "UNPROCESSABLE", message: entitlementMessage(SDD, "not_named"), reason: "entitlement:entitlement_missing", module: "sdd", state: "off", entitlement: "not_named" } };
+    expect(refusalSentence(r)).toBe(entitlementStatement(SDD, "not_named"));
+    expect(refusalSentence(r)).not.toMatch(/\[entitlement:|Detail:/);
+    expect(refusalDetail(r)).toBe(`UNPROCESSABLE (422): ${entitlementMessage(SDD, "not_named")}`);
+    expect(plain("[entitlement:entitlement_missing] x")).toEqual({ text: "x", refs: ["entitlement:entitlement_missing"] });
   });
 });

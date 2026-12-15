@@ -364,7 +364,7 @@ describe("pairing is a person's: the identity is its own connector", () => {
     expect((await q(`select count(*)::int as n from pairing_codes where user_id = $1`, [identity])).rows[0]).toEqual({ n: 0 });
   });
   it("pair_device refuses a code owned by an identity `[connector:pair_person_only]` (a code inserted by fixture)", async () => {
-    await q(`insert into pairing_codes (code, user_id, expires_at) values ('0123456789ABCDEF0123', $1, now() + interval '10 minutes')`, [identity]);
+    await q(`insert into pairing_codes (code_sha256, user_id, expires_at) values (encode(sha256(convert_to('0123456789ABCDEF0123', 'UTF8')), 'hex'), $1, now() + interval '10 minutes')`, [identity]);
     as(null);
     const r = await res(pair(req("POST", { code: "0123456789ABCDEF0123", deviceName: "agent box" })));
     as(U.stephen);
@@ -404,7 +404,7 @@ describe("once it no longer holds GOD, each call is refused `not_god_holder` (AD
     const c = await call(credential, claim); expect(c.body.status).toBe("claimed");
     const sent = await identityJob(cloud);
     expect((await rpc("revoke_god", { p_user: identity, p_actor: U.stephen, p_request_id: rid() })).status).toBe("revoked");
-    const refused = { status: 403, body: { error: "FORBIDDEN", reason: "not_god_holder" } };
+    const refused = { status: 403, body: { error: "FORBIDDEN", reason: "god:not_god_holder" } };
     expect(await call(credential, claim)).toMatchObject(refused);
     expect(await call(credential, renew, { claimId: c.body.claim_id }, { jobId: held })).toMatchObject(refused);
     expect(await call(credential, result, { requestId: rid(), claimId: c.body.claim_id, observed: T1, proposal: { intent: "x" } }, { jobId: held })).toMatchObject(refused);

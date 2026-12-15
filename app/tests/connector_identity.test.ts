@@ -65,15 +65,16 @@ describe("queue: one queue_inference act for the configured request, through the
     await queueAct(no.server, REQUEST, randomUUID());
     expect(no.seen.proposal?.ruleCodes).toEqual([...QUEUE_RULE_CODES]);
   });
-  it("the queue command's log: an applied act and a proposed act, each with the waiting line when the job needs an attested workstation", () => {
-    const wait = "The job needs an attested workstation. No attestation covers this identity. No connector claims the job. It waits, then expires.";
+  it("the queue command's log: an applied act and a proposed act, each with the claim line when the job needs an attested workstation", () => {
+    // T-GOD03-05: the act names the claim filter's code, so this connector may claim the job
+    const wait = "The job needs an attested workstation. No attestation covers this identity. The act names inference:identity_unattested, so this connector may claim the job. The job then runs with no attestation.";
     const codes = [...QUEUE_RULE_CODES, QUEUE_UNATTESTED_CODE];
     expect(queueLogLines({ status: "applied", act_id: "a1", result: { status: "queued", job_id: "j1" }, ruleCodes: codes }))
       .toEqual(["GOD act a1 applied: job j1 queued", wait]);
     expect(queueLogLines({ status: "proposed", act_id: "a2", statement_sha256: "s", ruleCodes: codes }))
       .toEqual(["GOD act a2 proposed; it waits for the approval of the person directing this session (statement s)", `When the act is applied: ${wait}`]);
     expect(queueLogLines({ status: "applied", act_id: "a3", result: { status: "queued", job_id: "j3" }, ruleCodes: [...QUEUE_RULE_CODES] }))
-      .toEqual(["GOD act a3 applied: job j3 queued"]);                       // control: no waiting line
+      .toEqual(["GOD act a3 applied: job j3 queued"]);                       // control: no claim line
   });
   it("unattended: no token and no session are sent (control); a refusal is the act's, with the server's words", async () => {
     const { server, seen } = fake();

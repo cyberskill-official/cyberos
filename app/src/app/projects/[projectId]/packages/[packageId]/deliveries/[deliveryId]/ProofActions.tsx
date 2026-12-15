@@ -1,9 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { api, rid } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
-import { intentRequest } from "@/ui/outcomes";
+import { useState } from "react";
+import { useActionStatus, useIntentSend } from "@/ui/announce";
+
 import { refusal } from "@/ui/refusal";
 import type { UncountedProofReason } from "@/domain/team";
 /** A run this version names (delivery_view named_runs, 0107): its proof by the evidence reviewer of that time, and whether the
@@ -22,16 +21,15 @@ export const proofCall = (runId: string, verdict: string, notes: string, units: 
 export function ProofActions({ run, generatedUnits, primary = false }: { run: NamedRun; generatedUnits: string[]; primary?: boolean }) {
   const router = useRouter(); const s = useActionStatus(router);
   const [verdict, setVerdict] = useState("pass"); const [notes, setNotes] = useState(""); const [units, setUnits] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false); const intent = useRef<{ key: string; id: string } | null>(null);
+  const [busy, setBusy] = useState(false); const sendIntent = useIntentSend();
   const short = run.id.slice(0, 8);
   // busy while in flight (a double click stored two proofs) and one request id per intent, reused when the same proof is retried
   const record = async () => {
     s.begin(); setBusy(true);
     try {
       const c = proofCall(run.id, verdict, notes, units);
-      intent.current = intentRequest(intent.current, JSON.stringify(c), rid);
-      const r = await api(c.url, { ...c.body, requestId: intent.current.id });
-      if (r.ok) { intent.current = null; setNotes(""); setUnits([]); s.say(`Proof recorded for run ${short}: ${verdict}.`, { refresh: true }); } else s.fail(refusal(r, "Not recorded: "));
+      const r = await sendIntent(c);
+      if (r.ok) { setNotes(""); setUnits([]); s.say(`Proof recorded for run ${short}: ${verdict}.`, { refresh: true }); } else s.fail(refusal(r, "Not recorded: "));
     } finally { setBusy(false); }
   };
   return (

@@ -41,7 +41,11 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
 type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean; can_add_version: boolean;
   evidence_reviewer: EvidenceReviewer; is_evidence_reviewer: boolean;
-  is_god: boolean; override_rules: string[]; submissions: Sub[]; team_case: TeamCase };
+  is_god: boolean; override_rules: string[]; submissions: Sub[]; team_case: TeamCase;
+  /** 0185 (D-083): true when the reader is a current GOD holder and the organization owner is the approver. The reader accepts
+   *  for the owner, and the decision names both; each version's review_condition_met is then the owner's, as gate2_accept decides
+   *  for the owner. reader_member is false for a holder who is no member: the members' controls are not offered. */
+  for_owner?: boolean; reader_member?: boolean };
 // Generated scope (AC-42, T-EVID01-01): the condition Gate 2 checks, shown before the decision (inventory version, generated units,
 // the revision's generation contracts, the regeneration runs for this exact output and their independent assessment) and, once
 // decided, the statement the decision recorded — proof, not applicable (with the inventory version) or overridden by GOD.
@@ -106,7 +110,10 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const st = await loadPackageStage(packageId);
   // only the delivery the stage is about (the package's latest) asks for a new version (review M1)
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
-  const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && !s.decision;
+  // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083); the members' controls need a member
+  const decides = v.is_approver || !!v.for_owner;
+  const member = v.reader_member !== false;
+  const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && member && !s.decision;
   const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
   // the assessments first for whoever records them in the package's case (REQ-DAY-02; T-DAY01-03); every part stays on the screen
   const lay = await viewerRoles(projectId);
@@ -158,8 +165,9 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {(v.team_case === "one" || s.independent_reviews.length > 0) && <IndependentReviewForm projectId={v.delivery.project_id} kind="delivery" subjectId={s.id}
             subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} />}
           <h3>Decision</h3>
+          {v.for_owner && <p>You act for the organization owner, who is the approver here. You record the acceptance for the owner, and the decision names the owner and you.</p>}
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
-            isApprover={v.is_approver} canAccept={v.is_approver && decidable}
+            isApprover={decides} canAccept={decides && decidable} member={member}
             needsReview={needsReviewOf(s)} reviewPrimary={reviewPrimary(s)} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
             reviewRequired={!s.review_condition_met} oneCase={v.team_case === "one"} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}

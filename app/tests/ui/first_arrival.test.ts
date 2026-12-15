@@ -68,7 +68,7 @@ describe("the frame, the trail and the sign-in screen (REQ-UI-03 (1), REQ-J01-07
   it("the frame links My work and My workstation, Organization only for the owner, and shows the account and sign-out", () => {
     const member = renderToStaticMarkup(createElement(Frame, { hidden: [], account: "m@example.test", owner: false }));
     expect(member).toContain("data-app-frame"); expect(member).toContain('href="/">My work</a>'); expect(member).toContain('href="/devices">My workstation</a>');
-    expect(member).not.toContain('href="/admin"'); expect(member).toContain("m@example.test"); expect(member).toContain('action="/auth/signout"');
+    expect(member).not.toContain('href="/admin"'); expect(member).toContain("m@example.test"); expect(member).toContain('data-sign-out');
     expect(renderToStaticMarkup(createElement(Frame, { hidden: [], account: "o@example.test", owner: true }))).toContain('href="/admin">Organization</a>');
   });
   it("the trail names each record, each a link, the last one this screen", () => {
@@ -126,7 +126,7 @@ describe("arrival on the screens (PGlite)", () => {
     const code = (await q("create_pairing_code", [U.demo, rid()])).code;
     expect(await states()).toEqual(["done", "to do", "to do"]);
     // an expired code no longer counts (the code row is backdated, as the expiry test of pairing does)
-    await state.db!.query(`update pairing_codes set expires_at = now() - interval '1 minute' where code = $1`, [code]);
+    await state.db!.query(`update pairing_codes set expires_at = now() - interval '1 minute' where code_sha256 = encode(sha256(convert_to($1, 'UTF8')), 'hex')`, [code]);
     expect(await states()).toEqual(["to do", "to do", "to do"]);
     const device = (await q("pair_device", [(await q("create_pairing_code", [U.demo, rid()])).code, "arrival-mac", h("token-arrival")])).device_id;
     expect(await states()).toEqual(["done", "done", "to do"]);

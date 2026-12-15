@@ -1,0 +1,12 @@
+Revision v0.30 package commit 6969e3c166021b0bdc36b36eba456593c76f7cf0 (the texts of manifest section 3 with the fixes of review round 28, and the id citations fixed after the renumber of PRG-3707; it replaces 2ff9e60ace5aff42d581ce04646484b5179f0693, whose verdict was withdrawn before merge, DEC-516).
+Each line: sha256, bytes, path, read with git show 6969e3c166021b0bdc36b36eba456593c76f7cf0:<path>.
+6a27a8b88dab5c8cb1ab0d8261a47f3f272b5f5281d62445219e215efc571a76 469392 sdd/specs/sdd-first-gui/spec.md
+8edbe0f885d1d34f00e6f6c5efb31d923cc6bae8a819fcdfbfc4fd2ab7e967c3 338441 sdd/plan/plan.md
+53abf4d40489ade45b90c185d846b60c765e296f38364b8667458b28885e7971 338952 sdd/tasks/tasks.md
+9d7b0ccffa0644f0af5ce84ca3087d837be1cc470b6f8902c403ec727be10494 29539 sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md
+9277e326277f43bf7914cb3d1196ce9017a1268be6a2c27c3138232d99772bcf 24803 sdd/plan/adr/ADR-013-team-size-review-rules.md
+3d94ac262d0595a8065ba695ce5b103cd68a488978bc2d3425268873bf902849 12755 sdd/plan/adr/ADR-014-module-declaration-and-switch.md
+7ebd70c324284c97b0001d96ab0c25a4f05e804636fbd44e7444e1d6cbe80b51 71912 sdd/plan/adr/ADR-016-god-record.md
+69433be87ac885311b2287113bac4b9525393750e0e457973a28400148e97f5b 16521 sdd/plan/adr/ADR-017-access-channels.md
+132c81e41174c39f29b8f8ade8118be433a0b89978ea2d0ca1b3d1ab73988d6c 7377 sdd/plan/adr/ADR-018-entitlement.md
+cd7675e37d3307696192de69a2318ac19651aff0675c273ef75986bb9b40cedb 21792 sdd/plan/adr/ADR-019-agent-account-inbox-runner.md

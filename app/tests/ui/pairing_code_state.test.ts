@@ -41,7 +41,11 @@ describe("what the pairing code part shows (UI-6)", () => {
   it("the part keeps the count at the issue, compares it with the page's count, and reads the clock again on return (L-c)", () => {
     const s = src("DeviceActions.tsx");
     expect(s).toMatch(/const pairedGrew = code !== null && typeof code\.base === "number" && paired !== null && paired > code\.base;/);
-    expect(s).toMatch(/codeDeadline\(sentAt, Number\(r\.data\.expires_in_seconds\) \|\| 600\), issuedRead: readId, base: undefined \}\)/);
+    // review M-1: a replay keeps the first send's time until the intent settles, so the shown deadline is never late
+    expect(s).toMatch(/const sentAt = Date\.now\(\); firstSent\.current \?\?= sentAt;/);
+    expect(s).toMatch(/const from = firstSent\.current \?\? sentAt; firstSent\.current = null;/);
+    expect(s).toMatch(/\} else \{\s*if \(r\.status !== 0\) firstSent\.current = null;/);   // round 2, L-1
+    expect(s).toMatch(/codeDeadline\(from, Number\(r\.data\.expires_in_seconds\) \|\| 600\), issuedRead: readId, base: undefined \}\)/);
     expect(s).toMatch(/if \(code && code\.base === undefined\) \{ const base = codeBase\(code, \{ readId, paired \}\); if \(base !== undefined\) setCode\(\{ \.\.\.code, base \}\); \}/);
     expect(s).toMatch(/useEffect\(\(\) => refreshOnReturn\(\{ doc: document, win: window, refresh: \(\) => setNow\(Date\.now\(\)\), minGapMs: 0 \}\), \[\]\);/);
   });
@@ -63,6 +67,14 @@ describe("what the pairing code part shows (UI-6)", () => {
   it("nothing before a code is issued", () => {
     expect(codeShown({ code: null, deadline: 0, now: 0, serverOpen: false, confirmed: false })).toBe("none");
     expect(renderToStaticMarkup(createElement(PairingCode, { open: false }))).toBe('<div><button>Get a pairing code</button><div class="action-status"><div role="status" aria-atomic="true" tabindex="-1"></div><div role="alert" aria-atomic="true" tabindex="-1"></div></div></div>');
+  });
+  // the review of ea4d103c1, L-1 (migration 0193): a replay of the same request answers issued_before with no code
+  it("an answer issued_before shows no code and tells the person to get a new code; the type in connector.ts has both states", () => {
+    const s = src("DeviceActions.tsx");
+    // the intent ends on this answer too, so the next send is a new intent with its own first send (T-STATE02-02 merge)
+    expect(s).toMatch(/if \(r\.ok && r\.data\.status === "issued_before"\) \{ firstSent\.current = null; s\.say\("This request got its code before\. A code shows only once\. Get a new code\."\); \}\s+else if \(r\.ok\) \{/);
+    const c = readFileSync(join(__dirname, "..", "..", "src", "domain", "connector.ts"), "utf8");
+    expect(c).toMatch(/export type PairingCodeIssue = \{ status: "issued"; code: string; expires_in_seconds: number \} \| \{ status: "issued_before" \};/);
   });
   it("the code is read once: one request to issue it, none to read it again", () => {
     const s = src("DeviceActions.tsx");

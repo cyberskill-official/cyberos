@@ -29,16 +29,16 @@ function formParents(html: string): string[][] {
   const PHRASING = new Set(["p", "span", "a", "button", "label", "small", "strong", "em", "h1", "h2", "h3", "h4", "h5", "h6"]);
   const VOID = new Set(["br", "hr", "img", "input", "meta", "link"]);
   const open: string[] = [], found: string[][] = [];
-  for (const [, close, name] of html.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)[^>]*>/g)) {
+  for (const [whole, close, name] of html.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)[^>]*>/g)) {
     const tag = name.toLowerCase();
     if (close) { const at = open.lastIndexOf(tag); if (at >= 0) open.splice(at); continue; }   // an unmatched close drops nothing (nit 1)
-    if (tag === "form") found.push(open.filter((t) => PHRASING.has(t)));
+    if (tag === "form" || whole.includes("data-sign-out")) found.push(open.filter((t) => PHRASING.has(t)));   // the control is a <div> now
     if (!VOID.has(tag)) open.push(tag);
   }
   return found;
 }
 
-describe("the sign-out form is never inside phrasing content (home-signout-nesting)", () => {
+describe("the sign-out control is never inside phrasing content (home-signout-nesting)", () => {
   it("on the home page", async () => {
     const forms = formParents(renderToStaticMarkup(await Home({})));
     expect(forms).toHaveLength(1);

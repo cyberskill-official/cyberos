@@ -70,12 +70,12 @@ describe("a run_job act on a job route (ADR-016 point 1a)", () => {
     // used once: the same act again is 403 god:act_not_usable, nothing run
     alerts.length = 0;
     const again = await asIdentity(() => res(journalCheck(call("/api/v1/ops/journal-check", act))));
-    expect(again).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(again).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
     expect(alerts).toEqual([]);
   });
   it("an act of another route, or a header that is not an act's id, does not open the route", async () => {
     const other = await runJob("/api/v1/ops/health-check");
-    expect(await asIdentity(() => res(journalCheck(call("/api/v1/ops/journal-check", other))))).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(await asIdentity(() => res(journalCheck(call("/api/v1/ops/journal-check", other))))).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
     expect(await used(other)).toBe(false);
     expect(await asIdentity(() => res(journalCheck(call("/api/v1/ops/journal-check", "not-an-id"))))).toMatchObject({ status: 403, body: { reason: "job:scheduler_only" } });
   });

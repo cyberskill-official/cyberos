@@ -3,9 +3,8 @@
 // statement must be ticked and the configuration digest printed by `npm run connector -- inspect` given before the attestation can
 // be sent; the server checks the same (record_attestation) and binds the attestation to that digest for at most 30 days (DEC-083).
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { api, rid } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
+import { useEffect, useRef, useState } from "react";
+import { useActionStatus, useIntentSend } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
 import { attestationStatements, type Runtime } from "@/ui/attestation";
 import { when } from "@/ui/ItemList";
@@ -59,7 +58,7 @@ export function RefreshOnReturn() {
 /** `paired`: the count of the person's paired devices that the page read; null when that read failed. `readId`: a new value for
  *  each page read, so the part knows which read came after the issue (R2-L4). */
 export function PairingCode({ primary = false, open = null, paired = null, readId = null }: { primary?: boolean; open?: boolean | null; paired?: number | null; readId?: string | null }) {
-  const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false);
+  const router = useRouter(); const s = useActionStatus(router); const sendIntent = useIntentSend(); const [busy, setBusy] = useState(false);
   // the code is shown once and never read again; only the client clock and the page's open-code fact hide it (UI-6)
   const [code, setCode] = useState<{ code: string; deadline: number; issuedRead: string | null; base: number | null | undefined } | null>(null);
   const [confirmed, setConfirmed] = useState(false); const [now, setNow] = useState(0);
@@ -75,14 +74,24 @@ export function PairingCode({ primary = false, open = null, paired = null, readI
     const t = setTimeout(() => { setNow(Date.now()); router.refresh(); }, Math.max(0, code.deadline - Date.now()));
     return () => clearTimeout(t);
   }, [code, router]);
+  // the time of the first send of the open intent: a code that comes back was issued no earlier than this first send, so the
+  // deadline counts from it and is never later than the real one (review round 1, M-1). A retry of a request that got its code
+  // gets issued_before and no code (migration 0193)
+  const firstSent = useRef<number | null>(null);
   async function issue() {
     s.begin(); setBusy(true);
-    const sentAt = Date.now();
-    const r = await api("/api/v1/devices/pairing-codes", { requestId: rid() });
-    if (r.ok) {
-      setCode({ code: r.data.code as string, deadline: codeDeadline(sentAt, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
+    const sentAt = Date.now(); firstSent.current ??= sentAt;
+    const r = await sendIntent({ url: "/api/v1/devices/pairing-codes", body: {} });
+    // a replay of the same request answers issued_before with no code (connector.ts PairingCodeIssue; migration 0193): the intent ends
+    if (r.ok && r.data.status === "issued_before") { firstSent.current = null; s.say("This request got its code before. A code shows only once. Get a new code."); }
+    else if (r.ok) {
+      const from = firstSent.current ?? sentAt; firstSent.current = null;   // the success ends the intent; the next code counts anew
+      setCode({ code: r.data.code as string, deadline: codeDeadline(from, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
       s.say("Pairing code issued, valid for 10 minutes.", { refresh: true });
-    } else s.fail(refusal(r, "No code: "));
+    } else {
+      if (r.status !== 0) firstSent.current = null;   // an answered refusal: the next send is a new code, so it counts anew (round 2, L-1)
+      s.fail(refusal(r, "No code: "));
+    }
     setBusy(false);
   }
   return <div><button {...(primary ? PRIMARY : {})} disabled={busy} onClick={() => void issue()}>Get a pairing code</button>
@@ -93,10 +102,10 @@ export function PairingCode({ primary = false, open = null, paired = null, readI
 }
 
 export function DeviceControls({ deviceId, name, attestationId }: { deviceId: string; name: string; attestationId: string | null }) {
-  const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false);
+  const router = useRouter(); const s = useActionStatus(router); const sendIntent = useIntentSend(); const [busy, setBusy] = useState(false);
   async function del(url: string, ok: string) {
     s.begin(); setBusy(true);
-    const r = await api(`${url}?requestId=${rid()}`, undefined, "DELETE");
+    const r = await sendIntent({ url, body: {}, method: "DELETE", idIn: "query" });
     if (r.ok) s.say(ok, { refresh: true });   // stays busy: the refreshed page drops these controls or remounts them (keyed by the attestation)
     else { s.fail(refusal(r, "Not done: ")); setBusy(false); }
   }
@@ -110,14 +119,14 @@ export function DeviceControls({ deviceId, name, attestationId }: { deviceId: st
 /** `current` is the runtime of the device's current attestation, if any: the form starts on it, and choosing another runtime says
  *  plainly that it replaces it (an Ollama attestation recorded on the LM Studio device by mistake, 2026-11-08). */
 export function AttestForm({ deviceId, name, current, primary = false }: { deviceId: string; name: string; current?: Runtime | null; primary?: boolean }) {
-  const router = useRouter(); const s = useActionStatus(router); const [open, setOpen] = useState(primary);   // the next step starts open; the device record inside it stays folded (F-UX-04)
+  const router = useRouter(); const s = useActionStatus(router); const sendIntent = useIntentSend(); const [open, setOpen] = useState(primary);   // the next step starts open; the device record inside it stays folded (F-UX-04)
   const [runtime, setRuntime] = useState<Runtime>(current ?? "lmstudio"); const [digest, setDigest] = useState(""); const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const statements = attestationStatements(runtime);
   const ready = !busy && /^[0-9a-f]{64}$/.test(digest) && statements.every(([k]) => ticked[k]);
   async function send() {
     s.begin(); setBusy(true);
-    const r = await api(`/api/v1/devices/${deviceId}/attestations`, { runtime, configSha256: digest, statements: Object.fromEntries(statements.map(([k]) => [k, true])), requestId: rid() });
+    const r = await sendIntent({ url: `/api/v1/devices/${deviceId}/attestations`, body: { runtime, configSha256: digest, statements: Object.fromEntries(statements.map(([k]) => [k, true])) } });
     if (r.ok) { setTicked({}); setDigest(""); setOpen(false); s.say(`${name} attested; valid for 30 days while its configuration stays the same.`, { refresh: true }); } else s.fail(refusal(r, "Not attested: "));
     setBusy(false);
   }

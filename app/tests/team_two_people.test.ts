@@ -119,9 +119,9 @@ describe("Assessments, proofs and Gate 2, two people (AC-TEAM-02)", () => {
     const { sub, run } = await delivered();
     as(A);
     const r1 = await res(assessPost(req("POST", { submissionSha256: sub.sha, criterionId: "AC-1", verdict: "satisfied", rationale: "ok", requestId: rid() }), ctx({ submissionId: sub.id })));
-    expect([r1.status, r1.body.reason]).toEqual([422, "assessor_not_allowed"]);
+    expect([r1.status, r1.body.reason]).toEqual([422, "team:assessor_not_allowed"]);
     const r2 = await res(proofPost(req("POST", { verdict: "pass", requestId: rid() }), ctx({ runId: run })));
-    expect([r2.status, r2.body.reason]).toEqual([422, "proof_not_allowed"]);
+    expect([r2.status, r2.body.reason]).toEqual([422, "team:proof_not_allowed"]);
     expect(await t.count(`assessments where submission_id = $1`, [sub.id]) + await t.count(`proofs where run_manifest_id = $1`, [run])).toBe(0);
   });
   it("a proof of a run no undecided version names takes the case of the project's current members", async () => {

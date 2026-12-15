@@ -15,7 +15,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import AdminPage from "@/app/admin/page";
-import { moduleSwitched } from "@/app/admin/AdminActions";
+import { fetchSwitched, moduleSwitched } from "@/app/admin/AdminActions";
 import * as Modules from "@/app/api/v1/admin/modules/[module]/route";
 import { MODULES, MODULE_CODE_TEXT } from "@/domain/modules";
 import { refusal } from "@/ui/refusal";
@@ -76,7 +76,7 @@ describe("the switch control (DEC-248 clauses 4 and 5)", () => {
   it("goes through the shared action hook: the { url, body } form (one request id per intent), its button disabled while busy", () => {
     expect(control).toContain("useAdminAction()");
     expect(actions).toMatch(/const useAdminAction = \(\) => useAction\(/);
-    expect(control).toMatch(/run\(\{ url: `\/api\/v1\/admin\/modules\/\$\{id\}`, body: \{ state: next \}, method: "PUT" \}/);
+    expect(control).toMatch(/run\(\{ url: `\/api\/v1\/admin\/modules\/\$\{id\}`, stateful: true, body: \{ state: next \}, method: "PUT" \}/);
     expect(control).not.toMatch(/requestId|rid\(\)/);   // the hook gives the request id, kept for a retry of the same intent
     expect(control).toMatch(/<button disabled=\{busy\}/);
     expect(control).toContain("{region}");   // the result and any failure announced in the area's live regions
@@ -85,6 +85,12 @@ describe("the switch control (DEC-248 clauses 4 and 5)", () => {
     expect(moduleSwitched("SDD", { status: "set", module: "sdd", state: "off" })).toBe("SDD is now off.");
     expect(moduleSwitched("SDD", { status: "unchanged", module: "sdd", state: "on" })).toBe("SDD was already on; nothing changed.");
     expect(moduleSwitched("SDD", {})).toBe("SDD: the server did not say its state; the page shows it as stored.");
+  });
+  it("the entitlement fetch switch's result names the state the route answered (T-ENT01-03)", () => {
+    expect(fetchSwitched({ status: "set", state: "on" })).toBe("The entitlement fetch is now on.");
+    expect(fetchSwitched({ status: "unchanged", state: "off" })).toBe("The entitlement fetch was already off; nothing changed.");
+    expect(fetchSwitched({ status: "set" })).toBe("The entitlement fetch: the server did not say its state; the page shows it as stored.");
+    expect(fetchSwitched(null)).toBe("The entitlement fetch: the server did not say its state; the page shows it as stored.");
   });
   it("a refusal shows the module's sentence and the code the response carried", async () => {
     const r = await switchBy(U.demo, "sdd", "off");

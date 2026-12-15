@@ -73,7 +73,7 @@ describe("the review bundle through the route (AC-84)", () => {
 
 describe("who may export it (AC-84)", () => {
   const refusedWith = (x: { status: number; body: Record<string, unknown> }) => {
-    expect([x.status, x.body.error, x.body.reason]).toEqual([422, "UNPROCESSABLE", "not_one_person_case"]);
+    expect([x.status, x.body.error, x.body.reason]).toEqual([422, "UNPROCESSABLE", "team:not_one_person_case"]);
     expect(refusalSentence({ ok: false, status: x.status, data: x.body })).toBe(`${TEAM_CODES.not_one_person_case.sentence} ${TEAM_CODES.not_one_person_case.clears}`);
   };
   it("signed out 401; a non-member and S who is not a member 404; nothing stored", async () => {

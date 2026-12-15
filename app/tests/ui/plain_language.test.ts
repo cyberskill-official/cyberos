@@ -211,7 +211,7 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
 
   it("a declared rule code in a message ([core:], [god:], [module:], [team:]) goes to the detail, never the sentence (review round 1)", () => {
     expect(plain("[core:not_owner] Only the organization owner does this.")).toEqual({ text: "Only the organization owner does this.", refs: ["core:not_owner"] });
-    expect(plain("[god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.").refs).toEqual(["god:not_owner"]);
+    expect(plain("[god:not_owner] Only the organization owner grants or revokes GOD.").refs).toEqual(["god:not_owner"]);
     expect(plain("[module:not_owner] Only the organization owner switches a module on or off.").text).toBe("Only the organization owner switches a module on or off.");
     expect(plain("[module:sdd:off] SDD is off.").refs).toEqual(["module:sdd:off"]);
     expect(plain("[team:not_owner] Only S.").refs).toEqual(["team:not_owner"]);
@@ -220,11 +220,11 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     const answer = (reason: string, message: string) => ({ ok: false, status: 403, data: { error: "FORBIDDEN", reason, message } });
     const ASK = "; ask someone whose role allows it if this needs doing.";
     const cases: Array<[string, string, string]> = [
-      ["not_owner", "[god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.",
-        `Only the organization owner grants or revokes the override right, also not by an override act${ASK}`],
+      ["god:not_owner", "[god:not_owner] Only the organization owner grants or revokes GOD.",
+        `Only the organization owner grants or revokes the override right${ASK}`],
       ["core:not_owner", "[core:not_owner] Only the organization owner does this.", `Only the organization owner does this${ASK}`],
       ["core:not_admitted", "[core:not_admitted] Only an admitted person does this.", `Only an admitted person does this${ASK}`],
-      ["not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`, `${TEAM_CODES.not_owner.sentence} ${teamClears("not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`)}`],
+      ["team:not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`, `${TEAM_CODES.not_owner.sentence} ${teamClears("not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`)}`],
     ];
     for (const [reason, message, shown] of cases) {
       expect(refusalSentence(answer(reason, message)), message).toBe(shown);
@@ -234,7 +234,7 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
   it("every GOD refusal sentence and remedy reads plainly: the override right, an override act, the override record (review round 2, L-b)", () => {
     const plainly: Record<GodCode, [string, string]> = {
       god_record_append_only: ["An override record entry is never changed or deleted, also not by an override act.", "Nobody: a correction is a new entry that cites the entry it corrects."],
-      not_owner: ["Only the organization owner grants or revokes the override right, also not by an override act.", "The organization owner, on the Organization screen."],
+      not_owner: ["Only the organization owner grants or revokes the override right.", "The organization owner, on the Organization screen; or an override act that names this rule."],
       standing_statement_missing: ["A grant of the override right to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
         "The organization owner approves the standing statement with the grant."],
       statement_not_approved: ["An override act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.", "The act's approver approves the statement as it was shown."],
@@ -256,14 +256,17 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       direction_not_admitted: [GOD_CODES.direction_not_admitted.sentence, GOD_CODES.direction_not_admitted.clears],
       not_direction_maker: [GOD_CODES.not_direction_maker.sentence, GOD_CODES.not_direction_maker.clears],
       identity_unattended: [GOD_CODES.identity_unattended.sentence, GOD_CODES.identity_unattended.clears],
-      queue_holder_not_identity: ["Only an agent or service identity queues an AI job by an override act.", GOD_CODES.queue_holder_not_identity.clears],
-      // revision v0.26.8 (T-GOD02-09): the correction, the answerable person and the direction token's life, never set aside
+      // revision v0.26.8 (T-GOD02-09): the correction, the answerable person and the direction token's life; settable under revision v0.29
       not_corrector: ["Only the organization owner records a correction of an override record entry.", GOD_CODES.not_corrector.clears],
       not_answerable_changer: [GOD_CODES.not_answerable_changer.sentence, GOD_CODES.not_answerable_changer.clears],
       not_token_revoker: [GOD_CODES.not_token_revoker.sentence, GOD_CODES.not_token_revoker.clears],
       direction_expiry_too_far: [GOD_CODES.direction_expiry_too_far.sentence, GOD_CODES.direction_expiry_too_far.clears],
-      // revision v0.27 (T-CH01-01): S's session-only acts, never set aside
-      session_only: ["This act is done only in the organization owner's signed-in browser session, also not by an override act.", GOD_CODES.session_only.clears],
+      // revision v0.27 (T-CH01-01): S's session-only acts; settable under revision v0.29 (T-GOD03-01)
+      session_only: ["This act is done only in the organization owner's signed-in browser session.", "The organization owner, signed in, in the browser. An override act can do it when it names this code."],
+      // revision v0.29 (T-GOD03-01): the cancel's own code and the fixed time of a direction token, never set aside
+      recovery_cancel_not_owner: ["Only the organization owner who did not get the role by an override act cancels a pending owner recovery, also not by an override act.",
+        GOD_CODES.recovery_cancel_not_owner.clears],
+      token_created_fixed: ["The time when a direction token was made is never changed, also not by an override act.", GOD_CODES.token_created_fixed.clears],
     };
     for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
       expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);

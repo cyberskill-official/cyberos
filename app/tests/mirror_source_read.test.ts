@@ -23,6 +23,9 @@ describe("the evidence bucket read tells absent from unavailable (db-storage-ops
     expect(storageUnavailable({ name: "StorageApiError", status: 503 })).toBe(true);
     expect(storageUnavailable({ name: "StorageApiError", status: 400, message: "Object not found" })).toBe(false);   // Storage answers a missing object with 400
     expect(storageUnavailable({ name: "StorageApiError", status: 404 })).toBe(false);
+    // a missing object named only by its statusCode, with another message (sm-mediums-a-review-lows N4); a missing bucket stays unavailable
+    expect(storageUnavailable({ name: "StorageApiError", status: 400, statusCode: "404", message: "not there" })).toBe(false);
+    expect(storageUnavailable({ name: "StorageApiError", status: 400, statusCode: "404", message: "Bucket not found" })).toBe(true);
     expect(storageUnavailable({ message: "Object not found" })).toBe(true);   // no status: storage-js gave no answer of the store's
     expect(storageUnavailable(null)).toBe(false);
   });

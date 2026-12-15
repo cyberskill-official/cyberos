@@ -34,13 +34,15 @@ export const FORMATS: Readonly<Record<string, readonly string[]>> = {
     "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "verdict"],   // 0039 to 0077: all 14 columns
   "cyberos/decision/v3": ["actor_id", "decided_at", "gate", "generated_scope", "id", "override_id", "package_id", "project_id",
     "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "team_label", "verdict"],   // 0125: v2 plus team_label
+  "cyberos/decision/v4": ["actor_id", "decided_at", "gate", "generated_scope", "holder_id", "id", "override_id", "package_id", "project_id",
+    "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "team_label", "verdict"],   // 0185: v3 plus holder_id (D-083)
 };
-export const CURRENT_FORMAT = "cyberos/decision/v3";
+export const CURRENT_FORMAT = "cyberos/decision/v4";
 export const DECISION_COLUMNS = FORMATS[CURRENT_FORMAT];
 /** The whole decision row, as `select *` returns it (generated_scope is jsonb, parsed). */
 export type DecisionRow = { id: string; project_id: string; package_id: string; revision_id: string; gate: number; verdict: string;
   subject_sha256: string; actor_id: string; decided_at: string; request_id: string; override_id: string | null; submission_id: string | null;
-  generated_scope: unknown; rationale: string | null; team_label?: unknown };
+  generated_scope: unknown; rationale: string | null; team_label?: unknown; holder_id?: string | null };
 export type JournalEntry = { seq: number; decision_id: string; format: string; row_sha256: string; prev_sha256: string; chain_sha256: string };
 /** head_truncated: the journal ends before the seq of the stored head with the highest seq; head_changed: the entry at that seq has another chain
  *  hash (decision_id null when there is no entry at the seq). */

@@ -57,7 +57,7 @@ describe("an entry cannot be changed or deleted, by anyone (AC-GOD-03 record par
   });
   it("the refusal reaches the application with its declared code and sentence", () => {
     const e = fromPostgres({ message: "ERR_UNPROCESSABLE: [god:god_record_append_only] A GOD record entry is never changed or deleted, also not by a GOD act." }) as DomainError;
-    expect([e.code, e.reason, e.status]).toEqual(["UNPROCESSABLE", "god_record_append_only", 422]);
+    expect([e.code, e.reason, e.status]).toEqual(["UNPROCESSABLE", "god:god_record_append_only", 422]);
     expect(e.message).toBe(`[god:god_record_append_only] ${GOD_CODES.god_record_append_only.sentence}`);
   });
   it("the triggers never consult a set-aside function: the refusal does not depend on any act or setting", () => {
@@ -162,8 +162,11 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     // 0157: god_delete_files names it only to keep it out of the dependents that a delete removes. god_dependents calls god_delete_files
     // god_state_gaps (T-GOD02-09): correct_god_entry reads the entry it corrects; god_entry_groups reads the corrections that cite an entry
     // god_audit_lows (T-GOD02-08, audit L-2): god_entry_chain is the one chain of the groups, which god_entry_groups and the views read
+    // owner_role_by_god_act (T-GOD03-02) reads the act entries that changed an organization owner's row, for the cancel's chain;
+    // handover_keeps_owner_recovery (revision v0.30, R18) reads them for the handover's keep
     expect(naming).toEqual(["append_god_entry", "correct_god_entry", "export_god_record", "exports_god_record", "god_act_view", "god_delete_files", "god_entries_for_project",
-      "god_entry_chain", "god_entry_groups", "god_entry_project", "god_kind_named", "god_record_head", "god_record_view", "propose_god_act", "verify_god_chain"]);
+      "god_entry_chain", "god_entry_groups", "god_entry_project", "god_kind_named", "god_record_head", "god_record_view", "handover_keeps_owner_recovery",
+      "owner_role_by_god_act", "propose_god_act", "verify_god_chain"]);
   });
   it("append_god_entry takes the GOD record's lock as its first statement and publishes after its insert, so the stream's lock follows", () => {
     const body = functionBodies.get("append_god_entry")!.replace(/--.*$/gm, "");

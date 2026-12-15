@@ -4,10 +4,16 @@
 // The guard: `handle(req, fn)` looks the request's path up in the module declaration (app/src/domain/modules.ts). For a path of a
 // switchable module it first signs the caller in as the route does (a session; for the connector's device routes a paired device's token;
 // for a job the scheduler's secret), then reads the module's state from module_state, the one state function, and only then runs
-// the route. While the module is off a route answers 422 `[module:<id>:off]` (reason `module_off`, with the module and its state)
+// the route. While the module is off a route answers 422 `[module:<id>:off]` (reason `module:module_off`, with the module and its state)
 // and runs nothing; a job logs `skipped: module <id> off` and answers 200, so the scheduler does not retry. A state that cannot be
 // read answers 500 and runs nothing. The core's paths pass untouched. A request already past this check when S switches off still
 // stores nothing: the record-kind trigger of migration 0144 refuses the write in the database.
+//
+// The entitlement (T-ENT01-01; spec REQ-ENT-04, REQ-ENT-05; ADR-018 points 5 and 5a): module_state is off for a module that is not
+// entitled, whatever its switch. For an off module the guard then reads the reason from entitlement_state, the one function. A
+// module that is not entitled answers 422 `[entitlement:entitlement_missing]` (reason `entitlement:entitlement_missing`, with the
+// module and the reason), never the module-off code; a job logs `skipped: module <id> not entitled (<reason>)`. Only the organization owner's
+// exports of the module (modules.ts `exports`) pass, and the route then makes its own checks. Security-sensitive (access rules).
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NextResponse } from "next/server";
 import { currentUserId, transitionClient } from "@/db/server";
@@ -17,24 +23,26 @@ import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { AGENT_CODES, isAgentCode } from "@/domain/agents";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
-import { isApprovalRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
-import { resolvePairedCredential } from "@/domain/pairing";
+import { isApprovalRoute, isExportRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
+import { entitlementMessage, isEntitlementState } from "@/domain/entitlement";
+import { resolvePairedCredential, secretDigest } from "@/domain/pairing";
 import { jobGate } from "./_jobGate";
 import { refusalWords } from "../../../connector/refusal.ts";
 
 /** How the routes of a switchable module sign their caller in, where it is not the session (the default): the connector's job
  *  routes by the device token (`bearer`) or a service identity's credential (the identity as its own connector; revision v0.26.2,
- *  DEC-367), and pairing, which exchanges a one-time code and has no sign-in of its own (a bearer on it plays no part).
+ *  DEC-367), and pairing, which exchanges a one-time code and has no sign-in of its own (a bearer on it plays no part): the
+ *  connector's pairing and the token endpoint of the paired credential (T-CH01-02).
  *  tests/api/modules_off.test.ts checks these against the route files: a route that never calls actor() is listed here. */
 export const SIGN_IN_BY: { device: readonly string[]; none: readonly string[] } = {
   device: ["/api/v1/connector/claim", "/api/v1/connector/jobs/*"],
-  none: ["/api/v1/connector/pair"],
+  none: ["/api/v1/connector/pair", "/connect/token"],   // the token endpoint of the paired credential: its one-time code proves the approval (T-CH01-02)
 };
 
 /** The request's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. `bearer` is set
  *  when the actor was signed in by a bearer: `agent` for a service identity's credential (REQ-GOD-02), `paired` for a person's
  *  paired credential (REQ-CH-03; bearerActor below). */
-const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session"> }>();
+const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session">; pairedDigest?: string }>();
 
 export async function actor(): Promise<string> {
   const store = signedIn.getStore();
@@ -48,6 +56,10 @@ export const actorIsService = (): boolean => signedIn.getStore()?.bearer === "ag
 /** True while a bearer signed in the request's actor. The bearer is a service identity's credential or a paired credential.
  *  A browser session is not a bearer. */
 export const actorIsBearer = (): boolean => signedIn.getStore()?.bearer !== undefined;
+/** The SHA-256 of the paired credential that signed the request in, else null (a session or a service credential). The revoke
+ *  route compares it, so that a bearer revokes only the credential that signs the request (T-CH01-02). The credential itself
+ *  is never kept. */
+export const signingPairedDigest = (): string | null => signedIn.getStore()?.pairedDigest ?? null;
 
 /** The one bearer on the request (`Authorization: Bearer <value>`), else null. The reader reads it once and tells its kind by its
  *  prefix (ADR-017 point 1): `cyos_svc_` a service identity's credential, `cyos_pat_` a paired credential. Any other value is the
@@ -61,10 +73,24 @@ function stripCredential(req: Request) {
   try { req.headers.delete("authorization"); } catch { /* immutable headers: nothing here logs them */ }
 }
 
+/** The approval routes that a bearer reaches when the request names a used GOD act (revision v0.30, R7; spec REQ-GOD-11).
+ *  There are two: the approval of a GOD act (approve_god_act) and the making of a direction token (create_direction_token).
+ *  The body names the act as `godAct`. The database function uses that act once, or it refuses the call. Every other approval
+ *  route refuses a bearer. */
+export const USED_ACT_ROUTES = ["POST /api/v1/god/acts/[actId]/approval", "POST /api/v1/god/direction-tokens"] as const;
+/** True when the request is one of USED_ACT_ROUTES and its JSON body names `godAct` as text. The body is read from a copy, so the
+ *  route still reads it. A body that is not JSON names no act. */
+async function namesUsedAct(req: Request, path: string): Promise<boolean> {
+  if (!USED_ACT_ROUTES.some((r) => { const [m, p] = r.split(" "); return m === req.method.toUpperCase() && pathMatches(p, path); })) return false;
+  const b: unknown = await req.clone().json().catch(() => null);
+  return typeof b === "object" && b !== null && typeof (b as { godAct?: unknown }).godAct === "string";
+}
+
 /** The sign-in by a bearer (ADR-016 points 1 and 1a; ADR-017 points 1, 2 and 4; T-GOD02-02, T-CH01-01). An approval route
  *  (modules.ts approvals: the method and the path) refuses any bearer first, 403 `[channel:approval_needs_session]`, whatever the
- *  bearer holds: an approval is given only in a browser session (REQ-CH-06). The read of a path that also has an approval, for
- *  example `GET /api/v1/projects`, is not refused (AC-CH-01).
+ *  bearer holds: an approval is given only in a browser session (REQ-CH-06). There is one exception (revision v0.30, R7). A
+ *  request on USED_ACT_ROUTES that names a used GOD act signs the bearer in. The database then uses the act, or it refuses.
+ *  The read of a path that also has an approval, for example `GET /api/v1/projects`, is not refused (AC-CH-01).
  *
  *  A paired credential (`cyos_pat_`) signs its person in on every other route of the application, with the channel `paired`.
  *  paired_credential_refusal decides it; resolve_paired_credential gives its reason. The route then makes the checks it makes
@@ -88,7 +114,7 @@ async function bearerActor(req: Request): Promise<boolean> {
   const path = servedPath(req.url);
   if (SIGN_IN_BY.none.some((p) => pathMatches(p, path))) { stripCredential(req); return false; }   // pairing: no bearer plays a part
   const presented = presentedBearer(req);
-  if (presented !== null && isApprovalRoute(req.method, path)) {
+  if (presented !== null && isApprovalRoute(req.method, path) && !(await namesUsedAct(req, path))) {
     stripCredential(req);
     throw new DomainError("FORBIDDEN", channelRefusal("approval_needs_session"));
   }
@@ -108,7 +134,7 @@ async function bearerActor(req: Request): Promise<boolean> {
     id = r.userId;
   }
   const store = signedIn.getStore();
-  if (store) { store.actor = id; store.bearer = kind; }
+  if (store) { store.actor = id; store.bearer = kind; if (kind === "paired") store.pairedDigest = secretDigest(presented); }
   setChannel(kind);
   return true;
 }
@@ -171,6 +197,23 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   const state = (await moduleStates(transitionClient(), [m.id]))[m.id];
   if (!state) throw new Error(`module guard: the state of ${m.id} could not be read`);   // 500, nothing run (no screen fallback here)
   if (state !== "off") return null;
+  // off: the entitlement's reason first (ADR-018 point 5), read from the one function; a read that fails answers 500
+  const ent = await transitionClient().rpc("entitlement_state", { p_module: m.id });
+  if (ent.error || !isEntitlementState(ent.data)) throw new Error(`module guard: the entitlement of ${m.id} could not be read`);
+  if (ent.data !== "entitled") {
+    const reason = ent.data;
+    if (job) {
+      console.log(`skipped: module ${m.id} not entitled (${reason})`);
+      return NextResponse.json({ skipped: `module ${m.id} not entitled`, module: m.id, state: "off", entitlement: reason }, { headers: { "cache-control": "no-store" } });
+    }
+    // S's export passes (REQ-ENT-05); the caller was signed in above. A read that fails is a 500, never a pass
+    if (isExportRoute(m, req.method, path)) {
+      const owner = await transitionClient().rpc("is_org_admin", { p_user: await actor() });
+      if (owner.error || typeof owner.data !== "boolean") throw new Error("module guard: the caller's role could not be read");
+      if (owner.data) return null;
+    }
+    throw new DomainError("UNPROCESSABLE", entitlementMessage(m, reason));
+  }
   if (job) {
     console.log(`skipped: module ${m.id} off`);
     return NextResponse.json({ skipped: `module ${m.id} off`, module: m.id, state: "off" }, { headers: { "cache-control": "no-store" } });
@@ -185,10 +228,11 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
   return runWithChannel("session", () => signedIn.run({}, async () => { await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); })).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
-      const reason = e.reason ? { reason: e.reason } : {};   // a team-size refusal's code (REQ-TEAM-10); absent otherwise, so other answers are as before
+      const reason = e.reason ? { reason: e.reason } : {};   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
       const module = e.module ? { module: e.module, state: "off" } : {};   // an off module's refusal names the module and its state (AC-85)
+      const entitlement = e.entitlement ? { entitlement: e.entitlement } : {};   // and, when it is not entitled, the reason (REQ-ENT-04)
       const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
-      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...token, ...extra }, { status: e.status });
+      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...entitlement, ...token, ...extra }, { status: e.status });
     }
     // the address without the flow's parameters (REQ-CH-08); the bearer's header is never logged and was removed by bearerActor
     console.error(`internal error: ${req.method} ${loggableUrl(req.url)}`, e);

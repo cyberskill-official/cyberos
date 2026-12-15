@@ -266,7 +266,10 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       // an act of end_admission; it reads the person's memberships and projects, never a claim
       god_act_subject_lock: "locks the subject row",
       god_subject_sha256: "the subject row's digest",
-      god_statement: "the subject row for the act's statement",
+      // T-GOD03-04: god_statement reads the subject row through god_subject_row now. god_row_id and god_key_record read no table:
+      // they put a row's or an id's key columns into the kind's row type, to give or read the key an act names the row by
+      god_row_id: "a row's key, as an act names it",
+      god_key_record: "an id read back into its typed key",
       god_run_operation: "the operation's function, by name",
       // god_delete_files (0157). god_dependents calls it. It follows each foreign key to the subject in the catalog. For each dependent
       // row it gives the kind, the key and the digest. It also gives the files that a delete removes. It decides no permission.

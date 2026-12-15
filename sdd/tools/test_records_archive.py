@@ -136,20 +136,145 @@ class Archive(unittest.TestCase):
         with mock.patch.object(Path, "write_bytes", altered): code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL — the archived rows and the live rows are not the rows there were before, in order", out)
-        self.assertIn("restore the written files with git", out)
+        # the run puts back the files from before it and removes what it created (sm-mediums-c-review-lows 3, 5)
+        self.assertIn("the files are as they were before this run", out)
+        self.assertNotIn("git", out)
+        self.assertFalse(self.arch.exists())
 
     def test_a_run_stopped_between_writes_names_the_path_it_could_not_restore(self):   # REC-AUDIT-005 tools-ci-2#1, review round 1 #2
         real = Path.write_bytes
         def failing(p, data):
-            if p.name == "progress.md": raise OSError("disk full")   # the write and the restore of progress.md
+            if p.name == "progress.md": raise OSError("disk full")   # the write of progress.md
+            if p.name.startswith("progress.md.") and p.name.endswith(".restore"): real(p, data[:5]); raise OSError("disk full")   # its restore writes a part, then fails
             return real(p, data)
-        with mock.patch.object(Path, "write_bytes", failing): code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
+        with mock.patch.object(Path, "write_bytes", failing):
+            code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL — stopped while writing sdd/records/progress.md (OSError: disk full)", out)
         self.assertIn("could not restore, check by hand: sdd/records/progress.md (OSError: disk full); the other files are as they were before this run", out)
         self.assertNotIn("git", out)
         # the files the run created are removed (MANIFEST.md too on a first archive)
         self.assertFalse((self.arch / "progress-2026-08.md").exists()); self.assertFalse((self.arch / "MANIFEST.md").exists())
+        self.assertFalse(self.arch.exists())   # the folder the run created is removed too (sm-mediums-c-review-lows 5)
+        self.assertEqual(list(self.arch.parent.glob("*.restore")), [])
+
+    def test_a_restore_moves_each_file_in_place_and_goes_on_after_an_interrupt(self):   # sm-mediums-c-review-lows 1, 2
+        self.move("2026-08")
+        before = self.snapshot()
+        live = self.root / "sdd/records/progress.md"; live.chmod(0o640)   # review round 4 F-1: the restore keeps the mode
+        real, seen = Path.write_bytes, []
+        def stop(p, data):
+            if p.name == "progress.md": real(p, data[:10]); raise OSError("disk full")   # the run writes part of the live file and then fails
+            # the restore of MANIFEST.md comes before progress.md. It writes a part of its temporary file and then stops.
+            if p.name.startswith("MANIFEST.md.") and p.name.endswith(".restore"): seen.append(p); real(p, data[:5]); raise KeyboardInterrupt()
+            return real(p, data)
+        with mock.patch.object(Path, "write_bytes", stop):
+            code, out = self.run_tool("progress", "--month", "2026-09", "--actor", ACTOR, now=NOW + datetime.timedelta(hours=1))
+        self.assertEqual(code, 1, out); self.assertTrue(seen)
+        self.assertEqual(list(self.arch.glob("*.restore")), [])   # the part of a temporary file is removed (review round 2 F-4)
+        self.assertIn("could not restore, check by hand: sdd/records/archive/MANIFEST.md (KeyboardInterrupt: )", out)
+        self.assertNotIn("sdd/records/progress.md (", out.split("could not restore")[1])   # the restore went on after the interrupt
+        self.assertEqual(self.snapshot()["sdd/records/progress.md"], before["sdd/records/progress.md"])   # the cut file is whole again
+        self.assertEqual(live.stat().st_mode & 0o777, 0o640)
+        self.assertFalse((self.arch / "progress-2026-09.md").exists())
+
+    def test_a_restore_keeps_a_file_that_was_there_before_the_run(self):   # review round 2 F-4, F-5; round 3 L-2
+        foreign = self.root / "sdd/records/progress.md.restore"; foreign.write_bytes(b"not this run's")
+        before = self.snapshot()["sdd/records/progress.md"]
+        real = Path.write_bytes
+        def failing(p, data):
+            if p.name == "progress.md": real(p, data[:10]); raise OSError("disk full")
+            return real(p, data)
+        with mock.patch.object(Path, "write_bytes", failing): code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
+        self.assertEqual(code, 1, out)
+        self.assertIn("the files are as they were before this run", out)
+        self.assertEqual(foreign.read_bytes(), b"not this run's")
+        self.assertEqual(self.snapshot()["sdd/records/progress.md"], before)
+
+    def test_a_restore_stopped_after_a_whole_temporary_file_keeps_it_and_names_it(self):   # review round 2 F-5
+        before = self.snapshot()["sdd/records/progress.md"]
+        real, real_replace = Path.write_bytes, os.replace
+        def failing(p, data):
+            if p.name == "progress.md": raise OSError("disk full")
+            return real(p, data)
+        def stop(src, dst):
+            if Path(dst).name == "progress.md": raise KeyboardInterrupt()
+            return real_replace(src, dst)
+        with mock.patch.object(Path, "write_bytes", failing), mock.patch.object(ra.os, "replace", stop):
+            code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
+        self.assertEqual(code, 1, out)
+        kept = list((self.root / "sdd/records").glob("progress.md.*.restore"))
+        self.assertEqual(len(kept), 1)
+        self.assertIn(f"sdd/records/progress.md (KeyboardInterrupt: ; the old bytes are in sdd/records/{kept[0].name})", out)
+        self.assertEqual(kept[0].read_bytes(), before)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores file permissions")
+    def test_a_restore_puts_back_a_read_only_file_with_its_mode(self):   # review round 5 M-1
+        self.move("2026-08")
+        manifest = self.arch / "MANIFEST.md"; manifest.chmod(0o444)
+        before = self.snapshot()
+        try:
+            code, out = self.run_tool("progress", "--month", "2026-09", "--actor", ACTOR, now=NOW + datetime.timedelta(hours=1))
+            self.assertEqual(code, 1, out)
+            self.assertIn("FAIL — stopped while writing sdd/records/archive/MANIFEST.md (PermissionError", out)
+            self.assertIn("the files are as they were before this run", out)
+            self.assertEqual(self.snapshot(), before)
+            self.assertEqual(manifest.stat().st_mode & 0o777, 0o444)
+        finally:
+            manifest.chmod(0o644)
+
+    def test_a_second_interrupt_while_the_restore_checks_a_temporary_file_does_not_stop_the_other_paths(self):   # review round 5 L-3
+        self.move("2026-08")
+        before = self.snapshot()
+        real_write, real_replace, real_read = Path.write_bytes, os.replace, Path.read_bytes
+        def failing(p, data):
+            if p.name == "progress.md": real_write(p, data[:10]); raise OSError("disk full")
+            return real_write(p, data)
+        def stop(src, dst):
+            if Path(dst).name == "MANIFEST.md": raise KeyboardInterrupt()
+            return real_replace(src, dst)
+        def read(p):
+            if p.name.endswith(".restore"): raise KeyboardInterrupt()
+            return real_read(p)
+        with mock.patch.object(Path, "write_bytes", failing), mock.patch.object(ra.os, "replace", stop), mock.patch.object(Path, "read_bytes", read):
+            code, out = self.run_tool("progress", "--month", "2026-09", "--actor", ACTOR, now=NOW + datetime.timedelta(hours=1))
+        self.assertEqual(code, 1, out)
+        self.assertIn("sdd/records/archive/MANIFEST.md (KeyboardInterrupt: ; the old bytes may be in sdd/records/archive/MANIFEST.md.", out)
+        self.assertEqual(self.snapshot()["sdd/records/progress.md"], before["sdd/records/progress.md"])   # the next path is restored
+
+    def test_a_part_temporary_file_that_cannot_be_removed_is_named(self):   # review round 7 A-1
+        real_write, real_unlink = Path.write_bytes, Path.unlink
+        def failing(p, data):
+            if p.name == "progress.md": raise OSError("disk full")
+            if p.name.startswith("progress.md.") and p.name.endswith(".restore"): real_write(p, data[:5]); raise KeyboardInterrupt()
+            return real_write(p, data)
+        def unlink(p, missing_ok=False):
+            if p.name.endswith(".restore"): raise PermissionError("not allowed")
+            return real_unlink(p, missing_ok=missing_ok)
+        with mock.patch.object(Path, "write_bytes", failing), mock.patch.object(Path, "unlink", unlink):
+            code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"sdd/records/progress\.md \(KeyboardInterrupt: ; sdd/records/progress\.md\.\S+\.restore holds a part of the old bytes or none\)")
+        self.assertEqual(len(list((self.root / "sdd/records").glob("progress.md.*.restore"))), 1)   # the tool keeps the file (review round 8 A-L3)
+
+    def test_a_relative_root_names_the_kept_temporary_file(self):   # review round 5 L-3 (round 4 F-6)
+        real, real_replace = Path.write_bytes, os.replace
+        def failing(p, data):
+            if p.name == "progress.md": raise OSError("disk full")
+            return real(p, data)
+        def stop(src, dst):
+            if Path(dst).name == "progress.md": raise KeyboardInterrupt()
+            return real_replace(src, dst)
+        cwd, out = os.getcwd(), io.StringIO()
+        os.chdir(self.tmp)
+        try:
+            with mock.patch.object(Path, "write_bytes", failing), mock.patch.object(ra.os, "replace", stop), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                code = ra.main(["progress", "--month", "2026-08", "--actor", ACTOR], root=Path("repo"), now=NOW)
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn("; the old bytes are in sdd/records/progress.md.", out.getvalue())
 
     def test_an_interrupted_second_move_keeps_the_first_moves_uncommitted_rows(self):   # REC-AUDIT-005 review round 1 #2
         self.move("2026-08")   # not committed: git checkout would drop its MANIFEST.md row and carry row

@@ -6,6 +6,10 @@
 // the step, records nothing and continues as before. A failure of the step never blocks the sign-in.
 // Owner recovery (T-OWNER01-02; REQ-DIST-15, AC-65): before that step, recover_owner moves the owner role to the person a pending
 // owner recovery names, at their verified sign-in; any other sign-in gets the same answer and redirect as before.
+// The address of a pending owner recovery (T-GOD03-02; revision v0.30, R22; migration 0203): when the users upsert fails because
+// another users row holds the address, the callback calls recover_owner. In its one act, and only for the address that the pending
+// recovery names, it moves the address off that row, makes the person's row, records a decision that names the moved row and
+// completes the recovery. Every other sign-in fails as before.
 // The sign-in domain (T-DIST01-01): Google's `hd` is only a hint, so an account outside GOOGLE_WORKSPACE_DOMAIN is signed out here,
 // before any users row is written (PR #361 review low 4).
 // Application shells (T-APPS01-01; REQ-APP-03, ADR-011 point 4): a sign-in started by /auth/shell/start (its challenge cookie is
@@ -49,7 +53,17 @@ export async function GET(req: Request) {
   }
   // First sign-in creates the users row WITHOUT admission (admitted_at stays null until S admits — REQ-ACC-01).
   const service = transitionClient();
-  const { error: upsertError } = await service.from("users").upsert({ id: data.user.id, email: data.user.email ?? "", display_name: data.user.user_metadata?.full_name ?? null }, { onConflict: "id", ignoreDuplicates: true });
+  const displayName: string | null = data.user.user_metadata?.full_name ?? null;
+  let { error: upsertError } = await service.from("users").upsert({ id: data.user.id, email: data.user.email ?? "", display_name: displayName }, { onConflict: "id", ignoreDuplicates: true });
+  // another users row holds the address: the recovery acts, in its one act, only when a pending owner recovery names it (0203).
+  // Fixed words only.
+  let recovered = false;
+  if (upsertError?.code === "23505" && upsertError.message.includes("users_email_key")) {
+    try {
+      recovered = (await recoverOwner(service, { userId: data.user.id, displayName, requestId: crypto.randomUUID() })).status === "moved";
+      if (recovered) upsertError = null;
+    } catch { console.error("auth/callback: owner recovery step failed"); }
+  }
   if (upsertError) {
     console.error("auth/callback: users upsert failed:", upsertError.message, "(is the public schema exposed in Data API settings?)");
     // signed out here, or the next request finds a session with no last-use marker and says it expired (2026-11 local review)
@@ -59,9 +73,10 @@ export async function GET(req: Request) {
   let landing = "/";
   // Owner recovery (REQ-DIST-15, AC-65; migration 0111), before the ordinary step: the named person's verified sign-in takes the
   // owner role and lands on the admin page; every other sign-in gets `nothing` and continues exactly as before. Fixed words only.
-  let recovered = false;
-  try { recovered = (await recoverOwner(service, { userId: data.user.id, requestId: crypto.randomUUID() })).status === "moved"; }
-  catch { console.error("auth/callback: owner recovery step failed"); }
+  if (!recovered) {
+    try { recovered = (await recoverOwner(service, { userId: data.user.id, requestId: crypto.randomUUID() })).status === "moved"; }
+    catch { console.error("auth/callback: owner recovery step failed"); }
+  }
   if (recovered) landing = "/admin";
   else try {
     const r = await firstOwner(service, { userId: data.user.id, requestId: crypto.randomUUID(), configuredEmail: configuredFirstOwner() });

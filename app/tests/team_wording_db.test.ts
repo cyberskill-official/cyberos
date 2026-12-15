@@ -52,7 +52,7 @@ describe("the database's sentences name the organization owner in the glossary's
     for (const t of ["No evidence reviewer is designated for this project; nobody can record assessments (the organization owner designates one).",
       // 0147: the owner refusals carry their declared code first, the words kept; grant_god's is GOD's own not_owner sentence
       "ERR_FORBIDDEN: [core:not_owner] not the organization owner",
-      "ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.",
+      "ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD.",
       "ERR_FORBIDDEN: [core:not_owner] only the organization owner sees the seed load"]) expect(texts).toContain(t);
     expect(texts.some((t) => t.includes("The system is read-only until the organization owner ends it."))).toBe(true);
   });

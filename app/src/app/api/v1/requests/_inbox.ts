@@ -16,9 +16,14 @@ export type ApprovalRequest = {
   package_id: string | null; delivery_id: string | null;
   reason: string; if_granted: string; if_declined: string; raised_by: string; raised_by_name: string | null; raised_at: string;
   state: RequestState; closed_at: string | null; granter: string | null;
-  grants: { id: string; decision: GrantDecision; person: string; at: string; corrects: string | null }[];
+  /** person is the person the grant is recorded for; holder_id the GOD holder who granted it for S, else null (D-083). */
+  grants: { id: string; decision: GrantDecision; person: string; holder_id: string | null; at: string; corrects: string | null }[];
+  /** Only in the inbox: true when the reader is a current GOD holder who sees the request because S grants it (D-083). The reader
+   *  grants it for S, or makes the gate's own act for S, and does not decline it. */
+  as_holder?: boolean;
 };
-/** The inbox (the requests who_grants names the actor for) and the requests the actor raised. */
+/** The inbox (the requests who_grants names the actor for, and for a current GOD holder the requests S grants other than a GOD act
+ *  request) and the requests the actor raised. */
 export type RequestsView = { inbox: ApprovalRequest[]; raised: ApprovalRequest[] };
 type Answer = { status: string; request: ApprovalRequest; reason?: string; grant_id?: string; made_stale?: number };
 

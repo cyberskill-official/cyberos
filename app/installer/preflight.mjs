@@ -198,14 +198,26 @@ export function verifyRelease(archive, signature, signer) {
   const { files, links } = readArchive(archive);
   if (!files.has("release.json")) throw new PreflightError("the archive has no release.json");
   let manifest;
-  try { manifest = JSON.parse(files.get("release.json").toString("utf8")); } catch { throw new PreflightError("release.json is not JSON"); }
+  const manifestText = files.get("release.json").toString("utf8");
+  try { manifest = JSON.parse(manifestText); } catch { throw new PreflightError("release.json is not JSON"); }
   files.delete("release.json");
   if (!manifest || typeof manifest !== "object" || manifest.format !== FORMAT || typeof manifest.version !== "string" || !VERSION.test(manifest.version))
     throw new PreflightError(`release.json is not a ${FORMAT} manifest with a version`);
   // a candidate names its number N (sdd-vX.Y.Z-candidate.N, DEC-247), a release names none
   if (manifest.candidate === true) {
-    if (!Number.isInteger(manifest.candidate_number) || manifest.candidate_number < 1 || manifest.candidate_number > 999999)
-      throw new PreflightError("release.json marks a candidate without its candidate_number");
+    // JSON.parse reads 1.0 and 1e0 as the integer 1, and the Python tools refuse them. The text must write each
+    // candidate_number as an integer (candidate-numbering-lows)
+    // A wrong value shows as JSON.stringify gives it. A value that is too large shows as Infinity, as in Python. Python's
+    // json.dumps can show other wrong values in a different text form, for example 0.0 or {"a": 1}. A good value in a wrong
+    // text form shows as the text writes it. (review round 3 L-1, review round 4 F-2, review round 5 L-4, L-5)
+    if (!("candidate_number" in manifest)) throw new PreflightError("release.json marks a candidate without its candidate_number");
+    const n = manifest.candidate_number;
+    if (!Number.isInteger(n) || n < 1 || n > 999999)
+      throw new PreflightError(`release.json writes candidate_number as ${typeof n === "number" && !Number.isFinite(n) ? String(n) : JSON.stringify(n)}; write it as an integer from 1 to 999999`);
+    const written = [...manifestText.matchAll(/"candidate_number"\s*:\s*([^,}\s]*)/g)].map((m) => m[1]);
+    if (!written.length) throw new PreflightError("release.json writes the candidate_number key in an escaped form; write the key as plain text");
+    const bad = written.find((w) => !/^[1-9][0-9]{0,5}$/.test(w));
+    if (bad !== undefined) throw new PreflightError(`release.json writes candidate_number as ${bad}; write it as an integer from 1 to 999999`);
   } else if (manifest.candidate !== false || "candidate_number" in manifest) throw new PreflightError("release.json is neither a release nor a numbered candidate");
   const entries = manifest.files;
   if (!Array.isArray(entries) || entries.some((f) => !f || typeof f !== "object" || typeof f.path !== "string")) throw new PreflightError("release.json lists no files");

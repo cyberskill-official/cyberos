@@ -415,7 +415,14 @@ DANGER_KINDS = {
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API",
+    # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19). The tool finds this kind only when
+    # [roles] god of the base tip lists a holder. A kept change needs an approval by the approver. This is true also
+    # when a holder wrote the pull request.
+    "kept": "a change kept for the approver: any change of sdd/sdd.toml (Q30 A, DEC-503), a decision row whose actor cell "
+            "names the approver with no holder label or cannot be read, a progress row with main-schema:, or an "
+            "authorized-packages: line whose decision row is kept or missing",
 }
+KEPT = "kept"   # the kind of a change kept for the approver (review_evidence.py reads it)
 # the agent discipline files (DEC-429): AGENTS.md and CLAUDE.md at any depth, every path under a .claude/ directory,
 # .mcp.json at any depth, the script of the SessionStart hook, and the agent guide
 DISCIPLINE_NAMES = ("agents.md", "claude.md", ".mcp.json")   # compared casefolded, at any depth
@@ -510,8 +517,9 @@ def _strings(value, default):
 
 def base_lists(root, tip):
     """The lists that judge a pull request, read from sdd/sdd.toml as committed at the base tip, never from the pull
-    request: the approved paths, the records files, the migrations directory and the names of the person who acts
-    (the approver and the GOD holders). A missing or mistyped value is the kit's default."""
+    request: the approved paths, the records files, the migrations directory, the names of the person who acts (the
+    approver and the GOD holders), the approver, and the holders (sdd_config.holders(): the entries of [roles] god other
+    than the approver). A missing or mistyped value is the kit's default."""
     data, _ = toml_at(root, tip)
     d = sdd_config.DEFAULTS
     approved = _strings(_table(data, "approved").get("paths"), d["approved"]["paths"])
@@ -520,16 +528,27 @@ def base_lists(root, tip):
     migrations = _table(data, "implementation").get("migrations", d["implementation"]["migrations"])
     roles = _table(data, "roles")
     people = _strings(roles.get("approver"), []) + _strings(roles.get("god"), [])
+    approver = roles.get("approver") if isinstance(roles.get("approver"), str) else ""
+    holders = sdd_config.holders({"approver": approver, "god": _strings(roles.get("god"), [])})
     return ([a.rstrip("/") for a in approved if a.strip("/")], records,
-            migrations.rstrip("/") if isinstance(migrations, str) else "", [p for p in people if p.strip()])
+            migrations.rstrip("/") if isinstance(migrations, str) else "", [p for p in people if p.strip()],
+            approver.strip(), holders)
 
 
-def _actor_names_person(line, people):
+def _actor_names_person(line, people, approver="", holders=()):
     """True when the actor cell of a progress row (its fifth cell) names one of `people`: the first word of a name, as
-    a whole word, casefolded. A line that is not a row of six cells is judged as a whole."""
+    a whole word, casefolded. A line that is not a row of six cells is judged as a whole. The name of a holder (an entry
+    of `holders`) counts only in its holder label "<holder> for <approver>", so the holder's other progress rows are not
+    acts of the approver (REQ-MERGE-06)."""
     cells = sdd_config.cells(line)
     text = cells[4] if len(cells) >= 6 else line
-    return any(re.search(r"(?<!\w)" + re.escape(name.split()[0].casefold()) + r"(?!\w)", text.casefold()) for name in people)
+    held = {sdd_config.person(h) for h in holders}
+    for name in people:
+        if sdd_config.person(name) in held:
+            if sdd_config.holder_label(text, approver, [name]): return True
+            continue
+        if re.search(r"(?<!\w)" + re.escape(name.split()[0].casefold()) + r"(?!\w)", text.casefold()): return True
+    return False
 
 
 def _grammar():
@@ -543,20 +562,44 @@ def _grammar():
     return records_grammar
 
 
-def records_act(kind, line, people):
-    """Why a records line (added, changed or removed) records an act of the approver ([roles] approver), or None
-    (REQ-MERGE-01 (f))."""
+def decision_kept(line, approver, holders):
+    """True when a decision row is kept for the approver (REQ-MERGE-06): its actor cell (the fourth cell) names the
+    approver with no holder label, or it cannot be read (fewer than five cells, no DEC id, or an empty actor cell: fail
+    closed). With no approver name (an empty `approver`), each row is kept (fail closed). A row of a holder labelled
+    "<holder> for <approver>" alone is not kept."""
+    if not str(approver).strip(): return True
+    cells = sdd_config.cells(line, 5)
+    if len(cells) < 5 or not re.fullmatch(r"DEC-\d+", cells[0]) or not cells[3].strip():
+        return True
+    return sdd_config.names_approver_unlabelled(cells[3], approver, holders)
+
+
+def records_act(kind, line, people, approver="", holders=(), decision=None):
+    """None when a records line (added, changed or removed) records no act of the approver ([roles] approver); else
+    (why, kept) (REQ-MERGE-01 (f)). `kept` is True only when `holders` is not empty and the line is kept for the
+    approver (REQ-MERGE-06): a decision row that decision_kept() keeps, a progress row with main-schema:, or an
+    authorized-packages: line whose decision row, as `decision` (a callable: DEC id -> [rows] in the merge result)
+    returns it, is kept or missing. The other reasons keep the change dangerous but are not kept."""
     records_grammar = _grammar()
     if kind == "decisions":
-        return "a decision row" if line.lstrip().startswith("|") else None
+        if not line.lstrip().startswith("|"): return None
+        return "a decision row", bool(holders) and decision_kept(line, approver, holders)
     if kind == "progress":
-        if records_grammar.GATE_VERDICT.search(line) or records_grammar.GATE_VERDICT_OLD.search(line): return "a gate verdict"
-        if records_grammar.CONSTITUTION_ADOPTED.search(line): return "a constitution adoption"
-        if records_grammar.OVERRIDE.search(line): return "an override: token"
-        if records_grammar.MAIN_SCHEMA.search(line): return "a main-schema: token"
-        if line.lstrip().startswith("|") and _actor_names_person(line, people): return "an actor cell that names the approver"
+        kept = bool(holders) and bool(records_grammar.MAIN_SCHEMA.search(line))   # DEC-499 Q19 A
+        if records_grammar.GATE_VERDICT.search(line) or records_grammar.GATE_VERDICT_OLD.search(line): return "a gate verdict", kept
+        if records_grammar.CONSTITUTION_ADOPTED.search(line): return "a constitution adoption", kept
+        if records_grammar.OVERRIDE.search(line): return "an override: token", kept
+        if records_grammar.MAIN_SCHEMA.search(line): return "a main-schema: token", kept
+        if line.lstrip().startswith("|") and _actor_names_person(line, people, approver, holders):
+            return "an actor cell that names the approver", False
         return None
-    return "an authorized-packages: line" if records_grammar.AUTHORIZED_PACKAGES.search(line) else None
+    m = records_grammar.AUTHORIZED_PACKAGES.search(line)
+    if not m: return None
+    if not holders: return "an authorized-packages: line", False
+    # a digit after the id ("DEC-1000" read as DEC-100) names no row that can be read: the row is missing (kept)
+    cut = m.end(2) < len(line) and line[m.end(2)].isdigit()
+    rows = decision(m.group(2)) if decision and not cut else []
+    return "an authorized-packages: line", not rows or any(decision_kept(r, approver, holders) for r in rows)
 
 
 def tool_path(path):
@@ -596,6 +639,18 @@ def path_kinds(path, approved):
     return out
 
 
+def _decision_rows(root, rev, rel):
+    """A callable: a DEC id -> the rows of the decision log `rel` as `rev` (the merge result) holds it whose first cell
+    is that id. The log is read once, when first asked; a log that `rev` does not hold has no rows. A git failure stops
+    the check (text_at, fail closed)."""
+    rows = {}
+    def lookup(dec_id):
+        if "text" not in rows:
+            rows["text"] = text_at(root, rev, rel) or ""
+        return [l for l in rows["text"].splitlines() if l.lstrip().startswith("|") and sdd_config.raw_cells(l)[0] == dec_id]
+    return lookup
+
+
 def dangerous_changes(root, base, head):
     """[(kind, detail)]: the dangerous changes of a pull request whose head commit is `head`, into the branch whose tip
     is `base` (REQ-MERGE-01; plan §31 items 1 to 3). Empty when it has none. What lands is judged: the merge result
@@ -603,25 +658,33 @@ def dangerous_changes(root, base, head):
     approved paths, the records files and the people are read from the base tip (base_lists); WATCHED and the other
     lists are this file's constants, and review-evidence runs the base branch's copy of this file. Raises SystemExit
     when it cannot tell (fail closed): the caller then treats the pull request as dangerous. Each kind is one of
-    DANGER_KINDS. A migration line is dangerous when it holds a grant function's or table's name as plain text. A
+    DANGER_KINDS. The kind KEPT is found only when [roles] god of the base tip lists a holder (REQ-MERGE-06): a
+    change of sdd/sdd.toml, and each records line that records_act() keeps, also gives a KEPT finding. A migration
+    line is dangerous when it holds a grant function's or table's name as plain text. A
     line that writes the name in another form (an escaped identifier, or dynamic SQL that joins its parts) is not found:
     the database-push grant (REQ-INB-02, DEC-066) is the control for that risk."""
     root = Path(root)
     tip, pairs = merge_pairs(root, base, head)
-    approved, records, migrations, people = base_lists(root, tip)
+    approved, records, migrations, people, approver, holders = base_lists(root, tip)
     found = set()
     for old, new in pairs:
         names = [n for n in must(root, "diff", "--name-only", "--no-renames", "-z", old, new, "--").split("\0") if n]
         for n in names:
             for kind in path_kinds(n, approved): found.add((kind, n))
+        if holders and CONFIG in names:   # Q30 A, DEC-503: any change of sdd/sdd.toml is kept for the approver
+            found.add((KEPT, f"{CONFIG}: any change of it is kept for the approver (Q30 A, DEC-503)"))
         for e in enforcement_changes(root, old, new): found.add(("gate-rule", e))
+        decision = _decision_rows(root, new, records[0]) if holders and records else None
         for key, rel in zip(RECORDS_KEYS, records):
             if rel not in names: continue
             removed, added = diff_lines(root, old, new, rel)
             for sign, lines in (("-", removed), ("+", added)):
                 for line in lines:
-                    why = records_act(key, line, people)
-                    if why: found.add(("records", f"{rel}: {sign} {why}: {line[:120]}"))
+                    act = records_act(key, line, people, approver, holders, decision)
+                    if not act: continue
+                    why, kept = act
+                    found.add(("records", f"{rel}: {sign} {why}: {line[:120]}"))
+                    if kept: found.add((KEPT, f"{rel}: {sign} {why}: {line[:120]}"))
         _, added = diff_lines(root, old, new)
         for line in added:
             if NOSEM in line.casefold(): found.add(("nosem", line.strip()[:120]))

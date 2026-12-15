@@ -1111,6 +1111,7 @@ import governed_paths as gp
 DANGER_TOML = ('[implementation]\ndir = "app"\nmigrations = "app/supabase/migrations"\n\n[repository]\n'
                'governed = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md", ".claude", ".mcp.json"]\n\n'
                '[roles]\napprover = "Stephen Cheng"\ngod = ["Stephen Cheng"]\n')
+HOLDER_TOML = DANGER_TOML.replace('god = ["Stephen Cheng"]', 'god = ["Stephen Cheng", "cyberskill-agent"]')
 PROGRESS_ROW = "| PRG-0002 | 2026-12-07 10:00 +07 | {subject} | reported complete | {actor} | none |\n"
 
 
@@ -1340,7 +1341,111 @@ class DangerousChanges(unittest.TestCase):
 
     def test_every_kind_is_declared(self):
         self.assertEqual(set(gp.DANGER_KINDS), {"gate-rule", "github", "config", "tool", "approved-text", "records",
-                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file"})
+                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "kept"})
+        self.assertEqual(gp.KEPT, "kept")
+
+    # --- a GOD holder (REQ-MERGE-06, AC-GRANT-02, plan §6 row GRANT-02; T-MERGE01-19) -----------------------------------
+    def holder_base(self):
+        """The base lists a holder in [roles] god, and holds the decision rows DEC-001 (the approver's) and DEC-002 (the
+        holder's, labelled "for" the approver)."""
+        self.write("sdd/sdd.toml", HOLDER_TOML)
+        rel = "sdd/records/decisions.md"
+        self.write(rel, self.append(rel, "| DEC-001 | t | **x** | Stephen Cheng | e |\n"
+                                         "| DEC-002 | t | **x** | cyberskill-agent for Stephen Cheng (analyst) | e |\n"))
+        self.commit("holder"); self.base = git(self.root, "rev-parse", "HEAD")
+
+    def found(self, edits):
+        head = self.branch("pr", edits)
+        return gp.dangerous_changes(self.root, "main", head)
+
+    def test_kept_decision_rows(self):   # records_act: the approver's own row and an unreadable row are kept
+        self.holder_base()
+        rel = "sdd/records/decisions.md"
+        for actor, kept in (("Stephen Cheng", True), ("Stephen Cheng (verdict); Claude (record)", True),
+                            ("cyberskill-agent for Stephen Cheng (analyst)", False), ("Claude (analyst)", False),
+                            ("Stephen Cheng; cyberskill-agent for Stephen Cheng", True), ("", True),
+                            ("Stephen(verdict)Cheng", True), ("Stephen)Cheng", True)):   # review H-1: as status.py reads it
+            with self.subTest(actor=actor):
+                kinds = {k for k, _ in self.found({rel: self.append(rel, f"| DEC-003 | t | **d** | {actor} | e |\n")})}
+                self.assertEqual(kinds, {"records", "kept"} if kept else {"records"})
+        for line in ("| DEC-003 | t | **d** |\n", "| no id | t | d | cyberskill-agent for Stephen Cheng | e |\n"):
+            with self.subTest(unreadable=line):   # fail closed
+                self.assertEqual({k for k, _ in self.found({rel: self.append(rel, line)})}, {"records", "kept"})
+        row = "| DEC-003 | t | **d** | Claude (analyst) | e |"
+        for approver in ("", "   "):   # review of 2d119b94e, L-1: with no approver name, each row is kept (fail closed)
+            with self.subTest(approver=approver):
+                self.assertTrue(gp.decision_kept(row, approver, ["cyberskill-agent"]))
+        self.assertFalse(gp.decision_kept(row, "Stephen Cheng", ["cyberskill-agent"]))
+
+    def test_kept_progress_rows(self):   # main-schema: is kept; the other reasons stay dangerous and are not kept
+        self.holder_base()
+        rel = "sdd/records/progress.md"
+        for subject, actor, want in (("pushed main-schema:0088_x", "cyberskill-agent for Stephen Cheng", {"records", "kept"}),
+                                     ("Override: C-11 main-schema:0088_x", "Claude", {"records", "kept"}),
+                                     ("gate:1 verdict:approve subject:abcdef1", "cyberskill-agent for Stephen Cheng", {"records"}),
+                                     ("CONSTITUTION v0.16 - ADOPTED", "Claude", {"records"}),
+                                     ("Override: C-11", "cyberskill-agent for Stephen Cheng", {"records"}),
+                                     ("screenshot", "Stephen Cheng (read-back)", {"records"}),
+                                     ("x", "cyberskill-agent for Stephen Cheng (analyst)", {"records"}),
+                                     # a holder's own progress row that does not read "for" the approver is not dangerous
+                                     ("task:T-X done", "cyberskill-agent (implementer)", set()),
+                                     ("task:T-X done", "CyberSkill-Agent (implementer)", set())):
+            with self.subTest(subject=subject, actor=actor):
+                kinds = {k for k, _ in self.found({rel: self.append(rel, PROGRESS_ROW.format(subject=subject, actor=actor))})}
+                self.assertEqual(kinds, want)
+
+    def test_kept_authorized_packages_lines(self):   # kept when the decision row it names is kept or missing
+        self.holder_base()
+        rel, dec = "sdd/records/standing.md", "sdd/records/decisions.md"
+        for edits, kept in (({rel: self.append(rel, "authorized-packages: SDD-X-01 — DEC-001\n")}, True),
+                            ({rel: self.append(rel, "authorized-packages: SDD-X-01 — DEC-002\n")}, False),
+                            ({rel: self.append(rel, "authorized-packages: SDD-X-01 — DEC-009\n")}, True),   # missing
+                            ({rel: self.append(rel, "authorized-packages: SDD-X-01 — DEC-0021\n")}, True),   # review L-4: no DEC-002
+                            # the row as the merge result holds it: the pull request adds a holder's row and names it
+                            ({rel: self.append(rel, "authorized-packages: SDD-X-01 — DEC-003\n"),
+                              dec: self.append(dec, "| DEC-003 | t | **g** | cyberskill-agent for Stephen Cheng (analyst) | e |\n")}, False),
+                            ({rel: self.append(rel, "authorized-packages: SDD-X-01 — DEC-003\n"),
+                              dec: self.append(dec, "| DEC-003 | t | **g** |\n")}, True)):   # unreadable
+            with self.subTest(edits=edits):
+                found = self.found(edits)
+                lines = [d for k, d in found if k == "kept" and "authorized-packages" in d]
+                self.assertEqual(bool(lines), kept, found)
+                self.assertTrue(any(k == "records" and "authorized-packages" in d for k, d in found), found)
+
+    def test_a_change_of_the_configuration_is_kept(self):   # Q30 A, DEC-503: any change, a comment too
+        self.holder_base()
+        self.assertEqual(self.kinds({"sdd/sdd.toml": HOLDER_TOML + "# a comment\n"}), {"config", "kept"})
+        self.assertEqual(self.kinds({"app/b.ts": "export {}\n"}), set())
+
+    def test_no_holder_no_change(self):   # a project whose [roles] god lists only its approver sees no change
+        rel = "sdd/records/decisions.md"
+        self.assertEqual(self.kinds({rel: self.append(rel, "| DEC-003 | t | **d** | Stephen Cheng | e |\n")}), {"records"})
+        self.assertEqual(self.kinds({"sdd/sdd.toml": DANGER_TOML + "# a comment\n"}), {"config"})
+        rel = "sdd/records/progress.md"
+        self.assertEqual(self.kinds({rel: self.append(rel, PROGRESS_ROW.format(subject="pushed main-schema:0088_x", actor="Claude"))}),
+                         {"records"})
+        rel = "sdd/records/standing.md"
+        self.assertEqual(self.kinds({rel: self.append(rel, "authorized-packages: SDD-X-01 — DEC-009\n")}), {"records"})
+
+    def test_the_holders_come_from_the_base(self):   # a pull request that adds a holder is judged without it
+        rel = "sdd/records/progress.md"
+        found = self.found({"sdd/sdd.toml": HOLDER_TOML,
+                            rel: self.append(rel, PROGRESS_ROW.format(subject="x", actor="cyberskill-agent (implementer)"))})
+        self.assertNotIn("kept", {k for k, _ in found})
+        self.assertEqual(gp.base_lists(self.root, self.base)[4:], ("Stephen Cheng", []))
+        self.holder_base()
+        self.assertEqual(gp.base_lists(self.root, self.base)[4:], ("Stephen Cheng", ["cyberskill-agent"]))
+
+    def test_records_act_returns_why_and_kept(self):
+        people, approver, holders = ["Stephen Cheng", "Stephen Cheng", "cyberskill-agent"], "Stephen Cheng", ["cyberskill-agent"]
+        row = "| DEC-001 | t | d | Stephen Cheng | e |"
+        self.assertEqual(gp.records_act("decisions", row, people), ("a decision row", False))
+        self.assertEqual(gp.records_act("decisions", row, people, approver, holders), ("a decision row", True))
+        self.assertIsNone(gp.records_act("decisions", "text", people, approver, holders))
+        line = "authorized-packages: SDD-X-01 — DEC-001"
+        self.assertEqual(gp.records_act("standing", line, people, approver, holders, lambda i: [row]), ("an authorized-packages: line", True))
+        self.assertEqual(gp.records_act("standing", line, people, approver, holders, None), ("an authorized-packages: line", True))
+        self.assertEqual(gp.records_act("standing", line, people), ("an authorized-packages: line", False))
 
     def test_the_merge_result_is_judged(self):
         # the base branch adds a decision row after the pull request's branch point: the pull request does not land it

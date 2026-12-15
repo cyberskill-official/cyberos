@@ -82,11 +82,12 @@ export function release({ version = "1.0.0", migrations = MIGRATIONS, edit }: { 
   return r;
 }
 
-/** The archive of a release (sorted by name, as the release tool writes it). */
-export function archiveOf(r: Release): Buffer {
+/** The archive of a release (sorted by name, as the release tool writes it). `text` edits the text of release.json after
+ *  JSON.stringify writes it, for a manifest that JSON.stringify cannot write (a number written as 1.0). */
+export function archiveOf(r: Release, text: (json: string) => string = (t) => t): Buffer {
   const all = new Map<string, Entry>();
   for (const [name, data] of r.files) all.set(name, { name, data });
   for (const [name, link] of r.links) all.set(name, { name, link });
-  all.set("release.json", { name: "release.json", data: Buffer.from(JSON.stringify(r.manifest, null, 2) + "\n") });
+  all.set("release.json", { name: "release.json", data: Buffer.from(text(JSON.stringify(r.manifest, null, 2) + "\n")) });
   return tarGz([...all.keys()].sort().map((k) => all.get(k)!));
 }

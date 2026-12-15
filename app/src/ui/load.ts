@@ -115,7 +115,10 @@ export async function viewerRoles(projectId: string): Promise<{ roles: RoleId[];
 }
 
 /** Whether a workstation profile (route class local) is selected in one of the person's current projects: My workstation is then up
- *  front in the frame (REQ-DAY-02). A failed read counts as selected, so the link stays up front. */
+ *  front in the frame (REQ-DAY-02). This read opens on a failure, by design (spec REQ-UI-03 (8), AC-104): a failed read counts as
+ *  selected, so the link stays up front and not behind "More". A step that the server then refuses is better than a step that the
+ *  person has and does not see. The module state is the other way: a failed read of it reads as off (shownState).
+ *  tests/ui/load.test.ts pins both. */
 export async function workstationSelected(actorId: string): Promise<boolean> {
   try { return await selectedIn(actorId); } catch { return true; }
 }
@@ -134,7 +137,9 @@ async function selectedIn(actorId: string): Promise<boolean> {
 }
 
 /** Whether AI is on for the project's discovery (discoveryAiState: not paused, an enabled default profile): Discover is then up front
- *  on the draft (REQ-DAY-02). A failed read counts as on, so the tab stays up front. */
+ *  on the draft (REQ-DAY-02). This read opens on a failure, by design (spec REQ-UI-03 (8), AC-104): a failed read counts as on, so
+ *  the tab stays up front and not behind "More". The module state is the other way: a failed read of it reads as off (shownState).
+ *  tests/ui/load.test.ts pins both. */
 export async function aiOn(projectId: string): Promise<boolean> {
   try {
     const db = transitionClient();

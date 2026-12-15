@@ -131,13 +131,24 @@ describe("only the reader sets the channel (ADR-017 point 4; DEC-248 clause 1)",
     expect(takers.filter((r) => r.fn === "is_current_god").map((r) => r.args)).toEqual(["p_user uuid, p_channel text"]);
   });
   it("each approval function refuses each channel but session before anything else; S's four with god:session_only", () => {
+    const USED_ACT_FUNCTIONS: readonly string[] = ["approve_god_act", "create_direction_token"];
     for (const fn of APPROVAL_FUNCTIONS) {
       const forms = routines.filter((r) => r.fn === fn);
       expect(forms.length, fn).toBeGreaterThan(0);
       const code = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(fn) ? "god:session_only" : "channel:approval_needs_session";
       for (const r of forms) {
         const first = /^\s*(?:declare[\s\S]*?)?begin\s+([\s\S]*?end if;)/i.exec(r.body)?.[1] ?? "";
-        expect(first, fn).toMatch(/^if p_channel is distinct from 'session' then\s+raise exception 'ERR_FORBIDDEN: \[([a-z_:]+)\]/);
+        // revision v0.30 (R7; spec REQ-GOD-11): approve_god_act and create_direction_token first use the act that the call names,
+        // then ask god_set_aside for the code before they raise it. Nothing else comes before.
+        if (USED_ACT_FUNCTIONS.includes(fn)) {
+          expect(first, fn).toMatch(/^if (?:p_god_act is not null and \()?p_channel is distinct from 'session'/);
+          expect(r.body.replace(/--.*$/gm, ""), fn).toMatch(/if (?:p_channel is distinct from 'session' and )?not god_set_aside\('channel:approval_needs_session', '[a-z_]+', [a-z_():]+\) then\s+raise exception 'ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
+          continue;
+        }
+        // S's four ask god_set_aside for god:session_only (revision v0.29; T-GOD03-02); the others ask nothing
+        expect(first, fn).toMatch(code === "god:session_only"
+          ? /^if p_channel is distinct from 'session' and not god_set_aside\('god:session_only', '[a-z_]+', [a-z_():]+\) then\s+raise exception 'ERR_FORBIDDEN: \[([a-z_:]+)\]/
+          : /^if p_channel is distinct from 'session' then\s+raise exception 'ERR_FORBIDDEN: \[([a-z_:]+)\]/);
         expect(/\[([a-z_:]+)\]/.exec(first)![1], fn).toBe(code);
       }
     }
@@ -188,7 +199,8 @@ describe("a route never asks about the actor's GOD holding without the channel (
 });
 
 describe("each route that calls an approval function is an approval route (REQ-CH-06; ADR-017 point 4)", () => {
-  const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app/api")) && f.endsWith(`${sep}route.ts`));
+  // every route file of the application: the pairing routes are under /connect, outside /api (T-CH01-02)
+  const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app")) && f.endsWith(`${sep}route.ts`));
   it("each approval function is called in src by one exported wrapper or by a route", () => {
     const calls = srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn));
     expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(APPROVAL_FUNCTIONS));
@@ -280,7 +292,7 @@ describe("each route that calls an approval function is an approval route (REQ-C
         if (holder && at >= 0) work.push({ holder, at }); else bad.push(`${relative(APP, f)}: ${m[3]} through ${client || "?"}`);
       }
     }
-    const NOT_YET_CALLED = ["approvePairing"];
+    const NOT_YET_CALLED: string[] = [];   // approvePairing has its route since T-CH01-02 (/connect/authorize)
     const seen = new Set<string>();
     while (work.length) {
       const { holder, at } = work.pop()!;
@@ -331,6 +343,8 @@ describe("the GOD act runner, the proposal and the channel (REQ-CH-06; ADR-017 p
   it("propose_god_act's two lists are channels.ts's: S's session-only functions, then the other approval functions", () => {
     expect(arrays("propose_god_act")).toEqual([[...SESSION_ONLY_GOD_FUNCTIONS], approvalsOnly]);
     const body = routines.find((r) => r.fn === "propose_god_act")!.body.replace(/--.*$/gm, "");
+    // a session-only function only when the act names god:session_only (revision v0.29; T-GOD03-02)
+    expect(body).toMatch(/array_position\(v_codes, 'god:session_only'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
     expect(body).toMatch(/array_position\(v_codes, 'channel:approval_needs_session'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
   });
 });

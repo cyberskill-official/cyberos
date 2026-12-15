@@ -12,6 +12,7 @@ import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNE
   GOD_STATUS_NEVER_CODES, GOD_CODES, declaredCodeSentence, godRuleCodes, statusRefusalAnswer } from "@/domain/god";
 import { INFERENCE_REFUSAL_CODES } from "@/domain/inference";
 import { APPROVAL_FUNCTIONS } from "@/domain/channels";
+import { ENTITLEMENT_NEVER_SET_ASIDE } from "@/domain/entitlement";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { refusalWords, resultRefusal } from "../connector/refusal";
 import { lexSql } from "./support/sql_text";
@@ -55,7 +56,7 @@ async function refusedAlwaysStatus(code: string, kind: string, id: string, call:
   await run(async () => { expect(await call()).toMatchObject(refused); }, [["C-26"], kind, id]);
 }
 // every rule code a GOD act names and every code never set aside: an act naming them all sets aside every settable rule
-const every = () => [...Object.keys(godRuleCodes()), ...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_STATUS_NEVER_CODES)];
+const every = () => [...Object.keys(godRuleCodes()), ...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_STATUS_NEVER_CODES), ...ENTITLEMENT_NEVER_SET_ASIDE];
 const status = async (sql: string, params: unknown[]) => (await one<{ r: Record<string, unknown> }>(sql, params)).r;
 const device = async (user: string) => (await one<{ id: string }>(
   `insert into devices (user_id, name, token_hash) values ($1, 'fixture', $2) returning id`, [user, randomUUID().replace(/-/g, "").padEnd(64, "0")])).id;
@@ -91,9 +92,9 @@ describe("the declarations: SDD's codes, the status-form codes and the never lis
       for (const c of Object.keys(GOD_NOT_A_RULE_CODES)) expect((await one<{ y: boolean }>(`select god_set_aside($1, 'users', $2::text) as y`, [c, U.demo])).y, c).toBe(false);
     }, [every().concat(Object.keys(GOD_NOT_A_RULE_CODES)), "users", U.demo]);
   });
-  it("the never list is declared once: god_never_set_aside() holds the god: codes and the status-form codes; god_set_aside answers no for each", async () => {
+  it("the never list is declared once: god_never_set_aside() holds the god: codes, the status-form codes and the entitlement's (T-ENT01-01); god_set_aside answers no for each", async () => {
     const rows = (await q<{ code: string }>(`select code from god_never_set_aside()`)).map((r) => r.code);
-    expect(rows.sort()).toEqual([...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_STATUS_NEVER_CODES)].sort());
+    expect(rows.sort()).toEqual([...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_STATUS_NEVER_CODES), ...ENTITLEMENT_NEVER_SET_ASIDE].sort());
     await run(async () => {
       for (const c of rows) expect((await one<{ y: boolean }>(`select god_set_aside($1, 'users', $2::text) as y`, [c, U.demo])).y, c).toBe(false);
       expect((await one<{ y: boolean }>(`select god_set_aside('sdd:not_approver', 'users', $1::text) as y`, [U.demo])).y).toBe(true);
@@ -119,7 +120,9 @@ describe("the declarations: SDD's codes, the status-form codes and the never lis
   it("the causes of god:not_owner each have a sentence and a remedy, also listed under not_owner (who is or becomes S)", () => {
     const also = GOD_CODES.not_owner.also.map((a) => a.sentence);
     for (const [k, c] of Object.entries(GOD_NOT_OWNER_CAUSES)) {
-      expect(c.sentence, k).toMatch(/also not by a GOD act\.$/);
+      // revision v0.29 (T-GOD03-01): a GOD act sets each cause aside, so no sentence says "also not by a GOD act"
+      expect(c.sentence, k).toMatch(/^[A-Z].*\.$/);
+      expect(c.sentence, k).not.toMatch(/also not by a GOD act/);
       expect(also, k).toContain(c.sentence);
     }
   });
@@ -400,10 +403,12 @@ describe("a check of another record is never set aside by an act on another subj
       expect((await ask("C-06-membership", "exports", unrelated)).r).toBe(false);
       expect((await ask("C-06-membership", "projects", project)).r).toBe(false);   // the parent of the subject is not bound
     }, [["C-06-membership"], "package_revisions", rev]);
-    // the extra guard: a row of another project is never bound, also when the act's operation wrote it
+    // the set-aside counts in every project that the act names (T-GOD03-05; DEC-427): a row of another project that the act's own
+    // operation wrote is bound as one of this project is. A row of another project that it did not write stays unbound (control)
     await run(async () => {
-      const written = await exportRow(other, await runRequest());
-      expect((await ask("C-06-membership", "exports", written)).r).toBe(false);
+      const written = await exportRow(other, await runRequest()); const theirs = await exportRow(other, rid());
+      expect((await ask("C-06-membership", "exports", written)).r).toBe(true);
+      expect((await ask("C-06-membership", "exports", theirs)).r).toBe(false);
     }, [["C-06-membership"], "package_revisions", rev]);
     // the act's subject is a conversation: no entry binds an export to it, also one the act's operation wrote
     const draft = (await status(`select create_draft($1, 'D', $2, $3) as r`, [project, U.demo, rid()])).draft_id as string;
@@ -643,11 +648,15 @@ describe("an operation that reaches a check of another record: the act's own sub
 });
 
 describe("the status-form refusals answer declared codes (DEC-398, DEC-403)", () => {
-  it("who is S: a cause of god:not_owner, never set aside (first_owner, hand_over_org_admin, start_owner_recovery)", async () => {
+  it("who is S: a cause of god:not_owner (first_owner never set aside; hand_over_org_admin set aside only by an act that names god:not_owner on the person; start_owner_recovery)", async () => {
     const closed = { status: "refused", reason: "god:not_owner", cause: "closed" };
     await run(async () => { expect(await status(`select first_owner($1, $2) as r`, [U.demo, rid()])).toEqual(closed); }, [every(), "users", U.demo]);
+    // the handover's causes: an act that names god:not_owner sets them aside (revision v0.29; T-GOD03-02:
+    // tests/god_set_aside_core.test.ts); every other code, and god:not_owner on another person, does not
     const self = { status: "refused", reason: "god:not_owner", cause: "self" };
-    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [every(), "users", U.stephen]);
+    const notOwner = () => every().filter((c) => c !== "god:not_owner");
+    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [notOwner(), "users", U.stephen]);
+    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [every(), "users", U.demo]);
     const fresh = await person(false);
     await run(async () => {
       expect(await status(`select hand_over_org_admin($1, $2, $3) as r`, [fresh, U.stephen, rid()])).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-admitted" });
@@ -782,6 +791,7 @@ describe("statusRefusalAnswer answers a status-form refusal as the raised form i
     expect(statusRefusalAnswer("sdd:pairing_invalid")?.message).toBe(`[sdd:pairing_invalid] ${GOD_STATUS_NEVER_CODES["sdd:pairing_invalid"]}`);
   });
   it("god:not_owner takes its cause's sentence; an unknown cause the code's own; an undeclared reason none", () => {
+    expect(statusRefusalAnswer("god:not_owner", "self")?.reason).toBe("god:not_owner");   // qualified, as the raised form (REQ-UI-02)
     expect(statusRefusalAnswer("god:not_owner", "self")?.message).toBe(`[god:not_owner] ${GOD_NOT_OWNER_CAUSES.self.sentence}`);
     expect(statusRefusalAnswer("god:not_owner", "closed")?.message).toMatch(/^\[god:not_owner\] The first-owner step is closed/);
     expect(statusRefusalAnswer("god:not_owner", "nope")?.message).toBe(`[god:not_owner] ${GOD_CODES.not_owner.sentence}`);

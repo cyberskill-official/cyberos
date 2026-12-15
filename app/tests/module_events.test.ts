@@ -410,8 +410,13 @@ describe("memberships.ended_by: who ended a membership (T-MOD01-05)", () => {
 
 describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-015 points 2 and 3, ADR-016 point 3)", () => {
   it("publish_event is the only function that writes the stream, and with read_module_events the only one that names it", () => {
-    const naming = [...functionBodies].filter(([, b]) => /\bmodule_events\b/.test(b)).map(([n]) => n).sort();
+    // god_kind_names gives each record kind its plain name (T-GOD03-04, migration 0182); it names the table as a word, and it
+    // neither reads nor writes the stream, so the scan reads it without that one name
+    const naming = [...functionBodies]
+      .filter(([n, b]) => /\bmodule_events\b/.test(n === "god_kind_names" ? b.replace('"module_events": "module record events",', "") : b))
+      .map(([n]) => n).sort();
     expect(naming).toEqual(["publish_event", "read_module_events"]);
+    expect(functionBodies.get("god_kind_names")).toContain('"module_events": "module record events",');
     expect(functionBodies.get("read_module_events")).not.toMatch(/insert\s+into|update\s+module_events|delete\s+from/i);
   });
   it("publish_event takes the stream's lock and no other; nothing else takes it; only the GOD record's writer takes that record's lock", () => {
@@ -448,7 +453,9 @@ describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-01
   });
   it("nothing the application serves names the stream's writer, reader or table (comments aside): no route reaches it", () => {
     const hits: string[] = [];
-    const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    // god.ts GOD_RECORD_KIND_NAMES gives the table its plain name for a GOD act's statement (T-GOD03-04); that one line names no
+    // function and reaches no route
+    const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/^ {2}module_events: "module record events",$/m, "");
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/publish_event|read_module_events|module_events|module_stream_readers/.test(code(readFileSync(p, "utf8")))) hits.push(p); } };
     walk(join(APP, "src"));
     expect(hits).toEqual([]);

@@ -1,4 +1,4 @@
--- CyberOS SDD - schema v0, part 174: the runner contract, its work items, its spending and its caps (T-RUN01-01).
+-- CyberOS SDD - schema v0, part 207: the runner contract, its work items, its spending and its caps (T-RUN01-01).
 -- Sources: spec SPEC v0.23 §31 REQ-RUN-01 to REQ-RUN-08, AC-RUN-01, AC-91; REQ-CH-06 (a runner's caps and the clear of its stop
 -- switch are session-only); REQ-AI-01 and REQ-AI-07 (the catalog and the shared budget); ADR-019 points 4 and 6; plan §29 and §6
 -- rows RUN-01 (the API part), 91 (the runner's part) and CH-01 (the runner's session-only acts); DEC-248.
@@ -850,7 +850,7 @@ declare v_def text;
     "runner_spend": "spending reports of runners",
     "runner_spend_refused": "refused spending reports of runners",
     "runner_allowances": "spending allowances of runners",$a$;
-  v_old4 constant text := $a$'grant_request', 'decline_request'])$a$;
+  v_old4 constant text := $a$'set_entitlement_fetch'])$a$;
   v_old5 constant text := $a$    ('submit_delivery', 'submit_delivery', 'packages', 'p_package', null, 'none',
      'Submits the delivered version below for the package named as the subject.',
      'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.')$a$;
@@ -886,22 +886,22 @@ declare v_def text;
     ('report_runner_spend', 'report_runner_spend', 'users', null, null, 'none',
      'Records the spending below for the runner of the agent account named as the subject.',
      'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.')$a$;
-  v_new4 constant text := $a$'grant_request', 'decline_request', 'set_runner', 'clear_runner_stop'])$a$;
+  v_new4 constant text := $a$'set_entitlement_fetch', 'set_runner', 'clear_runner_stop'])$a$;
 begin
   v_def := pg_get_functiondef('reserve_allowance(uuid, numeric, uuid, uuid)'::regprocedure);
-  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then raise exception '0174: anchor not found exactly once in reserve_allowance'; end if;
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then raise exception '0207: anchor not found exactly once in reserve_allowance'; end if;
   execute replace(v_def, v_old, v_new);
   v_def := pg_get_functiondef('god_rule_texts()'::regprocedure);
-  if (length(v_def) - length(replace(v_def, v_old2, ''))) / length(v_old2) <> 1 then raise exception '0174: anchor not found exactly once in god_rule_texts'; end if;
+  if (length(v_def) - length(replace(v_def, v_old2, ''))) / length(v_old2) <> 1 then raise exception '0207: anchor not found exactly once in god_rule_texts'; end if;
   execute replace(v_def, v_old2, v_new2);
   v_def := pg_get_functiondef('god_kind_names()'::regprocedure);
-  if (length(v_def) - length(replace(v_def, v_old3, ''))) / length(v_old3) <> 1 then raise exception '0174: anchor not found exactly once in god_kind_names'; end if;
+  if (length(v_def) - length(replace(v_def, v_old3, ''))) / length(v_old3) <> 1 then raise exception '0207: anchor not found exactly once in god_kind_names'; end if;
   execute replace(v_def, v_old3, v_new3);
   -- set_runner and clear_runner_stop are approvals (channels.ts APPROVAL_FUNCTIONS): propose_god_act's list names them
   v_def := pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)'::regprocedure);
-  if (length(v_def) - length(replace(v_def, v_old4, ''))) / length(v_old4) <> 1 then raise exception '0174: anchor not found exactly once in propose_god_act'; end if;
+  if (length(v_def) - length(replace(v_def, v_old4, ''))) / length(v_old4) <> 1 then raise exception '0207: anchor not found exactly once in propose_god_act'; end if;
   execute replace(v_def, v_old4, v_new4);
   v_def := pg_get_functiondef('god_operations()'::regprocedure);
-  if (length(v_def) - length(replace(v_def, v_old5, ''))) / length(v_old5) <> 1 then raise exception '0174: anchor not found exactly once in god_operations'; end if;
+  if (length(v_def) - length(replace(v_def, v_old5, ''))) / length(v_old5) <> 1 then raise exception '0207: anchor not found exactly once in god_operations'; end if;
   execute replace(v_def, v_old5, v_new5);
 end $patch$;

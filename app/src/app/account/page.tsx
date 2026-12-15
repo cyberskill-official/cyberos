@@ -22,6 +22,9 @@ export default async function AccountPage() {
       <Panel title="My direction tokens">
         <DirectionTokenList tokens={v.data.tokens} who="identity" />
       </Panel>
+      <Panel title="Connected devices">
+        <p>The CLI and MCP clients act with your rights. Each client has its own paired credential. <a href="/connect">Open Connected devices</a> to pair the CLI or to revoke a device.</p>
+      </Panel>
     </Shell>
   );
 }

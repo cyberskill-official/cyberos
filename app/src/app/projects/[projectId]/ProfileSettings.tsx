@@ -8,7 +8,7 @@ export type ProfileRow = { id: string; name: string; runtime: string; model_id: 
 export function ProfileSettings({ projectId, profiles, isApprover }: { projectId: string; profiles: ProfileRow[]; isApprover: boolean }) {
   const { run, busy, region } = useAction({ lead: "Not saved: " });   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const save = (p: ProfileRow, selected: boolean, isDefault: boolean) =>
-    run({ url: `/api/v1/projects/${projectId}/profiles`, body: { profileId: p.id, selected, isDefault } }, `${p.name}: ${selected ? (isDefault ? "selected as the default" : "selected") : "deselected"}.`);
+    run({ url: `/api/v1/projects/${projectId}/profiles`, stateful: true, body: { profileId: p.id, selected, isDefault } }, `${p.name}: ${selected ? (isDefault ? "selected as the default" : "selected") : "deselected"}.`);
   return (
     <Panel title="AI profiles">
       {profiles.length === 0 ? <p>No AI profile is enabled in this installation; AI assistance is off and manual work is unaffected.</p> : (

@@ -1,12 +1,45 @@
 // Sign-out: revokes the session at Supabase Auth and clears the session cookies and the last-use marker, all written
-// with the shared session-cookie options (T-SEC01-01, AC-37). POST only, from the same-origin form in the page chrome: a GET
-// (a link, a prefetch, a cross-site navigation, which SameSite=Lax cookies accompany) signs nobody out; Next.js answers it 405
-// (REC-AUDIT-004 F-039). The redirect is 303 so the browser follows it with a GET.
+// with the shared session-cookie options (T-SEC01-01, AC-37). The route accepts POST only. A GET signs nobody out: a link, a
+// prefetch or a cross-site navigation sends a GET, and SameSite=Lax cookies go with it. Next.js answers a GET 405
+// (REC-AUDIT-004 F-039).
+// Two callers send the POST. The sign-out control in the page frame sends it through the intent sender with
+// `Accept: application/json` (ui/SignOut.tsx). The form fallback (no script) gets a 303 to "/", so the browser follows it with
+// a GET. On each path the route expires every Supabase session cookie that the request carries, by name, and the last-use
+// marker. It does this also when the revocation at Supabase Auth fails, because the client of Supabase then keeps the cookies
+// (T-STATE02-02 review round 4, M-2). The JSON caller gets one of three answers (review round 5, M-1):
+// - 200 and `{"signed_out": true}`: the request had a session, and Supabase Auth revoked it.
+// - 200 and `{"signed_out": true, "had_session": false}`: the request had no session cookie, so there was nothing to revoke.
+//   A second click after a failed revocation gets this answer, so the screen cannot read it as a revocation.
+// - 503 and `{"signed_out": false, "device_cleared": true}`: the revocation failed. This device has no session cookie now, but
+//   the session can stay live at Supabase Auth until it expires. The screen says so and offers no retry.
+// The form caller gets a 303 to the home address. Its address names the same result for the signed-out frame (review round 7,
+// M-1): "/" after a revocation, "/?signout=device" when the request had no session cookie, and "/?signout=unconfirmed" when
+// the revocation failed.
 import { NextResponse } from "next/server";
-import { authClient } from "@/db/server";
+import { authClient, authCookieName, parseCookieHeader, sessionCookieOptions } from "@/db/server";
+/** True when the caller asks for a JSON answer (the intent sender), not for a page (the form). */
+const wantsJson = (req: Request) => (req.headers.get("accept") ?? "").includes("application/json");
+/** The names of the Supabase cookies that the request carries: the auth token, its chunks (.0, .1, ...) and the code verifier
+ *  (`-code-verifier`). The route expires all of them. Only the token and its chunks hold a session (review round 6, L-2). */
+const authCookies = (req: Request) => {
+  const base = authCookieName();
+  const names = [...new Set(parseCookieHeader(req.headers.get("cookie")).map((c) => c.name).filter((n) => n === base || n.startsWith(`${base}.`) || n.startsWith(`${base}-`)))];
+  return { names, hadSession: names.some((n) => n === base || n.startsWith(`${base}.`)) };
+};
 export async function POST(req: Request) {
   const { supabase, origin, withCookies, clearLastUse } = authClient(req);
-  await supabase.auth.signOut();
+  const { names, hadSession } = authCookies(req);
+  const { error } = await supabase.auth.signOut();
   clearLastUse();
-  return withCookies(NextResponse.redirect(`${origin}/`, 303));
+  const expire = <R extends NextResponse>(res: R): R => {
+    withCookies(res);
+    for (const name of names) res.cookies.set(name, "", sessionCookieOptions(origin, { remove: true }));
+    return res;
+  };
+  if (wantsJson(req)) {
+    const headers = { "cache-control": "no-store" };
+    if (error) return expire(NextResponse.json({ signed_out: false, device_cleared: true }, { status: 503, headers }));
+    return expire(NextResponse.json(hadSession ? { signed_out: true } : { signed_out: true, had_session: false }, { headers }));
+  }
+  return expire(NextResponse.redirect(`${origin}/${error ? "?signout=unconfirmed" : hadSession ? "" : "?signout=device"}`, 303));
 }

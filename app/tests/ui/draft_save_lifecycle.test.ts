@@ -22,11 +22,10 @@ beforeAll(boot);
 
 describe("a retry of a save whose answer was lost is replayed, not stored again as a conflict (#1)", () => {
   it("the editor keeps one request id per intent (draft, version, content) and sends it", () => {
-    expect(src).toMatch(/intent\.current = intentRequest\(intent\.current, JSON\.stringify\(\[draftId, expectedVersion, content\]\), rid\);/);
-    expect(src).toMatch(/requestId: intent\.current\.id/);
-    expect(src).not.toMatch(/randomUUID/);
-    // a new id only after the server decided (saved or conflict): an unanswered or refused save keeps it for the retry
-    expect(src).toMatch(/if \(o\.kind === "message"\) \{ s\.fail\(o\.message\); return; \}[^\n]*\n\s*intent\.current = null;/);
+    // the intent form of the shared action hook (T-STATE02-02, REQ-UI-03 (7)): the intent is the method, the address and the body
+    // (draft, version, content); the server's decision (saved or conflict) settles it, so an unanswered or refused save keeps its id
+    expect(src).toMatch(/const r = await sendIntent\(\{ url: `\/api\/v1\/projects\/\$\{projectId\}\/drafts\/\$\{draftId\}`, body: \{ expectedVersion, content \}, method: "PUT",\s*settled: \(x\) => saveOutcome\(\{ ok: x\.ok, status: x\.status \?\? 0, data: x\.data \}\)\.kind !== "message" \}\);/);
+    expect(src).not.toMatch(/randomUUID|requestId/);
   });
   it("the same id on the same version replays the save; a fresh id would have recorded a conflict", async () => {
     as(U.demo);

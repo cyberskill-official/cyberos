@@ -71,7 +71,7 @@ More deviations and choices, from the review round:
     export downloads) is kept only as a download, otherwise cancelled; ADR-011 point 3 does not name these schemes.
 11. **One window on macOS** (`Window`, not `WindowGroup`): the one web view cannot be in two windows.
 12. **The build check also reads the shell's sources**: no keychain call, no preference but the address, no user script, message
-    handler, page script or user agent change; the macOS entitlements must be `true`; `--release` refuses `get-task-allow`.
+    handler, page script or user agent change; the macOS entitlements must be `true`; `--release` refuses `get-task-allow` set to `true`.
 
 What row 76 asks that no automated test here covers (pending `apps01-row76-manual`, by hand in T-APPS01-04 and -05): that leaving
 the foreground removes the caches (the scene-phase wiring and the removal of cache records: the controller test proves only that the

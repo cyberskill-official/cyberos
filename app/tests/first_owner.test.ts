@@ -8,13 +8,14 @@
 // It runs on PGlite and on a real empty Supabase database (remote mode, first-owner-real-db). Supabase Auth keeps one account per
 // email, so in remote mode each case's sign-in of the configured email gets a configured email of its own (ownerEmail); the two
 // cases that need two accounts of one email at once are PGlite only, each saying why.
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { asRole, authStandIn, open, seed, U, withRollback, withSessions, type Db } from "./db";
+import { AUTH_STAND_IN, asRole, authStandIn, open, openLocal, seed, U, withRollback, withSessions, type Db } from "./db";
 import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "../supabase/privilege-catalog";
 import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
+import { GOD_CODES, GOD_NEVER_SET_ASIDE, godRuleCodes } from "@/domain/god";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 /** A function answer or a row read back: plain JSON values (timestamps from PGlite may come back as Date). */
@@ -27,8 +28,8 @@ const setEmail = (email: string | null) => rpc("set_first_owner_email", [email])
 const count = async (sql: string, params: unknown[] = []) => (await db.query<{ n: number }>(`select count(*)::int as n from ${sql}`, params)).rows[0].n;
 // who is S is never set aside (DEC-370 B1, B3; T-GOD02-04a review round 1, H3): a handover or an owner-recovery cancel by anyone but S
 // is raised as god:not_owner, its "also" sentence after the code; the savepoint keeps the test's transaction usable after the raise
-const HANDOVER_NOT_OWNER = /^ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner hands over the organization owner's role, also not by a GOD act\.$/;
-const CANCEL_NOT_OWNER = /^ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner cancels an owner recovery, also not by a GOD act\.$/;
+const HANDOVER_NOT_OWNER = /^ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner hands over the organization owner's role\.$/;
+const CANCEL_NOT_OWNER = /^ERR_FORBIDDEN: \[god:recovery_cancel_not_owner\] Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act\.$/;   // T-GOD03-01: the cancel's own code (DEC-429)
 async function raised(fn: () => Promise<unknown>): Promise<string> {
   await db.exec("savepoint raised");
   try { await fn(); } catch (e) { await db.exec("rollback to savepoint raised"); return (e as Error).message; }
@@ -189,7 +190,7 @@ describe("existing installations (CyberSkill's main and pilot already have an S)
       const before = await recorded();
       expect(await firstOwner(p)).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       await db.exec("savepoint refused");   // the refusal aborts the transaction up to here
-      await expect(setEmail("first.owner@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act\./);
+      await expect(setEmail("first.owner@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed\./);
       await db.exec("rollback to savepoint refused");
       expect(await firstOwner(p)).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       expect(await recorded()).toEqual(before);
@@ -327,7 +328,7 @@ describe("AC-DIST-08 the first verified sign-in of the configured email admits S
   });
 
   it("the configured email cannot be changed once the step has closed", async () => {
-    await expect(setEmail("someone.new@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act\./);
+    await expect(setEmail("someone.new@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed\./);
     expect(await setEmail("owner@first-owner.example.test")).toEqual({ status: "unchanged", first_owner_email: "owner@first-owner.example.test" });
   });
 
@@ -700,23 +701,26 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
     });
   });
 
-  it("refused for the current owner's present address when their auth account's email has changed since the users row was written", async () => {
+  it("started for the current owner's present address when their auth account's email has changed since the users row was written: current-owner only while S's users email is the sign-in address (revision v0.29)", async () => {
+    // T-GOD03-02: current-owner refuses only while the owner is admitted and their users email is their sign-in address; else the
+    // recovery may name S, and the recovered sign-in admits S again and sets S's users email to the verified address
     await withRollback(db, async () => {
       const [s] = await currentOwner();
       const present = unique("renamed.owner");   // the address the recovered sign-in would match: the auth account's
       expect((await db.query(`update auth.users set email = $2 where id = $1 returning id`, [s, present])).rows).toHaveLength(1);
       expect((await db.query<{ email: string }>(`select email from users where id = $1`, [s])).rows[0].email).not.toBe(present);
       const before = await world();
-      expect(await start(` ${present.toUpperCase()} `)).toEqual({ status: "refused", reason: "god:not_owner", cause: "current-owner" });
-      expect(await world()).toEqual(before);
+      expect(await start(` ${present.toUpperCase()} `)).toMatchObject({ status: "started", method: "owner-recovery-started" });
+      expect(await pending()).toMatchObject({ email: present.toLowerCase() });
+      expect((await world()).owners).toEqual(before.owners);
     });
   });
 
   for (const admittedBefore of [false, true]) {
-    it(`the named person's verified Google-only sign-in (${admittedBefore ? "already admitted" : "not yet admitted"}) makes them the only S in one act with a decision; a second sign-in changes nothing; override holders and memberships unchanged`, async () => {
+    it(`the named person's verified Google-only sign-in (${admittedBefore ? "already admitted" : "not yet admitted"}) makes them the only S in one act with a decision; a second sign-in changes nothing; every other GOD holding ended, memberships unchanged`, async () => {
       await withRollback(db, async () => {
         const [s] = await currentOwner();
-        await rpc("grant_god", [s, s, randomUUID()]);   // S holds the override right: it stays with them (DEC-262)
+        await rpc("grant_god", [s, s, randomUUID()]);   // S holds the override right: the sign-in ends it (revision v0.29; T-GOD03-02)
         const heir = await signedIn("heir", { admitted: admittedBefore });
         const email = await emailOf(heir);
         await start(email);
@@ -739,8 +743,11 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
         else { expect(heirRow(after.users).admitted_at).toBeTruthy(); expect(heirRow(after.users).admitted_by).toBe(heir); }
         expect(after.users.filter((u) => u.id !== heir)).toEqual(before.users.filter((u) => u.id !== heir));
         expect(after.memberships).toEqual(before.memberships);
-        expect(after.god).toEqual(before.god);
-        expect(after.god.filter((g) => g.effective_to === null).map((g) => g.user_id)).toContain(s);
+        // every GOD holding but the new S's ends at the sign-in, revoked by the new S (each with its revocation entry: god_grants.test.ts)
+        const wasCurrent = new Set(before.god.filter((g) => g.effective_to === null).map((g) => g.id));
+        expect(after.god.map((g) => (wasCurrent.has(g.id) ? { ...g, effective_to: null, revoked_by: null } : g))).toEqual(before.god);
+        expect(after.god.filter((g) => g.effective_to === null)).toEqual([]);
+        expect(after.god.find((g) => g.user_id === s)).toMatchObject({ revoked_by: heir });
         // a second sign-in by them, the former owner's, a retry of the same request: nothing more; the first-owner step stays refused
         expect(await recover(heir)).toEqual({ status: "nothing" });
         expect(await recover(s)).toEqual({ status: "nothing" });
@@ -973,5 +980,612 @@ describe("AC-DIST-08 two concurrent first sign-ins on real Postgres (two connect
       expect(await count(`installation_decisions`)).toBe(1);
       expect(await count(`users where admitted_at is not null`)).toBe(1);
     }
+  });
+});
+
+// T-GOD03-08 the lock-out drill (AC-GOD-06, AC-65; plan section 6 rows GOD-01 and 65; plan section 24a, verification; REQ-DIST-15;
+// baseline v0.11 D-082). In a fixture installation whose S came from the first-owner step, a holder who is not S makes each
+// lock-out act by a real GOD act (propose_god_act, then approve_god_act). After each act the operator's owner recovery
+// (start_owner_recovery, which the installer's command calls, then the named person's verified sign-in, recover_owner) gives the
+// installation an S again, and every other GOD holding ends, each with its revocation entry. Each case has an installation of its
+// own on PGlite, and each step commits: the cancel's chain reads the times of the decisions and of the org_admins rows, and one
+// transaction gives them all one time. So the drill does not run in remote mode, which has one database for the run. Plan section
+// 24a also asks for the drill on staging with synthetic people; this file does not do that run.
+describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () => {
+  type Installation = Awaited<ReturnType<typeof installation>>;
+  const DOMAIN = "lock-out.example.test";
+  const CANCEL = /^ERR_FORBIDDEN: \[god:recovery_cancel_not_owner\] /;
+  const rid = () => randomUUID();
+  /** A new installation: the first owner S signed in through the first-owner step, and a holder who is not S, granted by S. A
+   *  second holder and S's own holding row are there too, so the recovery has other holdings to end. */
+  async function installation() {
+    const x = await openLocal();
+    await x.exec(AUTH_STAND_IN);
+    const xq = async <T = Json>(sql: string, p: unknown[] = []) => (await x.query<T>(sql, p)).rows;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb answer of a transition function
+    const xr = async (fn: string, args: unknown[]): Promise<any> => (await xq<{ r: unknown }>(call(fn, args), args))[0].r;
+    /** The message of a refusal, or "ok". Each step commits, so no savepoint is needed. */
+    const refusal = async (fn: () => Promise<unknown>) => { try { await fn(); return "ok"; } catch (e) { return (e as Error).message; } };
+    /** A person who signed in with a verified Google identity; admitted unless said. */
+    const signedIn = async (name: string, o: { admitted?: boolean } = {}) => {
+      const id = randomUUID(); const email = `${name}.${id.slice(0, 8)}@${DOMAIN}`;
+      await xq(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [id, email]);
+      await xq(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+        [`g-${id}`, id, JSON.stringify({ email, email_verified: true })]);
+      await xq(`insert into users (id, email, admitted_at, admitted_by) values ($1, $2, case when $3 then now() end, case when $3 then $1::uuid end)`,
+        [id, email, o.admitted !== false]);
+      return { id, email };
+    };
+    const first = await signedIn("first.owner", { admitted: false });
+    expect(await xr("set_first_owner_email", [first.email])).toMatchObject({ status: expect.any(String) });
+    expect(await xr("first_owner", [first.id, rid()])).toMatchObject({ status: "admitted", user_id: first.id, method: "first-owner" });
+    const holder = await signedIn("holder"); const other = await signedIn("other.holder");
+    for (const h of [holder.id, other.id, first.id]) expect(await xr("grant_god", [h, first.id, rid()])).toMatchObject({ status: "granted" });
+    /** A real GOD act of `actor`: proposed with the subject's digest as the holder sees it, then approved by them. */
+    const act = async (actor: string, op: string, codes: string[], kind: string, id: string, args: Record<string, unknown> = {}) => {
+      const a = JSON.stringify(args);
+      const [{ d }] = await xq<{ d: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as d`, [op, kind, id, a]);
+      const p = await xr("propose_god_act", [op, JSON.stringify(codes), kind, id, d, a, null, null, actor, rid()]);
+      return xr("approve_god_act", [p.act_id, p.statement_sha256, actor, rid()]);
+    };
+    const owners = async () => (await xq<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).map((r) => r.user_id);
+    const holdings = async () => xq<{ id: string; user_id: string }>(`select id, user_id from god_holders where effective_to is null order by id`);
+    const start = (email: string) => xr("start_owner_recovery", [email, "Pat Operator", "The drill: the owner is locked out", rid()]);
+    const cancel = (actor: string, decision: unknown) => xr("cancel_owner_recovery", [actor, decision, rid()]);
+    /** The installer's owner recovery that names `named`, and their verified sign-in: they are the only S, admitted under their
+     *  sign-in address, and every GOD holding other than theirs ended at the sign-in, revoked by them, each with its revocation
+     *  entry that names the recovery. */
+    const recovered = async (named: { id: string; email: string }, from: string | null) => {
+      const before = (await holdings()).filter((h) => h.user_id !== named.id);
+      expect(before.length).toBeGreaterThan(0);
+      expect(await start(named.email)).toMatchObject({ status: "started", method: "owner-recovery-started" });
+      const r = await xr("recover_owner", [named.id, rid()]);
+      expect(r).toMatchObject({ status: "moved", method: "owner-recovery-sign-in", from_user_id: from, to_user_id: named.id });
+      expect(await owners()).toEqual([named.id]);
+      expect(await xq(`select email, admitted_at is not null as admitted from users where id = $1`, [named.id])).toEqual([{ email: named.email, admitted: true }]);
+      expect((await holdings()).filter((h) => h.user_id !== named.id)).toEqual([]);
+      for (const h of before) {
+        expect(await xq(`select revoked_by, effective_to is not null as ended from god_holders where id = $1`, [h.id]), h.user_id).toEqual([{ revoked_by: named.id, ended: true }]);
+        expect(await xq(`select operation, holder_id, approver_id from god_record where entry_kind = 'revocation' and subject_kind = 'god_holders' and subject_id = $1`, [h.id]), h.user_id)
+          .toEqual([{ operation: "owner_recovery_sign_in", holder_id: h.user_id, approver_id: named.id }]);
+      }
+      expect(await xq(`select count(*)::int as n from owner_recovery_pending()`)).toEqual([{ n: 0 }]);
+      return r;
+    };
+    return { x, xq, xr, refusal, signedIn, first, holder, other, act, owners, holdings, start, cancel, recovered, close: () => x.close() };
+  }
+  let i: Installation | undefined;
+  afterEach(async () => { await i?.close(); i = undefined; });
+
+  it("S's holding revoked by a holder's act: S grants it again with no act, and a recovery that names another person, who hands the role back", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    expect(await i.act(holder.id, "revoke_god", ["god:not_owner", "god:session_only"], "users", first.id)).toMatchObject({ status: "applied", result: { status: "revoked" } });
+    expect((await i.holdings()).map((h) => h.user_id)).not.toContain(first.id);
+    expect(await i.xr("grant_god", [first.id, first.id, rid()])).toMatchObject({ status: "granted" });
+    await i.act(holder.id, "revoke_god", ["god:not_owner", "god:session_only"], "users", first.id);
+    const heir = await i.signedIn("heir");
+    await i.recovered(heir, first.id);
+    expect(await i.xr("hand_over_org_admin", [first.id, heir.id, rid()])).toMatchObject({ status: "moved", to_user_id: first.id });
+    expect(await i.owners()).toEqual([first.id]);
+  });
+  it("the owner role handed to another person by an act that sets aside the handover's channel refusal; the recovery names the former S", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const next = await i.signedIn("next");
+    expect(await i.act(holder.id, "hand_over_org_admin", ["god:not_owner", "channel:approval_needs_session"], "users", next.id))
+      .toMatchObject({ status: "applied", result: { status: "moved", from_user_id: first.id, to_user_id: next.id } });
+    expect(await i.owners()).toEqual([next.id]);
+    await i.recovered(first, next.id);
+  });
+  it("an identity made S by an act; the recovery names the former S", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const identity = (await i.xr("register_service_identity", [`agent-${randomUUID().slice(0, 8)}`, first.id, false, new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      (randomUUID() + randomUUID()).replace(/-/g, ""), first.id, rid()])).identity_id as string;
+    expect(await i.act(holder.id, "hand_over_org_admin", ["god:not_owner", "channel:approval_needs_session"], "users", identity))
+      .toMatchObject({ status: "applied", result: { status: "moved", to_user_id: identity } });
+    expect(await i.owners()).toEqual([identity]);
+    await i.recovered(first, identity);
+  });
+  for (const how of ["end_admission", "god_change of admitted_at"] as const) {
+    it(`S's admission ended by an act (${how}); a recovery that names S's own email admits S again`, async () => {
+      i = await installation();
+      const { first, holder } = i;
+      if (how === "end_admission")
+        expect(await i.act(holder.id, "end_admission", ["god:not_owner", "core:not_owner", "channel:approval_needs_session"], "users", first.id, { p_reason: "The drill" }))
+          .toMatchObject({ status: "applied", result: { status: "ended" } });
+      else
+        expect(await i.act(holder.id, "god_change", ["C-26", "god:not_owner"], "users", first.id, { p_fields: { admitted_at: null } })).toMatchObject({ status: "applied" });
+      expect(await i.xq(`select admitted_at from users where id = $1`, [first.id])).toEqual([{ admitted_at: null }]);
+      await i.recovered(first, first.id);
+    });
+  }
+  it("S's org_admins row deleted by an act; with no current S the recovered sign-in starts the named person's role and ends none", async () => {
+    i = await installation();
+    const { holder } = i;
+    const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
+    expect(await i.act(holder.id, "god_delete", ["core:record_immutable", "god:not_owner"], "org_admins", row)).toMatchObject({ status: "applied", result: { status: "deleted" } });
+    expect(await i.owners()).toEqual([]);
+    const heir = await i.signedIn("heir");
+    await i.recovered(heir, null);
+  });
+  it("S's email changed by an act; a recovery that names S's sign-in address restores the email", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    expect(await i.act(holder.id, "god_change", ["C-26", "god:not_owner"], "users", first.id, { p_fields: { email: `changed.by.an.act@${DOMAIN}` } })).toMatchObject({ status: "applied" });
+    expect(await i.xq(`select email from users where id = $1`, [first.id])).toEqual([{ email: `changed.by.an.act@${DOMAIN}` }]);
+    await i.recovered(first, first.id);
+  });
+  it("the first owner's email in installation_settings changed by an act; the recovery names another person", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    expect(await i.act(holder.id, "god_change", ["C-26", "god:not_owner"], "installation_settings", "1", { p_fields: { first_owner_email: `elsewhere@${DOMAIN}` } })).toMatchObject({ status: "applied" });
+    expect(await i.xq(`select first_owner_email from installation_settings`)).toEqual([{ first_owner_email: `elsewhere@${DOMAIN}` }]);
+    const heir = await i.signedIn("heir");
+    await i.recovered(heir, first.id);
+  });
+  it("every org_admins row deleted by acts: the recovery starts (a first-owner decision exists), and the named person's sign-in makes them S", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    // three rows: the first owner's, a handover with no act and the handover back
+    const next = await i.signedIn("next");
+    await i.xr("hand_over_org_admin", [next.id, first.id, rid()]); await i.xr("hand_over_org_admin", [first.id, next.id, rid()]);
+    const rows = (await i.xq<{ id: string }>(`select id from org_admins order by effective_from`)).map((r) => r.id);
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(await i.act(holder.id, "god_delete", ["core:record_immutable", "god:not_owner"], "org_admins", row)).toMatchObject({ status: "applied" });
+    expect(await i.xq(`select count(*)::int as n from org_admins`)).toEqual([{ n: 0 }]);
+    const heir = await i.signedIn("heir");
+    await i.recovered(heir, null);
+  });
+
+  it("while S can sign in, a recovery that names S's own email is refused current-owner, after an act that does not lock S out", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    await i.act(holder.id, "revoke_god", ["god:not_owner", "god:session_only"], "users", first.id);
+    for (const email of [first.email, first.email.toUpperCase()])
+      expect(await i.start(email)).toEqual({ status: "refused", reason: "god:not_owner", cause: "current-owner" });
+    expect(await i.xq(`select count(*)::int as n from owner_recovery_pending()`)).toEqual([{ n: 0 }]);
+  });
+
+  it("a holder's act cannot cancel a pending recovery, whatever code it names: no operation runs the cancel, and no change or delete reaches its rows", async () => {
+    i = await installation();
+    const { holder } = i;
+    const heir = await i.signedIn("heir");
+    const started = await i.start(heir.email);
+    const pending = async () => i!.xq(`select owner_recovery_email as e, owner_recovery_decision_id as d from installation_settings`);
+    const before = await pending();
+    expect(before).toEqual([{ e: heir.email, d: started.decision_id }]);
+    // every code an act may name, at once: each code of the declaration that is not on the never list
+    const settable = Object.keys(godRuleCodes()).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(c));
+    expect(settable.length).toBeGreaterThan(50);
+    for (const codes of [settable, ["god:not_owner"], ["core:record_immutable"], ["god:recovery_cancel_not_owner"]]) {
+      const label = codes.length > 1 ? "every settable code" : codes[0];
+      // the cancel is no operation of an act
+      expect(await i.refusal(() => i!.act(holder.id, "cancel_owner_recovery", codes, "installation", "00000000-0000-0000-0000-000000000000",
+        { p_decision_id: started.decision_id })), label).toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] .*the operation cancel_owner_recovery is not one a GOD act runs$/);
+      // a change of the pending recovery's columns, a delete of the settings row, and a change or delete of the recovery's decision
+      for (const [op, kind, id, args] of [
+        ["god_change", "installation_settings", "1", { p_fields: { owner_recovery_email: null, owner_recovery_started_at: null, owner_recovery_decision_id: null } }],
+        ["god_change", "installation_settings", "1", { p_fields: { owner_recovery_started_at: "2020-01-01T00:00:00+00:00" } }],
+        ["god_delete", "installation_settings", "1", {}],
+        ["god_change", "installation_decisions", started.decision_id, { p_fields: { reason: "Changed by an act" } }],
+        ["god_delete", "installation_decisions", started.decision_id, {}],
+      ] as const) {
+        const out = await i.refusal(() => i!.act(holder.id, op, codes, kind, id, args));
+        // the settings row is a row of who is S, and a delete of the recovery's decision deletes it too: an act that does not name
+        // god:not_owner is refused that first (0187, the review of fc59262e5, H-2); an act that names it meets the pending
+        // recovery's own refusal
+        expect(out, `${label} ${op} ${kind} ${JSON.stringify(args)}`).toMatch(codes.includes("god:recovery_cancel_not_owner")
+          ? /^ERR_UNPROCESSABLE: \[core:input_shape\] .*the rule code god:recovery_cancel_not_owner is never set aside/
+          : (kind === "installation_settings" || op === "god_delete") && !codes.includes("god:not_owner") ? /^ERR_FORBIDDEN: \[god:not_owner\] / : CANCEL);
+      }
+    }
+    // the holder's direct cancel is the cancel's own refusal, and a handover by a GOD act keeps the recovery
+    expect(await i.refusal(() => i!.cancel(holder.id, started.decision_id))).toMatch(CANCEL);
+    const next = await i.signedIn("next");
+    expect(await i.act(holder.id, "hand_over_org_admin", ["god:not_owner", "channel:approval_needs_session"], "users", next.id)).toMatchObject({ status: "applied" });
+    expect(await pending()).toEqual(before);
+    expect(await i.xq(`select count(*)::int as n from installation_decisions where method = 'owner-recovery-cancelled'`)).toEqual([{ n: 0 }]);
+    await i.recovered(heir, next.id);
+  });
+
+  it("an S who got the role by an act, directly or through a handover with no act, cannot cancel; an identity made S by an act neither; the recovery's sign-in starts the chain again", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const heir = await i.signedIn("heir"); const p1 = await i.signedIn("p1"); const p2 = await i.signedIn("p2");
+    await i.act(holder.id, "hand_over_org_admin", ["god:not_owner", "channel:approval_needs_session"], "users", p1.id);
+    const started = await i.start(heir.email);
+    expect(await i.refusal(() => i!.cancel(p1.id, started.decision_id))).toMatch(CANCEL);
+    // a handover with no act by that S: the next S got the role from a GOD act's S, and the recovery stays pending
+    expect(await i.xr("hand_over_org_admin", [p2.id, p1.id, rid()])).toMatchObject({ status: "moved", to_user_id: p2.id });
+    expect(await i.xq(`select owner_recovery_decision_id as d from installation_settings`)).toEqual([{ d: started.decision_id }]);
+    expect(await i.refusal(() => i!.cancel(p2.id, started.decision_id))).toMatch(CANCEL);
+    // an identity made S by an act
+    const identity = (await i.xr("register_service_identity", [`agent-${randomUUID().slice(0, 8)}`, p2.id, false, new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      (randomUUID() + randomUUID()).replace(/-/g, ""), p2.id, rid()])).identity_id as string;
+    await i.act(holder.id, "hand_over_org_admin", ["god:not_owner", "channel:approval_needs_session"], "users", identity);
+    expect(await i.owners()).toEqual([identity]);
+    expect(await i.refusal(() => i!.cancel(identity, started.decision_id))).toMatch(CANCEL);
+    // the recovery's sign-in cuts the chain: the recovered S cancels a later recovery
+    await i.recovered(heir, identity);
+    const again = await i.start(first.email);
+    expect(await i.cancel(heir.id, again.decision_id)).toMatchObject({ status: "cancelled", method: "owner-recovery-cancelled" });
+  });
+
+  it("an S made by a GOD change of the current org_admins row cannot cancel", async () => {
+    i = await installation();
+    const { holder } = i;
+    const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
+    expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", row, { p_fields: { user_id: holder.id } })).toMatchObject({ status: "applied" });
+    expect(await i.owners()).toEqual([holder.id]);
+    const started = await i.start(`someone@${DOMAIN}`);
+    expect(await i.refusal(() => i!.cancel(holder.id, started.decision_id))).toMatch(CANCEL);
+  });
+
+  // a reading (migration 0184): a GOD act since the cut on an ended row of the chain counts, also when it changed no column that
+  // says who is S; the rule cannot tell which column an act changed, so the cancel is refused and the owner recovery is the way out
+  it("a GOD change since the cut of an ended org_admins row of the chain refuses the first owner's cancel (the reading of 0184)", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const next = await i.signedIn("next");
+    await i.xr("hand_over_org_admin", [next.id, first.id, rid()]); await i.xr("hand_over_org_admin", [first.id, next.id, rid()]);
+    const [{ id: earlier }] = await i.xq<{ id: string }>(`select id from org_admins where user_id = $1`, [next.id]);
+    expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", earlier, { p_fields: { created_by: holder.id } }))
+      .toMatchObject({ status: "applied", result: { status: "changed" } });
+    const started = await i.start(`someone@${DOMAIN}`);
+    expect(await i.refusal(() => i!.cancel(first.id, started.decision_id))).toMatch(CANCEL);
+  });
+
+  // the review of fc59262e5, H-3 (migration 0186): S's holding as S ends when a GOD act revokes it (REQ-GOD-01). S has no god_holders
+  // row here, so only the holding as S makes S a holder
+  it("a holder's act revokes S's holding as S, with no god_holders row of S: S holds GOD no more, and S grants it again with no act", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const god = async () => (await i!.xq<{ g: boolean }>(`select is_current_god($1) as g`, [first.id]))[0].g;
+    // S's own revocation with no act ends S's row only; S still holds GOD as S
+    expect(await i.xr("revoke_god", [first.id, first.id, rid()])).toMatchObject({ status: "revoked" });
+    expect(await i.xq(`select count(*)::int as n from god_holders where user_id = $1 and effective_to is null`, [first.id])).toEqual([{ n: 0 }]);
+    expect(await god()).toBe(true);
+    expect(await i.act(holder.id, "revoke_god", ["god:not_owner", "god:session_only"], "users", first.id)).toMatchObject({ status: "applied", result: { status: "revoked" } });
+    expect(await god()).toBe(false);
+    expect(await i.owners()).toEqual([first.id]);
+    const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
+    expect(await i.xq(`select operation, holder_id, approver_id from god_record where entry_kind = 'revocation' and subject_kind = 'org_admins' and subject_id = $1`, [row]))
+      .toEqual([{ operation: "revoke_god", holder_id: first.id, approver_id: holder.id }]);
+    expect(await i.xr("grant_god", [first.id, first.id, rid()])).toMatchObject({ status: "granted" });
+    expect(await god()).toBe(true);
+  });
+
+  // the review of fc59262e5, H-3 (migration 0186): the recovery that names the current S gives S GOD as S again (REQ-DIST-15)
+  it("after a holder's act revoked S's holding as S, the recovery that names S gives S GOD as S again, on a new org_admins row with a grant entry", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    expect(await i.act(holder.id, "revoke_god", ["god:not_owner", "god:session_only"], "users", first.id)).toMatchObject({ status: "applied" });
+    expect(await i.xq(`select is_current_god($1) as g`, [first.id])).toEqual([{ g: false }]);
+    // the recovery may name S when S's sign-in address is no longer S's users email (current-owner, revision v0.29)
+    const present = `renamed.${randomUUID().slice(0, 8)}@${DOMAIN}`;
+    await i.xq(`update auth.users set email = $2 where id = $1`, [first.id, present]);
+    await i.xq(`update auth.identities set identity_data = $2 where user_id = $1`, [first.id, JSON.stringify({ email: present, email_verified: true })]);
+    expect(await i.start(present)).toMatchObject({ status: "started" });
+    const r = await i.xr("recover_owner", [first.id, rid()]);
+    expect(r).toMatchObject({ status: "moved", method: "owner-recovery-sign-in", from_user_id: first.id, to_user_id: first.id });
+    expect(await i.xq(`select is_current_god($1) as g`, [first.id])).toEqual([{ g: true }]);
+    expect(await i.xq(`select count(*)::int as n from org_admins where user_id = $1`, [first.id])).toEqual([{ n: 2 }]);
+    expect(await i.xq(`select holder_id from god_record where entry_kind = 'grant' and subject_kind = 'installation_decisions' and subject_id = $1`, [r.decision_id]))
+      .toEqual([{ holder_id: first.id }]);
+  });
+
+  // the review of fc59262e5, H-4 (migration 0186): the recovery ends the outgoing S's holding as S with its own revocation entry
+  it("the owner recovery writes a revocation entry for the outgoing S's holding as S, also when S has no god_holders row", async () => {
+    i = await installation();
+    const { first } = i;
+    expect(await i.xr("revoke_god", [first.id, first.id, rid()])).toMatchObject({ status: "revoked" });
+    const heir = await i.signedIn("heir");
+    const r = await i.recovered(heir, first.id);
+    expect(await i.xq(`select operation, holder_id, approver_id, granter_id from god_record where entry_kind = 'revocation' and subject_kind = 'installation_decisions' and subject_id = $1`,
+      [r.decision_id])).toEqual([{ operation: "owner_recovery_sign_in", holder_id: first.id, approver_id: heir.id, granter_id: null }]);
+    expect(await i.xq(`select is_current_god($1) as g`, [first.id])).toEqual([{ g: false }]);
+  });
+
+  // the review of fc59262e5, H-5 (migration 0186): no maintenance window starts while a recovery is pending (REQ-DIST-15), so a GOD
+  // change does not open an ended window again
+  it("while a recovery is pending, a holder's act does not open an ended maintenance window again; the recovered sign-in completes", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const set = await i.xr("set_maintenance", [true, "The drill", first.id, rid()]);
+    await i.xr("set_maintenance", [false, "The drill ends", first.id, rid()]);
+    const heir = await i.signedIn("heir");
+    await i.start(heir.email);
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["core:range_ended_once", "core:maintenance"], "maintenance_windows", set.window_id,
+      { p_fields: { ended_at: null, ended_by: null, end_reason: null } }))).toMatch(/^ERR_CONFLICT: \[god:recovery_cancel_not_owner\] A maintenance window does not start while an owner recovery is pending/);
+    expect(await i.xq(`select count(*)::int as n from maintenance_windows where ended_at is null`)).toEqual([{ n: 0 }]);
+    const r = await i.xr("recover_owner", [heir.id, rid()]);
+    expect(r).toMatchObject({ status: "moved", to_user_id: heir.id });
+  });
+
+  // the review of fc59262e5, M-7 (migration 0186): while a recovery is pending, no GOD change gives its address to another person,
+  // so the named person's sign-in does not fail on the unique address
+  it("while a recovery is pending, a holder's act does not give the pending address to another person's users row", async () => {
+    i = await installation();
+    const { holder, other } = i;
+    const heir = await i.signedIn("heir");
+    await i.start(heir.email);
+    // the named person's users row deleted first, so the address is free (the review's case)
+    expect(await i.act(holder.id, "god_delete", ["core:record_immutable"], "users", heir.id)).toMatchObject({ status: "applied" });
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["C-26", "god:not_owner"], "users", other.id, { p_fields: { email: heir.email } })))
+      .toBe(`ERR_FORBIDDEN: [god:recovery_cancel_not_owner] ${GOD_CODES.recovery_cancel_not_owner.also.find((a) => a.sentence.includes("address that a pending"))!.sentence}`);
+    expect(await i.xq(`select count(*)::int as n from users where lower(email) = lower($1) and id <> $2`, [heir.email, heir.id])).toEqual([{ n: 0 }]);
+  });
+
+  // the review of ea4d103c1, M-1, and of 2cb808ceb, M-1 (revision v0.30, R22, Q22 A'; migration 0203): two cases that the guard
+  // of M-7 does not cover. The callback's users upsert fails on users_email_key; recover_owner then moves the address off the row
+  // that holds it as written, makes the named person's row and records a decision that names the moved row, in its one act.
+  const signInRow = (x: Installation, who: { id: string; email: string }) =>
+    x.refusal(() => x.xq(`insert into users (id, email) values ($1, $2) on conflict (id) do nothing`, [who.id, who.email]));
+  const UNIQUE_ADDRESS = /users_email_key/;
+  /** A verified Google sign-in with no users row yet. */
+  const signInOnly = async (x: Installation, email?: string) => {
+    const id = randomUUID(); const who = { id, email: email ?? `heir.${id.slice(0, 8)}@${DOMAIN}` };
+    await x.xq(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [who.id, who.email]);
+    await x.xq(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+      [`g-${who.id}`, who.id, JSON.stringify({ email: who.email, email_verified: true })]);
+    return who;
+  };
+  const movedDecisions = (x: Installation) =>
+    x.xq(`select actor_id, subject_user, email, operator, reason from installation_decisions where method = 'owner-recovery-address-moved' order by decided_at`);
+  it("an act gave the address to another person before the start, and the named person has no users row: the recovery moves it, makes the row and completes, with one decision", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const bystander = await i.signedIn("bystander");
+    const heir = await signInOnly(i);
+    expect(await i.act(holder.id, "god_change", ["C-26"], "users", bystander.id, { p_fields: { email: heir.email } })).toMatchObject({ status: "applied" });
+    // before the start, the recovery changes nothing
+    expect(await i.xr("recover_owner", [heir.id, rid(), null])).toEqual({ status: "nothing" });
+    await i.start(heir.email);
+    expect(await signInRow(i, heir)).toMatch(UNIQUE_ADDRESS);
+    // a call for a person whom the recovery does not name changes nothing
+    expect(await i.xr("recover_owner", [bystander.id, rid(), null])).toEqual({ status: "nothing" });
+    const req = rid();
+    const r = await i.xr("recover_owner", [heir.id, req, "Heir Person"]);
+    expect(r).toMatchObject({ status: "moved", method: "owner-recovery-sign-in", from_user_id: first.id, to_user_id: heir.id });
+    // the other person gets their own sign-in address back; the named person's row is admitted by the recovery
+    expect(await i.xq(`select email from users where id = $1`, [bystander.id])).toEqual([{ email: bystander.email }]);
+    expect(await i.xq(`select email, display_name, admitted_at is not null as admitted from users where id = $1`, [heir.id]))
+      .toEqual([{ email: heir.email, display_name: "Heir Person", admitted: true }]);
+    expect(await i.owners()).toEqual([heir.id]);
+    expect(await movedDecisions(i)).toEqual([{ actor_id: heir.id, subject_user: bystander.id, email: heir.email, operator: null, reason: null }]);
+    // the decision's request id comes from the call's; a replay gives the same answer and adds no decision
+    const [{ ok }] = await i.xq<{ ok: boolean }>(`select request_id = md5($1::text || $2::text)::uuid as ok from installation_decisions where method = 'owner-recovery-address-moved'`, [req, bystander.id]);
+    expect(ok).toBe(true);
+    expect(await i.xr("recover_owner", [heir.id, req, "Heir Person"])).toEqual(r);
+    expect((await movedDecisions(i)).length).toBe(1);
+  });
+  it("an act changed the id of the named person's users row while the recovery is pending: the recovery moves the address off it and completes", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const heir = await i.signedIn("heir", { admitted: false });
+    await i.start(heir.email);
+    const moved = randomUUID();
+    expect(await i.act(holder.id, "god_change", ["C-26"], "users", heir.id, { p_fields: { id: moved } })).toMatchObject({ status: "applied" });
+    expect(await signInRow(i, heir)).toMatch(UNIQUE_ADDRESS);
+    expect(await i.xr("recover_owner", [heir.id, rid(), null])).toMatchObject({ status: "moved", from_user_id: first.id, to_user_id: heir.id });
+    // the row with the changed id has no sign-in of its own: it gets the fixed address that no mail reaches
+    expect(await i.xq(`select email from users where id = $1`, [moved])).toEqual([{ email: `moved-${moved}@invalid` }]);
+    expect(await i.owners()).toEqual([heir.id]);
+    expect(await movedDecisions(i)).toEqual([{ actor_id: heir.id, subject_user: moved, email: heir.email, operator: null, reason: null }]);
+  });
+  it("a row whose own sign-in address is the named address keeps it: the answer is nothing, and nothing changes", async () => {
+    i = await installation();
+    const heir = await signInOnly(i);
+    // a second account at the provider with the same sign-in address, and its users row
+    const second = await signInOnly(i, heir.email);
+    await i.xq(`insert into users (id, email) values ($1, $2)`, [second.id, heir.email]);
+    await i.start(heir.email);
+    expect(await signInRow(i, heir)).toMatch(UNIQUE_ADDRESS);
+    expect(await i.xr("recover_owner", [heir.id, rid(), null])).toEqual({ status: "nothing" });
+    expect(await i.xq(`select email from users where id = $1`, [second.id])).toEqual([{ email: heir.email }]);
+    expect(await i.xq(`select count(*)::int as n from users where id = $1`, [heir.id])).toEqual([{ n: 0 }]);
+    expect(await movedDecisions(i)).toEqual([]);
+  });
+  it("a recovery cancelled, replaced or lapsed before the sign-in moves nothing", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const bystander = await i.signedIn("bystander");
+    const heir = await signInOnly(i);
+    expect(await i.act(holder.id, "god_change", ["C-26"], "users", bystander.id, { p_fields: { email: heir.email } })).toMatchObject({ status: "applied" });
+    const unchanged = async () => {
+      expect(await i!.xr("recover_owner", [heir.id, rid(), null])).toEqual({ status: "nothing" });
+      expect(await i!.xq(`select email from users where id = $1`, [bystander.id])).toEqual([{ email: heir.email }]);
+      expect(await movedDecisions(i!)).toEqual([]);
+    };
+    const one = await i.start(heir.email);
+    expect(await i.cancel(first.id, one.decision_id)).toMatchObject({ status: "cancelled" });
+    await unchanged();
+    await i.start(heir.email); await i.start(`other@${DOMAIN}`);   // replaced by a recovery that names another address
+    await unchanged();
+    await i.start(heir.email);
+    await i.xq(`update installation_settings set owner_recovery_started_at = now() - interval '8 days' where id = 1`);   // lapsed
+    await unchanged();
+  });
+  it("a row whose address differs only in letter case does not block the insert and keeps its address; the recovery completes as before", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const bystander = await i.signedIn("bystander");
+    const heir = await signInOnly(i);
+    expect(await i.act(holder.id, "god_change", ["C-26"], "users", bystander.id, { p_fields: { email: heir.email.toUpperCase() } })).toMatchObject({ status: "applied" });
+    await i.start(heir.email);
+    expect(await signInRow(i, heir)).toBe("ok");
+    expect(await i.xr("recover_owner", [heir.id, rid(), null])).toMatchObject({ status: "moved", from_user_id: first.id, to_user_id: heir.id });
+    expect(await i.xq(`select email from users where id = $1`, [bystander.id])).toEqual([{ email: heir.email.toUpperCase() }]);
+    expect(await movedDecisions(i)).toEqual([]);
+  });
+  it("no GOD act changes, deletes or inserts an owner-recovery-address-moved decision", async () => {
+    i = await installation();
+    const { holder } = i;
+    const bystander = await i.signedIn("bystander");
+    const heir = await signInOnly(i);
+    await i.act(holder.id, "god_change", ["C-26"], "users", bystander.id, { p_fields: { email: heir.email } });
+    await i.start(heir.email);
+    await i.xr("recover_owner", [heir.id, rid(), null]);
+    await i.xr("grant_god", [holder.id, heir.id, rid()]);
+    const [{ id: decision }] = await i.xq<{ id: string }>(`select id from installation_decisions where method = 'owner-recovery-address-moved'`);
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["core:record_immutable", "C-26"], "installation_decisions", decision, { p_fields: { email: "x@example.test" } }))).toMatch(CANCEL);
+    expect(await i.refusal(() => i!.act(holder.id, "god_delete", ["core:record_immutable", "C-26"], "installation_decisions", decision))).toMatch(CANCEL);
+    // an insert inside any act's work, as the case of the other owner methods below does it
+    await i.x.exec("begin");
+    try {
+      const act = randomUUID();
+      await i.xq(`select set_config('cyberos.core_write', 'restore', true)`);
+      await i.xq(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+                    state, applying_txid, approved_by, request_id)
+                  values ($1, $2, 'holder:fixture', 'god_change', '{core:record_immutable,C-26}', 'installation_decisions', $3, $4, 's', encode(sha256('s'::bytea), 'hex'),
+                    'applying', txid_current(), $2, $5)`, [act, holder.id, decision, "0".repeat(64), rid()]);
+      await i.xq(`select set_config('cyberos.core_write', '', true)`);
+      await i.xq(`select set_config('cyberos.god_act', $1, true)`, [act]);
+      expect(await i.refusal(() => i!.xq(`insert into installation_decisions (method, actor_id, subject_user, email, request_id) values ('owner-recovery-address-moved', $1, $2, $3, $4)`,
+        [holder.id, bystander.id, holder.email, rid()]))).toMatch(CANCEL);
+    } finally { await i.x.exec("rollback"); }
+    expect((await movedDecisions(i)).length).toBe(1);
+  });
+
+  // the review of 0177 by the drill (migration 0184): an S whom a holder's GOD change made S cancels the pending recovery, when the same change also moves the row's
+  // effective_from to before the last first-owner decision, or gives the row a new id (the GOD record's entry then names no row)
+  for (const fields of [{ effective_from: "2000-01-01T00:00:00+00:00" }, { id: "NEWID" }] as Array<Record<string, string>>) {
+    it(`an S made by a GOD change of the current org_admins row that also changes ${Object.keys(fields)[0]} cannot cancel`, async () => {
+      i = await installation();
+      const { holder } = i;
+      const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
+      const f = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v === "NEWID" ? randomUUID() : v]));
+      expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", row, { p_fields: { user_id: holder.id, ...f } }))
+        .toMatchObject({ status: "applied" });
+      expect(await i.owners()).toEqual([holder.id]);
+      const started = await i.start(`someone@${DOMAIN}`);
+      expect(await i.refusal(() => i!.cancel(holder.id, started.decision_id))).toMatch(CANCEL);
+    });
+  }
+  // revision v0.30, R18 (Q18 A; ADR-016 point 2): the cancel's state counts every act entry on org_admins since the cut, other
+  // than a god_read act, whatever row it names, so the first owner cannot cancel after a GOD change of an earlier row; the
+  // operator's owner recovery is the way out. The handover's state (handover_keeps_owner_recovery) keeps the row exception, so
+  // the first owner's handover still ends the pending recovery (AC-65)
+  it("the first owner, S again by an owner recovery, cannot cancel after a GOD change of an earlier org_admins row; the first owner's handover ends the recovery", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    // the role by an act, then the recovery that names the first owner: a cut of the chain
+    const p1 = await i.signedIn("p1");
+    await i.act(holder.id, "hand_over_org_admin", ["god:not_owner", "channel:approval_needs_session"], "users", p1.id);
+    await i.recovered(first, p1.id);
+    await i.xr("grant_god", [holder.id, first.id, rid()]);
+    // a GOD change of the row the act made, after the cut: that row is from before the cut
+    const [{ id: earlier }] = await i.xq<{ id: string }>(`select id from org_admins where user_id = $1`, [p1.id]);
+    expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", earlier, { p_fields: { created_by: holder.id } }))
+      .toMatchObject({ status: "applied", result: { status: "changed" } });
+    const started = await i.start(`someone@${DOMAIN}`);
+    expect(await i.refusal(() => i!.cancel(first.id, started.decision_id))).toMatch(CANCEL);
+    // the handover with no act by the first owner ends the pending recovery: the row lived only before the cut
+    const next = await i.signedIn("next");
+    expect(await i.xr("hand_over_org_admin", [next.id, first.id, rid()])).toMatchObject({ status: "moved", to_user_id: next.id });
+    expect(await i.xq(`select owner_recovery_decision_id as d from installation_settings`)).toEqual([{ d: null }]);
+  });
+  it("after a holder's god_read of the current org_admins row the first owner cancels, and the first owner's handover ends the recovery", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const [{ id: row }] = await i.xq<{ id: string }>(`select id from org_admins where effective_to is null`);
+    expect(await i.act(holder.id, "god_read", ["C-26"], "org_admins", row)).toMatchObject({ status: "applied" });
+    expect(await i.xq(`select count(*)::int as n from god_record where entry_kind = 'act' and operation = 'god_read' and subject_kind = 'org_admins'`)).toEqual([{ n: 1 }]);
+    const one = await i.start(`one@${DOMAIN}`);
+    expect(await i.cancel(first.id, one.decision_id)).toMatchObject({ status: "cancelled", method: "owner-recovery-cancelled" });
+    await i.start(`two@${DOMAIN}`);
+    const next = await i.signedIn("next");
+    expect(await i.xr("hand_over_org_admin", [next.id, first.id, rid()])).toMatchObject({ status: "moved", to_user_id: next.id });
+    expect(await i.xq(`select owner_recovery_decision_id as d from installation_settings`)).toEqual([{ d: null }]);
+  });
+  it("two acts that move an ended org_admins row of the chain to before the cut leave the first owner's cancel refused (the hole of PRG-3592)", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const next = await i.signedIn("next");
+    await i.xr("hand_over_org_admin", [next.id, first.id, rid()]); await i.xr("hand_over_org_admin", [first.id, next.id, rid()]);
+    const [{ id: ended }] = await i.xq<{ id: string }>(`select id from org_admins where user_id = $1`, [next.id]);
+    expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", ended, { p_fields: { created_by: holder.id } }))
+      .toMatchObject({ status: "applied", result: { status: "changed" } });
+    expect(await i.act(holder.id, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins", ended,
+      { p_fields: { effective_from: "2000-01-01T00:00:00+00:00", effective_to: "2000-01-02T00:00:00+00:00" } }))
+      .toMatchObject({ status: "applied", result: { status: "changed" } });
+    expect(await i.xq(`select effective_to < (select max(decided_at) from installation_decisions where method = 'first-owner') as before from org_admins where id = $1`, [ended]))
+      .toEqual([{ before: true }]);
+    const started = await i.start(`someone@${DOMAIN}`);
+    expect(await i.refusal(() => i!.cancel(first.id, started.decision_id))).toMatch(CANCEL);
+  });
+
+  it("a start by the operator does not reset the chain: a second command keeps the S who got the role by an act from cancelling", async () => {
+    i = await installation();
+    const { holder } = i;
+    const p1 = await i.signedIn("p1");
+    await i.act(holder.id, "hand_over_org_admin", ["god:not_owner", "channel:approval_needs_session"], "users", p1.id);
+    const one = await i.start(`one@${DOMAIN}`);
+    expect(await i.refusal(() => i!.cancel(p1.id, one.decision_id))).toMatch(CANCEL);
+    const two = await i.start(`two@${DOMAIN}`);
+    expect(two).toMatchObject({ status: "started", replaced: true });
+    expect(await i.refusal(() => i!.cancel(p1.id, two.decision_id))).toMatch(CANCEL);
+    expect(await i.xq(`select owner_recovery_decision_id as d from installation_settings`)).toEqual([{ d: two.decision_id }]);
+  });
+
+  it("a GOD change or insert of an owner-role decision row is refused with the cancel's code", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const [{ id: firstOwner }] = await i.xq<{ id: string }>(`select id from installation_decisions where method = 'first-owner'`);
+    // a change of the first owner's decision, with the codes that would let another decision change
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["core:record_immutable", "C-26"], "installation_decisions", firstOwner, { p_fields: { reason: "Changed" } }))).toMatch(CANCEL);
+    // another decision changed into one of the owner's role: its method set to owner-recovery-sign-in
+    const leaver = await i.signedIn("leaver");
+    expect(await i.xr("end_admission", [leaver.id, "Left", first.id, rid()])).toMatchObject({ status: "ended" });
+    const [{ id: ended }] = await i.xq<{ id: string }>(`select id from installation_decisions where method = 'admission-ended'`);
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["core:record_immutable", "C-26"], "installation_decisions", ended,
+      { p_fields: { method: "owner-recovery-sign-in", reason: null, subject_user: null } }))).toMatch(CANCEL);
+    // an insert: no operation of an act inserts a decision of the first owner or of the owner recovery, so a fixture act applying in
+    // the transaction stands for one, as the restore writer writes one; the trigger refuses the insert inside any act's work
+    for (const method of ["first-owner", "owner-recovery-started", "owner-recovery-cancelled", "owner-recovery-sign-in"]) {
+      await i.x.exec("begin");
+      try {
+        const act = randomUUID();
+        await i.xq(`select set_config('cyberos.core_write', 'restore', true)`);
+        await i.xq(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+                      state, applying_txid, approved_by, request_id)
+                    values ($1, $2, 'holder:fixture', 'god_change', '{core:record_immutable,C-26}', 'installation_decisions', $3, $4, 's', encode(sha256('s'::bytea), 'hex'),
+                      'applying', txid_current(), $2, $5)`, [act, holder.id, firstOwner, "0".repeat(64), rid()]);
+        await i.xq(`select set_config('cyberos.core_write', '', true)`);
+        await i.xq(`select set_config('cyberos.god_act', $1, true)`, [act]);
+        expect(await i.refusal(() => i!.xq(`insert into installation_decisions (method, actor_id, email, request_id) values ($1, $2, $3, $4)`,
+          [method, holder.id, holder.email, rid()])), method).toMatch(CANCEL);
+      } finally { await i.x.exec("rollback"); }
+    }
+    expect(await i.xq(`select method from installation_decisions order by decided_at, method`)).toEqual([{ method: "first-owner" }, { method: "admission-ended" }]);
+  });
+
+  it("a GOD change of a direction token's created_at is refused god:token_created_fixed, also when the act names the token's own code", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    const agent = (await i.xr("register_service_identity", [`agent-${randomUUID().slice(0, 8)}`, first.id, false, new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      (randomUUID() + randomUUID()).replace(/-/g, ""), first.id, rid()])).identity_id as string;
+    // the token row as create_direction_token writes one (fixture data; the act on it is real)
+    const [{ id: token }] = await i.xq<{ id: string }>(`insert into god_direction_tokens (token_sha256, identity, person, session_id, expires_at, request_id)
+      values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), $2, $3, 's-drill', now() + interval '1 day', $4) returning id`, [randomUUID(), agent, holder.id, rid()]);
+    for (const codes of [["core:range_ended_once"], ["core:range_ended_once", "core:record_immutable", "C-26"]])
+      expect(await i.refusal(() => i!.act(holder.id, "god_change", codes, "god_direction_tokens", token, { p_fields: { created_at: "2020-01-01T00:00:00+00:00" } })), codes.join())
+        .toBe(`ERR_FORBIDDEN: [god:token_created_fixed] ${GOD_CODES.token_created_fixed.sentence}`);
+    expect(await i.xq(`select created_at < now() - interval '1 day' as moved from god_direction_tokens where id = $1`, [token])).toEqual([{ moved: false }]);
+  });
+
+  it("a GOD change of S's users id fails on the foreign keys that name it (core:invariant), and S stays S; a GOD change or delete of a GOD record entry stays refused", async () => {
+    i = await installation();
+    const { first, holder } = i;
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["C-26", "core:record_immutable", "god:not_owner"], "users", first.id, { p_fields: { id: randomUUID() } })))
+      .toMatch(/^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the foreign key \S+ of .+ does not hold after this change; nothing changed$/);
+    expect(await i.owners()).toEqual([first.id]);
+    expect(await i.xq(`select 1 as y from users where id = $1`, [first.id])).toEqual([{ y: 1 }]);
+    const [{ seq }] = await i.xq<{ seq: string }>(`select seq::text as seq from god_record order by seq limit 1`);
+    for (const op of ["god_change", "god_delete"])
+      expect(await i.refusal(() => i!.act(holder.id, op, ["core:record_immutable"], "god_record", seq, op === "god_change" ? { p_fields: { statement: "x" } } : {})), op)
+        .toMatch(/god_record is not one|\[god:god_record_append_only\]/);
   });
 });

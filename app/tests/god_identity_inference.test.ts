@@ -5,7 +5,9 @@
 // the job, and answers the job id and no material. Its digest is that of its inputs; its statement names the draft versions the
 // connector receives, each with its digest, and approval computes them again. The identity's claim uses the act once, reads the
 // material by god_read inside that use and answers material_text only when its SHA-256 is the job's; else the job ends
-// invalid_request and the claim answers none. create_inference_request refuses an identity a local job that needs an attestation.
+// invalid_request and the claim answers none. create_inference_request refuses an identity a local job that needs an attestation,
+// and the claim takes such a job only when the act that queued it names inference:identity_unattested (T-GOD03-05). A person may
+// hold a queuing act (DEC-422 option 2, under DEC-427): the person's job carries no act fields and is a job like any other of theirs.
 // A directed agent act's GOD read is delivered at the identity's next request on it, only while the subject's digest is the act's.
 // Each case has a control that differs in the one fact the case is about. Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
@@ -274,14 +276,38 @@ describe("create_inference_request refuses an identity a local job that needs an
     expect(person.status).toBe("queued");
     await q(`update inference_jobs set status = 'cancelled' where id = $1`, [person.job_id]);
   });
-  it("set aside by the act, the job is queued and its statement says no connector claims it; the claim never takes it", async () => {
+  it("set aside by the act, the job is queued, its statement says the agent's connector may claim it, and the claim takes it with its material (T-GOD03-05)", async () => {
     const conv = await conversation();
     const r = await queue(unattended, conv, attested, { codes: ["C-06-membership", "inference:identity_unattested"] });
     expect(r.body).toMatchObject({ status: "applied", result: { status: "queued" } });
     expect((await q<{ statement: string }>(`select statement from god_acts where id = $1`, [r.body.act_id]))[0].statement).toContain(GOD_STATEMENT_TEXT.queueUnattested);
-    expect(await claimAs(unattended)).toMatchObject({ body: { status: "none" } });
-    expect((await job(r.body.result.job_id)).status).toBe("queued");
-    await q(`update inference_jobs set status = 'cancelled', expires_at = null where id = $1`, [r.body.result.job_id]);
+    const c = await claimAs(unattended);
+    expect(c.body).toMatchObject({ status: "claimed", job_id: r.body.result.job_id, assurance: { required_tier: "T2", attestation: null } });
+    expect(sha(c.body.material_text)).toBe((await job(r.body.result.job_id)).material_sha256);
+    expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [r.body.act_id]))[0].used).toBe(true);
+  });
+  it("the claim filter is a rule: a job that comes to need an attestation is not claimed when its act does not name the code; the same job is claimed when the act names it (control)", async () => {
+    // a T1 profile of its own, made T2 after the act queued the job, so create_inference_request did not refuse the job
+    const switched = async () => {
+      const id = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, 'T1') returning id`,
+        [`local-switch-${randomUUID()}`]))[0].id;
+      await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, id, U.stephen]);
+      return id;
+    };
+    const run = async (codes: string[]) => {
+      const profile = await switched();
+      const r = await queue(unattended, await conversation(), profile, { codes });
+      expect(r.body).toMatchObject({ status: "applied", result: { status: "queued" } });
+      await q(`update profiles set tier = 'T2' where id = $1`, [profile]);
+      return { jobId: r.body.result.job_id as string, actId: r.body.act_id as string, claim: await claimAs(unattended) };
+    };
+    const without = await run(["C-06-membership"]);
+    expect(without.claim).toMatchObject({ status: 200, body: { status: "none" } });
+    expect((await job(without.jobId)).status).toBe("queued");
+    expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [without.actId]))[0].used).toBe(false);
+    await q(`update inference_jobs set status = 'cancelled', expires_at = null where id = $1`, [without.jobId]);
+    const named = await run(["C-06-membership", "inference:identity_unattested"]);
+    expect(named.claim.body).toMatchObject({ status: "claimed", job_id: named.jobId });
   });
   it("the availability events are declared once: the events expire_jobs writes are AVAILABILITY_EVENTS", async () => {
     expect(AVAILABILITY_EVENTS).toContain("lease_lapsed_used_act");
@@ -297,23 +323,31 @@ describe("create_inference_request refuses an identity a local job that needs an
   });
 });
 
-describe("queue_inference refuses a holder that is not an agent or service identity (DEC-422)", () => {
-  it("a person GOD holder who is a member is refused [god:queue_holder_not_identity] at proposal; no act is written and no job is queued", async () => {
+describe("a person may hold a queuing act (DEC-422 option 2, under DEC-427; T-GOD03-05)", () => {
+  it("a person GOD holder's act is approved in their session; the job is the person's, with no act fields, and its statement has no agent sentence", async () => {
     await rpc("grant_god", { p_user: U.demo, p_actor: U.stephen, p_request_id: rid() });
     try {
       const conv = await conversation();
       const args = queueArgs(local);
       const { subject_sha256 } = await rpc("god_subject_digest", { p_kind: "conversations", p_id: conv, p_actor: U.demo, p_operation: "queue_inference", p_args: JSON.stringify(args) });
-      await expect(rpc("propose_god_act", { p_operation: "queue_inference", p_rule_codes: JSON.stringify(["sdd:ai_paused"]), p_subject_kind: "conversations",
-        p_subject_id: conv, p_subject_sha256: subject_sha256, p_args: JSON.stringify(args), p_direction_token_sha256: null, p_session_id: null, p_actor: U.demo, p_request_id: rid() }))
-        .rejects.toThrow(/^ERR_FORBIDDEN: \[god:queue_holder_not_identity\] Only an agent or service identity queues an AI job by a GOD act\./);
-      expect(await q(`select id from god_acts where holder = $1 and operation = 'queue_inference'`, [U.demo])).toEqual([]);
-      expect(await q(`select id from inference_jobs where conversation_id = $1`, [conv])).toEqual([]);
+      // the act names inference:identity_unattested too: a person's act does not carry the agent's sentence (control: the identity's act above)
+      const p = await rpc("propose_god_act", { p_operation: "queue_inference", p_rule_codes: JSON.stringify(["C-06-membership", "inference:identity_unattested"]), p_subject_kind: "conversations",
+        p_subject_id: conv, p_subject_sha256: subject_sha256, p_args: JSON.stringify(args), p_direction_token_sha256: null, p_session_id: null, p_actor: U.demo, p_request_id: rid() });
+      expect(p).toMatchObject({ status: "proposed" });
+      const [act] = await q<{ statement: string }>(`select statement from god_acts where id = $1`, [p.act_id]);
+      expect(act.statement).toContain(GOD_OPERATIONS.queue_inference.effect);
+      expect(act.statement).not.toContain(GOD_STATEMENT_TEXT.queueUnattested);
+      const a = await rpc("approve_god_act", { p_act: p.act_id, p_statement_sha256: p.statement_sha256, p_actor: U.demo, p_request_id: rid() });
+      expect(a).toMatchObject({ status: "applied", result: { status: "queued" } });
+      expect(await job(a.result.job_id)).toMatchObject({ status: "queued", created_by: U.demo, conversation_id: conv, queue_act_id: null, material_sha256: null });
+      // the identity's claim never takes the person's job
+      expect(await claimAs(unattended)).toMatchObject({ status: 200, body: { status: "none" } });
+      expect((await job(a.result.job_id)).status).toBe("queued");
     } finally {
       await rpc("revoke_god", { p_user: U.demo, p_actor: U.stephen, p_request_id: rid() });
     }
   });
-  it("queue_inference itself also refuses a person, inside an applying act that names its conversation (the second check)", async () => {
+  it("queue_inference itself queues a person's job, inside an applying act that names its conversation, with no act fields", async () => {
     const conv = await conversation();
     await state.db!.exec("begin");
     try {
@@ -325,9 +359,19 @@ describe("queue_inference refuses a holder that is not an agent or service ident
         [a, U.demo, conv, "0".repeat(64), rid()]);
       await q(`select set_config('cyberos.core_write', '', true)`);
       await q(`select set_config('cyberos.god_act', $1, true)`, [a]);
-      await expect(rpc("queue_inference", { p_conversation: conv, ...queueArgs(local), p_actor: U.demo, p_request_id: rid() }))
-        .rejects.toThrow(/^ERR_FORBIDDEN: \[god:queue_holder_not_identity\]/);
+      const r = await rpc("queue_inference", { p_conversation: conv, ...queueArgs(local), p_actor: U.demo, p_request_id: rid() });
+      expect(r).toMatchObject({ status: "queued" });
+      expect(await job(r.job_id)).toMatchObject({ created_by: U.demo, queue_act_id: null, material_sha256: null });
     } finally { await state.db!.exec("rollback"); }
+  });
+  it("expire_jobs queues a person's lapsed claim again, as any job of theirs (lease_lapsed); an identity's job with an act ends (control, below)", async () => {
+    const jobId = (await rpc("create_inference_request", { p_conversation: await conversation(), p_profile: local, p_operation: "discovery.propose",
+      p_prompt_version: "gen-draft-v1", p_actor: U.demo, p_request_id: rid() })).job_id as string;
+    await q(`update inference_jobs set status = 'claimed', lease_until = now() - interval '1 second', claim_id = gen_random_uuid() where id = $1`, [jobId]);
+    await rpc("expire_jobs", {});
+    const j = await job(jobId);
+    expect(j.status).toBe("queued");
+    expect((j.availability as Array<{ event: string }>).at(-1)!.event).toBe("lease_lapsed");
   });
   it("control: the identity's same act is applied and its job carries the act's id", async () => {
     const conv = await conversation();
@@ -356,7 +400,7 @@ describe("expire_jobs: a lapsed claim of a job with a queuing act ends; it is ne
 
 describe("queue names inference:identity_unattested when the server says the job needs an attested workstation (ADR-016 point 1a)", () => {
   const request = (conversation: string, profile: string) => ({ conversation, profile, operation: "discovery.propose", promptVersion: "gen-draft-v1" });
-  it("a T2 profile: both codes, the act applies, the job waits unclaimed and its statement says so", async () => {
+  it("a T2 profile: both codes, the act applies, its statement says the agent's connector may claim the job, and the claim takes it (T-GOD03-05)", async () => {
     expect(Object.keys(GOD_ROUTE_CODES)).toContain(QUEUE_UNATTESTED_CODE);   // the connector's code is a declared one
     const conv = await conversation();
     const r = await queueAct(routeServer(unattended), request(conv, attested), rid());
@@ -365,8 +409,8 @@ describe("queue names inference:identity_unattested when the server says the job
     const [act] = await q<{ rule_codes: string[]; statement: string }>(`select rule_codes, statement from god_acts where id = $1`, [r.act_id]);
     expect(act.rule_codes).toEqual(["C-06-membership", "inference:identity_unattested"]);
     expect(act.statement).toContain(GOD_STATEMENT_TEXT.queueUnattested);
-    expect(await claimAs(unattended)).toMatchObject({ status: 200, body: { status: "none" } });
-    expect((await job(r.result!.job_id!)).status).toBe("queued");
+    expect(await claimAs(unattended)).toMatchObject({ status: 200, body: { status: "claimed", job_id: r.result!.job_id } });
+    expect((await job(r.result!.job_id!)).status).toBe("claimed");
   });
   it("control: a T1 profile names the membership code only, and its statement does not say the job waits", async () => {
     const conv = await conversation();
@@ -429,23 +473,23 @@ describe("a directed agent act's GOD read, delivered at the identity's next requ
     expect(r).toMatchObject({ status: 200, body: { status: "read", act_id: act, kind: "projects", id: state.project } });
     expect(r.body.record).toMatchObject({ id: state.project });
     expect(r.body.sha256).toBe((await q<{ s: string }>(`select subject_sha256 as s from god_acts where id = $1`, [act]))[0].s);
-    expect(await read(directed, act)).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(await read(directed, act)).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
   });
   it("a subject changed since the approval: act_not_usable with nothing returned, and the act stays used", async () => {
     const act = await approvedRead();
     await q(`update projects set name = name || ' (renamed)' where id = $1`, [state.project]);
     const r = await read(directed, act);
-    expect(r).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(r).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
     expect(JSON.stringify(r.body)).not.toContain("renamed");
     expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [act]))[0].used).toBe(true);
   });
   it("another identity's credential, or an act of another operation, is act_not_usable and uses nothing (controls)", async () => {
     const act = await approvedRead();
-    expect(await read(unattended, act)).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(await read(unattended, act)).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
     expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [act]))[0].used).toBe(false);
     const conv = await conversation();
     const queued = await queue(unattended, conv, local);
-    expect(await read(unattended, queued.body.act_id)).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(await read(unattended, queued.body.act_id)).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
     expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [queued.body.act_id]))[0].used).toBe(false);
     await q(`update inference_jobs set status = 'cancelled', expires_at = null where id = $1`, [queued.body.result.job_id]);
     expect(await read(directed, act)).toMatchObject({ status: 200 });          // the holder's own request still takes it
@@ -455,6 +499,6 @@ describe("a directed agent act's GOD read, delivered at the identity's next requ
     const p = await bearerCall(unattended.credential, proposeRoute as never, "/api/v1/god/acts", { body: { operation: "god_read", ruleCodes: ["C-26"],
       subjectKind: "projects", subjectId: state.project, subjectSha256: s, args: {}, requestId: rid() } });
     expect(p.body).toMatchObject({ status: "applied" });
-    expect(await read(unattended, p.body.act_id)).toMatchObject({ status: 403, body: { reason: "act_not_usable" } });
+    expect(await read(unattended, p.body.act_id)).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
   });
 });

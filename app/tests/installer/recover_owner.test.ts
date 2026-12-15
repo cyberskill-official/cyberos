@@ -4,7 +4,11 @@
 // and the operator and reason checked to carry no configured secret, still with no connection; then one call of
 // start_owner_recovery on PGlite with every migration applied. It records a pending owner recovery and a decision with time,
 // method, operator, reason and email, changes no role, and writes a report that the secret scan (the gate's gitleaks rules where
-// installed, and the configured values) finds clean although the configuration holds seeded secrets. Exit codes 0, 1, 2.
+// installed, and the configured values) finds clean although the configuration holds seeded secrets. An open maintenance window is
+// ended first, in the same transaction, its end recorded with the operator (revision v0.29; T-GOD03-02). Exit codes 0, 1, 2.
+// The lock-out drill's case of the command (T-GOD03-08; AC-GOD-06, AC-65; REQ-DIST-15): a holder's GOD act holds a maintenance
+// window open; the command ends it, no act starts another while the recovery is pending, and the named person's sign-in completes.
+import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -153,6 +157,28 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     expect(w.output()).toContain("(it replaces the one pending before)");
   });
 
+  it("an open maintenance window is ended first and its end recorded with the operator and the reason; a refusal keeps it open (REQ-DIST-15; revision v0.29)", async () => {
+    const { db, w } = await pglite();
+    const dir = tmp();
+    await db.query(`select set_maintenance(true, 'An upgrade left open', $1, gen_random_uuid())`, [U.stephen]);
+    // refused for the current owner's own email: the window stays open, as before the command
+    expect(await main([...line({ email: "owner@example.org" }), "--config", configFile(dir), "--report", join(dir, "refused.json")], w.io)).toBe(1);
+    expect(await rows(db, `select ended_at from maintenance_windows`)).toEqual([{ ended_at: null }]);
+    const report = join(dir, "recover-owner-report.json");
+    expect(await main([...line(), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
+    expect(await rows(db, `select ended_by, end_operator, end_reason, ended_at is not null as ended from maintenance_windows`))
+      .toEqual([{ ended_by: null, end_operator: "Pat Operator", end_reason: `Ended by the owner recovery: ${REASON}`, ended: true }]);
+    expect(w.output()).toContain("maintenance window ended: the owner recovery ended the window open since before this command, and recorded the end");
+    const r = JSON.parse(readFileSync(report, "utf8"));
+    expect(r.owner_recovery.maintenance_window_ended).toMatchObject({ window_id: expect.any(String), ended_at: expect.any(String) });
+    expect((await rows(db, `select owner_recovery_email as e from installation_settings`))[0].e).toBe(NEW_OWNER);
+    // the window's history names the operator as the one who ended it
+    const view = (await db.query<{ v: { active: boolean; history: Array<{ ended_by: string }> } }>(`select maintenance_view($1) as v`, [U.stephen])).rows[0].v;
+    expect([view.active, view.history[0].ended_by]).toEqual([false, "Pat Operator"]);
+    // no window starts while the recovery is pending
+    await expect(db.query(`select set_maintenance(true, 'Another upgrade', $1, gen_random_uuid())`, [U.stephen])).rejects.toThrow(/\[god:recovery_cancel_not_owner\] A maintenance window does not start while an owner recovery is pending/);
+  });
+
   it("refused by the database for the current owner's own email: exit 1, no report, nothing changed", async () => {
     const { db, w } = await pglite();
     const dir = tmp(); const report = join(dir, "recover-owner-report.json");
@@ -179,5 +205,49 @@ describe("recover-owner where no S has ever existed", () => {
     const body = sql.slice(sql.indexOf("create or replace function start_owner_recovery("), sql.indexOf("end $$;", sql.indexOf("create or replace function start_owner_recovery(")));
     const codes = [...body.matchAll(/'reason', '([a-z-]+)'/g)].map((m) => m[1]).sort();
     expect(Object.keys(OWNER_RECOVERY_REFUSALS).sort()).toEqual(codes);
+  });
+});
+
+describe("the lock-out drill: a holder's GOD act holds a maintenance window open (T-GOD03-08; AC-GOD-06, AC-65)", () => {
+  it("the command ends the window and records the end; no act starts a window while the recovery is pending; the full sign-in completes", async () => {
+    const { db, w } = await pglite();
+    const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await db.query<T>(sql, p)).rows;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb answer of a transition function
+    const rpc = async (fn: string, args: unknown[]): Promise<any> => (await q<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
+    // a holder who is not S, granted by S; the person the recovery names, signed in with a verified Google identity, not admitted
+    const holder = randomUUID(); const heir = randomUUID();
+    await q(`insert into users (id, email, admitted_at) values ($1, 'holder@example.org', now())`, [holder]);
+    expect(await rpc("grant_god", [holder, U.stephen, randomUUID()])).toMatchObject({ status: "granted" });
+    await q(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [heir, NEW_OWNER]);
+    await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+      [`g-${heir}`, heir, JSON.stringify({ email: NEW_OWNER, email_verified: true })]);
+    await q(`insert into users (id, email) values ($1, $2)`, [heir, NEW_OWNER]);
+    const [{ id: installation }] = await q<{ id: string }>(`select god_installation_id()::text as id`);
+    /** A real GOD act of the holder on set_maintenance: proposed, then approved by the holder. */
+    const maintenanceAct = async (codes: string[]) => {
+      const a = JSON.stringify({ p_active: true, p_reason: "Held open by a GOD act" });
+      const [{ d }] = await q<{ d: string }>(`select god_act_subject_sha256('set_maintenance', 'installation', $1, god_operation_input('set_maintenance', $2::jsonb, $1)) as d`, [installation, a]);
+      const p = await rpc("propose_god_act", ["set_maintenance", JSON.stringify(codes), "installation", installation, d, a, null, null, holder, randomUUID()]);
+      return rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, randomUUID()]);
+    };
+    expect(await maintenanceAct(["core:not_owner"])).toMatchObject({ status: "applied", result: { status: "set", active: true, started_by: holder } });
+    const dir = tmp(); const report = join(dir, "recover-owner-report.json");
+    expect(await main([...line(), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
+    expect(w.output()).toContain("maintenance window ended: the owner recovery ended the window open since before this command, and recorded the end");
+    expect(await q(`select started_by, ended_by, end_operator, end_reason, ended_at is not null as ended from maintenance_windows`))
+      .toEqual([{ started_by: holder, ended_by: null, end_operator: "Pat Operator", end_reason: `Ended by the owner recovery: ${REASON}`, ended: true }]);
+    // no act starts a window while the recovery is pending, whatever code it names
+    for (const codes of [["core:not_owner"], ["core:not_owner", "core:maintenance"]]) {
+      await expect(maintenanceAct(codes), codes.join()).rejects.toThrow(/^ERR_CONFLICT: \[god:recovery_cancel_not_owner\] A maintenance window does not start while an owner recovery is pending, also not by a GOD act\.$/);
+    }
+    expect(await q(`select count(*)::int as n from maintenance_windows where ended_at is null`)).toEqual([{ n: 0 }]);
+    // the full sign-in: the named person is the only S, admitted; every other holding ended with its revocation entry
+    expect(await rpc("recover_owner", [heir, randomUUID()])).toMatchObject({ status: "moved", method: "owner-recovery-sign-in", from_user_id: U.stephen, to_user_id: heir });
+    expect(await q(`select user_id from org_admins where effective_to is null`)).toEqual([{ user_id: heir }]);
+    expect(await q(`select admitted_at is not null as admitted from users where id = $1`, [heir])).toEqual([{ admitted: true }]);
+    expect(await q(`select user_id from god_holders where effective_to is null`)).toEqual([]);
+    expect(await q(`select g.operation, g.holder_id, g.approver_id from god_record g join god_holders h on g.subject_id = h.id::text
+      where g.entry_kind = 'revocation' and g.subject_kind = 'god_holders'`)).toEqual([{ operation: "owner_recovery_sign_in", holder_id: holder, approver_id: heir }]);
+    expect((await rows(db, `select owner_recovery_email as e from installation_settings`))[0].e).toBeNull();
   });
 });

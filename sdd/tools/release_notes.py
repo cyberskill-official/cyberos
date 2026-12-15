@@ -45,7 +45,17 @@ KIT_VERSION = "sdd/tools/kit-version"   # the kit version a release contains (sd
 TASK_ID = r"(?:T-[A-Z]+\d*-\d+[a-z]?|RW-[A-Z]+-\d+)"
 TITLE_WIDTH = 160
 DEC_ID = re.compile(r"DEC-\d+")
+ROW_ID = re.compile(r"(?:DEC|PRG)-\d+")
+
 STAMP = re.compile(r"\d{4}-\d\d-\d\d(?: \d\d:\d\d(?: [+-]\d\d(?::?\d\d)?)?)?")
+
+
+def shown_id(rid, form=None):
+    """A row id as a note or its JSON facts may print it: an id of the form (DEC-nnn or PRG-nnn by default), else a
+    placeholder that names the form. Thus a malformed id cell (one that carries a name or an address) never reaches a note
+    (DEC-246; pr496-review-lows L-1). The decisions list and its JSON pass DEC_ID, so both print the same answer."""
+    form = form or ROW_ID
+    return rid if form.fullmatch(rid) else ("(an id that is not DEC-nnn)" if form is DEC_ID else "(an id that is not DEC-nnn or PRG-nnn)")
 
 
 def git(*args, check=True):
@@ -225,7 +235,7 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
     o.append("")
     for rid in added_dec:   # id and time only (DEC-246): the time cell's leading timestamp, never the text after it
         t = STAMP.match(dec_b[rid][0][1].strip() if len(dec_b[rid][0]) > 1 else "")
-        o.append(f"- {rid if DEC_ID.fullmatch(rid) else '(an id that is not DEC-nnn)'} ({t.group(0) if t else '—'})")
+        o.append(f"- {shown_id(rid, DEC_ID)} ({t.group(0) if t else '—'})")
     if not added_dec: o.append("None.")
     o.append("")
     o.append(f"## Migrations added in the range ({len(migs)})")
@@ -235,7 +245,7 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
     o.append("")
     o.append(f"## Open items closed in the range ({len(closed)})")
     o.append("")
-    for k, rid in closed: o.append(f"- `{k}` — {rid}")
+    for k, rid in closed: o.append(f"- `{k}` — {shown_id(rid)}")
     if not closed: o.append("None.")
     return "\n".join(o) + "\n", {"bound": bound, "unbound": unbound, "decisions": added_dec, "migrations": migs, "closed": closed,
                                 **({"tested": ts} if ts is not None else {})}
@@ -281,7 +291,7 @@ def main(argv=None):
     text, facts = build(start, end, args.ledger, label, operator, args.tested_set)
     if args.json:
         json.dump({"bound": {t: [s for s, _ in v] for t, v in facts["bound"].items()}, "unbound": facts["unbound"],
-                   "decisions": facts["decisions"], "migrations": [p for p, _ in facts["migrations"]],
+                   "decisions": [shown_id(r, DEC_ID) for r in facts["decisions"]], "migrations": [p for p, _ in facts["migrations"]],
                    "closed": [k for k, _ in facts["closed"]], **({"tested": facts["tested"]} if "tested" in facts else {})}, sys.stdout, indent=1, sort_keys=True); return
     if args.out: Path(args.out).write_text(text, encoding="utf-8"); print(f"wrote {args.out}")
     else: sys.stdout.write(text)
