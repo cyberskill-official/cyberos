@@ -3353,7 +3353,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó sau Gate 1 của bản sửa đổi v0.31)
 - Chuyện gì: Một commit không có chữ ký thì PR cần người duyệt. Runner cần ký commit để tự gộp được, nhưng văn bản chỉ nói runner giữ "chìa khóa của chính nó và khóa AI của nó".
-- Đã quyết: Runner có một khóa ký riêng, chỉ nằm trên máy chạy runner, đăng ký cho tài khoản agent. Khi máy runner bị chiếm, bạn gỡ khóa này cùng lúc với thu hồi chìa khóa GitHub. Bạn cũng xác nhận rằng "chìa khóa của chính nó" trong bản mô tả sản phẩm bao gồm khóa ký này, nên không cần sửa bản mô tả sản phẩm. Bản sửa đổi v0.31 đề xuất thêm hai điều để bạn duyệt ở Gate 1: runner tự tạo mỗi commit ở nơi agent không sửa được, và runner không bao giờ làm việc dưới một tài khoản đang giữ quyền GOD.
+- Đã quyết: Runner có một khóa ký riêng, chỉ nằm trên máy chạy runner, đăng ký cho tài khoản agent. Khi máy runner bị chiếm, bạn gỡ khóa này cùng lúc với thu hồi chìa khóa GitHub. Bạn cũng xác nhận rằng "chìa khóa của chính nó" trong bản mô tả sản phẩm bao gồm khóa ký này, nên không cần sửa bản mô tả sản phẩm. Bản sửa đổi v0.31 đề xuất thêm hai điều để bạn duyệt ở Gate 1: runner tự tạo mỗi commit ở nơi agent không sửa được, và runner không bao giờ làm việc dưới một tài khoản đang giữ quyền GOD trong kho mã mà nó làm việc: chìa khóa GitHub của runner không được vào kho mã nơi tài khoản đó giữ quyền GOD.
 - Nếu muốn đổi: B dùng chung khóa với các phiên làm việc khác. Lợi: không có khóa mới. Hại: máy runner bị chiếm thì lộ khóa của mọi phiên. C runner không ký. Lợi: không có khóa trên máy runner. Hại: runner không bao giờ tự gộp được.
 - Nên xem lại: có (bảo mật)
 
