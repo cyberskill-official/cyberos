@@ -39,7 +39,7 @@
 //    "request": {"kind": "...", "subject": {...}, "reason": "...", "ifGranted": "...", "ifDeclined": "..."}}
 // The runner answers each model_call line with one JSON line: {"ok": true} or {"ok": false, "refusal": "<code>"}. After a
 // refusal the agent makes no model call; the runner also ends it (SIGTERM to its process group, then SIGKILL after a grace
-// period). The agent commits its work on the branch; the runner pushes only commits. Other lines are ignored.
+// period). The agent commits its work on the branch; the runner pushes only commits. The runner ignores other lines.
 // Standard library only, Node 22 or later. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -68,7 +68,7 @@ export const HELD_STATES = ["claimed", "working", "waiting_on_request"];
 const PROGRESS_MAX = 4000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
-/** A repository name of the form owner/name, with no dot segment (a store's path is made from it). */
+/** A repository name of the form owner/name, with no dot segment (the runner makes a store's path from it). */
 const validRepo = (x) => typeof x === "string" && REPO_RE.test(x) && !x.split("/").some((p) => p === "." || p === "..");
 
 /** A refusal of the runner: its first line names a code. */
@@ -226,7 +226,7 @@ export function runAgent({ argv, cwd, item, env = agentEnv(), onSpend, onProgres
       let ev;
       try { ev = JSON.parse(line); } catch { return; }
       if (!ev || typeof ev !== "object") return;
-      // one line at a time, in order: a spending report finishes before the next line is read
+      // one line at a time, in order: a spending report finishes before the runner reads the next line
       chain = chain.then(async () => {
         if (ev.event === "model_call" && (ev.phase === "before" || ev.phase === "after")) {
           const usd = typeof ev.usd === "number" && Number.isFinite(ev.usd) && ev.usd >= 0 ? ev.usd : 0;
@@ -248,7 +248,7 @@ export function runAgent({ argv, cwd, item, env = agentEnv(), onSpend, onProgres
       pipeTimer = setTimeout(() => { p.stdout.destroy(); settle(exitCode); }, graceMs + 1000).unref();
     });
     p.on("close", (code) => {
-      // a process of the group that still lives gets SIGKILL now; when the group has ended, nothing is sent
+      // a process of the group that still lives gets SIGKILL now; when the group has ended, the runner sends nothing
       if (alive()) group("SIGKILL");
       clearTimeout(killTimer); clearTimeout(pipeTimer);
       settle(exitCode ?? code);
@@ -281,7 +281,7 @@ export const falseConditions = (c) => [c && !c.loginIsAgent && "login_not_agent_
 const stateOf = (step) => (MERGE_STEPS[step].done ? "done" : MERGE_STEPS[step].waits ? "waiting_on_request" : "working");
 
 /** Reports a step of a work item after reading the stop switch, once for each step. Gives the refusal when the runner may not
- *  write, else null. A step that ends the work item finishes it only after its report is written. */
+ *  write, else null. A step that ends the work item finishes it only after the API writes its report. */
 async function reportStep(r, h, step, extra = "") {
   if (h.reported === step) return null;
   const refusal = await r.api.mayWrite();
@@ -306,8 +306,8 @@ async function judge(r, h, baseSha, head) {
 const storeHead = (r, h) => must(gitLocal(r, h.store, ["rev-parse", "--verify", `${refsOf(h.item.id).branch}^{commit}`]), "git rev-parse");
 const storeBase = (r, h) => must(gitLocal(r, h.store, ["rev-parse", "--verify", `${refsOf(h.item.id).base}^{commit}`]), "git rev-parse");
 
-/** The conditions again when the base tip or the head moved after the last judgement, so that "dangerous" is decided for what
- *  lands now. A pull request that became dangerous gets its dangerous_merge request for the head commit. Gives a refusal when
+/** The conditions again when the base tip or the head moved after the last judgement, so that the runner decides "dangerous"
+ *  for what lands now. A pull request that became dangerous gets its dangerous_merge request for the head commit. Gives a refusal when
  *  the runner may not write that request. */
 async function rejudge(r, h) {
   const [tip, pr] = await Promise.all([r.host.branchTip(h.item.repository, h.item.base_branch), r.host.pullRequest(h.item.repository, h.pr)]);
@@ -348,7 +348,7 @@ export async function advance(r, h) {
   return s;
 }
 
-/** Lets a work item go: its worktree and its refs in the store are removed. */
+/** Lets a work item go: it removes the item's worktree and its refs in the store. */
 async function finish(r, h) {
   r.held.delete(h.item.id);
   if (h.worktree) rmSync(h.worktree, { recursive: true, force: true });
@@ -443,7 +443,7 @@ export const DELIVER_TRIES = 5;
  *  tries again. So the runner ends the item with the step deliver_failed at once.
  *  Another failure, a git failure included, ends it so after DELIVER_TRIES tries. Until then the worktree and the agent's work
  *  stay, and a later tick tries the delivery again.
- *  The stop switch is read first (reportStep). */
+ *  reportStep reads the stop switch first. */
 async function deliverFailed(r, h, e) {
   h.deliverTries = (h.deliverTries ?? 0) + 1;
   const lasting = e instanceof CodeHostError && !e.transient && e.status >= 400 && e.status < 500;
@@ -455,7 +455,7 @@ async function deliverFailed(r, h, e) {
 
 /** After the coding agent: the push, the pull request, the dangerous_merge request, the evidence, the agent's request and the
  *  first step of the merge rule.
- *  Each part is done once.
+ *  The runner does each part once.
  *  When the runner may not write, it returns. A later tick calls it again. */
 export async function deliver(r, h) {
   const { item, ran } = h;
@@ -527,7 +527,7 @@ export async function deliver(r, h) {
 }
 
 /** At the first tick: each work item that the runner's own runner holds and that this process does not hold is from an earlier
- *  process. The runner reports it done with the step `restarted`. Gives true when each such report is written. */
+ *  process. The runner reports it done with the step `restarted`. Gives true when the API writes each such report. */
 async function reportRestarted(r, self) {
   if (await r.api.mayWrite()) return false;
   let ok = true;
@@ -546,7 +546,7 @@ export async function runnerTick(r) {
   if (self && !r.restartChecked) r.restartChecked = await reportRestarted(r, self).catch(() => false);
   for (const h of self ? [...r.held.values()] : []) {   // no step of a held item while the runner cannot read itself
     try {
-      // the rule of the claim, read again where the item is used (DEC-248 clause 3): a work item that a person stopped, or whose
+      // the runner reads the rule of the claim again where it uses the item (DEC-248 clause 3): a work item that a person stopped, or whose
       // lease ended, is no longer the runner's; the runner lets it go and writes nothing for it
       const w = await r.api.workItem(h.item.id);
       if (!w || w.claimed_by !== self.id || !HELD_STATES.includes(w.state)) { await finish(r, h); continue; }
@@ -591,7 +591,7 @@ export function checkRunnerConfig(c) {
 /** `cyberos runner --config <file> [--once]`: runs until it gets SIGINT or SIGTERM, one tick a minute. */
 export async function runRunner({ configPath, once = false, env = process.env, fetchImpl = globalThis.fetch, say = console.log }) {
   const config = readRunnerConfig(configPath);
-  // the two credentials are kept in this function only: they leave the environment, so no program inherits them
+  // this function alone keeps the two credentials: they leave the environment, so no program inherits them
   const token = env[RUNNER_ENV.token], credential = env[RUNNER_ENV.credential];
   delete env[RUNNER_ENV.token]; delete env[RUNNER_ENV.credential];
   if (!token) throw new RunnerError("no_token", `${RUNNER_ENV.token} holds no code-host token.`);

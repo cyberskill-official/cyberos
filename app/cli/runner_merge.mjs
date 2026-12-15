@@ -140,7 +140,7 @@ export async function kitJudge({ store, baseSha, head, run = execFile, python = 
     const a = await gitSafe(run, store, ["archive", "--format=tar", "-o", tar, baseSha, "--", toolsRel], env);
     const x = a.code === 0 ? await run("tar", ["-xf", tar, "-C", dir], { env }) : a;
     if (x.code !== 0) return { available: false, agentAccount: null, approvers: null, dangerous: true, dangers: [], why: "the kit's tools at the base tip are not readable" };
-    // -I: no environment variable, user site or current directory reaches the import path; -B: no .pyc is written
+    // -I: no environment variable, user site or current directory reaches the import path; -B: Python writes no .pyc
     const r = await run(python, ["-I", "-B", "-c", JUDGE_PY, join(dir, toolsRel), store, baseSha, head], { env: gitEnv(env) });
     let out = null;
     try { out = JSON.parse(r.stdout.trim().split("\n").pop() ?? ""); } catch { out = null; }
@@ -174,7 +174,7 @@ export const zeroFindings = (review, head) => !!review && review.head === head
 
 /** The grant check (REQ-RUN-01, REQ-INB-02; DEC-456, DEC-459): S granted a dangerous_merge request that the runner's own agent
  *  account raised, for this repository, this pull request and this head commit. A request of another raiser never counts, even
- *  when the API lists it. The repository's name is compared in the one form that raise_request stores (lower case, trimmed). */
+ *  when the API lists it. The check compares the repository's name in the one form that raise_request stores (lower case, trimmed). */
 export function grantCovers(requests, { agentAccount, repo, pr, head }) {
   if (!agentAccount || !Array.isArray(requests)) return false;
   return requests.some((q) => q && q.kind === "dangerous_merge" && q.state === "granted" && q.raised_by === agentAccount

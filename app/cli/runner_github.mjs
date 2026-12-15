@@ -28,7 +28,7 @@ export const rateLimited = (status, remaining, message) => status === 429
   || (status === 403 && (remaining === "0" || /rate limit/i.test(String(message ?? ""))));
 
 /** The code host on GitHub. `token` is the runner's code-host token. `api` is the REST base address: https://api.github.com, or
- *  https://<host>/api/v3 on GitHub Enterprise Server. Its path is kept. GraphQL is at /graphql of api.github.com, and at
+ *  https://<host>/api/v3 on GitHub Enterprise Server. The host keeps its path. GraphQL is at /graphql of api.github.com, and at
  *  /api/graphql on GitHub Enterprise Server. */
 export function githubHost({ token, api = "https://api.github.com", web = "https://github.com", fetchImpl = globalThis.fetch, timeoutMs = CALL_TIMEOUT_MS }) {
   if (typeof token !== "string" || token.length < 20) throw new CodeHostError("no_token", "The runner has no code-host token.");
@@ -41,7 +41,7 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
   const allowed = (u) => u.origin === origin && (u.href === graphql || u.href.startsWith(`${base}/`));
   const webOrigin = new URL(web);
   const repoPath = (repo) => {
-    // a dot segment would change the path of the request (/repos/../x), so it is refused too
+    // a dot segment would change the path of the request (/repos/../x), so the host refuses it too
     if (!REPO_RE.test(repo) || repo.split("/").some((x) => x === "." || x === "..")) {
       throw new CodeHostError("bad_repository", `"${repo}" is not a repository name of the form owner/name.`);
     }
