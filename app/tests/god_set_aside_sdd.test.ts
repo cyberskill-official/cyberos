@@ -120,7 +120,9 @@ describe("the declarations: SDD's codes, the status-form codes and the never lis
   it("the causes of god:not_owner each have a sentence and a remedy, also listed under not_owner (who is or becomes S)", () => {
     const also = GOD_CODES.not_owner.also.map((a) => a.sentence);
     for (const [k, c] of Object.entries(GOD_NOT_OWNER_CAUSES)) {
-      expect(c.sentence, k).toMatch(/also not by a GOD act\.$/);
+      // revision v0.29 (T-GOD03-01): a GOD act sets each cause aside, so no sentence says "also not by a GOD act"
+      expect(c.sentence, k).toMatch(/^[A-Z].*\.$/);
+      expect(c.sentence, k).not.toMatch(/also not by a GOD act/);
       expect(also, k).toContain(c.sentence);
     }
   });
@@ -401,10 +403,12 @@ describe("a check of another record is never set aside by an act on another subj
       expect((await ask("C-06-membership", "exports", unrelated)).r).toBe(false);
       expect((await ask("C-06-membership", "projects", project)).r).toBe(false);   // the parent of the subject is not bound
     }, [["C-06-membership"], "package_revisions", rev]);
-    // the extra guard: a row of another project is never bound, also when the act's operation wrote it
+    // the set-aside counts in every project that the act names (T-GOD03-05; DEC-427): a row of another project that the act's own
+    // operation wrote is bound as one of this project is. A row of another project that it did not write stays unbound (control)
     await run(async () => {
-      const written = await exportRow(other, await runRequest());
-      expect((await ask("C-06-membership", "exports", written)).r).toBe(false);
+      const written = await exportRow(other, await runRequest()); const theirs = await exportRow(other, rid());
+      expect((await ask("C-06-membership", "exports", written)).r).toBe(true);
+      expect((await ask("C-06-membership", "exports", theirs)).r).toBe(false);
     }, [["C-06-membership"], "package_revisions", rev]);
     // the act's subject is a conversation: no entry binds an export to it, also one the act's operation wrote
     const draft = (await status(`select create_draft($1, 'D', $2, $3) as r`, [project, U.demo, rid()])).draft_id as string;
@@ -644,11 +648,15 @@ describe("an operation that reaches a check of another record: the act's own sub
 });
 
 describe("the status-form refusals answer declared codes (DEC-398, DEC-403)", () => {
-  it("who is S: a cause of god:not_owner, never set aside (first_owner, hand_over_org_admin, start_owner_recovery)", async () => {
+  it("who is S: a cause of god:not_owner (first_owner never set aside; hand_over_org_admin set aside only by an act that names god:not_owner on the person; start_owner_recovery)", async () => {
     const closed = { status: "refused", reason: "god:not_owner", cause: "closed" };
     await run(async () => { expect(await status(`select first_owner($1, $2) as r`, [U.demo, rid()])).toEqual(closed); }, [every(), "users", U.demo]);
+    // the handover's causes: an act that names god:not_owner sets them aside (revision v0.29; T-GOD03-02:
+    // tests/god_set_aside_core.test.ts); every other code, and god:not_owner on another person, does not
     const self = { status: "refused", reason: "god:not_owner", cause: "self" };
-    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [every(), "users", U.stephen]);
+    const notOwner = () => every().filter((c) => c !== "god:not_owner");
+    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [notOwner(), "users", U.stephen]);
+    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [every(), "users", U.demo]);
     const fresh = await person(false);
     await run(async () => {
       expect(await status(`select hand_over_org_admin($1, $2, $3) as r`, [fresh, U.stephen, rid()])).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-admitted" });

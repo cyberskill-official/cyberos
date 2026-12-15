@@ -1,6 +1,6 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-520)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-521)
 
-Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-520 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
+Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-521 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
@@ -3312,6 +3312,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: Có ba cách để làm nhanh hơn. Cách 1 để các lỗi nhỏ lại cho PR sau. Cách 2 gộp nhiều task vào một PR. Cách 3 chạy các nhóm độc lập cùng lúc.
 - Đã quyết: Làm cách 2 và 3. Không làm cách 1: mỗi PR vẫn phải hết lỗi, kể cả lỗi nhỏ. Ba task T-MERGE01-19 đến -21 đi chung một PR, nên bạn duyệt ít lần hơn.
 - Nếu muốn đổi: Làm cả cách 1. Lợi: gộp nhanh hơn. Hại: lỗi nhỏ tồn lại và dồn về sau.
+- Nên xem lại: không
+
+### DEC-521 - Bộ phận khóa nhật ký GOD được gọi thêm 3 công cụ đã kiểm tra
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Lane GOD-03 thêm vào bộ phận khóa nhật ký hành động GOD một kiểm tra mới, để chặn việc sửa trái phép dòng hành động của người khác. Một bài kiểm tra an toàn chỉ cho bộ phận này gọi các công cụ trong một danh sách đã duyệt. Kiểm tra mới gọi thêm 3 công cụ, nên bài kiểm tra báo lỗi.
+- Đã quyết: Thêm 3 công cụ vào danh sách đã duyệt. Mọi bộ phận khóa dùng chung một luật về những gì không bao giờ được bỏ qua. Một bản sửa nhỏ bỏ cách đọc dữ liệu mà bài kiểm tra cấm, và không đổi điều gì bị chặn hay được cho phép.
+- Nếu muốn đổi: Viết lại để không gọi 3 công cụ. Lợi: bài kiểm tra không đổi. Hại: riêng nhật ký GOD không đọc danh sách "không bao giờ bỏ qua", nên một thay đổi sau này của danh sách đó có thể để lọt.
 - Nên xem lại: không
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)

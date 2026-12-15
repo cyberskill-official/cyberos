@@ -68,6 +68,14 @@ describe("what the pairing code part shows (UI-6)", () => {
     expect(codeShown({ code: null, deadline: 0, now: 0, serverOpen: false, confirmed: false })).toBe("none");
     expect(renderToStaticMarkup(createElement(PairingCode, { open: false }))).toBe('<div><button>Get a pairing code</button><div class="action-status"><div role="status" aria-atomic="true" tabindex="-1"></div><div role="alert" aria-atomic="true" tabindex="-1"></div></div></div>');
   });
+  // the review of ea4d103c1, L-1 (migration 0193): a replay of the same request answers issued_before with no code
+  it("an answer issued_before shows no code and tells the person to get a new code; the type in connector.ts has both states", () => {
+    const s = src("DeviceActions.tsx");
+    // the intent ends on this answer too, so the next send is a new intent with its own first send (T-STATE02-02 merge)
+    expect(s).toMatch(/if \(r\.ok && r\.data\.status === "issued_before"\) \{ firstSent\.current = null; s\.say\("This request got its code before\. A code shows only once\. Get a new code\."\); \}\s+else if \(r\.ok\) \{/);
+    const c = readFileSync(join(__dirname, "..", "..", "src", "domain", "connector.ts"), "utf8");
+    expect(c).toMatch(/export type PairingCodeIssue = \{ status: "issued"; code: string; expires_in_seconds: number \} \| \{ status: "issued_before" \};/);
+  });
   it("the code is read once: one request to issue it, none to read it again", () => {
     const s = src("DeviceActions.tsx");
     expect(s.match(/\/api\/v1\/devices\/pairing-codes/g)).toHaveLength(1);

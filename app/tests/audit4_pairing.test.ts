@@ -43,9 +43,9 @@ describe("AC-46 a code past its 10 minutes is refused", () => {
   it("an expired code is refused like any invalid code; a code within its 10 minutes still pairs", async () => {
     const stale = (await rpc("create_pairing_code", [U.demo, randomUUID()])).code;
     const live = (await rpc("create_pairing_code", [U.demo, randomUUID()])).code;
-    const age = await db.query<{ ok: boolean }>(`select expires_at = created_at + interval '10 minutes' as ok from pairing_codes where code = $1`, [live]);   // exact, no clock window (pr307-lows nit 2)
+    const age = await db.query<{ ok: boolean }>(`select expires_at = created_at + interval '10 minutes' as ok from pairing_codes where code_sha256 = encode(sha256(convert_to($1, 'UTF8')), 'hex')`, [live]);   // exact, no clock window (pr307-lows nit 2)
     expect(age.rows[0].ok).toBe(true);                                                  // issued for 10 minutes
-    await db.query(`update pairing_codes set expires_at = now() - interval '1 second' where code = $1`, [stale]);
+    await db.query(`update pairing_codes set expires_at = now() - interval '1 second' where code_sha256 = encode(sha256(convert_to($1, 'UTF8')), 'hex')`, [stale]);
     expect(await rpc("pair_device", [stale, "mac", h("stale")])).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
     expect((await rpc("pair_device", [live, "mac", h("live")])).status).toBe("paired");   // the refusal does not touch a valid code
   });

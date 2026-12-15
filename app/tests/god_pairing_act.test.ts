@@ -6,6 +6,8 @@
 // Security-sensitive (sign-in and access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { open, seed, U, withRollback, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 
@@ -49,7 +51,7 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
   it("an identity's act issues a code recording it; pair_device uses it once and pairs the identity's workstation", async () => {
     await withRollback(db, async () => {
       const { act, code } = await pairingAct(["connector:pair_person_only", "core:not_admitted"]);
-      expect((await q<{ god_act_id: string }>(`select god_act_id from pairing_codes where code = $1`, [code]))[0].god_act_id).toBe(act);
+      expect((await q<{ god_act_id: string }>(`select god_act_id from pairing_codes where code_sha256 = $1`, [sha(code)]))[0].god_act_id).toBe(act);
       expect(await used(act)).toBe(false);
       expect(await rpc("pair_device", [code, "runner", sha("t1")])).toMatchObject({ status: "paired", user_id: nightly });
       expect(await used(act)).toBe(true);
@@ -58,7 +60,7 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
   it("pair_device checks connector:pair_person_only before the owner's admission; an act not naming it does not pair", async () => {
     await withRollback(db, async () => {
       // a code of an identity with no act (written directly: create_pairing_code refuses it): the first refusal is pair_person_only
-      await q(`insert into pairing_codes (code, user_id, expires_at) values ('AAAAAAAAAAAAAAAAAAAA', $1, now() + interval '10 minutes')`, [nightly]);
+      await q(`insert into pairing_codes (code_sha256, user_id, expires_at) values ($2, $1, now() + interval '10 minutes')`, [nightly, sha("AAAAAAAAAAAAAAAAAAAA")]);
       expect(await refused(() => rpc("pair_device", ["AAAAAAAAAAAAAAAAAAAA", "runner", sha("t2")]))).toMatch(/\[connector:pair_person_only\]/);
       // an act naming only core:not_admitted is refused at issue by pair_person_only, nothing issued
       const n = Number((await q<{ n: number }>(`select count(*)::int as n from pairing_codes where user_id = $1`, [nightly]))[0].n);
@@ -85,9 +87,53 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
       await rpc("set_maintenance", [false, "drill over", U.stephen, rid()]);
     });
   });
+  // the review of fc59262e5, H-6 (migration 0188): the table keeps the code's SHA-256, so no act, entry or log holds a live code
+  it("a code is kept as its SHA-256: the table, the request log, a replay and a GOD act's statement and entry hold no plain code", async () => {
+    await withRollback(db, async () => {
+      const req = rid();
+      const r = await rpc("create_pairing_code", [U.demo, req]);
+      const code = r.code as string;
+      expect(code).toMatch(/^[0-9A-F]{20}$/);
+      expect(await q(`select user_id from pairing_codes where code_sha256 = $1`, [sha(code)])).toEqual([{ user_id: U.demo }]);
+      expect(await q(`select 1 from pairing_codes where code_sha256 = $1 or code_sha256 = lower($1)`, [code])).toEqual([]);
+      // the request log keeps no code, so a replay of the same request answers issued_before, with no code (0193, L-1)
+      expect(JSON.stringify(await q(`select response from request_log where request_id = $1`, [req]))).not.toContain(code);
+      expect(await rpc("create_pairing_code", [U.demo, req])).toEqual({ status: "issued_before" });
+      // an act on the row names its digest: the act, its statement and its entry hold no code
+      const s = (await q<{ s: string }>(`select god_subject_sha256('pairing_codes', $1) as s`, [sha(code)]))[0].s;
+      const a = await rpc("propose_god_act", ["god_read", JSON.stringify(["C-26"]), "pairing_codes", sha(code), s, "{}", null, null, nightly, rid()]);
+      expect(a).toMatchObject({ status: "applied", subject_id: sha(code) });
+      expect(JSON.stringify(await q(`select * from god_acts where id = $1`, [a.act_id]))).not.toContain(code);
+      expect(JSON.stringify(await q(`select * from god_record where act_id = $1`, [a.act_id]))).not.toContain(code);
+      // the person still pairs with the plain code, in any case and with spaces or dashes
+      expect(await rpc("pair_device", [` ${code.slice(0, 10).toLowerCase()}-${code.slice(10)} `, "mac", sha("t7")])).toMatchObject({ status: "paired", user_id: U.demo });
+    });
+  });
+  // the review of ea4d103c1, L-2 (migration 0193): the migration stops while a GOD act or a GOD record entry names a pairing_codes
+  // row by its plain code. The review of 2cb808ceb, L-1: it stops only when that code is live (not used and not expired). This runs
+  // the migration's check block on such states, and on the state as it is.
+  it("the check of 0193 raises only when a GOD record entry names a live pairing code by its plain code", async () => {
+    const text = readFileSync(join(__dirname, "..", "supabase", "migrations", "0193_pairing_code_replay.sql"), "utf8");
+    const check = /^do \$check\$[\s\S]*?^end \$check\$;/m.exec(text)![0];
+    const plain = "ABCDEF0123456789ABCD";
+    await withRollback(db, async () => {
+      await db.exec(check);   // every row names its digest: the check passes
+      await q(`select append_god_entry('act', jsonb_build_object('operation', 'god_read', 'subject_kind', 'pairing_codes', 'subject_id', $1::text))`, [plain]);
+      await db.exec(check);   // the plain code names no pairing_codes row: it is no key, and the check passes
+      await q(`insert into pairing_codes (code_sha256, user_id, expires_at) values ($1, $2, now() + interval '10 minutes')`, [sha(plain), U.demo]);
+      await db.exec("savepoint c");   // the refusal aborts the transaction: the savepoint keeps it usable
+      await expect(db.exec(check)).rejects.toThrow(
+        /^0193: a GOD act or a GOD record entry names a pairing code by its plain code\. The code is not used and not expired\. Wait until the expires_at time of its pairing_codes row\. Then run the migration again\.$/);
+      await db.exec("rollback to savepoint c");
+      await q(`update pairing_codes set used_at = now() where code_sha256 = $1`, [sha(plain)]);
+      await db.exec(check);   // a used code is no key
+      await q(`update pairing_codes set used_at = null, expires_at = now() - interval '1 second' where code_sha256 = $1`, [sha(plain)]);
+      await db.exec(check);   // an expired code is no key
+    });
+  });
   it("a person's code is unchanged: no act recorded, redeemed as before", async () => {
     const code = (await rpc("create_pairing_code", [U.demo, rid()])).code as string;
-    expect((await q<{ god_act_id: string | null }>(`select god_act_id from pairing_codes where code = $1`, [code]))[0].god_act_id).toBeNull();
+    expect((await q<{ god_act_id: string | null }>(`select god_act_id from pairing_codes where code_sha256 = $1`, [sha(code)]))[0].god_act_id).toBeNull();
     expect(await rpc("pair_device", [code, "mac", sha("t6")])).toMatchObject({ status: "paired", user_id: U.demo });
   });
 });

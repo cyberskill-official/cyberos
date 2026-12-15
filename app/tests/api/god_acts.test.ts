@@ -122,8 +122,24 @@ describe.skipIf(REMOTE)("a person's act through the routes (AC-GOD-02, the state
     const pj = await propose({ operation: "run_job", ruleCodes: ["job:scheduler_only"], subjectKind: "job_route", subjectId: path, subjectSha256: sha(path) });
     expect(pj).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "job_route", subject_id: path } });
     expect(await cancel(pj.body.act_id)).toMatchObject({ status: 200 });
-    // any other kind still names a record by its id
+    // any other kind names a record by its primary key: a value not of the key's type is refused in the database (T-GOD03-04)
     expect((await propose({ operation: "create_package", subjectKind: "projects", subjectId: path, subjectSha256: sha(path) })).status).toBe(422);
+    expect((await res(subjectRoute(get(`/api/v1/god/subjects/users/x`), ctx({ kind: "users", id: "x" })))).status).toBe(422);
+  });
+  it("the routes name a row by a primary key of any type: text, and a key of two columns as one JSON object (T-GOD03-04)", async () => {
+    as(U.stephen);
+    const kind = (await state.db!.query<{ k: string }>(`select record_kind as k from module_record_kinds order by 1 limit 1`)).rows[0].k;
+    const one = await res(subjectRoute(get(`/api/v1/god/subjects/module_record_kinds/${encodeURIComponent(kind)}`), ctx({ kind: "module_record_kinds", id: kind })));
+    expect(one).toMatchObject({ status: 200, body: { subject_kind: "module_record_kinds", subject_id: kind } });
+    expect(one.body.subject_sha256).toMatch(/^[0-9a-f]{64}$/);
+    const p = await propose({ operation: "god_read", subjectKind: "module_record_kinds", subjectId: kind, subjectSha256: one.body.subject_sha256 });
+    expect(p).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "module_record_kinds", subject_id: kind } });
+    expect(await cancel(p.body.act_id)).toMatchObject({ status: 200 });
+    // a key of two columns is one JSON object of both: the shape is taken, so a row not there is 404; a key column missing is 422
+    const two = JSON.stringify({ project_id: randomUUID(), profile_id: randomUUID() });
+    expect((await res(subjectRoute(get(`/api/v1/god/subjects/project_profiles/${encodeURIComponent(two)}`), ctx({ kind: "project_profiles", id: two })))).status).toBe(404);
+    const half = JSON.stringify({ project_id: randomUUID() });
+    expect((await res(subjectRoute(get(`/api/v1/god/subjects/project_profiles/${encodeURIComponent(half)}`), ctx({ kind: "project_profiles", id: half })))).status).toBe(422);
   });
   it("a reader not concerned is told nothing: 404 on read, approval and cancellation; a non-holder gets no digest", async () => {
     as(U.stephen);
@@ -150,7 +166,8 @@ describe.skipIf(REMOTE)("a person's act through the routes (AC-GOD-02, the state
     as(U.outsider);
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub })).toMatchObject({ status: 403, body: { reason: "god:not_god_holder" } });
     as(U.stephen);
-    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["god:not_owner"] })).toMatchObject({ status: 403, body: { reason: "god:not_owner" } });
+    // a code no act sets aside; god:not_owner is one an act names from revision v0.29 (T-GOD03-02: tests/god_acts.test.ts)
+    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["god:statement_not_approved"] })).toMatchObject({ status: 403, body: { reason: "god:statement_not_approved" } });
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: "0".repeat(64) })).toMatchObject({ status: 412 });
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["C-99"] })).toMatchObject({ status: 422 });
     expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: "C-26" })).toMatchObject({ status: 422 });

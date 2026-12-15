@@ -137,7 +137,10 @@ describe("only the reader sets the channel (ADR-017 point 4; DEC-248 clause 1)",
       const code = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(fn) ? "god:session_only" : "channel:approval_needs_session";
       for (const r of forms) {
         const first = /^\s*(?:declare[\s\S]*?)?begin\s+([\s\S]*?end if;)/i.exec(r.body)?.[1] ?? "";
-        expect(first, fn).toMatch(/^if p_channel is distinct from 'session' then\s+raise exception 'ERR_FORBIDDEN: \[([a-z_:]+)\]/);
+        // S's four ask god_set_aside for god:session_only (revision v0.29; T-GOD03-02); the others ask nothing
+        expect(first, fn).toMatch(code === "god:session_only"
+          ? /^if p_channel is distinct from 'session' and not god_set_aside\('god:session_only', '[a-z_]+', [a-z_():]+\) then\s+raise exception 'ERR_FORBIDDEN: \[([a-z_:]+)\]/
+          : /^if p_channel is distinct from 'session' then\s+raise exception 'ERR_FORBIDDEN: \[([a-z_:]+)\]/);
         expect(/\[([a-z_:]+)\]/.exec(first)![1], fn).toBe(code);
       }
     }
@@ -332,6 +335,8 @@ describe("the GOD act runner, the proposal and the channel (REQ-CH-06; ADR-017 p
   it("propose_god_act's two lists are channels.ts's: S's session-only functions, then the other approval functions", () => {
     expect(arrays("propose_god_act")).toEqual([[...SESSION_ONLY_GOD_FUNCTIONS], approvalsOnly]);
     const body = routines.find((r) => r.fn === "propose_god_act")!.body.replace(/--.*$/gm, "");
+    // a session-only function only when the act names god:session_only (revision v0.29; T-GOD03-02)
+    expect(body).toMatch(/array_position\(v_codes, 'god:session_only'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
     expect(body).toMatch(/array_position\(v_codes, 'channel:approval_needs_session'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
   });
 });

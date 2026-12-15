@@ -85,7 +85,7 @@ describe("S registers, rotates and retires an identity; the credential is shown 
     as(U.demo);
     const r = await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: true, expiresAt: later(), requestId: randomUUID() })));
     expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "god:not_owner",
-      message: "[god:not_owner] Only the organization owner registers an agent or service identity, also not by a GOD act." } });
+      message: "[god:not_owner] Only the organization owner registers an agent or service identity." } });
     as(U.stephen);
     for (const expiresAt of [undefined, "soon", new Date(Date.now() - 1000).toISOString()])
       expect((await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: true, expiresAt, requestId: randomUUID() })))).status).toBe(422);

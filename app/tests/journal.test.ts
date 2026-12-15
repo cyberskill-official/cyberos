@@ -69,7 +69,7 @@ describe("the canonical decision hash", () => {
   });
   const row: DecisionRow = { id: randomUUID(), project_id: randomUUID(), package_id: randomUUID(), revision_id: randomUUID(), gate: 2, verdict: "accept",
     subject_sha256: "a".repeat(64), actor_id: U.stephen, decided_at: "2026-10-22 01:02:03.123456+00", request_id: randomUUID(), override_id: null,
-    submission_id: randomUUID(), generated_scope: { applies: true, condition: "proof", coverage_version: "c".repeat(64) }, rationale: null, team_label: null };
+    submission_id: randomUUID(), generated_scope: { applies: true, condition: "proof", coverage_version: "c".repeat(64) }, rationale: null, team_label: null, holder_id: null };
   it("covers every column of the decision row (DECISION_COLUMNS): changing any one changes the hash", () => {
     const h = decisionHash(row);
     expect(h).toMatch(/^[0-9a-f]{64}$/);
@@ -77,7 +77,8 @@ describe("the canonical decision hash", () => {
     const other: DecisionRow = { id: randomUUID(), project_id: randomUUID(), package_id: randomUUID(), revision_id: randomUUID(), gate: 1,
       verdict: "reject", subject_sha256: "b".repeat(64), actor_id: U.demo, decided_at: "2026-10-22 01:02:03.123457+00", request_id: randomUUID(),
       override_id: randomUUID(), submission_id: null, generated_scope: { applies: true, condition: "overridden", coverage_version: "c".repeat(64) }, rationale: "changed",
-      team_label: { case: "one", counted: [U.demo], full_separation_required: false, independent_review_id: null, assessed_by: [], reviewed_by: [] } };
+      team_label: { case: "one", counted: [U.demo], full_separation_required: false, independent_review_id: null, assessed_by: [], reviewed_by: [] },
+      holder_id: randomUUID() };
     expect(Object.keys(other).sort()).toEqual([...DECISION_COLUMNS].sort());   // the loop below changes every hashed column
     for (const k of DECISION_COLUMNS) expect(decisionHash({ ...row, [k]: (other as Record<string, unknown>)[k] }), k).not.toBe(h);
     expect(chainHash(GENESIS, h)).toMatch(/^[0-9a-f]{64}$/);
@@ -289,7 +290,7 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
   it("format: entries whose format's columns all exist are still verified when another format's column is gone", () => {
     const formats = { "cyberos/decision/v1": FORMATS[CURRENT_FORMAT].filter((c) => c !== "rationale"), [CURRENT_FORMAT]: FORMATS[CURRENT_FORMAT] };
     const base = { project_id: randomUUID(), package_id: randomUUID(), revision_id: randomUUID(), gate: 1, verdict: "approve", subject_sha256: "a".repeat(64),
-      actor_id: U.stephen, request_id: randomUUID(), override_id: null, submission_id: null, generated_scope: null, rationale: "kept", team_label: null };
+      actor_id: U.stephen, request_id: randomUUID(), override_id: null, submission_id: null, generated_scope: null, rationale: "kept", team_label: null, holder_id: null };
     const a: DecisionRow = { ...base, id: randomUUID(), decided_at: "2026-10-22T01:00:00Z" };
     const b: DecisionRow = { ...base, id: randomUUID(), decided_at: "2026-10-22T02:00:00Z" };
     const h1 = decisionHash(a, "cyberos/decision/v1", formats); const h2 = decisionHash(b, CURRENT_FORMAT, formats);
@@ -475,14 +476,14 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
 });
 
 // T-TEAM01-03 (plan §6 row 80, journal part; ADR-013 point 6; migration 0125): decisions gains team_label, so the format
-// cyberos/decision/v3 (v2's columns plus team_label) is current; entries already written under v2 keep verifying under v2.
+// cyberos/decision/v3 (v2's columns plus team_label) was made current; entries already written under v2 keep verifying under v2.
+// T-GOD03-10 (D-083; migration 0185): decisions gains holder_id, so v4 (v3's columns plus holder_id) is current now.
 describe("T-TEAM01-03: the format cyberos/decision/v3", () => {
-  it("v3 is current and is v2's columns plus team_label; v2 is kept unedited", () => {
-    expect(CURRENT_FORMAT).toBe("cyberos/decision/v3");
+  it("v3 is v2's columns plus team_label; v2 is kept unedited", () => {
     expect([...FORMATS["cyberos/decision/v3"]].sort()).toEqual([...FORMATS["cyberos/decision/v2"], "team_label"].sort());
     expect(FORMATS["cyberos/decision/v2"]).toHaveLength(14);
   });
-  it("new verdicts are appended under v3, and the nightly check verifies a journal holding entries of both formats", async () => {
+  it("new verdicts are appended under the current format, and the nightly check verifies a journal holding entries of both formats", async () => {
     await withRollback(db, async () => {
       await emptyJournal();
       const ds = await store.decisions();
@@ -492,14 +493,39 @@ describe("T-TEAM01-03: the format cyberos/decision/v3", () => {
       const h1 = decisionHash(ds[0], "cyberos/decision/v2");
       const first: JournalEntry = { seq: 1, decision_id: ds[0].id, format: "cyberos/decision/v2", row_sha256: h1, prev_sha256: GENESIS, chain_sha256: chainHash(GENESIS, h1) };
       const rest = extendJournal(first, ds.slice(1));
-      expect(rest.every((e) => e.format === "cyberos/decision/v3")).toBe(true);
+      expect(rest.every((e) => e.format === CURRENT_FORMAT)).toBe(true);
       await store.append([first, ...rest]);
       const r = await runJournalCheck(store, recorder().n);
       expect(r).toMatchObject({ ok: true, breaks: [], checked: ds.length, appended: 0 });
-      // team_label is covered by v3 only: changing it on the v2 entry's row is no break, on a v3 entry's row it is
+      // team_label is covered from v3 on: changing it on the v2 entry's row is no break, on a later entry's row it is
       await tamper(`update decisions set team_label = null where id = '${ds[0].id}'`);
       expect((await runJournalCheck(store, recorder().n)).breaks).toEqual([]);
       await tamper(`update decisions set team_label = null where id = '${ds[1].id}'`);
+      expect((await runJournalCheck(store, recorder().n)).breaks).toEqual([{ kind: "row_changed", seq: 2, decision_id: ds[1].id }]);
+    });
+  });
+});
+
+// T-GOD03-10 (D-083; migration 0185): a holder's verdict names S as actor_id and the holder as holder_id, so the journal hashes
+// holder_id under the format cyberos/decision/v4; entries already written under v3 keep verifying under v3.
+describe("T-GOD03-10: the format cyberos/decision/v4", () => {
+  it("v4 is current and is v3's columns plus holder_id; v3 is kept unedited", () => {
+    expect(CURRENT_FORMAT).toBe("cyberos/decision/v4");
+    expect([...FORMATS["cyberos/decision/v4"]].sort()).toEqual([...FORMATS["cyberos/decision/v3"], "holder_id"].sort());
+    expect(FORMATS["cyberos/decision/v3"]).toHaveLength(15);
+  });
+  it("holder_id is covered by v4 only: changing it on a v3 entry's row is no break, on a v4 entry's row it is", async () => {
+    await withRollback(db, async () => {
+      await emptyJournal();
+      const ds = await store.decisions();
+      expect(ds.length).toBeGreaterThanOrEqual(2);
+      const h1 = decisionHash(ds[0], "cyberos/decision/v3");
+      const first: JournalEntry = { seq: 1, decision_id: ds[0].id, format: "cyberos/decision/v3", row_sha256: h1, prev_sha256: GENESIS, chain_sha256: chainHash(GENESIS, h1) };
+      await store.append([first, ...extendJournal(first, ds.slice(1))]);
+      expect((await runJournalCheck(store, recorder().n)).breaks).toEqual([]);
+      await tamperAll(`update decisions set holder_id = '${U.demo}' where id = '${ds[0].id}'`);
+      expect((await runJournalCheck(store, recorder().n)).breaks).toEqual([]);
+      await tamperAll(`update decisions set holder_id = '${U.demo}' where id = '${ds[1].id}'`);
       expect((await runJournalCheck(store, recorder().n)).breaks).toEqual([{ kind: "row_changed", seq: 2, decision_id: ds[1].id }]);
     });
   });

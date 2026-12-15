@@ -53,10 +53,12 @@ export const WORK_ITEM_LEASE_MINUTES = 15;
 export const WORK_ITEM_HEARTBEAT_SECONDS = 60;
 
 /** The refusal codes of the request, the grant and the runner (ADR-019 point 6), each with its sentence. They are ordinary rule codes:
- *  a GOD act may set them aside for a customer's agent account that S granted GOD (REQ-AGT-03). request_stale is the exception: no
- *  GOD act sets it aside (REQ-INB-03; god.ts GOD_STATUS_NEVER_CODES). */
+ *  a GOD act may set them aside for a customer's agent account that S granted GOD (REQ-AGT-03). request_stale and runner_owner_act
+ *  are the exceptions: no GOD act sets them aside (REQ-INB-03, D-083; god.ts GOD_STATUS_NEVER_CODES). */
 export const AGENT_CODES = {
-  not_request_granter: "This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.",
+  /** T-GOD03-10 (D-083; Q22 A, DEC-503): a current GOD holder also grants a request that S grants, other than one of kind god_act,
+   *  recorded for S with the holder named. A decline stays with the person that who_grants names. */
+  not_request_granter: "This is refused because only the person that the rule names grants or declines this request. A GOD holder also grants a request of the organization owner, but not a GOD act request, and does not decline it. An agent account grants only as a GOD holder, by a GOD act.",
   request_stale: "This is refused because the subject of the request changed after it was raised, or its raiser can no longer raise it. The raiser raises a new request.",
   runner_stopped: "This is refused because the runner's stop switch is set. The organization owner clears it.",
   runner_cap_reached: "This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.",
@@ -74,6 +76,10 @@ export const AGENT_CODES = {
    *  agent account that is retired or has no current credential, 403. The detail names the cause: "the agent account is retired" or
    *  "the agent account has no current credential" (Gate 1 reading Q3 A). */
   account_not_current: "This is refused because the agent account is retired or has no current credential.",
+  /** T-GOD03-10 (D-083; ADR-019 point 4; REQ-CH-06, AC-RUN-01): gate1_approve, gate2_accept, grant_request and set_member_keys
+   *  refuse an agent account that has a runner, also when a GOD act runs them. No GOD act sets it aside: god.ts
+   *  GOD_STATUS_NEVER_CODES lists it, and godRuleCodes leaves it out, as request_stale. */
+  runner_owner_act: "This is refused because an agent account that has a runner does not do the acts of the organization owner: a gate verdict, an acceptance, the grant of a request or a decision on member keys. No GOD act sets this aside.",
 } as const;
 export type AgentCode = keyof typeof AGENT_CODES;
 export const isAgentCode = (c: unknown): c is AgentCode => typeof c === "string" && Object.hasOwn(AGENT_CODES, c);

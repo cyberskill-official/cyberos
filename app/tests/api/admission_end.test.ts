@@ -84,7 +84,7 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     as(U.stephen);
     const before = await footprint(U.stephen);
     expect(await end(U.stephen)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "god:not_owner",
-      message: "[god:not_owner] The organization owner's own admission is not ended, also not by a GOD act." } });
+      message: "[god:not_owner] The organization owner's own admission is not ended." } });
     expect(await footprint(U.stephen)).toEqual(before);
   });
   it.each([
@@ -178,7 +178,7 @@ describe("AC-97: the person who answers for an identity, and another answerable 
     expect(await changes(id)).toEqual([]);
     expect(await one(`select answerable_user_id from service_identities where user_id = $1`, [id])).toEqual({ answerable_user_id: u });
   });
-  it("the record of a change is kept as written: no update, delete or truncate, and a GOD act that changes or deletes it is refused god:not_owner", async () => {
+  it("the record of a change is kept as written: no update, delete or truncate, and a GOD act that does not name core:record_immutable on it is refused (T-GOD03-03)", async () => {
     as(U.stephen);
     const u = await person(), heir = await person(), id = await identity(u);
     const change = (await give(id, heir)).body.change_id as string;
@@ -186,9 +186,14 @@ describe("AC-97: the person who answers for an identity, and another answerable 
     await expect(q(`delete from service_identity_answerable_changes where id = $1`, [change])).rejects.toThrow();
     await expect(q(`truncate service_identity_answerable_changes`)).rejects.toThrow();
     const sha = (await one<{ s: string }>(`select god_subject_sha256('service_identity_answerable_changes', $1) as s`, [change])).s;
-    for (const op of ["god_change", "god_delete"])
-      await expect(rpc("propose_god_act", [op, JSON.stringify(["C-26"]), "service_identity_answerable_changes", change, sha, JSON.stringify({}), null, null, U.stephen, randomUUID()]))
-        .rejects.toThrow(/^ERR_FORBIDDEN: \[god:not_owner\] A change of the person who answers for an agent or service identity is kept as written/);
+    // the row is a subject of a GOD change and delete (revision v0.29, DEC-427, DEC-507): an act that names god:not_owner on it is
+    // proposed (answerable-change, 0187), and its approval meets the row's own refusal, which only an act that names
+    // core:record_immutable on the row sets aside
+    for (const [op, args] of [["god_change", { p_fields: { to_user: u } }], ["god_delete", {}]] as const) {
+      const act = await rpc("propose_god_act", [op, JSON.stringify(["C-26", "god:not_owner"]), "service_identity_answerable_changes", change, sha, JSON.stringify(args), null, null, U.stephen, randomUUID()]);
+      expect(act, op).toMatchObject({ status: "proposed" });
+      await expect(rpc("approve_god_act", [act.act_id, act.statement_sha256, U.stephen, randomUUID()]), op).rejects.toThrow(/^ERR_UNPROCESSABLE: \[core:record_immutable\] /);
+    }
     expect(await changes(id)).toEqual([{ from_user: u, to_user: heir, changed_by: U.stephen }]);
   });
 });

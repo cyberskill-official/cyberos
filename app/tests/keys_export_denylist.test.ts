@@ -171,12 +171,19 @@ describe("no builder reads provider_keys (source check)", () => {
   /** The user functions and views that the code of god_acts_guard names, exactly. The walk follows each of them. Reason for
    *  is_service_user: use_god_act can mark a god_read act as used only when the act's holder is a service identity (migration
    *  0157). A new name makes the walk fail until a reviewer adds it here (review of 60139bd82, M-2). A new user function or
-   *  view with the name of a word in the code of the guard also fails this check, and the message names the guard. */
-  const GUARD_CALLS = ["is_service_user"];
-  /** The sha256 of the exact prosrc of public.god_acts_guard() after all migrations (migration 0157). The walk skips the
-   *  literals of god_acts_guard only when its prosrc has this hash (walker()). Reviews in rounds 9 to 14 read this text. The
-   *  last is the review of 14b9b85ec. Its literals are the setting names cyberos.god_act_fn, cyberos.core_write and role, the
-   *  names of the columns that an act can change, the trigger operations DELETE and INSERT, the core writer name restore, the
+   *  view with the name of a word in the code of the guard also fails this check, and the message names the guard.
+   *  Reason for god_acts_changed, god_set_aside and try_uuid: a GOD change or delete of another act's row (DEC-430; migrations
+   *  0178, 0179 and 0199) finds the applying act by try_uuid of cyberos.god_act, asks god_set_aside for core:record_immutable,
+   *  and refuses a change of a column of the act's own mechanism by god_acts_changed. Stephen's choice of 2026-12-15, option A
+   *  (DEC-521): the guard keeps the shared set-aside check, and the walk follows these names (REQ-KEY-08). */
+  const GUARD_CALLS = ["god_acts_changed", "god_set_aside", "is_service_user", "try_uuid"];
+  /** The sha256 of the exact prosrc of public.god_acts_guard() after all migrations (migrations 0157, 0178, 0179 and 0199). The
+   *  walk skips the literals of god_acts_guard only when its prosrc has this hash (walker()). Reviews in rounds 9 to 14 read
+   *  the text of 0157 (the last is the review of 14b9b85ec). The independent review of 9139f2258 read the text of 0199 (DEC-521).
+   *  Its literals are the setting names cyberos.god_act_fn, cyberos.god_act, cyberos.core_write and role, the names of the
+   *  columns that an act can change, the column names of the act's own mechanism that a GOD change of another act's row does not
+   *  change, the kind god_acts, the rule code core:record_immutable, the trigger operations DELETE, INSERT and UPDATE, the
+   *  operation kinds god_change and god_delete, the core writer name restore, the
    *  values none and member of its role check, act states, act function names, operation names, the error code P0001 and
    *  raise messages. The hash pins this text, and the hash is the control. guardCode() is a partial second check on the code
    *  of this text.
@@ -184,7 +191,7 @@ describe("no builder reads provider_keys (source check)", () => {
    *  against REQ-KEY-08 and, if it is safe, writes its hash here (review of 14b9b85ec). proconfig is not in the hash. A
    *  search_path that shadows a name in the code fails GUARD_CALLS. blindRoutes() reports operators, casts and types.
    *  unreadable() reports languages and standard_conforming_strings. */
-  const GUARD_SHA256 = "87d737b9e7200bc8b70eeb46372aeea57c92a9400d70bf0811922910294af3a2";
+  const GUARD_SHA256 = "9d5ab344d7d6d77453c8e970eed1a9d53c40f9e60e21bd8c430df2ce44182f28";
   /** The start of the message of the walk when the prosrc of god_acts_guard does not have the hash GUARD_SHA256. */
   const GUARD_CHANGED = "public.god_acts_guard() is not the reviewed text (GUARD_SHA256)";
   /** The names in a lexed body. The walk reads the code part and the text of each literal one by one. In each part, a

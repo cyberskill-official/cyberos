@@ -75,66 +75,68 @@ describe("god_change: the named fields of the subject, inside the act that names
       expect(await approve(withIt)).toMatchObject({ status: "applied", result: { status: "changed" } });
     });
   });
-  it("a person's address changes only to the account's own sign-in address, lowered and trimmed; on S's row too; a changed address makes the act stale", async () => {
+  // revision v0.29 (DEC-427, DEC-430, DEC-507; T-GOD03-03): the users row of S, of a holder and of an identity, its address and its
+  // admission included (L7), the sign-in handovers and the installation settings are subjects of a GOD change. Migration 0187 (the
+  // review of fc59262e5, H-2) puts back their causes of god:not_owner: an act that changes them names god:not_owner, which sets the
+  // cause aside (REQ-GOD-04, REQ-GOD-11). No cause refuses a change of another person's id or address (REQ-GOD-05).
+  it("a person's address changes by an act to any address; S's row, with other fields too, by an act that names god:not_owner (T-GOD03-03; 0187, H-2)", async () => {
     await withRollback(db, async () => {
-      await signIn(member, "  Member.SignIn@Example.test ");
-      await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: { email: "other@example.test" } }), notOwner("user-email"));
-      const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { email: "member.signin@example.test" } });
+      await signIn(member, "member.signin@example.test");
+      const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { email: "other@example.test" } });
       expect(await approve(a)).toMatchObject({ status: "applied" });
-      expect((await q<{ email: string }>(`select email from users where id = $1`, [member]))[0].email).toBe("member.signin@example.test");
+      expect((await q<{ email: string }>(`select email from users where id = $1`, [member]))[0].email).toBe("other@example.test");
     });
     await withRollback(db, async () => {
-      // S's own row: the address alone, to S's sign-in address
+      // S's own row, with an address that is not S's sign-in address and another field: a lock-out act (R-78), which only the
+      // statement warns of
       await signIn(U.stephen, "s.owner@example.test");
-      // with another field it is no longer the address alone: S's row is refused
-      await refused(() => propose("god_change", ["C-26"], "users", U.stephen, { p_fields: { email: "s.owner@example.test", display_name: "x" } }), notOwner("owner-row"));
-      const a = await propose("god_change", ["C-26"], "users", U.stephen, { p_fields: { email: "s.owner@example.test" } });
-      // the sign-in address changed since the proposal: no longer the account's own, so the act is stale
-      await signIn(U.stephen, "s.moved@example.test");
-      expect(await approve(a)).toMatchObject({ status: "stale", state: "stale" });
-    });
-    await withRollback(db, async () => {
-      // no sign-in account: no address is the account's own
-      await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: { email: "member@example.test" } }), notOwner("user-email"));
+      const fields = { p_fields: { email: "s.elsewhere@example.test", display_name: "Renamed S" } };
+      await refused(() => propose("god_change", ["C-26"], "users", U.stephen, fields), notOwner("owner-row"));
+      const a = await propose("god_change", ["C-26", "god:not_owner"], "users", U.stephen, fields);
+      expect(await approve(a)).toMatchObject({ status: "applied" });
+      expect((await q<{ email: string; display_name: string }>(`select email, display_name from users where id = $1`, [U.stephen]))[0])
+        .toEqual({ email: "s.elsewhere@example.test", display_name: "Renamed S" });
     });
   });
-  it("a change of a person's admitted_at or admitted_by is refused user-admission at proposal, and nothing is written (revision v0.27.3, DEC-457)", async () => {
+  it("a change of a person's admitted_at or admitted_by is applied by an act that names god:not_owner, which sets user-admission aside (L7; 0187, H-2)", async () => {
     await withRollback(db, async () => {
-      const acts = async () => Number((await q<{ n: string }>(`select count(*) as n from god_acts`))[0].n);
       const admission = async (id: string) => (await q<{ at: string | null; by: string | null }>(`select admitted_at::text as at, admitted_by::text as by from users where id = $1`, [id]))[0];
       const waiting = randomUUID();
       await q(`insert into users (id, email) values ($1, $2)`, [waiting, `waiting-${waiting.slice(0, 8)}@example.test`]);
-      await signIn(member, "member.admission@example.test");
-      const before = { acts: await acts(), member: await admission(member), waiting: await admission(waiting) };
-      // an end of the admission, a change of who admitted, and both, alone or with other fields, the own address included
-      for (const fields of [{ admitted_at: null }, { admitted_by: null }, { admitted_by: U.stephen }, { admitted_at: null, admitted_by: null },
-        { display_name: "Renamed", admitted_at: null }, { email: "member.admission@example.test", admitted_at: null }])
-        await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: fields }), notOwner("user-admission"));
-      // a start of an admission for a person who waits
-      await refused(() => propose("god_change", ["C-26"], "users", waiting, { p_fields: { admitted_at: new Date().toISOString(), admitted_by: U.stephen } }),
-        notOwner("user-admission"));
-      expect({ acts: await acts(), member: await admission(member), waiting: await admission(waiting) }).toEqual(before);
-      // another field of the same row is still proposed
-      expect(await propose("god_change", ["C-26"], "users", member, { p_fields: { display_name: "Renamed" } })).toMatchObject({ status: "proposed" });
+      // the end of a member's admission, and the start of one for a person who waits
+      await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: { admitted_at: null, admitted_by: null } }), notOwner("user-admission"));
+      const end = await propose("god_change", ["C-26", "god:not_owner"], "users", member, { p_fields: { admitted_at: null, admitted_by: null } });
+      expect(await approve(end)).toMatchObject({ status: "applied" });
+      expect(await admission(member)).toEqual({ at: null, by: null });
+      const start = await propose("god_change", ["C-26", "god:not_owner"], "users", waiting, { p_fields: { admitted_at: new Date().toISOString(), admitted_by: U.stephen } });
+      expect(await approve(start)).toMatchObject({ status: "applied" });
+      expect((await admission(waiting)).by).toBe(U.stephen);
     });
   });
-  it("a person who becomes a GOD holder after the proposal makes the act stale (DEC-370)", async () => {
+  it("a person who becomes a GOD holder after the proposal: the act is stale, unless it names god:not_owner (T-GOD03-03; 0187, H-2)", async () => {
     await withRollback(db, async () => {
       const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { display_name: "Renamed" } });
+      const named = await propose("god_change", ["C-26", "god:not_owner"], "users", member, { p_fields: { display_name: "Renamed" } });
       await rpc("grant_god", [member, U.stephen, rid()]);
       expect(await approve(a)).toMatchObject({ status: "stale" });
-      expect((await q<{ d: string }>(`select display_name as d from users where id = $1`, [member]))[0].d).toBe("Member Person");
+      expect((await q<{ d: string | null }>(`select display_name as d from users where id = $1`, [member]))[0].d).not.toBe("Renamed");
+      expect(await approve(named)).toMatchObject({ status: "applied" });
+      expect((await q<{ d: string }>(`select display_name as d from users where id = $1`, [member]))[0].d).toBe("Renamed");
     });
   });
-  it("the installation settings, a sign-in handover and an agent are refused at proposal", async () => {
+  it("a sign-in handover is changed by an act, and a person whose rows include one is proposed for a delete, each by an act that names god:not_owner (T-GOD03-03; 0187, H-2)", async () => {
     await withRollback(db, async () => {
       const [{ id: h }] = await q<{ id: string }>(`insert into shell_handovers (code_hash, challenge, user_id, expires_at) values ($1, $2, $3, now() + interval '1 minute') returning id`,
         ["a".repeat(64), "b".repeat(43), member]);
-      await db.exec("savepoint s");
-      await refused(() => propose("god_change", ["C-26"], "shell_handovers", h, { p_fields: { used_at: new Date().toISOString() } }), notOwner("sign-in-handover"));
-      await db.exec("rollback to savepoint s");
-      // a person whose rows include a sign-in handover: their delete is refused, the dependent named
+      const used = new Date().toISOString();
+      await refused(() => propose("god_change", ["C-26"], "shell_handovers", h, { p_fields: { used_at: used } }), notOwner("sign-in-handover"));
+      const a = await propose("god_change", ["C-26", "god:not_owner"], "shell_handovers", h, { p_fields: { used_at: used } });
+      expect(await approve(a)).toMatchObject({ status: "applied" });
+      expect((await q<{ u: boolean }>(`select used_at is not null as u from shell_handovers where id = $1`, [h]))[0].u).toBe(true);
       await refused(() => propose("god_delete", ["C-26"], "users", member), notOwner("dependent"));
+      const d = await propose("god_delete", ["C-26", "god:not_owner"], "users", member);
+      expect(d).toMatchObject({ status: "proposed" });
+      expect(d.statement).toContain(h);   // the handover is listed among the dependents
     });
   });
 });
@@ -225,15 +227,98 @@ describe("god_delete: the subject, its dependents of declared kinds and the file
       await expect(rpc("god_delete", ["projects", project, U.stephen, rid()])).rejects.toThrow(invariant);
     });
   });
-  it("no act names the decision journal today, so the statement keeps its chained copy (ADR-016 point 4)", async () => {
-    // the journal has no uuid id column, so it is no kind an act names as its subject
-    expect((await q<{ n: boolean }>(`select god_kind_named('journal') as n`))[0].n).toBe(false);
-    await withRollback(db, async () => {
-      await refused(() => rpc("god_subject_digest", ["journal", randomUUID(), holder]), /a GOD act does not name a record of kind journal/);
-    });
-    // no foreign key leads from the journal to a decision, so no delete lists it among the dependents; and it has no plain name
+  it("the journal is a subject, named by its entry number; no foreign key leads from it to a decision, so a decision's delete keeps it (T-GOD03-04)", async () => {
+    expect((await q<{ n: boolean }>(`select god_kind_named('journal') as n`))[0].n).toBe(true);
+    expect((await q<{ k: boolean }>(`select god_kind_names() ? 'journal' as k`))[0].k).toBe(true);
+    // no foreign key leads from the journal to a decision, so no delete of a decision lists it among the dependents
     expect(await q(`select conname from pg_constraint where conrelid = 'public.journal'::regclass and contype = 'f'`)).toEqual([]);
-    expect((await q<{ k: boolean }>(`select god_kind_names() ? 'journal' as k`))[0].k).toBe(false);
+  });
+});
+
+// T-GOD03-04 (spec REQ-GOD-05, AC-GOD-02 read, change and delete part; ADR-016 point 4; plan §24a): an act names a row by its table
+// and its primary key, of any type. A key of one column is its value; a key of more columns is one JSON object of those columns, kept
+// in its canonical form, which god_set_aside compares. A table outside schema public is no kind.
+describe("the subject model: a row by its table and its primary key of any type (T-GOD03-04)", () => {
+  const journalRow = async () => {
+    const [{ seq }] = await q<{ seq: string }>(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256)
+      values ((select coalesce(max(seq), 0) + 1 from journal), $1, 'cyberos/decision/v1', $2, $2, $2) returning seq::text`, [randomUUID(), "a".repeat(64)]);
+    return seq;
+  };
+  it("the journal (journal_immutable): a change is refused core:record_immutable without the code and applied with it; a delete too", async () => {
+    await withRollback(db, async () => {
+      const seq = await journalRow();
+      expect((await q<{ d: { subject_id: string } }>(`select god_subject_digest('journal', $1, $2) as d`, [seq, holder]))[0].d.subject_id).toBe(seq);
+      const without = await propose("god_change", ["C-26"], "journal", seq, { p_fields: { format: "cyberos/decision/v2" } });
+      await refused(() => approve(without), /^ERR_UNPROCESSABLE: \[core:record_immutable\]/);
+      const withIt = await propose("god_change", ["core:record_immutable"], "journal", seq, { p_fields: { format: "cyberos/decision/v2" } });
+      expect(withIt).toMatchObject({ subject_kind: "journal", subject_id: seq });
+      expect(withIt.statement).toContain(`journal ${seq}`);
+      expect(await approve(withIt)).toMatchObject({ status: "applied", result: { status: "changed", kind: "journal", id: seq } });
+      expect((await q<{ f: string }>(`select format as f from journal where seq = $1`, [seq]))[0].f).toBe("cyberos/decision/v2");
+      expect((await q<{ k: string; i: string }>(`select subject_kind as k, subject_id as i from god_record where act_id = $1`, [withIt.act_id]))[0]).toEqual({ k: "journal", i: seq });
+      const del = await propose("god_delete", ["core:record_immutable"], "journal", seq);
+      expect(await approve(del)).toMatchObject({ status: "applied", result: { status: "deleted", kind: "journal", id: seq } });
+      expect(await q(`select 1 from journal where seq = $1`, [seq])).toEqual([]);
+    });
+  });
+  it("a kind keyed by user_id: an identity's row is read, changed and deleted by its user_id; a delete lists its credential", async () => {
+    await withRollback(db, async () => {
+      const agent = (await q<{ r: { identity_id: string } }>(`select register_service_identity($1, $2, false, now() + interval '30 days', $3, $2, $4) as r`,
+        [`agent-${randomUUID().slice(0, 8)}`, U.stephen, (randomUUID() + randomUUID()).replace(/-/g, ""), rid()]))[0].r.identity_id;
+      const read = await propose("god_read", ["C-26"], "service_identities", agent);
+      const r = await approve(read);
+      expect(r).toMatchObject({ status: "applied", result: { kind: "service_identities", id: agent, record: { user_id: agent }, sha256: await digest("service_identities", agent) } });
+      await refused(() => propose("god_change", ["C-26"], "service_identities", agent, { p_fields: { name: "Renamed agent" } }), notOwner("holding-record"));
+      const ch = await propose("god_change", ["C-26", "god:not_owner"], "service_identities", agent, { p_fields: { name: "Renamed agent" } });
+      expect(await approve(ch)).toMatchObject({ status: "applied", result: { status: "changed", id: agent } });
+      expect((await q<{ n: string }>(`select name as n from service_identities where user_id = $1`, [agent]))[0].n).toBe("Renamed agent");
+      // the delete lists the rows whose foreign key names the identity's user_id (its credential), so the statement names them
+      const cred = (await q<{ id: string }>(`select id from service_credentials where identity = $1`, [agent]))[0].id;
+      const del = await propose("god_delete", ["C-26", "god:not_owner"], "service_identities", agent);
+      expect(del.statement).toContain(`service_credentials ${cred}`);
+    });
+  });
+  it("a composite key: one JSON object of its columns, in any order or case, kept in its canonical form; another shape is refused core:input_shape", async () => {
+    await withRollback(db, async () => {
+      const profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('lm', 'lmstudio', 'local', 'm', true, 'T1') returning id`))[0].id;
+      await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, profile, holder]);
+      const canonical = JSON.stringify({ profile_id: profile, project_id: project });
+      const named = JSON.stringify({ project_id: project.toUpperCase(), profile_id: profile });
+      expect((await q<{ d: { subject_id: string } }>(`select god_subject_digest('project_profiles', $1, $2) as d`, [named, holder]))[0].d.subject_id).toBe(canonical);
+      const a = await propose("god_change", ["C-26"], "project_profiles", named, { p_fields: { is_default: true } });
+      expect(a).toMatchObject({ subject_kind: "project_profiles", subject_id: canonical });
+      expect(await approve(a)).toMatchObject({ status: "applied", result: { status: "changed", kind: "project_profiles", id: canonical } });
+      expect((await q<{ d: boolean }>(`select is_default as d from project_profiles where project_id = $1 and profile_id = $2`, [project, profile]))[0].d).toBe(true);
+      const shape = /^ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a GOD act names a record of a declared kind by its id/;
+      for (const id of [project, JSON.stringify({ project_id: project }), JSON.stringify({ project_id: project, profile_id: profile, x: 1 }),
+        JSON.stringify({ project_id: "not-a-uuid", profile_id: profile }), "[1, 2]"]) {
+        await refused(() => q(`select god_subject_digest('project_profiles', $1, $2)`, [id, holder]), shape);
+      }
+    });
+  });
+  it("a table outside schema public is refused core:input_shape at the digest and at the proposal (ADR-016 point 4)", async () => {
+    await withRollback(db, async () => {
+      for (const kind of ["auth.users", "public.users", "storage.objects"]) {
+        await refused(() => q(`select god_subject_digest($1, $2, $3)`, [kind, U.stephen, holder]),
+          `ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a GOD act does not name a record of kind ${kind}`);
+        await refused(() => rpc("propose_god_act", ["god_read", JSON.stringify(["C-26"]), kind, U.stephen, "0".repeat(64), "{}", null, null, holder, rid()]),
+          /^ERR_UNPROCESSABLE: \[core:input_shape\]/);
+      }
+    });
+  });
+  it("a timestamp key has one canonical text whatever the session's time zone (pairing_failures; review of T-GOD03-04)", async () => {
+    await withRollback(db, async () => {
+      await q(`insert into pairing_failures (at, n) values ('2026-10-22 00:00:00+00', 1)`);
+      const forms: string[] = [];
+      for (const tz of ["UTC", "Asia/Ho_Chi_Minh", "America/New_York"]) {
+        await q(`set local timezone = '${tz}'`);
+        const [r] = await q<{ row: string; given: string; digest: string }>(`select god_row_id('pairing_failures', (select to_jsonb(p) from pairing_failures p where p.at = '2026-10-22 00:00:00+00')) as row,
+          god_key_canonical('pairing_failures', '2026-10-22 07:00:00+07') as given,
+          god_subject_digest('pairing_failures', '2026-10-21 20:00:00-04', $1)->>'subject_id' as digest`, [holder]);
+        forms.push(r.row, r.given, r.digest);
+      }
+      expect(new Set(forms)).toEqual(new Set(["2026-10-22T00:00:00+00:00"]));
+    });
   });
 });
 

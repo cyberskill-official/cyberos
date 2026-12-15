@@ -2,7 +2,10 @@
 // REQ-INB-01 to REQ-INB-04, SPEC v0.28 REQ-INB-02 and REQ-INB-04, AC-INB-01, AC-91; ADR-019 points 2, 3 and 6; DEC-456
 // Q1 to Q3, written into ADR-019 points 2 and 3 and T-AGT01-02 by revision v0.27.3). For every kind: who_grants names the one person; that person, in a session,
 // grants a kind with no act of its own and declines any kind. A person who is not a party is told the request does not exist. A
-// party who is not that person is refused `agent:not_request_granter`, an agent account always. A bearer is refused
+// party who is not that person is refused `agent:not_request_granter`. A current GOD holder is a party of each request that S
+// grants, other than a GOD act request, and grants it for S: a person holder in a session, an agent holder only by a GOD act
+// that sets aside the session-only rule, never an agent account that has a runner; the grant names S and the holder, and a
+// decline stays S's (T-GOD03-10; D-083, Q22 A; REQ-INB-04, ADR-019 points 3 and 4). A bearer is refused
 // `channel:approval_needs_session` on the grant and decline routes, and the functions refuse the channel agent. A gate, acceptance
 // or GOD act request turns granted only when that act's own record is written for the same subject. A request whose subject
 // changed is stale and is not granted. A new dangerous_merge request for the same pull request makes the same raiser's earlier
@@ -94,7 +97,7 @@ describe("the database's lists are agents.ts's (DEC-248 clause 1; plan §6 row 9
       expect([t, role, r.s, r.i]).toEqual([t, role, false, false]);
     }
     for (const fn of ["who_grants(uuid)", "raise_request(text, uuid, jsonb, text, text, text, uuid, uuid)", "grant_request(uuid, uuid, uuid, text)",
-      "decline_request(uuid, uuid, uuid, text)", "withdraw_request(uuid, uuid, uuid)", "requests_view(uuid)", "request_view(uuid, uuid)", "requests_waiting(uuid)"])
+      "decline_request(uuid, uuid, uuid, text)", "withdraw_request(uuid, uuid, uuid)", "requests_view(uuid, text)", "request_view(uuid, uuid, text)", "requests_waiting(uuid)"])
       for (const role of ["anon", "authenticated"]) expect([fn, role, (await q<{ x: boolean }>(`select has_function_privilege($1, $2, 'execute') as x`, [role, fn]))[0].x]).toEqual([fn, role, false]);
     for (const fn of ["who_grants(uuid)", "request_decide(uuid, text, uuid, uuid, text)", "request_subject_sha256(text, jsonb)",
       "request_state(approval_requests)", "request_project_approver(uuid)", "request_json(approval_requests)"])
@@ -265,7 +268,7 @@ describe("grant and decline: only who_grants's person, in a session (REQ-INB-02,
     }
     expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
   });
-  it("the functions refuse the channel agent and an agent account as the actor, also without the route", async () => {
+  it("the functions refuse the channel agent and an agent account that the rule does not name as the actor, also without the route", async () => {
     const r = await raiseAs("agent", "open_choice", { question: "Go on?" }, projectB);
     const id = r.body.request.id;
     const refused = async (sql: string, args: unknown[]) => {
@@ -316,7 +319,8 @@ describe("grant and decline: only who_grants's person, in a session (REQ-INB-02,
       expect([kind, (await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g]).toEqual([kind, turned]);
       for (const route of [grant, decline]) {   // before the 422 of an act kind's grant
         const x = await decide(route, id, turned);
-        expect([kind, x.status, x.body.reason]).toEqual([kind, 403, "agent:request_own_grant"]);
+        // the person raised the request: the declared sentence, with no Detail (0196, the review of 2cb808ceb, L-2)
+        expect([kind, x.status, x.body.reason, x.body.message]).toEqual([kind, 403, "agent:request_own_grant", `[agent:request_own_grant] ${AGENT_CODES.request_own_grant}`]);
       }
       expect([kind, await stateOf(id), (await grants(id)).length]).toEqual([kind, "pending", 0]);
     }
@@ -664,5 +668,253 @@ describe("the reads and the withdrawal (REQ-INB-03, REQ-INB-04)", () => {
     const w = await asAgent(() => res(withdraw(post(`/api/v1/requests/${id}/withdrawal`, { requestId: randomUUID() }, bearer(agent.credential)), ctx({ requestId: id }))));
     expect([w.status, w.body.status, w.body.request.state]).toEqual([200, "withdrawn", "withdrawn"]);
     expect((await decide(grant, id, U.stephen)).body.status).toBe("unchanged");
+  });
+});
+
+describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04, REQ-CH-06, REQ-KEY-02; ADR-019 points 3 and 4; AC-GOD-07, AC-INB-01, AC-RUN-01)", () => {
+  const grantsFull = async (id: string) =>
+    q<{ decision: string; person: string; holder_id: string | null }>(`select decision, person, holder_id from request_grants where request_id = $1 order by at`, [id]);
+  const inboxOf = async (who: string) => { as(who); try { return (await res(list(get("/api/v1/requests")))).body; } finally { as(U.stephen); } };
+  const waiting = async (who: string) => (await q<{ n: number }>(`select requests_waiting($1) as n`, [who]))[0].n;
+  const failure = async (p: Promise<unknown>) => p.then(() => "ran", (e: Error) => /\[([A-Za-z_0-9:-]+)\]/.exec(e.message)?.[1] ?? e.message);
+  /** An agent account, directed by S, that holds GOD (an agent account is never unattended here: agent:agent_unattended). */
+  const agentHolder = async (name: string) => {
+    const id = (await rpc("register_service_identity", [name, U.stephen, false, "agent", later(), credentialDigest(newCredential()), U.stephen, rid(), "session"])).identity_id as string;
+    await rpc("grant_god", [id, `Standing statement: ${name} may act for the organization owner when the owner directs it.`, U.stephen, rid(), "session"]);
+    return id;
+  };
+  /** The holder proposes an act of the operation on its subject, under S's direction token; S approves it in S's session. */
+  const act = async (holderId: string, operation: string, codes: string[], kind: string, subject: string, args: Record<string, unknown>) => {
+    const d = (await q<{ s: string }>(`select god_subject_sha256($1, $2) as s`, [kind, subject]))[0].s;
+    const session = `session-${randomUUID()}`; const token = `cyos_dir_${randomUUID()}`;
+    await rpc("create_direction_token", [holderId, session, later(1), sha(token), U.stephen, rid()]);
+    const p = await rpc("propose_god_act", [operation, JSON.stringify(codes), kind, subject, d, JSON.stringify(args), sha(token), session, holderId, rid()]);
+    return rpc("approve_god_act", [p.act_id, p.statement_sha256, U.stephen, rid()]);
+  };
+  /** The runner of an agent account (ADR-019 point 4). The table comes with T-RUN01-01 on another branch: this one gives it here. */
+  const giveRunner = async (account: string) => {
+    await q(`create table if not exists public.runners (id uuid primary key default gen_random_uuid(), agent_account uuid not null unique, name text not null, created_by uuid not null)`);
+    await q(`insert into public.runners (agent_account, name, created_by) values ($1, 'Runner', $2)`, [account, U.stephen]);
+  };
+
+  it("a person holder sees S's request in the inbox, marked as_holder, grants it for S; the grant names S and the holder; a second grant changes nothing", async () => {
+    const r = await raiseAs("agent", "spending", { amount_usd: 6 }, projectB);
+    const id = r.body.request.id;
+    expect(r.body.request.granter).toBe(U.stephen);
+    const before = await waiting(holder);
+    const v = await inboxOf(holder);
+    const item = (v.inbox as { id: string; as_holder: boolean }[]).find((x) => x.id === id);
+    expect(item?.as_holder).toBe(true);
+    expect((await inboxOf(U.stephen)).inbox.find((x: { id: string }) => x.id === id)?.as_holder).toBe(false);
+    as(holder);
+    try { expect((await res(one(get(`/api/v1/requests/${id}`), ctx({ requestId: id })))).status).toBe(200); } finally { as(U.stephen); }
+    const g = await decide(grant, id, holder);
+    expect([g.status, g.body.status, g.body.request.state]).toEqual([200, "granted", "granted"]);
+    expect(g.body.request.grants).toMatchObject([{ decision: "granted", person: U.stephen, holder_id: holder }]);
+    expect(await grantsFull(id)).toEqual([{ decision: "granted", person: U.stephen, holder_id: holder }]);
+    expect(await waiting(holder)).toBe(before - 1);
+    expect((await decide(grant, id, holder)).body.status).toBe("unchanged");
+    expect(await grants(id)).toHaveLength(1);
+    // the holder still reads the request it decided, as S's other grants read
+    expect((await inboxOf(holder)).inbox.map((x: { id: string }) => x.id)).toContain(id);
+  });
+  it("a holder's decline is refused 403 not_request_granter: only the person that who_grants names declines; S's decline names S alone", async () => {
+    const r = await raiseAs("agent", "tag_release", { tag: `v-${randomUUID().slice(0, 8)}` }, projectB);
+    const id = r.body.request.id;
+    expect(r.body.request.granter).toBe(U.stephen);
+    const x = await decide(decline, id, holder);
+    expect([x.status, x.body.reason, x.body.message]).toEqual([403, "agent:not_request_granter", `[agent:not_request_granter] ${AGENT_CODES.not_request_granter}`]);
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+    expect((await decide(decline, id, U.stephen)).status).toBe(200);
+    expect(await grantsFull(id)).toEqual([{ decision: "declined", person: U.stephen, holder_id: null }]);
+  });
+  it("a holder is no party of a request that another person grants, and of a GOD act request; a holder who is no longer current is no party", async () => {
+    const r = await raiseAs("agent", "open_choice", { question: "Which?" }, projectB);   // approverB grants it
+    for (const route of [grant, decline]) expect((await decide(route, r.body.request.id, holder)).status).toBe(404);
+    expect((await inboxOf(holder)).inbox.map((x: { id: string }) => x.id)).not.toContain(r.body.request.id);
+    const s = await raiseAs("agent", "spending", { amount_usd: 8 }, projectB);
+    // the same request read as a GOD act request: the helper gives no owner, so no holder is its party
+    expect((await q<{ o: string | null }>(`select request_holder_owner(jsonb_populate_record(r, '{"kind":"god_act"}'), $2, 'session') as o from approval_requests r where id = $1`,
+      [s.body.request.id, holder]))[0].o).toBeNull();
+    expect((await q<{ o: string | null }>(`select request_holder_owner(r, $2, 'session') as o from approval_requests r where id = $1`, [s.body.request.id, holder]))[0].o).toBe(U.stephen);
+    await q(`update god_holders set effective_to = now(), revoked_by = $2 where user_id = $1 and effective_to is null`, [holder, U.stephen]);
+    try {
+      expect((await decide(grant, s.body.request.id, holder)).status).toBe(404);
+      expect((await inboxOf(holder)).inbox.map((x: { id: string }) => x.id)).not.toContain(s.body.request.id);
+    } finally {
+      await rpc("grant_god", [holder, U.stephen, rid()]);
+    }
+  });
+  it("an agent holder: the inbox shows S's request; the credential is refused approval_needs_session; a direct call is refused not_request_granter; a GOD act that names channel:approval_needs_session grants it for S", async () => {
+    const holderAgent = await agentHolder("Holder agent");
+    const r = await raiseAs("agent", "spending", { amount_usd: 9 }, projectB);
+    const id = r.body.request.id;
+    const shows = async (channel: string) => (await q<{ a: boolean }>(`select (requests_view($1, $3)->'inbox') @> jsonb_build_array(jsonb_build_object('id', $2::text, 'as_holder', true)) as a`, [holderAgent, id, channel]))[0].a;
+    expect([await shows("agent"), await shows("paired")]).toEqual([true, false]);
+    expect(await failure(q(`select grant_request($1, $2, $3, 'agent')`, [id, holderAgent, rid()]))).toBe("channel:approval_needs_session");
+    expect(await failure(q(`select grant_request($1, $2, $3)`, [id, holderAgent, rid()]))).toBe("agent:not_request_granter");
+    expect(await failure(act(holderAgent, "grant_request", ["agent:not_request_granter"], "approval_requests", id, {}))).toBe("core:input_shape");
+    const a = await act(holderAgent, "grant_request", ["channel:approval_needs_session"], "approval_requests", id, {});
+    expect(a).toMatchObject({ status: "applied", result: { status: "granted" } });
+    expect(await grantsFull(id)).toEqual([{ decision: "granted", person: U.stephen, holder_id: holderAgent }]);
+    // the decline by a GOD act stays refused: only the person who_grants names declines
+    const d = await raiseAs("agent", "spending", { amount_usd: 10 }, projectB);
+    expect(await failure(act(holderAgent, "decline_request", ["channel:approval_needs_session"], "approval_requests", d.body.request.id, {})))
+      .toBe("agent:not_request_granter");
+    expect([await stateOf(d.body.request.id), (await grants(d.body.request.id)).length]).toEqual(["pending", 0]);
+  });
+  it("an agent account that has a runner is refused runner_owner_act on the grant, also by a GOD act, and nothing is written (ADR-019 point 4)", async () => {
+    const runnerAgent = await agentHolder("Runner agent");
+    await giveRunner(runnerAgent);
+    const r = await raiseAs("agent", "spending", { amount_usd: 11 }, projectB);
+    const id = r.body.request.id;
+    expect(await failure(q(`select grant_request($1, $2, $3)`, [id, runnerAgent, rid()]))).toBe("agent:runner_owner_act");
+    expect(await failure(act(runnerAgent, "grant_request", ["channel:approval_needs_session", "agent:runner_owner_act"], "approval_requests", id, {})))
+      .toBe("core:input_shape");   // agent:runner_owner_act is never set aside, so the proposal is refused (L-4 of the review of ea4d103c1)
+    expect(await failure(act(runnerAgent, "grant_request", ["channel:approval_needs_session"], "approval_requests", id, {}))).toBe("agent:runner_owner_act");
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+    expect((await q<{ n: number }>(`select count(*)::int as n from god_never_set_aside() where code = 'agent:runner_owner_act'`))[0].n).toBe(1);
+  });
+  it("a person holder records S's Gate 1 verdict and Gate 2 acceptance where S is the approver: each decision names S and the holder, and closes its request (ADR-019 point 3)", async () => {
+    const { project, pkg } = await f.project(U.stephen, [memberB]);
+    const reviewer = await f.person("Evidence reviewer S");
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, reviewer, U.stephen]);
+    await f.designate(project, reviewer);
+    const rev = await f.revision(pkg, memberB);
+    const r1 = await raiseAs(memberB, "gate1", { revision: rev.id });
+    expect(r1.body.request.granter).toBe(U.stephen);
+    expect((await inboxOf(holder)).inbox.find((x: { id: string }) => x.id === r1.body.request.id)?.as_holder).toBe(true);
+    // the screen: the holder is no member, reads it as itself and records S's verdict; S reads it as before
+    const view = await rpc("revision_view", [rev.id, holder, "session"]);
+    expect([view.is_approver, view.for_owner, view.reader_member]).toEqual([false, true, false]);
+    expect(await rpc("revision_view", [rev.id, U.stephen, "session"])).toMatchObject({ is_approver: true, for_owner: false, reader_member: true });
+    // a paired credential is never GOD (ADR-017 point 2): the holder who is no member does not read the screen
+    await expect(rpc("revision_view", [rev.id, holder, "paired"])).rejects.toThrow(/C-06-membership/);
+    const a = await f.approve(rev, holder);
+    expect(a.status).toBe("approved");
+    expect(await q(`select actor_id, holder_id from decisions where id = $1`, [a.decision_id])).toEqual([{ actor_id: U.stephen, holder_id: holder }]);
+    expect(await stateOf(r1.body.request.id)).toBe("granted");
+    const sub = await f.submit(pkg, rev, memberB);
+    expect(await rpc("delivery_view", [sub.delivery, holder, "session"])).toMatchObject({ is_approver: false, for_owner: true, reader_member: false });
+    await expect(rpc("delivery_view", [sub.delivery, holder, "paired"])).rejects.toThrow(/C-06-membership/);
+    const r2 = await raiseAs(memberB, "acceptance", { submission: sub.id });
+    expect(r2.body.request.granter).toBe(U.stephen);
+    await f.assess(sub, reviewer);
+    const g = await f.accept(sub, holder);
+    expect(g.status).toBe("accepted");
+    expect(await q(`select actor_id, holder_id from decisions where id = $1`, [g.decision_id])).toEqual([{ actor_id: U.stephen, holder_id: holder }]);
+    expect(await stateOf(r2.body.request.id)).toBe("granted");
+    // where S is not the approver, the holder is refused as before: the verdict is approverB's
+    const other = await f.revision(await newPackage(), memberB);
+    expect(await failure(f.approve(other, holder))).not.toBe("ran");
+    expect(await f.count(`decisions where revision_id = $1`, [other.id])).toBe(0);
+  });
+  // the security review of 0185 (HIGH; migration 0190): the separation check runs for the holder as well as for S (C-11)
+  it("a holder who has a part in the subject is refused C-11 as S, the screen shows the review condition not met, until another person reviews it", async () => {
+    const { project, pkg } = await f.project(U.stephen, [memberB, holder]);
+    const reviewer = await f.person("Evidence reviewer H");
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, reviewer, U.stephen]);
+    await f.designate(project, reviewer);
+    // Gate 1: the holder authored the revision; S did not, so S's own condition holds
+    const rev = await f.revision(pkg, holder);
+    expect((await rpc("revision_view", [rev.id, holder, "session"])).review_condition_met).toBe(false);
+    expect((await rpc("revision_view", [rev.id, U.stephen, "session"])).review_condition_met).toBe(true);
+    expect(await failure(f.approve(rev, holder))).toBe("C-11");
+    expect(await f.count(`decisions where revision_id = $1`, [rev.id])).toBe(0);
+    await f.review(rev, memberB);
+    expect((await rpc("revision_view", [rev.id, holder, "session"])).review_condition_met).toBe(true);
+    const a = await f.approve(rev, holder);
+    expect(await q(`select actor_id, holder_id from decisions where id = $1`, [a.decision_id])).toEqual([{ actor_id: U.stephen, holder_id: holder }]);
+    // Gate 2: the holder submitted the delivery version
+    const sub = await f.submit(pkg, rev, holder);
+    await f.assess(sub, reviewer);
+    const met = async () => ((await rpc("delivery_view", [sub.delivery, holder, "session"])).submissions as { id: string; review_condition_met: boolean }[])
+      .find((v) => v.id === sub.id)!.review_condition_met;
+    expect(await met()).toBe(false);
+    expect(await failure(f.accept(sub, holder))).toBe("C-11");
+    expect(await f.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
+    await f.deliveryReview(sub, memberB);
+    expect(await met()).toBe(true);
+    expect((await f.accept(sub, holder)).status).toBe("accepted");
+  });
+  // the review of ea4d103c1, L-3: one case for each part that 0190 reads, each refused C-11 alone
+  it("each part of the holder alone is refused C-11 as S: a declared contribution, ready_by, a raised gate1 request; a submission declaration, a raised gate2 or acceptance request", async () => {
+    const { project } = await f.project(U.stephen, [memberB, holder]);
+    const reviewer = await f.person("Evidence reviewer L3");
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, reviewer, U.stephen]);
+    await f.designate(project, reviewer);
+    const pkg = async () => (await rpc("create_package", [project, `Package ${randomUUID()}`, U.stephen, rid()])).package_id as string;
+    // Gate 1: memberB made each revision; the holder has one part in each
+    const declared = await f.revision(await pkg(), memberB, { ready: false });
+    await rpc("declare_contribution", [declared.id, holder, "authored", null, holder, rid()]);
+    await rpc("mark_ready", [declared.id, declared.sha, memberB, rid()]);
+    const ready = await f.revision(await pkg(), memberB, { ready: false });
+    await rpc("mark_ready", [ready.id, ready.sha, holder, rid()]);
+    const raised = await f.revision(await pkg(), memberB);
+    expect((await raiseAs(holder, "gate1", { revision: raised.id })).status).toBe(200);
+    for (const [what, rev] of [["declared", declared], ["ready_by", ready], ["gate1 raised", raised]] as const) {
+      expect([what, await failure(f.approve(rev, holder))]).toEqual([what, "C-11"]);
+      expect([what, await f.count(`decisions where revision_id = $1`, [rev.id])]).toEqual([what, 0]);
+    }
+    // Gate 2: S approved the revision; memberB submitted each delivery version; the holder has one part in each
+    const p2 = await pkg();
+    const rev = await f.revision(p2, memberB);
+    expect((await f.approve(rev, U.stephen)).status).toBe("approved");
+    const subDeclared = await f.submit(p2, rev, memberB, { declared: [memberB, holder] });
+    const subGate2 = await f.submit(p2, rev, memberB);
+    expect((await raiseAs(holder, "gate2", { submission: subGate2.id })).status).toBe(200);
+    const subAcceptance = await f.submit(p2, rev, memberB);
+    expect((await raiseAs(holder, "acceptance", { submission: subAcceptance.id })).status).toBe(200);
+    for (const [what, sub] of [["declared", subDeclared], ["gate2 raised", subGate2], ["acceptance raised", subAcceptance]] as const) {
+      await f.assess(sub, reviewer);
+      expect([what, await failure(f.accept(sub, holder))]).toEqual([what, "C-11"]);
+      expect([what, await f.count(`decisions where submission_id = $1`, [sub.id])]).toEqual([what, 0]);
+    }
+  });
+  // the review of ea4d103c1, M-4: the own-grant rule holds for S when a holder grants for S
+  it("a holder's grant for S of a request that S raised is refused 403 request_own_grant, and nothing is written", async () => {
+    const first = await f.person("Approver at S's raise");
+    const { project } = await f.project(first, [U.stephen]);
+    const r = await raiseAs(U.stephen, "open_choice", { question: "Mine, later?" }, project);
+    expect(r.status).toBe(200);
+    await rpc("appoint_approver", [project, U.stephen, U.stephen, rid()]);
+    const id = r.body.request.id;
+    expect((await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g).toBe(U.stephen);
+    const x = await decide(grant, id, holder);
+    // the holder did not raise it: the Detail says who raised it and for whom the holder grants (0196, the review of 2cb808ceb, L-2)
+    expect([x.status, x.body.reason, x.body.message]).toEqual([403, "agent:request_own_grant", `[agent:request_own_grant] ${AGENT_CODES.request_own_grant}`
+      + " Detail: the organization owner raised this request. The GOD holder grants it for the organization owner."]);
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+  });
+  it("an agent holder records S's Gate 1 verdict only by a GOD act that names channel:approval_needs_session; a runner's agent never (ADR-019 point 4)", async () => {
+    const holderAgent = await agentHolder("Gate agent");
+    const { pkg } = await f.project(U.stephen, [memberB]);
+    const rev = await f.revision(pkg, memberB);
+    expect(await failure(f.approve(rev, holderAgent))).not.toBe("ran");   // a direct call: no act, so no verdict for S
+    expect(await f.count(`decisions where revision_id = $1`, [rev.id])).toBe(0);
+    const a = await act(holderAgent, "gate1_approve", ["channel:approval_needs_session"], "package_revisions", rev.id, { p_subject_sha256: rev.sha, p_rationale: "the holder decides for S" });
+    expect(a).toMatchObject({ status: "applied", result: { status: "approved" } });
+    expect(await q(`select actor_id, holder_id from decisions where revision_id = $1`, [rev.id])).toEqual([{ actor_id: U.stephen, holder_id: holderAgent }]);
+    const runnerAgent = await agentHolder("Gate runner agent");
+    await giveRunner(runnerAgent);
+    const rev2 = await f.revision(pkg, memberB);
+    expect(await failure(act(runnerAgent, "gate1_approve", ["channel:approval_needs_session"], "package_revisions", rev2.id, { p_subject_sha256: rev2.sha, p_rationale: "r" })))
+      .toBe("agent:runner_owner_act");
+    expect(await f.count(`decisions where revision_id = $1`, [rev2.id])).toBe(0);
+  });
+  it("member keys: an agent holder decides for S only by a GOD act that names core:not_owner; a runner's agent never (REQ-KEY-02, AC-KEY-01)", async () => {
+    const holderAgent = await agentHolder("Keys agent");
+    const p = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256) values ($1, 'cloud:anthropic', 'cloud', 'm', repeat('a', 64)) returning id`, [`c-${randomUUID()}`]))[0].id;
+    const st = (await q<{ s: string }>(`select encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex') as s`))[0].s;
+    expect((await rpc("set_member_keys", [p, true, st, holderAgent, rid()])).reason).toBe("core:not_owner");
+    const a = await act(holderAgent, "set_member_keys", ["core:not_owner"], "profiles", p, { p_allowed: true, p_statement_sha256: st });
+    expect(a).toMatchObject({ status: "applied", result: { status: "allowed" } });
+    expect(await q(`select method, actor_id, holder_id from installation_decisions where profile_id = $1`, [p]))
+      .toEqual([{ method: "member-keys-allowed", actor_id: U.stephen, holder_id: holderAgent }]);
+    const runnerAgent = await agentHolder("Keys runner agent");
+    await giveRunner(runnerAgent);
+    expect(await failure(act(runnerAgent, "set_member_keys", ["core:not_owner"], "profiles", p, { p_allowed: false, p_statement_sha256: null })))
+      .toBe("agent:runner_owner_act");
+    expect(await f.count(`installation_decisions where profile_id = $1`, [p])).toBe(1);
   });
 });

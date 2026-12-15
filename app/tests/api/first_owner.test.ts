@@ -33,8 +33,15 @@ function stubNetwork() {
       return json(s);
     }
     if (url.pathname === "/rest/v1/users" && init?.method === "POST") {
-      for (const r of Array.isArray(body) ? body : [body])
-        await db.query(`insert into users (id, email, display_name) values ($1, $2, $3) on conflict (id) do nothing`, [r.id, r.email, r.display_name]);
+      // PostgREST answers a broken unique key with 409 and the database's code and message
+      try {
+        for (const r of Array.isArray(body) ? body : [body])
+          await db.query(`insert into users (id, email, display_name) values ($1, $2, $3) on conflict (id) do nothing`, [r.id, r.email, r.display_name]);
+      } catch (e) {
+        const err = e as { code?: string; message: string };
+        if (err.code !== "23505") throw e;
+        return json({ code: err.code, message: err.message, details: null, hint: null }, 409);
+      }
       return new Response(null, { status: 201 });
     }
     const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname);
@@ -249,5 +256,34 @@ describe("AC-65 the recovered sign-in through the callback", () => {
     expect(await signIn(heir)).toBe(`${ORIGIN}/`);   // a second sign-in: the ordinary answer, nothing changed
     expect(await recorded()).toEqual(after);
     expect((await db.query<{ r: { status: string; reason: string } }>(`select first_owner($1, $2) as r`, [heir.id, randomUUID()])).rows[0].r).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
+  });
+
+  // the review of ea4d103c1, M-1 (migration 0191): another users row holds the address that the pending recovery names. (a) An act
+  // gave the address to another person before the start; (b) an act changed the id of the named person's users row. The users
+  // upsert fails on users_email_key; the callback calls owner_recovery_users_row, then recover_owner. The drill makes both states by
+  // real GOD acts (tests/first_owner.test.ts); here the rows are written as those acts leave them.
+  for (const [what, other] of [
+    ["another person's row (a)", async (email: string) => { const o = await identity(unique("bystander")); await db.query(`insert into users (id, email) values ($1, $2)`, [o.id, email]); return { id: o.id, after: o.email }; }],
+    ["a row with a changed id (b)", async (email: string) => { const id = randomUUID(); await db.query(`insert into users (id, email) values ($1, $2)`, [id, email]); return { id, after: `moved-${id}@invalid` }; }],
+  ] as const) {
+    it(`the named person's sign-in while ${what} holds the address: the row is made, the person lands on the admin page as the only S`, async () => {
+      const heir = await identity(unique("Heir"));   // capitals in the address: the database finds the row in any case of its letters
+      const o = await other(heir.email);
+      await start(heir.email);
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      try { expect(await signIn(heir)).toBe(`${ORIGIN}/admin`); } finally { errors.mockRestore(); }
+      expect(errors.mock.calls.flat().join("\n")).not.toMatch(/first-owner\.example\.test/);
+      expect(await owners()).toEqual([heir.id]);
+      expect((await db.query<{ email: string }>(`select email from users where id = $1`, [o.id])).rows).toEqual([{ email: o.after }]);
+      expect((await db.query<{ ok: boolean }>(`select is_admitted($1) as ok`, [heir.id])).rows[0].ok).toBe(true);
+    });
+  }
+  it("another person's sign-in whose address another users row holds, with no recovery for it: the sign-in fails as before, nothing changes", async () => {
+    const someone = await identity(unique("someone"));
+    const id = randomUUID(); await db.query(`insert into users (id, email) values ($1, $2)`, [id, someone.email]);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try { expect(await signIn(someone)).toBe(`${ORIGIN}/?signin=users-row-failed`); } finally { errors.mockRestore(); }
+    expect((await db.query<{ email: string }>(`select email from users where id = $1`, [id])).rows).toEqual([{ email: someone.email }]);
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from users where id = $1`, [someone.id])).rows[0].n).toBe(0);
   });
 });

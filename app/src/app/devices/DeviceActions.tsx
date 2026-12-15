@@ -74,14 +74,17 @@ export function PairingCode({ primary = false, open = null, paired = null, readI
     const t = setTimeout(() => { setNow(Date.now()); router.refresh(); }, Math.max(0, code.deadline - Date.now()));
     return () => clearTimeout(t);
   }, [code, router]);
-  // the time of the first send of the open intent: a retry after a lost answer gets the stored code, which the server issued no
-  // earlier than this first send, so the deadline counts from it and is never later than the real one (review round 1, M-1)
+  // the time of the first send of the open intent: a code that comes back was issued no earlier than this first send, so the
+  // deadline counts from it and is never later than the real one (review round 1, M-1). A retry of a request that got its code
+  // gets issued_before and no code (migration 0193)
   const firstSent = useRef<number | null>(null);
   async function issue() {
     s.begin(); setBusy(true);
     const sentAt = Date.now(); firstSent.current ??= sentAt;
     const r = await sendIntent({ url: "/api/v1/devices/pairing-codes", body: {} });
-    if (r.ok) {
+    // a replay of the same request answers issued_before with no code (connector.ts PairingCodeIssue; migration 0193): the intent ends
+    if (r.ok && r.data.status === "issued_before") { firstSent.current = null; s.say("This request got its code before. A code shows only once. Get a new code."); }
+    else if (r.ok) {
       const from = firstSent.current ?? sentAt; firstSent.current = null;   // the success ends the intent; the next code counts anew
       setCode({ code: r.data.code as string, deadline: codeDeadline(from, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
       s.say("Pairing code issued, valid for 10 minutes.", { refresh: true });

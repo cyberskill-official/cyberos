@@ -82,13 +82,17 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   // T-ENT01-03: S's switch of the entitlement fetch (REQ-UPD-02, ADR-018 point 6)
   "set_entitlement_fetch"] as const;
 /** The functions that refuse with the `god:` code `session_only` in place of approval_needs_session: these acts are session-only
- *  by the specification, and no GOD act runs them (REQ-CH-06, REQ-GOD-05; revision v0.26.8). */
+ *  by the specification (REQ-CH-06, REQ-GOD-05; revision v0.26.8). Each is an operation of a GOD act, and its channel guard asks
+ *  god_set_aside for god:session_only, so an applied act that names the code runs it (revision v0.29, Q32 A, DEC-507;
+ *  T-GOD03-02). */
 export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const satisfies readonly (typeof APPROVAL_FUNCTIONS)[number][];
 
 /** The functions a route reaches that ask whether the caller holds GOD (ADR-017 point 2): each takes `p_channel` and asks the
  *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). */
 export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_record_view", "god_subject_digest", "package_view",
-  "project_view", "propose_god_act", "revision_view"] as const;
+  "project_view", "propose_god_act", "revision_view",
+  // T-GOD03-10 (D-083): a current GOD holder reads the requests that S grants and decides on member keys for S
+  "request_view", "requests_view", "set_member_keys"] as const;
 /** Every database function that takes `p_channel` (ADR-017 point 2). tests/channels_declaration.test.ts checks this list
  *  against the schema.
  *
@@ -96,12 +100,16 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  these functions (app/src/db/channel.ts). Thus no route passes a channel other than the reader's.
  *
  *  god_run_operation runs the operation of an approved GOD act and gives the channel itself, never by the default (ADR-017
- *  point 4; revision v0.27.1). It gives `agent` to a function in SESSION_ONLY_GOD_FUNCTIONS. It gives `session` when the act
- *  names `channel:approval_needs_session`, else `agent`. The function raises its own refusal. propose_god_act refuses at the
- *  proposal, with `core:input_shape`, an act whose operation would refuse its channel. tests/channels_declaration.test.ts
- *  keeps the SQL lists of both equal to these lists. How a used GOD act sets aside approval_needs_session of approve_god_act,
- *  create_direction_token and revoke_direction_token, and paired_not_god, is open (pending:ch01-session-setaside-mechanism).
- *  Nothing sets aside approval_needs_session of hand_over_org_admin: no GOD act runs it (REQ-GOD-05, DEC-393).
+ *  point 4; revision v0.27.1). It gives `agent` to a function in SESSION_ONLY_GOD_FUNCTIONS. The guard of such a function asks
+ *  god_set_aside for god:session_only (revision v0.29; T-GOD03-02). Thus only an act that names that code runs one. To any
+ *  other operation it gives the act's own channel: `session` when the act names `channel:approval_needs_session`, else `agent`.
+ *  The function raises its own
+ *  refusal. propose_god_act refuses at the proposal, with `core:input_shape`, an act whose operation would refuse its channel: a
+ *  session-only function when the act does not name god:session_only, an approval function when it does not name
+ *  channel:approval_needs_session. tests/channels_declaration.test.ts keeps the SQL lists of both equal to these lists. The
+ *  owner's handover is an operation. The act's channel sets aside its approval_needs_session. It is open how a used GOD act sets
+ *  aside approval_needs_session of approve_god_act and create_direction_token, and paired_not_god
+ *  (pending:ch01-session-setaside-mechanism).
  *
  *  Some functions ask is_current_god about another person: the subject of an act, the holder of an act, or a listed person.
  *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes

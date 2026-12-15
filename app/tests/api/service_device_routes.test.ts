@@ -364,7 +364,7 @@ describe("pairing is a person's: the identity is its own connector", () => {
     expect((await q(`select count(*)::int as n from pairing_codes where user_id = $1`, [identity])).rows[0]).toEqual({ n: 0 });
   });
   it("pair_device refuses a code owned by an identity `[connector:pair_person_only]` (a code inserted by fixture)", async () => {
-    await q(`insert into pairing_codes (code, user_id, expires_at) values ('0123456789ABCDEF0123', $1, now() + interval '10 minutes')`, [identity]);
+    await q(`insert into pairing_codes (code_sha256, user_id, expires_at) values (encode(sha256(convert_to('0123456789ABCDEF0123', 'UTF8')), 'hex'), $1, now() + interval '10 minutes')`, [identity]);
     as(null);
     const r = await res(pair(req("POST", { code: "0123456789ABCDEF0123", deviceName: "agent box" })));
     as(U.stephen);

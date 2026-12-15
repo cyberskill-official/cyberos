@@ -65,7 +65,7 @@ async function populate(db: Db): Promise<{ project: string; liveCode: string; us
   const usedCode = String((await call(db, "create_pairing_code", [U.demo, randomUUID()])).code);
   await call(db, "pair_device", [usedCode, "workstation", sha(`device ${randomUUID()}`)]);
   const liveCode = String((await call(db, "create_pairing_code", [U.demo, randomUUID()])).code);
-  // numeric, arrays, NULLs, microseconds; a table without a primary key
+  // numeric, arrays, NULLs, microseconds; a table keyed by a timestamp (pairing_failures, with no primary key before 0182)
   await db.query(`insert into allowance_reservations (period, amount_usd, status, request_id, created_by, reported_cost_usd, created_at)
     values ('2026-10', 1.2345, 'settled', $1, $2, 0.0001, '2026-10-22 01:02:03.456789+07')`, [randomUUID(), U.demo]);
   await db.query(`insert into pairing_failures (at, n) values ('2026-10-22 00:00:00+00', 2), ('2026-10-21 23:58:59.999999+00', 1)`);
@@ -163,7 +163,8 @@ describe("migration 0091: export_snapshot", () => {
     const ar = snap.tables.find((t) => t.name === "allowance_reservations")!;
     const row = ar.rows.map((r) => Object.fromEntries(ar.columns.map((c, i) => [c.name, r[i]]))).find((r) => r.status === "settled");
     expect(row).toMatchObject({ amount_usd: "1.2345", reported_cost_usd: "0.0001", created_at: "2026-10-21 18:02:03.456789+00", job_id: null });
-    expect(snap.tables.find((t) => t.name === "pairing_failures")!.key).toBeNull();
+    // 0182 (T-GOD03-04) made its unique minute its primary key, so a GOD act names its rows; a key of null stays covered below
+    expect(snap.tables.find((t) => t.name === "pairing_failures")!.key).toEqual(["at"]);
   });
 
   it("the text forms do not depend on the caller's session settings", async () => {
@@ -173,14 +174,17 @@ describe("migration 0091: export_snapshot", () => {
     finally { await db.exec(`reset timezone; reset datestyle; reset extra_float_digits`); }
   });
 
-  it("no secret leaves the database: a live pairing code and the response carrying it are omitted; a used one is exported", async () => {
+  // the review of fc59262e5, H-6 (migration 0188): the database keeps a code's SHA-256 and logs no code, so no plain code is exported
+  it("no secret leaves the database: no plain pairing code is exported; a live code's digest is omitted; a used one's digest is exported", async () => {
     const snap = (await db.query<{ r: Snapshot }>(`select export_snapshot() as r`)).rows[0].r;
     const text = JSON.stringify(snap);
     expect(text).not.toContain(codes.liveCode);
-    expect(text).toContain(codes.usedCode);
+    expect(text).not.toContain(codes.usedCode);
+    expect(text).not.toContain(sha(codes.liveCode));
+    expect(text).toContain(sha(codes.usedCode));
     expect(snap.tables.find((t) => t.name === "pairing_codes")!.omitted).toBe(1);
-    expect(snap.tables.find((t) => t.name === "request_log")!.omitted).toBe(1);
-    expect(snap.tables.filter((t) => t.omitted > 0).map((t) => t.name)).toEqual(["pairing_codes", "request_log"]);
+    expect(snap.tables.find((t) => t.name === "request_log")!.omitted).toBe(0);
+    expect(snap.tables.filter((t) => t.omitted > 0).map((t) => t.name)).toEqual(["pairing_codes"]);
   });
 
   it("SCHEMA_MIGRATION names the newest migration (bump it with every migration: the manifest records it)", () => {
@@ -231,7 +235,8 @@ describe("the export job (in-memory Blob store)", () => {
   it("writes one file per table and the manifest under exports/<identity>/<id>/, each read back and verified", async () => {
     const store = new MemoryExportStore();
     const r = await runExport(client, store, { identity: IDENTITY, now: clock });
-    expect(r).toMatchObject({ schema: "logical-export/1", verified: true, store: "cyberos-blob", omitted: 2, warnings: [], retention: { deleted: [], kept: 1 } });
+    // one row omitted: the live pairing code's; the request log keeps no code (0188, the review of fc59262e5, H-6)
+    expect(r).toMatchObject({ schema: "logical-export/1", verified: true, store: "cyberos-blob", omitted: 1, warnings: [], retention: { deleted: [], kept: 1 } });
     expect(r.prefix).toBe(`exports/${IDENTITY}/${r.export_id}/`);
     const manifest = JSON.parse(new TextDecoder().decode(store.files.get(`${r.prefix}manifest.json`)!.bytes)) as Manifest;
     expect(sha(store.files.get(`${r.prefix}manifest.json`)!.bytes)).toBe(r.manifest_sha256);
@@ -348,17 +353,17 @@ describe("restore proof: export, restore into an empty database, compare every t
     // the restore appends its own GOD record entry and that entry's stream event (T-GOD02-06, 0149): every table is otherwise the export's
     const before = await tableRows(source); const after = await restoredTableRows(target) as Record<string, unknown[]>;
     const nonEmpty = Object.keys(before).filter((t) => before[t].length > 0);
-    // the live pairing code and the response carrying it were never exported, nor the run's own export_runs row (recorded after
-    // its snapshot); every other row is restored exactly
+    // the live pairing code's row (its digest) was never exported, nor the run's own export_runs row (recorded after its snapshot);
+    // every other row is restored exactly
     const exportedId = prefix.split("/")[2];
-    const live = (r: unknown) => JSON.stringify(r).includes(liveCode) || JSON.stringify(r).includes(exportedId);
+    const live = (r: unknown) => JSON.stringify(r).includes(sha(liveCode)) || JSON.stringify(r).includes(exportedId);
     expect(before.export_runs.filter(live)).toHaveLength(1);
     for (const t of Object.keys(before)) if (t !== "installation") expect(after[t], t).toEqual(before[t].filter((r) => !live(r)));
     // the target's installation row is its own (REQ-ENT-02): the restore keeps it as it was and does not load the export's row
     expect(after.installation).toEqual(ownInstallation);
     expect(after.installation).not.toEqual(before.installation);
     expect(before.pairing_codes.filter(live)).toHaveLength(1);
-    expect(before.request_log.filter(live)).toHaveLength(1);
+    expect(before.request_log.filter(live)).toHaveLength(0);   // the request log keeps no code (0188, H-6)
     // byte for byte: the target's own export equals the source's, file by file
     const again = new MemoryExportStore();
     const r2 = await runExport(rpcClient(target), again, { identity: IDENTITY });
@@ -386,7 +391,7 @@ describe("restore proof: export, restore into an empty database, compare every t
       mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, `${JSON.stringify(report, null, 2)}\n`);
     }
     expect(nonEmpty.length).toBeGreaterThanOrEqual(25);
-    // the special column types and shapes are among them: numeric, uuid[], jsonb, a table without a primary key, the immutable logs
+    // the special column types and shapes are among them: numeric, uuid[], jsonb, a table keyed by a timestamp, the immutable logs
     expect(nonEmpty).toEqual(expect.arrayContaining(["allowance_reservations", "submissions", "draft_versions", "pairing_failures", "decisions",
       "request_log", "mirror_parity_runs", "devices", "org_policy", "god_acts", "god_direction_tokens"]));
   });

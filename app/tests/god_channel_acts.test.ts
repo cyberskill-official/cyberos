@@ -1,8 +1,9 @@
 // T-CH01-01 (spec REQ-CH-06; ADR-017 point 4; revision v0.27.1, DEC-450): god_run_operation gives an act's operation its channel
-// itself, never by the default and never from the act's arguments. It gives `agent` to a function that refuses with
-// god:session_only, `session` when the act names channel:approval_needs_session, else `agent`. The function raises its own
-// refusal. propose_god_act refuses with core:input_shape, at the proposal, an act whose operation would refuse its channel. No GOD
-// act runs hand_over_org_admin, so nothing sets its refusal aside (REQ-GOD-05, DEC-393).
+// itself, never by the default and never from the act's arguments: the act's own channel, `session` when the act names
+// channel:approval_needs_session, else `agent`, for every operation (revision v0.29; T-GOD03-02). The function raises its own
+// refusal: a function that refuses with god:session_only asks god_set_aside for it, so only an applying act that names the code
+// runs it. propose_god_act refuses with core:input_shape, at the proposal, an act whose operation would refuse its channel. A GOD
+// act runs hand_over_org_admin, its channel set aside by the act's channel (revision v0.29, DEC-427, DEC-507).
 // A proposal that names p_channel among its arguments is refused. At the upgrade to 0163, a proposed act that can never apply
 // becomes stale (review of e10bed65c, L1 and L3).
 import { describe, it, expect, beforeAll } from "vitest";
@@ -41,15 +42,18 @@ const propose = (operation: string, ruleCodes: string[]) =>
 const approvalOps = () => APPROVAL_FUNCTIONS.filter((f) => ops.has(f) && !(SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(f));
 
 describe("god_run_operation gives the channel; the function refuses (REQ-CH-06; ADR-017 point 4)", () => {
-  it("an act that runs set_answerable_person gets the channel agent, and the function refuses god:session_only, whatever the act names", async () => {
+  it("set_answerable_person run with no applying act refuses god:session_only, whatever the codes name: only god_set_aside sets it aside", async () => {
     for (const codes of [[], ["channel:approval_needs_session"], ["god:session_only"]])
       expect(await message(run("set_answerable_person", codes)), codes.join()).toMatch(/^ERR_FORBIDDEN: \[god:session_only\]/);
   });
   it("an act that runs an approval function and does not name channel:approval_needs_session gets agent; the function refuses that code", async () => {
     // the ten session-only acts of revision v0.27.1 that are declared operations are among them (DEC-448, DEC-449)
     const fns = approvalOps();
+    // the cancel of a pending owner recovery is no operation (DEC-429); the owner's handover and the inbox's grant and decline are
+    // (revision v0.29, Q32 A, DEC-507)
     expect(fns).toEqual(expect.arrayContaining(["create_pairing_code", "admit_user", "end_admission", "appoint_approver", "set_module_state",
-      "cancel_owner_recovery", "create_project", "designate_evidence_reviewer", "set_full_separation", "gate1_approve"]));
+      "create_project", "designate_evidence_reviewer", "set_full_separation", "gate1_approve", "hand_over_org_admin", "grant_request", "decline_request"]));
+    expect(fns).not.toContain("cancel_owner_recovery");
     for (const op of fns) expect(await message(run(op, ["C-26"])), op).toMatch(/^ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
   });
   it("an act that names the code reaches the function with the channel session, also when its arguments name another channel", async () => {
@@ -67,7 +71,7 @@ describe("god_run_operation gives the channel; the function refuses (REQ-CH-06; 
 });
 
 describe("propose_god_act refuses at the proposal an act whose operation would refuse its channel (revision v0.27.1)", () => {
-  it("an act of set_answerable_person, whatever it names, with core:input_shape and the cause; no act is written", async () => {
+  it("an act of set_answerable_person that does not name god:session_only, with core:input_shape and the cause; no act is written", async () => {
     for (const codes of [["core:answerable_not_admitted"], ["core:answerable_not_admitted", "channel:approval_needs_session"]]) {
       expect(await message(propose("set_answerable_person", codes)), codes.join())
         .toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] .*set_answerable_person is done only in the organization owner's signed-in browser session \(god:session_only\)/);
@@ -84,10 +88,11 @@ describe("propose_god_act refuses at the proposal an act whose operation would r
     const out = await message(propose("admit_user", ["core:not_owner", "channel:approval_needs_session"]));
     expect(out).not.toMatch(/channel:approval_needs_session\)|god:session_only\)/);
   });
-  it("no GOD act runs hand_over_org_admin, so nothing sets its refusal aside (REQ-GOD-05, DEC-393)", async () => {
-    expect(ops.has("hand_over_org_admin")).toBe(false);
-    expect(await message(propose("hand_over_org_admin", ["channel:approval_needs_session"])))
-      .toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] .*the operation hand_over_org_admin is not one a GOD act runs/);
+  it("a GOD act runs hand_over_org_admin: the act's channel sets its refusal aside; called with another channel it refuses (revision v0.29, DEC-427, DEC-507)", async () => {
+    expect(ops.has("hand_over_org_admin")).toBe(true);
+    expect(await message(propose("hand_over_org_admin", ["god:not_owner"])))
+      .toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] .*the operation hand_over_org_admin is an approval \(channel:approval_needs_session\)/);
+    expect(await message(run("hand_over_org_admin", ["god:not_owner"], { p_to: U.demo }))).toMatch(/^ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
     expect(await message(db.query(`select hand_over_org_admin($1, $2, $3, 'agent')`, [U.demo, U.stephen, randomUUID()])))
       .toMatch(/^ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
   });
