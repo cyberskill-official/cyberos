@@ -40,7 +40,7 @@ import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance,
   reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
 import { approvalCovers, execFile, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK, type CheckRun,
   type CodeHost, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
-import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
+import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
 
@@ -151,6 +151,15 @@ function fixture(o: { tools?: boolean } = {}): Fixture {
   else writeFileSync(join(seed, "sdd/tools/README"), "no kit\n");
   git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "base"); git(seed, "push", "-q", bare, "main");
   return { root, bare, store: join(root, "store"), worktrees: join(root, "wt"), repo: `example-org/repo-${randomUUID().slice(0, 8)}` };
+}
+/** The answer of a test double to the separation check's programs (checkSeparateUsers), or null for another program: the
+ *  markers' paths, then no marker read and an empty home folder, then the clean-up. */
+function separateFake(args: string[]): { code: number; stdout: string; stderr: string } | null {
+  if (!args.includes(SEPARATE_CHECK_MARK)) return null;
+  const script = args[args.indexOf("-e") + 1] ?? "";
+  if (script.includes("randomUUID")) return { code: 0, stdout: JSON.stringify(["/nowhere/home/.m", "/nowhere/tmp/.m"]) + "\n", stderr: "" };
+  if (script.includes("readable")) return { code: 0, stdout: JSON.stringify({ readable: [], homeEmpty: true }) + "\n", stderr: "" };
+  return { code: 0, stdout: "", stderr: "" };
 }
 /** S's own commit on the base branch (the base moves). `files` replaces files of the base. */
 function moveBase(fx: Fixture, files: Record<string, string> = {}) {
@@ -1069,6 +1078,8 @@ describe("review round of 9cdf79152: transient delivery failures, merge-step err
 describe("revision v0.31: isolation, signing, [roles] god, the spending request at a cap, the evidence's project", () => {
   /** A run that answers the start probe with `out` (or an exit code), and runs each other program for real. */
   const probeRun = (out: Record<string, boolean> | string | number): Run => async (cmd, args, opt) => {
+    const sep = separateFake(args);
+    if (sep) return sep;
     if (args.includes("--input-type=module")) {
       if (typeof out === "number") return { code: out, stdout: "", stderr: "the wrapper failed" };
       return { code: 0, stdout: typeof out === "string" ? out : `${JSON.stringify(out)}\n`, stderr: "" };
@@ -1234,7 +1245,7 @@ describe("revision v0.31: isolation, signing, [roles] god, the spending request 
       expect(await capRequest(b.r, both)).toEqual(["budget_reached_no_request"]);
       expect((await q(`select 1 from approval_requests where raised_by = $1 and kind = 'spending'`, [b.a.id])).length).toBe(0);
       // a runner view without write_refusals: the runner cannot tell, so it raises no request (fail closed)
-      expect(await capRequest(b.r, { ...both, write_refusals: undefined })).toEqual(["budget_reached_no_request"]);
+      expect(await capRequest(b.r, { ...both, write_refusals: undefined })).toEqual([]);
     } finally { await q(`update org_policy set cap_usd = 100000 where id = 1`); }
   });
 
@@ -1363,7 +1374,7 @@ process.exit(1);
     s.r.config.isolation.killAll = ["/usr/bin/pkill", "-f", KILL_CHECK_MARK];
     const r = newRunner({ api: s.r.api, host: { ...s.h.host, listRepositories: async () => { throw new CodeHostError("refused", "GET /user/repos answered HTTP 500", 500); } },
       token: TOKEN, env: process.env, config: s.r.config,
-      run: async (cmd, args, opt) => (args.includes("--input-type=module") ? { code: 0, stdout: JSON.stringify({ read_file: false, read_env: false, read_memory: false, write_file: false }), stderr: "" } : execFile(cmd, args, opt)) });
+      run: async (cmd, args, opt) => separateFake(args) ?? (args.includes("--input-type=module") ? { code: 0, stdout: JSON.stringify({ read_file: false, read_env: false, read_memory: false, write_file: false }), stderr: "" } : execFile(cmd, args, opt)) });
     await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_login_holds_god\] .*not readable/);
     // L-3: a next page that leaves the API's base, or more than 50 pages, throws
     const g = (link: (n: number) => string) => githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test",
@@ -1379,6 +1390,8 @@ describe("re-review of d303ee0b6: the review wrapper at start, the kill check, .
   /** A run that answers the probe through the wrapper whose first argument is `bad` with read_file true, and through each other
    *  wrapper with `isolated`. Each other program runs for real. */
   const runFor = (bad: string): Run => async (cmd, args, opt) => {
+    const sep = separateFake(args);
+    if (sep) return sep;
     if (args.includes("--input-type=module")) return { code: 0, stdout: JSON.stringify(args[0] === bad ? { ...isolated, read_file: true } : isolated), stderr: "" };
     return execFile(cmd, args, opt);
   };
@@ -1453,6 +1466,56 @@ describe("the pending items of 968eaa480 closed in code: stopped, write_refusals
   it("the codes that stop a work item report the state stopped, and the runner writes nothing more for it", () => {
     const stops = Object.entries(MERGE_STEPS).filter(([, v]) => (v as { stops?: boolean }).stops).map(([k]) => k).sort();
     expect(stops).toEqual(["base_conflict", "evidence_other_project", "runner_login_holds_god"]);
+  });
+});
+
+describe("review of f784dd515: a foreign head under auto-merge, one OS user for both wrappers, the fallback at a cap", () => {
+  it("M-1: a head that another account pushed while auto-merge is on: the runner turns auto-merge off, reads it back and reviews the head", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    await runnerTick(s.r);
+    const a = headOf(s);
+    s.h.st.checks.set(a, [{ name: "records", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.st.autoMerged).toEqual([a]);
+    // another account pushes head B onto the runner's branch
+    const w = join(s.fx.root, `foreign-${randomUUID().slice(0, 6)}`);
+    execFileSync("git", ["clone", "-q", "-b", "runner/t-ex-01", s.fx.bare, w]);
+    writeFileSync(join(w, "app/foreign.ts"), "export const f = 1;\n");
+    git(w, "add", "-A"); git(w, "commit", "-q", "-m", "foreign"); git(w, "push", "-q", s.fx.bare, "runner/t-ex-01");
+    const b = headOf(s);
+    s.h.log.length = 0;
+    await runnerTick(s.r);   // head_moved: the runner judges the new head on the next tick
+    await runnerTick(s.r);
+    const off = s.h.log.indexOf("auto-merge-off");
+    expect(off).toBeGreaterThanOrEqual(0);
+    expect(s.h.log.slice(off)).toContain("read-pr");
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    expect(s.h.st.comments.map((c) => c.body.split("\n")[0])).toContain(reviewLine(b, { high: 0, medium: 0, low: 0 }));
+    expect((await itemOf(id)).progress).not.toMatch(/^\[runner:auto_merge_on\] /);
+  });
+
+  it("M-3: wrappers that run as one OS user refuse the start: the review session reads the coding agent's marker", async () => {
+    const s = await setup();
+    const home = mkdtempSync(join(tmpdir(), "cyberos-home-"));
+    s.r.config.isolation = { ...s.r.config.isolation, killAll: ["/usr/bin/pkill", "-f", KILL_CHECK_MARK] };
+    const run: Run = async (cmd, args, opt) => (args.includes("--input-type=module")
+      ? { code: 0, stdout: JSON.stringify({ read_file: false, read_env: false, read_memory: false, write_file: false }), stderr: "" } : execFile(cmd, args, opt));
+    const r = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run, env: { ...process.env, HOME: home }, config: s.r.config });
+    await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_not_isolated\] .*can read a file in the coding agent's home or temporary folder/);
+    expect(readdirSync(home)).toEqual([]);   // the runner deleted the markers
+  });
+
+  it("L-3: a runner view without write_refusals: stopped and a cap raise no request; the budget gives budget_reached_no_request", async () => {
+    const s = await setup();
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    const base = { id: s.a.runner, agent_account: s.a.id, spending: { day: "2026-12-16", month: "2026-12", day_usd: 9, month_usd: 9, daily_cap_usd: 1, monthly_cap_usd: 100, day_allowance_usd: 0, month_allowance_usd: 0 } };
+    expect(await capRequest(s.r, { ...base, write_refusal: "agent:runner_stopped" })).toEqual([]);
+    expect(await capRequest(s.r, { ...base, write_refusal: "agent:runner_cap_reached" })).toEqual([]);
+    expect(await capRequest(s.r, { ...base, write_refusal: "agent:runner_budget_reached" })).toEqual(["budget_reached_no_request"]);
+    expect(said.join("\n")).toMatch(/stop switch is set/);
+    expect(said.join("\n")).toMatch(/gives no write_refusals/);
+    expect((await q(`select 1 from approval_requests where raised_by = $1 and kind = 'spending'`, [s.a.id])).length).toBe(0);
   });
 });
 

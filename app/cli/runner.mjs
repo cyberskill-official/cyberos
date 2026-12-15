@@ -65,7 +65,7 @@ import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timer
 import { apiClient, CliError, refusalText } from "./lib.mjs";
 import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, reviewLine, sameLogin } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
-import { checkKillAll, godList, listsLogin, mergeTree, probeIsolation, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
+import { checkKillAll, checkSeparateUsers, godList, listsLogin, mergeTree, probeIsolation, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
 
 /** The environment variables that hold the runner's two credentials. No program that the runner starts gets them. */
 export const RUNNER_ENV = { credential: "CYBEROS_AGENT_CREDENTIAL", token: "CYBEROS_CODE_HOST_TOKEN" };
@@ -424,6 +424,7 @@ async function reviewHead(r, h, head) {
     try { out = await runReview(r, h, head); } catch (e) {
       // isolation.killAll failed: the runner keeps the folders and starts no new session for this head
       if (!(e instanceof RunnerError) || e.code !== "agent_not_ended") throw e;
+      h.keepWorktree = true;
       out = { failed: e.message };
     }
     if (out.refusal) return { refusal: out.refusal };
@@ -445,11 +446,12 @@ export const reviewRoot = (config) => `${resolve(config.store)}-review`;
 function makeReviewRoot(r) {
   const root = reviewRoot(r.config);
   mkdirSync(root, { recursive: true, mode: 0o711 });
-  chmodSync(root, 0o711);
+  const bad = () => new RunnerError("bad_config", `The review folder ${root} is not a folder of the runner with mode 0711.`);
+  // lstat first: the runner changes the mode only of a real folder that its own OS user owns
   const st = lstatSync(root);
-  if (!st.isDirectory() || st.isSymbolicLink() || (typeof process.getuid === "function" && st.uid !== process.getuid()) || (st.mode & 0o777) !== 0o711) {
-    throw new RunnerError("bad_config", `The review folder ${root} is not a folder of the runner with mode 0711.`);
-  }
+  if (st.isSymbolicLink() || !st.isDirectory() || (typeof process.getuid === "function" && st.uid !== process.getuid())) throw bad();
+  chmodSync(root, 0o711);
+  if ((lstatSync(root).mode & 0o777) !== 0o711) throw bad();
   return root;
 }
 
@@ -755,6 +757,8 @@ async function reportRestarted(r, self) {
 }
 
 /** Says a code of the runner once for each period: in its log, and so in its exit message after `--once`. */
+/** Writes a line with no code to the runner's log, once for each key and text. */
+const sayText = (r, key, text) => { if (r.said[key] === text) return; r.said[key] = text; r.say(text); };
 const sayOnce = (r, key, code, extra = "") => {
   if (r.said[key] === code) return;
   r.said[key] = code;
@@ -770,13 +774,21 @@ export async function capRequest(r, self) {
   const s = self.spending;
   // each write refusal that holds (runner_json write_refusals, migration 0208). Without the list the runner cannot tell whether the
   // shared budget is also reached, so it raises no request (fail closed).
-  const all = Array.isArray(self.write_refusals) ? self.write_refusals : self.write_refusal == null ? [] : null;
-  const budget = all ? all.includes("agent:runner_budget_reached") : true;
-  if (!budget) delete r.said.budget;
-  if (budget) {
-    sayOnce(r, "budget", "budget_reached_no_request", all ? "" : "(the runner view gives no write_refusals)");
-    return ["budget_reached_no_request"];
+  if (!Array.isArray(self.write_refusals)) {
+    // a runner view without the list (review L-3 of f784dd515): only the first refusal is known
+    const w = self.write_refusal;
+    if (w !== "agent:runner_budget_reached") delete r.said.budget;
+    if (w === "agent:runner_budget_reached") { sayOnce(r, "budget", "budget_reached_no_request"); return ["budget_reached_no_request"]; }
+    if (w === "agent:runner_stopped") sayText(r, "fallback", "The stop switch is set, so the runner raises no spending request.");
+    if (w === "agent:runner_cap_reached") {
+      sayText(r, "fallback", "The runner view gives no write_refusals, so the runner cannot tell whether the shared budget is also reached. It raises no spending request.");
+    }
+    return [];
   }
+  const all = self.write_refusals;
+  const budget = all.includes("agent:runner_budget_reached");
+  if (!budget) delete r.said.budget;
+  if (budget) { sayOnce(r, "budget", "budget_reached_no_request"); return ["budget_reached_no_request"]; }
   if (!all.includes("agent:runner_cap_reached") || all.includes("agent:runner_stopped") || !s) return [];
   const n = (x) => Number(x ?? NaN);
   const periods = [];
@@ -821,6 +833,9 @@ export async function startRunner(r) {
     const k = await checkKillAll({ wrapper, node: iso.node ?? "node", killAll: iso.killAll, run: r.run, env: agentEnv(r.env) });
     if (!k.ok) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} Through ${name}: ${k.why}.`);
   }
+  // the coding agent and the review session are not one OS user (review M-3 of f784dd515)
+  const sep = await checkSeparateUsers({ wrapper: iso.wrapper, reviewWrapper: iso.reviewWrapper, node: iso.node ?? "node", run: r.run, env: agentEnv(r.env) });
+  if (!sep.ok) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} ${sep.why}.`);
   makeReviewRoot(r);
   if (!existsSync(r.config.signing.key)) throw new RunnerError("bad_config", "The signing key file of the config does not exist.");
   const login = await loginOf(r);

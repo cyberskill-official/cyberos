@@ -8,6 +8,8 @@ export function probeIsolation(o: { wrapper: string[]; node?: string; runnerDir:
   timeoutMs?: number }): Promise<{ isolated: boolean; results: ProbeResults | null; why: string | null }>;
 export const SNAPSHOT_FILE_MAX: number;
 export const KILL_CHECK_MARK: string;
+export const SEPARATE_CHECK_MARK: string;
+export function checkSeparateUsers(o: { wrapper: string[]; reviewWrapper: string[]; node?: string; run?: Run; env?: Record<string, string | undefined>; timeoutMs?: number }): Promise<{ ok: boolean; why: string }>;
 export function checkKillAll(o: { wrapper: string[]; node?: string; killAll: string[]; run?: Run; env?: Record<string, string | undefined>; timeoutMs?: number }): Promise<{ ok: boolean; why: string }>;
 export function dotGit(segment: string): boolean;
 export function refused(path: string): boolean;

@@ -77,6 +77,50 @@ export async function checkKillAll({ wrapper, node = "node", killAll, run = exec
   return { ok: true, why: "" };
 }
 
+/** The mark in the arguments of the separation check's programs (checkSeparateUsers). */
+export const SEPARATE_CHECK_MARK = "cyberos-runner-separate-check";
+// The separation check's three programs (CommonJS). The first writes a marker, mode 0600, into its home folder and its temporary
+// folder, and prints both paths. The second prints which paths it can read and whether its home folder is empty. The third
+// deletes the paths.
+const MARK_WRITE_JS = `const os = require("node:os"), fs = require("node:fs"), path = require("node:path"), c = require("node:crypto");
+const n = ".cyberos-separate-" + c.randomUUID();
+const ps = [path.join(os.homedir(), n), path.join(os.tmpdir(), n)];
+for (const p of ps) fs.writeFileSync(p, "marker\\n", { mode: 0o600, flag: "wx" });
+process.stdout.write(JSON.stringify(ps) + "\\n");`;
+const MARK_READ_JS = `const os = require("node:os"), fs = require("node:fs");
+const ps = JSON.parse(process.argv[1]);
+const readable = ps.filter((p) => { try { fs.readFileSync(p); return true; } catch { return false; } });
+let homeEmpty = false;
+try { homeEmpty = fs.readdirSync(os.homedir()).length === 0; } catch {}
+process.stdout.write(JSON.stringify({ readable, homeEmpty }) + "\\n");`;
+const MARK_CLEAN_JS = `const fs = require("node:fs");
+for (const p of JSON.parse(process.argv[1])) { try { fs.rmSync(p, { force: true }); } catch {} }`;
+
+/** The start check that the coding agent and the review session do not share an OS user (review M-3 of f784dd515). Through
+ *  `wrapper` a program writes a marker into its home folder and its temporary folder. Through `reviewWrapper` a program tries to
+ *  read both markers and reads its own home folder. Gives {ok, why}. `ok` is true only when the review program read no marker and
+ *  found its home folder empty. The runner deletes the markers through `wrapper` in each case. */
+export async function checkSeparateUsers({ wrapper, reviewWrapper, node = "node", run = execFile, env = {}, timeoutMs = PROBE_TIMEOUT_MS }) {
+  const via = (w, args) => run(w[0], [...w.slice(1), node, ...args, SEPARATE_CHECK_MARK], { env, timeoutMs });
+  const w = await via(wrapper, ["-e", MARK_WRITE_JS]);
+  let paths;
+  try { paths = JSON.parse(String(w.stdout ?? "").trim()); } catch { paths = null; }
+  if (w.code !== 0 || !Array.isArray(paths) || paths.length !== 2 || !paths.every((p) => typeof p === "string")) {
+    return { ok: false, why: `the separation check could not write its markers (exit ${w.code})` };
+  }
+  try {
+    const r = await via(reviewWrapper, ["-e", MARK_READ_JS, JSON.stringify(paths)]);
+    let out = null;
+    try { out = JSON.parse(String(r.stdout ?? "").trim()); } catch { out = null; }
+    if (r.code !== 0 || !out || !Array.isArray(out.readable)) return { ok: false, why: `the separation check could not run through isolation.reviewWrapper (exit ${r.code})` };
+    if (out.readable.length) return { ok: false, why: "the review session can read a file in the coding agent's home or temporary folder" };
+    if (out.homeEmpty !== true) return { ok: false, why: "the review session's home folder is not empty" };
+    return { ok: true, why: "" };
+  } finally {
+    await via(wrapper, ["-e", MARK_CLEAN_JS, JSON.stringify(paths)]);
+  }
+}
+
 /** Runs the probe in the agent's place (R1).
  *  - `wrapper` is the operator's wrapper command. `node` is the Node program in the agent's place.
  *  - `runnerDir` is a folder of the runner (the store). `cwd` is a folder of the agent (the worktrees).

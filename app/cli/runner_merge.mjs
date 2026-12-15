@@ -288,9 +288,15 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
     if (refusal) return { step: "stopped", head: p.head, refusal };
     return { ...(await update()), head: p.head };
   };
-  if (!cond.dangerous && p.autoMerge) return (await baseMoved()) ? updated() : { step: "auto_merge_on", head: p.head };
   // the review of the head commit (R2): a session for each head, dangerous or not; only the runner's own comment counts
   let rv = latestReview(await host.issueComments(repo, pr), cond.login);
+  if (!cond.dangerous && p.autoMerge) {
+    // auto-merge is on: it stays on only for a head with a clean review (review M-1 of f784dd515). For another head (for example
+    // one that another account pushed), the runner turns auto-merge off, reads it back and goes on to the review step.
+    if (zeroFindings(rv, p.head)) return (await baseMoved()) ? updated() : { step: "auto_merge_on", head: p.head };
+    await host.disableAutoMerge(repo, pr);
+    if ((await host.pullRequest(repo, pr)).autoMerge) throw new Error(`Auto-merge of the pull request ${pr} is still on after the runner turned it off.`);
+  }
   if (!rv || rv.head !== p.head) {
     const out = await review(p.head);
     if (out.refusal) return { step: "stopped", head: p.head, refusal: out.refusal };
