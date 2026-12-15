@@ -160,7 +160,8 @@ const CORE: ModuleEntry = {
   screens: ["/", "/admin", "/help", "/god/*",   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
     "/account",                                 // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
     "/inbox",                                   // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
-    "/connect", "/connect/cli"],                // the person's paired credentials and the CLI's pairing approval (T-CH01-02)
+    "/connect", "/connect/cli",                 // the person's paired credentials and the CLI's pairing approval (T-CH01-02)
+    "/runners"],                                // the runner screens: each runner's state, work and spending; work items (T-RUN01-02)
   operations: [
     "/auth/*",
     "/connect/authorize", "/connect/token",     // pairing: the authorization-code and token endpoints (ADR-017 points 2 and 5; T-CH01-02)
@@ -177,6 +178,8 @@ const CORE: ModuleEntry = {
     "/api/v1/health",
     "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
     "/api/v1/requests/*",               // the approval inbox: raise, read, withdraw, grant, decline (ADR-019 point 2; T-AGT01-02)
+    "/api/v1/runners/*",                // the runners: S's runner and caps, the stop switch, a runner's claim, heartbeat and spending (ADR-019 point 4; T-RUN01-01)
+    "/api/v1/work-items/*",             // the work items: made by S or a project's approver, reported by the runner (REQ-RUN-07; T-RUN01-01)
   ],
   approvals: [
     "POST /api/v1/admin/god/grants", "POST /api/v1/admin/god/revocations",  // grant_god, revoke_god
@@ -197,6 +200,8 @@ const CORE: ModuleEntry = {
     "POST /api/v1/requests/[requestId]/grant",                              // grant_request (ADR-019 point 3; T-AGT01-02)
     "POST /api/v1/requests/[requestId]/decline",                            // decline_request
     "POST /connect/authorize",                                              // approve_pairing (ADR-017 point 4; T-CH01-02)
+    "POST /api/v1/runners",                                                 // set_runner: a runner's caps (REQ-CH-06; T-RUN01-01)
+    "POST /api/v1/runners/[runnerId]/stop/clearance",                       // clear_runner_stop
   ],
   tools: [
     { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",
@@ -227,6 +232,7 @@ const CORE: ModuleEntry = {
     "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
     "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
     "entitlement_fetch_switches",                                // S's switch of the entitlement fetch (T-ENT01-03)
+    "runners", "work_items", "runner_spend", "runner_spend_refused", "runner_allowances",   // the runner contract (migration runners; T-RUN01-01)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },

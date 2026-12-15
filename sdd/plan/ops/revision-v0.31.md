@@ -3,14 +3,14 @@ id: REV-SDD-031
 title: Revision v0.31 - change manifest (the open points of the reference runner of SDD-RUN-01, T-RUN01-03)
 date: 2026-12-15
 status: package candidate (section 3 applied with the six mechanical corrections of section 8), for review and then the Gate 1 verdict on this package commit. The manifest was approved as the text to apply (DEC-527, Stephen's answer to the Gate 1 question on candidate 4 at ca154c166, scope SDD-RUN-01; no gate token while spec debt was open); G1 answered A (DEC-526). Stephen answered four of the points on 2026-12-15 (DEC-522 to DEC-525). Section 2 gives the exact wording of each change. This package commit changes spec, plan, tasks, ADR-007 and ADR-019 as section 3 says; under C-13 they govern only after the Gate 1 verdict on this package commit (section 8).
-derives_from: DEC-522 to DEC-525 (Stephen's answers to Q5, Q1, Q3 and Q4 of the T-RUN01-03 questions draft); the lane rows PRG-3938 to PRG-3944 and the code at 43b99845d of impl/run01-runner-2026-12-15 (app/cli/runner.mjs, runner_github.mjs, runner_merge.mjs; migration 0207_runners.sql, a lane number); the routes under app/src/app/api, app/src/domain/modules.ts, app/src/ui/load.ts and the function `package_view` of app/supabase/schema.snapshot.sql at 1a44554d9 (origin/impl/first-wave); spec v0.39, plan v0.44, tasks v0.44, ADR-007 and ADR-019 (Gate 1 DEC-517); baseline v0.11 (DEC-509: D-077, D-078, R-62, R-70, R-71, R-76)
+derives_from: DEC-522 to DEC-525 (Stephen's answers to Q5, Q1, Q3 and Q4 of the T-RUN01-03 questions draft); the lane rows PRG-3944 to PRG-3950 (impl/first-wave, from PR #711) and the code at 43b99845d of impl/run01-runner-2026-12-15 (merged with PR #711) (app/cli/runner.mjs, runner_github.mjs, runner_merge.mjs; migration 0207_runners.sql, a lane number); the routes under app/src/app/api, app/src/domain/modules.ts, app/src/ui/load.ts and the function `package_view` of app/supabase/schema.snapshot.sql at 1a44554d9 (origin/impl/first-wave); spec v0.39, plan v0.44, tasks v0.44, ADR-007 and ADR-019 (Gate 1 DEC-517); baseline v0.11 (DEC-509: D-077, D-078, R-62, R-70, R-71, R-76)
 owner: Stephen Cheng (answers, Gate 1); Claude (analyst, draft)
 branch: analyst/run01-v031-2026-12-15
 ---
 
 # Revision v0.31 - the open points of the reference runner
 
-This branch is made from origin/impl/first-wave at 1a44554d9 (the merge of PR #708). Its rows are provisional until the merge slot (DEC-178). The lane branches that this manifest cites are not merged: impl/run01-2026-12-14 (PR #709) and impl/run01-runner-2026-12-15 (not pushed as a pull request). Their PRG ids overlap with each other and with the rows of this branch, and each lane takes its numbers at merge. So this manifest names a lane row by its lane branch and its id on that branch. It cites the code of a lane at the committed head 43b99845d, never at a working tree. Line numbers of the approved texts are at 1a44554d9.
+This branch is made from origin/impl/first-wave at 1a44554d9 (the merge of PR #708). Its rows are provisional until the merge slot (DEC-178). The lane branches that this manifest cites are merged into impl/first-wave: impl/run01-2026-12-14 with PR #709 (3c3c2f533) and impl/run01-runner-2026-12-15 with PR #711 (674f2e8dc); this branch merged them in (DEC-178 renumbering of its own rows). So this manifest names a lane row by its id on impl/first-wave. It cites the code of the runner lane at its committed head 43b99845d, which impl/first-wave holds. Line numbers of the approved texts are at 1a44554d9.
 
 ## 0. Id, versions and what governs until Gate 1
 
@@ -22,18 +22,18 @@ Scope of the Gate 1: SDD-RUN-01.
 
 ## 1. The items
 
-Each row names each open item by one name only: the name of the row that opens it. The run01 items are opened on impl/run01-runner-2026-12-15, so they close in that lane's pull request, citing the Gate 1 of this revision. On impl/first-wave this revision closes spec-debt-DEC-522 to spec-debt-DEC-525 and rev031-gate1.
+Each row names each open item by one name only: the name of the row that opens it. The run01 items are open on impl/first-wave (PRG-3944 to PRG-3950, merged with PR #711). The Gate 1 verdict row on the package commit closes them, with spec-debt-DEC-522 to spec-debt-DEC-526 (the package row) and rev031-gate1; the code of section 3 is built in a later T-RUN01-03 pull request.
 
 | Item | Open items it closes | Texts | Source | Proposed |
 |---|---|---|---|---|
-| R1. The coding agent runs isolated from the runner | run01-agent-isolation (PRG-3944); spec-debt-DEC-522 | spec REQ-RUN-06, REQ-RUN-08, AC-RUN-01; plan section 29 (Mechanism, residual risks); ADR-019 point 5 and Consequences; T-RUN01-03, T-RUN01-04 | DEC-522 (Q5 A) | a separate OS user or a container; the agent cannot read the runner's files, environment or memory and cannot write the runner's files or its git directory; the runner probes it at start and refuses to run without it |
-| R2. The review that the runner reads | run01-runner-review-form (PRG-3938); spec-debt-DEC-523 | spec REQ-MERGE-03, REQ-RUN-08, AC-RUN-01; plan section 31 "The agent merge path" item 8 and residual risks; ADR-019 point 5; ADR-007 Decision 2; T-RUN01-03, T-RUN01-04 | DEC-523 (Q1 A) | a fresh second AI session; the one-line form of plan section 31 holder item 2; auto-merge only at 0/0/0 on the full head SHA in the latest such comment of the runner's own agent account |
-| R3. The amount of the runner's spending request | run01-cap-request-amount (PRG-3941); spec-debt-DEC-524 | spec REQ-RUN-03, AC-RUN-01; ADR-019 point 4; T-RUN01-03 | DEC-524 (Q3 A) | one daily cap, for the period of the cap reached |
-| R4. The runner's signing key | run01-commit-signing (PRG-3942); spec-debt-DEC-525 | spec REQ-RUN-02, AC-RUN-01; plan section 29 (Mechanism, residual risks); ADR-019 point 5; T-RUN01-03, T-RUN01-04 | DEC-525 (Q4 A), with two analyst choices | its own key on the runner host, which S registers to the agent account and removes with the tokens at a takeover; commits made where the agent cannot write; no token access to a repository whose `[roles] god` lists its code-host login |
-| R5. The runner and a moved base branch | run01-token-scopes (PRG-3939, the rerun part) | spec REQ-MERGE-03, AC-RUN-01; plan section 31 "The agent merge path" item 8; ADR-019 point 5; T-RUN01-03, T-RUN01-04 | analyst proposal, question G1 | A: no Actions write; the runner updates its branch by a signed merge commit, which starts new runs |
-| R6. The read scopes of the runner's token | run01-token-scopes (PRG-3939, the read part) | spec REQ-RUN-02; ADR-019 point 5; T-RUN01-04 | reading of REQ-RUN-02 | read-only scopes that the rules need are allowed |
-| R7. The project of the runner's evidence | run01-evidence-scope (PRG-3943) | spec REQ-RUN-07, AC-RUN-01; T-RUN01-03 (text and Files) | reading of REQ-RUN-01, REQ-RUN-07, REQ-AGT-02 | results only to the work item's project; one new read route for the project of a package |
-| R8. The required workflows and condition 2 | run01-required-workflows (PRG-3940) | none | reading of REQ-RUN-01 and plan section 31 "Required workflows" item 8 | no text change; condition 2 reads the branch's required status checks |
+| R1. The coding agent runs isolated from the runner | run01-agent-isolation (PRG-3950); spec-debt-DEC-522 | spec REQ-RUN-06, REQ-RUN-08, AC-RUN-01; plan section 29 (Mechanism, residual risks); ADR-019 point 5 and Consequences; T-RUN01-03, T-RUN01-04 | DEC-522 (Q5 A) | a separate OS user or a container; the agent cannot read the runner's files, environment or memory and cannot write the runner's files or its git directory; the runner probes it at start and refuses to run without it |
+| R2. The review that the runner reads | run01-runner-review-form (PRG-3944); spec-debt-DEC-523 | spec REQ-MERGE-03, REQ-RUN-08, AC-RUN-01; plan section 31 "The agent merge path" item 8 and residual risks; ADR-019 point 5; ADR-007 Decision 2; T-RUN01-03, T-RUN01-04 | DEC-523 (Q1 A) | a fresh second AI session; the one-line form of plan section 31 holder item 2; auto-merge only at 0/0/0 on the full head SHA in the latest such comment of the runner's own agent account |
+| R3. The amount of the runner's spending request | run01-cap-request-amount (PRG-3947); spec-debt-DEC-524 | spec REQ-RUN-03, AC-RUN-01; ADR-019 point 4; T-RUN01-03 | DEC-524 (Q3 A) | one daily cap, for the period of the cap reached |
+| R4. The runner's signing key | run01-commit-signing (PRG-3948); spec-debt-DEC-525 | spec REQ-RUN-02, AC-RUN-01; plan section 29 (Mechanism, residual risks); ADR-019 point 5; T-RUN01-03, T-RUN01-04 | DEC-525 (Q4 A), with two analyst choices | its own key on the runner host, which S registers to the agent account and removes with the tokens at a takeover; commits made where the agent cannot write; no token access to a repository whose `[roles] god` lists its code-host login |
+| R5. The runner and a moved base branch | run01-token-scopes (PRG-3945, the rerun part) | spec REQ-MERGE-03, AC-RUN-01; plan section 31 "The agent merge path" item 8; ADR-019 point 5; T-RUN01-03, T-RUN01-04 | analyst proposal, question G1 | A: no Actions write; the runner updates its branch by a signed merge commit, which starts new runs |
+| R6. The read scopes of the runner's token | run01-token-scopes (PRG-3945, the read part) | spec REQ-RUN-02; ADR-019 point 5; T-RUN01-04 | reading of REQ-RUN-02 | read-only scopes that the rules need are allowed |
+| R7. The project of the runner's evidence | run01-evidence-scope (PRG-3949) | spec REQ-RUN-07, AC-RUN-01; T-RUN01-03 (text and Files) | reading of REQ-RUN-01, REQ-RUN-07, REQ-AGT-02 | results only to the work item's project; one new read route for the project of a package |
+| R8. The required workflows and condition 2 | run01-required-workflows (PRG-3946) | none | reading of REQ-RUN-01 and plan section 31 "Required workflows" item 8 | no text change; condition 2 reads the branch's required status checks |
 
 The four items with a DEC row are answered. G1 is the only question (section 5). R6 to R8 are readings that this revision states or records; Stephen's Gate 1 approves them with the package.
 
@@ -43,7 +43,7 @@ The four items with a DEC row are answered. G1 is the only question (section 5).
 
 The problem. No approved text asks for or forbids the isolation of the coding agent. REQ-RUN-02 says that the runner holds "Only its own tokens and its own AI key" (spec.md:905). Plan section 29 names a taken-over runner host as residual risk R-62 (plan.md:753). A misled coding agent that reads the runner's code-host token can turn on auto-merge for a change that is not dangerous with no independent review, because GitHub does not check that review (baseline R-65), and it can raise requests as the runner.
 
-Facts at impl/run01-runner-2026-12-15, 43b99845d. The runner removes the agent credential, the code-host token, `GH_TOKEN`, `GITHUB_TOKEN` and `CYBEROS_RUNNER_GIT_HOST` from the coding agent's environment (`AGENT_ENV_REMOVED`, app/cli/runner.mjs:55). It starts the agent with `spawn` under the runner's own OS user (runner.mjs:202). So the agent can read the runner's files and, on most hosts, its process memory. Item: run01-agent-isolation (PRG-3944 of that branch, owner analyst, due before the Gate 2 of SDD-RUN-01).
+Facts at impl/run01-runner-2026-12-15, 43b99845d. The runner removes the agent credential, the code-host token, `GH_TOKEN`, `GITHUB_TOKEN` and `CYBEROS_RUNNER_GIT_HOST` from the coding agent's environment (`AGENT_ENV_REMOVED`, app/cli/runner.mjs:55). It starts the agent with `spawn` under the runner's own OS user (runner.mjs:202). So the agent can read the runner's files and, on most hosts, its process memory. Item: run01-agent-isolation (PRG-3950 on impl/first-wave, owner analyst, due before the Gate 2 of SDD-RUN-01).
 
 The decision (DEC-522, Q5 A). Isolation is required. The coding agent runs as a separate OS user or in a container that sees only its worktree. The runner checks this at start and refuses to run without it. The agent still gets the AI key, because it calls the model itself (REQ-RUN-04).
 
@@ -60,13 +60,13 @@ Proposed text.
 - T-RUN01-03 (tasks.md:554), before "The task row's delivery names", first of the insertions there: "(tasks v0.45, revision v0.31, DEC-522) It runs the coding agent as a separate OS user or in a container, through a wrapper command that the operator names. The agent cannot read the runner's files, process environment or memory, and cannot write the runner's files or its git directory. The runner refuses to start with `runner_not_isolated` when its probe in the agent's place reads a file that only the runner can read, the runner's process environment or its memory, writes a file that the runner owns, or cannot run. Tests: each of these four probe results, and a probe that cannot run, refuses the start; the agent's environment holds no credential, token or signing key."
 - T-RUN01-04 (tasks.md:555), after "no database credential)", first of three: "; (tasks v0.45, revision v0.31) how to set up the separate OS user or the container of the coding agent, on a cloud machine, an office machine and the code host's CI".
 
-Closes at this Gate 1: spec-debt-DEC-522. The lane item run01-agent-isolation closes in the lane's pull request.
+Closes at this Gate 1: spec-debt-DEC-522. The item run01-agent-isolation closes with the Gate 1 verdict on the package commit.
 
 ### R2. The review that the runner reads (DEC-523)
 
 The problem. REQ-MERGE-03 lets the agent turn on auto-merge for its own pull request that is not dangerous "only when the independent agent review covers the head commit with zero findings, lows included" (spec.md:919). The only machine-readable form of that review is the comment form for the account that holds GOD (plan.md:814 item 2; REQ-MERGE-05, spec.md:921). ADR-007 Decision 2 gives only a heading, with no counts and no commit (ADR-007:14). No text says who reviews the runner's pull request when no person is present.
 
-Facts at 43b99845d. `reviewFindings()` gives `form_open` (app/cli/runner_github.mjs:86 to 89). `runner_merge.mjs` then ends the work item with the step `review_form_open` and never turns on auto-merge (runner_merge.mjs:211 and 212). Item: run01-runner-review-form (PRG-3938 of that branch, owner analyst, due before the Gate 2 of SDD-RUN-01).
+Facts at 43b99845d. `reviewFindings()` gives `form_open` (app/cli/runner_github.mjs:86 to 89). `runner_merge.mjs` then ends the work item with the step `review_form_open` and never turns on auto-merge (runner_merge.mjs:211 and 212). Item: run01-runner-review-form (PRG-3944 on impl/first-wave, owner analyst, due before the Gate 2 of SDD-RUN-01).
 
 The decision (DEC-523, Q1 A). The runner starts a fresh second AI session that has not seen the work. The runner posts the result of that session in the one-line form of plan section 31 holder item 2. The runner turns on auto-merge only when the latest such comment of its own agent account reports 0 high, 0 medium and 0 low. That comment must name the full head SHA.
 
@@ -83,13 +83,13 @@ Proposed text.
 - T-RUN01-03 (tasks.md:554), the test "auto-merge only at zero review findings" becomes: "(tasks v0.45, revision v0.31, DEC-523) a review session for each head commit, isolated as the coding agent is, and its spending reported; auto-merge only when the latest comment in the form of plan section 31 \"A GOD holder acting as Stephen\" item 2 by its own agent account names the full head commit SHA with 0 high, 0 medium and 0 low; no auto-merge on a comment of another account, of another form, with a short SHA, or followed by a comment with a finding; a clean review of a dangerous pull request does not let it merge without S's grant and Stephen's approval".
 - T-RUN01-04 (tasks.md:555), at the end of the guide's list, second of three: "; (tasks v0.45, revision v0.31) the AI cost of the review session of each head commit, which counts against the runner's caps".
 
-Closes at this Gate 1: spec-debt-DEC-523. The lane item run01-runner-review-form closes in the lane's pull request.
+Closes at this Gate 1: spec-debt-DEC-523. The item run01-runner-review-form closes with the Gate 1 verdict on the package commit.
 
 ### R3. The amount of the runner's spending request (DEC-524)
 
 The problem. At a cap the runner pauses "until S grants more by a spending request" (REQ-RUN-03, spec.md:906). A granted request "adds an allowance for the day or the month it names" (REQ-RUN-07, spec.md:910; ADR-019 point 4, ADR-019:16). A request names its exact subject, an amount included (REQ-INB-03, spec.md:899). No text says what amount the runner asks for.
 
-Facts at 43b99845d. A spending subject that names a runner is `{amount_usd, runner, day}` or `{amount_usd, runner, month}` (0207_runners.sql:78 and 786 to 793, a lane number). The runner raises no spending request, because no text gives the amount (runner.mjs:374). Item: run01-cap-request-amount (PRG-3941 of that branch, owner analyst, due before the Gate 2 of SDD-RUN-01).
+Facts at 43b99845d. A spending subject that names a runner is `{amount_usd, runner, day}` or `{amount_usd, runner, month}` (0207_runners.sql:78 and 786 to 793, a lane number). The runner raises no spending request, because no text gives the amount (runner.mjs:374). Item: run01-cap-request-amount (PRG-3947 on impl/first-wave, owner analyst, due before the Gate 2 of SDD-RUN-01).
 
 The decision (DEC-524, Q3 A). At a cap, the runner asks for exactly one daily cap, for the period of the cap it reached.
 
@@ -103,13 +103,13 @@ Proposed text.
 
 REQ-RUN-07 does not change: its sentence on the allowance already reads with the period that the request names.
 
-Closes at this Gate 1: spec-debt-DEC-524. The lane item run01-cap-request-amount closes in the lane's pull request.
+Closes at this Gate 1: spec-debt-DEC-524. The item run01-cap-request-amount closes with the Gate 1 verdict on the package commit.
 
 ### R4. The runner's signing key (DEC-525)
 
 The problem. REQ-MERGE-02 says "Every exempt author signs", and a commit that is not the author's signed commit makes the pull request need an approval (spec.md:918). So a runner that does not sign never merges by itself. REQ-RUN-02 and baseline D-077 say that the runner holds "Only its own tokens and its own AI key" (spec.md:905). The agent account has a signing key for the sessions on Stephen's machine (plan.md:813 item 1: "its signing key stays").
 
-Facts at 43b99845d. The runner signs no commit, and the texts do not say who signs the coding agent's commits. Item: run01-commit-signing (PRG-3942 of that branch, owner analyst, due before the Gate 2 of SDD-RUN-01).
+Facts at 43b99845d. The runner signs no commit, and the texts do not say who signs the coding agent's commits. Item: run01-commit-signing (PRG-3948 on impl/first-wave, owner analyst, due before the Gate 2 of SDD-RUN-01).
 
 The decision (DEC-525, Q4 A). The runner has its own signing key. The key is kept only on the runner host and is registered to the agent account. When the host is taken over, the key is removed together with the tokens. Stephen's choice confirms that "its own tokens" of D-077 includes the runner's own signing key, so no baseline delta is needed.
 
@@ -128,13 +128,13 @@ Proposed text.
 - T-RUN01-03 (tasks.md:554), after "pushing its branch with the token of REQ-RUN-02 (tasks v0.33)": " ((tasks v0.45, revision v0.31, DEC-525) each commit made and signed by the runner with its own signing key, in a git directory that the agent cannot write)". Before "The task row's delivery names", after the R1 insertion: "(tasks v0.45, revision v0.31) The runner reads the agent's worktree as files only, does not follow its `.git` file and runs no hook, filter or configuration that the agent can write. It refuses to start where `sdd/sdd.toml` on the default branch of a repository that its token can list names its code-host login in `[roles] god`, or cannot be read or parsed, and stops a work item, with no further write, while the base branch's `[roles] god` names its login or its `sdd/sdd.toml` cannot be read or parsed. Tests: each pushed commit is signed by the runner's key with the agent account as committer; no commit of the agent is pushed as it is; a worktree `.git` file that points at another git directory, a hook and a `core.fsmonitor` setting of the agent do not run; `runner_login_holds_god` at start, before the work and before a merge; at start, a missing `sdd/sdd.toml` on a default branch is an empty list, and an unreadable or unparsable one refuses the start; for a work item, a missing `sdd/sdd.toml` on the base branch is an empty list, and an unreadable or unparsable one stops the item; a login that differs only in letter case matches."
 - T-RUN01-04 (tasks.md:555), at the end of the guide's list, third of three: "; (tasks v0.45, revision v0.31) how the operator makes the runner's signing key on its host, how S registers it to the agent account, and how S removes it with the tokens when the host is taken over; the token has no access to a repository whose `[roles] god` lists the runner's code-host login".
 
-Closes at this Gate 1: spec-debt-DEC-525. The lane item run01-commit-signing closes in the lane's pull request.
+Closes at this Gate 1: spec-debt-DEC-525. The item run01-commit-signing closes with the Gate 1 verdict on the package commit.
 
 ### R5. The runner and a moved base branch (question G1)
 
 The problem. REQ-MERGE-03 says that the agent, "before each merge that it makes itself", "reruns the review check when the base branch moved" (spec.md:919; plan.md:782 item 7 and :783 item 8; AC-RUN-01, spec.md:530; T-RUN01-03, tasks.md:554). A rerun needs the Actions write permission. That write permission is not in the list of REQ-RUN-02 (spec.md:905) or of baseline D-077 (v0.10 proposal 7). It also lets a token cancel, rerun, turn off or turn on the workflows of the repository and delete their logs. REQ-MERGE-04 already says that, when the base branch moved, "the up-to-date rule of the branch ruleset blocks the merge until the agent updates the branch, and that push starts new runs of both required workflows" (spec.md:920; plan.md:800 item 3, :804 item 7).
 
-Facts at 43b99845d. Before a merge that it makes itself, the runner reruns each `review evidence` run when the base moved after the last run (runner_merge.mjs:227 to 236), through `POST .../actions/runs/{id}/rerun` (runner_github.mjs:114). Item: run01-token-scopes (PRG-3939 of that branch, owner analyst, due before the Gate 2 of SDD-RUN-01; it also names the read scopes of R6).
+Facts at 43b99845d. Before a merge that it makes itself, the runner reruns each `review evidence` run when the base moved after the last run (runner_merge.mjs:227 to 236), through `POST .../actions/runs/{id}/rerun` (runner_github.mjs:114). Item: run01-token-scopes (PRG-3945 on impl/first-wave, owner analyst, due before the Gate 2 of SDD-RUN-01; it also names the read scopes of R6).
 
 Stephen was not asked this question. The analyst proposes option A, and Gate 1 decides it (G1).
 
@@ -153,11 +153,11 @@ Proposed text (A).
 
 Under B: REQ-RUN-02 adds Actions write, T-RUN01-04 lists it, and section 6 gets a baseline delta. Under C: REQ-MERGE-03 and AC-RUN-01 say that the runner stops and raises a request, and T-RUN01-03 changes its test.
 
-Closes at this Gate 1, under A: the rerun part of run01-token-scopes (closed in the lane's pull request with R6).
+Closes at this Gate 1, under A: the rerun part of run01-token-scopes (closed with the Gate 1 verdict on the package commit, with R6).
 
 ### R6. The read scopes of the runner's token (reading)
 
-The problem. REQ-RUN-02 lists the write permissions of the token (Contents write, Pull requests write), forbids the administration right, and gives Workflows write only to CyberSkill's own runner (spec.md:905). The runner also reads the rules of the base branch, check runs, workflow runs and commit statuses (runner_github.mjs at 43b99845d). The list does not name these reads. Item: run01-token-scopes (PRG-3939, the read part).
+The problem. REQ-RUN-02 lists the write permissions of the token (Contents write, Pull requests write), forbids the administration right, and gives Workflows write only to CyberSkill's own runner (spec.md:905). The runner also reads the rules of the base branch, check runs, workflow runs and commit statuses (runner_github.mjs at 43b99845d). The list does not name these reads. Item: run01-token-scopes (PRG-3945, the read part).
 
 The reading. The list of REQ-RUN-02 and of D-077 limits write rights. A read-only permission that the runner needs to apply the rules is not a write right and is not forbidden. So these are allowed: Metadata read, Checks read, Actions read and Commit statuses read. The issue comments of its pull requests are read and written under Pull requests write (GitHub Docs for the issue comments API accept Issues or Pull requests; not read back). This revision states the reading in the text, so that the operator's guide can list the scopes.
 
@@ -166,13 +166,13 @@ Proposed text.
 - ADR-019 point 5 (ADR-019:17), after the R5 sentence: "(revision v0.31) Its token may also hold Metadata read, Checks read, Actions read and Commit statuses read."
 - T-RUN01-04 (tasks.md:555), "with the token scopes it needs" becomes "with the token scopes it needs ((tasks v0.45, revision v0.31) Contents write, Pull requests write, Metadata read, Checks read, Actions read and Commit statuses read)".
 
-Closes at this Gate 1: the read part of run01-token-scopes (closed in the lane's pull request).
+Closes at this Gate 1: the read part of run01-token-scopes (closed with the Gate 1 verdict on the package commit).
 
 ### R7. The project of the runner's evidence (reading, with one new route)
 
 The problem. A work item names the project, the repository, the base branch and the approved task that it serves (REQ-RUN-07, spec.md:910). The runner "writes its results back as reported progress and submitted evidence" of that work (REQ-RUN-01, spec.md:904). An agent account submits evidence only "Within its projects" (REQ-AGT-02, spec.md:895). An agent account can be a member of more than one project, so the membership check of the API is not enough to keep a result in its work item's project.
 
-Facts. At 43b99845d the runner passes the agent's evidence to `POST /api/v1/packages/[packageId]/deliveries` with the package id that the agent gives (runner.mjs:451 to 454). At 1a44554d9 no API route gives an agent the project of a package: the routes under app/src/app/api/v1/packages/[packageId]/ are POST progress, revisions, authorization and deliveries, and GET handoffs, and none of them answers the package's project. The function `package_view(p_package, p_actor, p_channel)` (schema.snapshot.sql:11828) answers `package.project_id` to a current member of the package's project and refuses another caller with 404 `C-06-membership`, but only the browser views call it (app/src/ui/load.ts:69). Item: run01-evidence-scope (PRG-3943 of that branch, review L-9, owner analyst, due before the Gate 2 of SDD-RUN-01).
+Facts. At 43b99845d the runner passes the agent's evidence to `POST /api/v1/packages/[packageId]/deliveries` with the package id that the agent gives (runner.mjs:451 to 454). At 1a44554d9 no API route gives an agent the project of a package: the routes under app/src/app/api/v1/packages/[packageId]/ are POST progress, revisions, authorization and deliveries, and GET handoffs, and none of them answers the package's project. The function `package_view(p_package, p_actor, p_channel)` (schema.snapshot.sql:11828) answers `package.project_id` to a current member of the package's project and refuses another caller with 404 `C-06-membership`, but only the browser views call it (app/src/ui/load.ts:69). Item: run01-evidence-scope (PRG-3949 on impl/first-wave, review L-9, owner analyst, due before the Gate 2 of SDD-RUN-01).
 
 The reading. The results of a work item go only to the project of that work item. The runner submits evidence or progress only to a package of that project. When the coding agent names a package of another project, the runner submits nothing there and stops the work item with `evidence_other_project` (fail closed). The text does not ask for a filter of the content of a delivery: the content comes from the worktree of the repository that the work item names. A match with the work item's task is good to have when the API gives the task of a package, but the text does not ask for it.
 
@@ -183,15 +183,15 @@ Proposed text.
 - spec AC-RUN-01 (spec.md:530), after "writes its result back as reported progress and submitted evidence": "(SPEC v0.40) only to a package of the work item's project; a package of another project gets nothing, and the runner stops the work item with `evidence_other_project`".
 - T-RUN01-03 (tasks.md:554), after "submitting evidence": " ((tasks v0.45, revision v0.31) only to a package of the work item's project, which it reads from `GET /api/v1/packages/[packageId]`, a new route that answers `{id, project_id, title}` from `package_view` to a current member)", the tests add "no write to a package of another project, and the work item stopped with `evidence_other_project`; the same when the read fails; the route's 404 for a caller who is not a current member", and its Files add `app/src/app/api/v1/packages/[packageId]/route.ts` and `app/tests/api/package_read.test.ts`.
 
-Closes at this Gate 1: run01-evidence-scope (closed in the lane's pull request).
+Closes at this Gate 1: run01-evidence-scope (closed with the Gate 1 verdict on the package commit).
 
 ### R8. The required workflows and condition 2 (reading, no text change)
 
-The problem. REQ-RUN-01 condition 2 is "the base branch's ruleset requires the gate and review checks" (spec.md:904). In CyberSkill's installation `gate` and `review-evidence` run as required workflows of an organization ruleset (REQ-MERGE-04, spec.md:920). The rules API shows a required workflow as a `workflows` rule that names a file path, not a check name. Item: run01-required-workflows (PRG-3940 of that branch, owner analyst, due before the Gate 2 of SDD-RUN-01).
+The problem. REQ-RUN-01 condition 2 is "the base branch's ruleset requires the gate and review checks" (spec.md:904). In CyberSkill's installation `gate` and `review-evidence` run as required workflows of an organization ruleset (REQ-MERGE-04, spec.md:920). The rules API shows a required workflow as a `workflows` rule that names a file path, not a check name. Item: run01-required-workflows (PRG-3946 on impl/first-wave, owner analyst, due before the Gate 2 of SDD-RUN-01).
 
 The reading. Plan section 31 "Required workflows" item 8 says that after T-MERGE01-18 "The branch ruleset keeps `gate` and `review-evidence` as required status checks with up-to-date branches. The required workflows' check runs carry those names and satisfy them" (plan.md:805). REQ-MERGE-04 also relies on "the up-to-date rule of the branch ruleset" (spec.md:920). So the branch's rules keep a `required_status_checks` rule that names both checks. Condition 2 is true when the rules of the base branch hold a `required_status_checks` rule that names both `gate` and `review-evidence`. A `workflows` rule is not needed for condition 2, and alone it is not enough, because it names file paths and not checks. The code at 43b99845d reads it so (runner_github.mjs:72 and 73). No text change; section 4 records the reading.
 
-Closes: run01-required-workflows, in the lane's pull request, citing the reading row of section 4.
+Closes: run01-required-workflows, with the Gate 1 verdict on the package commit, citing the reading row of section 4.
 
 ## 3. Changes to the approved subject (applied in the package commit; they govern after its Gate 1 verdict)
 
@@ -230,7 +230,7 @@ The proposed trace row: "| DEC-522 to DEC-525 and revision v0.31 G1 (SPEC v0.40)
 
 The proposed package row of tasks section 1: "| v0.31 package: within the approved scope of SDD-RUN-01, the open points of the reference runner, answered by DEC-522 to DEC-525 and G1: text, tests and Files of T-RUN01-03 and the guide of T-RUN01-04; no new task | manifest sdd/plan/ops/revision-v0.31.md | tasks v0.45 section 1 and section 37 |".
 
-Code changes, all in T-RUN01-03 on impl/run01-runner-2026-12-15:
+Code changes, all in T-RUN01-03, in a pull request from impl/first-wave (the runner lane merged with PR #711):
 - R1: the wrapper of the coding agent and the start probe, with the tests.
 - R2: the review session for each head commit, the comment and the reading of the latest comment in the form, with the tests; `reviewFindings()` no longer answers `form_open`.
 - R3: the spending request at a cap and the three states with no request, with the tests.
@@ -243,7 +243,7 @@ No other code. No migration.
 
 ## 4. Readings recorded and to record
 
-Section 4 lists four readings; PRG-3884 to PRG-3886 record the first three, and the lane's pull request cites them when it closes its items; Stephen confirms the fourth at Gate 1:
+Section 4 lists four readings; PRG-3966 to PRG-3968 record the first three, and the Gate 1 verdict row cites them when it closes the run01 items; Stephen confirms the fourth at Gate 1:
 - R6: the read-only permissions are allowed by REQ-RUN-02 (this revision states them).
 - R7: the results of a work item go only to its project; the route of R7 is the smallest addition.
 - R8: condition 2 reads the branch's `required_status_checks` rule (plan.md:805); no text change.
@@ -273,7 +273,7 @@ With his Gate 1 verdict Stephen also approves the readings of R6 to R8 and the a
   - The codes of section 3, "Codes".
 - R2 and the GOD holder rule. The comment form of R2 is the form that makes `review-evidence` pass a dangerous pull request of the agent account in any project whose `[roles] god` lists that account (REQ-MERGE-05). The R4 rule above keeps the runner's token out of every repository whose `[roles] god` lists its code-host login. Then `review-evidence` does not read the runner's comment, and only the runner reads it, for auto-merge of a pull request that is not dangerous. The runner reads `[roles] god` at the base tip, and GitHub does not enforce the rule (as R-72); plan section 29 names this.
 - R2 and the residual risks. The review is independent only as a separate session of the same account (as R-71); text in the change can mislead the review session (as R-72); a deleted finding comment lets an earlier clean comment decide again (as R-76). These are named in plan section 31; they are candidates for the next baseline, as the risks of revisions v0.28.1 to v0.30 are.
-- Lane rows. The lane rows that this manifest cites are on branches that are not merged. Their ids change at merge. The rows that close the lane items cite the merged ids and the Gate 1 of this revision.
+- Lane rows. The lane rows that this manifest cites are merged (PR #709, PR #711), and this manifest cites their ids on impl/first-wave. The Gate 1 verdict row on the package commit closes the run01 items with those ids.
 
 ## 7. Items reviewed and not included
 
@@ -297,6 +297,9 @@ Mechanical corrections in the package candidate. Section 2 gives the words; thes
 - (5) The derives_from lines of plan v0.45 and tasks v0.45: section 3 gives only "derives from spec v0.40". They cite "SPEC-SDD-001 v0.40 (revision v0.31, DEC-522 to DEC-526)" in plan and "SPEC-SDD-001 v0.40; PLAN-SDD-001 v0.45 (revision v0.31, DEC-522 to DEC-526)" in tasks.
 - (6) ADR-019 point 4 (R3): the anchor "written by `grant_request` for a granted spending request naming the runner)" closes a parenthetical sentence, and a full stop follows it. Literally applied, the inserted sentences end "it raises none.." before that full stop. The text goes after that full stop.
 
+4. (Restored and updated after the merge of PR #711; the package commit 1fa25084d dropped steps 4 and 5 by mistake.) The Gate 1 verdict row on the package commit closes the run01 items PRG-3944 to PRG-3950 on impl/first-wave, citing the reading rows of section 4. Build, in a T-RUN01-03 pull request from impl/first-wave: the code of section 3, with its tests.
+5. T-RUN01-04: the guide of R1, R2, R4, R5 and R6.
+
 ## 9. Review history
 
 Candidate 1 (5a84c2738, records at 9ca30817c). Self-review by the analyst of each citation (file and line at 1a44554d9 for the approved texts and the API; impl/run01-runner-2026-12-15 at 43b99845d for the code), before any independent round. No independent round has run yet.
@@ -307,7 +310,7 @@ Review round 2 of candidate 2 (6964093cd): 0 high, 5 medium, 3 low. Candidate 3 
 
 Review round 3 of candidate 3 (09e347149): 0 high, 1 medium, 2 low. Candidate 4 fixes all of them. P-1: the start check reads `sdd/sdd.toml` on the default branch of each repository that the token can list; a missing file or list is an empty list, and an unreadable or unparsable file refuses the start; tests (R4, section 3). P-2: the reading of plan.md:745 is counted in sections 0 and 4 and named in section 5. P-3: "its code-host login" in the REQ-RUN-02 and AC-RUN-01 sentences of R4.
 
-Review round 4 of candidate 4 (c44862def): 0 high, 0 medium, 2 low, fixed in place. Q-1: section 4 names PRG-3884 to PRG-3886 as the rows of the first three readings. Q-2: "its code-host login" in the R4 lines for the plan, ADR-019 and the guide, in the DEC-525 line of section 3, and in the section 1 table and section 6 for the same rule.
+Review round 4 of candidate 4 (c44862def): 0 high, 0 medium, 2 low, fixed in place. Q-1: section 4 names PRG-3966 to PRG-3968 as the rows of the first three readings. Q-2: "its code-host login" in the R4 lines for the plan, ADR-019 and the guide, in the DEC-525 line of section 3, and in the section 1 table and section 6 for the same rule.
 
 Approval of the manifest: Stephen approved candidate 4 at ca154c166 on 2026-12-15 21:40 +07 (DEC-527) and chose G1 A (DEC-526). The package candidate of section 8 step 2 follows.
 

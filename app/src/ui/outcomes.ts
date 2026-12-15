@@ -3,6 +3,7 @@
 // (T-PILOT01-09, AC-55): one sentence saying what to do, the code in a detail.
 import type { ReactNode } from "react";
 import { refusal } from "@/ui/refusal";
+import type { InferenceAllowance } from "@/domain/inference";
 
 // ---------- AI unavailable states (F-055) ----------
 export type AiReason = "profile_unavailable" | "cap" | "paused" | null;
@@ -208,6 +209,12 @@ export function proofBlockers(o: { changed: readonly string[]; contract: { id: s
   return out;
 }
 
+/** The budget sentence of the discovery screen, from the allowance of a result. It names all runners' spending of the period when
+ *  the result gives it (REQ-RUN-04: the runners' spending counts against the shared budget). */
+export function allowanceWords(a: InferenceAllowance): string {
+  const runners = a.runner_usd !== undefined ? `, runners USD ${a.runner_usd}` : "";
+  return `Cap USD ${a.cap_usd}, resets ${a.reset_period}; reserved USD ${a.reserved_usd}, settled USD ${a.settled_usd}${runners} this period.`;
+}
 /** True when the storage PUT of an upload put the bytes in place (T-STATE02-02 review rounds 2 and 3). The upload address is the
  *  staged upload's own path (project, SHA-256, upload id). The PUT does not overwrite (`x-upsert: false`). A 409 means that the
  *  bytes are at the path. The bind measures them. So after a 409 the form goes on to bind. */

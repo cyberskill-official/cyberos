@@ -70,9 +70,9 @@ export const channelRefusal = (c: ChannelCode) => `[channel:${c}] ${CHANNEL_CODE
  *  every channel but `session`. Each refuses with `[channel:approval_needs_session]`, except those in
  *  SESSION_ONLY_GOD_FUNCTIONS. The last ten are the session-only acts of revision v0.27.1 (DEC-448, DEC-449): a workstation
  *  pairing code, the owner's handover, an admission and its end, an approver, a module switch, the cancel of an owner
- *  recovery, a new project, an evidence reviewer and full separation. The last two are the inbox's grant and decline
- *  (T-AGT01-02). Later packages add their functions to this list. Examples are a runner's caps, the switches of remote MCP,
- *  the update check and the entitlement fetch. */
+ *  recovery, a new project, an evidence reviewer and full separation. Then come the inbox's grant and decline (T-AGT01-02),
+ *  and a runner's caps and the clear of its stop switch (T-RUN01-01). Later packages add their functions to this list. Examples
+ *  are the switches of remote MCP, the update check and the entitlement fetch. */
 export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god_act", "create_direction_token", "revoke_direction_token",
   "approve_pairing", "register_service_identity", "retire_service_identity", "rotate_service_credential",
   "grant_god", "revoke_god", "correct_god_entry", "set_answerable_person",
@@ -80,7 +80,9 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   "cancel_owner_recovery", "create_project", "designate_evidence_reviewer", "set_full_separation",
   "grant_request", "decline_request",
   // T-ENT01-03: S's switch of the entitlement fetch (REQ-UPD-02, ADR-018 point 6)
-  "set_entitlement_fetch"] as const;
+  "set_entitlement_fetch",
+  // T-RUN01-01: S sets a runner and its caps, and clears its stop switch (REQ-CH-06)
+  "set_runner", "clear_runner_stop"] as const;
 /** The functions that refuse with the `god:` code `session_only` in place of approval_needs_session: these acts are session-only
  *  by the specification (REQ-CH-06, REQ-GOD-05; revision v0.26.8). Each is an operation of a GOD act, and its channel guard asks
  *  god_set_aside for god:session_only, so an applied act that names the code runs it (revision v0.29, Q32 A, DEC-507;

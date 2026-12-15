@@ -691,9 +691,8 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
     const p = await rpc("propose_god_act", [operation, JSON.stringify(codes), kind, subject, d, JSON.stringify(args), sha(token), session, holderId, rid()]);
     return rpc("approve_god_act", [p.act_id, p.statement_sha256, U.stephen, rid()]);
   };
-  /** The runner of an agent account (ADR-019 point 4). The table comes with T-RUN01-01 on another branch: this one gives it here. */
+  /** The runner of an agent account (ADR-019 point 4). The table comes with migration runners (T-RUN01-01). */
   const giveRunner = async (account: string) => {
-    await q(`create table if not exists public.runners (id uuid primary key default gen_random_uuid(), agent_account uuid not null unique, name text not null, created_by uuid not null)`);
     await q(`insert into public.runners (agent_account, name, created_by) values ($1, 'Runner', $2)`, [account, U.stephen]);
   };
 

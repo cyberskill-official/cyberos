@@ -1012,6 +1012,35 @@ export const GOD_OPERATIONS = {
   submit_delivery: { fn: "submit_delivery", subjectKind: "packages", idArg: "p_package", change: "none",
     effect: "Submits the delivered version below for the package named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  // the runner's acts (T-RUN01-01; ADR-019 point 4; AC-89). Their guards ask god_set_aside with the operation's subject. The runner's
+  // own acts name the holder's own record: a GOD holder runs them only as the runner's agent account.
+  set_runner: { fn: "set_runner", subjectKind: "users", idArg: "p_agent_account", change: "none",
+    effect: "Sets the runner of the agent account named as the subject: its name, its AI profile and its daily and monthly caps below.",
+    undo: "It is not undone by this act: the runner is set again, as a new record; this one stays." },
+  set_runner_stop: { fn: "set_runner_stop", subjectKind: "runners", idArg: "p_runner", change: "none",
+    effect: "Sets the stop switch of the runner named as the subject.",
+    undo: "It is not undone by this act: the organization owner clears the stop switch, as a new record; this one stays." },
+  clear_runner_stop: { fn: "clear_runner_stop", subjectKind: "runners", idArg: "p_runner", change: "none",
+    effect: "Clears the stop switch of the runner named as the subject.",
+    undo: "It is not undone by this act: the stop switch is set again, as a new record; this one stays." },
+  create_work_item: { fn: "create_work_item", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Makes the work item below for the agent account named in the inputs, in the project named as the subject.",
+    undo: "It is not undone by this act: the work item is stopped, as a new record; this one stays." },
+  stop_work_item: { fn: "stop_work_item", subjectKind: "work_items", idArg: "p_work_item", change: "none",
+    effect: "Stops the work item named as the subject. The runner that holds it loses it.",
+    undo: "It cannot be undone in the application: a stopped work item stays stopped, and a new one is made instead." },
+  claim_work_item: { fn: "claim_work_item", subjectKind: "users", idArg: null, change: "none",
+    effect: "Claims the next queued work item for the runner of the agent account named as the subject.",
+    undo: "It is not undone by this act: the runner reports the work item, or the work item is stopped, as a new record; this one stays." },
+  heartbeat_runner: { fn: "heartbeat_runner", subjectKind: "users", idArg: null, change: "none",
+    effect: "Records that the runner of the agent account named as the subject lives, and renews the lease of each work item it holds.",
+    undo: "It is not undone by this act: a lease ends by itself 15 minutes after its last renewal; this record stays." },
+  report_work_item: { fn: "report_work_item", subjectKind: "work_items", idArg: "p_work_item", change: "none",
+    effect: "Reports the state and the progress below for the work item named as the subject.",
+    undo: "It is not undone by this act: the runner reports the work item again, as a new record; this one stays." },
+  report_runner_spend: { fn: "report_runner_spend", subjectKind: "users", idArg: null, change: "none",
+    effect: "Records the spending below for the runner of the agent account named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
   withdraw_request: { fn: "withdraw_request", subjectKind: "approval_requests", idArg: "p_request", change: "change",
     effect: "Withdraws the approval request named as the subject, so it is never granted.",
     undo: "The record changes in place: a withdrawn request is not granted later, and a new request is raised; the GOD record keeps the fingerprint of what was there before." },
@@ -1147,6 +1176,11 @@ export const GOD_RECORD_KIND_NAMES = {
   review_finding_resolutions: "review finding resolutions",
   reviews: "reviews",
   run_manifests: "run manifests",
+  // the runner contract (migration runners; T-RUN01-01)
+  runner_allowances: "spending allowances of runners",
+  runner_spend: "spending reports of runners",
+  runner_spend_refused: "refused spending reports of runners",
+  runners: "runners",
   sent_notices: "sent notices",
   separation_settings: "separation settings",
   service_credentials: "agent credentials",
@@ -1162,6 +1196,7 @@ export const GOD_RECORD_KIND_NAMES = {
   submission_runs: "runs named by delivered versions",
   submissions: "delivered versions",
   users: "people and agents",
+  work_items: "work items",
 } as const satisfies Record<string, string>;
 /** The statement's lines that name values rather than say something in words: its first line (the operation by its name and the
  *  subject by its identifier), the standing statement's fingerprint, the subject with its fingerprint and the arguments by their
@@ -1300,7 +1335,9 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",
     "projection_files", "projection_source", "provider_keys_admin_view", "recovery_imports_view", "replay",
     "resume_view", "revision_projections", "revision_view", "run_candidates", "separation_view", "staged_attachment",
-    "trace_label_names", "trace_revision", "verify_handoff"],
+    "trace_label_names", "trace_revision", "verify_handoff",
+    // the runner contract's reads and the API reader's write check (T-RUN01-01)
+    "runners_view", "work_items_view", "work_item_view", "runner_write_check"],
   signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
   noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
@@ -1315,10 +1352,16 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "entitlement_fetch_state", "set_entitlement_fetch"],
 } as const satisfies Record<string, readonly string[]>;
 
-/** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job
- *  routes' gate and pair_device each use an applied act once, by use_god_act, and never call god_set_aside, since a job and a
- *  redemption run outside the transaction that applied the act. tests/god_declaration.test.ts lists them. */
+/** The declared exceptions to god_set_aside, by function. tests/god_declaration.test.ts lists them.
+ *  - The job routes' gate and pair_device (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a). Each uses an applied act
+ *    once, by use_god_act, and never calls god_set_aside, since a job and a redemption run outside the transaction that applied the
+ *    act.
+ *  - The request reader's runner check (revision v0.30, R6; spec REQ-GOD-11, AC-89; plan row 89; ADR-019 "GOD and these rules"):
+ *    runner_write_check, which runnerWriteGuard in _lib.ts calls. It asks nothing and uses no act. A GOD act reaches its refusals
+ *    by changing the state that they read: the runner's state by a declared operation (clear_runner_stop, set_runner, the grant
+ *    of a spending request), and the shared budget by a GOD change of org_policy (T-GOD03-04). */
 export const GOD_DECLARED_EXCEPTIONS = {
   jobGate: "app/src/app/api/_jobGate.ts",
   pair_device: "pair_device",
+  runnerCheck: "runner_write_check",
 } as const;
