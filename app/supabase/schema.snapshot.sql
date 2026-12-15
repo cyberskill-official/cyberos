@@ -3130,6 +3130,16 @@ begin
     -- approve. A replay of the same request answers as before and uses nothing.
     if p_god_act is not null then
       v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+      -- The locks come before the use, in the order of the approval below. First the owner lock, on the same condition. Then the
+      -- GOD record's lock. The use takes the GOD record's lock in its shared form. If the use came first, this call could wait
+      -- for the owner lock while it holds the shared lock. A handover holds the owner lock and waits for the GOD record's lock
+      -- (review of 50bfeead3, M-1).
+      if exists (select 1 from god_acts g join god_operations() o on o.name = g.operation
+                  where g.id = p_act and o.fn = 'hand_over_org_admin' and g.state = 'proposed' and p_actor is not null
+                    and (p_actor = coalesce(g.directing_user_id, g.holder) or p_actor = g.holder or is_org_admin(p_actor))) then
+        lock table installation_settings in exclusive mode;
+      end if;
+      perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
       perform use_god_act(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
     end if;
     if not god_set_aside('channel:approval_needs_session', 'god_acts', p_act::text) then
@@ -7010,7 +7020,7 @@ CREATE OR REPLACE FUNCTION public.god_act_operations()
 AS $function$
   select * from god_operations() union all select * from god_used_act_operations()
 $function$;
-GRANT EXECUTE ON FUNCTION public.god_act_operations() TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.god_act_operations()
 
 -- god_act_subject_id
 CREATE OR REPLACE FUNCTION public.god_act_subject_id()
@@ -7679,7 +7689,7 @@ begin
   return encode(sha256(convert_to(god_canonical_json(jsonb_build_object('person', p_person, 'operation', 'create_direction_token',
     'expires_at', to_char(v at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))), 'UTF8')), 'hex');
 end $function$;
-GRANT EXECUTE ON FUNCTION public.god_direction_token_subject_sha256(p_person uuid, p_expires_at text) TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.god_direction_token_subject_sha256(p_person uuid, p_expires_at text)
 
 -- god_direction_tokens_fixed
 CREATE OR REPLACE FUNCTION public.god_direction_tokens_fixed()
@@ -7735,7 +7745,7 @@ AS $function$
                     where a.id = try_uuid(nullif(current_setting('cyberos.god_act', true), '')) and a.state = 'applying'
                       and a.applying_txid = txid_current()), p_actor)
 $function$;
-GRANT EXECUTE ON FUNCTION public.god_entry_approver(p_actor uuid) TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.god_entry_approver(p_actor uuid)
 
 -- god_entry_canonical
 CREATE OR REPLACE FUNCTION public.god_entry_canonical(r god_record)
@@ -7884,7 +7894,7 @@ begin
   if tg_op = 'DELETE' then
     -- only inside an act: a statement outside one does not read god_acts, which the service role cannot read
     if coalesce(current_setting('cyberos.god_act', true), '') <> '' then
-      select a.operation, a.approved_by into v_op, v_approver from god_acts a
+      select a.operation, god_entry_approver(null) into v_op, v_approver from god_acts a
        where a.id = try_uuid(current_setting('cyberos.god_act', true)) and a.state = 'applying' and a.applying_txid = txid_current();
     end if;
     -- only a GOD delete deletes a holding, so the applying act is one (0197, the review of d3dad9ea0, M-1)
@@ -7898,7 +7908,7 @@ begin
     -- not change its subject, and a GOD read writes nothing. Thus the act is a GOD change (0197, the review of d3dad9ea0, M-1).
     -- Only inside an act: a statement outside one does not read god_acts.
     if coalesce(current_setting('cyberos.god_act', true), '') <> '' then
-      select a.operation, a.approved_by into v_op, v_approver from god_acts a
+      select a.operation, god_entry_approver(null) into v_op, v_approver from god_acts a
        where a.id = try_uuid(current_setting('cyberos.god_act', true)) and a.state = 'applying' and a.applying_txid = txid_current()
          and a.subject_kind = 'god_holders' and a.subject_id = old.id::text;
     end if;
@@ -9586,10 +9596,10 @@ AS $function$
      'Lets the holder approve the GOD act named as the subject once, with a credential, outside a signed-in browser session. The holder uses this act within fifteen minutes of its approval.',
      'It is not undone by this act: the approval it lets through applies the act named as the subject, and that act''s own entry stays.'),
     ('create_direction_token', null::text, 'users', null::text, null::text, 'none',
-     'Lets the holder named as the subject make one direction token with the expiry below, with a credential or past 90 days. The holder uses this act within fifteen minutes of its approval.',
+     'Lets the holder named as the subject make one direction token with the expiry below. The rule codes below name what the act lets through: a credential, an expiry past 90 days, or both. The holder uses this act within fifteen minutes of its approval.',
      'It is not undone by this act: the token is revoked on the Organization screen, or it lapses at its expiry.')
 $function$;
-GRANT EXECUTE ON FUNCTION public.god_used_act_operations() TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.god_used_act_operations()
 
 -- god_user_in_acts
 CREATE OR REPLACE FUNCTION public.god_user_in_acts(p_user uuid)
@@ -9812,7 +9822,7 @@ AS $function$
                                      where o.id::text = g.subject_id and r.since is not null
                                        and o.effective_to is not null and o.effective_to <= r.since and o.effective_from < r.since));
 $function$;
-GRANT EXECUTE ON FUNCTION public.handover_keeps_owner_recovery() TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.handover_keeps_owner_recovery()
 
 -- holder_owner
 CREATE OR REPLACE FUNCTION public.holder_owner(p_actor uuid, p_via text)
@@ -11523,7 +11533,7 @@ declare v_op text; v_approver uuid; v_kind text; v_subject text; v_old boolean; 
 begin
   -- only inside an act: a statement outside one does not read god_acts, which the service role cannot read
   if coalesce(current_setting('cyberos.god_act', true), '') = '' then return case when tg_op = 'DELETE' then old else new end; end if;
-  select a.operation, a.approved_by, a.subject_kind, a.subject_id into v_op, v_approver, v_kind, v_subject from god_acts a
+  select a.operation, god_entry_approver(null), a.subject_kind, a.subject_id into v_op, v_approver, v_kind, v_subject from god_acts a
    where a.id = try_uuid(current_setting('cyberos.god_act', true)) and a.state = 'applying' and a.applying_txid = txid_current();
   if tg_op = 'DELETE' then
     -- only a GOD delete deletes an org_admins row, so the applying act is one (0197, the review of d3dad9ea0, M-1)

@@ -177,4 +177,12 @@ describe("create_direction_token with a used act (REQ-GOD-11, REQ-GOD-09)", () =
         .toMatch(/\[core:input_shape\]/);
     });
   });
+  // the review of 50bfeead3, M-2: the helpers of revision v0.30 run only inside the functions that call them. No role runs them.
+  it("the new helpers of migrations 0201, 0202 and 0205 have no EXECUTE for anon, authenticated or service_role", async () => {
+    const fns = ["god_used_act_operations()", "god_act_operations()", "god_direction_token_subject_sha256(uuid, text)",
+      "handover_keeps_owner_recovery()", "god_entry_approver(uuid)"];
+    for (const fn of fns)
+      expect([fn, await q(`select has_function_privilege(r, $1, 'execute') as x from unnest(array['anon', 'authenticated', 'service_role']) r`, [fn])])
+        .toEqual([fn, [{ x: false }, { x: false }, { x: false }]]);
+  });
 });

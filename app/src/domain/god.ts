@@ -1028,7 +1028,7 @@ export const GOD_USED_ACT_OPERATIONS = {
     effect: "Lets the holder approve the GOD act named as the subject once, with a credential, outside a signed-in browser session. The holder uses this act within fifteen minutes of its approval.",
     undo: "It is not undone by this act: the approval it lets through applies the act named as the subject, and that act's own entry stays." },
   create_direction_token: { fn: null, subjectKind: "users", idArg: null, change: "none",
-    effect: "Lets the holder named as the subject make one direction token with the expiry below, with a credential or past 90 days. The holder uses this act within fifteen minutes of its approval.",
+    effect: "Lets the holder named as the subject make one direction token with the expiry below. The rule codes below name what the act lets through: a credential, an expiry past 90 days, or both. The holder uses this act within fifteen minutes of its approval.",
     undo: "It is not undone by this act: the token is revoked on the Organization screen, or it lapses at its expiry." },
 } as const satisfies Record<string, GodOperation>;
 /** The read each draft_versions row of a queuing act's material adds to its operation_input (god_operation_input with the subject,

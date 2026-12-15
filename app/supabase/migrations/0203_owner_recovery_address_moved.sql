@@ -8,18 +8,22 @@
 --
 -- owner_recovery_users_row        dropped. The sign-in callback calls recover_owner after its users upsert fails on
 --                                 users_email_key.
--- recover_owner                   takes p_display_name (new signature; the old one is dropped). When the person that the pending
---                                 recovery names has no users row, in the same act under the same owner lock: the users row whose
---                                 email equals the address as the sign-in callback writes it (the sign-in address as the provider
---                                 gives it) is the row that blocks the insert. Only that row moves, and only when its own sign-in
---                                 address is not the named address; else the answer is nothing and nothing changes. A row whose
---                                 address differs only in letter case does not block the insert and stays as it is. The row moves
---                                 to its own sign-in address when that address is free, else to 'moved-' || id || '@invalid'
---                                 (RFC 2606), which no mail reaches. Then the person's users row is made with the address as
---                                 written, not admitted, and one decision with the method owner-recovery-address-moved names the
---                                 moved row (subject_user), the recovering person (actor_id) and the named address (email). Its
---                                 request id is the md5 of the call's request id and the moved row's id, as a uuid. Then the
---                                 recovery completes as before. A cancelled, replaced or lapsed recovery moves nothing.
+-- recover_owner                   takes p_display_name. The old signature is dropped. The new steps run only when the person
+--                                 that the pending recovery names has no users row. They run in the same act, under the
+--                                 same owner lock:
+--                                 1. The callback writes the sign-in address as the provider gives it. The users row whose
+--                                    email equals that address blocks the insert. Only that row moves.
+--                                 2. The row does not move when its own sign-in address is the named address. Then the answer
+--                                    is nothing, and nothing changes.
+--                                 3. A row whose address differs only in letter case does not block the insert. It stays.
+--                                 4. The row moves to its own sign-in address when that address is free. Else it moves to
+--                                    'moved-' || id || '@invalid' (RFC 2606). No mail reaches that address.
+--                                 5. The person's users row is made with the address as written. It is not admitted yet.
+--                                 6. One decision with the method owner-recovery-address-moved is recorded. It names the
+--                                    moved row (subject_user), the person (actor_id) and the named address (email). Its
+--                                    request id is the md5 of the call's request id and the moved row's id, as a uuid.
+--                                 7. The recovery then completes as before.
+--                                 A cancelled, replaced or lapsed recovery moves nothing.
 -- installation_decisions          the method list and the subject check take owner-recovery-address-moved.
 -- installation_decisions_owner_fixed  lists the method: no GOD act inserts, changes or deletes such a decision.
 -- Privileges: recover_owner(uuid, uuid, text) is granted to service_role only, as before.

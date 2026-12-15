@@ -39,7 +39,7 @@ language sql stable security definer set search_path = public as $$
                                      where o.id::text = g.subject_id and r.since is not null
                                        and o.effective_to is not null and o.effective_to <= r.since and o.effective_from < r.since));
 $$;
-revoke all on function handover_keeps_owner_recovery() from public;
+revoke execute on function handover_keeps_owner_recovery() from public, anon, authenticated, service_role;
 
 do $$
 declare v_def text := pg_get_functiondef('move_org_admin'::regproc);

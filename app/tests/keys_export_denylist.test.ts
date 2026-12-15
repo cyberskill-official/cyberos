@@ -177,9 +177,12 @@ describe("no builder reads provider_keys (source check)", () => {
    *  and refuses a change of a column of the act's own mechanism by god_acts_changed. Stephen's choice of 2026-12-15, option A
    *  (DEC-521): the guard keeps the shared set-aside check, and the walk follows these names (REQ-KEY-08). */
   const GUARD_CALLS = ["god_acts_changed", "god_set_aside", "is_service_user", "try_uuid"];
-  /** The sha256 of the exact prosrc of public.god_acts_guard() after all migrations (migrations 0157, 0178, 0179 and 0199). The
-   *  walk skips the literals of god_acts_guard only when its prosrc has this hash (walker()). Reviews in rounds 9 to 14 read
-   *  the text of 0157 (the last is the review of 14b9b85ec). The independent review of 9139f2258 read the text of 0199 (DEC-521).
+  /** The sha256 of the exact prosrc of public.god_acts_guard() after all migrations (migrations 0157, 0178, 0179, 0199 and
+   *  0201). The walk skips the literals of god_acts_guard only when its prosrc has this hash (walker()). Reviews in rounds 9 to
+   *  14 read the text of 0157 (the last is the review of 14b9b85ec). The independent review of 9139f2258 read the text of 0199
+   *  (DEC-521). The pinned text is now the text of 0201 (revision v0.30, R7). 0201 adds the two used-act operations
+   *  approve_god_act and create_direction_token to the use transition. The review of 50bfeead3 read it (M-1 does not change
+   *  the guard).
    *  Its literals are the setting names cyberos.god_act_fn, cyberos.god_act, cyberos.core_write and role, the names of the
    *  columns that an act can change, the column names of the act's own mechanism that a GOD change of another act's row does not
    *  change, the kind god_acts, the rule code core:record_immutable, the trigger operations DELETE, INSERT and UPDATE, the

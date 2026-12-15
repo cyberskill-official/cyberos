@@ -613,6 +613,11 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(propose).not.toMatch(/execute format\('select 1 from public/);
     expect(lock).toBeGreaterThan(0);
     expect([lock < act, act < subject, subject < read]).toEqual([true, true, true]);
+    // a used act (revision v0.30, R7): the owner lock and the GOD record's lock come before the use, which takes the GOD
+    // record's lock in its shared form (review of 50bfeead3, M-1)
+    const use = def.indexOf("perform use_god_act(");
+    const owner = def.indexOf("lock table installation_settings in exclusive mode");
+    expect([owner > 0, owner < lock, lock < use, use < def.indexOf("perform set_config('cyberos.god_act_fn'")]).toEqual([true, true, true, true]);
   });
 
   it("the approval holds the subject's row locked to its end (M1), read on the stale path, where no operation runs", async () => {

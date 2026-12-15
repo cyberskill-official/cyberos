@@ -116,6 +116,14 @@ describe.skipIf(REMOTE)("an entry that a GOD act makes names the act's approver 
     expect((await i.xq<{ entry_kind: string; approver_id: string }>(`select entry_kind, approver_id from god_record where seq > $1 and entry_kind = 'correction'`, [seq])))
       .toEqual([{ entry_kind: "correction", approver_id: first.id }]);
   });
+  // the review of 50bfeead3, L-6: the holding triggers read the approver by the same helper, and keep no copy of the rule
+  it("the holding triggers read the approver by god_entry_approver", async () => {
+    i = await installation();
+    for (const fn of ["org_admins_god_entries()", "god_holders_service_statement()"]) {
+      const [{ d }] = await i.xq<{ d: string }>(`select pg_get_functiondef($1::regprocedure) as d`, [fn]);
+      expect([fn, d.includes("god_entry_approver(null)"), /\ba\.approved_by\b/.test(d)]).toEqual([fn, true, false]);
+    }
+  });
   it("outside an act each entry names its actor", async () => {
     i = await installation();
     const { first } = i;

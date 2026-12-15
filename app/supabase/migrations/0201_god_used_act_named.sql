@@ -24,13 +24,15 @@
 --                          cyberos.god_used_act.
 -- god_act_use_state, god_acts_guard  the two operations are usable once, as run_job, queue_inference and create_pairing_code are.
 -- god_set_aside            also answers true for a code that the act used in this transaction names, on its subject.
--- approve_god_act, create_direction_token  take p_god_act (new signature; the old one is dropped). For a channel that is not a
---                          browser session, and for create_direction_token an expiry past 90 days, they use the named act and ask
---                          god_set_aside. They clear cyberos.god_used_act after their guards, so the set-aside counts once.
+-- approve_god_act, create_direction_token  take p_god_act. The old signatures are dropped. They use the named act and ask
+--                          god_set_aside for a channel that is not a browser session. create_direction_token does the same for
+--                          an expiry past 90 days. They clear cyberos.god_used_act after their guards, so the set-aside counts
+--                          once. approve_god_act takes the owner lock and the GOD record's lock before the use, in the order of
+--                          the approval (review of 50bfeead3, M-1).
 -- god_rule_texts           channel:paired_not_god leaves the rule codes (Q7 (ii)): no function raises it, so an act that named it
 --                          would set nothing aside. channels.ts CHANNEL_CODES keeps it.
--- No data changes. Privileges: the new functions have no EXECUTE beyond the owner; the two new signatures are granted to
--- service_role, as the old ones were.
+-- No data changes. Privileges: no role runs the new functions (anon, authenticated and service_role included; review of
+-- 50bfeead3, M-2). The two new signatures are granted to service_role, as the old ones were.
 
 create function migration_0201_patch(p_fn text, p_old text, p_new text) returns void language plpgsql as $$
 declare v_def text := pg_get_functiondef(p_fn::regprocedure);
@@ -53,7 +55,7 @@ as $function$
      'Lets the holder approve the GOD act named as the subject once, with a credential, outside a signed-in browser session. The holder uses this act within fifteen minutes of its approval.',
      'It is not undone by this act: the approval it lets through applies the act named as the subject, and that act''s own entry stays.'),
     ('create_direction_token', null::text, 'users', null::text, null::text, 'none',
-     'Lets the holder named as the subject make one direction token with the expiry below, with a credential or past 90 days. The holder uses this act within fifteen minutes of its approval.',
+     'Lets the holder named as the subject make one direction token with the expiry below. The rule codes below name what the act lets through: a credential, an expiry past 90 days, or both. The holder uses this act within fifteen minutes of its approval.',
      'It is not undone by this act: the token is revoked on the Organization screen, or it lapses at its expiry.')
 $function$;
 
@@ -81,9 +83,9 @@ begin
   return encode(sha256(convert_to(god_canonical_json(jsonb_build_object('person', p_person, 'operation', 'create_direction_token',
     'expires_at', to_char(v at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))), 'UTF8')), 'hex');
 end $function$;
-revoke all on function god_used_act_operations() from public;
-revoke all on function god_act_operations() from public;
-revoke all on function god_direction_token_subject_sha256(uuid, text) from public;
+revoke execute on function god_used_act_operations() from public, anon, authenticated, service_role;
+revoke execute on function god_act_operations() from public, anon, authenticated, service_role;
+revoke execute on function god_direction_token_subject_sha256(uuid, text) from public, anon, authenticated, service_role;
 
 select migration_0201_patch('god_act_subject_sha256(text,text,text,jsonb)',
 $a$  return god_act_subject_sha256(p_kind, p_id, p_input);
@@ -205,6 +207,16 @@ declare v_def text := pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid,te
     -- approve. A replay of the same request answers as before and uses nothing.
     if p_god_act is not null then
       v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+      -- The locks come before the use, in the order of the approval below. First the owner lock, on the same condition. Then the
+      -- GOD record's lock. The use takes the GOD record's lock in its shared form. If the use came first, this call could wait
+      -- for the owner lock while it holds the shared lock. A handover holds the owner lock and waits for the GOD record's lock
+      -- (review of 50bfeead3, M-1).
+      if exists (select 1 from god_acts g join god_operations() o on o.name = g.operation
+                  where g.id = p_act and o.fn = 'hand_over_org_admin' and g.state = 'proposed' and p_actor is not null
+                    and (p_actor = coalesce(g.directing_user_id, g.holder) or p_actor = g.holder or is_org_admin(p_actor))) then
+        lock table installation_settings in exclusive mode;
+      end if;
+      perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
       perform use_god_act(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
     end if;
     if not god_set_aside('channel:approval_needs_session', 'god_acts', p_act::text) then
