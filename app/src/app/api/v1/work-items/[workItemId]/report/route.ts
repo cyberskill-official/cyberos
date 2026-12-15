@@ -1,6 +1,6 @@
 // POST /api/v1/work-items/:workItemId/report {state, progress?, requestId}: the runner reports a work item it holds, under its agent
-// account's credential (spec REQ-RUN-01, REQ-RUN-07; T-RUN01-01). The state is working, waiting_on_request or done. The lease is
-// renewed; done ends it.
+// account's credential (spec REQ-RUN-01, REQ-RUN-07; T-RUN01-01). The state is working, waiting_on_request, done or stopped
+// (migration 0208). The lease is renewed; done and stopped end it.
 // - 200 {status: <the new state>, work_item}.
 // - 403 with the runner's refusal (agent:runner_stopped and the others), from the reader or the function.
 // - 409 `agent:lease_lost` when the runner no longer holds the work item. 404 for a work item not of its agent account.

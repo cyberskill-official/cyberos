@@ -7,7 +7,8 @@ import type { AgentCode, RunnerRefusal, RunnerState, WorkItemState } from "@/dom
 import { fromPostgres } from "@/domain/errors";
 
 /** A runner as runner_json gives it. `state` is runner_state. `refusal` is runner_refusal: it is null when the runner may claim.
- *  `write_refusal` is runner_write_refusal: it is null when the runner may write.
+ *  `write_refusal` is runner_write_refusal: it is null when the runner may write. `write_refusals` lists each write refusal that
+ *  holds now, in the order of runner_write_refusals (migration 0208); `write_refusal` is its first.
  *  `current_work` lists only the work items that the reader reads. */
 export type Runner = {
   id: string; agent_account: string; agent_account_name: string | null; name: string;
@@ -15,6 +16,7 @@ export type Runner = {
   daily_cap_usd: number | null; monthly_cap_usd: number | null; profile_limit_confirmed_at: string | null;
   stop_set_at: string | null; stop_set_by: string | null; last_seen_at: string | null;
   state: RunnerState; refusal: `agent:${RunnerRefusal}` | null; write_refusal: `agent:${RunnerRefusal}` | null;
+  write_refusals: `agent:${RunnerRefusal}`[];
   spending: { day: string; month: string; day_usd: number; month_usd: number; day_allowance_usd: number; month_allowance_usd: number;
     daily_cap_usd: number | null; monthly_cap_usd: number | null };
   current_work: { id: string; project_id: string; task_ref: string; state: WorkItemState; light: boolean; lease_until: string }[];

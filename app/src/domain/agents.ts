@@ -108,8 +108,9 @@ export type RunnerRefusal = (typeof RUNNER_REFUSALS)[number];
  *  REQ-RUN-07, AC-RUN-01). So a runner at its cap asks S for an allowance, and a stopped runner asks for nothing. */
 export const RUNNER_SPENDING_REQUEST_REFUSALS = ["runner_cap_reached", "runner_budget_reached"] as const satisfies readonly RunnerRefusal[];
 /** The states a runner may report for a work item it holds (report_work_item). `claimed` is the claim's, `queued` the lease's end
- *  (work_item_state), `stopped` the maker's (stop_work_item). */
-export const WORK_ITEM_REPORT_STATES = ["working", "waiting_on_request", "done"] as const satisfies readonly WorkItemState[];
+ *  (work_item_state). `stopped` is also the maker's (stop_work_item); the runner reports it for the codes of revision v0.31 that
+ *  stop a work item (migration 0208). done and stopped end the runner's hold. */
+export const WORK_ITEM_REPORT_STATES = ["working", "waiting_on_request", "done", "stopped"] as const satisfies readonly WorkItemState[];
 /** The states in which a runner holds a work item under its lease. */
 export const WORK_ITEM_HELD_STATES = ["claimed", "working", "waiting_on_request"] as const satisfies readonly WorkItemState[];
 export const isAgentCode = (c: unknown): c is AgentCode => typeof c === "string" && Object.hasOwn(AGENT_CODES, c);

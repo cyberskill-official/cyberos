@@ -16,7 +16,7 @@ import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U, withRollback } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_SPENDING_REQUEST_REFUSALS, RUNNER_STATES, WORK_ITEM_LEASE_MINUTES } from "@/domain/agents";
+import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_SPENDING_REQUEST_REFUSALS, RUNNER_STATES, WORK_ITEM_LEASE_MINUTES, WORK_ITEM_REPORT_STATES } from "@/domain/agents";
 import { isApprovalRoute } from "@/domain/modules";
 vi.mock("@/db/server", () => serverMock());
 import { GET as listRunners, POST as setRunner } from "@/app/api/v1/runners/route";
@@ -596,5 +596,42 @@ describe("a GOD act that names a runner's rule code sets it aside (AC-89; ADR-01
       expect((await rpc("report_work_item", [w, "working", "Started.", a.id, rid()])).status).toBe("working");
     });
     await expect(rpc("report_work_item", [w, "working", "Started.", a.id, rid()])).rejects.toThrow(/\[agent:lease_lost\]/);
+  });
+});
+
+describe("migration 0208: the runner reports stopped, and the runner view gives each write refusal (revision v0.31 Codes, R3)", () => {
+  it("report_work_item takes stopped: the hold ends, no later report is taken and no claim takes the item again", async () => {
+    const a = await newAgent("Stopped report agent");
+    await setReady(a.id);
+    const w = await workItem(a);
+    expect((await claimAs(a)).body.work_item.id).toBe(w);
+    const out = await rpc("report_work_item", [w, "stopped", "[runner:base_conflict] The merge of the base tip has a conflict.", a.id, rid()]);
+    expect(out.status).toBe("stopped");
+    expect(await q(`select state, claimed_by, lease_until, closed_by from work_items where id = $1`, [w]))
+      .toEqual([{ state: "stopped", claimed_by: null, lease_until: null, closed_by: a.id }]);
+    await expect(rpc("report_work_item", [w, "working", "Again.", a.id, rid()])).rejects.toThrow(/\[agent:lease_lost\]/);
+    expect((await claimAs(a)).body.status).toBe("none");
+    await expect(rpc("report_work_item", [w, "paused", null, a.id, rid()])).rejects.toThrow(/\[core:input_shape\] .*working, waiting_on_request, done or stopped/);
+    expect([...WORK_ITEM_REPORT_STATES]).toEqual(["working", "waiting_on_request", "done", "stopped"]);
+  });
+  it("report_work_item with stopped is refused while a write refusal holds, as each report is", async () => {
+    const a = await newAgent("Stopped refused agent");
+    const r = (await setReady(a.id)).body.runner.id as string;
+    const w = await workItem(a);
+    expect((await claimAs(a)).body.work_item.id).toBe(w);
+    await rpc("set_runner_stop", [r, U.stephen, rid()]);
+    await expect(rpc("report_work_item", [w, "stopped", null, a.id, rid()])).rejects.toThrow(/\[agent:runner_stopped\]/);
+  });
+  it("runner_json gives write_refusals in the order of runner_write_refusals, with write_refusal its first", async () => {
+    const a = await newAgent("All refusals agent");
+    const r = (await setReady(a.id, { dailyCapUsd: 1, monthlyCapUsd: 1000 })).body.runner.id as string;
+    const view = async () => (await rpc("runners_view", [U.stephen])).runners.find((x: { id: string }) => x.id === r);
+    expect([(await view()).write_refusal, (await view()).write_refusals]).toEqual([null, []]);
+    await spendAs(a, 1);
+    const s = await rpc("allowance_status", []);
+    await q(`update org_policy set cap_usd = $1 where id = 1`, [Number(s.reserved_usd) + Number(s.settled_usd) + Number(s.runner_usd)]);
+    expect([(await view()).write_refusal, (await view()).write_refusals]).toEqual(["agent:runner_cap_reached", ["agent:runner_cap_reached", "agent:runner_budget_reached"]]);
+    await rpc("set_runner_stop", [r, U.stephen, rid()]);
+    expect((await view()).write_refusals).toEqual(["agent:runner_stopped", "agent:runner_cap_reached", "agent:runner_budget_reached"]);
   });
 });
