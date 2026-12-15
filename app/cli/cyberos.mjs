@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// The CyberOS CLI (T-CH01-04; spec §27 REQ-CH-02, REQ-CH-03; ADR-017 point 5). See USAGE. Exit codes: 0 done, 1 refused or
+// The CyberOS CLI (T-CH01-04; spec §27 REQ-CH-02, REQ-CH-03; ADR-017 point 5) and its runner (T-RUN01-03; spec REQ-RUN-08). See USAGE. Exit codes: 0 done, 1 refused or
 // failed, 2 usage. The credential is never printed.
 import { pathToFileURL } from "node:url";
 import { apiClient, callTool, CliError, listTools, login, logout, platformKeychain, readSettings, refusalText } from "./lib.mjs";
 import { serveStdio } from "./mcp.mjs";
+import { runRunner } from "./runner.mjs";
 
 export const USAGE = `Usage:
   cyberos login <installation address> [--device NAME]   pair this device: approve in your browser
@@ -11,6 +12,9 @@ export const USAGE = `Usage:
   cyberos tools                                          list the tools open to you now
   cyberos call <tool> [JSON input]                       call a tool; its answer is printed as JSON
   cyberos mcp                                            serve local MCP over stdio
+  cyberos runner --config <file> [--once]                run the runner of an agent account (runner.mjs): one tick a minute,
+                                                         or one tick with --once. CYBEROS_AGENT_CREDENTIAL holds the agent
+                                                         account's credential, CYBEROS_CODE_HOST_TOKEN the code-host token
 `;
 
 /** Runs the CLI with the arguments; returns the exit code. `io` replaces the world in tests. */
@@ -19,9 +23,13 @@ export async function main(argv, io = {}) {
   const say = (s) => out.write(`${s}\n`);
   const fetchImpl = io.fetch ?? globalThis.fetch;
   const [cmd, ...rest] = argv;
-  const known = (cmd === "login" && rest[0]) || ["logout", "tools", "mcp"].includes(cmd) || (cmd === "call" && rest[0]);
+  const config = cmd === "runner" ? rest[rest.indexOf("--config") + 1] : undefined;
+  const known = (cmd === "login" && rest[0]) || ["logout", "tools", "mcp"].includes(cmd) || (cmd === "call" && rest[0])
+    || (cmd === "runner" && rest.includes("--config") && config && !config.startsWith("--"));
   if (!known) { err.write(USAGE); return 2; }
   try {
+    // the runner holds the agent account's credential from its environment, not a person's paired credential: no keychain
+    if (cmd === "runner") { await runRunner({ configPath: config, once: rest.includes("--once"), env: io.env ?? process.env, fetchImpl, say }); return 0; }
     // the keychain is made inside the try, for a command that needs it: a platform with none gets [cli:keychain_unavailable]
     const keychain = io.keychain ?? platformKeychain(io.platform);
     if (cmd === "login" && rest[0]) {
