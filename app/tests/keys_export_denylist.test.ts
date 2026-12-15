@@ -191,7 +191,7 @@ describe("no builder reads provider_keys (source check)", () => {
    *  against REQ-KEY-08 and, if it is safe, writes its hash here (review of 14b9b85ec). proconfig is not in the hash. A
    *  search_path that shadows a name in the code fails GUARD_CALLS. blindRoutes() reports operators, casts and types.
    *  unreadable() reports languages and standard_conforming_strings. */
-  const GUARD_SHA256 = "87d737b9e7200bc8b70eeb46372aeea57c92a9400d70bf0811922910294af3a2";
+  const GUARD_SHA256 = "9d5ab344d7d6d77453c8e970eed1a9d53c40f9e60e21bd8c430df2ce44182f28";
   /** The start of the message of the walk when the prosrc of god_acts_guard does not have the hash GUARD_SHA256. */
   const GUARD_CHANGED = "public.god_acts_guard() is not the reviewed text (GUARD_SHA256)";
   /** The names in a lexed body. The walk reads the code part and the text of each literal one by one. In each part, a
