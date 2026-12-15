@@ -71,6 +71,16 @@ describe("the holder's review condition takes the team case (revision v0.30, R21
     expect((await independent(f.project, "revision", f.rev.id, f.rev.sha, "Reviewer Bot 2.1")).status).toBe("recorded");
     expect(await met("revision", f.rev.id, holder.id)).toBe(true);
   });
+  // the review of 50bfeead3, L-1: each valid review counts, not only the newest
+  it("one-person project: an older review that names neither stands in, also when a newer one names the holder", async () => {
+    const holder = await person("Olga Holder");
+    const f = await fixture();
+    await raised(f.project, "gate1", { revision: f.rev.id }, holder.id);
+    await independent(f.project, "revision", f.rev.id, f.rev.sha, "Reviewer Bot 2.1");
+    await q(`select pg_sleep(0.01)`);
+    await independent(f.project, "revision", f.rev.id, f.rev.sha, `Review by ${holder.email}`);
+    expect(await met("revision", f.rev.id, holder.id)).toBe(true);
+  });
   it("one-person project, Gate 2: the same rule for a delivery version", async () => {
     const holder = await person("Dana Holder");
     const f = await fixture();

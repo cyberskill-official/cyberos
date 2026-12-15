@@ -5,15 +5,15 @@
 -- holder_review_condition_met  takes the project's case from team_case of the package, as revision_view and the gates pass it to
 --                              review_condition_met for S. A holder who has a part in the subject meets the condition when a
 --                              person other than the holder reviewed the exact subject digest (as 0190). In a one-person
---                              project the independent review of C-11 also stands in, as it does for S (independent_review_ok,
---                              which already refuses a review that names the current approver), but only when its identity
---                              does not name the holder (independent_review_names). Without that condition a holder could record
---                              its own independent review. The signature and the callers do not change.
+--                              project the independent review of C-11 also stands in, as it does for S. Its identity must not
+--                              name the holder (independent_review_names). Without that condition, a holder could record its own
+--                              independent review. Each review that is valid on the conditions of independent_review_ok counts.
+--                              The signature and the callers do not change.
 -- Privileges: granted to no role, as before.
 
 create or replace function holder_review_condition_met(p_kind text, p_subject uuid, p_holder uuid) returns boolean
 language plpgsql stable security definer set search_path = public as $$
-declare v_sha text; v_package uuid; v_review uuid;
+declare v_sha text; v_package uuid;
 begin
   if p_holder is null then return true; end if;   -- S records the verdict itself: review_condition_met is the whole check
   if p_kind = 'revision' then
@@ -44,12 +44,18 @@ begin
   else
     return false;
   end if;
-  -- the team case (revision v0.30, R21): in a one-person project the independent review of C-11 stands in for the holder, as it
-  -- does for S, when its identity does not name the holder
+  -- The team case (revision v0.30, R21). In a one-person project, an independent review of C-11 stands in for the holder, as it
+  -- does for S. The review must not name the holder. Each valid review counts, not only the newest one (review of 50bfeead3,
+  -- L-1). A review is valid on the conditions of independent_review_ok: the exact digest, the report still bound to the project,
+  -- and an identity that does not name the current approver.
   if team_case(v_package)->>'case' = 'one' then
-    v_review := independent_review_ok(p_kind, p_subject, v_sha);
-    return v_review is not null
-       and not coalesce((select independent_review_names(r.identity, p_holder) from independent_reviews r where r.id = v_review), true);
+    return exists (select 1 from independent_reviews r
+                    where r.subject_kind = p_kind and r.subject_id = p_subject and r.subject_sha256 = v_sha
+                      and exists (select 1 from object_bindings b
+                                   where b.sha256 = r.report_sha256 and b.project_id = r.project_id and b.tombstoned_at is null)
+                      and not exists (select 1 from approver_assignments a
+                                       where a.project_id = r.project_id and a.effective_to is null and independent_review_names(r.identity, a.user_id))
+                      and not coalesce(independent_review_names(r.identity, p_holder), true));
   end if;
   return false;
 end $$;

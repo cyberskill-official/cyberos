@@ -9846,7 +9846,7 @@ CREATE OR REPLACE FUNCTION public.holder_review_condition_met(p_kind text, p_sub
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_sha text; v_package uuid; v_review uuid;
+declare v_sha text; v_package uuid;
 begin
   if p_holder is null then return true; end if;   -- S records the verdict itself: review_condition_met is the whole check
   if p_kind = 'revision' then
@@ -9877,12 +9877,18 @@ begin
   else
     return false;
   end if;
-  -- the team case (revision v0.30, R21): in a one-person project the independent review of C-11 stands in for the holder, as it
-  -- does for S, when its identity does not name the holder
+  -- The team case (revision v0.30, R21). In a one-person project, an independent review of C-11 stands in for the holder, as it
+  -- does for S. The review must not name the holder. Each valid review counts, not only the newest one (review of 50bfeead3,
+  -- L-1). A review is valid on the conditions of independent_review_ok: the exact digest, the report still bound to the project,
+  -- and an identity that does not name the current approver.
   if team_case(v_package)->>'case' = 'one' then
-    v_review := independent_review_ok(p_kind, p_subject, v_sha);
-    return v_review is not null
-       and not coalesce((select independent_review_names(r.identity, p_holder) from independent_reviews r where r.id = v_review), true);
+    return exists (select 1 from independent_reviews r
+                    where r.subject_kind = p_kind and r.subject_id = p_subject and r.subject_sha256 = v_sha
+                      and exists (select 1 from object_bindings b
+                                   where b.sha256 = r.report_sha256 and b.project_id = r.project_id and b.tombstoned_at is null)
+                      and not exists (select 1 from approver_assignments a
+                                       where a.project_id = r.project_id and a.effective_to is null and independent_review_names(r.identity, a.user_id))
+                      and not coalesce(independent_review_names(r.identity, p_holder), true));
   end if;
   return false;
 end $function$;
