@@ -161,7 +161,8 @@ create trigger runner_spend_refused_no_truncate before truncate on runner_spend_
 
 create table runner_allowances (
   runner_id uuid not null references runners(id),
-  request_id uuid not null unique references approval_requests(id),
+  -- the key: one allowance for each granted request (T-GOD03-04: each table has a primary key, so a GOD act names its row)
+  request_id uuid primary key references approval_requests(id),
   usd numeric(12,4) not null check (usd > 0 and usd <> 'NaN'::numeric),
   applies_to_day date,
   applies_to_month text check (applies_to_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),

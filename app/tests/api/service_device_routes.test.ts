@@ -145,9 +145,10 @@ describe("the credential on a device route is a service credential and nothing e
   it("the device routes call the p_actor overload with the identity's id: no token hash, no device lookup", async () => {
     calls.length = 0;
     expect(await call(credential, claim)).toMatchObject({ status: 200, body: { status: "none" } });
-    // the credential's lookup by digest, the module's state, the claim: never device_token_valid nor a p_token_hash
-    expect(calls.map((c) => c.fn)).toEqual(["resolve_service_credential", "module_state", "connector_claim"]);
-    expect(calls[2].args).toEqual({ p_actor: identity });
+    // the credential's lookup by digest, the reader's runner check (T-RUN01-01), the module's state, the claim: never
+    // device_token_valid nor a p_token_hash
+    expect(calls.map((c) => c.fn)).toEqual(["resolve_service_credential", "runner_write_check", "module_state", "connector_claim"]);
+    expect(calls[3].args).toEqual({ p_actor: identity });
     expect(JSON.stringify(calls)).not.toContain(credential.slice("cyos_svc_".length));
   });
   it("bearer() refuses a prefixed value before hashing it: it is never looked up as a device token", () => {

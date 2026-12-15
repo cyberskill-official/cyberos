@@ -2342,7 +2342,7 @@ CREATE TABLE public.runner_allowances (
   CONSTRAINT runner_allowances_usd_check CHECK (((usd > (0)::numeric) AND (usd <> 'NaN'::numeric))),
   CONSTRAINT runner_allowances_request_id_fkey FOREIGN KEY (request_id) REFERENCES approval_requests(id),
   CONSTRAINT runner_allowances_runner_id_fkey FOREIGN KEY (runner_id) REFERENCES runners(id),
-  CONSTRAINT runner_allowances_request_id_key UNIQUE (request_id)
+  CONSTRAINT runner_allowances_pkey PRIMARY KEY (request_id)
 );
 ALTER TABLE public.runner_allowances ENABLE ROW LEVEL SECURITY;
 CREATE INDEX runner_allowances_runner ON public.runner_allowances USING btree (runner_id);
