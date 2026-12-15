@@ -44,9 +44,10 @@ export const TOOLS_DIRS = [".sdd/kit/sdd/tools", "sdd/tools"];
  *  - "phase": report_work_item, and a later tick reports it again from the held item's phase when the runner could not write.
  *  - "exit": a start refusal. The runner does not start, claims no work item and gives the code in its exit message.
  *  - "log": the runner's log and exit message only, because the API refuses report_work_item at a cap. The work item keeps its
- *    state. `stops` marks a code for
- *  which the approved text names the work item state `stopped`: report_work_item takes only working, waiting_on_request and done
- *  (agents.ts WORK_ITEM_REPORT_STATES), so the runner reports the item done with the code and writes nothing more for it. */
+ *    state.
+ *  `stops` marks a code for which the approved text names the work item state `stopped`: report_work_item takes only working,
+ *  waiting_on_request and done (agents.ts WORK_ITEM_REPORT_STATES), so the runner reports the item done with the code and writes
+ *  nothing more for it. */
 export const MERGE_STEPS = {
   // the runner before the merge rule (runner.mjs)
   working: { done: false, waits: false, text: "The coding agent works on the item." },

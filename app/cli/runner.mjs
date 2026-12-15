@@ -58,14 +58,14 @@
 // Standard library only, Node 22 or later. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
 import { apiClient, CliError, refusalText } from "./lib.mjs";
 import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, reviewLine, sameLogin } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
-import { godList, listsLogin, mergeTree, probeIsolation, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
+import { checkKillAll, godList, listsLogin, mergeTree, probeIsolation, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
 
 /** The environment variables that hold the runner's two credentials. No program that the runner starts gets them. */
 export const RUNNER_ENV = { credential: "CYBEROS_AGENT_CREDENTIAL", token: "CYBEROS_CODE_HOST_TOKEN" };
@@ -397,17 +397,21 @@ async function endAgentProcesses(r) {
   }
 }
 
+/** The environment without HOME (the review session's, M-1 of the review of d303ee0b6). */
+const withoutHome = (env) => { const out = { ...env }; delete out.HOME; return out; };
 /** The longest diff that a review session gets on its first line. The runner cuts a longer diff, and diff_truncated says so. */
 export const REVIEW_DIFF_MAX = 200_000;
 /** The review session of a head commit (R2).
  *  - The runner ends each process of the agent first. Then it starts a fresh program through the review wrapper
- *    (isolation.reviewWrapper), in a new folder with the files of the head commit, with a new empty home folder.
+ *    (isolation.reviewWrapper), in a new folder with the files of the head commit (reviewRoot()).
+ *  - The runner gives the session no HOME. The review wrapper must make a new empty home folder as the review user (for example
+ *    with mktemp -d), and it must not use the runner's home folder.
  *  - The runner reports the session's spending like the coding agent's.
  *  - The runner posts the result as an issue comment. Its first line has the form of reviewLine().
  *  - One session for each head. The runner keeps the result before it posts it, so a failed post tries the post again, not a new
- *    session. The runner does not review again a head whose session failed.
- *  Gives {} when the comment is posted, {refusal} when the runner may not write or the session was stopped before a model call,
- *  and {failed} for a session that gave no result. */
+ *    session. The runner does not review again a head whose session failed, or whose processes isolation.killAll did not end.
+ *  Gives {} when the comment is posted, {refusal} when the runner may not write or when the runner stopped the session before a
+ *  model call, and {failed} for a session that gave no result. */
 async function reviewHead(r, h, head) {
   h.reviews = h.reviews ?? {};
   const was = h.reviews[head];
@@ -416,7 +420,12 @@ async function reviewHead(r, h, head) {
   if (!was) {
     const refusal = await r.api.mayWrite();
     if (refusal) return { refusal };
-    const out = await runReview(r, h, head);
+    let out;
+    try { out = await runReview(r, h, head); } catch (e) {
+      // isolation.killAll failed: the runner keeps the folders and starts no new session for this head
+      if (!(e instanceof RunnerError) || e.code !== "agent_not_ended") throw e;
+      out = { failed: e.message };
+    }
     if (out.refusal) return { refusal: out.refusal };
     h.reviews[head] = out;
     if (out.failed) return { failed: out.failed };
@@ -429,13 +438,27 @@ async function reviewHead(r, h, head) {
   return {};
 }
 
+/** The runner's own folder for the review sessions, beside the store and outside the worktrees: mode 0711, so that another user
+ *  can go through it but cannot list it or write in it. */
+export const reviewRoot = (config) => `${resolve(config.store)}-review`;
+/** Makes reviewRoot() and checks it: a real folder of the runner's OS user with mode 0711. Else it throws. */
+function makeReviewRoot(r) {
+  const root = reviewRoot(r.config);
+  mkdirSync(root, { recursive: true, mode: 0o711 });
+  chmodSync(root, 0o711);
+  const st = lstatSync(root);
+  if (!st.isDirectory() || st.isSymbolicLink() || (typeof process.getuid === "function" && st.uid !== process.getuid()) || (st.mode & 0o777) !== 0o711) {
+    throw new RunnerError("bad_config", `The review folder ${root} is not a folder of the runner with mode 0711.`);
+  }
+  return root;
+}
+
 /** Runs the review session of `head` (reviewHead). Gives {counts, summary}, {failed} or {refusal}. */
 async function runReview(r, h, head) {
   await endAgentProcesses(r);
   const base = await storeBase(r, h);
-  const root = resolve(r.config.worktrees);
-  const dir = mkdtempSync(join(root, `review-${h.item.id}-`));
-  const home = mkdtempSync(join(root, `review-home-${h.item.id}-`));
+  // mkdtemp gives a name that another user cannot guess, and mode 0700
+  const dir = mkdtempSync(join(makeReviewRoot(r), `review-${h.item.id}-`));
   let ended = false;
   try {
     // the archive is in the runner's own folder (the store's root), not in the folder that the agent can write
@@ -444,12 +467,12 @@ async function runReview(r, h, head) {
       await must(gitLocal(r, h.store, ["archive", "--format=tar", "-o", tar, head]), "git archive of the head commit");
       await must(r.run("tar", ["-xf", tar, "-C", dir]), "tar of the head commit");
     } finally { rmSync(tar, { force: true }); }
-    // the review wrapper's user reads the files and writes its home folder
-    chmodSync(dir, 0o755); chmodSync(home, 0o777);
+    // the review wrapper's user reads the files; no other user can write in the folder
+    chmodSync(dir, 0o755);
     const d = await gitLocal(r, h.store, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", `${base}...${head}`]);
     if (d.code !== 0) throw new RunnerError("git_failed", "git diff of the head commit failed");
     const diff = d.stdout.length > REVIEW_DIFF_MAX ? d.stdout.slice(0, REVIEW_DIFF_MAX) : d.stdout;
-    const ran = await runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item, env: { ...agentEnv(r.env), HOME: home },
+    const ran = await runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item, env: withoutHome(agentEnv(r.env)),
       first: { review: { work_item: h.item, head, base, diff, diff_truncated: diff.length < d.stdout.length } },
       onSpend: async (_phase, usd) => { const s = await r.api.spend(usd, h.item.id); return s.refusal ?? null; } });
     await endAgentProcesses(r);
@@ -463,8 +486,8 @@ async function runReview(r, h, head) {
     const summary = typeof ran.result.summary === "string" ? ran.result.summary.slice(0, 60_000) : "";
     return { counts: { high: c.high, medium: c.medium, low: c.low }, summary };
   } finally {
-    // the runner deletes the two folders only when no process of the session remains
-    if (ended) { rmSync(dir, { recursive: true, force: true }); rmSync(home, { recursive: true, force: true }); }
+    // the runner deletes the folder only when no process of the session remains
+    if (ended) rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -776,15 +799,22 @@ export async function capRequest(r, self) {
 }
 
 /** The start checks of the runner (R1, R4), before it claims a work item. It refuses to start with `runner_not_isolated` when the
- *  probe in the coding agent's place passes a limit or cannot run. It refuses to start with `runner_login_holds_god` when [roles]
+ *  probe through isolation.wrapper or isolation.reviewWrapper passes a limit or cannot run, or when isolation.killAll does not end
+ *  a sleeper that leaves its process group (checkKillAll). It refuses to start with `runner_login_holds_god` when [roles]
  *  god of sdd/sdd.toml on the default branch of a repository that its token lists, or of one that its config names, names its
  *  login, or when such a file cannot be read or parsed. A missing file or list is an empty list. */
 export async function startRunner(r) {
   const iso = r.config.isolation;
   mkdirSync(resolve(r.config.worktrees), { recursive: true });
-  const p = await probeIsolation({ wrapper: iso.wrapper, node: iso.node ?? "node", runnerDir: resolve(r.config.store), cwd: resolve(r.config.worktrees),
-    key: r.config.signing.key, run: r.run, env: agentEnv(r.env) });
-  if (!p.isolated) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} ${p.why}.`);
+  // the probe and the kill check run through each wrapper: the coding agent's and the review session's
+  for (const [name, wrapper] of [["isolation.wrapper", iso.wrapper], ["isolation.reviewWrapper", iso.reviewWrapper]]) {
+    const p = await probeIsolation({ wrapper, node: iso.node ?? "node", runnerDir: resolve(r.config.store), cwd: resolve(r.config.worktrees),
+      key: r.config.signing.key, run: r.run, env: agentEnv(r.env) });
+    if (!p.isolated) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} Through ${name}: ${p.why}.`);
+    const k = await checkKillAll({ wrapper, node: iso.node ?? "node", killAll: iso.killAll, run: r.run, env: agentEnv(r.env) });
+    if (!k.ok) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} Through ${name}: ${k.why}.`);
+  }
+  makeReviewRoot(r);
   if (!existsSync(r.config.signing.key)) throw new RunnerError("bad_config", "The signing key file of the config does not exist.");
   const login = await loginOf(r);
   if (!login) throw new RunnerError("no_login", "The runner cannot read its code-host login.");
@@ -870,6 +900,9 @@ export function checkRunnerConfig(c) {
   }
   const inside = (a, b) => { const rel = relative(resolve(b), resolve(a)); return rel === "" || !(rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)); };
   if (inside(c.store, c.worktrees) || inside(c.worktrees, c.store)) throw new RunnerError("bad_config", "store and worktrees must not be in each other.");
+  if (inside(reviewRoot(c), c.worktrees) || inside(c.worktrees, reviewRoot(c))) {
+    throw new RunnerError("bad_config", `worktrees and the review folder ${reviewRoot(c)} must not be in each other.`);
+  }
   return c;
 }
 

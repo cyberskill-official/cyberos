@@ -7,6 +7,7 @@ export const AGENT_ENV_REMOVED: string[];
 export const AGENT_ENV_REMOVED_RE: RegExp;
 export const REVIEW_DIFF_MAX: number;
 export const KILL_ALL_TIMEOUT_MS: number;
+export function reviewRoot(config: { store: string }): string;
 export const AGENT_CREDENTIAL_RE: RegExp;
 export const HEARTBEAT_MS: number;
 export const AGENT_KILL_GRACE_MS: number;

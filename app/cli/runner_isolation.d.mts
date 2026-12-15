@@ -7,6 +7,8 @@ export type ProbeResults = { read_file: boolean; read_env: boolean; read_memory:
 export function probeIsolation(o: { wrapper: string[]; node?: string; runnerDir: string; cwd: string; key?: string | null; run?: Run; pid?: number; env?: Record<string, string | undefined>;
   timeoutMs?: number }): Promise<{ isolated: boolean; results: ProbeResults | null; why: string | null }>;
 export const SNAPSHOT_FILE_MAX: number;
+export const KILL_CHECK_MARK: string;
+export function checkKillAll(o: { wrapper: string[]; node?: string; killAll: string[]; run?: Run; env?: Record<string, string | undefined>; timeoutMs?: number }): Promise<{ ok: boolean; why: string }>;
 export function dotGit(segment: string): boolean;
 export function refused(path: string): boolean;
 export function snapshotTree(o: { store: string; worktree: string; start: string; run?: Run; env?: Record<string, string | undefined> }): Promise<string>;

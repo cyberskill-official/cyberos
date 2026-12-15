@@ -15,9 +15,9 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { boot, as, ctx, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
@@ -37,10 +37,10 @@ import { GET as requestsList, POST as raiseRoute } from "@/app/api/v1/requests/r
 import { POST as grantRoute } from "@/app/api/v1/requests/[requestId]/grant/route";
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
 import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
-  runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
+  reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
 import { approvalCovers, execFile, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK, type CheckRun,
   type CodeHost, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
-import { dotGit, godList, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
+import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
 
@@ -268,7 +268,7 @@ let agentScript: string;
 // {none: true} (no result line). It writes the files that it sees into `seen` of that file's folder.
 const REVIEW_JS = `
 import { createInterface } from "node:readline";
-import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const next = async () => JSON.parse((await lines.next()).value);
@@ -278,7 +278,8 @@ const file = process.argv[2];
 const a = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { high: 0, medium: 0, low: 0 };
 writeFileSync(join(dirname(file), "seen.json"), JSON.stringify({ head: review.head, base: review.base, hasDiff: review.diff.length > 0,
   files: existsSync("app/a.ts"), secrets: Object.keys(process.env).filter((k) => /TOKEN|CREDENTIAL|API_KEY|SSH_AUTH_SOCK/.test(k)),
-  home: process.env.HOME, homeEmpty: readdirSync(process.env.HOME).length === 0, wrapped: process.env.REVIEW_WRAPPED ?? null }));
+  home: process.env.HOME, homeEmpty: readdirSync(process.env.HOME).length === 0, wrapped: process.env.REVIEW_WRAPPED ?? null,
+  cwd: process.cwd(), cwdMode: statSync(".").mode & 0o777 }));
 appendFileSync(join(dirname(file), "runs.txt"), "1");
 for (const usd of a.calls ?? []) {
   say({ event: "model_call", phase: "before", usd: 0 }); if (!(await next()).ok) process.exit(3);
@@ -293,11 +294,15 @@ const SIGNER_EMAIL = "runner-bot@example.test";
 
 type Setup = { a: Agent; fx: Fixture; h: ReturnType<typeof codeHost>; r: Runner; inst: ReturnType<typeof installation>; runs: { cmd: string; args: string[]; env?: Record<string, string | undefined> }[];
   reviewFile: string; answer: (a: Record<string, unknown>) => void };
+/** The review wrapper of the tests: it writes the HOME that it got from the runner to home-in.txt, and runs the review double
+ *  with a new empty home folder that it makes itself (M-1 of the review of d303ee0b6). */
+const reviewWrapperOf = (reviewFile: string) => ["/bin/sh", "-c",
+  `printf %s "\${HOME-none}" > "${join(reviewFile, "..", "home-in.txt")}"; HOME="$(mktemp -d)" REVIEW_WRAPPED=1 exec "$@"`, "review-wrapper"];
 /** The runner's config for a fixture: the wrapper /usr/bin/env runs the doubles as the same OS user (the start probe refuses it,
  *  so the tests that tick call newRunner, not runRunner). */
 const configOf = (fx: Fixture, repositories: string[], reviewFile: string): RunnerConfig => ({ installation: ORIGIN, store: fx.store, repositories,
   worktrees: fx.worktrees, agent: [process.execPath, agentScript], review: [process.execPath, reviewScript, reviewFile],
-  isolation: { wrapper: ["/usr/bin/env"], reviewWrapper: ["/usr/bin/env", "REVIEW_WRAPPED=1"], killAll: ["/usr/bin/true"], node: process.execPath },
+  isolation: { wrapper: ["/usr/bin/env"], reviewWrapper: reviewWrapperOf(reviewFile), killAll: ["/usr/bin/true"], node: process.execPath },
   signing: { key: signingKey, name: AGENT_LOGIN, email: SIGNER_EMAIL } });
 /** A new agent account with a ready runner, a fixture repository, the code host's double and the runner over the real API. */
 async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void>; failSpend?: boolean; repositories?: string[]; failPushes?: number } = {}): Promise<Setup> {
@@ -875,9 +880,13 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
     const seen = JSON.parse(readFileSync(join(s.reviewFile, "..", "seen.json"), "utf8"));
     expect(seen).toMatchObject({ head: headOf(s), base: git(s.fx.bare, "rev-parse", "refs/heads/main"), hasDiff: true, files: true, secrets: [],
-      wrapped: "1", homeEmpty: true });   // M-2: the review wrapper, and a new empty home folder
+      wrapped: "1", homeEmpty: true, cwdMode: 0o755 });   // the review wrapper, a new empty home folder, files that no other user can write
     expect(seen.home).not.toBe(process.env.HOME);
-    expect(existsSync(seen.home)).toBe(false);   // the runner deleted it after the session
+    expect(readFileSync(join(s.reviewFile, "..", "home-in.txt"), "utf8")).toBe("none");   // the runner gave the session no HOME
+    // the session's folder is in the runner's review folder (mode 0711), outside the worktrees
+    expect(realpathSync(dirname(seen.cwd))).toBe(realpathSync(reviewRoot(s.r.config)));
+    expect(statSync(reviewRoot(s.r.config)).mode & 0o777).toBe(0o711);
+    expect(existsSync(seen.cwd)).toBe(false);   // the runner deleted it after the session
     const spent = await q<{ usd: string }>(`select usd from runner_spend where runner_id = $1 order by at`, [s.a.runner]);
     expect(spent.map((x) => Number(x.usd))).toEqual([0, 0.125]);
   });
@@ -1060,9 +1069,12 @@ describe("revision v0.31: isolation, signing, [roles] god, the spending request 
     return execFile(cmd, args, opt);
   };
   const isolated = { read_file: false, read_env: false, read_memory: false, write_file: false };
+  /** A killAll that ends the kill check's sleeper (the wrapper /usr/bin/env runs it as the same OS user). */
+  const KILL_SLEEPER = ["/usr/bin/pkill", "-f", KILL_CHECK_MARK];
   /** A runner for the start checks, with the probe's answer `out`. */
   const starter = async (out: Parameters<typeof probeRun>[0]) => {
     const s = await setup();
+    s.r.config.isolation.killAll = KILL_SLEEPER;
     const r = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: probeRun(out), env: process.env, config: s.r.config });
     return { s, r };
   };
@@ -1333,6 +1345,7 @@ process.exit(1);
     expect(JSON.parse(arg)).toMatchObject({ key: "/srv/runner/key" });
     // L-4: a list that the runner cannot read refuses the start with runner_login_holds_god
     const s = await setup();
+    s.r.config.isolation.killAll = ["/usr/bin/pkill", "-f", KILL_CHECK_MARK];
     const r = newRunner({ api: s.r.api, host: { ...s.h.host, listRepositories: async () => { throw new CodeHostError("refused", "GET /user/repos answered HTTP 500", 500); } },
       token: TOKEN, env: process.env, config: s.r.config,
       run: async (cmd, args, opt) => (args.includes("--input-type=module") ? { code: 0, stdout: JSON.stringify({ read_file: false, read_env: false, read_memory: false, write_file: false }), stderr: "" } : execFile(cmd, args, opt)) });
@@ -1343,6 +1356,56 @@ process.exit(1);
         return new Response("[]", { headers: { "content-type": "application/json", link: link(n) } }); }) as unknown as typeof fetch });
     await expect(g(() => `<https://evil.example.test/user/repos?page=2>; rel="next"`).listRepositories()).rejects.toThrow(/not under the API's base/);
     await expect(g((n) => `<https://api.example.test/user/repos?page=${n + 1}>; rel="next"`).listRepositories()).rejects.toThrow(/more than 50 pages/);
+  });
+});
+
+describe("re-review of d303ee0b6: the review wrapper at start, the kill check, .git forms, a failed killAll after a review", () => {
+  const isolated = { read_file: false, read_env: false, read_memory: false, write_file: false };
+  /** A run that answers the probe through the wrapper whose first argument is `bad` with read_file true, and through each other
+   *  wrapper with `isolated`. Each other program runs for real. */
+  const runFor = (bad: string): Run => async (cmd, args, opt) => {
+    if (args.includes("--input-type=module")) return { code: 0, stdout: JSON.stringify(args[0] === bad ? { ...isolated, read_file: true } : isolated), stderr: "" };
+    return execFile(cmd, args, opt);
+  };
+
+  it("H-1: the start probe also runs through isolation.reviewWrapper, and a review wrapper that can read the runner's file refuses the start", async () => {
+    const s = await setup();
+    s.r.config.isolation = { ...s.r.config.isolation, reviewWrapper: ["/usr/bin/env", "REVIEW=1"], killAll: ["/usr/bin/pkill", "-f", KILL_CHECK_MARK] };
+    const r = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: runFor("REVIEW=1"), env: process.env, config: s.r.config });
+    await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_not_isolated\] .*Through isolation\.reviewWrapper: .*read_file/);
+    const ok = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: runFor("none"), env: process.env, config: s.r.config });
+    await expect(startRunner(ok)).resolves.toBeUndefined();
+    expect(statSync(reviewRoot(s.r.config)).mode & 0o777).toBe(0o711);
+  });
+
+  it("L-2: a killAll that does not end a detached sleeper refuses the start with runner_not_isolated", async () => {
+    const s = await setup();
+    s.r.config.isolation = { ...s.r.config.isolation, killAll: ["true"] };
+    const r = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: runFor("none"), env: process.env, config: s.r.config });
+    await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_not_isolated\] .*Through isolation\.wrapper: a process remained after isolation\.killAll/);
+    expect(await checkKillAll({ wrapper: ["/usr/bin/env"], node: process.execPath, killAll: ["false"] })).toMatchObject({ ok: false, why: expect.stringMatching(/exited with code 1/) });
+    execFile("/usr/bin/pkill", ["-f", KILL_CHECK_MARK]).catch(() => {});   // the sleepers of this test
+  });
+
+  it("L-1: dotGit refuses NTFS stream forms after trailing dots or spaces, and each backslash", () => {
+    for (const seg of [".git .:x", "git~1 :x", "a\\.git", ".GIT::$INDEX_ALLOCATION"]) expect([seg, dotGit(seg)]).toEqual([seg, true]);
+    expect(refused("a\\.git/b")).toBe(true);
+    expect(dotGit(".gitx")).toBe(false);
+  });
+
+  it("L-3: when killAll fails after a review session, the head counts as failed and no new session starts on the next tick", async () => {
+    const s = await setup();
+    const dir = mkdtempSync(join(tmpdir(), "cyberos-killcount-"));
+    const killer = join(dir, "kill.sh");
+    // call 1 ends the coding agent, call 2 is before the review session, call 3 after it fails
+    writeFileSync(killer, `#!/bin/sh\necho x >> "${join(dir, "calls")}"\n[ "$(wc -l < "${join(dir, "calls")}")" -lt 3 ]\n`, { mode: 0o755 });
+    s.r.config.isolation = { ...s.r.config.isolation, killAll: [killer] };
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    await runnerTick(s.r);
+    await runnerTick(s.r);
+    expect(readFileSync(join(s.reviewFile, "..", "runs.txt"), "utf8")).toBe("1");
+    expect(s.h.st.comments).toEqual([]);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:review_failed\]/);
   });
 });
 

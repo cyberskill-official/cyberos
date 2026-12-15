@@ -49,6 +49,34 @@ const out = {
 process.stdout.write(JSON.stringify(out) + "\\n");
 `;
 
+/** The mark in the command line of the kill check's sleeper. A test's isolation.killAll can find the sleeper by this mark. */
+export const KILL_CHECK_MARK = "cyberos-runner-kill-check";
+// The kill check's two programs (CommonJS, so the probe's test double does not answer them). The first starts a sleeper that
+// leaves its process group, and prints its pid. The second prints "alive" or "gone" for a pid.
+const SLEEPER_JS = `const { spawn } = require("node:child_process");
+const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)", "${KILL_CHECK_MARK}"], { detached: true, stdio: "ignore" });
+c.unref(); process.stdout.write(String(c.pid) + "\\n");`;
+const ALIVE_JS = `const pid = Number(process.argv[1]);
+let alive = true;
+try { process.kill(pid, 0); } catch (e) { alive = e.code === "EPERM"; }
+process.stdout.write(alive ? "alive\\n" : "gone\\n");`;
+
+/** The start check of isolation.killAll (R1). Through the wrapper, the runner starts a sleeper that leaves its process group. Then
+ *  it runs killAll, and through the wrapper it reads whether the sleeper lives. Gives {ok, why}. `ok` is true only when killAll
+ *  exited with code 0 and the sleeper is gone. */
+export async function checkKillAll({ wrapper, node = "node", killAll, run = execFile, env = {}, timeoutMs = PROBE_TIMEOUT_MS }) {
+  const inPlace = (args) => run(wrapper[0], [...wrapper.slice(1), node, ...args], { env, timeoutMs });
+  const s = await inPlace(["-e", SLEEPER_JS]);
+  const pid = Number(String(s.stdout ?? "").trim());
+  if (s.code !== 0 || !Number.isSafeInteger(pid) || pid <= 0) return { ok: false, why: `the kill check could not start its sleeper (exit ${s.code})` };
+  const k = await run(killAll[0], killAll.slice(1), { env, timeoutMs });
+  const a = await inPlace(["-e", ALIVE_JS, String(pid)]);
+  const state = String(a.stdout ?? "").trim();
+  if (k.code !== 0) return { ok: false, why: `isolation.killAll exited with code ${k.code}` };
+  if (a.code !== 0 || state !== "gone") return { ok: false, why: `a process remained after isolation.killAll (${state || `exit ${a.code}`})` };
+  return { ok: true, why: "" };
+}
+
 /** Runs the probe in the agent's place (R1).
  *  - `wrapper` is the operator's wrapper command. `node` is the Node program in the agent's place.
  *  - `runnerDir` is a folder of the runner (the store). `cwd` is a folder of the agent (the worktrees).
@@ -168,12 +196,9 @@ function writeNode(store, node) {
 /** The characters that HFS+ ignores in a name (git's is_hfs_dotgit), and the zero-width characters. */
 const IGNORED_CHARS = /[\u200b-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
 /** True for a segment that a file system can read as `.git` (git verify_path): `.git` in any letter case, with ignored characters
- *  (HFS+), or with trailing dots or spaces, or the short name `git~1` (NTFS). */
-export const dotGit = (seg) => {
-  const n = seg.replace(IGNORED_CHARS, "").toLowerCase();
-  const ntfs = n.replace(/[. ]+$/, "");
-  return n === ".git" || ntfs === ".git" || ntfs === "git~1" || /^\.git:/.test(n);
-};
+ *  (HFS+), or with trailing dots or spaces, or with an NTFS stream name (`:`), or the short name `git~1` (NTFS). A segment with a
+ *  backslash is also refused, because Windows reads the backslash as a folder separator. */
+export const dotGit = (seg) => seg.includes("\\") || /^(\.git|git~1)[. ]*(:|$)/.test(seg.replace(IGNORED_CHARS, "").toLowerCase());
 /** True for a path that the runner never takes from the worktree: one with a segment that dotGit() refuses, or a segment that is
  *  empty, `.` or `..`. */
 export const refused = (rel) => rel.split("/").some((p) => !p || p === "." || p === ".." || dotGit(p));
