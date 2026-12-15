@@ -275,8 +275,9 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
  *  its own proposal, approval or use. Two codes are the exception. `channel:approval_needs_session`: approve_god_act and
  *  create_direction_token raise it for a channel that is not a browser session (REQ-CH-06, ADR-017 point 4; T-CH01-01).
  *  `god:direction_expiry_too_far`: create_direction_token raises it for a token that lasts more than 90 days (revision v0.29).
- *  Only a used GOD act sets either aside, and no act is used here yet (ch01-session-setaside-mechanism names how; T-GOD03-02
- *  reports it open). god_run_operation raises no channel code: it gives the operation its channel, and the operation's function
+ *  Only a used GOD act sets either aside. The call names the act (`p_god_act`). The function uses it once, by use_god_act, and
+ *  then asks god_set_aside for the code (revision v0.30, R7; spec REQ-GOD-11). These two calls are the only calls of
+ *  god_set_aside in this list. god_run_operation raises no channel code: it gives the operation its channel, and the operation's function
  *  raises its own refusal (ADR-017 point 4; revision v0.27.1). A refusal an operation returns through god_run_operation
  *  stays the operation's, and maintenance_guard's stays its own (DEC-386, DEC-387). grant_god, revoke_god,
  *  revoke_direction_token and correct_god_entry left this list: they are operations whose guards ask god_set_aside (revision
@@ -626,7 +627,8 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...(Object.keys(GOD_CORE_CODES) as GodCoreCode[]).map((c) => [`core:${c}`, { sentence: GOD_CORE_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     ...(Object.keys(GOD_ROUTE_CODES) as GodRouteCode[]).map((c) => [c, GOD_ROUTE_CODES[c]] as const),
     ...(Object.keys(GOD_SDD_CODES) as GodSddCode[]).map((c) => [`sdd:${c}`, { sentence: GOD_SDD_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
-    // the channel rule codes (ADR-017 point 4; T-CH01-01): only a used GOD act sets one aside
+    // the channel rule codes (ADR-017 point 4; T-CH01-01): the act that runs an operation sets one aside, and for approve_god_act
+    // and create_direction_token a used act that the call names (revision v0.30, R7)
     ...CHANNEL_RULE_CODES.map((c) => [`channel:${c}`, { sentence: CHANNEL_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
     // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0166, and agent_unattended
     // and request_own_grant by 0167 (revision v0.27.4). request_stale and runner_owner_act are never set aside (GOD_STATUS_NEVER_CODES;
@@ -1015,6 +1017,20 @@ export const GOD_OPERATIONS = {
     undo: "The record changes in place: a withdrawn request is not granted later, and a new request is raised; the GOD record keeps the fingerprint of what was there before." },
 } as const satisfies Record<string, GodOperation>;
 export type GodOperationName = keyof typeof GOD_OPERATIONS;
+/** The used-act operations of the act path (revision v0.30, R7; spec REQ-GOD-11): approve_god_act and create_direction_token are
+ *  no declared operations, and god_run_operation runs nothing for them (`fn` null, as for run_job). A holder proposes an act of one
+ *  of them, its approver approves it in a browser session, and the call then names it (`p_god_act`) and uses it once. The subject
+ *  of approve_god_act is the act to approve; that of create_direction_token is the token's person, with the digest of the
+ *  person, the operation and the expiry (`p_expires_at`, the only argument). The database's god_used_act_operations() is tested
+ *  equal. */
+export const GOD_USED_ACT_OPERATIONS = {
+  approve_god_act: { fn: null, subjectKind: "god_acts", idArg: null, change: "none",
+    effect: "Lets the holder approve the GOD act named as the subject once, with a credential, outside a signed-in browser session. The holder uses this act within fifteen minutes of its approval.",
+    undo: "It is not undone by this act: the approval it lets through applies the act named as the subject, and that act's own entry stays." },
+  create_direction_token: { fn: null, subjectKind: "users", idArg: null, change: "none",
+    effect: "Lets the holder named as the subject make one direction token with the expiry below, with a credential or past 90 days. The holder uses this act within fifteen minutes of its approval.",
+    undo: "It is not undone by this act: the token is revoked on the Organization screen, or it lapses at its expiry." },
+} as const satisfies Record<string, GodOperation>;
 /** The read each draft_versions row of a queuing act's material adds to its operation_input (god_operation_input with the subject,
  *  migration god_change_delete): its argument name and its kind, so the statement's "What it depends on" names each row. */
 export const QUEUE_INFERENCE_MATERIAL_READ = { arg: "material", kind: "draft_versions" } as const;
@@ -1263,7 +1279,9 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *    (REQ-KEY-08).
  *  - the connector functions, the device-token and the p_actor overloads alike.
  *  - the credential lookups and the pairing redemption (T-CH01-01). resolve_paired_credential and redeem_pairing_code take no
- *    actor, so god_run_operation does not run them. T-GOD03-02 reports it.
+ *    actor, so no act runs them, and no act sets aside their refusals at the call. The rules that their codes carry are reached
+ *    by declared operations: admit_user, approve_pairing and a change of installation_settings (revision v0.30, R8; plan
+ *    section 24a).
  *  - the functions that only the job routes call.
  *  - the reads of the approval inbox (T-AGT01-02).
  *  tests/god_declaration.test.ts fails on a called function that is in neither GOD_OPERATIONS nor this list (with keys.ts
@@ -1283,7 +1301,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "projection_files", "projection_source", "provider_keys_admin_view", "recovery_imports_view", "replay",
     "resume_view", "revision_projections", "revision_view", "run_candidates", "separation_view", "staged_attachment",
     "trace_label_names", "trace_revision", "verify_handoff"],
-  signIn: ["first_owner", "recover_owner", "owner_recovery_users_row", "shell_handover_issue", "shell_handover_take"],
+  signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
   noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
   credential: ["resolve_service_credential", "resolve_paired_credential", "redeem_pairing_code"],

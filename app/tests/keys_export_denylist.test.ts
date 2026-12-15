@@ -191,7 +191,7 @@ describe("no builder reads provider_keys (source check)", () => {
    *  against REQ-KEY-08 and, if it is safe, writes its hash here (review of 14b9b85ec). proconfig is not in the hash. A
    *  search_path that shadows a name in the code fails GUARD_CALLS. blindRoutes() reports operators, casts and types.
    *  unreadable() reports languages and standard_conforming_strings. */
-  const GUARD_SHA256 = "9d5ab344d7d6d77453c8e970eed1a9d53c40f9e60e21bd8c430df2ce44182f28";
+  const GUARD_SHA256 = "bb866d2b3254e1dbeef5dded45d7d9ab69d797868aa237406d15b7408a1f33aa";
   /** The start of the message of the walk when the prosrc of god_acts_guard does not have the hash GUARD_SHA256. */
   const GUARD_CHANGED = "public.god_acts_guard() is not the reviewed text (GUARD_SHA256)";
   /** The names in a lexed body. The walk reads the code part and the text of each literal one by one. In each part, a
@@ -268,10 +268,13 @@ describe("no builder reads provider_keys (source check)", () => {
    *    (pg_depend). Thus it reads the triggers and the column defaults of the base table of an updatable view (review of
    *    3c4fc55f8, M-1).
    *  - The walk follows a trigger on a view as a trigger of the table name.
-   *  - It skips some literals in two functions. These are the same kind of named exception as export_excluded_tables in the
+   *  - It skips some literals in three functions. These are the same kind of named exception as export_excluded_tables in the
    *    check below.
    *    - In god_set_aside (by name), it skips the text = 'god_delete'. There god_set_aside compares an act's operation with
    *      that value. The comparison calls nothing.
+   *    - In installation_decisions_owner_fixed (by name), it skips the text a.operation = 'hand_over_org_admin'. There the
+   *      trigger compares the applying act's operation with that value (revision v0.30, R23; migration 0204). The comparison
+   *      calls nothing.
    *    - In public.god_acts_guard() (by oid, not by name), it skips all literals, but only when the prosrc of the guard has
    *      the hash GUARD_SHA256, the text that the reviews read (guardText()). When the hash is not the same, the walk fails,
    *      also for a change of one character. Thus a change to the guard cannot open a route until a reviewer reads it. On the
@@ -343,6 +346,7 @@ describe("no builder reads provider_keys (source check)", () => {
         expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
         seen.set(name, body);
         if (name === "god_set_aside") follow(body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''"));
+        else if (name === "installation_decisions_owner_fixed") follow(body.replace(/\ba\.operation\s*=\s*'hand_over_org_admin'/g, "a.operation = ''"));
         else if (name === "god_acts_guard" && guard) { follow(guardText(guard)); if (follows.has(name)) follow(lex(follows.get(name)!)); }
         else follow(body);
       }

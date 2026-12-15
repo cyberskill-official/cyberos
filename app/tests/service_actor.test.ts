@@ -24,6 +24,8 @@ import { POST as register } from "@/app/api/v1/admin/identities/route";
 import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
 import { POST as propose } from "@/app/api/v1/god/acts/route";
 import { GET as coverage } from "@/app/api/v1/projects/[projectId]/coverage/route";
+import { POST as approval } from "@/app/api/v1/god/acts/[actId]/approval/route";
+import { POST as directionTokens } from "@/app/api/v1/god/direction-tokens/route";
 
 const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -56,6 +58,40 @@ describe("the identity is the actor passed to the database (review round 2, N9)"
     as(U.stephen);
     expect(r.status).toBe(404); expect(r.body.reason).toBeUndefined();
     expect(calls.filter((c) => "p_actor" in c.args).every((c) => c.args.p_actor === identity)).toBe(true);
+  });
+});
+
+describe("a bearer on the two routes of a used act (revision v0.30, R7; spec REQ-GOD-11)", () => {
+  it("with no godAct the reader refuses the bearer first, approval_needs_session, and calls no function of the route", async () => {
+    as(null); calls.length = 0;
+    const actId = randomUUID();
+    const a = await res(approval(post(`/api/v1/god/acts/${actId}/approval`, { statementSha256: "0".repeat(64), requestId: randomUUID() },
+      { authorization: `Bearer ${credential}` }), ctx({ actId })));
+    const t = await res(directionTokens(post("/api/v1/god/direction-tokens", { identityId: identity, sessionId: "s", expiresAt: new Date(Date.now() + 864e5).toISOString(),
+      requestId: randomUUID() }, { authorization: `Bearer ${credential}` })));
+    as(U.stephen);
+    for (const r of [a, t]) expect(r).toMatchObject({ status: 403, body: { reason: "channel:approval_needs_session" } });
+    expect(calls.map((c) => c.fn)).toEqual([]);
+  });
+  it("with godAct the bearer signs in and the function gets the act; the refusal is the function's own", async () => {
+    as(null); calls.length = 0;
+    const actId = randomUUID(), godAct = randomUUID();
+    const a = await res(approval(post(`/api/v1/god/acts/${actId}/approval`, { statementSha256: "0".repeat(64), requestId: randomUUID(), godAct },
+      { authorization: `Bearer ${credential}` }), ctx({ actId })));
+    const t = await res(directionTokens(post("/api/v1/god/direction-tokens", { identityId: identity, sessionId: "s", expiresAt: new Date(Date.now() + 864e5).toISOString(),
+      requestId: randomUUID(), godAct }, { authorization: `Bearer ${credential}` })));
+    as(U.stephen);
+    for (const r of [a, t]) expect(r).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });   // no such act
+    // the channel client below this mock adds p_channel (src/db/channel.ts); the act's refusal shows that the call was not a session
+    expect(calls.filter((c) => "p_god_act" in c.args).map((c) => [c.fn, c.args.p_god_act, c.args.p_actor]))
+      .toEqual([["approve_god_act", godAct, identity], ["create_direction_token", godAct, identity]]);
+    // a godAct that is not text names no act: the bearer is refused first
+    calls.length = 0; as(null);
+    const n = await res(approval(post(`/api/v1/god/acts/${actId}/approval`, { statementSha256: "0".repeat(64), requestId: randomUUID(), godAct: 7 },
+      { authorization: `Bearer ${credential}` }), ctx({ actId })));
+    as(U.stephen);
+    expect(n).toMatchObject({ status: 403, body: { reason: "channel:approval_needs_session" } });
+    expect(calls).toEqual([]);
   });
 });
 

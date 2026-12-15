@@ -72,9 +72,22 @@ function stripCredential(req: Request) {
   try { req.headers.delete("authorization"); } catch { /* immutable headers: nothing here logs them */ }
 }
 
+/** The approval routes that a bearer reaches when the request names a used GOD act (revision v0.30, R7; spec REQ-GOD-11): the
+ *  approval of a GOD act (approve_god_act) and the making of a direction token (create_direction_token). The body names the act as
+ *  `godAct`. The database function then uses that act once, or refuses the call. Every other approval route refuses a bearer. */
+export const USED_ACT_ROUTES = ["POST /api/v1/god/acts/[actId]/approval", "POST /api/v1/god/direction-tokens"] as const;
+/** True when the request is one of USED_ACT_ROUTES and its JSON body names `godAct` as text. The body is read from a copy, so the
+ *  route still reads it. A body that is not JSON names no act. */
+async function namesUsedAct(req: Request, path: string): Promise<boolean> {
+  if (!USED_ACT_ROUTES.some((r) => { const [m, p] = r.split(" "); return m === req.method.toUpperCase() && pathMatches(p, path); })) return false;
+  const b: unknown = await req.clone().json().catch(() => null);
+  return typeof b === "object" && b !== null && typeof (b as { godAct?: unknown }).godAct === "string";
+}
+
 /** The sign-in by a bearer (ADR-016 points 1 and 1a; ADR-017 points 1, 2 and 4; T-GOD02-02, T-CH01-01). An approval route
  *  (modules.ts approvals: the method and the path) refuses any bearer first, 403 `[channel:approval_needs_session]`, whatever the
- *  bearer holds: an approval is given only in a browser session (REQ-CH-06). The read of a path that also has an approval, for
+ *  bearer holds: an approval is given only in a browser session (REQ-CH-06). The exception is a request on USED_ACT_ROUTES that
+ *  names a used GOD act (revision v0.30, R7): the bearer signs in, and the database uses the act or refuses. The read of a path that also has an approval, for
  *  example `GET /api/v1/projects`, is not refused (AC-CH-01).
  *
  *  A paired credential (`cyos_pat_`) signs its person in on every other route of the application, with the channel `paired`.
@@ -99,7 +112,7 @@ async function bearerActor(req: Request): Promise<boolean> {
   const path = servedPath(req.url);
   if (SIGN_IN_BY.none.some((p) => pathMatches(p, path))) { stripCredential(req); return false; }   // pairing: no bearer plays a part
   const presented = presentedBearer(req);
-  if (presented !== null && isApprovalRoute(req.method, path)) {
+  if (presented !== null && isApprovalRoute(req.method, path) && !(await namesUsedAct(req, path))) {
     stripCredential(req);
     throw new DomainError("FORBIDDEN", channelRefusal("approval_needs_session"));
   }

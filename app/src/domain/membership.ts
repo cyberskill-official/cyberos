@@ -49,7 +49,8 @@ export const firstOwner = (db: SupabaseClient, a: { userId: string; requestId: s
  *  owner-recovery-cancelled is the current S's cancel; owner-recovery-sign-in the named person's recovered sign-in (0111). */
 export const INSTALLATION_DECISION_METHODS = ["first-owner", "handover", "owner-recovery-started", "owner-recovery-cancelled", "owner-recovery-sign-in",
   "member-keys-allowed", "member-keys-withdrawn",   // S's permission for member keys per cloud profile (0115, REQ-KEY-02)
-  "admission-ended"] as const;   // S ends a person's admission (0116, REQ-KEY-09)
+  "admission-ended",   // S ends a person's admission (0116, REQ-KEY-09)
+  "owner-recovery-address-moved"] as const;   // the recovery moved another row off the named address (revision v0.30, R22; 0203)
 
 // Owner recovery (REQ-DIST-15, AC-65; migration 0111). The operator's installer command records a pending owner recovery; it is
 // pending for OWNER_RECOVERY_DAYS from the command (the database computes it from the stored time: owner_recovery_pending) and ends
@@ -80,15 +81,12 @@ export const cancelOwnerRecovery = (db: SupabaseClient, a: { actorId: string; de
 export type RecoverOwnerResult =
   | { status: "moved"; method: "owner-recovery-sign-in"; from_user_id: string | null; to_user_id: string; decision_id: string; decided_at: string }
   | { status: "nothing" };
-export const recoverOwner = (db: SupabaseClient, a: { userId: string; requestId: string }) =>
-  call<RecoverOwnerResult>(db, "recover_owner", { p_actor: a.userId, p_request_id: a.requestId });
-/** The sign-in callback calls this only after its users upsert fails on the unique address (users_email_key). It acts only when a
- *  pending owner recovery names the verified address of this sign-in. The person must have no users row. Then it moves the address
- *  off the other users row. It makes the person's users row (migration 0191). Then recoverOwner runs. Every other call answers
- *  `nothing` and changes nothing. */
-export type RecoveryUsersRowResult = { status: "made"; user_id: string; moved_from: string[] } | { status: "nothing" };
-export const recoveryUsersRow = (db: SupabaseClient, a: { userId: string; displayName: string | null; requestId: string }) =>
-  call<RecoveryUsersRowResult>(db, "owner_recovery_users_row", { p_actor: a.userId, p_display_name: a.displayName, p_request_id: a.requestId });
+/** `displayName`: the sign-in callback passes it after its users upsert fails on the unique address (users_email_key). Then, when
+ *  the person has no users row, the recovery moves the address off the row that holds it as written, makes the person's row with
+ *  this name and records a decision that names the moved row, in its one act (revision v0.30, R22; migration 0203). */
+export const recoverOwner = (db: SupabaseClient, a: { userId: string; requestId: string; displayName?: string | null }) =>
+  call<RecoverOwnerResult>(db, "recover_owner", { p_actor: a.userId, p_request_id: a.requestId,
+    ...(a.displayName !== undefined ? { p_display_name: a.displayName } : {}) });
 
 // Handing over the owner role (REQ-DIST-14, AC-64; migration 0110): the current S names an admitted person who passes the first
 // owner's identity checks; one act ends S's row, starts theirs and records the decision. A refusal names its state in `reason`

@@ -36,9 +36,9 @@ export const isCredentialSource = (s: unknown): s is CredentialSource => typeof 
  *  `remote_mcp_off` (403). It answers `remote_mcp_off` when resolve_paired_credential gives that reason: the credential is
  *  valid in every other way, and S's switch is off. `approval_needs_session` is
  *  answered by the reader on an approval route and raised by the functions behind those routes as `[channel:approval_needs_session]`.
- *  `paired_not_god` is the answer of the two-argument is_current_god for a paired credential: it raises nothing.
- *  revoke_paired_credential raises `not_credential_party` (revision v0.27.6). These three are rule codes (v0.8 proposal 12):
- *  only a used GOD act sets one aside (god.ts godRuleCodes). */
+ *  `paired_not_god` is the answer of the two-argument is_current_god for a paired credential: it raises nothing, so it is not a
+ *  rule code, and no act names it (revision v0.30, Q7 (ii)). revoke_paired_credential raises `not_credential_party` (revision
+ *  v0.27.6). `approval_needs_session` and `not_credential_party` are rule codes (v0.8 proposal 12; god.ts godRuleCodes). */
 export const CHANNEL_CODES = {
   credential_invalid: { sentence: "This credential is not valid: it is unknown, expired or revoked, or its person is no longer admitted.",
     clears: "The person pairs the device again, signed in in the browser." },
@@ -62,7 +62,7 @@ export const CHANNEL_CODES = {
 export type ChannelCode = keyof typeof CHANNEL_CODES;
 export const isChannelCode = (c: unknown): c is ChannelCode => typeof c === "string" && Object.hasOwn(CHANNEL_CODES, c);
 /** The channel codes that are rule codes, qualified as a GOD act names them (ADR-017 point 4). */
-export const CHANNEL_RULE_CODES = ["approval_needs_session", "paired_not_god", "not_credential_party"] as const satisfies readonly ChannelCode[];
+export const CHANNEL_RULE_CODES = ["approval_needs_session", "not_credential_party"] as const satisfies readonly ChannelCode[];
 /** A channel refusal as the reader and the database write it: `[channel:<code>] <sentence>`. */
 export const channelRefusal = (c: ChannelCode) => `[channel:${c}] ${CHANNEL_CODES[c].sentence}`;
 
@@ -107,9 +107,10 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  refusal. propose_god_act refuses at the proposal, with `core:input_shape`, an act whose operation would refuse its channel: a
  *  session-only function when the act does not name god:session_only, an approval function when it does not name
  *  channel:approval_needs_session. tests/channels_declaration.test.ts keeps the SQL lists of both equal to these lists. The
- *  owner's handover is an operation. The act's channel sets aside its approval_needs_session. It is open how a used GOD act sets
- *  aside approval_needs_session of approve_god_act and create_direction_token, and paired_not_god
- *  (pending:ch01-session-setaside-mechanism).
+ *  owner's handover is an operation. The act's channel sets aside its approval_needs_session. approve_god_act and
+ *  create_direction_token are no operations: the call names a used GOD act (`p_god_act`), and the function uses it once and asks
+ *  god_set_aside (revision v0.30, R7; spec REQ-GOD-11). The reader lets a bearer reach these two only when the request names the
+ *  act (_lib.ts). No act names paired_not_god (revision v0.30, Q7 (ii)).
  *
  *  Some functions ask is_current_god about another person: the subject of an act, the holder of an act, or a listed person.
  *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes
