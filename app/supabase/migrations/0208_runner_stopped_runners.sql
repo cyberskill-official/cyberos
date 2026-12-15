@@ -7,9 +7,9 @@
 --                    closes a done item: the lease ends, claimed_by and lease_until become null, and closed_by names the runner's
 --                    agent account. So the function refuses each later report of the runner for the item (agent:lease_lost),
 --                    except a report under a GOD act that set agent:lease_lost aside for the item. No claim takes the item again,
---                    because a claim takes queued items only. As before, no function makes a stopped item queued again: a person
---                    makes a new work item. The function checks the write refusals and the rule of the claim as before. The
---                    signature and the grants do not change.
+--                    because a claim takes queued items only. As before, no function makes a stopped item queued again, except
+--                    through such a report under a GOD act. Otherwise a person makes a new work item. The function checks the
+--                    write refusals and the rule of the claim as before. The signature and the grants do not change.
 -- runner_json        also gives write_refusals: each write refusal that holds now (runner_write_refusals), in its order. The
 --                    runner reads it at a cap: it raises no spending request while the shared budget is reached too
 --                    (budget_reached_no_request; revision v0.31 R3). write_refusal stays, the first of them, for each reader that
