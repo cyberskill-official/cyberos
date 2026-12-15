@@ -1,0 +1,46 @@
+// Types for cli/runner.mjs (T-RUN01-03), so TypeScript tests can import it.
+import type { CodeHost, Conditions, Run } from "./runner_merge.mjs";
+export { CliError } from "./lib.mjs";
+export class RunnerError extends Error { constructor(code: string, message: string); code: string; }
+export const RUNNER_ENV: { credential: "CYBEROS_AGENT_CREDENTIAL"; token: "CYBEROS_CODE_HOST_TOKEN" };
+export const AGENT_ENV_REMOVED: string[];
+export const AGENT_CREDENTIAL_RE: RegExp;
+export const HEARTBEAT_MS: number;
+export const HELD_STATES: string[];
+export const CREDENTIAL_HELPER: string;
+export type RunnerApi = {
+  installation: string;
+  self(): Promise<{ id: string; agent_account: string; write_refusal: string | null } & Record<string, unknown>>;
+  mayWrite(): Promise<string | null>;
+  claim(): Promise<{ status: string; work_item?: WorkItem } & Record<string, unknown>>;
+  heartbeat(): Promise<unknown>;
+  spend(usd: number, workItemId: string | null): Promise<{ counted: boolean; refusal: string | null }>;
+  report(workItemId: string, state: string, progress: string | null): Promise<unknown>;
+  raise(o: { kind: string; projectId?: string | null; subject: unknown; reason: string; ifGranted: string; ifDeclined: string }): Promise<unknown>;
+  raised(): Promise<{ id: string; kind: string; state: string; raised_by: string; subject: Record<string, unknown> }[]>;
+  workItem(id: string): Promise<(WorkItem & { state: string; claimed_by: string | null }) | null>;
+  submitEvidence(packageId: string, delivery: unknown): Promise<unknown>;
+};
+export type WorkItem = { id: string; project_id: string; repository: string; base_branch: string; task_ref: string; instructions: string } & Record<string, unknown>;
+export type RunnerConfig = { installation: string; clones: Record<string, string>; worktrees: string; agent: string[]; codeHost?: { api?: string; web?: string } };
+export type Held = { item: WorkItem; clone: string; branch: string; pr: number | null; prUrl: string | null; worktree: string | null;
+  cond: Conditions | null; agentAccount: string; reported: string | null; delivered: boolean; phase: string | null } & Record<string, unknown>;
+export type Runner = { api: RunnerApi; host: CodeHost; config: RunnerConfig; token: string; run: Run; python: string; say: (s: string) => void;
+  env: Record<string, string | undefined>; held: Map<string, Held> };
+export function runnerApi(o: { installation: string; credential: string | undefined; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<RunnerApi>;
+export function gitRemote(o: { run: Run; cwd: string; args: string[]; token: string; host: string; env?: Record<string, string | undefined> }): Promise<{ code: number; stdout: string; stderr: string }>;
+export function branchName(item: { task_ref: string }): string;
+export function agentEnv(env?: Record<string, string | undefined>): Record<string, string | undefined>;
+export function runAgent(o: { argv: string[]; cwd: string; item: unknown; env?: Record<string, string | undefined>;
+  onSpend: (phase: "before" | "after", usd: number) => Promise<string | null>; onProgress?: (text: string) => Promise<void> }): Promise<{ code: number; result: Record<string, unknown> | null; refusal: string | null }>;
+export function newRunner(o: { api: RunnerApi; host: CodeHost; config: RunnerConfig; token: string; run?: Run; python?: string; say?: (s: string) => void;
+  env?: Record<string, string | undefined> }): Runner;
+export type Outcome = { step: string; refusal?: string; why?: string; error?: unknown } & Record<string, unknown>;
+export function advance(r: Runner, h: Held): Promise<Outcome>;
+export function pushBranch(r: Runner, h: Held): Promise<string | null>;
+export function runWorkItem(r: Runner, item: WorkItem, agentAccount: string): Promise<Outcome>;
+export function falseConditions(c: Conditions | null): string[];
+export function deliver(r: Runner, h: Held): Promise<Outcome>;
+export function runnerTick(r: Runner): Promise<{ claimed: WorkItem | null; outcome?: Outcome }>;
+export function readRunnerConfig(path: string): RunnerConfig;
+export function runRunner(o: { configPath: string; once?: boolean; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; say?: (s: string) => void }): Promise<void>;

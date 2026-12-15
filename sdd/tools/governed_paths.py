@@ -414,7 +414,8 @@ DANGER_KINDS = {
     "gate-input": "a file that decides what the gate job runs. A tracked file under a node_modules folder is such a file. A package or lock file in the root, app/ or app/scripts/ is such a file too. So is each file under sdd/required-workflows/",
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
-    "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API",
+    "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API; or a "
+                  "file of the runner's grant check (RUNNER_GRANT_FILES)",
     # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19). The tool finds this kind only when
     # [roles] god of the base tip lists a holder. A kept change needs an approval by the approver. This is true also
     # when a holder wrote the pull request.
@@ -460,6 +461,10 @@ GRANT_NAMES = ("who_grants", "grant_request", "decline_request", "request_grants
 # the files of who_grants and grant_request (T-AGT01-02): any change of one, a deletion or a rename included, is dangerous
 GRANT_MIGRATION = ("app/supabase/migrations", "_approval_inbox.sql")   # the directory and the end of the file's name
 GRANT_ROUTES = "app/src/app/api/v1/requests"   # every path under it
+# the files of the runner's grant check (T-RUN01-03; REQ-RUN-01, plan §31 item 8): the merge rule with the grant check, and the
+# code host's approval and check read-backs and its merge. Any change of one, a deletion or a rename included, is dangerous. The
+# comparison is casefolded.
+RUNNER_GRANT_FILES = ("app/cli/runner_merge.mjs", "app/cli/runner_github.mjs")
 RECORDS_KEYS = ("decisions", "progress", "standing")   # sdd/sdd.toml [paths]: the three records files
 
 
@@ -635,7 +640,8 @@ def path_kinds(path, approved):
             or ("/".join(parts[:-1]) in RESOLUTION_DIRS and parts[-1] in RESOLUTION_NAMES)
             or under(low, REQUIRED_WORKFLOWS)): out.append("gate-input")
     folder, _, name = path.rpartition("/")
-    if (folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES): out.append("grant-file")
+    if ((folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES)
+            or low in RUNNER_GRANT_FILES): out.append("grant-file")
     return out
 
 
