@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-527)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-528)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 341 quy tắc, 143 ghi nhận, 42 kỹ thuật nội bộ. 208 mục còn hiệu lực, 192 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 341 quy tắc, 144 ghi nhận, 42 kỹ thuật nội bộ. 208 mục còn hiệu lực, 193 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (97 mục)
 
@@ -3359,7 +3359,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-526 - Runner tự cập nhật nhánh khi nhánh gốc thay đổi
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó sau Gate 1 trên bản văn bản của bản sửa đổi v0.31)
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó từ Gate 1 của bản sửa đổi v0.31, DEC-528)
 - Chuyện gì: Khi nhánh gốc có thay đổi mới sau lần kiểm tra cuối, kết quả kiểm tra cũ không còn đúng. Văn bản cũ bảo runner chạy lại phần kiểm tra, nhưng việc đó cần một quyền ghi mà runner không được giữ.
 - Đã quyết: Runner không có quyền chạy lại kiểm tra. Runner tự đưa nhánh của nó lên mới bằng một commit gộp có chữ ký của nó, rồi đẩy lên. Việc đẩy này chạy lại mọi kiểm tra bắt buộc. Trước khi đẩy, runner tắt tự động gộp và kiểm tra lại rằng nó đã tắt. Bản mới cần một lần review AI mới. Với PR nguy hiểm, bản mới cần bạn cấp lại và duyệt lại. Nếu hai bên sửa cùng một chỗ, runner dừng việc đó và báo lại.
 - Nếu muốn đổi: B cho runner quyền chạy lại kiểm tra. Lợi: ít lần chạy CI hơn; lần duyệt của bạn vẫn giữ khi nhánh gốc đổi. Hại: chìa khóa bị lộ thì người khác có thể dừng, tắt hoặc chạy lại quy trình và xóa nhật ký. C runner dừng và nhờ người. Lợi: không có quyền mới. Hại: chậm, nhiều yêu cầu hơn trong hộp thư của bạn.
@@ -3371,6 +3371,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: Bản sửa đổi v0.31 ghi các câu trả lời của bạn về runner thành câu chữ chính xác, cùng các cách đọc và các lựa chọn của analyst.
 - Đã quyết: Bạn duyệt bản kê thay đổi. Bạn cũng xác nhận rằng khi tài khoản agent giữ quyền GOD trong cyberos, runner của CyberSkill không làm việc trong cyberos. Theo quy tắc C-13, sửa văn bản đã duyệt là một bản sửa đổi mới. Vì vậy khi các câu chữ được chép vào spec, plan, tasks và hai ADR, bạn duyệt Gate 1 một lần nữa trên đúng commit đó. Đến lúc đó văn bản cũ vẫn có hiệu lực, và nhóm runner chưa xây theo văn bản mới.
 - Nếu muốn đổi: Sửa một điểm bằng một DEC mới trước lần duyệt văn bản. Lợi: chưa có phần nào được xây. Hại: thêm một vòng review.
+- Nên xem lại: không
+
+### DEC-528 - Gate 1 duyệt bản sửa đổi v0.31
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Các câu trả lời của bạn về runner (DEC-522 đến DEC-526) đã được chép vào spec, plan, tasks và hai ADR, với bảy chỗ sửa nhỏ về vị trí và dấu câu. Review độc lập không còn lỗi nào.
+- Đã quyết: Bạn duyệt Gate 1 trên commit 6d20d0d75, nên văn bản mới có hiệu lực. Bảy mục mở của runner được đóng. Bước sau là xây code của runner theo văn bản này trong một PR mới, rồi viết hướng dẫn cho người vận hành.
+- Nếu muốn đổi: Sửa một điểm bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: phần đã xây phải sửa lại.
 - Nên xem lại: không
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)
