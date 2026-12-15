@@ -10,11 +10,12 @@ export const ACCESS_URL_SECONDS = 60;
  *  "NoSuchKey" when the server sends one), and never a missing bucket (same statusCode, message "Bucket not found"). Anything else is
  *  the store unavailable: no answer (StorageUnknownError: a network failure, an abort or a timeout), a 5xx, a wrong service key
  *  (401, 403) or a wrong bucket. Structural, so it takes a StorageError or a plain {message}. */
-export const storageUnavailable = (e: { name?: string; status?: unknown; code?: unknown; message?: string } | null): boolean => {
+export const storageUnavailable = (e: { name?: string; status?: unknown; statusCode?: unknown; code?: unknown; message?: string } | null): boolean => {
   if (!e) return false;
   const msg = e.message ?? "";
+  // a 400 whose statusCode is "404" is a missing object too, whatever its message says (sm-mediums-a-review-lows N4)
   const absent = e.code !== "NoSuchBucket" && !/bucket not found/i.test(msg)
-    && (e.status === 404 || (e.status === 400 && (e.code === "NoSuchKey" || /object not found/i.test(msg))));
+    && (e.status === 404 || (e.status === 400 && (e.code === "NoSuchKey" || e.statusCode === "404" || /object not found/i.test(msg))));
   return !absent;
 };
 

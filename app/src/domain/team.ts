@@ -94,7 +94,8 @@ export type TeamStatementView = { counted: number; case: TeamCase; full_separati
   evidence_reviewer?: string | null; packages: HigherPackage[] };
 
 /** Whether a project needs an evidence reviewer, from the server's statement of who counts (org_admin_view's team): the one function
- *  every view calls (DEC-248 clause 2; W1R-F1, DEC-349). "not-needed": one person counts, the case is one and no package counts more
+ *  that the Organization screen and the first-run setup call to decide it (DEC-248 clause 2; W1R-F1, DEC-349). The first-run line
+ *  about the project's case reads project_team_case only, and does not decide the need (w1r-review-lows L1). "not-needed": one person counts, the case is one and no package counts more
  *  (the approver assesses, an independent review before each gate); "second-person": one person counts but full separation is
  *  required or a package still counts more, and a reviewer must be a current member other than the approver; "designate": two or
  *  more count and none is designated; "designated": one is; "unknown": the statement could not be read, so nothing is claimed. */

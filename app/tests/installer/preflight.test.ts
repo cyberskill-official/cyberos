@@ -177,11 +177,34 @@ describe("a release or numbered candidate N (DEC-247)", () => {
     expect(releaseName(signed((r) => { r.manifest.candidate = false; delete r.manifest.candidate_number; })().manifest)).toBe("1.0.0");
   });
   it("refuses a candidate without a number from 1 to 999999, and a release or other value that names one", () => {
-    for (const edit of [(r: Release) => { delete r.manifest.candidate_number; }, (r: Release) => { r.manifest.candidate_number = 0; },
-      (r: Release) => { r.manifest.candidate_number = "1"; }, (r: Release) => { r.manifest.candidate_number = 1.5; },
-      (r: Release) => { r.manifest.candidate_number = 1_000_000; }, (r: Release) => { r.manifest.candidate = false; },
-      (r: Release) => { r.manifest.candidate = 1; }, (r: Release) => { delete r.manifest.candidate; delete r.manifest.candidate_number; }])
-      expect(signed(edit)).toThrow(/candidate/);
+    const wrong = (shown: string) => new RegExp(`release.json writes candidate_number as ${shown}; write it as an integer from 1 to 999999`);
+    const neither = /release.json is neither a release nor a numbered candidate/;
+    for (const [edit, message] of [[(r: Release) => { delete r.manifest.candidate_number; }, /release.json marks a candidate without its candidate_number/],
+      [(r: Release) => { r.manifest.candidate_number = 0; }, wrong("0")], [(r: Release) => { r.manifest.candidate_number = "1"; }, wrong('"1"')],
+      [(r: Release) => { r.manifest.candidate_number = 1.5; }, wrong("1\\.5")], [(r: Release) => { r.manifest.candidate_number = 1_000_000; }, wrong("1000000")],
+      [(r: Release) => { r.manifest.candidate = false; }, neither], [(r: Release) => { r.manifest.candidate = 1; }, neither],
+      [(r: Release) => { delete r.manifest.candidate; delete r.manifest.candidate_number; }, neither]] as [(r: Release) => void, RegExp][])
+      expect(signed(edit)).toThrow(message);
+  });
+  it("shows a number too large for JSON.parse as Infinity, as Python does (review round 3 L-1)", () => {
+    let edited = 0;
+    const a = archiveOf(release(), (t) => { const r = t.replace(/"candidate_number": 1\b/, '"candidate_number": 1e400'); edited += Number(r !== t); return r; });
+    expect(edited).toBe(1);
+    expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line)).toThrow(/release.json writes candidate_number as Infinity; write it as an integer from 1 to 999999/);
+  });
+  it("refuses a candidate_number key in an escaped form, which the text check cannot read (review round 2 F-1)", () => {
+    let edited = 0;
+    const a = archiveOf(release(), (t) => { const r = t.replace(/"candidate_number": 1\b/, '"candidate\\u005fnumber": 1'); edited += Number(r !== t); return r; });
+    expect(edited).toBe(1);
+    expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line)).toThrow(/release.json writes the candidate_number key in an escaped form/);
+  });
+  it("refuses a candidate number written as 1.0 or 1e0, which the Python tools refuse too (candidate-numbering-lows)", () => {
+    for (const w of ["1.0", "1e0"]) {
+      let edited = 0;
+      const a = archiveOf(release(), (t) => { const r = t.replace(/"candidate_number": 1\b/, `"candidate_number": ${w}`); edited += Number(r !== t); return r; });
+      expect(edited, w).toBe(1);
+      expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line), w).toThrow(new RegExp(`release.json writes candidate_number as ${w.replace(".", "\\.")}; write it as an integer from 1 to 999999`));
+    }
   });
 });
 

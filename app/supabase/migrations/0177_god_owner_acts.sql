@@ -21,7 +21,7 @@
 --                        The guards of the inbox's functions, of request_decide and of the two credential functions ask
 --                        god_set_aside for their rule codes (items agt01-inbox-setaside and ch01-session-setaside-mechanism).
 --                        The two credential functions are not complete: how a used act sets aside their rules stays open in
---                        item god03-used-act-mechanism (PRG-3789, review H-7).
+--                        item god03-used-act-mechanism (PRG-3794, review H-7).
 -- cancel_owner_recovery  never asks god_set_aside. It refuses anyone but S, and an S who got the role by a GOD act
 --                        (owner_role_by_god_act), with god:recovery_cancel_not_owner.
 -- the owner recovery     its sign-in ends every GOD holding other than the new S's, each with a revocation entry; it admits S

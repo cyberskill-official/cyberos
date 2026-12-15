@@ -614,7 +614,9 @@ def verify(archive, signature, signer):
         raise ReleaseError(f"release.json is not a {FORMAT} manifest with a version")
     # a candidate names its number, a release names none (DEC-247)
     if manifest.get("candidate") is True:
-        if not candidate_number_ok(manifest.get("candidate_number")): raise ReleaseError("release.json marks a candidate without its candidate_number")
+        if "candidate_number" not in manifest: raise ReleaseError("release.json marks a candidate without its candidate_number")
+        if not candidate_number_ok(manifest["candidate_number"]):
+            raise ReleaseError(f"release.json writes candidate_number as {json.dumps(manifest['candidate_number'])}; write it as an integer from 1 to 999999")
     elif manifest.get("candidate") is not False or "candidate_number" in manifest:
         raise ReleaseError("release.json is neither a release nor a numbered candidate")
     entries = manifest.get("files")
@@ -732,12 +734,19 @@ def unpack_app(tar_path, project):
     return len(members)
 
 
+def candidate_number(text):
+    """--candidate N: a number written as the tag writes it, 1 to 999999 with no leading zero, so "01" is refused and
+    never names candidate 1 (pr500-review-lows)."""
+    if not re.fullmatch(r"[1-9][0-9]{0,5}", text): raise argparse.ArgumentTypeError(f"{text!r} is not a candidate number (1 to 999999, no leading zero)")
+    return int(text)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Build or verify an SDD self-hosted release.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
     for k in ("--version", "--app-build", "--notes-from", "--published", "--tag-message"): b.add_argument(k, required=True)
-    b.add_argument("--candidate", type=int, default=False, metavar="N"); b.add_argument("--out", default=".sdd-release")
+    b.add_argument("--candidate", type=candidate_number, default=False, metavar="N"); b.add_argument("--out", default=".sdd-release")
     u = sub.add_parser("unpack-app")
     for k in ("--tar", "--project"): u.add_argument(k, required=True)
     v = sub.add_parser("verify")

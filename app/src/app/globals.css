@@ -9,6 +9,8 @@
 :where(h1, h2, h3, h4, h5, h6) { line-height: 1.35; }
 :where(code, pre, kbd, samp) { font-family: var(--font-mono); }
 img, svg, video, canvas { max-width: 100%; }
+/* a narrowed image or video keeps its proportions; an icon's svg keeps its set size (ux01-01-review-lows) */
+img, video { height: auto; }
 
 /* content wider than the page scrolls sideways, as before */
 html, body { overflow-x: visible; }
@@ -40,8 +42,9 @@ button:not(.cs-button):hover:not(:disabled) { background: var(--primary-soft-hov
 button:disabled { cursor: not-allowed; opacity: 0.6; }
 input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea {
   background: var(--panel);
-  /* the muted-text token, not border-default (too faint on the panel to mark a field): a field's edge stays visible */
-  border: 1px solid var(--muted);
+  /* the design system's field-edge token, not border-default (too faint on the panel to mark a field): a field's edge stays
+     visible (ux01-01-review-lows) */
+  border: 1px solid var(--input);
   border-radius: var(--radius-sm);
   color: var(--foreground);
   font: inherit;

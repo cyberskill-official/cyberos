@@ -105,6 +105,18 @@ class AuditException(unittest.TestCase):
         code, out = self.run_main(DAY + datetime.timedelta(days=1), ci=False)
         self.assertEqual(code, 1, out); self.assertIn("expired", out); self.assertNotIn("WARNING", out)
 
+    def test_main_fails_with_a_fail_line_on_an_answer_that_is_not_json_or_no_registry(self):   # audit-picomatch-exception-lows
+        def npm(app, *args):
+            return "" if args[0] == "view" else "npm ERR! network"
+        out = io.StringIO()
+        with unittest.mock.patch.object(ae, "npm", npm), unittest.mock.patch.object(ae, "utc_today", return_value=DAY - datetime.timedelta(days=30)), \
+                contextlib.redirect_stdout(out):
+            code = ae.main()
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn("FAIL npm audit gave no version 2 report: {'error': 'npm audit gave no JSON: npm ERR! network'}", out.getvalue())
+        fails, _ = ae.judge(full(), CLEAN, None, DAY - datetime.timedelta(days=30))
+        self.assertIn("the registry could not be read", " ".join(fails)); self.assertNotIn("a patched version may exist", " ".join(fails))
+
     def test_advisory_elsewhere_is_not_excepted(self):   # the advisory counts only in the picomatch entry itself
         fails, _ = ae.judge(full(evil={"severity": "critical", "via": [dict(ADV)]}), CLEAN, "4.0.7", DAY)
         self.assertTrue(any(f.startswith("evil (critical)") for f in fails))
