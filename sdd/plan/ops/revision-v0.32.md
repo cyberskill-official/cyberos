@@ -2,7 +2,7 @@
 id: REV-SDD-032
 title: Revision v0.32 - change manifest (the reference runner and a required check that fails while auto-merge is on, T-RUN01-03)
 date: 2026-12-16
-status: candidate 2, at 0 high, 0 medium and 0 low by independent review; section 2 and section 3 applied in the package candidate e8f03ef95, for Stephen's Gate 1 (scope SDD-RUN-01). Nothing in it governs. Spec v0.40, plan v0.45, tasks v0.45 and the ADRs as revision v0.31 left them govern (Gate 1 DEC-528). Section 2 gives the exact wording of each change; section 3 lists the files.
+status: approved at Gate 1 (DEC-530, package e8f03ef95, scope SDD-RUN-01, in one-person mode with the overrides of DEC-283); section 2 and section 3 applied with no mechanical correction. Spec v0.41, plan v0.46 and tasks v0.46 govern from DEC-530. Spec v0.40, plan v0.45, tasks v0.45 and the ADRs as revision v0.31 left them govern (Gate 1 DEC-528). Section 2 gives the exact wording of each change; section 3 lists the files.
 derives_from: DEC-529 (Stephen's answer A, stop and report, about 2026-12-16 02:12 +07, as the coordinator reports it); PRG-4007 (run01-held-check-failed, review M-2 of f784dd515); the code of app/cli/runner_merge.mjs at 170016cc3 of impl/run01-v031-2026-12-16 (PR #712); spec v0.40, plan v0.45, tasks v0.45 (governing by DEC-528); REV-SDD-031
 owner: Stephen Cheng (answer, Gate 1); Claude (analyst, draft)
 branch: analyst/run01-v032-2026-12-16
@@ -109,3 +109,5 @@ Review round 1 of candidate 1 (ac52d76a3): 0 high, 1 medium, 4 low, fixed in can
 Candidate 2 (2bc4c535c): 0 high, 0 medium, 0 low by independent review.
 
 Package candidate: section 2 and section 3 are applied in e8f03ef95 (spec v0.41, plan v0.46, tasks v0.46), byte for byte, with no mechanical correction, for the Gate 1 verdict on that commit.
+
+Gate 1: Stephen approved the package at e8f03ef95 on 2026-12-16 about 03:08 +07 (DEC-530). The verdict row closes rev032-gate1. Next: section 8 step 4, which closes run01-held-check-failed (PRG-4007).
