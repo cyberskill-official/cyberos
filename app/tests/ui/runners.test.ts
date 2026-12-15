@@ -126,7 +126,10 @@ describe("the stop switch and S's caps (REQ-RUN-03, REQ-RUN-04, REQ-RUN-07; REQ-
     expect(runnerBody({ agentAccount: "a1", name: " R ", profileId: "p1", daily: "5", monthly: "50", confirmed: true }))
       .toEqual({ agentAccount: "a1", name: "R", profileId: "p1", dailyCapUsd: 5, monthlyCapUsd: 50, providerLimitConfirmed: true });
     expect(runnerBody({ agentAccount: "a1", name: "R", profileId: "", daily: "5", monthly: "50", confirmed: false }).profileId).toBeNull();
-    expect(html(createElement(RunnerSet, { accounts: [], profiles: [], runners: [] }))).toContain("No agent account is registered");
+    // S registers an agent account on the Organization screen (REQ-GOD-02); the first use of the term links to help (REQ-DAY-08)
+    const none = html(createElement(RunnerSet, { accounts: [], profiles: [], runners: [] }));
+    expect(none).toContain("No agent account is registered. Register one on the ");
+    expect(none).toMatch(/<a [^>]*href="\/help#term-organization"[^>]*>Organization<\/a> screen first\./);
   });
   it("the message reads the server's answer: unchanged gives the state now (DEC-248 clause 4)", () => {
     const answer = (data: unknown) => ({ ok: true, status: 200, data });

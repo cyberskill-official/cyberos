@@ -29,7 +29,7 @@ export default async function RunnersPage() {
       <Panel title="Runners">
         <RunnerList runners={v.data.runners} owner={owner} />
       </Panel>
-      {owner ? <Panel title="Set a runner and its caps">
+      {owner ? <Panel title="A runner and its caps">
         <RunnerSet accounts={v.data.agent_accounts} profiles={v.data.profiles} runners={v.data.runners} />
       </Panel> : null}
       {v.data.projects.length > 0 ? <Panel title="Make a work item">
