@@ -2,7 +2,7 @@
 id: REV-SDD-031
 title: Revision v0.31 - change manifest (the open points of the reference runner of SDD-RUN-01, T-RUN01-03)
 date: 2026-12-15
-status: approved as the text to apply (DEC-527, Stephen's answer to the Gate 1 question on candidate 4 at ca154c166, scope SDD-RUN-01; no gate token while spec debt is open); G1 answered A (DEC-526). Stephen answered four of the points on 2026-12-15 (DEC-522 to DEC-525). Section 2 gives the exact wording of each change. No approved file is changed yet: the package commit that applies section 3 needs its own Gate 1 verdict (C-13; section 8).
+status: package candidate (section 3 applied with the six mechanical corrections of section 8), for review and then the Gate 1 verdict on this package commit. The manifest was approved as the text to apply (DEC-527, Stephen's answer to the Gate 1 question on candidate 4 at ca154c166, scope SDD-RUN-01; no gate token while spec debt was open); G1 answered A (DEC-526). Stephen answered four of the points on 2026-12-15 (DEC-522 to DEC-525). Section 2 gives the exact wording of each change. This package commit changes spec, plan, tasks, ADR-007 and ADR-019 as section 3 says; under C-13 they govern only after the Gate 1 verdict on this package commit (section 8).
 derives_from: DEC-522 to DEC-525 (Stephen's answers to Q5, Q1, Q3 and Q4 of the T-RUN01-03 questions draft); the lane rows PRG-3938 to PRG-3944 and the code at 43b99845d of impl/run01-runner-2026-12-15 (app/cli/runner.mjs, runner_github.mjs, runner_merge.mjs; migration 0207_runners.sql, a lane number); the routes under app/src/app/api, app/src/domain/modules.ts, app/src/ui/load.ts and the function `package_view` of app/supabase/schema.snapshot.sql at 1a44554d9 (origin/impl/first-wave); spec v0.39, plan v0.44, tasks v0.44, ADR-007 and ADR-019 (Gate 1 DEC-517); baseline v0.11 (DEC-509: D-077, D-078, R-62, R-70, R-71, R-76)
 owner: Stephen Cheng (answers, Gate 1); Claude (analyst, draft)
 branch: analyst/run01-v031-2026-12-15
@@ -193,7 +193,7 @@ The reading. Plan section 31 "Required workflows" item 8 says that after T-MERGE
 
 Closes: run01-required-workflows, in the lane's pull request, citing the reading row of section 4.
 
-## 3. Changes to the approved subject (all after Gate 1; none made yet)
+## 3. Changes to the approved subject (applied in the package commit; they govern after its Gate 1 verdict)
 
 | File | Change | Items |
 |---|---|---|
@@ -287,14 +287,15 @@ With his Gate 1 verdict Stephen also approves the readings of R6 to R8 and the a
 2. The analyst writes the approved-text changes of section 3 as the package candidate, with independent review rounds to 0 high, 0 medium and 0 low.
 3. The Gate 1 question names the package commit, the scope SDD-RUN-01, G1 and one-person mode with the overrides of DEC-283. Stephen's verdict row closes spec-debt-DEC-522 to spec-debt-DEC-525 and rev031-gate1.
 
-After DEC-527. Stephen approved this manifest at ca154c166 (DEC-527) before step 2, with G1 A (DEC-526). Steps 2 and 3 stay, because under C-13 the applied texts are a new revision of the approved files: the verdict on their package commit also closes spec-debt-DEC-526. Points that the package candidate must settle, because section 2 does not give an exact place or form for them:
-- REQ-RUN-08 (R2): the inserted text begins "(SPEC v0.40, revision v0.31) , starts", with a space before the comma.
-- ADR-019 point 5 (R6): "after the R5 sentence" falls inside the sentence that ends ", and its AI key.", because the R5 text is a phrase within it.
-- T-RUN01-04 (R5): "in the list of scopes that it must not hold" names no anchor; the candidate puts it after "no database credential", inside the parenthesis.
-- T-RUN01-03 (R3, R7): "the tests add" names no anchor; the candidate puts the added tests after "push only where a condition is false", and the two files at the end of the Files cell.
-- The derives_from lines of plan v0.45 and tasks v0.45: section 3 gives only "derives from spec v0.40"; the candidate cites revision v0.31 and DEC-522 to DEC-526.
-4. Build, in T-RUN01-03 on impl/run01-runner-2026-12-15: the code of section 3, with its tests; then the lane's pull request closes its run01 items, citing the verdict row and the reading rows of section 4.
-5. T-RUN01-04: the guide of R1, R2, R4, R5 and R6.
+After DEC-527. Stephen approved this manifest at ca154c166 (DEC-527) before step 2, with G1 A (DEC-526). Steps 2 and 3 stay, because under C-13 the applied texts are a new revision of the approved files: the verdict on their package commit also closes spec-debt-DEC-526.
+
+Mechanical corrections in the package candidate. Section 2 gives the words; these six points give a place or a punctuation mark that section 2 does not give exactly, or that reads wrong when applied literally. The package applies each point as follows, and changes no other word:
+- (1) spec REQ-RUN-08 (R2): the inserted text begins "(SPEC v0.40, revision v0.31), starts", with no space before the comma.
+- (2) ADR-019 point 5 (R6): "after the R5 sentence" falls inside the sentence that ends ", and its AI key.", because the R5 text is a phrase within it. The R6 text is its own sentence, directly after the sentence that ends ", and its AI key.", before the R1 and R4 sentences.
+- (3) T-RUN01-04 (R5): "in the list of scopes that it must not hold" names no anchor. The text goes after "no database credential", inside the parenthesis, as "; (tasks v0.45, revision v0.31) no Actions write".
+- (4) T-RUN01-03 (R3, R7): "the tests add" names no anchor. The added tests go after "push only where a condition is false", each after "; ". The two files of R7 go at the end of the Files cell.
+- (5) The derives_from lines of plan v0.45 and tasks v0.45: section 3 gives only "derives from spec v0.40". They cite "SPEC-SDD-001 v0.40 (revision v0.31, DEC-522 to DEC-526)" in plan and "SPEC-SDD-001 v0.40; PLAN-SDD-001 v0.45 (revision v0.31, DEC-522 to DEC-526)" in tasks.
+- (6) ADR-019 point 4 (R3): the anchor "written by `grant_request` for a granted spending request naming the runner)" closes a parenthetical sentence, and a full stop follows it. Literally applied, the inserted sentences end "it raises none.." before that full stop. The text goes after that full stop.
 
 ## 9. Review history
 
@@ -309,3 +310,5 @@ Review round 3 of candidate 3 (09e347149): 0 high, 1 medium, 2 low. Candidate 4 
 Review round 4 of candidate 4 (c44862def): 0 high, 0 medium, 2 low, fixed in place. Q-1: section 4 names PRG-3884 to PRG-3886 as the rows of the first three readings. Q-2: "its code-host login" in the R4 lines for the plan, ADR-019 and the guide, in the DEC-525 line of section 3, and in the section 1 table and section 6 for the same rule.
 
 Approval of the manifest: Stephen approved candidate 4 at ca154c166 on 2026-12-15 21:40 +07 (DEC-527) and chose G1 A (DEC-526). The package candidate of section 8 step 2 follows.
+
+Package candidate: section 3 is applied (spec v0.40, plan v0.45, tasks v0.45, ADR-007, ADR-019) with the six mechanical corrections of section 8, for review to 0/0/0 and then the Gate 1 verdict on the package commit.
