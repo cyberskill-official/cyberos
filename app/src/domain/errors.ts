@@ -82,31 +82,44 @@ export class DomainError extends Error {
   }
 }
 
+export type ErrTag = "MAINTENANCE" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE";
+/** The ERR_ tag of a database message and the text after it, or null. The database raises each tag at the start of its message,
+ *  as `ERR_<TAG>: <text>` or a bare `ERR_<TAG>`. Only that first tag decides the error. A tag later in the message is text (for
+ *  example a value that the message echoes), so it does not change a 422 into a 403 or a 503 (open item god02-errors-includes).
+ *  The tag ends at a colon, a space or the end of the message. This is the one reader of the tag (DEC-248 clause 2): fromPostgres
+ *  and the page loader (ui/load.ts loadView) both use it. */
+export function leadingErrTag(message: string | undefined | null): { tag: ErrTag; text: string } | null {
+  const m = message ?? "";
+  const tagged = /^ERR_(MAINTENANCE|FORBIDDEN|NOT_FOUND|CONFLICT|STALE|UNPROCESSABLE)(?=[:\s]|$):?\s*/.exec(m);
+  return tagged ? { tag: tagged[1] as ErrTag, text: m.slice(tagged[0].length) } : null;
+}
+
 /** Map Postgres raise-exception messages from the transition functions to domain errors. Only ERR_-tagged messages are client
  *  errors; anything else (a constraint, a cast, a missing relation, a server fault) is returned as a plain Error, which the route
  *  layer answers with 500 {error: INTERNAL} and logs server-side, so database text never reaches the client (REC-AUDIT-004 F-038).
- *  ERR_MAINTENANCE (recovery in progress, DEC-126, migrations 0060 and 0061) is checked first, so it is never mapped as another tag;
- *  it is answered 503 with its message, which names the time the window started (since 0061 it no longer carries S's reason).
+ *  Only the tag at the start of the message decides the error; a tag later in the message is text. ERR_MAINTENANCE (recovery in
+ *  progress, DEC-126, migrations 0060 and 0061) is answered 503 with its message, which names the time the window started (since
+ *  0061 it no longer carries S's reason).
  *  A FORBIDDEN keeps its reason, a fixed role rule (a bare tag keeps the code as its message); a NOT_FOUND never does, so a
  *  reason cannot confirm to a non-member that a record exists (DEC-160). A message starting `[team:<code>]` keeps that code as the
  *  error's `reason` (DomainError), which the route layer answers beside the message, qualified as `team:<code>` (spec REQ-TEAM-10, REQ-UI-02). */
 export function fromPostgres(err: { message?: string } | null): DomainError | Error {
   const m = err?.message ?? "";
-  if (m.includes("ERR_MAINTENANCE")) return new DomainError("UNAVAILABLE", m.replace(/^.*?ERR_MAINTENANCE:?\s*/, ""));
-  if (m.includes("ERR_FORBIDDEN")) return new DomainError("FORBIDDEN", m.replace(/^.*ERR_FORBIDDEN:?\s*/, "") || undefined);
-  if (m.includes("ERR_NOT_FOUND")) return new DomainError("NOT_FOUND");
-  if (m.includes("ERR_CONFLICT")) return new DomainError("CONFLICT", m.replace(/^.*ERR_CONFLICT:?\s*/, ""));
-  if (m.includes("ERR_STALE")) return new DomainError("STALE", m.replace(/^.*ERR_STALE:?\s*/, ""));
-  if (m.includes("ERR_UNPROCESSABLE")) {
-    const text = m.replace(/^.*ERR_UNPROCESSABLE:?\s*/, "");
-    // an off module's refusal from the database (the record-kind trigger, 0144) is worded as the route's guard words it, so a
-    // person reads one module-off sentence wherever the refusal came from (review round 1, L3)
-    const off = moduleOffIn(text);
-    // a module that is not entitled (the record-kind trigger, set_module_state) is worded as the route's guard words it, with the
-    // module's name (T-ENT01-01)
-    const ent = entitlementIn(text);
-    const entModule = ent ? MODULES.find((x) => x.id === ent.module && x.switchable) : undefined;
-    return new DomainError("UNPROCESSABLE", off ? moduleOffMessage(off) : ent && entModule ? entitlementMessage(entModule, ent.reason) : text);
-  }
-  return new Error(`database error: ${m || "unknown"}`);
+  const tagged = leadingErrTag(m);
+  // an untagged message, or one whose tag is not at the start, is not a client error
+  if (!tagged) return new Error(`database error: ${m || "unknown"}`);
+  const { tag, text } = tagged;
+  if (tag === "MAINTENANCE") return new DomainError("UNAVAILABLE", text);
+  if (tag === "FORBIDDEN") return new DomainError("FORBIDDEN", text || undefined);
+  if (tag === "NOT_FOUND") return new DomainError("NOT_FOUND");
+  if (tag === "CONFLICT") return new DomainError("CONFLICT", text);
+  if (tag === "STALE") return new DomainError("STALE", text);
+  // an off module's refusal from the database (the record-kind trigger, 0144) is worded as the route's guard words it, so a
+  // person reads one module-off sentence wherever the refusal came from (review round 1, L3)
+  const off = moduleOffIn(text);
+  // a module that is not entitled (the record-kind trigger, set_module_state) is worded as the route's guard words it, with the
+  // module's name (T-ENT01-01)
+  const ent = entitlementIn(text);
+  const entModule = ent ? MODULES.find((x) => x.id === ent.module && x.switchable) : undefined;
+  return new DomainError("UNPROCESSABLE", off ? moduleOffMessage(off) : ent && entModule ? entitlementMessage(entModule, ent.reason) : text);
 }

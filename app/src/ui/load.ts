@@ -1,6 +1,7 @@
 // Server-side page loaders: identity from the session cookie, reads through the view functions (per-call checks).
 import { cache } from "react";
 import { currentUserId, transitionClient } from "@/db/server";
+import { leadingErrTag } from "@/domain/errors";
 import { readAdmissionEnds } from "@/domain/membership";
 import { MODULES, PART_OPERATIONS, hiddenWhy, moduleOf, moduleStates, offeredIn, switchableIds, type Hidden, type ModuleStates } from "@/domain/modules";
 import { projectRoles, type RoleId } from "@/ui/roles";
@@ -45,7 +46,13 @@ export async function loadView<T>(fn: string, args: Record<string, unknown>): Pr
   if (!actorId) return { actorId: null };
   const { data, error } = await transitionClient().rpc(fn, { ...args, p_actor: actorId });
   // a malformed id (the uuid cast fails) names nothing: 404 like a missing one, not a failed read (REC-AUDIT-005 ui-server-1#2)
-  if (error) return { actorId, error: error.message.includes("ERR_FORBIDDEN") ? "FORBIDDEN" : error.message.includes("ERR_NOT_FOUND") || error.message.includes("invalid input syntax for type uuid") ? "NOT_FOUND" : "ERROR" };
+  // only the ERR_ tag at the start of the message decides the kind, so a tag that the message echoes is text; the cast's own
+  // message also counts only at the start (god02-errors-includes)
+  if (error) {
+    const tag = leadingErrTag(error.message)?.tag;
+    const badId = !tag && (error.message ?? "").startsWith("invalid input syntax for type uuid");
+    return { actorId, error: tag === "FORBIDDEN" ? "FORBIDDEN" : tag === "NOT_FOUND" || badId ? "NOT_FOUND" : "ERROR" };
+  }
   return { actorId, data: data as T };
 }
 
