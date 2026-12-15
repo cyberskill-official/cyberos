@@ -463,9 +463,10 @@ GRANT_MIGRATION = ("app/supabase/migrations", "_approval_inbox.sql")   # the dir
 GRANT_ROUTES = "app/src/app/api/v1/requests"   # every path under it
 # the files of the runner's grant check (T-RUN01-03; REQ-RUN-01, plan §31 item 8): each file that supplies an input of the
 # grant check. runner.mjs gives the judged head, the store and the agent account; runner_merge.mjs has the merge rule and the
-# grant check; runner_github.mjs has the code host's approval and check read-backs and its merge. Any change of one, a deletion
+# grant check; runner_github.mjs has the code host's approval and check read-backs and its merge; runner_isolation.mjs has the
+# isolation probe, the runner's signed commits and the [roles] god check (revision v0.31 R1, R4). Any change of one, a deletion
 # or a rename included, is dangerous. The comparison is casefolded.
-RUNNER_GRANT_FILES = ("app/cli/runner.mjs", "app/cli/runner_merge.mjs", "app/cli/runner_github.mjs")
+RUNNER_GRANT_FILES = ("app/cli/runner.mjs", "app/cli/runner_merge.mjs", "app/cli/runner_github.mjs", "app/cli/runner_isolation.mjs")
 RECORDS_KEYS = ("decisions", "progress", "standing")   # sdd/sdd.toml [paths]: the three records files
 
 

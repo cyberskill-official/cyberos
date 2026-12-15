@@ -7,13 +7,15 @@
 // push, merge or write. The merge rule: auto-merge only at zero review findings; the auto-merge read-back before each push; a
 // dangerous pull request waits for S's grant of the runner's own dangerous_merge request and for the approval read-back; after a
 // push the runner raises a new request, which makes each earlier pending one of its own agent account stale; the runner uses only
-// its own agent account's requests; the rerun when the base moved; the stop switch before a merge; push and open only where a
-// condition of REQ-RUN-01 is false. No test calls a real code host or the network. Security-sensitive (key handling and access
-// rules): reviewed at high effort.
+// its own agent account's requests; the stop switch before a merge; push and open only where a condition of REQ-RUN-01 is false.
+// Revision v0.31 (DEC-522 to DEC-526, DEC-528): the start probe of the isolation (R1), the review session and its comment (R2), the
+// spending request at a cap (R3), the runner's own signed commits from the worktree's files and the [roles] god check (R4), the
+// signed merge of a moved base (R5) and the project of the evidence's package (R7). No test calls a real code host or the network.
+// Security-sensitive (key handling and access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,10 +35,12 @@ import { GET as workItemsRoute } from "@/app/api/v1/work-items/route";
 import { POST as reportRoute } from "@/app/api/v1/work-items/[workItemId]/report/route";
 import { GET as requestsList, POST as raiseRoute } from "@/app/api/v1/requests/route";
 import { POST as grantRoute } from "@/app/api/v1/requests/[requestId]/grant/route";
-import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance, branchName, checkRunnerConfig, newRunner, runAgent, runRunner, runnerApi, runnerTick,
-  storePath, type Runner } from "../../cli/runner.mjs";
-import { approvalCovers, execFile, gitEnv, GIT_SAFE_ENV, grantCovers, MERGE_STEPS, mergeStep, REVIEW_CHECK, GATE_CHECK, type CheckRun, type CodeHost, type Findings,
-  type Review, type Run } from "../../cli/runner_merge.mjs";
+import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
+import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
+  runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
+import { approvalCovers, execFile, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK, type CheckRun,
+  type CodeHost, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
+import { godList, listsLogin, probeIsolation, PROBE_RESULTS } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
 
@@ -51,7 +55,7 @@ const send = (method: string, url: string, body: unknown) =>
   new Request(`http://test.local${url}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const later = (days = 30) => new Date(Date.now() + days * 864e5).toISOString();
 const f = teamFixtures(() => state.db!);
-let project: string; let profile: string;
+let project: string; let profile: string; let approverId: string;
 
 // ---------- the installation: the real routes over PGlite, signed in by the bearer only ----------
 type Handler = (req: Request, c: { params: Promise<Record<string, string>> }) => Promise<Response>;
@@ -60,6 +64,7 @@ const ROUTES: Array<[string, string, Handler]> = [
   ["POST", "/api/v1/runners/me/heartbeat", heartbeatRoute as unknown as Handler], ["POST", "/api/v1/runners/me/spend", spendRoute as unknown as Handler],
   ["GET", "/api/v1/work-items", workItemsRoute as unknown as Handler], ["GET", "/api/v1/work-items/[workItemId]", workItemRoute as unknown as Handler], ["POST", "/api/v1/work-items/[workItemId]/report", reportRoute as unknown as Handler],
   ["GET", "/api/v1/requests", requestsList as unknown as Handler], ["POST", "/api/v1/requests", raiseRoute as unknown as Handler],
+  ["GET", "/api/v1/packages/[packageId]", packageRoute as unknown as Handler],
 ];
 type Seen = { method: string; path: string; body: unknown };
 /** The fetch of the runner: each call to ORIGIN goes to its route handler with no session. `deliveries` records the evidence
@@ -102,9 +107,11 @@ async function newAgent(name: string): Promise<Agent> {
 }
 /** S (or the project's approver) makes a work item; `plan` is what the coding agent double does. */
 type Plan = { files?: Record<string, string>; calls?: number[]; summary?: string; exit?: number; evidence?: unknown; request?: unknown;
-  replaceHead?: boolean; gitConfig?: string[][] };
+  replaceHead?: boolean; gitConfig?: string[][]; links?: Record<string, string>; after?: Record<string, string> };
 const workItem = async (a: Agent, repo: string, plan: Plan, task = "T-EX-01") =>
   (await rpc("create_work_item", [project, a.id, repo, "main", task, JSON.stringify(plan), false, U.stephen, rid()])).work_item.id as string;
+/** A package of `projectId`, made by its approver `by` (R7: the runner reads its project before it submits evidence). */
+const packageIn = async (projectId: string, by = approverId) => (await rpc("create_package", [projectId, `Package ${randomUUID().slice(0, 8)}`, by, rid()])).package_id as string;
 const itemOf = async (id: string) => (await q<{ state: string; progress: string | null; claimed_by: string | null }>(
   `select work_item_state(w) as state, progress, claimed_by from work_items w where id = $1`, [id]))[0];
 const requestsOf = async (a: Agent) => q<{ id: string; state: string; subject: { head_sha: string; pull_request: number } }>(
@@ -158,10 +165,10 @@ type Pr = { number: number; branch: string; base: string; state: string; merged:
  *  calls that the tests check (each push is logged by the git wrapper). */
 function codeHost(fx: Fixture) {
   const log: string[] = [];
-  const st = { login: AGENT_LOGIN, required: [GATE_CHECK, REVIEW_CHECK], prs: new Map<number, Pr>(), next: 1, findings: null as Findings,
+  const st = { login: AGENT_LOGIN, required: [GATE_CHECK, REVIEW_CHECK], prs: new Map<number, Pr>(), next: 1, comments: [] as IssueComment[],
     reviews: [] as Review[], checks: new Map<string, CheckRun[]>(), runs: [] as { id: number; started_at: string; base_sha?: string | null }[],
-    tipAt: "2000-01-01T00:00:00Z", reran: [] as number[], merged: [] as string[], autoMerged: [] as string[], remoteUrl: fx.bare,
-    failOpen: false, openFailures: [] as number[], findingsFailures: [] as number[] };
+    tipAt: "2000-01-01T00:00:00Z", merged: [] as string[], autoMerged: [] as string[], remoteUrl: fx.bare,
+    failOpen: false, openFailures: [] as number[], commentFailures: [] as number[], files: new Map<string, string | null | Error>(), extraRepos: [] as string[] };
   const headOf = (branch: string) => git(fx.bare, "rev-parse", `refs/heads/${branch}`);
   const host: CodeHost = {
     login: async () => st.login,
@@ -180,21 +187,30 @@ function codeHost(fx: Fixture) {
       log.push("read-pr"); const p = st.prs.get(n)!;
       return { ...p, head: headOf(p.branch), url: `https://code.example.test/${repo}/pull/${n}` };
     },
-    reviewFindings: async () => {
-      const failure = st.findingsFailures.shift();
-      if (failure) throw new CodeHostError("refused", `GET review answered HTTP ${failure}`, failure);
-      return st.findings;
+    issueComments: async () => {
+      const failure = st.commentFailures.shift();
+      if (failure) throw new CodeHostError("refused", `GET comments answered HTTP ${failure}`, failure);
+      return st.comments.map((c) => ({ ...c }));
     },
+    postComment: async (_repo, _n, body) => {
+      log.push("comment"); const at = new Date().toISOString();
+      st.comments.push({ login: st.login, body, created_at: at, updated_at: at });
+    },
+    disableAutoMerge: async (_repo, n) => { log.push("auto-merge-off"); st.prs.get(n)!.autoMerge = false; },
     reviews: async () => st.reviews,
     checks: async (_repo, sha) => st.checks.get(sha) ?? [],
     enableAutoMerge: async (_repo, n, head) => { log.push("auto-merge"); st.prs.get(n)!.autoMerge = true; st.autoMerged.push(head); },
     merge: async (_repo, n, head) => { log.push("merge"); const p = st.prs.get(n)!; p.merged = true; p.state = "closed"; st.merged.push(head); },
     reviewRuns: async () => st.runs,
-    rerun: async (_repo, id) => {
-      log.push("rerun"); st.reran.push(id);
-      Object.assign(st.runs.find((r) => r.id === id)!, { started_at: new Date().toISOString(), base_sha: headOf("main") });
-    },
     branchTip: async (_repo, b) => ({ sha: headOf(b), at: st.tipAt }),
+    listRepositories: async () => st.extraRepos.map((repo) => ({ repo, defaultBranch: "main" })),
+    repository: async (repo) => ({ repo, defaultBranch: "main" }),
+    fileAt: async (repo, _ref, path) => {
+      const f = st.files.get(repo);
+      if (f instanceof Error) throw f;
+      if (f !== undefined) return f;
+      return git(fx.bare, "show", `main:${path}`);
+    },
   };
   return { host, st, log };
 }
@@ -208,7 +224,7 @@ const green = (h: ReturnType<typeof codeHost>, head: string, fx: Fixture) => {
 const AGENT_JS = `
 import { createInterface } from "node:readline";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const next = async () => JSON.parse((await lines.next()).value);
@@ -229,13 +245,48 @@ if (files.length) {
 for (const [k, v] of plan.gitConfig ?? []) execFileSync("git", ["config", k, v]);
 if (plan.replaceHead) execFileSync("git", ["replace", "-f", "HEAD", "HEAD~1"]);
 say({ event: "progress", text: "[agent] the work is committed" });
-const secrets = ${JSON.stringify(["CYBEROS_AGENT_CREDENTIAL", "CYBEROS_CODE_HOST_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CYBEROS_RUNNER_GIT_HOST"])}.filter((k) => k in process.env);
+for (const [p, t] of Object.entries(plan.links ?? {})) symlinkSync(t, p);
+for (const [p, c] of Object.entries(plan.after ?? {})) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); }
+const secrets = ${JSON.stringify(["CYBEROS_AGENT_CREDENTIAL", "CYBEROS_CODE_HOST_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CYBEROS_RUNNER_GIT_HOST",
+  "SSH_AUTH_SOCK", "EXAMPLE_API_KEY"])}.filter((k) => k in process.env);
 say({ event: "result", summary: plan.summary ?? "work", evidence: plan.evidence, request: plan.request, secrets });
 process.exit(plan.exit ?? 0);
 `;
 let agentScript: string;
 
-type Setup = { a: Agent; fx: Fixture; h: ReturnType<typeof codeHost>; r: Runner; inst: ReturnType<typeof installation>; runs: { cmd: string; args: string[]; env?: Record<string, string | undefined> }[] };
+// ---------- the review session's test double (R2) ----------
+// It reads its first line {review}, and its answer from the file that its argument names: {high, medium, low, calls?}, {exit: n} or
+// {none: true} (no result line). It writes the files that it sees into `seen` of that file's folder.
+const REVIEW_JS = `
+import { createInterface } from "node:readline";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+const next = async () => JSON.parse((await lines.next()).value);
+const say = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
+const { review } = await next();
+const file = process.argv[2];
+const a = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { high: 0, medium: 0, low: 0 };
+writeFileSync(join(dirname(file), "seen.json"), JSON.stringify({ head: review.head, base: review.base, hasDiff: review.diff.length > 0,
+  files: existsSync("app/a.ts"), secrets: Object.keys(process.env).filter((k) => /TOKEN|CREDENTIAL|API_KEY|SSH_AUTH_SOCK/.test(k)) }));
+for (const usd of a.calls ?? []) {
+  say({ event: "model_call", phase: "before", usd: 0 }); if (!(await next()).ok) process.exit(3);
+  say({ event: "model_call", phase: "after", usd }); if (!(await next()).ok) process.exit(3);
+}
+if (a.exit !== undefined) process.exit(a.exit);
+if (!a.none) say({ event: "result", review: { high: a.high, medium: a.medium, low: a.low }, summary: "The review session's findings." });
+process.exit(0);
+`;
+let reviewScript: string; let signingKey: string; let signingPub: string;
+const SIGNER_EMAIL = "runner-bot@example.test";
+
+type Setup = { a: Agent; fx: Fixture; h: ReturnType<typeof codeHost>; r: Runner; inst: ReturnType<typeof installation>; runs: { cmd: string; args: string[]; env?: Record<string, string | undefined> }[];
+  reviewFile: string; answer: (a: Record<string, unknown>) => void };
+/** The runner's config for a fixture: the wrapper /usr/bin/env runs the doubles as the same OS user (the start probe refuses it,
+ *  so the tests that tick call newRunner, not runRunner). */
+const configOf = (fx: Fixture, repositories: string[], reviewFile: string): RunnerConfig => ({ installation: ORIGIN, store: fx.store, repositories,
+  worktrees: fx.worktrees, agent: [process.execPath, agentScript], review: [process.execPath, reviewScript, reviewFile],
+  isolation: { wrapper: ["/usr/bin/env"], node: process.execPath }, signing: { key: signingKey, name: AGENT_LOGIN, email: SIGNER_EMAIL } });
 /** A new agent account with a ready runner, a fixture repository, the code host's double and the runner over the real API. */
 async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void>; failSpend?: boolean; repositories?: string[]; failPushes?: number } = {}): Promise<Setup> {
   const a = await newAgent(`Runner agent ${randomUUID().slice(0, 8)}`);
@@ -253,10 +304,11 @@ async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void>; f
     return execFile(cmd, args, opt);
   };
   const api = await runnerApi({ installation: ORIGIN, credential: a.credential, fetchImpl: inst.fetchImpl });
-  const env = { ...process.env, [RUNNER_ENV.credential]: a.credential, [RUNNER_ENV.token]: TOKEN, GH_TOKEN: "test-gh-0000", GITHUB_TOKEN: "test-gh-0000" };
-  const r = newRunner({ api, host: h.host, token: TOKEN, run, env,
-    config: { installation: ORIGIN, store: fx.store, repositories: o.repositories ?? [fx.repo], worktrees: fx.worktrees, agent: [process.execPath, agentScript] } });
-  return { a, fx, h, r, inst, runs };
+  const env = { ...process.env, [RUNNER_ENV.credential]: a.credential, [RUNNER_ENV.token]: TOKEN, GH_TOKEN: "test-gh-0000", GITHUB_TOKEN: "test-gh-0000",
+    SSH_AUTH_SOCK: "/nonexistent/agent.sock", EXAMPLE_API_KEY: "test-key-0000" };
+  const reviewFile = join(mkdtempSync(join(tmpdir(), "cyberos-review-")), "answer.json");
+  const r = newRunner({ api, host: h.host, token: TOKEN, run, env, config: configOf(fx, o.repositories ?? [fx.repo], reviewFile) });
+  return { a, fx, h, r, inst, runs, reviewFile, answer: (x) => writeFileSync(reviewFile, JSON.stringify(x)) };
 }
 const headOf = (s: Setup, branch = "runner/t-ex-01") => git(s.fx.bare, "rev-parse", `refs/heads/${branch}`);
 const DANGEROUS = { ".github/workflows/x.yml": "name: x\n" };
@@ -265,18 +317,26 @@ const ORDINARY = { "app/b.ts": "export const b = 2;\n" };
 beforeAll(async () => {
   await boot();
   const approver = await f.person("Runner approver");
+  approverId = approver;
   ({ project } = await f.project(approver, []));
   profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, 'T1') returning id`, [`runner-${randomUUID()}`]))[0].id;
   await q(`update org_policy set cap_usd = 100000 where id = 1`);
   const dir = mkdtempSync(join(tmpdir(), "cyberos-agent-"));
   agentScript = join(dir, "agent.mjs");
   writeFileSync(agentScript, AGENT_JS);
+  reviewScript = join(dir, "review.mjs");
+  writeFileSync(reviewScript, REVIEW_JS);
+  // the runner's own signing key: a test key with no passphrase, made for this run only (synthetic, LSN-029)
+  signingKey = join(dir, "runner_signing");
+  execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", SIGNER_EMAIL, "-f", signingKey]);
+  signingPub = readFileSync(`${signingKey}.pub`, "utf8").trim();
 }, 120_000);
 
 describe("the runner contract (AC-RUN-01): claim, worktree, spending, push, pull request, evidence", () => {
   it("claims a work item, works in its own worktree, reports spending before and after each model call, pushes with its own token and opens a pull request", async () => {
     const s = await setup();
-    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.25, 0.5], summary: "Add b", evidence: { packageId: "00000000-0000-4000-8000-000000000001", delivery: { note: "the evidence" } } });
+    const pkg = await packageIn(project);
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.25, 0.5], summary: "Add b", evidence: { packageId: pkg, delivery: { note: "the evidence" } } });
     const t = await runnerTick(s.r);
     expect(t.claimed?.id).toBe(id);
     // spending: a report before and after each model call, counted against the runner
@@ -288,16 +348,20 @@ describe("the runner contract (AC-RUN-01): claim, worktree, spending, push, pull
     expect(git(s.fx.bare, "show", "--format=%s", "-s", headOf(s))).toBe("Add b");
     expect(s.h.log).toContain("open");
     // the evidence the agent gave is submitted as a delivery of its package
-    expect(s.inst.deliveries).toEqual([{ packageId: "00000000-0000-4000-8000-000000000001", body: { note: "the evidence", requestId: expect.any(String) } }]);
-    // the work item is reported: an ordinary pull request with no review yet waits for the review
-    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
+    expect(s.inst.deliveries).toEqual([{ packageId: pkg, body: { note: "the evidence", requestId: expect.any(String) } }]);
+    // the runner read the package's project before it pushed (R7)
+    const read = s.inst.seen.findIndex((x) => x.method === "GET" && x.path === `/api/v1/packages/${pkg}`);
+    expect(read).toBeGreaterThanOrEqual(0);
+    // the review session reviewed the head, and the runner posted its comment; the records check has not run yet
+    expect(s.h.st.comments.map((c) => c.body.split("\n")[0])).toEqual([reviewLine(headOf(s), { high: 0, medium: 0, low: 0 })]);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\] /);
   });
 
   it("holds its two credentials apart: the coding agent never gets them, and the token is never on a command line", async () => {
     const s = await setup();
     await workItem(s.a, s.fx.repo, { files: ORDINARY });
     const t = await runnerTick(s.r);
-    expect(t.outcome?.step).toBe("waiting_review");
+    expect(t.outcome?.step).toBe("waiting_checks");
     const held = [...s.r.held.values()][0];
     expect((held.ran as { result: { secrets: string[] } }).result.secrets).toEqual([]);
     expect(AGENT_ENV_REMOVED).toEqual(expect.arrayContaining([RUNNER_ENV.credential, RUNNER_ENV.token, "GH_TOKEN", "GITHUB_TOKEN"]));
@@ -377,7 +441,7 @@ describe("the runner contract (AC-RUN-01): claim, worktree, spending, push, pull
     const s = await setup();
     await workItem(s.a, s.fx.repo, { files: ORDINARY, request: { kind: "dangerous_merge", subject: { repository: "x/y", pull_request: 9, head_sha: "c".repeat(40) },
       reason: "r", ifGranted: "g", ifDeclined: "d" } });
-    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_review");
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
     expect(await requestsOf(s.a)).toEqual([]);
   });
 
@@ -394,20 +458,21 @@ describe("the runner contract (AC-RUN-01): claim, worktree, spending, push, pull
 
 describe("the merge rule for a pull request that is not dangerous (REQ-MERGE-03; plan section 31 item 7)", () => {
   it("turns on auto-merge only at zero review findings, lows included", async () => {
+    // a review of the head with one low finding: the item ends, and auto-merge stays off
+    const f1 = await setup();
+    f1.answer({ high: 0, medium: 0, low: 1 });
+    const low = await workItem(f1.a, f1.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(f1.r)).outcome?.step).toBe("review_findings");
+    expect(f1.h.st.comments.map((c) => c.body.split("\n")[0])).toEqual([reviewLine(headOf(f1), { high: 0, medium: 0, low: 1 })]);
+    expect(f1.h.log).not.toContain("auto-merge");
+    expect(await itemOf(low)).toMatchObject({ state: "done" });
+    expect((await itemOf(low)).progress).toMatch(/^\[runner:review_findings\] /);
+    // a clean review: the runner waits for the records check, and turns on auto-merge when it passes
     const s = await setup();
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
-    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_review");
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
     const head = headOf(s);
-    s.h.st.findings = { head, high: 0, medium: 0, low: 1 };
-    await runnerTick(s.r);
     expect(s.h.log).not.toContain("auto-merge");
-    s.h.st.findings = { head: "f".repeat(40), high: 0, medium: 0, low: 0 };   // a review of another commit
-    await runnerTick(s.r);
-    expect(s.h.log).not.toContain("auto-merge");
-    s.h.st.findings = { head, high: 0, medium: 0, low: 0 };
-    await runnerTick(s.r);   // the records check has not run: no auto-merge
-    expect(s.h.log).not.toContain("auto-merge");
-    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\] /);
     s.h.st.checks.set(head, [{ name: "records", conclusion: "failure" }]);
     await runnerTick(s.r);
     expect(s.h.log).not.toContain("auto-merge");
@@ -417,6 +482,7 @@ describe("the merge rule for a pull request that is not dangerous (REQ-MERGE-03;
     expect(s.h.st.autoMerged).toEqual([head]);
     expect(await itemOf(id)).toMatchObject({ state: "done" });
     expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+    expect(s.h.st.comments.length).toBe(1);   // one review session for the head
     expect(await requestsOf(s.a)).toEqual([]);   // no dangerous_merge request for an ordinary pull request
   });
 
@@ -518,7 +584,7 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     expect(s.h.st.merged).toEqual([head]);
   });
 
-  it("reruns each review evidence run when the base moved after the last run, and merges on a later tick", async () => {
+  it("R5: when the base moved after the last review evidence run, it merges the base tip by a signed merge commit and reruns nothing", async () => {
     const s = await setup();
     await workItem(s.a, s.fx.repo, { files: DANGEROUS });
     await runnerTick(s.r);
@@ -527,23 +593,53 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     green(s.h, head, s.fx);
     s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }];
     const oldBase = git(s.fx.bare, "rev-parse", "refs/heads/main");
-    s.h.st.runs = [{ id: 81, started_at: "2030-01-01T00:00:00Z", base_sha: oldBase }, { id: 82, started_at: "2030-01-02T00:00:00Z", base_sha: oldBase }];
-    moveBase(s.fx);   // the runs used the old base commit, though they started after the new tip's commit time
+    s.h.st.runs = [{ id: 81, started_at: "2030-01-01T00:00:00Z", base_sha: oldBase }];
+    moveBase(s.fx);   // the run used the old base commit, though it started after the new tip's commit time
+    const newBase = git(s.fx.bare, "rev-parse", "refs/heads/main");
+    expect((await runnerTick(s.r)).claimed).toBeNull();
+    const merged = headOf(s);
+    expect(merged).not.toBe(head);
+    expect(git(s.fx.bare, "log", "-1", "--format=%P", merged)).toBe(`${head} ${newBase}`);
+    expect(git(s.fx.bare, "log", "-1", "--format=%cn", merged)).toBe(AGENT_LOGIN);
+    expect(s.h.st.merged).toEqual([]);
+    const held = [...s.r.held.values()][0];
+    expect(held.last).toMatchObject({ step: "base_updated" });
+    // the new head needs all again: a new review session, and a new dangerous_merge request that makes the earlier one stale
     await runnerTick(s.r);
-    expect(s.h.st.reran).toEqual([81, 82]);
+    expect((await requestsOf(s.a)).map((x) => [x.subject.head_sha, x.state])).toEqual([[head, "granted"], [merged, "pending"]]);
+    expect(s.h.st.comments.map((c) => c.body.split("\n")[0])).toEqual([reviewLine(head, { high: 0, medium: 0, low: 0 }), reviewLine(merged, { high: 0, medium: 0, low: 0 })]);
     expect(s.h.log).not.toContain("merge");
-    await runnerTick(s.r);   // the runs used the base's tip now
-    expect(s.h.st.merged).toEqual([head]);
+    await sGrants((await requestsOf(s.a))[1].id);
+    green(s.h, merged, s.fx);
+    s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: merged }];
+    await runnerTick(s.r);
+    expect(s.h.st.merged).toEqual([merged]);
+  });
+
+  it("R5: a moved base that does not merge without a conflict ends the item with base_conflict, and nothing is pushed", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: { ...DANGEROUS, "app/a.ts": "export const a = 2;\n" } });
+    await runnerTick(s.r);
+    const head = headOf(s);
+    await sGrants((await requestsOf(s.a))[0].id);
+    green(s.h, head, s.fx);
+    s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }];
+    moveBase(s.fx, { "app/a.ts": "export const a = 3;\n" });
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    expect(s.h.log).not.toContain("push");
+    expect(headOf(s)).toBe(head);
+    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:base_conflict\] /);
   });
 
   it("judges again when the base moved: a pull request that became dangerous gets its dangerous_merge request and waits for S", async () => {
     const s = await setup();
     await workItem(s.a, s.fx.repo, { files: ORDINARY });
-    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_review");
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
     const head = headOf(s);
     // the base tip makes app/b.ts an approved text, so the same change is dangerous now
     moveBase(s.fx, { "sdd/sdd.toml": `[roles]\nagent_account = "${AGENT_LOGIN}"\n\n[review]\napprovers = ["${APPROVER_LOGIN}"]\n\n[approved]\npaths = ["app/b.ts"]\n` });
-    s.h.st.findings = { head, high: 0, medium: 0, low: 0 };
     await runnerTick(s.r);
     expect(s.h.log).not.toContain("auto-merge");
     expect((await requestsOf(s.a)).map((x) => [x.subject.head_sha, x.state])).toEqual([[head, "pending"]]);
@@ -566,7 +662,7 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     // the merge step reads the switch itself right before the merge: a stop set after the tick's read stops it too
     const h = s.r.held.get(id)!;
     const step = await mergeStep({ host: s.h.host, repo: s.fx.repo, pr: 1, cond: h.cond!, head, base: "main", agentAccount: s.a.id,
-      mayWrite: s.r.api.mayWrite, raised: s.r.api.raised });
+      mayWrite: s.r.api.mayWrite, raised: s.r.api.raised, review: async () => ({}), update: async () => ({ step: "base_updated" }) });
     expect(step).toMatchObject({ step: "stopped", refusal: "agent:runner_stopped" });
     expect(s.h.log).not.toContain("merge");
     await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
@@ -588,7 +684,7 @@ describe("push and open only where a condition of REQ-RUN-01 is false", () => {
   };
   it("its login on the code host is not the project's agent account", async () => {
     const s = await setup();
-    s.h.st.login = "someone-else"; s.h.st.findings = { head: "", high: 0, medium: 0, low: 0 };
+    s.h.st.login = "someone-else";
     await openOnly(s, DANGEROUS, "login_not_agent_account");
   });
   it("the base branch's ruleset does not require the review check", async () => {
@@ -623,7 +719,7 @@ describe("the declarations and the code host on GitHub (DEC-248 clause 1; no net
     }
   });
 
-  it("githubHost calls only the API's origin with the token, reads the required checks, merges with the head's sha, and reads no review form", async () => {
+  it("githubHost calls only the API's origin with the token, reads the required checks, merges with the head's sha, and reads and posts issue comments", async () => {
     const calls: { method: string; url: string; auth: string | null; body: unknown }[] = [];
     const fetchImpl: typeof fetch = async (input, init) => {
       const req = new Request(input as string, init);
@@ -631,16 +727,27 @@ describe("the declarations and the code host on GitHub (DEC-248 clause 1; no net
       expect(init?.redirect).toBe("error");
       if (req.url.includes("/rules/branches/")) return Response.json([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "gate" }, { context: "review-evidence" }] } }, { type: "pull_request" }]);
       if (req.url.endsWith("/merge")) return Response.json({ merged: true });
+      if (req.url.includes("/issues/7/comments") && req.method === "GET") return Response.json([{ id: 1, user: { login: AGENT_LOGIN }, body: "b", created_at: "t", updated_at: "t" }]);
+      if (req.url.includes("/contents/")) return req.url.includes("missing") ? new Response("{}", { status: 404 }) : Response.json({ type: "file", encoding: "base64", content: Buffer.from("[roles]\n").toString("base64") });
       return Response.json({});
     };
     const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
     expect(await g.requiredChecks("example-org/repo", "impl/first-wave")).toEqual(["gate", "review-evidence"]);
     await g.merge("example-org/repo", 7, "b".repeat(40));
-    expect(await g.reviewFindings("example-org/repo", 7, "b".repeat(40))).toBe("form_open");
+    expect(await g.issueComments("example-org/repo", 7)).toEqual([{ id: 1, login: AGENT_LOGIN, body: "b", created_at: "t", updated_at: "t" }]);
+    await g.postComment("example-org/repo", 7, "Independent agent review");
+    expect(await g.fileAt("example-org/repo", "main", "sdd/sdd.toml")).toBe("[roles]\n");
+    expect(await g.fileAt("example-org/repo", "main", "missing/sdd.toml")).toBeNull();
+    await expect(g.listRepositories()).rejects.toThrow(/not a list/);   // an answer that is not a list fails closed
     expect(g.remote("example-org/repo")).toEqual({ url: "https://code.example.test/example-org/repo.git", host: "code.example.test" });
     expect(calls.map((c) => [c.method, new URL(c.url).origin + new URL(c.url).pathname])).toEqual([
       ["GET", "https://api.example.test/repos/example-org/repo/rules/branches/impl/first-wave"],
-      ["PUT", "https://api.example.test/repos/example-org/repo/pulls/7/merge"]]);
+      ["PUT", "https://api.example.test/repos/example-org/repo/pulls/7/merge"],
+      ["GET", "https://api.example.test/repos/example-org/repo/issues/7/comments"],
+      ["POST", "https://api.example.test/repos/example-org/repo/issues/7/comments"],
+      ["GET", "https://api.example.test/repos/example-org/repo/contents/sdd/sdd.toml"],
+      ["GET", "https://api.example.test/repos/example-org/repo/contents/missing/sdd.toml"],
+      ["GET", "https://api.example.test/user/repos"]]);
     expect(calls.every((c) => c.auth === `Bearer ${TOKEN}`)).toBe(true);
     expect(calls[1].body).toEqual({ merge_method: "merge", sha: "b".repeat(40) });
     for (const bad of ["../etc", "example-org/..", "./x", "a/b/c", "a"]) expect(() => g.remote(bad)).toThrow(/bad_repository/);
@@ -661,7 +768,7 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     await workItem(s.a, s.fx.repo, { files: ORDINARY, summary: "Add b", replaceHead: true, gitConfig: [
       [`url.${evil}.insteadOf`, s.fx.bare], ["http.proxy", "http://127.0.0.1:9"], ["http.sslVerify", "false"],
       ["http.curloptResolve", "code.example.test:443:127.0.0.1"], ["core.hooksPath", join(s.fx.root, "hooks")]] });
-    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_review");
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
     // the push carried the agent's real commit, not the replacement, to the code host's repository, not the rewritten address
     expect(git(s.fx.bare, "show", "--format=%s", "-s", headOf(s))).toBe("Add b");
     expect(git(evil, "for-each-ref")).toBe("");
@@ -682,7 +789,7 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     git(w, "commit", "-q", "-am", "alt"); git(w, "push", "-q", store, "HEAD:refs/heads/alt");
     git(store, "replace", git(s.fx.bare, "rev-parse", "refs/heads/main"), git(store, "rev-parse", "refs/heads/alt"));
     await workItem(s.a, s.fx.repo, { files: ORDINARY });
-    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_review");   // not dangerous: no waiting_grant
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");   // not dangerous: no waiting_grant
     expect(await requestsOf(s.a)).toEqual([]);
   });
 
@@ -697,7 +804,7 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     const h = s.r.held.get(id)!;
     s.h.log.length = 0;
     const step = await mergeStep({ host: s.h.host, repo: s.fx.repo, pr: 1, cond: h.cond!, head: "0".repeat(40), base: "main",
-      agentAccount: s.a.id, mayWrite: s.r.api.mayWrite, raised: s.r.api.raised });
+      agentAccount: s.a.id, mayWrite: s.r.api.mayWrite, raised: s.r.api.raised, review: async () => ({}), update: async () => ({ step: "base_updated" }) });
     expect(step.step).toBe("head_moved");
     expect(s.h.log).toEqual(["read-pr"]);
     s.h.st.prs.get(1)!.base = "other";
@@ -727,7 +834,7 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     expect(s.r.held.size).toBe(0);
     s.h.st.remoteUrl = s.fx.bare;
     const held = await workItem(s.a, s.fx.repo, { files: ORDINARY }, "T-EX-02");
-    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_review");
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
     // a new process of the same runner: it reports the held item done before it claims
     const again = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, config: s.r.config, env: process.env });
     const next = await workItem(s.a, s.fx.repo, { files: ORDINARY }, "T-EX-03");
@@ -737,14 +844,43 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     expect(t.claimed?.id).toBe(next);
   });
 
-  it("M-6: while the review form is open, the item ends with review_form_open and auto-merge stays off", async () => {
+  it("R2: a review session that fails, or gives no result, ends the item with review_failed; no comment is posted and auto-merge stays off", async () => {
+    for (const answer of [{ exit: 1 }, { none: true }]) {
+      const s = await setup();
+      s.answer(answer);
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+      expect((await runnerTick(s.r)).outcome?.step).toBe("review_failed");
+      expect(s.h.st.comments).toEqual([]);
+      expect(s.h.log).not.toContain("auto-merge");
+      expect(await itemOf(id)).toMatchObject({ state: "done" });
+    }
+  });
+
+  it("R2: the review session gets the head's files and its diff, no credential, and its spending is reported", async () => {
     const s = await setup();
-    s.h.st.findings = "form_open";
-    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
-    expect((await runnerTick(s.r)).outcome?.step).toBe("review_form_open");
-    expect(s.h.log).not.toContain("auto-merge");
-    expect(await itemOf(id)).toMatchObject({ state: "done" });
-    expect((await itemOf(id)).progress).toMatch(/^\[runner:review_form_open\] .*run01-runner-review-form/);
+    s.answer({ high: 0, medium: 0, low: 0, calls: [0.125] });
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    const seen = JSON.parse(readFileSync(join(s.reviewFile, "..", "seen.json"), "utf8"));
+    expect(seen).toMatchObject({ head: headOf(s), base: git(s.fx.bare, "rev-parse", "refs/heads/main"), hasDiff: true, files: true, secrets: [] });
+    const spent = await q<{ usd: string }>(`select usd from runner_spend where runner_id = $1 order by at`, [s.a.runner]);
+    expect(spent.map((x) => Number(x.usd))).toEqual([0, 0.125]);
+  });
+
+  it("R2: only the latest comment of the form by the runner's own login, unedited, on the full head SHA, with 0/0/0 counts", () => {
+    const head = "a".repeat(40), at = "2030-01-01T00:00:00Z";
+    const c = (body: string, login = AGENT_LOGIN, updated = at): IssueComment => ({ login, body, created_at: at, updated_at: updated });
+    const clean = reviewLine(head, { high: 0, medium: 0, low: 0 });
+    expect(latestReview([c(clean)], AGENT_LOGIN)).toEqual({ head, high: 0, medium: 0, low: 0 });
+    expect(latestReview([c(clean)], "RUNNER-BOT")).toEqual({ head, high: 0, medium: 0, low: 0 });   // the login casefolded
+    expect(latestReview([c(clean, "someone-else")], AGENT_LOGIN)).toBeNull();   // another account
+    expect(latestReview([c(`Independent agent review (not human) - head ${head.slice(0, 12)}: 0 high, 0 medium, 0 low`)], AGENT_LOGIN)).toBeNull();   // a short SHA
+    expect(latestReview([c(`Agent review - head ${head}: 0 high, 0 medium, 0 low`)], AGENT_LOGIN)).toBeNull();   // another form
+    expect(latestReview([c(`${clean} and more`)], AGENT_LOGIN)).toBeNull();
+    expect(latestReview([c(clean), c(reviewLine(head, { high: 0, medium: 1, low: 0 }))], AGENT_LOGIN)).toMatchObject({ medium: 1 });   // a later comment with findings
+    expect(latestReview([c(clean, AGENT_LOGIN, "2030-01-02T00:00:00Z")], AGENT_LOGIN)).toBeNull();   // edited
+    expect(latestReview([c(clean), c("a note", AGENT_LOGIN, "2030-01-02T00:00:00Z")], AGENT_LOGIN)).toBeNull();   // a later edited comment
+    expect(latestReview([c(clean), c("a note")], AGENT_LOGIN)).toEqual({ head, high: 0, medium: 0, low: 0 });
   });
 
   it("L-1: a repository that the config does not name ends the item; the config keeps the store and the worktrees apart", async () => {
@@ -753,20 +889,28 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     expect((await runnerTick(s.r)).outcome?.step).toBe("no_repository");
     expect(await itemOf(id)).toMatchObject({ state: "done" });
     expect(s.h.log).not.toContain("push");
-    const ok = { installation: ORIGIN, store: "/srv/runner/store", repositories: ["a/b"], worktrees: "/srv/runner/wt", agent: ["x"] };
+    const ok = { installation: ORIGIN, store: "/srv/runner/store", repositories: ["a/b"], worktrees: "/srv/runner/wt", agent: ["x"], review: ["y"],
+      isolation: { wrapper: ["sudo", "-u", "agent", "--"] }, signing: { key: "/srv/runner/key", name: AGENT_LOGIN, email: SIGNER_EMAIL } };
     expect(checkRunnerConfig(ok)).toEqual(ok);
+    // R1, R2, R4: no wrapper, no review program, no signing key: the config is refused (fail closed)
+    for (const bad of [{ isolation: undefined }, { isolation: { wrapper: [] } }, { review: [] }, { signing: undefined }, { signing: { ...ok.signing, key: "key" } },
+      { signing: { ...ok.signing, email: "no address" } }]) expect(() => checkRunnerConfig({ ...ok, ...bad })).toThrow(/bad_config/);
     expect(() => checkRunnerConfig({ ...ok, worktrees: "/srv/runner/store/wt" })).toThrow(/bad_config/);
     expect(() => checkRunnerConfig({ ...ok, store: "relative" })).toThrow(/bad_config/);
     expect(() => checkRunnerConfig({ ...ok, repositories: ["../x"] })).toThrow(/bad_config/);
   });
 
-  it("H-1: runRunner keeps the two credentials and removes them from the environment that it reads", async () => {
+  it("H-1: runRunner keeps the two credentials and removes them from the environment that it reads; R1: as the same OS user it does not start", async () => {
     const a = await newAgent(`Runner agent ${randomUUID().slice(0, 8)}`);
     const dir = mkdtempSync(join(tmpdir(), "cyberos-runner-config-"));
     const configPath = join(dir, "runner.json");
-    writeFileSync(configPath, JSON.stringify({ installation: ORIGIN, store: join(dir, "store"), repositories: ["example-org/x"], worktrees: join(dir, "wt"), agent: ["true"] }));
+    writeFileSync(configPath, JSON.stringify({ installation: ORIGIN, store: join(dir, "store"), repositories: ["example-org/x"], worktrees: join(dir, "wt"), agent: ["true"],
+      review: ["true"], isolation: { wrapper: ["/usr/bin/env"], node: process.execPath }, signing: { key: signingKey, name: AGENT_LOGIN, email: SIGNER_EMAIL } }));
     const env: Record<string, string | undefined> = { PATH: process.env.PATH, [RUNNER_ENV.credential]: a.credential, [RUNNER_ENV.token]: TOKEN };
-    await runRunner({ configPath, once: true, env, fetchImpl: installation().fetchImpl, say: () => {} });
+    const inst = installation();
+    // the wrapper /usr/bin/env runs the probe as the runner's own OS user: it reads the runner's file, so the runner refuses to start
+    await expect(runRunner({ configPath, once: true, env, fetchImpl: inst.fetchImpl, say: () => {} })).rejects.toThrow(/\[runner:runner_not_isolated\] .*read_file/);
+    expect(inst.seen.some((x) => x.path === "/api/v1/runners/me/claim")).toBe(false);   // no item claimed
     expect(env[RUNNER_ENV.credential]).toBeUndefined();
     expect(env[RUNNER_ENV.token]).toBeUndefined();
   });
@@ -805,14 +949,14 @@ describe("review round of bb06f8cb6: the agent's process group, report ids, deli
     const s = await setup();
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
     await runnerTick(s.r);
-    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\] /);
     const head = headOf(s);
-    s.h.st.findings = { head, high: 0, medium: 0, low: 0 };
+    s.h.st.checks.set(head, [{ name: "records", conclusion: "failure" }]);
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:records_failed\] /);
+    s.h.st.checks.set(head, [{ name: "records", status: "in_progress", conclusion: null }]);
     await runnerTick(s.r);
     expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\] /);
-    s.h.st.findings = { head, high: 0, medium: 1, low: 0 };
-    await runnerTick(s.r);
-    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
   });
 
   it("M-3: a delivery that fails with an answer 4xx ends the item with deliver_failed; a bad branch name fails before the agent", async () => {
@@ -830,16 +974,19 @@ describe("review round of bb06f8cb6: the agent's process group, report ids, deli
     expect((await itemOf(bad)).progress).toMatch(/^\[runner:failed\] .*branch name/);
   });
 
-  it("L-1: an agent program that does not start ends the item with the step failed", async () => {
+  it("L-1: an agent program that does not start ends the item, and nothing is pushed", async () => {
     const s = await setup();
     s.r.config.agent = [join(s.fx.root, "no-such-agent")];
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
-    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
-    expect((await itemOf(id)).progress).toMatch(/^\[runner:failed\] .*agent_not_started/);
+    // the wrapper starts, and it cannot start the agent program: it exits with an error code
+    expect((await runnerTick(s.r)).outcome?.step).toBe("agent_failed");
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:agent_failed\] .*Code 127\./);
+    expect(s.h.log).not.toContain("push");
   });
 
   it("L-2: a folder whose name starts with two dots is inside; L-3: git gets no variable whose name starts with GIT_", () => {
-    const ok = { installation: ORIGIN, store: "/srv/w", repositories: ["a/b"], worktrees: "/srv/wt", agent: ["x"] };
+    const ok = { installation: ORIGIN, store: "/srv/w", repositories: ["a/b"], worktrees: "/srv/wt", agent: ["x"], review: ["y"], isolation: { wrapper: ["w"] },
+      signing: { key: "/srv/key", name: AGENT_LOGIN, email: SIGNER_EMAIL } };
     expect(() => checkRunnerConfig({ ...ok, worktrees: "/srv/w/..s" })).toThrow(/bad_config/);
     expect(checkRunnerConfig({ ...ok, worktrees: "/srv/w..s" })).toMatchObject({ worktrees: "/srv/w..s" });
     const env = gitEnv({ PATH: "/bin", GIT_DIR: "/x", GIT_CONFIG_PARAMETERS: "'a.b'='c'", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "k",
@@ -859,7 +1006,7 @@ describe("review round of 9cdf79152: transient delivery failures, merge-step err
     await runnerTick(s.r);
     expect(s.h.log).toEqual(expect.arrayContaining(["push", "open"]));
     expect(git(s.fx.bare, "show", "--format=%s", "-s", headOf(s))).toBe("Add b");
-    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\] /);
   });
 
   it("M-1: an answer 429 is tried again; a 403 of a rate limit is transient; a 422 is not", async () => {
@@ -868,7 +1015,7 @@ describe("review round of 9cdf79152: transient delivery failures, merge-step err
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
     expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
     await runnerTick(s.r);
-    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\] /);
     expect(rateLimited(403, "0", "")).toBe(true);
     expect(rateLimited(403, "12", "API rate limit exceeded for installation")).toBe(true);
     expect(rateLimited(403, "12", "Resource not accessible by integration")).toBe(false);
@@ -877,12 +1024,182 @@ describe("review round of 9cdf79152: transient delivery failures, merge-step err
 
   it("L-1: an answer 4xx of the merge step after the pull request exists is not a delivery failure", async () => {
     const s = await setup();
-    s.h.st.findingsFailures = [404];
+    s.h.st.commentFailures = [404];
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
     expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
     expect((await itemOf(id)).state).not.toBe("done");
     expect((await itemOf(id)).progress ?? "").not.toMatch(/deliver_failed/);
     await runnerTick(s.r);
-    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\] /);
+  });
+});
+
+describe("revision v0.31: isolation, signing, [roles] god, the spending request at a cap, the evidence's project", () => {
+  /** A run that answers the start probe with `out` (or an exit code), and runs each other program for real. */
+  const probeRun = (out: Record<string, boolean> | string | number): Run => async (cmd, args, opt) => {
+    if (args.includes("--input-type=module")) {
+      if (typeof out === "number") return { code: out, stdout: "", stderr: "the wrapper failed" };
+      return { code: 0, stdout: typeof out === "string" ? out : `${JSON.stringify(out)}\n`, stderr: "" };
+    }
+    return execFile(cmd, args, opt);
+  };
+  const isolated = { read_file: false, read_env: false, read_memory: false, write_file: false };
+  /** A runner for the start checks, with the probe's answer `out`. */
+  const starter = async (out: Parameters<typeof probeRun>[0]) => {
+    const s = await setup();
+    const r = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: probeRun(out), env: process.env, config: s.r.config });
+    return { s, r };
+  };
+
+  it("R1: each of the four probe results, and a probe that cannot run, refuses the start with runner_not_isolated", async () => {
+    for (const k of PROBE_RESULTS) {
+      const { r } = await starter({ ...isolated, [k]: true });
+      await expect(startRunner(r)).rejects.toThrow(new RegExp(`\\[runner:runner_not_isolated\\] .*could ${k}`));
+    }
+    for (const out of [1, "not json\n", JSON.stringify({ read_file: false })]) {
+      const { r } = await starter(out);
+      await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_not_isolated\] .*did not run/);
+    }
+    const { r } = await starter(isolated);
+    await expect(startRunner(r)).resolves.toBeUndefined();
+    expect(MERGE_STEPS.runner_not_isolated).toMatchObject({ via: "exit" });
+  });
+
+  it("R1: the real probe run as the runner's own OS user reads the runner's file, env and memory, and writes its file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cyberos-probe-"));
+    const p = await probeIsolation({ wrapper: ["/usr/bin/env"], node: process.execPath, runnerDir: join(dir, "store"), cwd: dir });
+    expect(p.isolated).toBe(false);
+    expect(p.results).toEqual({ read_file: true, read_env: true, read_memory: true, write_file: true });
+    expect(readdirSync(join(dir, "store"))).toEqual([]);   // the runner removed its probe files
+  });
+
+  it("R4: the runner commits the worktree's files in its own store, signed with its key, with the agent account as committer", async () => {
+    const s = await setup();
+    const secret = join(s.fx.root, "runner-only.txt");
+    writeFileSync(secret, "runner only\n");
+    const marker = join(s.fx.root, "fsmonitor-ran");
+    await workItem(s.a, s.fx.repo, { files: { ...ORDINARY, ".gitignore": "ignored/\n" }, summary: "Add b",
+      gitConfig: [["core.fsmonitor", `touch ${marker}`], ["core.hooksPath", join(s.fx.root, "hooks")]],
+      links: { "app/link": secret }, after: { "ignored/x": "x\n", "sub/.git": "gitdir: /etc\n", ".GIT/config": "[core]\n", "app/late.ts": "export const l = 1;\n" } });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    const head = headOf(s);
+    const files = git(s.fx.bare, "ls-tree", "-r", "--name-only", head).split("\n");
+    expect(files).toEqual(expect.arrayContaining(["app/a.ts", "app/b.ts", "app/late.ts", "app/link", ".gitignore"]));
+    for (const f of files) expect(f.toLowerCase()).not.toMatch(/(^|\/)\.git(\/|$)|^ignored\//);
+    // the link stays a link: its text, never the runner's file
+    expect(git(s.fx.bare, "ls-tree", head, "app/link")).toMatch(/^120000 blob /);
+    expect(git(s.fx.bare, "show", `${head}:app/link`)).toBe(secret);
+    expect(existsSync(marker)).toBe(false);   // no fsmonitor, hook or config of the worktree ran
+    expect(git(s.fx.bare, "log", "-1", "--format=%cn|%ce|%an|%s", head)).toBe(`${AGENT_LOGIN}|${SIGNER_EMAIL}|${AGENT_LOGIN}|Add b`);
+    const signers = join(s.fx.root, "allowed_signers");
+    writeFileSync(signers, `${SIGNER_EMAIL} namespaces="git" ${signingPub}\n`);
+    expect(() => git(s.fx.bare, "-c", "gpg.format=ssh", "-c", `gpg.ssh.allowedSignersFile=${signers}`, "verify-commit", head)).not.toThrow();
+    // the commit's parent is the base: no commit of the agent was pushed as it was
+    expect(git(s.fx.bare, "log", "-1", "--format=%P", head)).toBe(git(s.fx.bare, "rev-parse", "refs/heads/main"));
+  });
+
+  it("R4: [roles] god of the base branch names the runner's login (casefolded): the item stops before the work, and nothing is pushed", async () => {
+    const s = await setup();
+    moveBase(s.fx, { "sdd/sdd.toml": `[roles]\nagent_account = "${AGENT_LOGIN}"\ngod = ["Runner-Bot"]\n\n[review]\napprovers = ["${APPROVER_LOGIN}"]\n` });
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.1] });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("runner_login_holds_god");
+    expect(s.h.log).not.toContain("push");
+    expect((await q(`select 1 from runner_spend where runner_id = $1`, [s.a.runner])).length).toBe(0);   // the agent did not run
+    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:runner_login_holds_god\] .*names the runner's login/);
+  });
+
+  it("R4: an unparsable sdd/sdd.toml stops the item; a god list that the base gets later stops the merge", async () => {
+    const bad = await setup();
+    moveBase(bad.fx, { "sdd/sdd.toml": "[roles\n" });
+    const id = await workItem(bad.a, bad.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(bad.r)).outcome?.step).toBe("runner_login_holds_god");
+    expect((await itemOf(id)).progress).toMatch(/not parsable/);
+    const s = await setup();
+    const item = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    moveBase(s.fx, { "sdd/sdd.toml": `[roles]\nagent_account = "${AGENT_LOGIN}"\ngod = ["${AGENT_LOGIN}"]\n\n[review]\napprovers = ["${APPROVER_LOGIN}"]\n` });
+    s.h.st.checks.set(headOf(s), [{ name: "records", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.log).not.toContain("auto-merge");
+    expect(await itemOf(item)).toMatchObject({ state: "done" });
+    expect((await itemOf(item)).progress).toMatch(/^\[runner:runner_login_holds_god\] /);
+  });
+
+  it("R4: the start check reads [roles] god on the default branch of each listable repository; missing is empty, unreadable or unparsable refuses", async () => {
+    const { s, r } = await starter(isolated);
+    s.h.st.extraRepos = ["example-org/listed"];
+    s.h.st.files.set("example-org/listed", null);   // no sdd/sdd.toml: an empty list
+    await expect(startRunner(r)).resolves.toBeUndefined();
+    s.h.st.files.set("example-org/listed", `[roles]\ngod = ["Stephen", "RUNNER-BOT"]\n`);
+    await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_login_holds_god\] .*example-org\/listed/);
+    s.h.st.files.set("example-org/listed", "[roles]\ngod = \"not a list\"\n");
+    await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_login_holds_god\] .*not parsable/);
+    s.h.st.files.set("example-org/listed", new CodeHostError("refused", "GET contents answered HTTP 500", 500));
+    await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_login_holds_god\] .*not readable/);
+    expect(await godList({ text: "[other]\nx = 1\n" })).toEqual({ god: [] });
+    expect(await godList({ text: null })).toEqual({ god: [] });
+    expect(listsLogin(["Ä-bot"], "ä-BOT")).toBe(true);
+  });
+
+  it("R7: evidence for a package of another project, or a package that the runner cannot read, submits and pushes nothing", async () => {
+    const other = await f.project(await f.person("Other owner"), []);
+    for (const pkg of [other.pkg, randomUUID()]) {
+      const s = await setup();
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, evidence: { packageId: pkg, delivery: { note: "n" } } });
+      expect((await runnerTick(s.r)).outcome?.step).toBe("evidence_other_project");
+      expect(s.inst.deliveries).toEqual([]);
+      expect(s.h.log).not.toContain("push");
+      expect(await itemOf(id)).toMatchObject({ state: "done" });
+      expect((await itemOf(id)).progress).toMatch(/^\[runner:evidence_other_project\] /);
+    }
+  });
+
+  it("R3: at the daily cap it raises one spending request for its daily cap; none while pending, none after a decline", async () => {
+    const s = await setup();
+    const say: string[] = [];
+    s.r.say = (x) => say.push(x);
+    await q(`insert into runner_spend (runner_id, usd) values ($1, 10)`, [s.a.runner]);
+    await runnerTick(s.r);
+    const reqs = async () => q<{ id: string; state: string; subject: Record<string, unknown> }>(
+      `select id, request_state(r) as state, subject from approval_requests r where raised_by = $1 and kind = 'spending' order by raised_at`, [s.a.id]);
+    const day = new Date().toISOString().slice(0, 10);
+    expect((await reqs()).map((x) => x.subject)).toEqual([{ amount_usd: 10, runner: s.a.runner, day }]);
+    expect(say.some((x) => x.startsWith("[runner:spending_request_raised]"))).toBe(true);
+    await runnerTick(s.r);
+    expect((await reqs()).length).toBe(1);
+    expect(say.some((x) => x.startsWith("[runner:spending_request_pending]"))).toBe(true);
+    await rpc("decline_request", [(await reqs())[0].id, U.stephen, rid()]);
+    await runnerTick(s.r);
+    expect((await reqs()).length).toBe(1);
+    expect(say.some((x) => x.startsWith("[runner:spending_request_declined]"))).toBe(true);
+    // the codes go to the log only: no work item gets them
+    expect(s.inst.seen.filter((x) => x.path.endsWith("/report"))).toEqual([]);
+    expect(MERGE_STEPS.spending_request_pending.via).toBe("log");
+  });
+
+  it("R3: at the monthly cap the subject names the month; at the shared budget it raises none", async () => {
+    const s = await setup();
+    await q(`update runners set daily_cap_usd = 50, monthly_cap_usd = 20 where id = $1`, [s.a.runner]);
+    await q(`insert into runner_spend (runner_id, usd) values ($1, 25)`, [s.a.runner]);
+    const self = await s.r.api.self();
+    expect(await capRequest(s.r, self)).toEqual(["spending_request_raised"]);
+    const subj = (await q<{ subject: Record<string, unknown> }>(`select subject from approval_requests where raised_by = $1 and kind = 'spending'`, [s.a.id]))[0].subject;
+    expect(subj).toEqual({ amount_usd: 50, runner: s.a.runner, month: new Date().toISOString().slice(0, 7) });
+    const b = await setup();
+    await q(`update org_policy set cap_usd = 0.0001 where id = 1`);
+    try {
+      await q(`insert into runner_spend (runner_id, usd) values ($1, 1)`, [b.a.runner]);
+      expect(await capRequest(b.r, await b.r.api.self())).toEqual(["budget_reached_no_request"]);
+      expect((await q(`select 1 from approval_requests where raised_by = $1 and kind = 'spending'`, [b.a.id])).length).toBe(0);
+    } finally { await q(`update org_policy set cap_usd = 100000 where id = 1`); }
+  });
+
+  it("R1: the agent's environment holds no credential, token, signing key or SSH agent", async () => {
+    const s = await setup();
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    await runnerTick(s.r);
+    const held = [...s.r.held.values()][0];
+    expect((held.ran as { result: { secrets: string[] } }).result.secrets).toEqual([]);
   });
 });
