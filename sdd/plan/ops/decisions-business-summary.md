@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-528)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-529)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 341 quy tắc, 144 ghi nhận, 42 kỹ thuật nội bộ. 208 mục còn hiệu lực, 193 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 342 quy tắc, 144 ghi nhận, 42 kỹ thuật nội bộ. 209 mục còn hiệu lực, 193 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (97 mục)
 
@@ -3379,6 +3379,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: Các câu trả lời của bạn về runner (DEC-522 đến DEC-526) đã được chép vào spec, plan, tasks và hai ADR, với bảy chỗ sửa nhỏ về vị trí và dấu câu. Review độc lập không còn lỗi nào.
 - Đã quyết: Bạn duyệt Gate 1 trên commit 6d20d0d75, nên văn bản mới có hiệu lực. Bảy mục mở của runner được đóng. Bước sau là xây code của runner theo văn bản này trong một PR mới, rồi viết hướng dẫn cho người vận hành.
 - Nếu muốn đổi: Sửa một điểm bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: phần đã xây phải sửa lại.
+- Nên xem lại: không
+
+### DEC-529 - Runner dừng và báo khi một kiểm tra bắt buộc bị lỗi
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó sau Gate 1 của bản sửa đổi v0.32)
+- Chuyện gì: Sau khi bật tự động gộp, runner giữ việc đó và chờ. Nếu một kiểm tra bắt buộc bị lỗi, GitHub không bao giờ gộp, và văn bản chưa nói khi nào việc đó kết thúc. Runner có thể chờ mãi.
+- Đã quyết: Runner tắt tự động gộp và kiểm tra lại rằng nó đã tắt, dừng việc đó với một mã nêu tên kiểm tra bị lỗi, rồi nhận việc khác. Muốn thử lại thì một người tạo một việc mới. Mã này cần một bản sửa đổi nhỏ v0.32 và một lần duyệt Gate 1 sau. PR runner hiện tại được gộp trước, với một mục mở cho việc này.
+- Nếu muốn đổi: B tắt tự động gộp và chờ người. Lợi: không có mã mới. Hại: runner bị giữ cho đến khi có người xử lý. C để runner tự sửa. Lợi: ít việc cho người hơn. Hại: agent có thể sửa sai hoặc lặp lại nhiều lần, tốn tiền AI.
 - Nên xem lại: không
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)
