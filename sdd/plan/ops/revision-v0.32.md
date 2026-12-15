@@ -2,7 +2,7 @@
 id: REV-SDD-032
 title: Revision v0.32 - change manifest (the reference runner and a required check that fails while auto-merge is on, T-RUN01-03)
 date: 2026-12-16
-status: candidate 2, for independent review and then Stephen's Gate 1 (scope SDD-RUN-01). Nothing in it governs. Spec v0.40, plan v0.45, tasks v0.45 and the ADRs as revision v0.31 left them govern (Gate 1 DEC-528). Section 2 gives the exact wording of each change; section 3 lists the files.
+status: candidate 2, at 0 high, 0 medium and 0 low by independent review; section 2 and section 3 applied in the package candidate e8f03ef95, for Stephen's Gate 1 (scope SDD-RUN-01). Nothing in it governs. Spec v0.40, plan v0.45, tasks v0.45 and the ADRs as revision v0.31 left them govern (Gate 1 DEC-528). Section 2 gives the exact wording of each change; section 3 lists the files.
 derives_from: DEC-529 (Stephen's answer A, stop and report, about 2026-12-16 02:12 +07, as the coordinator reports it); PRG-4007 (run01-held-check-failed, review M-2 of f784dd515); the code of app/cli/runner_merge.mjs at 170016cc3 of impl/run01-v031-2026-12-16 (PR #712); spec v0.40, plan v0.45, tasks v0.45 (governing by DEC-528); REV-SDD-031
 owner: Stephen Cheng (answer, Gate 1); Claude (analyst, draft)
 branch: analyst/run01-v032-2026-12-16
@@ -105,3 +105,7 @@ None. DEC-529 answers the item. With his Gate 1 verdict Stephen approves the cod
 Candidate 1. Self-review by the analyst of each citation (file and line at 170016cc3), before any independent round. No independent round has run yet.
 
 Review round 1 of candidate 1 (ac52d76a3): 0 high, 1 medium, 4 low, fixed in candidate 2. M-1: a required name met by a commit status (`failure` or `error` is a failure, `pending` keeps the wait), in section 6, the codes of section 3 and the T-RUN01-03 tests. L-1: the read-back choice gives `not_pushed`, as the R5 update does. L-2: "The agent never approves" in REQ-MERGE-03. L-3: the pass definition applies only to the F1 read; `checksPass()` does not change. L-4: section 2 is "The change".
+
+Candidate 2 (2bc4c535c): 0 high, 0 medium, 0 low by independent review.
+
+Package candidate: section 2 and section 3 are applied in e8f03ef95 (spec v0.41, plan v0.46, tasks v0.46), byte for byte, with no mechanical correction, for the Gate 1 verdict on that commit.
