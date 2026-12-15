@@ -1,13 +1,15 @@
 -- CyberOS SDD - schema v0, part 208: the runner reports the state stopped, and the runner view gives each write refusal
 -- (T-RUN01-01; revision v0.31 "Codes"; spec REQ-RUN-07, REQ-MERGE-03, AC-RUN-01; ADR-019 point 4; DEC-248). The number is
--- provisional: it takes the next free number at merge. Security-sensitive (access rules and spending): review it at high effort.
+-- provisional: the merge gives it the next free number. Security-sensitive (access rules and spending): review it at high effort.
 --
 -- report_work_item   takes the state stopped too. Revision v0.31 "Codes" names report_work_item with the state stopped for
---                    base_conflict, evidence_other_project and runner_login_holds_god. A stopped item is closed as a done item
---                    is: the lease ends, claimed_by and lease_until become null, closed_by names the runner's agent account. So
---                    the runner takes no further write for it (agent:lease_lost), and no claim takes it again (claim takes queued
---                    items only). As before, no function makes a stopped item queued again: a person makes a new work item. The
---                    write refusals and the rule of the claim are checked as before. The signature and the grants do not change.
+--                    base_conflict, evidence_other_project and runner_login_holds_god. The function closes a stopped item as it
+--                    closes a done item: the lease ends, claimed_by and lease_until become null, and closed_by names the runner's
+--                    agent account. So the function refuses each later report of the runner for the item (agent:lease_lost),
+--                    except a report under a GOD act that set agent:lease_lost aside for the item. No claim takes the item again,
+--                    because a claim takes queued items only. As before, no function makes a stopped item queued again: a person
+--                    makes a new work item. The function checks the write refusals and the rule of the claim as before. The
+--                    signature and the grants do not change.
 -- runner_json        also gives write_refusals: each write refusal that holds now (runner_write_refusals), in its order. The
 --                    runner reads it at a cap: it raises no spending request while the shared budget is reached too
 --                    (budget_reached_no_request; revision v0.31 R3). write_refusal stays, the first of them, for each reader that
