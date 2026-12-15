@@ -618,6 +618,12 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const use = def.indexOf("perform use_god_act(");
     const owner = def.indexOf("lock table installation_settings in exclusive mode");
     expect([owner > 0, owner < lock, lock < use, use < def.indexOf("perform set_config('cyberos.god_act_fn'")]).toEqual([true, true, true, true]);
+    // the condition of the owner lock is read once, and each lock is taken in one place, before the channel guard. No path
+    // takes the GOD record's lock and then the owner lock (review of 0693992d5, L-A)
+    const count = (t: string) => def.split(t).length - 1;
+    expect([count("o.fn = 'hand_over_org_admin' and g.state = 'proposed'"), count("lock table installation_settings in exclusive mode"),
+      count("pg_advisory_xact_lock(hashtextextended('god:record', 0))")]).toEqual([1, 1, 1]);
+    expect(lock < def.indexOf("if p_channel is distinct from 'session' then")).toBe(true);
   });
 
   it("the approval holds the subject's row locked to its end (M1), read on the stale path, where no operation runs", async () => {

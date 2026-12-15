@@ -201,22 +201,26 @@ declare v_def text := pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid,te
   end if;
   perform set_config('cyberos.god_act_fn', 'approve_god_act', true);$o$;
         v_new text := $n$begin
+  -- The owner lock and the GOD record's lock come first, before the channel guard and its use of a used act (review of
+  -- 50bfeead3, M-1 and L-A). The two locks are taken in one place, and the condition of the owner lock is read once. Thus no
+  -- path takes the GOD record's lock and then the owner lock. The use takes the GOD record's lock in its shared form, after it.
+  -- An act of hand_over_org_admin takes the owner lock before the GOD record's lock (0177). hand_over_org_admin and
+  -- move_org_admin take the two locks in this order. Without this order, the act holds god:record and waits for
+  -- installation_settings, and a handover holds installation_settings and waits for god:record (review of e10bed65c, M1).
+  -- Only a party of a proposed act takes the owner lock (review of c5448bb62, low 1). The checks under the GOD record's lock
+  -- below do not change.
+  if exists (select 1 from god_acts g join god_operations() o on o.name = g.operation
+              where g.id = p_act and o.fn = 'hand_over_org_admin' and g.state = 'proposed' and p_actor is not null
+                and (p_actor = coalesce(g.directing_user_id, g.holder) or p_actor = g.holder or is_org_admin(p_actor))) then
+    lock table installation_settings in exclusive mode;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('god:record', 0));      -- the GOD record's lock first (ADR-016 point 3)
   if p_channel is distinct from 'session' then
     -- a channel that is not a browser session (REQ-CH-06): only a used GOD act named by the call sets the code aside, once
     -- (revision v0.30, R7; spec REQ-GOD-11). The act's holder is the caller, it names the code, and its subject is the act to
     -- approve. A replay of the same request answers as before and uses nothing.
     if p_god_act is not null then
       v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
-      -- The locks come before the use, in the order of the approval below. First the owner lock, on the same condition. Then the
-      -- GOD record's lock. The use takes the GOD record's lock in its shared form. If the use came first, this call could wait
-      -- for the owner lock while it holds the shared lock. A handover holds the owner lock and waits for the GOD record's lock
-      -- (review of 50bfeead3, M-1).
-      if exists (select 1 from god_acts g join god_operations() o on o.name = g.operation
-                  where g.id = p_act and o.fn = 'hand_over_org_admin' and g.state = 'proposed' and p_actor is not null
-                    and (p_actor = coalesce(g.directing_user_id, g.holder) or p_actor = g.holder or is_org_admin(p_actor))) then
-        lock table installation_settings in exclusive mode;
-      end if;
-      perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
       perform use_god_act(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
     end if;
     if not god_set_aside('channel:approval_needs_session', 'god_acts', p_act::text) then
@@ -225,11 +229,27 @@ declare v_def text := pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid,te
     perform set_config('cyberos.god_used_act', '', true);   -- the set-aside counts once
   end if;
   perform set_config('cyberos.god_act_fn', 'approve_god_act', true);$n$;
+        v_locks text := $l$  -- An act of hand_over_org_admin takes the owner lock before the GOD record's lock (0177; before it, cancel_owner_recovery's act
+  -- did). hand_over_org_admin and move_org_admin
+  -- take the two locks in this order. Without this order, the act holds god:record and waits for installation_settings. Then a
+  -- handover holds installation_settings and waits for god:record (review of e10bed65c, M1).
+  -- Only a party of a proposed act takes the owner lock (review of c5448bb62, low 1). The checks under the GOD record's lock
+  -- below do not change.
+  if exists (select 1 from god_acts g join god_operations() o on o.name = g.operation
+              where g.id = p_act and o.fn = 'hand_over_org_admin' and g.state = 'proposed' and p_actor is not null
+                and (p_actor = coalesce(g.directing_user_id, g.holder) or p_actor = g.holder or is_org_admin(p_actor))) then
+    lock table installation_settings in exclusive mode;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('god:record', 0));      -- the GOD record's lock first (ADR-016 point 3)
+$l$;
 begin
-  if (length(v_def) - length(replace(v_def, v_sig, ''))) / length(v_sig) <> 1 or (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
+  if (length(v_def) - length(replace(v_def, v_sig, ''))) / length(v_sig) <> 1 or (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1
+     or (length(v_def) - length(replace(v_def, v_locks, ''))) / length(v_locks) <> 1 then
     raise exception '0201: an anchor of approve_god_act is not found exactly once';
   end if;
-  v_def := replace(replace(v_def, v_sig, $s$p_request_id uuid, p_god_act uuid DEFAULT NULL::uuid, p_channel text DEFAULT 'session'::text)$s$), v_old, v_new);
+  -- the lock block moves to the start of the body (v_new); its old place keeps a pointer
+  v_def := replace(replace(replace(v_def, v_locks, $p$  -- the owner lock and the GOD record's lock are taken at the start of the body (revision v0.30)
+$p$), v_sig, $s$p_request_id uuid, p_god_act uuid DEFAULT NULL::uuid, p_channel text DEFAULT 'session'::text)$s$), v_old, v_new);
   drop function approve_god_act(uuid, text, uuid, uuid, text);
   execute v_def;
 end $$;
