@@ -100,7 +100,7 @@ export function RunnerSet({ accounts, profiles, runners }: Pick<RunnersView, "pr
     const f = runnerFormFor(runners.find((r) => r.agent_account === id));
     setAccount(id); setName(""); setProfile(f.profile); setDaily(f.daily); setMonthly(f.monthly); setConfirmed(false);
   };
-  if (accounts.length === 0) return <p>No agent account is registered. Register one on the Organization screen first.</p>;
+  if (accounts.length === 0) return <p>No agent account is registered. The organization owner registers one first.</p>;
   const shown = name || existing?.name || "";
   return (
     <div>
