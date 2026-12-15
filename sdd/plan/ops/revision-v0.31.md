@@ -285,7 +285,7 @@ With his Gate 1 verdict Stephen also approves the readings of R6 to R8 and the a
 
 1. Independent text review rounds of this manifest until none is open at any severity (DEC-408).
 2. The analyst writes the approved-text changes of section 3 as the package candidate, with independent review rounds to 0 high, 0 medium and 0 low.
-3. The Gate 1 question names the package commit, the scope SDD-RUN-01, G1 and one-person mode with the overrides of DEC-283. Stephen's verdict row closes rev031-gate1. Rev031-gate1 stays open until that verdict; the package row closes spec-debt-DEC-522 to spec-debt-DEC-526 before it, because status.py fails a verdict row while spec debt is open.
+3. The Gate 1 question names the package commit, the scope SDD-RUN-01, G1 and one-person mode with the overrides of DEC-283. Stephen's verdict row closes rev031-gate1. The package row closes spec-debt-DEC-522 to spec-debt-DEC-526 before it, because status.py fails a verdict row while spec debt is open.
 
 After DEC-527. Stephen approved this manifest at ca154c166 (DEC-527) before step 2, with G1 A (DEC-526). Steps 2 and 3 stay, because under C-13 the applied texts are a new revision of the approved files: rev031-gate1 stays open until that verdict; the package row closes spec-debt-DEC-522 to spec-debt-DEC-526 before it, because status.py fails a verdict row while spec debt is open.
 
