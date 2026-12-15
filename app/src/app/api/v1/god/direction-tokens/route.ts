@@ -8,6 +8,9 @@
 // point 3; v0.26.3, DEC-370); 422 `identity_unattended` for an identity marked unattended, and 422 for a session id that is not 1
 // to 200 plain characters or an expiry in the past. Its refusals are never set aside by a GOD act (revision v0.26.7, DEC-399): the
 // god: codes are god.ts's, and before v0.26.7 the first answered `core:not_admitted`.
+// {godAct?}: a used GOD act of operation create_direction_token, on the caller as its subject, with this expiry (revision v0.30, R7;
+// spec REQ-GOD-11). It sets aside `channel:approval_needs_session` for a bearer and `direction_expiry_too_far` for an expiry past
+// 90 days, each when the act names it. Only a request that names it passes a bearer here (_lib.ts).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
@@ -19,6 +22,7 @@ export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   if (typeof b.sessionId !== "string") throw new DomainError("UNPROCESSABLE", "sessionId must name the agent's session");
   const r = await createDirectionToken(transitionClient(), { identityId: requireUuid(b.identityId, "identityId"), sessionId: b.sessionId,
-    expiresAt: directionExpiry(b.expiresAt), actorId, requestId: requireUuid(b.requestId, "requestId") });
+    expiresAt: directionExpiry(b.expiresAt), actorId, requestId: requireUuid(b.requestId, "requestId"),
+    ...(b.godAct !== undefined ? { godAct: requireUuid(b.godAct, "godAct") } : {}) });
   return NextResponse.json(r, { status: 201, headers: { "cache-control": "no-store" } });
 });

@@ -59,9 +59,11 @@ export function proposeGodAct(db: SupabaseClient, a: { operation: string; ruleCo
 }
 
 /** The approval names the statement's digest. A stale act is answered 412 `statement_stale`, naming its state; the database has
- *  recorded it as stale, so the screen reads that state back. */
-export async function approveGodAct(db: SupabaseClient, a: { actId: string; statementSha256: string; actorId: string; requestId: string }) {
-  const r = await call<GodActAnswer>(db, "approve_god_act", { p_act: a.actId, p_statement_sha256: a.statementSha256, p_actor: a.actorId, p_request_id: a.requestId });
+ *  recorded it as stale, so the screen reads that state back. `godAct` names a used GOD act of operation approve_god_act: the
+ *  database uses it once for a bearer's approval (revision v0.30, R7; spec REQ-GOD-11). */
+export async function approveGodAct(db: SupabaseClient, a: { actId: string; statementSha256: string; actorId: string; requestId: string; godAct?: string }) {
+  const r = await call<GodActAnswer>(db, "approve_god_act", { p_act: a.actId, p_statement_sha256: a.statementSha256, p_actor: a.actorId, p_request_id: a.requestId,
+    ...(a.godAct !== undefined ? { p_god_act: a.godAct } : {}) });
   if (r.status === "stale") throw new DomainError("STALE", `[god:statement_stale] ${GOD_CODES.statement_stale.sentence}`);
   return r;
 }
@@ -92,12 +94,13 @@ export const godSubjectDigest = (db: SupabaseClient, a: { kind: string; id: stri
     ...(a.operation !== undefined ? { p_operation: a.operation } : {}), ...(a.args !== undefined ? { p_args: a.args } : {}) });
 
 /** A signed-in person's direction token for one session of an identity (REQ-GOD-09): shown in this answer once (a replayed request
- *  answers without it), stored only as its digest. */
-export async function createDirectionToken(db: SupabaseClient, a: { identityId: string; sessionId: string; expiresAt: string; actorId: string; requestId: string }) {
+ *  answers without it), stored only as its digest. `godAct` names a used GOD act of operation create_direction_token: the
+ *  database uses it once for a bearer's call or an expiry past 90 days (revision v0.30, R7; spec REQ-GOD-11). */
+export async function createDirectionToken(db: SupabaseClient, a: { identityId: string; sessionId: string; expiresAt: string; actorId: string; requestId: string; godAct?: string }) {
   const token = newDirectionToken(), digest = directionTokenDigest(token);
   const r = await call<{ status: "created"; token_id: string; identity_id: string; session_id: string; expires_at: string; token_sha256?: string }>(db,
     "create_direction_token", { p_identity: a.identityId, p_session_id: a.sessionId, p_expires_at: a.expiresAt, p_token_sha256: digest,
-      p_actor: a.actorId, p_request_id: a.requestId });
+      p_actor: a.actorId, p_request_id: a.requestId, ...(a.godAct !== undefined ? { p_god_act: a.godAct } : {}) });
   const { token_sha256, ...rest } = r;
   return { ...rest, token: token_sha256 === digest ? token : null };
 }

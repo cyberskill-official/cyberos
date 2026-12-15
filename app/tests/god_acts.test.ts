@@ -94,7 +94,7 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
     // god_act_awaits, the approval and the views read the same function
     const awaits = (await q<{ d: string }>(`select pg_get_functiondef('god_act_awaits(god_acts,uuid)'::regprocedure) as d`))[0].d;
     expect(awaits).toContain("god_act_approval_state(a, p_actor) = 'waits'");
-    const approveDef = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid,text)'::regprocedure) as d`))[0].d;
+    const approveDef = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid,uuid,text)'::regprocedure) as d`))[0].d;
     expect(approveDef).toContain("if god_act_approval_state(a, p_actor) <> 'waits' or v_sha is null");
   });
   it("the rule codes an act names, with their sentence and undo note, are god.ts's godRuleCodes()", async () => {
@@ -590,7 +590,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
   });
 
   it("the approval takes the GOD record's lock before it reads or writes the act, then the subject's row before its digest (ADR-016 point 3; M1)", async () => {
-    const def = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid, text, uuid, uuid, text)'::regprocedure) as d`))[0].d;
+    const def = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid, text, uuid, uuid, uuid, text)'::regprocedure) as d`))[0].d;
     const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('god:record', 0))");
     const act = def.indexOf("from god_acts where id = p_act for update");
     const subject = def.indexOf("perform god_act_subject_lock(op.fn, op.change, ");
@@ -613,6 +613,20 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(propose).not.toMatch(/execute format\('select 1 from public/);
     expect(lock).toBeGreaterThan(0);
     expect([lock < act, act < subject, subject < read]).toEqual([true, true, true]);
+    // a used act (revision v0.30, R7): the owner lock and the GOD record's lock come before the use, which takes the GOD
+    // record's lock in its shared form (review of 50bfeead3, M-1)
+    const use = def.indexOf("perform use_god_act(");
+    const owner = def.indexOf("lock table installation_settings in exclusive mode");
+    expect([owner > 0, owner < lock, lock < use, use < def.indexOf("perform set_config('cyberos.god_act_fn'")]).toEqual([true, true, true, true]);
+    // the condition of the owner lock is read once, and each lock is taken in one place, after the channel refusal. No path
+    // takes the GOD record's lock and then the owner lock (review of 0693992d5, L-A)
+    const count = (t: string) => def.split(t).length - 1;
+    expect([count("o.fn = 'hand_over_org_admin' and g.state = 'proposed'"), count("lock table installation_settings in exclusive mode"),
+      count("pg_advisory_xact_lock(hashtextextended('god:record', 0))")]).toEqual([1, 1, 1]);
+    // the channel guard comes first: a channel that is not a session, with no used act, is refused before any lock (review of
+    // 5bfaf81b2, CI of PR #707); the use of a used act comes after both locks
+    const guard = def.indexOf("if p_channel is distinct from 'session' and p_god_act is null then");
+    expect([guard > 0, guard < owner, lock < def.indexOf("if p_channel is distinct from 'session' then")]).toEqual([true, true, true]);
   });
 
   it("the approval holds the subject's row locked to its end (M1), read on the stale path, where no operation runs", async () => {

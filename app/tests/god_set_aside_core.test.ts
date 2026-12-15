@@ -20,13 +20,15 @@ const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = [
 const one = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await q<T>(sql, params))[0];
 /** A fixture act applying in this transaction, naming `codes` and the subject; cyberos.god_act names it, as god_apply_act does.
  *  Returns the act's id. */
-async function applyingAct(codes: string[], kind: string, id: string): Promise<string> {
+/** A fixture act in state applying. Its operation is gate2_accept unless `operation` names another: a handover row comes only
+ *  from an act of hand_over_org_admin (revision v0.30, R23; migration 0204). */
+async function applyingAct(codes: string[], kind: string, id: string, operation = "gate2_accept"): Promise<string> {
   const act = randomUUID();
   await q(`select set_config('cyberos.core_write', 'restore', true)`);
   await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
              state, applying_txid, approved_by, request_id)
-           values ($1, $2, 'owner:fixture', 'gate2_accept', $3, $4, $5, $6, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, $7)`,
-    [act, U.stephen, codes, kind, id, "0".repeat(64), randomUUID()]);
+           values ($1, $2, 'owner:fixture', $8, $3, $4, $5, $6, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, $7)`,
+    [act, U.stephen, codes, kind, id, "0".repeat(64), randomUUID(), operation]);
   await q(`select set_config('cyberos.core_write', '', true)`);
   await q(`select set_config('cyberos.god_act', $1, true)`, [act]);
   return act;
@@ -552,7 +554,7 @@ describe("who is S, the holdings and the operations of an act: each settable cod
       expect(await status(`select hand_over_org_admin($1, $2, $3) as r`, [away.id, U.stephen, rid()])).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-admitted" });
       // a recovery is pending; the act's handover keeps it, and its decision names the act
       expect((await status(`select start_owner_recovery($1, 'Pat Operator', 'Locked out', $2) as r`, [(await person()).email, rid()])).status).toBe("started");
-      const act = await applyingAct(["god:not_owner"], "users", away.id);
+      const act = await applyingAct(["god:not_owner"], "users", away.id, "hand_over_org_admin");
       const r = await status(`select hand_over_org_admin($1, $2, $3) as r`, [away.id, U.demo, rid()]);
       expect(r).toMatchObject({ status: "moved", from_user_id: U.stephen, to_user_id: away.id });
       expect(await q(`select method, god_act_id from installation_decisions where id = $1`, [r.decision_id])).toEqual([{ method: "handover", god_act_id: act }]);
@@ -566,7 +568,7 @@ describe("who is S, the holdings and the operations of an act: each settable cod
       await expect(q(`insert into org_admins (user_id, created_by) values ($1, $2)`, [i, U.stephen])).rejects.toThrow(forbidden("god:not_owner"));
       await db.exec("rollback to savepoint s");
       expect((await status(`select hand_over_org_admin($1, $2, $3) as r`, [i, U.stephen, rid()])).status).toBe("refused");
-      await applyingAct(["god:not_owner"], "users", i);
+      await applyingAct(["god:not_owner"], "users", i, "hand_over_org_admin");
       expect(await status(`select hand_over_org_admin($1, $2, $3) as r`, [i, U.stephen, rid()])).toMatchObject({ status: "moved", to_user_id: i });
       expect((await one<{ y: boolean }>(`select is_org_admin($1) as y`, [i])).y).toBe(true);
     });

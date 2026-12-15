@@ -131,12 +131,20 @@ describe("only the reader sets the channel (ADR-017 point 4; DEC-248 clause 1)",
     expect(takers.filter((r) => r.fn === "is_current_god").map((r) => r.args)).toEqual(["p_user uuid, p_channel text"]);
   });
   it("each approval function refuses each channel but session before anything else; S's four with god:session_only", () => {
+    const USED_ACT_FUNCTIONS: readonly string[] = ["approve_god_act", "create_direction_token"];
     for (const fn of APPROVAL_FUNCTIONS) {
       const forms = routines.filter((r) => r.fn === fn);
       expect(forms.length, fn).toBeGreaterThan(0);
       const code = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(fn) ? "god:session_only" : "channel:approval_needs_session";
       for (const r of forms) {
         const first = /^\s*(?:declare[\s\S]*?)?begin\s+([\s\S]*?end if;)/i.exec(r.body)?.[1] ?? "";
+        // revision v0.30 (R7; spec REQ-GOD-11): approve_god_act and create_direction_token first use the act that the call names,
+        // then ask god_set_aside for the code before they raise it. Nothing else comes before.
+        if (USED_ACT_FUNCTIONS.includes(fn)) {
+          expect(first, fn).toMatch(/^if (?:p_god_act is not null and \()?p_channel is distinct from 'session'/);
+          expect(r.body.replace(/--.*$/gm, ""), fn).toMatch(/if (?:p_channel is distinct from 'session' and )?not god_set_aside\('channel:approval_needs_session', '[a-z_]+', [a-z_():]+\) then\s+raise exception 'ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
+          continue;
+        }
         // S's four ask god_set_aside for god:session_only (revision v0.29; T-GOD03-02); the others ask nothing
         expect(first, fn).toMatch(code === "god:session_only"
           ? /^if p_channel is distinct from 'session' and not god_set_aside\('god:session_only', '[a-z_]+', [a-z_():]+\) then\s+raise exception 'ERR_FORBIDDEN: \[([a-z_:]+)\]/
