@@ -2,7 +2,7 @@
 id: REV-SDD-032
 title: Revision v0.32 - change manifest (the reference runner and a required check that fails while auto-merge is on, T-RUN01-03)
 date: 2026-12-16
-status: approved at Gate 1 (DEC-530, package e8f03ef95, scope SDD-RUN-01, in one-person mode with the overrides of DEC-283); section 2 and section 3 applied with no mechanical correction. Spec v0.41, plan v0.46 and tasks v0.46 govern from DEC-530. Spec v0.40, plan v0.45, tasks v0.45 and the ADRs as revision v0.31 left them govern (Gate 1 DEC-528). Section 2 gives the exact wording of each change; section 3 lists the files.
+status: approved at Gate 1 (DEC-530, package e8f03ef95, scope SDD-RUN-01, in one-person mode with the overrides of DEC-283); section 2 and section 3 applied with no mechanical correction. Spec v0.41, plan v0.46 and tasks v0.46 govern from DEC-530. Before DEC-530, spec v0.40, plan v0.45, tasks v0.45 and the ADRs as revision v0.31 left them governed (Gate 1 DEC-528). Section 2 gives the exact wording of each change; section 3 lists the files.
 derives_from: DEC-529 (Stephen's answer A, stop and report, about 2026-12-16 02:12 +07, as the coordinator reports it); PRG-4007 (run01-held-check-failed, review M-2 of f784dd515); the code of app/cli/runner_merge.mjs at 170016cc3 of impl/run01-v031-2026-12-16 (PR #712); spec v0.40, plan v0.45, tasks v0.45 (governing by DEC-528); REV-SDD-031
 owner: Stephen Cheng (answer, Gate 1); Claude (analyst, draft)
 branch: analyst/run01-v032-2026-12-16
