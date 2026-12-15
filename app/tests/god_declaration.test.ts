@@ -239,7 +239,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     const state = fnBody("direction_token_state");
     expect([...state.matchAll(/(?:then|else) '([a-z_]+)'/g)].map((m) => m[1])).toEqual(Object.keys(DIRECTION_TOKEN_STATES));
     expect([...fnBody("direction_token_expiry").matchAll(/interval '(\d+) days'/g)].map((m) => Number(m[1]))).toEqual([DIRECTION_TOKEN_MAX_DAYS]);
-    expect([...fnBody("create_direction_token").matchAll(/direction_token_expiry\(now\(\), 'infinity'/g)]).toHaveLength(1);
+    // the limit, read twice: whether the call uses its act, then the refusal (revision v0.30, R7)
+    expect([...fnBody("create_direction_token").matchAll(/direction_token_expiry\(now\(\), 'infinity'/g)]).toHaveLength(2);
     const list = /k not in \(([^)]*)\)/.exec(fnBody("correct_god_entry"))?.[1] ?? "";
     expect([...list.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1])).toEqual([...GOD_CORRECTION_FIELDS]);
   });
@@ -408,9 +409,10 @@ describe("every function a route calls is declared, as an operation or outside (
     const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device);
     expect(pair).toMatch(/use_god_act\(/); expect(pair).not.toMatch(/god_set_aside/);
     // no other function of the database uses an act but the identity's claim of a queued job and the directed read act's use, each
-    // of which T-GOD02-05 names (ADR-016 points 1a and 4; DEC-368; revision v0.26.3, DEC-370); neither calls god_set_aside
+    // of which T-GOD02-05 names (ADR-016 points 1a and 4; DEC-368; revision v0.26.3, DEC-370); neither calls god_set_aside. And
+    // the two functions of the act path that the call names a used act for (revision v0.30, R7; the next describe checks them)
     const users = [...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?^AS \$function\$([\s\S]*?)\$function\$/gm)].filter((m) => /\buse_god_act\(/.test(m[2])).map((m) => m[1]);
-    expect(users.filter((n) => n !== "use_god_act").sort()).toEqual(["connector_claim", "pair_device", "use_god_read_act"]);
+    expect(users.filter((n) => n !== "use_god_act").sort()).toEqual(["approve_god_act", "connector_claim", "create_direction_token", "pair_device", "use_god_read_act"]);
     // the identity's form of the claim (the device's form asks core:not_admitted of god_set_aside, as before)
     const identityClaim = functionSource("connector_claim").split("CREATE OR REPLACE FUNCTION").find((b) => b.includes("connector_claim(p_actor uuid)")) ?? "";
     expect(identityClaim).toMatch(/use_god_act\(/);
@@ -559,14 +561,23 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
   // god_run_operation passes on a refusal its operation returned: the operation's own, sorted with it (T-GOD02-04c)
   const PASSED_ON = ["ERR_FORBIDDEN: [%] %", "ERR_NOT_FOUND: [%] %", "ERR_UNPROCESSABLE: [%] %", "ERR_CONFLICT: [%] %",
     "ERR_FORBIDDEN: [%] The operation refused this, and no GOD act sets it aside."];
-  it("the act path's functions are declared once, each in the schema, and none calls god_set_aside", () => {
+  it("the act path's functions are declared once, each in the schema, and none calls god_set_aside but for a used act's code", () => {
     // grant_god, revoke_god, revoke_direction_token and correct_god_entry left the act path: they are operations whose guards ask
     // god_set_aside (revision v0.29, Q32 A, DEC-507; T-GOD03-02)
     expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "create_direction_token", "god_act_subject_lock",
       "god_act_view", "god_apply_act", "god_run_operation", "god_subject_digest", "propose_god_act", "use_god_act", "use_god_read_act"]);
+    // revision v0.30 (R7; spec REQ-GOD-11): approve_god_act asks god_set_aside for channel:approval_needs_session, and
+    // create_direction_token for that code and its 90-day code, each after the call used the act that it names
+    const USED_ACT_CODES: Record<string, string[]> = { approve_god_act: ["channel:approval_needs_session"],
+      create_direction_token: ["channel:approval_needs_session", "god:direction_expiry_too_far"] };
     for (const fn of GOD_ACT_PATH_FUNCTIONS) {
       expect(bodies(fn).length, fn).toBeGreaterThan(0);
-      for (const b of bodies(fn)) expect(b, fn).not.toMatch(/god_set_aside/);
+      for (const b of bodies(fn)) {
+        const asked = [...b.matchAll(/god_set_aside\('([a-z_:]+)'/g)].map((m) => m[1]).sort();
+        expect([fn, asked], fn).toEqual([fn, USED_ACT_CODES[fn] ?? []]);
+        expect(b.replace(/god_set_aside\('[a-z_:]+'/g, ""), fn).not.toMatch(/god_set_aside/);
+        if (USED_ACT_CODES[fn]) expect(b, fn).toContain(`use_god_act(p_god_act, '${fn}', `);
+      }
     }
     for (const fn of ["grant_god", "revoke_god", "revoke_direction_token", "correct_god_entry"]) {
       expect(Object.values(GOD_OPERATIONS).map((o) => o.fn), fn).toContain(fn);
@@ -784,6 +795,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "god_subject_digest#3": "god_acts",
       "god_subject_digest#4": "god_acts",
       "god_subject_digest#5": "god_acts",
+      "god_subject_digest#6": "god_acts",   // the arguments of a used act of create_direction_token (revision v0.30, R7)
       "queue_inference#1": "god_acts",
       "queue_inference#2": "god_acts",
       "god_run_operation#1": "god_acts",
@@ -816,6 +828,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#15": "god_acts",
       "propose_god_act#16": "god_acts",   // the channel of the operation (revision v0.27.1)
       "propose_god_act#17": "god_acts",
+      "propose_god_act#18": "god_acts",   // a used act of create_direction_token names its expiry (revision v0.30, R7)
+      "recover_owner#1": "org_admins",   // the owner recovery moved the address but not the role (revision v0.30, R22)
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it
       "god_act_view#1": "god_acts",                       // and from who may see it
