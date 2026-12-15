@@ -2,7 +2,7 @@
 id: REV-SDD-032
 title: Revision v0.32 - change manifest (the reference runner and a required check that fails while auto-merge is on, T-RUN01-03)
 date: 2026-12-16
-status: candidate 1, for independent review and then Stephen's Gate 1 (scope SDD-RUN-01). Nothing in it governs. Spec v0.40, plan v0.45, tasks v0.45 and the ADRs as revision v0.31 left them govern (Gate 1 DEC-528). Section 2 gives the exact wording of each change; section 3 lists the files.
+status: candidate 2, for independent review and then Stephen's Gate 1 (scope SDD-RUN-01). Nothing in it governs. Spec v0.40, plan v0.45, tasks v0.45 and the ADRs as revision v0.31 left them govern (Gate 1 DEC-528). Section 2 gives the exact wording of each change; section 3 lists the files.
 derives_from: DEC-529 (Stephen's answer A, stop and report, about 2026-12-16 02:12 +07, as the coordinator reports it); PRG-4007 (run01-held-check-failed, review M-2 of f784dd515); the code of app/cli/runner_merge.mjs at 170016cc3 of impl/run01-v031-2026-12-16 (PR #712); spec v0.40, plan v0.45, tasks v0.45 (governing by DEC-528); REV-SDD-031
 owner: Stephen Cheng (answer, Gate 1); Claude (analyst, draft)
 branch: analyst/run01-v032-2026-12-16
@@ -28,7 +28,7 @@ Scope of the Gate 1: SDD-RUN-01.
 
 There is no question for Stephen (section 5).
 
-## 2. The item
+## 2. The change
 
 ### F1. A required check fails while auto-merge is on (DEC-529)
 
@@ -40,9 +40,10 @@ Decision (DEC-529, A). When a required check fails while the runner waits on aut
 
 Proposed text.
 - spec REQ-MERGE-03 (spec.md:922), after "A merge conflict stops the work item (state `stopped`) with the step `base_conflict`.": "(SPEC v0.41, revision v0.32) When a required check of the head commit fails while auto-merge is on, the runner turns auto-merge off and reads it back. Then it stops the work item (state `stopped`) with the step `required_check_failed`, which names the failed check, and takes other work. A person makes a new work item to retry."
+- spec REQ-MERGE-03 (spec.md:922), the next sentence: "It never approves, never merges a pull request of another author" becomes "The agent never approves, never merges a pull request of another author", because after the insertion "It" would name the runner.
 - spec AC-RUN-01 (spec.md:530), after "and stops the work item with `base_conflict` on a merge conflict,": "(SPEC v0.41) turns auto-merge off, reads it back and then stops the work item with `required_check_failed`, which names the check, when a required check fails while auto-merge is on,".
 - plan section 31 "The agent merge path" item 8 (plan.md:783), after "A merge conflict stops the work item with `base_conflict`.": "(revision v0.32) While auto-merge is on, the runner reads the required checks of the head commit. When one fails, it turns auto-merge off and reads it back, stops the work item with `required_check_failed`, which names the check, and takes other work. A person makes a new work item to retry."
-- T-RUN01-03 (tasks.md:555), in the tests, after "`base_conflict` on a merge conflict;": "(tasks v0.46, revision v0.32) a required check that fails while auto-merge is on: auto-merge turned off and read back, then the work item stopped with `required_check_failed`, which names the check, also when the base moved; a required check that is still running, or that passes, keeps the wait;".
+- T-RUN01-03 (tasks.md:555), in the tests, after "`base_conflict` on a merge conflict;": "(tasks v0.46, revision v0.32) a required check that fails while auto-merge is on: auto-merge turned off and read back, then the work item stopped with `required_check_failed`, which names the check, also when the base moved; the same for a required name met by a commit status with the state `failure` or `error`; a required check that is still running, or a commit status that is `pending`, keeps the wait; a required check or commit status that passes keeps the wait;".
 
 The Files of T-RUN01-03 do not change: `app/cli/**` and `app/tests/cli/cyberos_runner.test.ts` hold the code and its tests.
 
@@ -52,14 +53,14 @@ Closes: spec-debt-DEC-529 at the package row (before the verdict, because status
 
 | File | Change | Items |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.41. REQ-MERGE-03 and AC-RUN-01 as F1 says. One "Decided for SPEC v0.41" paragraph after the "Decided for SPEC v0.40" paragraph (spec.md:621), and one trace row after the trace row of SPEC v0.40 (spec.md:687) | F1 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.41. REQ-MERGE-03 (the inserted text and "The agent never approves") and AC-RUN-01 as F1 says. One "Decided for SPEC v0.41" paragraph after the "Decided for SPEC v0.40" paragraph (spec.md:621), and one trace row after the trace row of SPEC v0.40 (spec.md:687) | F1 |
 | `sdd/plan/plan.md` | version 0.46; derives_from "SPEC-SDD-001 v0.41 (revision v0.32, DEC-529)" in place of "SPEC-SDD-001 v0.40 (revision v0.31, DEC-522 to DEC-526)". Section 31 "The agent merge path" item 8 | F1 |
 | `sdd/tasks/tasks.md` | version 0.46; derives_from "SPEC-SDD-001 v0.41; PLAN-SDD-001 v0.46 (revision v0.32, DEC-529)" in place of "SPEC-SDD-001 v0.40; PLAN-SDD-001 v0.45 (revision v0.31, DEC-522 to DEC-526)". T-RUN01-03 (tests); the package row of v0.32 in section 1 after the package row of v0.31 (tasks.md:70) | F1 |
 
 The constitution, the architecture, the baseline and the ADRs do not change. No other requirement changes. A dangerous pull request does not use auto-merge, so its path does not change (section 7).
 
 Codes. The new step is declared once, in the runner's list of steps and refusal codes in app/cli (DEC-248 clause 1), with how the runner reports it and the state of the work item (`report_work_item`, `p_state`):
-- `required_check_failed`: a required check of the head commit fails while auto-merge is on (F1). The runner turns auto-merge off and reads it back first. Then `report_work_item` with the state `stopped`, and the report names the failed check. No further write for the item.
+- `required_check_failed`: a required check of the head commit fails while auto-merge is on (F1), by a check run or by a commit status (section 6). The runner turns auto-merge off and reads it back first. Then `report_work_item` with the state `stopped`, and the report names the failed check. No further write for the item.
 
 The proposed paragraph for spec "Decided for SPEC v0.41": "Decided for SPEC v0.41 (revision v0.32, manifest sdd/plan/ops/revision-v0.32.md; DEC-529, Stephen's answer of 2026-12-16 about 02:12 +07, as the coordinator reported it; no baseline delta): when a required check of the head commit fails while auto-merge is on, the runner turns auto-merge off and reads it back, stops the work item with `required_check_failed`, which names the check, and takes other work; a person makes a new work item to retry (REQ-MERGE-03, AC-RUN-01)."
 
@@ -82,9 +83,10 @@ None. DEC-529 answers the item. With his Gate 1 verdict Stephen approves the cod
 - Baseline deltas: none. F1 adds a stop to the runner, which D-077 and D-078 allow.
 - The analyst's choices in the wording, for Gate 1:
   - The code name `required_check_failed` (DEC-529 leaves the name to this revision).
-  - A failed check: the latest run of a required check name on the head commit is complete and does not pass. The code host counts success, neutral and skipped as a pass for a required check; any other complete result is a failure. A run that is not complete keeps the wait.
+  - A failed check: a required name can be met by a check run or by a commit status, and the runner reads both for the head commit. For a check run, the latest run of the required name is complete and does not pass: the code host counts success, neutral and skipped as a pass for a required check, and any other complete result is a failure; a run that is not complete keeps the wait. For a commit status, the latest status of the required name with the state `failure` or `error` is a failure; `pending` keeps the wait, and `success` is a pass.
+  - This definition of a pass and a failure applies only to the F1 read while auto-merge is on. `checksPass()` of the dangerous path (runner_merge.mjs:260) does not change.
   - Order: the failed check stops the item also when the base moved. DEC-529 says "stop" with no exception, and an update after a failure can repeat the failure, a new review session and new runs at each move of the base.
-  - Auto-merge off and read back as for the update of R5 (revision v0.31): when the read-back shows auto-merge still on, the runner does not stop the item and does not report; it tries again at its next tick.
+  - Auto-merge off and read back: when the read-back shows auto-merge still on, the runner does not stop the item; it gives the step `not_pushed`, as the R5 update does (runner.mjs:512 to 513), and tries again at its next tick.
 
 ## 7. Items reviewed and not included
 
@@ -101,3 +103,5 @@ None. DEC-529 answers the item. With his Gate 1 verdict Stephen approves the cod
 ## 9. Review history
 
 Candidate 1. Self-review by the analyst of each citation (file and line at 170016cc3), before any independent round. No independent round has run yet.
+
+Review round 1 of candidate 1 (ac52d76a3): 0 high, 1 medium, 4 low, fixed in candidate 2. M-1: a required name met by a commit status (`failure` or `error` is a failure, `pending` keeps the wait), in section 6, the codes of section 3 and the T-RUN01-03 tests. L-1: the read-back choice gives `not_pushed`, as the R5 update does. L-2: "The agent never approves" in REQ-MERGE-03. L-3: the pass definition applies only to the F1 read; `checksPass()` does not change. L-4: section 2 is "The change".
