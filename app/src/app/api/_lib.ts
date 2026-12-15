@@ -20,7 +20,7 @@ import { currentUserId, transitionClient } from "@/db/server";
 import { runWithChannel, setChannel } from "@/db/channel";
 import { channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
-import { AGENT_CODES, isAgentCode } from "@/domain/agents";
+import { AGENT_CODES, isAgentCode, RUNNER_SPENDING_REQUEST_REFUSALS, type RequestKind } from "@/domain/agents";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { isApprovalRoute, isExportRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
@@ -139,27 +139,48 @@ async function bearerActor(req: Request): Promise<boolean> {
   return true;
 }
 
-/** The routes a runner's agent account writes to while its runner is refused (T-RUN01-01): the spending report only. It records
- *  what the runner spent, so the caps count it (REQ-RUN-04), and its answer carries the refusal. tests/api/runners.test.ts
- *  checks this list. */
+/** The routes a runner's agent account writes to in every state of its runner (T-RUN01-01; ADR-019 point 4, revision v0.30): the
+ *  spending report only. It records what the runner spent, so the caps count it or it is recorded as refused (REQ-RUN-04), and
+ *  its answer carries the refusal. tests/api/runners.test.ts checks this list. */
 export const RUNNER_CHECK_EXEMPT: readonly string[] = ["/api/v1/runners/me/spend"];
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+/** The route of a spending request that a refused runner's agent account may still raise (revision v0.30, Q5b A; ADR-019 point 4;
+ *  spec REQ-RUN-07). agents.ts RUNNER_SPENDING_REQUEST_REFUSALS gives the refusals under which it passes. */
+export const RUNNER_SPENDING_REQUEST_ROUTE = "POST /api/v1/requests";
+const SPENDING: RequestKind = "spending";
+
+/** True when the write is a spending request whose subject names the runner `runner`: the route RUNNER_SPENDING_REQUEST_ROUTE,
+ *  `kind` "spending" and `subject.runner` the runner's id. The body is read from a copy, so the route still reads it. A body that
+ *  is not JSON is no such request. The route and the database then make every check of the request (raise_request). */
+async function namesOwnSpendingRequest(req: Request, path: string, runner: unknown): Promise<boolean> {
+  const [method, route] = RUNNER_SPENDING_REQUEST_ROUTE.split(" ");
+  if (typeof runner !== "string" || req.method.toUpperCase() !== method || !pathMatches(route, path)) return false;
+  const b: unknown = await req.clone().json().catch(() => null);
+  if (typeof b !== "object" || b === null || (b as { kind?: unknown }).kind !== SPENDING) return false;
+  const subject: unknown = (b as { subject?: unknown }).subject;
+  const named = typeof subject === "object" && subject !== null ? (subject as { runner?: unknown }).runner : null;
+  return typeof named === "string" && named.toLowerCase() === runner.toLowerCase();
+}
 
 /** The reader's runner check (T-RUN01-01; ADR-019 point 4; REQ-RUN-07): before each write of an agent account signed in by its
  *  credential, the reader asks runner_write_check. It gives may_runner_write and runner_write_refusal's code (ADR-019 point 4).
  *  The write is refused 403 with the refusal's code while the stop switch is set, a cap is reached or the shared budget is
- *  reached. An agent account that has no runner passes. A read passes. */
+ *  reached. An agent account that has no runner passes. A read passes. Two writes pass in other states (revision v0.30; ADR-019
+ *  point 4): the spending report (RUNNER_CHECK_EXEMPT) in every state, and a spending request whose subject names the account's
+ *  own runner while a cap or the shared budget is reached, not while the stop switch is set (RUNNER_SPENDING_REQUEST_REFUSALS).
+ *  The check asks no god_set_aside: it is a declared exception (god.ts GOD_DECLARED_EXCEPTIONS.runnerCheck). */
 async function runnerWriteGuard(req: Request): Promise<void> {
   if (!actorIsService() || !WRITE_METHODS.has(req.method)) return;
   const path = servedPath(req.url);
   if (RUNNER_CHECK_EXEMPT.some((p) => pathMatches(p, path))) return;
   const { data, error } = await transitionClient().rpc("runner_write_check", { p_actor: await actor() });
   if (error) throw fromPostgres(error);
-  const check = data as { may_write: boolean; refusal: string | null } | null;
+  const check = data as { runner: string | null; may_write: boolean; refusal: string | null } | null;
   if (check?.may_write === true) return;
   const refusal = check?.refusal ?? "";   // may_write false always comes with its code; anything else fails closed, 500
   const code = refusal.replace(/^agent:/, "");
   if (!isAgentCode(code)) throw new Error(`runner check: an undeclared refusal ${refusal}`);   // 500, nothing run
+  if ((RUNNER_SPENDING_REQUEST_REFUSALS as readonly string[]).includes(code) && await namesOwnSpendingRequest(req, path, check?.runner)) return;
   throw new DomainError("FORBIDDEN", `[agent:${code}] ${AGENT_CODES[code]}`);
 }
 

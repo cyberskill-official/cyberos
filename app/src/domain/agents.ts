@@ -76,9 +76,9 @@ export const AGENT_CODES = {
    *  agent account that is retired or has no current credential, 403. The detail names the cause: "the agent account is retired" or
    *  "the agent account has no current credential" (Gate 1 reading Q3 A). */
   account_not_current: "This is refused because the agent account is retired or has no current credential.",
-  /** T-RUN01-01 (migration runners): the runner's other refusals. REQ-RUN-03, REQ-RUN-04 and REQ-RUN-07 state the rules; no approved
-   *  text names these codes yet (pending:run01-runner-codes-text). runner_refusal gives the first three with runner_stopped and
-   *  runner_cap_reached, in the order of RUNNER_REFUSALS. */
+  /** T-RUN01-01 (migration runners): the runner's other refusals. REQ-RUN-03, REQ-RUN-04 and REQ-RUN-07 state the rules. ADR-019
+   *  point 6 names these seven codes as ordinary rule codes (revision v0.30, R3). runner_refusal gives the first three with
+   *  runner_stopped and runner_cap_reached, in the order of RUNNER_REFUSALS. */
   runner_caps_unset: "This is refused because the runner's daily or monthly spending cap is not set. The organization owner sets both caps.",
   runner_profile_not_enabled: "This is refused because the runner's AI profile is not an enabled profile of the organization owner's catalog. The organization owner enables it and names it for the runner.",
   runner_budget_reached: "This is refused because the organization's shared AI budget for this month is reached. The organization owner raises the budget, or the runner waits for the next month.",
@@ -103,6 +103,10 @@ export type AgentCode = keyof typeof AGENT_CODES;
 export const RUNNER_REFUSALS = ["runner_stopped", "runner_caps_unset", "runner_profile_not_enabled", "runner_cap_reached",
   "runner_budget_reached"] as const satisfies readonly AgentCode[];
 export type RunnerRefusal = (typeof RUNNER_REFUSALS)[number];
+/** The write refusals under which the API still takes a spending request of the runner's agent account whose subject names that
+ *  runner: a cap or the shared budget is reached. The stop switch is not one of them (revision v0.30, Q5b A; ADR-019 point 4; spec
+ *  REQ-RUN-07, AC-RUN-01). So a runner at its cap asks S for an allowance, and a stopped runner asks for nothing. */
+export const RUNNER_SPENDING_REQUEST_REFUSALS = ["runner_cap_reached", "runner_budget_reached"] as const satisfies readonly RunnerRefusal[];
 /** The states a runner may report for a work item it holds (report_work_item). `claimed` is the claim's, `queued` the lease's end
  *  (work_item_state), `stopped` the maker's (stop_work_item). */
 export const WORK_ITEM_REPORT_STATES = ["working", "waiting_on_request", "done"] as const satisfies readonly WorkItemState[];

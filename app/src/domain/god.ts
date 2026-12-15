@@ -1352,10 +1352,16 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "entitlement_fetch_state", "set_entitlement_fetch"],
 } as const satisfies Record<string, readonly string[]>;
 
-/** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job
- *  routes' gate and pair_device each use an applied act once, by use_god_act, and never call god_set_aside, since a job and a
- *  redemption run outside the transaction that applied the act. tests/god_declaration.test.ts lists them. */
+/** The declared exceptions to god_set_aside, by function. tests/god_declaration.test.ts lists them.
+ *  - The job routes' gate and pair_device (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a). Each uses an applied act
+ *    once, by use_god_act, and never calls god_set_aside, since a job and a redemption run outside the transaction that applied the
+ *    act.
+ *  - The request reader's runner check (revision v0.30, R6; spec REQ-GOD-11, AC-89; plan row 89; ADR-019 "GOD and these rules"):
+ *    runner_write_check, which runnerWriteGuard in _lib.ts calls. It asks nothing and uses no act. A GOD act reaches its refusals
+ *    by changing the state that they read: the runner's state by a declared operation (clear_runner_stop, set_runner, the grant
+ *    of a spending request), and the shared budget by a GOD change of org_policy (T-GOD03-04). */
 export const GOD_DECLARED_EXCEPTIONS = {
   jobGate: "app/src/app/api/_jobGate.ts",
   pair_device: "pair_device",
+  runnerCheck: "runner_write_check",
 } as const;

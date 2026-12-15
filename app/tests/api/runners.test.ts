@@ -2,7 +2,9 @@
 // session-only acts; spec SPEC v0.23 §31 REQ-RUN-01 to REQ-RUN-08, AC-RUN-01, AC-91; REQ-CH-06; ADR-019 points 4 and 6; DEC-248).
 // S sets a runner, its profile and its caps, only in a browser session. A run without both caps set, or without an enabled profile,
 // is refused. While the stop switch is set or a cap is reached, the API refuses the runner's claims and every write of its agent
-// account (the reader's check). A spending report counts only while the runner is not stopped, has both caps, stays within its
+// account (the reader's check), except two (revision v0.30; ADR-019 point 4): the spending report, in every state, and a spending
+// request whose subject names the account's own runner, while a cap or the shared budget is reached, not while the stop switch is
+// set. A spending report counts only while the runner is not stopped, has both caps, stays within its
 // daily cap and has not reached a cap; the database records every other report as refused. S, or the approver of a project where the runner's agent
 // account works, sets the stop switch; only S clears it, in a session. A granted spending request that names the runner adds an
 // allowance. The runner's spending counts against the shared AI budget. The runner's states and refusal codes equal agents.ts's.
@@ -14,7 +16,7 @@ import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U, withRollback } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_STATES, WORK_ITEM_LEASE_MINUTES } from "@/domain/agents";
+import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_SPENDING_REQUEST_REFUSALS, RUNNER_STATES, WORK_ITEM_LEASE_MINUTES } from "@/domain/agents";
 import { isApprovalRoute } from "@/domain/modules";
 vi.mock("@/db/server", () => serverMock());
 import { GET as listRunners, POST as setRunner } from "@/app/api/v1/runners/route";
@@ -25,7 +27,7 @@ import { POST as heartbeat } from "@/app/api/v1/runners/me/heartbeat/route";
 import { POST as spend } from "@/app/api/v1/runners/me/spend/route";
 import { POST as raise } from "@/app/api/v1/requests/route";
 import { POST as grant } from "@/app/api/v1/requests/[requestId]/grant/route";
-import { RUNNER_CHECK_EXEMPT } from "@/app/api/_lib";
+import { RUNNER_CHECK_EXEMPT, RUNNER_SPENDING_REQUEST_ROUTE } from "@/app/api/_lib";
 
 const later = (days = 30) => new Date(Date.now() + days * 864e5).toISOString();
 const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
@@ -61,9 +63,10 @@ const runnerBody = (agent: string, o: Partial<{ profileId: string | null; dailyC
 const setReady = (agent: string, o: Parameters<typeof runnerBody>[1] = {}) => res(setRunner(send("POST", "/api/v1/runners", runnerBody(agent, o))));
 const claimAs = (a: Agent) => asAgent(() => res(claim(send("POST", "/api/v1/runners/me/claim", { requestId: randomUUID() }, bearer(a.credential)))));
 const spendAs = (a: Agent, usd: number) => asAgent(() => res(spend(send("POST", "/api/v1/runners/me/spend", { usd, requestId: randomUUID() }, bearer(a.credential)))));
-const raiseAs = (a: Agent, subject: Record<string, unknown> = { amount_usd: 1 }) =>
-  asAgent(() => res(raise(send("POST", "/api/v1/requests", { kind: "spending", projectId: project, subject, reason: "A model run.",
+const raiseAs = (a: Agent, subject: Record<string, unknown> = { amount_usd: 1 }, kind = "spending") =>
+  asAgent(() => res(raise(send("POST", "/api/v1/requests", { kind, projectId: project, subject, reason: "A model run.",
     ifGranted: "It runs.", ifDeclined: "It stops.", requestId: randomUUID() }, bearer(a.credential)))));
+const today = async () => (await q<{ d: string }>(`select to_char(now() at time zone 'utc', 'YYYY-MM-DD') as d`))[0].d;
 const workItem = async (a: Agent, light = false) =>
   (await rpc("create_work_item", [project, a.id, "example-org/example-repo", "main", "T-EX-01", "Do the work.", light, U.stephen, rid()])).work_item.id as string;
 const runnerOf = async (a: Agent) => (await q<{ id: string }>(`select id from runners where agent_account = $1`, [a.id]))[0].id;
@@ -117,8 +120,10 @@ describe("the declaration equals the database (plan §6 row 91, the runner's par
     await rpc("set_runner_stop", [r, U.stephen, rid()]); seen.add(await stateOf(r));
     expect([...seen].sort()).toEqual([...RUNNER_STATES].sort());
   });
-  it("only the spending report passes the reader's check while the runner is refused; the caps and the clear are approval routes", () => {
+  it("the spending report passes the reader's check in every state; a spending request for the own runner at a cap or the budget; the caps and the clear are approval routes", () => {
     expect([...RUNNER_CHECK_EXEMPT]).toEqual(["/api/v1/runners/me/spend"]);
+    // revision v0.30, Q5b A (ADR-019 point 4): a cap or the shared budget, never the stop switch
+    expect([RUNNER_SPENDING_REQUEST_ROUTE, [...RUNNER_SPENDING_REQUEST_REFUSALS]]).toEqual(["POST /api/v1/requests", ["runner_cap_reached", "runner_budget_reached"]]);
     const id = randomUUID();
     expect([isApprovalRoute("POST", "/api/v1/runners"), isApprovalRoute("POST", `/api/v1/runners/${id}/stop/clearance`)]).toEqual([true, true]);
     expect([isApprovalRoute("GET", "/api/v1/runners"), isApprovalRoute("POST", `/api/v1/runners/${id}/stop`),
@@ -206,6 +211,9 @@ describe("the stop switch (REQ-RUN-07; AC-RUN-01)", () => {
     // a write on another route: the reader refuses it before the route runs
     const write = await raiseAs(a);
     expect([write.status, write.body.reason]).toEqual([403, "agent:runner_stopped"]);
+    // a spending request for its own runner too: a stopped runner asks for nothing (revision v0.30, Q5b A)
+    const own = await raiseAs(a, { amount_usd: 1, runner: r, day: await today() });
+    expect([own.status, own.body.reason]).toEqual([403, "agent:runner_stopped"]);
     // a spending report of a stopped runner is recorded as refused and never counts (REQ-RUN-07; review of 64814ecab, H1)
     const spent = await spendAs(a, 0.5);
     expect([spent.status, spent.body]).toEqual([403, expect.objectContaining({ reason: "agent:runner_spend_refused", cause: "stopped",
@@ -244,8 +252,16 @@ describe("the caps and the shared budget (REQ-RUN-03, REQ-RUN-04; ADR-019 point 
     expect(await stateOf(r)).toBe("paused_at_cap");
     expect((await claimAs(a)).body.reason).toBe("agent:runner_cap_reached");
     expect((await raiseAs(a)).body.reason).toBe("agent:runner_cap_reached");
+    // revision v0.30, Q5b A: a spending request whose subject names its own runner passes the reader; one that names another
+    // runner, and a request of another kind, are refused with the cap's code
+    const day = await today();
+    const other = await newAgent("Cap other agent");
+    const otherRunner = (await setReady(other.id)).body.runner.id as string;
+    const own = await raiseAs(a, { amount_usd: 1, runner: r.toUpperCase(), day });
+    expect([own.status, own.body.status, own.body.request?.kind]).toEqual([200, "raised", "spending"]);
+    expect((await raiseAs(a, { amount_usd: 1, runner: otherRunner, day })).body.reason).toBe("agent:runner_cap_reached");
+    expect((await raiseAs(a, { amount_usd: 1, runner: r, day }, "open_choice")).body.reason).toBe("agent:runner_cap_reached");
     // a person raises the spending request; S grants it in a session
-    const day = (await q<{ d: string }>(`select to_char(now() at time zone 'utc', 'YYYY-MM-DD') as d`))[0].d;
     const asked = await asPerson(approver, () => res(raise(send("POST", "/api/v1/requests", { kind: "spending", projectId: project,
       subject: { amount_usd: 5, runner: r, day }, reason: "The runner needs more today.", ifGranted: "It goes on.", ifDeclined: "It waits.",
       requestId: randomUUID() }))));
@@ -276,6 +292,11 @@ describe("the caps and the shared budget (REQ-RUN-03, REQ-RUN-04; ADR-019 point 
     const used = Number(after.reserved_usd) + Number(after.settled_usd) + Number(after.runner_usd);
     await q(`update org_policy set cap_usd = $1 where id = 1`, [used]);
     expect((await claimAs(a)).body.reason).toBe("agent:runner_budget_reached");
+    // revision v0.30, Q5b A: at the shared budget a spending request for its own runner passes the reader; another write does not
+    const r = await runnerOf(a);
+    const own = await raiseAs(a, { amount_usd: 1, runner: r, month: (await today()).slice(0, 7) });
+    expect([own.status, own.body.status]).toEqual([200, "raised"]);
+    expect((await raiseAs(a)).body.reason).toBe("agent:runner_budget_reached");
     // reserve_allowance counts the runners' spending: a paid AI job finds no room
     expect((await rpc("reserve_allowance", [null, 0.01, U.stephen, rid()])).reason).toBe("sdd:allowance_cap");
   });

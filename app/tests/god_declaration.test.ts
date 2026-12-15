@@ -403,8 +403,17 @@ describe("every function a route calls is declared, as an operation or outside (
       expect(src, path).toContain(`takeJobAct(req, db, "${path}")`);
     }
   });
-  it("the job routes' gate and pair_device are the two declared exceptions, by function: each uses an act by use_god_act and neither calls god_set_aside", async () => {
-    expect(Object.keys(GOD_DECLARED_EXCEPTIONS).sort()).toEqual(["jobGate", "pair_device"]);
+  it("the declared exceptions, by function: the job routes' gate and pair_device use an act by use_god_act, the reader's runner check uses none, and none calls god_set_aside", async () => {
+    expect(Object.keys(GOD_DECLARED_EXCEPTIONS).sort()).toEqual(["jobGate", "pair_device", "runnerCheck"]);
+    // the request reader's runner check (revision v0.30, R6; plan row 89): runnerWriteGuard in _lib.ts calls runner_write_check,
+    // and neither asks god_set_aside nor uses an act. A GOD act reaches its refusals by changing the state that they read.
+    const check = functionSource(GOD_DECLARED_EXCEPTIONS.runnerCheck).replace(/--.*$/gm, "");
+    expect(check).toContain("runner_write_refusal(r)");
+    expect(check).not.toMatch(/god_set_aside|use_god_act/);
+    const lib = readFileSync(join(APP, "src/app/api/_lib.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    const guard = lib.slice(lib.indexOf("async function runnerWriteGuard("), lib.indexOf("export async function connectorCaller("));
+    expect(guard).toContain(`rpc("${GOD_DECLARED_EXCEPTIONS.runnerCheck}"`);
+    expect(guard).not.toMatch(/god_set_aside|use_god_act/);
     // the gate's code, its comments left out (they name god_set_aside to say it is not called)
     const gate = readFileSync(join(APP, "..", GOD_DECLARED_EXCEPTIONS.jobGate), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     expect(gate).toMatch(/"use_god_act"/); expect(gate).not.toMatch(/god_set_aside/);

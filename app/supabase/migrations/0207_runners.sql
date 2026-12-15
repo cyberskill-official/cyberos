@@ -60,14 +60,15 @@
 -- report_work_item   the runner reports the work item's progress and its state: working, waiting_on_request or done.
 -- report_runner_spend
 --                    the runner reports what it spent, before and after each model call (REQ-RUN-04). No runner refusal
---                    refuses the call. A lost report would let the runner spend past its caps (reading of T-RUN01-01). A
+--                    refuses the call, in any state of the runner (ADR-019 point 4, revision v0.30). A lost report would
+--                    let the runner spend past its caps. A
 --                    report counts against the caps and the shared budget only when four conditions hold. The stop switch
 --                    is not set. Both caps are set. The amount is at most the daily cap. No cap is reached yet. Else the
 --                    function records the report in runner_spend_refused and answers agent:runner_spend_refused. So no
 --                    credential uses up the shared budget of the others (security review of T-RUN01-01). The report that reaches a
 --                    cap still counts. So the counted spending of a UTC day is less than twice the daily cap, plus the
 --                    day's allowance. The counted spending of a UTC month is less than the monthly cap plus the daily cap,
---                    plus the month's allowance (pending:run01-spend-bound-reading).
+--                    plus the month's allowance. Spec REQ-RUN-04 states this bound (revision v0.30, R4).
 -- runners_view, work_items_view
 --                    S reads each runner and work item. A project's approver reads the work items of the project and the
 --                    runners of the agent accounts that are current members of the project. An agent account reads its own
