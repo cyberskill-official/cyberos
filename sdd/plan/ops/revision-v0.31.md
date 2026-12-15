@@ -2,7 +2,7 @@
 id: REV-SDD-031
 title: Revision v0.31 - change manifest (the open points of the reference runner of SDD-RUN-01, T-RUN01-03)
 date: 2026-12-15
-status: draft, candidate 4 (the fixes of review round 3, of 09e347149), for independent review and then Gate 1. Stephen answered four of the points on 2026-12-15 (DEC-522 to DEC-525). Section 2 gives the exact wording of each change. One question stays for Gate 1 (G1, section 5). None of the approved files is changed by this candidate.
+status: approved as the text to apply (DEC-527, Stephen's answer to the Gate 1 question on candidate 4 at ca154c166, scope SDD-RUN-01; no gate token while spec debt is open); G1 answered A (DEC-526). Stephen answered four of the points on 2026-12-15 (DEC-522 to DEC-525). Section 2 gives the exact wording of each change. No approved file is changed yet: the package commit that applies section 3 needs its own Gate 1 verdict (C-13; section 8).
 derives_from: DEC-522 to DEC-525 (Stephen's answers to Q5, Q1, Q3 and Q4 of the T-RUN01-03 questions draft); the lane rows PRG-3938 to PRG-3944 and the code at 43b99845d of impl/run01-runner-2026-12-15 (app/cli/runner.mjs, runner_github.mjs, runner_merge.mjs; migration 0207_runners.sql, a lane number); the routes under app/src/app/api, app/src/domain/modules.ts, app/src/ui/load.ts and the function `package_view` of app/supabase/schema.snapshot.sql at 1a44554d9 (origin/impl/first-wave); spec v0.39, plan v0.44, tasks v0.44, ADR-007 and ADR-019 (Gate 1 DEC-517); baseline v0.11 (DEC-509: D-077, D-078, R-62, R-70, R-71, R-76)
 owner: Stephen Cheng (answers, Gate 1); Claude (analyst, draft)
 branch: analyst/run01-v031-2026-12-15
@@ -16,7 +16,7 @@ This branch is made from origin/impl/first-wave at 1a44554d9 (the merge of PR #7
 
 The id is REV-SDD-031 and the version is v0.31. This revision states four answers of Stephen (DEC-522 to DEC-525), one analyst proposal for Gate 1 (G1) and four readings of the approved texts (R6 to R8, and the reading of plan section 29 in section 6). It adds no baseline decision: DEC-525 confirms that "its own tokens" of baseline D-077 includes the runner's own signing key, and the other changes stay within D-077, D-078 and v0.9 proposal 7 (section 6). It does not change the constitution. The texts it would make are spec v0.40, plan v0.45 and tasks v0.45, with ADR-007 and ADR-019 amended. Constitution v0.16 (adopted by DEC-511) stays.
 
-Until Stephen approves this package at Gate 1, nothing changes. Spec v0.39, plan v0.44, tasks v0.44 and the ADRs as revision v0.30 left them govern (Gate 1 DEC-517). The run01 lanes keep the readings that their rows record, with the open items that those rows name.
+Until Stephen approves this package at Gate 1, nothing changes. (After DEC-527) Stephen approved this manifest at ca154c166 (DEC-527) and chose G1 A (DEC-526). Under C-13 the texts that apply section 3 are a new revision of the approved files, so they govern only after a Gate 1 verdict on their package commit. Spec v0.39, plan v0.44, tasks v0.44 and the ADRs as revision v0.30 left them govern (Gate 1 DEC-517). The run01 lanes keep the readings that their rows record, with the open items that those rows name.
 
 Scope of the Gate 1: SDD-RUN-01.
 
@@ -251,7 +251,7 @@ Section 4 lists four readings; PRG-3884 to PRG-3886 record the first three, and 
 
 ## 5. Questions for Stephen
 
-Four questions are answered (DEC-522 to DEC-525). One question stays, for the Gate 1 of this revision:
+Four questions are answered (DEC-522 to DEC-525). G1 is answered A with Stephen's approval of this manifest: "A. Cập nhật nhánh (Recommended)" (DEC-526, 2026-12-15 21:40 +07). The question as it was asked:
 
 - G1 (R5). When the base branch moved after the last check, how does the runner get fresh check results? A (proposed): the runner's token gets no permission to rerun checks; the runner brings its branch up to date with one signed push, which runs every required check again. Good points: no new write permission; the same path that the up-to-date rule already asks for. Bad points: each move of the base runs all the checks again (more time and CI minutes) and needs a new AI review. For a dangerous pull request, each move of the base needs a new grant and your new approval, also in a repository that does not require an up-to-date branch. In a repository with no workflow that reruns the check after your approval, a person must act before the merge. B: the token gets the permission to rerun checks. Good points: the text stays; fewer CI runs; your approval stays valid when the base moves. Bad points: a leaked token can stop, turn off or rerun workflows and delete their logs; possibly a baseline change. C: the runner stops and asks a person. Good points: no new permission. Bad points: slow; more requests in your inbox.
 
@@ -286,6 +286,13 @@ With his Gate 1 verdict Stephen also approves the readings of R6 to R8 and the a
 1. Independent text review rounds of this manifest until none is open at any severity (DEC-408).
 2. The analyst writes the approved-text changes of section 3 as the package candidate, with independent review rounds to 0 high, 0 medium and 0 low.
 3. The Gate 1 question names the package commit, the scope SDD-RUN-01, G1 and one-person mode with the overrides of DEC-283. Stephen's verdict row closes spec-debt-DEC-522 to spec-debt-DEC-525 and rev031-gate1.
+
+After DEC-527. Stephen approved this manifest at ca154c166 (DEC-527) before step 2, with G1 A (DEC-526). Steps 2 and 3 stay, because under C-13 the applied texts are a new revision of the approved files: the verdict on their package commit also closes spec-debt-DEC-526. Points that the package candidate must settle, because section 2 does not give an exact place or form for them:
+- REQ-RUN-08 (R2): the inserted text begins "(SPEC v0.40, revision v0.31) , starts", with a space before the comma.
+- ADR-019 point 5 (R6): "after the R5 sentence" falls inside the sentence that ends ", and its AI key.", because the R5 text is a phrase within it.
+- T-RUN01-04 (R5): "in the list of scopes that it must not hold" names no anchor; the candidate puts it after "no database credential", inside the parenthesis.
+- T-RUN01-03 (R3, R7): "the tests add" names no anchor; the candidate puts the added tests after "push only where a condition is false", and the two files at the end of the Files cell.
+- The derives_from lines of plan v0.45 and tasks v0.45: section 3 gives only "derives from spec v0.40"; the candidate cites revision v0.31 and DEC-522 to DEC-526.
 4. Build, in T-RUN01-03 on impl/run01-runner-2026-12-15: the code of section 3, with its tests; then the lane's pull request closes its run01 items, citing the verdict row and the reading rows of section 4.
 5. T-RUN01-04: the guide of R1, R2, R4, R5 and R6.
 
@@ -300,3 +307,5 @@ Review round 2 of candidate 2 (6964093cd): 0 high, 5 medium, 3 low. Candidate 3 
 Review round 3 of candidate 3 (09e347149): 0 high, 1 medium, 2 low. Candidate 4 fixes all of them. P-1: the start check reads `sdd/sdd.toml` on the default branch of each repository that the token can list; a missing file or list is an empty list, and an unreadable or unparsable file refuses the start; tests (R4, section 3). P-2: the reading of plan.md:745 is counted in sections 0 and 4 and named in section 5. P-3: "its code-host login" in the REQ-RUN-02 and AC-RUN-01 sentences of R4.
 
 Review round 4 of candidate 4 (c44862def): 0 high, 0 medium, 2 low, fixed in place. Q-1: section 4 names PRG-3884 to PRG-3886 as the rows of the first three readings. Q-2: "its code-host login" in the R4 lines for the plan, ADR-019 and the guide, in the DEC-525 line of section 3, and in the section 1 table and section 6 for the same rule.
+
+Approval of the manifest: Stephen approved candidate 4 at ca154c166 on 2026-12-15 21:40 +07 (DEC-527) and chose G1 A (DEC-526). The package candidate of section 8 step 2 follows.
