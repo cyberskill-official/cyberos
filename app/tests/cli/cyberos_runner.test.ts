@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +37,7 @@ import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance,
   storePath, type Runner } from "../../cli/runner.mjs";
 import { approvalCovers, execFile, gitEnv, GIT_SAFE_ENV, grantCovers, MERGE_STEPS, mergeStep, REVIEW_CHECK, GATE_CHECK, type CheckRun, type CodeHost, type Findings,
   type Review, type Run } from "../../cli/runner_merge.mjs";
-import { CodeHostError, githubHost } from "../../cli/runner_github.mjs";
+import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
 
 const ORIGIN = "https://cyberos.example.test";
@@ -161,7 +161,7 @@ function codeHost(fx: Fixture) {
   const st = { login: AGENT_LOGIN, required: [GATE_CHECK, REVIEW_CHECK], prs: new Map<number, Pr>(), next: 1, findings: null as Findings,
     reviews: [] as Review[], checks: new Map<string, CheckRun[]>(), runs: [] as { id: number; started_at: string; base_sha?: string | null }[],
     tipAt: "2000-01-01T00:00:00Z", reran: [] as number[], merged: [] as string[], autoMerged: [] as string[], remoteUrl: fx.bare,
-    failOpen: false };
+    failOpen: false, openFailures: [] as number[], findingsFailures: [] as number[] };
   const headOf = (branch: string) => git(fx.bare, "rev-parse", `refs/heads/${branch}`);
   const host: CodeHost = {
     login: async () => st.login,
@@ -170,6 +170,8 @@ function codeHost(fx: Fixture) {
     findPullRequest: async (_repo, branch) => [...st.prs.values()].find((p) => p.branch === branch && p.state === "open")?.number ?? null,
     openPullRequest: async (_repo, o) => {
       if (st.failOpen) throw new CodeHostError("refused", "POST /repos/x/pulls answered HTTP 422: Validation Failed", 422);
+      const failure = st.openFailures.shift();
+      if (failure) throw new CodeHostError("refused", `POST /repos/x/pulls answered HTTP ${failure}`, failure, rateLimited(failure, "0", ""));
       log.push("open"); const n = st.next++;
       st.prs.set(n, { number: n, branch: o.branch, base: o.base, state: "open", merged: false, autoMerge: false, author: st.login });
       return n;
@@ -178,7 +180,11 @@ function codeHost(fx: Fixture) {
       log.push("read-pr"); const p = st.prs.get(n)!;
       return { ...p, head: headOf(p.branch), url: `https://code.example.test/${repo}/pull/${n}` };
     },
-    reviewFindings: async () => st.findings,
+    reviewFindings: async () => {
+      const failure = st.findingsFailures.shift();
+      if (failure) throw new CodeHostError("refused", `GET review answered HTTP ${failure}`, failure);
+      return st.findings;
+    },
     reviews: async () => st.reviews,
     checks: async (_repo, sha) => st.checks.get(sha) ?? [],
     enableAutoMerge: async (_repo, n, head) => { log.push("auto-merge"); st.prs.get(n)!.autoMerge = true; st.autoMerged.push(head); },
@@ -231,15 +237,19 @@ let agentScript: string;
 
 type Setup = { a: Agent; fx: Fixture; h: ReturnType<typeof codeHost>; r: Runner; inst: ReturnType<typeof installation>; runs: { cmd: string; args: string[]; env?: Record<string, string | undefined> }[] };
 /** A new agent account with a ready runner, a fixture repository, the code host's double and the runner over the real API. */
-async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void>; failSpend?: boolean; repositories?: string[] } = {}): Promise<Setup> {
+async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void>; failSpend?: boolean; repositories?: string[]; failPushes?: number } = {}): Promise<Setup> {
   const a = await newAgent(`Runner agent ${randomUUID().slice(0, 8)}`);
   const fx = fixture({ tools: o.tools });
   const h = codeHost(fx);
   const inst = installation({ after: o.after, failSpend: o.failSpend });
   const runs: Setup["runs"] = [];
+  let failPushes = o.failPushes ?? 0;
   const run: Run = async (cmd, args, opt) => {
     runs.push({ cmd, args, env: opt?.env });
-    if (cmd === "git" && args.includes("push")) h.log.push("push");
+    if (cmd === "git" && args.includes("push")) {
+      if (failPushes > 0) { failPushes -= 1; return { code: 128, stdout: "", stderr: "fatal: unable to access the code host: Could not resolve host" }; }
+      h.log.push("push");
+    }
     return execFile(cmd, args, opt);
   };
   const api = await runnerApi({ installation: ORIGIN, credential: a.credential, fetchImpl: inst.fetchImpl });
@@ -836,5 +846,43 @@ describe("review round of bb06f8cb6: the agent's process group, report ids, deli
       GIT_SSH_COMMAND: "x", git_ssl_no_verify: "1", CYBEROS_CODE_HOST_TOKEN: TOKEN });
     expect(Object.keys(env).filter((k) => k.toUpperCase().startsWith("GIT_")).sort()).toEqual(Object.keys(GIT_SAFE_ENV).sort());
     expect(env).toMatchObject({ PATH: "/bin", CYBEROS_CODE_HOST_TOKEN: TOKEN, GIT_NO_REPLACE_OBJECTS: "1" });
+  });
+});
+
+describe("review round of 9cdf79152: transient delivery failures, merge-step errors", () => {
+  it("M-1: a push that fails once is tried again on the next tick, and the work is delivered", async () => {
+    const s = await setup({ failPushes: 1 });
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, summary: "Add b" });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    expect(s.r.held.has(id)).toBe(true);
+    expect(existsSync(join(s.fx.worktrees, id))).toBe(true);
+    await runnerTick(s.r);
+    expect(s.h.log).toEqual(expect.arrayContaining(["push", "open"]));
+    expect(git(s.fx.bare, "show", "--format=%s", "-s", headOf(s))).toBe("Add b");
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
+  });
+
+  it("M-1: an answer 429 is tried again; a 403 of a rate limit is transient; a 422 is not", async () => {
+    const s = await setup();
+    s.h.st.openFailures = [429];
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
+    expect(rateLimited(403, "0", "")).toBe(true);
+    expect(rateLimited(403, "12", "API rate limit exceeded for installation")).toBe(true);
+    expect(rateLimited(403, "12", "Resource not accessible by integration")).toBe(false);
+    expect(rateLimited(422, "0", "")).toBe(false);
+  });
+
+  it("L-1: an answer 4xx of the merge step after the pull request exists is not a delivery failure", async () => {
+    const s = await setup();
+    s.h.st.findingsFailures = [404];
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    expect((await itemOf(id)).state).not.toBe("done");
+    expect((await itemOf(id)).progress ?? "").not.toMatch(/deliver_failed/);
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_review\] /);
   });
 });

@@ -14,11 +14,18 @@ const CALL_TIMEOUT_MS = 60 * 1000;
 /** A branch name in a path: each segment encoded, the slashes kept. */
 const refPath = (b) => String(b).split("/").map(encodeURIComponent).join("/");
 
-/** A refusal of the code host: its first line names a code. */
+/** A refusal of the code host: its first line names a code. `transient` is true when the same call can pass later: an answer
+ *  429, or an answer 403 of a rate limit. */
 export class CodeHostError extends Error {
-  /** @param {string} code @param {string} message @param {number} [status] */
-  constructor(code, message, status) { super(`[codehost:${code}] ${message}`); this.code = code; this.status = status; }
+  /** @param {string} code @param {string} message @param {number} [status] @param {boolean} [transient] */
+  constructor(code, message, status, transient = false) {
+    super(`[codehost:${code}] ${message}`); this.code = code; this.status = status; this.transient = transient;
+  }
 }
+
+/** True for an answer of a rate limit: 429, or 403 with x-ratelimit-remaining 0 or a message that names a rate limit. */
+export const rateLimited = (status, remaining, message) => status === 429
+  || (status === 403 && (remaining === "0" || /rate limit/i.test(String(message ?? ""))));
 
 /** The code host on GitHub. `token` is the runner's code-host token. `api` is the REST base address: https://api.github.com, or
  *  https://<host>/api/v3 on GitHub Enterprise Server. Its path is kept. GraphQL is at /graphql of api.github.com, and at
@@ -48,7 +55,10 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
       headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
         ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const data = r.status === 204 ? null : await r.json().catch(() => null);
-    if (!r.ok) throw new CodeHostError("refused", `${method} ${url.pathname} answered HTTP ${r.status}${data?.message ? `: ${data.message}` : ""}`, r.status);
+    if (!r.ok) {
+      throw new CodeHostError("refused", `${method} ${url.pathname} answered HTTP ${r.status}${data?.message ? `: ${data.message}` : ""}`, r.status,
+        rateLimited(r.status, r.headers.get("x-ratelimit-remaining"), data?.message));
+    }
     return { data, link: r.headers.get("link") };
   };
   /** Every page of a list (the Link header's next page, under the REST base only). `pick` takes the items from one page. */

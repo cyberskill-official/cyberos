@@ -46,7 +46,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
-import { clearInterval, setInterval, setTimeout } from "node:timers";
+import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
 import { apiClient, CliError, refusalText } from "./lib.mjs";
 import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
@@ -207,7 +207,13 @@ export function runAgent({ argv, cwd, item, env = agentEnv(), onSpend, onProgres
     let result = null, refusal = null, chain = Promise.resolve(), exitCode = null, settled = false;
     const p = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ["pipe", "pipe", "inherit"], detached: true });
     const group = (sig) => { try { process.kill(-p.pid, sig); } catch { /* the group has ended */ } };
-    const end = () => { group("SIGTERM"); setTimeout(() => group("SIGKILL"), graceMs).unref(); };
+    /** True while a process of the group lives (signal 0 sends nothing; ESRCH means the group has ended). */
+    const alive = () => { try { process.kill(-p.pid, 0); return true; } catch { return false; } };
+    let killTimer = null, pipeTimer = null;
+    const end = () => {
+      group("SIGTERM");
+      if (!killTimer) killTimer = setTimeout(() => { if (alive()) group("SIGKILL"); }, graceMs).unref();
+    };
     const settle = (code) => {
       if (settled) return;
       settled = true;
@@ -239,9 +245,14 @@ export function runAgent({ argv, cwd, item, env = agentEnv(), onSpend, onProgres
       exitCode = code;
       end();
       // the pipe closes when the group ends; when a process keeps it open past the grace period, the runner closes it
-      setTimeout(() => { p.stdout.destroy(); settle(exitCode); }, graceMs + 1000).unref();
+      pipeTimer = setTimeout(() => { p.stdout.destroy(); settle(exitCode); }, graceMs + 1000).unref();
     });
-    p.on("close", (code) => { group("SIGKILL"); settle(exitCode ?? code); });
+    p.on("close", (code) => {
+      // a process of the group that still lives gets SIGKILL now; when the group has ended, nothing is sent
+      if (alive()) group("SIGKILL");
+      clearTimeout(killTimer); clearTimeout(pipeTimer);
+      settle(exitCode ?? code);
+    });
   });
 }
 
@@ -418,19 +429,24 @@ export async function runWorkItem(r, item, agentAccount) {
       await reportStep(r, h, "failed", why.slice(0, 500)).catch(() => {});
       return { step: "failed", error: e };
     }
-    return deliverFailed(r, h, e);
+    // an error of the merge rule after the delivery is not a delivery failure: a later tick tries the step again
+    return h.delivered ? { step: "failed", error: e } : deliverFailed(r, h, e);
   }
 }
 
-/** The most tries of a delivery that fails for a reason that can go away (a network error, an answer 5xx of the code host). */
+/** The most tries of a delivery that fails for a reason that can go away: a git or network error, an answer 5xx of the code
+ *  host, or a rate limit. */
 export const DELIVER_TRIES = 5;
 
-/** A delivery that failed after the coding agent finished. A git failure or an answer 4xx of the code host does not go away
- *  when the runner tries again. So the runner ends the item with the step deliver_failed. Another failure ends it so after
- *  DELIVER_TRIES tries. The stop switch is read first (reportStep). */
+/** A delivery that failed after the coding agent finished.
+ *  An answer 4xx of the code host that is not a rate limit (422, 404, 401 and the others) does not go away when the runner
+ *  tries again. So the runner ends the item with the step deliver_failed at once.
+ *  Another failure, a git failure included, ends it so after DELIVER_TRIES tries. Until then the worktree and the agent's work
+ *  stay, and a later tick tries the delivery again.
+ *  The stop switch is read first (reportStep). */
 async function deliverFailed(r, h, e) {
   h.deliverTries = (h.deliverTries ?? 0) + 1;
-  const lasting = (e instanceof RunnerError && e.code === "git_failed") || (e instanceof CodeHostError && e.status >= 400 && e.status < 500);
+  const lasting = e instanceof CodeHostError && !e.transient && e.status >= 400 && e.status < 500;
   if (!lasting && h.deliverTries < DELIVER_TRIES) return { step: "failed", error: e };
   h.phase = "deliver_failed"; h.error = e instanceof Error ? e.message : String(e);
   await reportStep(r, h, "deliver_failed", h.error.slice(0, 500)).catch(() => {});
@@ -542,7 +558,7 @@ export async function runnerTick(r) {
         await reportStep(r, h, h.phase, extra);
         continue;
       }
-      if (h.ran && !h.delivered) { try { await deliver(r, h); } catch (e) { await deliverFailed(r, h, e); throw e; } }
+      if (h.ran && !h.delivered) { try { await deliver(r, h); } catch (e) { if (!h.delivered) await deliverFailed(r, h, e); throw e; } }
       else if (h.delivered) await advance(r, h);
     } catch (e) { r.say(`The work item ${h.item.id} failed: ${e instanceof Error ? e.message : String(e)}`); }
   }
