@@ -80,14 +80,14 @@ describe("each runner: its state, its work and its spending against its caps (RE
   });
   it("paused_at_cap follows the write refusal: set, the runner may not claim or write; null, it may not claim only (reviews of 8ed0ce58e M-4, ee5acfc74 M-1)", () => {
     for (const refusal of ["agent:runner_cap_reached", "agent:runner_budget_reached"] as const)
-      expect(runnerStateWordsOf(runner("paused_at_cap", { refusal, write_refusal: refusal })), refusal).toBe("Paused: it may not claim work or write now");
+      expect(runnerStateWordsOf(runner("paused_at_cap", { refusal, write_refusal: refusal })), refusal).toBe("Paused: it may not claim work, and it writes only its spending reports and spending requests");
     for (const refusal of ["agent:runner_caps_unset", "agent:runner_profile_not_enabled"] as const)
       expect(runnerStateWordsOf(runner("paused_at_cap", { refusal })), refusal).toBe("Paused: it may not claim work now");
     // two refusals: the claim refusal comes first, but the write refusal holds too, and the list says why the writes stop
     // (reviews of ee5acfc74 M-1, 352b5ca75 L-1)
     for (const write of ["agent:runner_cap_reached", "agent:runner_budget_reached"] as const) {
       const two = runner("paused_at_cap", { refusal: "agent:runner_profile_not_enabled", write_refusal: write });
-      expect(runnerStateWordsOf(two), write).toBe("Paused: it may not claim work or write now");
+      expect(runnerStateWordsOf(two), write).toBe("Paused: it may not claim work, and it writes only its spending reports and spending requests");
       const h = html(createElement(RunnerList, { runners: [two], owner: true }));
       expect(h, write).toContain(`data-runner-write-refusal="${write}"`);
       // the server render escapes an apostrophe of the sentence

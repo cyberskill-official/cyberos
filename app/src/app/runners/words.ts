@@ -25,9 +25,10 @@ export const WORK_ITEM_STATE_WORDS = {
 export const runnerStateWords = (s: string) => (RUNNER_STATE_WORDS as Record<string, string>)[s] ?? s;
 
 /** A runner's state in plain words. For paused_at_cap the words follow the server's write refusal (ADR-019 point 4). When it is
- *  set, the runner may not claim work or write. When it is null, only a claim refusal holds, so the runner may not claim work. */
+ *  set, the runner may not claim work. It writes only its spending reports and its spending requests (revision v0.30, R5). When
+ *  it is null, only a claim refusal holds, so the runner may not claim work. */
 export function runnerStateWordsOf(r: { state: string; write_refusal?: string | null }): string {
-  if (r.state === "paused_at_cap" && r.write_refusal) return "Paused: it may not claim work or write now";
+  if (r.state === "paused_at_cap" && r.write_refusal) return "Paused: it may not claim work, and it writes only its spending reports and spending requests";
   return runnerStateWords(r.state);
 }
 export const workItemStateWords = (s: string) => (WORK_ITEM_STATE_WORDS as Record<string, string>)[s] ?? s;

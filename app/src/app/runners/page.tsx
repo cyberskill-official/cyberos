@@ -25,7 +25,7 @@ export default async function RunnersPage() {
       <h1>Runners</h1>
       <p data-purpose>The runners that do approved work under their agent accounts. A runner claims a work item, works on it under a
         lease and reports what it spends. While its stop switch is set, or a cap or the shared AI budget is reached, it may not claim
-        work or write. A runner not heard from for {v.data.silent_minutes} minutes shows so.</p>
+        work or write. It still reports what it spends. At a cap or the shared AI budget, it may also ask for more spending. A runner not heard from for {v.data.silent_minutes} minutes shows so.</p>
       <Panel title="Runners">
         <RunnerList runners={v.data.runners} owner={owner} />
       </Panel>

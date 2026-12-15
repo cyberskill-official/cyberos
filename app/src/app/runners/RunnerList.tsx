@@ -62,7 +62,7 @@ export function RunnerList({ runners, owner }: { runners: Runner[]; owner: boole
               : <p>No current work.</p>}
             {r.stop_set_at === null
               ? <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop`, body: {} },
-                  (x) => doneWords(x, `The stop switch of ${r.name} is set. It may not claim work or write until the organization owner clears it.`))}>Set the stop switch</button>
+                  (x) => doneWords(x, `The stop switch of ${r.name} is set. It may not claim work or write until the organization owner clears it. It still reports what it spends.`))}>Set the stop switch</button>
               : <p>The stop switch is set, {when(r.stop_set_at)}.{owner ? "" : " Only the organization owner clears it."}</p>}
             {owner && r.stop_set_at !== null ? <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop/clearance`, body: {} },
