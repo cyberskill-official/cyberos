@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useAction } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
+import { Term } from "@/ui/Term";
 import type { Runner, RunnersView, WorkItem } from "@/app/api/v1/runners/_runners";
 import { refusalWords, runnerStateWordsOf, usd, workItemStateWords } from "./words";
 
@@ -100,7 +101,7 @@ export function RunnerSet({ accounts, profiles, runners }: Pick<RunnersView, "pr
     const f = runnerFormFor(runners.find((r) => r.agent_account === id));
     setAccount(id); setName(""); setProfile(f.profile); setDaily(f.daily); setMonthly(f.monthly); setConfirmed(false);
   };
-  if (accounts.length === 0) return <p>No agent account is registered. The organization owner registers one first.</p>;
+  if (accounts.length === 0) return <p>No agent account is registered. Register one on the <Term>Organization</Term> screen first.</p>;
   const shown = name || existing?.name || "";
   return (
     <div>
