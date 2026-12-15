@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-521)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-525)
 
-Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-521 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
+Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 336 quy tắc, 142 ghi nhận, 42 kỹ thuật nội bộ. 203 mục còn hiệu lực, 191 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 340 quy tắc, 142 ghi nhận, 42 kỹ thuật nội bộ. 207 mục còn hiệu lực, 191 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (94 mục)
+## Nên xem lại trước (97 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -104,6 +104,9 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-507 - Bỏ các giới hạn GOD được thêm sau DEC-427
 - DEC-512 - Câu trả lời cho 24 câu hỏi của bản sửa đổi v0.30
 - DEC-513 - Gói giấy phép module được gộp nhưng chưa triển khai
+- DEC-522 - Agent viết code của runner phải chạy tách riêng
+- DEC-523 - Một phiên AI thứ hai kiểm tra thay đổi của runner trước khi tự gộp
+- DEC-525 - Runner có khóa ký riêng
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -3321,6 +3324,38 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Đã quyết: Thêm 3 công cụ vào danh sách đã duyệt. Mọi bộ phận khóa dùng chung một luật về những gì không bao giờ được bỏ qua. Một bản sửa nhỏ bỏ cách đọc dữ liệu mà bài kiểm tra cấm, và không đổi điều gì bị chặn hay được cho phép.
 - Nếu muốn đổi: Viết lại để không gọi 3 công cụ. Lợi: bài kiểm tra không đổi. Hại: riêng nhật ký GOD không đọc danh sách "không bao giờ bỏ qua", nên một thay đổi sau này của danh sách đó có thể để lọt.
 - Nên xem lại: không
+
+### DEC-522 - Agent viết code của runner phải chạy tách riêng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó sau Gate 1 của bản sửa đổi v0.31)
+- Chuyện gì: Runner là chương trình tự nhận việc và tự làm khi không có người. Bên trong nó, một agent AI viết code. Nếu agent chạy cùng tài khoản máy với runner, một agent bị nội dung xấu dắt mũi có thể lấy chìa khóa GitHub của runner. Khi đó nó có thể tự gộp thay đổi mà không qua kiểm tra, hoặc gửi yêu cầu dưới tên runner.
+- Đã quyết: Bắt buộc tách. Agent chạy dưới một tài khoản máy riêng hoặc trong một container chỉ thấy thư mục làm việc của nó. Runner kiểm tra việc này khi khởi động và từ chối chạy nếu không tách được. Agent vẫn giữ khóa AI, vì nó tự gọi AI.
+- Nếu muốn đổi: B chỉ khuyên trong hướng dẫn. Lợi: cài đặt dễ hơn, không thêm code. Hại: rủi ro chỉ được ghi lại, không được chặn. C dùng chìa khóa ngắn hạn. Lợi: chìa khóa bị lộ chỉ dùng được ít thời gian. Hại: trong thời gian đó agent vẫn làm được mọi việc, và phải quản lý thêm một ứng dụng GitHub.
+- Nên xem lại: có (bảo mật)
+
+### DEC-523 - Một phiên AI thứ hai kiểm tra thay đổi của runner trước khi tự gộp
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó sau Gate 1 của bản sửa đổi v0.31)
+- Chuyện gì: Runner được tự gộp một thay đổi không nguy hiểm chỉ khi một bài kiểm tra độc lập không thấy lỗi nào. Văn bản chưa nói ai kiểm tra và runner đọc kết quả thế nào, nên runner hiện không bao giờ tự gộp.
+- Đã quyết: Runner mở một phiên AI mới, chưa thấy quá trình làm việc. Phiên này đọc thay đổi so với task. Kết quả được ghi lên PR theo đúng mẫu một dòng đã có cho tài khoản GOD (số lỗi cao, trung bình, thấp và mã commit đầy đủ). Runner chỉ bật tự gộp khi bình luận mới nhất theo mẫu đó, của chính tài khoản agent, báo 0 lỗi trên đúng commit cuối. Chi phí của phiên này tính vào hạn mức của runner.
+- Nếu muốn đổi: B không bao giờ tự gộp. Lợi: một người xem mọi thay đổi. Hại: mất phần lớn lợi ích của runner, việc dồn lại chờ bạn. C dùng dịch vụ kiểm tra bên ngoài. Lợi: người kiểm tra là một hệ thống khác. Hại: thêm nhà cung cấp và chi phí, code rời khỏi hệ thống của bạn.
+- Nên xem lại: có (code vào nhánh chính khi không có người)
+
+### DEC-524 - Khi hết hạn mức, runner xin thêm đúng một hạn mức ngày
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó sau Gate 1 của bản sửa đổi v0.31)
+- Chuyện gì: Khi runner tiêu hết hạn mức ngày hoặc tháng, nó dừng và xin thêm tiền. Yêu cầu phải nêu chính xác số tiền, nhưng văn bản chưa nói số nào.
+- Đã quyết: Runner xin đúng một hạn mức ngày của nó, cho kỳ đã chạm: hôm nay nếu chạm hạn mức ngày, tháng này nếu chạm hạn mức tháng. Không cần cài đặt mới.
+- Nếu muốn đổi: B xin số mà agent ước tính. Lợi: thường chỉ một yêu cầu cho mỗi việc. Hại: ước tính hay sai, một agent bị dắt mũi có thể xin số rất lớn. C bạn đặt một mức xin cố định cho mỗi runner. Lợi: bạn kiểm soát hoàn toàn. Hại: thêm một cài đặt và một màn hình. D không nêu số, bạn điền khi duyệt. Lợi: linh hoạt. Hại: trái với luật yêu cầu phải nêu chính xác.
+- Nên xem lại: không
+
+### DEC-525 - Runner có khóa ký riêng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó sau Gate 1 của bản sửa đổi v0.31)
+- Chuyện gì: Một commit không có chữ ký thì PR cần người duyệt. Runner cần ký commit để tự gộp được, nhưng văn bản chỉ nói runner giữ "chìa khóa của chính nó và khóa AI của nó".
+- Đã quyết: Runner có một khóa ký riêng, chỉ nằm trên máy chạy runner, đăng ký cho tài khoản agent. Khi máy runner bị chiếm, bạn gỡ khóa này cùng lúc với thu hồi chìa khóa GitHub. Bạn cũng xác nhận rằng "chìa khóa của chính nó" trong bản mô tả sản phẩm bao gồm khóa ký này, nên không cần sửa bản mô tả sản phẩm.
+- Nếu muốn đổi: B dùng chung khóa với các phiên làm việc khác. Lợi: không có khóa mới. Hại: máy runner bị chiếm thì lộ khóa của mọi phiên. C runner không ký. Lợi: không có khóa trên máy runner. Hại: runner không bao giờ tự gộp được.
+- Nên xem lại: có (bảo mật)
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)
 
