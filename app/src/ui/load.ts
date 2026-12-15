@@ -46,8 +46,8 @@ export async function loadView<T>(fn: string, args: Record<string, unknown>): Pr
   if (!actorId) return { actorId: null };
   const { data, error } = await transitionClient().rpc(fn, { ...args, p_actor: actorId });
   // a malformed id (the uuid cast fails) names nothing: 404 like a missing one, not a failed read (REC-AUDIT-005 ui-server-1#2)
-  // only the ERR_ tag at the start of the message decides the kind, so a tag that the message echoes is text; the cast's own
-  // message also counts only at the start (god02-errors-includes)
+  // Only the ERR_ tag at the start of the message decides the kind. A tag that the message echoes is text. The cast's own message
+  // also counts only at the start (god02-errors-includes).
   if (error) {
     const tag = leadingErrTag(error.message)?.tag;
     const badId = !tag && (error.message ?? "").startsWith("invalid input syntax for type uuid");

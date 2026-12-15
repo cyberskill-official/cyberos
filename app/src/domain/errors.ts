@@ -82,16 +82,20 @@ export class DomainError extends Error {
   }
 }
 
-export type ErrTag = "MAINTENANCE" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE";
+/** The ERR_ tags that the database raises and that fromPostgres maps. */
+export const ERR_TAGS = ["MAINTENANCE", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "STALE", "UNPROCESSABLE"] as const;
+export type ErrTag = (typeof ERR_TAGS)[number];
+const LEADING_ERR_TAG = new RegExp(`^ERR_(${ERR_TAGS.join("|")})(?=[:\\s]|$):?\\s*`);
 /** The ERR_ tag of a database message and the text after it, or null. The database raises each tag at the start of its message,
  *  as `ERR_<TAG>: <text>` or a bare `ERR_<TAG>`. Only that first tag decides the error. A tag later in the message is text (for
  *  example a value that the message echoes), so it does not change a 422 into a 403 or a 503 (open item god02-errors-includes).
- *  The tag ends at a colon, a space or the end of the message. This is the one reader of the tag (DEC-248 clause 2): fromPostgres
- *  and the page loader (ui/load.ts loadView) both use it. */
+ *  The tag ends at a colon, a white-space character or the end of the message. This is the one reader of the tag (DEC-248 clause
+ *  2): fromPostgres and the page loader (ui/load.ts loadView) both use it. */
 export function leadingErrTag(message: string | undefined | null): { tag: ErrTag; text: string } | null {
   const m = message ?? "";
-  const tagged = /^ERR_(MAINTENANCE|FORBIDDEN|NOT_FOUND|CONFLICT|STALE|UNPROCESSABLE)(?=[:\s]|$):?\s*/.exec(m);
-  return tagged ? { tag: tagged[1] as ErrTag, text: m.slice(tagged[0].length) } : null;
+  const tagged = LEADING_ERR_TAG.exec(m);
+  const tag = ERR_TAGS.find((t) => t === tagged?.[1]);
+  return tagged && tag ? { tag, text: m.slice(tagged[0].length) } : null;
 }
 
 /** Map Postgres raise-exception messages from the transition functions to domain errors. Only ERR_-tagged messages are client
