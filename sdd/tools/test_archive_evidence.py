@@ -114,6 +114,16 @@ class Archive(unittest.TestCase):
                 self.assertFalse(ae.archive(kind, commit, src, root=self.root, **extra)[2])   # then a no-op again
                 self.assertEqual(self.manifest.read_text(encoding="utf-8"), text)
 
+    def test_a_rerun_refuses_when_a_row_names_the_file_under_another_digest(self):   # sm-mediums-c-review-lows 6
+        src = self.file("r.json", report())
+        dest, digest, _ = ae.archive("ci", C1, src, root=self.root)
+        text = self.manifest.read_text(encoding="utf-8")
+        self.manifest.write_text(text.replace(digest, "0" * 64), encoding="utf-8")   # the row's digest is no longer the file's
+        broken = self.manifest.read_text(encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "custody is broken"):
+            ae.archive("ci", C1, src, root=self.root)
+        self.assertEqual(self.manifest.read_text(encoding="utf-8"), broken)   # no second row
+
     def test_a_rerun_with_no_manifest_yet_adds_the_row_and_creates_it(self):   # REC-AUDIT-005 review round 1 #1
         shutil.rmtree(self.root / "sdd/records/evidence")   # a first archive, stopped after the copy, before the manifest
         src = self.file("r.json", report())

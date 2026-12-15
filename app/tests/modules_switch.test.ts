@@ -67,6 +67,14 @@ describe("the defaults by absence (REQ-MOD-03, AC-MOD-02; plan §22)", () => {
       expect([await read("sdd"), await read("evolve")]).toEqual(["on", "off"]);
     } finally { await old.close(); }
   });
+  it("module_status's defaults name exactly the switchable ids, each with a declared state, in both directions (mod01-audit-monthly, audit L-8)", () => {
+    const body = functionBodies.get("module_status")!;
+    const arms = /v_default := case p_module((?:\s+when '[a-z_]+' then '[a-z_]+')+)\s+end;/.exec(body);
+    expect(arms, "the defaults' CASE of module_status").not.toBeNull();
+    const pairs = [...arms![1].matchAll(/when '([a-z_]+)' then '([a-z_]+)'/g)].map((m) => [m[1], m[2]] as const);
+    expect(pairs.map(([id]) => id).sort()).toEqual(switchableIds().sort());
+    for (const [id, st] of pairs) expect(MODULE_STATES, id).toContain(st);
+  });
   it("nothing but module_status decides the default: no other function reads module_switches, module_state is its state column, and set_module_state only writes it", () => {
     // a function that names module_switches only as a key of its literal map of record kinds names the kind and does not read the
     // table (god_kind_names, 0148; tests/kind-map.ts)

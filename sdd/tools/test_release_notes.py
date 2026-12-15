@@ -124,11 +124,19 @@ class ReleaseNotes(unittest.TestCase):
         self.git("checkout", "-q", "-b", "bad-id")
         try:
             with open(self.root / "sdd/records/decisions.md", "a") as f:
-                f.write("| DEC-9 (per x@y.z) | 2026-10-03 11:00 +07 | **A row with a bad id** | S | x |\n")
+                f.write("| DEC-9 (per x@y.z) | 2026-10-03 11:00 +07 | **A row with a bad id** | S | resolves:bad-id-item |\n")
+                f.write("| PRG-5 | 2026-10-03 11:05 +07 | **A row id that fits PRG-nnn, not DEC-nnn** | S | - |\n")
             self.commit("records: a row with a bad id")
             note = self.run_tool(f"{self.base}..{self.head()}")
             self.assertIn("- (an id that is not DEC-nnn) (2026-10-03 11:00 +07)\n", note)
+            # the closed-items section and the JSON facts are guarded too (pr496-review-lows L-1)
+            self.assertIn("- `bad-id-item` — (an id that is not DEC-nnn or PRG-nnn)\n", note)
             self.assertNotIn("x@y.z", note)
+            self.assertNotIn("x@y.z", self.run_tool(f"{self.base}..{self.head()}", "--json"))
+            # the list and its JSON print one answer for each bad id (review round 2 F-3)
+            self.assertNotIn("- PRG-5 (", note)
+            shown = json.loads(self.run_tool(f"{self.base}..{self.head()}", "--json"))["decisions"]
+            self.assertEqual(shown[-1], "(an id that is not DEC-nnn)"); self.assertNotIn("PRG-5", shown)
         finally:
             self.git("checkout", "-q", "main"); self.git("branch", "-q", "-D", "bad-id")
 

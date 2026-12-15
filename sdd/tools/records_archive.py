@@ -18,13 +18,20 @@
 A refusal exits 2 and writes nothing. Otherwise the archive file is written, its MANIFEST.md row appended (the file
 is created when absent) and the live file changed; then everything is re-read and verified: every manifest row's file
 has the SHA-256 recorded for it, and the archived rows followed by the live ones (less the carry row) are the rows
-there were before, in order. A failed verification exits 1 (restore the files with git), and so does a run stopped
-between writes: it first puts back the bytes every file had before the run and removes the files it created, naming
-any path it could not restore. --dry-run runs the same
-verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
+there were before, in order. A failed verification and a run stopped between writes both exit 1. Before it exits, the
+tool puts back the bytes that each file had before the run. It removes the files and the empty folders that the run
+created. It names each path that it could not restore. When it cannot move a whole temporary file onto its path, it
+keeps the temporary file (<file>.<random>.restore) and names it. A temporary file can hold a part of the old bytes or
+none. When the tool cannot remove such a file, it keeps the file and names it. It never writes over or removes a file
+that the run did not touch. An interrupt inside new_temp, or just after it returns, can leave an empty
+<file>.<random>.restore that the tool does not name. A second interrupt while the tool checks a temporary file can
+leave that file without its name in the message. A second interrupt at another point of the restore can stop the
+restore.
+--dry-run runs the same verification on the planned files in memory, prints the plan and writes nothing. An archived
+file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
 """
-import argparse, datetime, hashlib, re, sys
+import argparse, datetime, hashlib, os, re, stat, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -190,6 +197,19 @@ def standing(root, cfg, month, now, planned):
                 f"  MANIFEST.md row: {entry}"], check
 
 
+def new_temp(path):
+    """Make a new empty file beside path and return its path. mkstemp gives a name that no other file has. Thus the
+    restore never writes over or removes a file that the run did not touch (review round 3 L-2). If a step after
+    mkstemp fails, new_temp removes the file (review round 5 L-1)."""
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".restore")
+    try:
+        os.close(fd)
+        return path.parent / os.path.basename(name)   # path.parent keeps a relative root relative (review round 4 F-6)
+    except BaseException:
+        os.unlink(name)
+        raise
+
+
 def main(argv=None, root=None, now=None):
     ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/records_archive.py",
                                  description="Move closed records verbatim into the records archive with their SHA-256 (DEC-155).")
@@ -212,26 +232,56 @@ def main(argv=None, root=None, now=None):
     if a.dry_run: print("dry run: the plan verifies in memory; nothing written"); return 0
     rel = lambda p: p.relative_to(root).as_posix()
     original, touched = {p: p.read_bytes() for p in planned if p.exists()}, []
+    # The run records each mode before it writes. mkstemp makes a file with mode 0600. Thus the restore sets the old mode.
+    # It sets the mode after the write, because a read-only mode stops the write. (review round 4 F-1, review round 5 M-1)
+    modes = {p: stat.S_IMODE(p.stat().st_mode) for p in original}
+    # the folders this run creates, so that a restore removes them again when they are empty (sm-mediums-c-review-lows 5)
+    created = sorted({d for p in planned for d in [p.parent, *p.parent.parents] if not d.exists()}, key=lambda d: len(d.parts), reverse=True)
+
+    def restore(cause):
+        # REC-AUDIT-005 tools-ci-2#1, review round 1 #2: put back the bytes from before this run, not git's HEAD. Git's HEAD
+        # would drop uncommitted work, such as the manifest row of an earlier move. Remove the files and folders that the run
+        # created. The restore writes the old bytes of each file beside its path and then moves them onto the path. Thus a
+        # stopped restore never leaves a file cut short. An interrupt during one path does not stop the other paths.
+        # (sm-mediums-c-review-lows 1, 2)
+        print(cause, file=sys.stderr)
+        lost = []
+        for p in touched:
+            tmp = None
+            try:
+                if p in original: tmp = new_temp(p); tmp.write_bytes(original[p]); os.chmod(tmp, modes[p]); os.replace(tmp, p)
+                else: p.unlink(missing_ok=True)
+            except BaseException as x:
+                # A whole temporary file holds the only copy of the old bytes. It stays, and the line names it. A part of a
+                # temporary file is removed. If the removal fails, the line keeps the name of the file. The bytes decide, not
+                # the step. Thus an interrupt at any point of the write or the move gives the same result. A second interrupt
+                # during this check does not stop the other paths. Until the check ends, the line says what the temporary
+                # file can hold.
+                # (review round 2 F-5, review round 3 L-2, review round 4 F-3, review round 5 L-2, review round 6 finding 1)
+                kept = ""
+                try:
+                    if tmp is not None and tmp.exists():
+                        kept = f"; the old bytes may be in {rel(tmp)}"
+                        if tmp.read_bytes() == original[p]: kept = f"; the old bytes are in {rel(tmp)}"
+                        else: kept = f"; {rel(tmp)} holds a part of the old bytes or none"; tmp.unlink(); kept = ""
+                except BaseException: pass
+                lost.append(f"{rel(p)} ({type(x).__name__}: {x}{kept})")
+        for d in created:
+            try: d.rmdir()
+            except OSError: pass   # not empty or not there: leave it
+        if not lost: print("the files are as they were before this run", file=sys.stderr)
+        else: print("could not restore, check by hand: " + "; ".join(lost) + "; the other files are as they were before this run", file=sys.stderr)
+        return 1
+
     try:
         for path, text in planned.items():   # archive file, then MANIFEST.md, then the live file
             touched.append(path)   # before the write: a write that raises can leave the file cut short
             path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(text.encode("utf-8"))
     except BaseException as e:
-        # REC-AUDIT-005 tools-ci-2#1, review round 1 #2: put back the bytes from before this run (not git's HEAD, which
-        # would drop uncommitted work such as an earlier move's manifest row) and remove the files it created
-        print(f"FAIL — stopped while writing {rel(touched[-1])} ({type(e).__name__}: {e})", file=sys.stderr)
-        lost = []
-        for p in touched:
-            try:
-                if p in original: p.write_bytes(original[p])
-                else: p.unlink(missing_ok=True)
-            except Exception as x: lost.append(f"{rel(p)} ({type(x).__name__}: {x})")
-        if not lost: print("the files are as they were before this run", file=sys.stderr)
-        else: print("could not restore, check by hand: " + "; ".join(lost) + "; the other files are as they were before this run", file=sys.stderr)
-        return 1
+        return restore(f"FAIL — stopped while writing {rel(touched[-1])} ({type(e).__name__}: {e})")
     failed = check({})
-    for x in failed: print("FAIL —", x, file=sys.stderr)
-    if failed: print("restore the written files with git before anything else", file=sys.stderr); return 1
+    if failed:   # the written files do not verify: put back the files from before this run (sm-mediums-c-review-lows 3)
+        return restore("\n".join(f"FAIL — {x}" for x in failed))
     print(f"written and verified (re-read; manifest digests match): {', '.join(p.relative_to(root).as_posix() for p in planned)}")
     return 0
 
