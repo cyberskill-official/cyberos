@@ -591,7 +591,7 @@ export function checkRunnerConfig(c) {
 /** `cyberos runner --config <file> [--once]`: runs until it gets SIGINT or SIGTERM, one tick a minute. */
 export async function runRunner({ configPath, once = false, env = process.env, fetchImpl = globalThis.fetch, say = console.log }) {
   const config = readRunnerConfig(configPath);
-  // this function alone keeps the two credentials: they leave the environment, so no program inherits them
+  // the runner keeps the two credentials in its own variables. They leave the environment, so no program inherits them.
   const token = env[RUNNER_ENV.token], credential = env[RUNNER_ENV.credential];
   delete env[RUNNER_ENV.token]; delete env[RUNNER_ENV.credential];
   if (!token) throw new RunnerError("no_token", `${RUNNER_ENV.token} holds no code-host token.`);
