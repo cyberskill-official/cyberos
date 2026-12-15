@@ -29,11 +29,12 @@ import { POST as claimRoute } from "@/app/api/v1/runners/me/claim/route";
 import { POST as heartbeatRoute } from "@/app/api/v1/runners/me/heartbeat/route";
 import { POST as spendRoute } from "@/app/api/v1/runners/me/spend/route";
 import { GET as workItemRoute } from "@/app/api/v1/work-items/[workItemId]/route";
+import { GET as workItemsRoute } from "@/app/api/v1/work-items/route";
 import { POST as reportRoute } from "@/app/api/v1/work-items/[workItemId]/report/route";
 import { GET as requestsList, POST as raiseRoute } from "@/app/api/v1/requests/route";
 import { POST as grantRoute } from "@/app/api/v1/requests/[requestId]/grant/route";
-import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, branchName, newRunner, runnerApi, runnerTick,
-  type Runner } from "../../cli/runner.mjs";
+import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance, branchName, checkRunnerConfig, newRunner, runRunner, runnerApi, runnerTick,
+  storePath, type Runner } from "../../cli/runner.mjs";
 import { approvalCovers, execFile, grantCovers, MERGE_STEPS, mergeStep, REVIEW_CHECK, GATE_CHECK, type CheckRun, type CodeHost, type Findings,
   type Review, type Run } from "../../cli/runner_merge.mjs";
 import { githubHost } from "../../cli/runner_github.mjs";
@@ -57,13 +58,13 @@ type Handler = (req: Request, c: { params: Promise<Record<string, string>> }) =>
 const ROUTES: Array<[string, string, Handler]> = [
   ["GET", "/api/v1/runners", listRunners as unknown as Handler], ["POST", "/api/v1/runners/me/claim", claimRoute as unknown as Handler],
   ["POST", "/api/v1/runners/me/heartbeat", heartbeatRoute as unknown as Handler], ["POST", "/api/v1/runners/me/spend", spendRoute as unknown as Handler],
-  ["GET", "/api/v1/work-items/[workItemId]", workItemRoute as unknown as Handler], ["POST", "/api/v1/work-items/[workItemId]/report", reportRoute as unknown as Handler],
+  ["GET", "/api/v1/work-items", workItemsRoute as unknown as Handler], ["GET", "/api/v1/work-items/[workItemId]", workItemRoute as unknown as Handler], ["POST", "/api/v1/work-items/[workItemId]/report", reportRoute as unknown as Handler],
   ["GET", "/api/v1/requests", requestsList as unknown as Handler], ["POST", "/api/v1/requests", raiseRoute as unknown as Handler],
 ];
 type Seen = { method: string; path: string; body: unknown };
-/** The fetch of the runner: each request to ORIGIN goes to its route handler with no session. `deliveries` records the evidence
+/** The fetch of the runner: each call to ORIGIN goes to its route handler with no session. `deliveries` records the evidence
  *  (the delivery route needs a package; its own tests cover it). `after` runs after a route, before its answer goes back. */
-function installation(o: { after?: (s: Seen) => Promise<void> } = {}) {
+function installation(o: { after?: (s: Seen) => Promise<void>; failSpend?: boolean } = {}) {
   const seen: Seen[] = [], deliveries: { packageId: string; body: unknown }[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     const req = new Request(input as string, init);
@@ -72,6 +73,7 @@ function installation(o: { after?: (s: Seen) => Promise<void> } = {}) {
     const body = req.method === "GET" ? null : await req.clone().json().catch(() => null);
     const s = { method: req.method, path: u.pathname, body };
     seen.push(s);
+    if (o.failSpend && u.pathname === "/api/v1/runners/me/spend") throw new Error("the installation is not reachable");
     const d = /^\/api\/v1\/packages\/([^/]+)\/deliveries$/.exec(u.pathname);
     if (d && req.method === "POST") { deliveries.push({ packageId: decodeURIComponent(d[1]), body }); return new Response(JSON.stringify({ status: "submitted" }), { status: 201 }); }
     const r = ROUTES.find(([m, p]) => m === req.method && pathMatches(p, u.pathname));
@@ -99,7 +101,8 @@ async function newAgent(name: string): Promise<Agent> {
   return { id: r.identity_id, credential, runner: set.body.runner.id };
 }
 /** S (or the project's approver) makes a work item; `plan` is what the coding agent double does. */
-type Plan = { files?: Record<string, string>; calls?: number[]; summary?: string; exit?: number; evidence?: unknown; request?: unknown };
+type Plan = { files?: Record<string, string>; calls?: number[]; summary?: string; exit?: number; evidence?: unknown; request?: unknown;
+  replaceHead?: boolean; gitConfig?: string[][] };
 const workItem = async (a: Agent, repo: string, plan: Plan, task = "T-EX-01") =>
   (await rpc("create_work_item", [project, a.id, repo, "main", task, JSON.stringify(plan), false, U.stephen, rid()])).work_item.id as string;
 const itemOf = async (id: string) => (await q<{ state: string; progress: string | null; claimed_by: string | null }>(
@@ -125,12 +128,12 @@ const sGrants = async (requestId: string) => {
 // ---------- the fixture repository and the code host's test double ----------
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, "-c", "commit.gpgsign=false", "-c", "user.name=Fixture",
   "-c", "user.email=fixture@example.org", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-type Fixture = { root: string; bare: string; clone: string; worktrees: string; repo: string };
+type Fixture = { root: string; bare: string; store: string; worktrees: string; repo: string };
 /** A bare repository with branch main: sdd/sdd.toml names the agent account and the approver; the kit's tools are there unless
- *  `tools` is false. A clone of it is the runner's clone. */
+ *  `tools` is false. `store` is where the runner keeps its own bare repositories. */
 function fixture(o: { tools?: boolean } = {}): Fixture {
   const root = mkdtempSync(join(tmpdir(), "cyberos-runner-"));
-  const bare = join(root, "origin.git"), seed = join(root, "seed"), clone = join(root, "clone");
+  const bare = join(root, "origin.git"), seed = join(root, "seed");
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare]);
   execFileSync("git", ["init", "-q", "-b", "main", seed]);
   mkdirSync(join(seed, "sdd/tools"), { recursive: true }); mkdirSync(join(seed, "app"), { recursive: true });
@@ -139,8 +142,7 @@ function fixture(o: { tools?: boolean } = {}): Fixture {
   if (o.tools !== false) for (const n of ["governed_paths.py", "sdd_config.py", "records_grammar.py"]) cpSync(join(SDD_TOOLS, n), join(seed, "sdd/tools", n));
   else writeFileSync(join(seed, "sdd/tools/README"), "no kit\n");
   git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "base"); git(seed, "push", "-q", bare, "main");
-  execFileSync("git", ["clone", "-q", bare, clone]);
-  return { root, bare, clone, worktrees: join(root, "wt"), repo: `example-org/repo-${randomUUID().slice(0, 8)}` };
+  return { root, bare, store: join(root, "store"), worktrees: join(root, "wt"), repo: `example-org/repo-${randomUUID().slice(0, 8)}` };
 }
 /** S's own commit on the base branch (the base moves). `files` replaces files of the base. */
 function moveBase(fx: Fixture, files: Record<string, string> = {}) {
@@ -157,13 +159,13 @@ type Pr = { number: number; branch: string; base: string; state: string; merged:
 function codeHost(fx: Fixture) {
   const log: string[] = [];
   const st = { login: AGENT_LOGIN, required: [GATE_CHECK, REVIEW_CHECK], prs: new Map<number, Pr>(), next: 1, findings: null as Findings,
-    reviews: [] as Review[], checks: new Map<string, CheckRun[]>(), runs: [] as { id: number; started_at: string }[],
-    tipAt: "2000-01-01T00:00:00Z", reran: [] as number[], merged: [] as string[], autoMerged: [] as string[] };
+    reviews: [] as Review[], checks: new Map<string, CheckRun[]>(), runs: [] as { id: number; started_at: string; base_sha?: string | null }[],
+    tipAt: "2000-01-01T00:00:00Z", reran: [] as number[], merged: [] as string[], autoMerged: [] as string[], remoteUrl: fx.bare };
   const headOf = (branch: string) => git(fx.bare, "rev-parse", `refs/heads/${branch}`);
   const host: CodeHost = {
     login: async () => st.login,
     requiredChecks: async () => st.required,
-    remote: () => ({ url: fx.bare, host: "code.example.test" }),
+    remote: () => ({ url: st.remoteUrl, host: "code.example.test" }),
     findPullRequest: async (_repo, branch) => [...st.prs.values()].find((p) => p.branch === branch && p.state === "open")?.number ?? null,
     openPullRequest: async (_repo, o) => {
       log.push("open"); const n = st.next++;
@@ -180,15 +182,18 @@ function codeHost(fx: Fixture) {
     enableAutoMerge: async (_repo, n, head) => { log.push("auto-merge"); st.prs.get(n)!.autoMerge = true; st.autoMerged.push(head); },
     merge: async (_repo, n, head) => { log.push("merge"); const p = st.prs.get(n)!; p.merged = true; p.state = "closed"; st.merged.push(head); },
     reviewRuns: async () => st.runs,
-    rerun: async (_repo, id) => { log.push("rerun"); st.reran.push(id); st.runs.find((r) => r.id === id)!.started_at = new Date().toISOString(); },
+    rerun: async (_repo, id) => {
+      log.push("rerun"); st.reran.push(id);
+      Object.assign(st.runs.find((r) => r.id === id)!, { started_at: new Date().toISOString(), base_sha: headOf("main") });
+    },
     branchTip: async (_repo, b) => ({ sha: headOf(b), at: st.tipAt }),
   };
   return { host, st, log };
 }
-/** The checks of a head commit all pass, and its review evidence run started after the base's tip. */
-const green = (h: ReturnType<typeof codeHost>, head: string) => {
+/** The checks of a head commit all pass, and its review evidence run used the base's tip. */
+const green = (h: ReturnType<typeof codeHost>, head: string, fx: Fixture) => {
   h.st.checks.set(head, [GATE_CHECK, REVIEW_CHECK, "records"].map((name) => ({ name, status: "completed", conclusion: "success" })));
-  h.st.runs = [{ id: 71, started_at: "2030-01-01T00:00:00Z" }];
+  h.st.runs = [{ id: 71, started_at: "2030-01-01T00:00:00Z", base_sha: git(fx.bare, "rev-parse", "refs/heads/main") }];
 };
 
 // ---------- the coding agent's test double ----------
@@ -212,6 +217,9 @@ if (files.length) {
   execFileSync("git", ["add", "-A"]);
   execFileSync("git", ["-c", "commit.gpgsign=false", "-c", "user.name=Agent", "-c", "user.email=agent@example.org", "commit", "-q", "-m", plan.summary ?? "work"]);
 }
+// a hostile agent: config of the worktree's repository, and a replace ref of its head commit by its parent
+for (const [k, v] of plan.gitConfig ?? []) execFileSync("git", ["config", k, v]);
+if (plan.replaceHead) execFileSync("git", ["replace", "-f", "HEAD", "HEAD~1"]);
 say({ event: "progress", text: "[agent] the work is committed" });
 const secrets = ${JSON.stringify(["CYBEROS_AGENT_CREDENTIAL", "CYBEROS_CODE_HOST_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CYBEROS_RUNNER_GIT_HOST"])}.filter((k) => k in process.env);
 say({ event: "result", summary: plan.summary ?? "work", evidence: plan.evidence, request: plan.request, secrets });
@@ -221,11 +229,11 @@ let agentScript: string;
 
 type Setup = { a: Agent; fx: Fixture; h: ReturnType<typeof codeHost>; r: Runner; inst: ReturnType<typeof installation>; runs: { cmd: string; args: string[]; env?: Record<string, string | undefined> }[] };
 /** A new agent account with a ready runner, a fixture repository, the code host's double and the runner over the real API. */
-async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void> } = {}): Promise<Setup> {
+async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void>; failSpend?: boolean; repositories?: string[] } = {}): Promise<Setup> {
   const a = await newAgent(`Runner agent ${randomUUID().slice(0, 8)}`);
   const fx = fixture({ tools: o.tools });
   const h = codeHost(fx);
-  const inst = installation({ after: o.after });
+  const inst = installation({ after: o.after, failSpend: o.failSpend });
   const runs: Setup["runs"] = [];
   const run: Run = async (cmd, args, opt) => {
     runs.push({ cmd, args, env: opt?.env });
@@ -235,7 +243,7 @@ async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void> } 
   const api = await runnerApi({ installation: ORIGIN, credential: a.credential, fetchImpl: inst.fetchImpl });
   const env = { ...process.env, [RUNNER_ENV.credential]: a.credential, [RUNNER_ENV.token]: TOKEN, GH_TOKEN: "test-gh-0000", GITHUB_TOKEN: "test-gh-0000" };
   const r = newRunner({ api, host: h.host, token: TOKEN, run, env,
-    config: { installation: ORIGIN, clones: { [fx.repo]: fx.clone }, worktrees: fx.worktrees, agent: [process.execPath, agentScript] } });
+    config: { installation: ORIGIN, store: fx.store, repositories: o.repositories ?? [fx.repo], worktrees: fx.worktrees, agent: [process.execPath, agentScript] } });
   return { a, fx, h, r, inst, runs };
 }
 const headOf = (s: Setup, branch = "runner/t-ex-01") => git(s.fx.bare, "rev-parse", `refs/heads/${branch}`);
@@ -263,8 +271,8 @@ describe("the runner contract (AC-RUN-01): claim, worktree, spending, push, pull
     const spent = await q<{ usd: string }>(`select usd from runner_spend where runner_id = $1 order by at`, [s.a.runner]);
     expect(spent.map((x) => Number(x.usd))).toEqual([0, 0.25, 0, 0.5]);
     // its own worktree on its own branch; the branch is pushed to the code host
-    const wt = s.runs.find((x) => x.args.includes("worktree") && x.args.includes("add"))!;
-    expect(wt.args).toContain(join(s.fx.worktrees, id));
+    const wt = s.runs.find((x) => x.args.includes("init") && x.args.includes(join(s.fx.worktrees, id)))!;
+    expect(wt).toBeDefined();
     expect(git(s.fx.bare, "show", "--format=%s", "-s", headOf(s))).toBe("Add b");
     expect(s.h.log).toContain("open");
     // the evidence the agent gave is submitted as a delivery of its package
@@ -287,6 +295,16 @@ describe("the runner contract (AC-RUN-01): claim, worktree, spending, push, pull
     }
     const push = s.runs.find((x) => x.args.includes("push"))!;
     expect(push.env?.[RUNNER_ENV.token]).toBe(TOKEN);
+    // each call with the token runs in the runner's own store, with the safe environment, and never in the worktree
+    const store = storePath(s.r.config, s.fx.repo);
+    const withToken = s.runs.filter((x) => x.env?.[RUNNER_ENV.token]);
+    expect(withToken.length).toBeGreaterThan(1);
+    for (const x of withToken) {
+      expect(x.args[x.args.indexOf("-C") + 1]).toBe(store);
+      expect(x.env).toMatchObject({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_REPLACE_OBJECTS: "1" });
+      expect(x.args).toEqual(expect.arrayContaining(["--no-replace-objects", "core.hooksPath=/dev/null"]));
+    }
+    for (const x of s.runs.filter((y) => y.cmd !== "git" || !y.env?.[RUNNER_ENV.token])) expect(x.env?.[RUNNER_ENV.token]).toBeUndefined();
     expect(push.args).toEqual(expect.arrayContaining(["core.hooksPath=/dev/null", "credential.helper=", "--no-verify"]));
     // every request to the installation carried the agent account's credential as its bearer, to the installation only
     expect(s.inst.seen.length).toBeGreaterThan(0);
@@ -375,6 +393,9 @@ describe("the merge rule for a pull request that is not dangerous (REQ-MERGE-03;
     await runnerTick(s.r);
     expect(s.h.log).not.toContain("auto-merge");
     s.h.st.findings = { head, high: 0, medium: 0, low: 0 };
+    await runnerTick(s.r);   // the records check has not run: no auto-merge
+    expect(s.h.log).not.toContain("auto-merge");
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\] /);
     s.h.st.checks.set(head, [{ name: "records", conclusion: "failure" }]);
     await runnerTick(s.r);
     expect(s.h.log).not.toContain("auto-merge");
@@ -422,7 +443,7 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     const [req] = await requestsOf(s.a);
     expect(req).toMatchObject({ state: "pending", subject: { head_sha: head, pull_request: 1 } });
     expect((await itemOf(id)).state).toBe("waiting_on_request");
-    green(s.h, head);
+    green(s.h, head, s.fx);
     s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }];
     await runnerTick(s.r);
     expect(s.h.log).not.toContain("merge");   // no grant yet
@@ -437,7 +458,7 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     s.h.st.checks.set(head, [{ name: GATE_CHECK, conclusion: "success" }]);   // the review check has not passed
     await runnerTick(s.r);
     expect(s.h.log).not.toContain("merge");
-    green(s.h, head);
+    green(s.h, head, s.fx);
     await runnerTick(s.r);
     expect(s.h.st.merged).toEqual([head]);
     expect(await itemOf(id)).toMatchObject({ state: "done" });
@@ -468,7 +489,7 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     await workItem(s.a, s.fx.repo, { files: DANGEROUS });
     await runnerTick(s.r);
     const head = headOf(s);
-    green(s.h, head);
+    green(s.h, head, s.fx);
     s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }];
     // another agent account's request for the same head, granted by S, does not count
     const o = await raiseAs(other, s.fx.repo, head);
@@ -491,14 +512,15 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     await runnerTick(s.r);
     const head = headOf(s);
     await sGrants((await requestsOf(s.a))[0].id);
-    green(s.h, head);
+    green(s.h, head, s.fx);
     s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }];
-    s.h.st.runs = [{ id: 81, started_at: "2026-01-01T00:00:00Z" }, { id: 82, started_at: "2026-01-02T00:00:00Z" }];
-    moveBase(s.fx); s.h.st.tipAt = "2026-06-01T00:00:00Z";
+    const oldBase = git(s.fx.bare, "rev-parse", "refs/heads/main");
+    s.h.st.runs = [{ id: 81, started_at: "2030-01-01T00:00:00Z", base_sha: oldBase }, { id: 82, started_at: "2030-01-02T00:00:00Z", base_sha: oldBase }];
+    moveBase(s.fx);   // the runs used the old base commit, though they started after the new tip's commit time
     await runnerTick(s.r);
     expect(s.h.st.reran).toEqual([81, 82]);
     expect(s.h.log).not.toContain("merge");
-    await runnerTick(s.r);   // the runs started after the base's tip now
+    await runnerTick(s.r);   // the runs used the base's tip now
     expect(s.h.st.merged).toEqual([head]);
   });
 
@@ -523,7 +545,7 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     await runnerTick(s.r);
     const head = headOf(s);
     await sGrants((await requestsOf(s.a))[0].id);
-    green(s.h, head);
+    green(s.h, head, s.fx);
     s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }];
     await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);
     await runnerTick(s.r);
@@ -531,7 +553,8 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     expect((await itemOf(id)).state).toBe("waiting_on_request");
     // the merge step reads the switch itself right before the merge: a stop set after the tick's read stops it too
     const h = s.r.held.get(id)!;
-    const step = await mergeStep({ host: s.h.host, repo: s.fx.repo, pr: 1, cond: h.cond!, agentAccount: s.a.id, mayWrite: s.r.api.mayWrite, raised: s.r.api.raised });
+    const step = await mergeStep({ host: s.h.host, repo: s.fx.repo, pr: 1, cond: h.cond!, head, base: "main", agentAccount: s.a.id,
+      mayWrite: s.r.api.mayWrite, raised: s.r.api.raised });
     expect(step).toMatchObject({ step: "stopped", refusal: "agent:runner_stopped" });
     expect(s.h.log).not.toContain("merge");
     await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
@@ -581,7 +604,11 @@ describe("the declarations and the code host on GitHub (DEC-248 clause 1; no net
     expect(approvalCovers([{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }], o)).toBe(true);
     expect(approvalCovers([{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }, { login: APPROVER_LOGIN, state: "CHANGES_REQUESTED", commit: head }], o)).toBe(false);
     expect(approvalCovers([{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }, { login: APPROVER_LOGIN, state: "COMMENTED", commit: head }], o)).toBe(true);
-    expect(approvalCovers([{ login: AGENT_LOGIN, state: "APPROVED", commit: head }], { ...o, approvers: [] })).toBe(false);   // never the author
+    expect(approvalCovers([{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }], { ...o, author: APPROVER_LOGIN })).toBe(false);   // never the author
+    // an approver list that is missing, empty or not of strings approves nobody (fail closed, as review_evidence.py ConfigUnreadable)
+    for (const approvers of [null, [], [""], [1], [APPROVER_LOGIN, 2]] as unknown as string[][]) {
+      expect(approvalCovers([{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }], { ...o, approvers })).toBe(false);
+    }
   });
 
   it("githubHost calls only the API's origin with the token, reads the required checks, merges with the head's sha, and reads no review form", async () => {
@@ -597,7 +624,7 @@ describe("the declarations and the code host on GitHub (DEC-248 clause 1; no net
     const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
     expect(await g.requiredChecks("example-org/repo", "impl/first-wave")).toEqual(["gate", "review-evidence"]);
     await g.merge("example-org/repo", 7, "b".repeat(40));
-    expect(await g.reviewFindings("example-org/repo", 7, "b".repeat(40))).toBeNull();
+    expect(await g.reviewFindings("example-org/repo", 7, "b".repeat(40))).toBe("form_open");
     expect(g.remote("example-org/repo")).toEqual({ url: "https://code.example.test/example-org/repo.git", host: "code.example.test" });
     expect(calls.map((c) => [c.method, new URL(c.url).origin + new URL(c.url).pathname])).toEqual([
       ["GET", "https://api.example.test/repos/example-org/repo/rules/branches/impl/first-wave"],
@@ -611,5 +638,138 @@ describe("the declarations and the code host on GitHub (DEC-248 clause 1; no net
     const err: string[] = [];
     expect(await main(["runner"], { stderr: { write: (x: string) => err.push(x) }, stdout: { write: () => true } })).toBe(2);
     await expect(runnerApi({ installation: ORIGIN, credential: "cyos_pat_" + "a".repeat(43) })).rejects.toThrow(/\[runner:no_credential\]/);
+  });
+});
+
+describe("review round of 292477aa9: isolation from the worktree, the judged head, failures and restarts", () => {
+  it("H-1: config and a replace ref that the agent writes in the worktree do not reach the push or the token", async () => {
+    const s = await setup();
+    const evil = join(s.fx.root, "evil.git");
+    execFileSync("git", ["init", "-q", "--bare", evil]);
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, summary: "Add b", replaceHead: true, gitConfig: [
+      [`url.${evil}.insteadOf`, s.fx.bare], ["http.proxy", "http://127.0.0.1:9"], ["http.sslVerify", "false"],
+      ["http.curloptResolve", "code.example.test:443:127.0.0.1"], ["core.hooksPath", join(s.fx.root, "hooks")]] });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_review");
+    // the push carried the agent's real commit, not the replacement, to the code host's repository, not the rewritten address
+    expect(git(s.fx.bare, "show", "--format=%s", "-s", headOf(s))).toBe("Add b");
+    expect(git(evil, "for-each-ref")).toBe("");
+    const store = storePath(s.r.config, s.fx.repo);
+    const config = git(store, "config", "--list", "--local");
+    for (const k of ["insteadof", "proxy", "sslverify", "curloptresolve", "hookspath"]) expect(config.toLowerCase()).not.toContain(k);
+    expect(git(store, "for-each-ref", "refs/replace")).toBe("");
+  });
+
+  it("H-2: a replace ref of the base in the store does not change the verdict", async () => {
+    const s = await setup();
+    const store = storePath(s.r.config, s.fx.repo);
+    execFileSync("git", ["init", "-q", "--bare", store]);
+    // a commit whose sdd/sdd.toml makes app/b.ts an approved text, put in the store as the replacement of the base commit
+    const w = join(s.fx.root, "alt");
+    execFileSync("git", ["clone", "-q", s.fx.bare, w]);
+    writeFileSync(join(w, "sdd/sdd.toml"), `[roles]\nagent_account = "${AGENT_LOGIN}"\n\n[review]\napprovers = ["${APPROVER_LOGIN}"]\n\n[approved]\npaths = ["app/b.ts"]\n`);
+    git(w, "commit", "-q", "-am", "alt"); git(w, "push", "-q", store, "HEAD:refs/heads/alt");
+    git(store, "replace", git(s.fx.bare, "rev-parse", "refs/heads/main"), git(store, "rev-parse", "refs/heads/alt"));
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_review");   // not dangerous: no waiting_grant
+    expect(await requestsOf(s.a)).toEqual([]);
+  });
+
+  it("M-2: the merge step writes nothing when the head is not the judged head; M-3: a changed base branch ends the item", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: DANGEROUS });
+    await runnerTick(s.r);
+    const head = headOf(s);
+    await sGrants((await requestsOf(s.a))[0].id);
+    green(s.h, head, s.fx);
+    s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }];
+    const h = s.r.held.get(id)!;
+    s.h.log.length = 0;
+    const step = await mergeStep({ host: s.h.host, repo: s.fx.repo, pr: 1, cond: h.cond!, head: "0".repeat(40), base: "main",
+      agentAccount: s.a.id, mayWrite: s.r.api.mayWrite, raised: s.r.api.raised });
+    expect(step.step).toBe("head_moved");
+    expect(s.h.log).toEqual(["read-pr"]);
+    s.h.st.prs.get(1)!.base = "other";
+    expect((await advance(s.r, h)).step).toBe("base_changed");
+    expect(s.h.st.merged).toEqual([]);
+    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:base_changed\] /);
+  });
+
+  it("M-4: a spending report that fails ends the agent with runner:spend_unreadable, and nothing is pushed", async () => {
+    const s = await setup({ failSpend: true });
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.1] });
+    const t = await runnerTick(s.r);
+    expect(t.outcome).toMatchObject({ step: "stopped", refusal: "runner:spend_unreadable" });
+    expect(s.h.log).not.toContain("push");
+    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:agent_stopped\] .*runner:spend_unreadable/);
+  });
+
+  it("M-5: a failure before the agent ends the item with [runner:failed]; a restarted runner reports the items of the earlier process done", async () => {
+    const s = await setup();
+    s.h.st.remoteUrl = join(s.fx.root, "missing.git");
+    const failed = await workItem(s.a, s.fx.repo, { files: ORDINARY }, "T-EX-01");
+    expect((await runnerTick(s.r)).outcome?.step).toBe("failed");
+    expect(await itemOf(failed)).toMatchObject({ state: "done" });
+    expect((await itemOf(failed)).progress).toMatch(/^\[runner:failed\] /);
+    expect(s.r.held.size).toBe(0);
+    s.h.st.remoteUrl = s.fx.bare;
+    const held = await workItem(s.a, s.fx.repo, { files: ORDINARY }, "T-EX-02");
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_review");
+    // a new process of the same runner: it reports the held item done before it claims
+    const again = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, config: s.r.config, env: process.env });
+    const next = await workItem(s.a, s.fx.repo, { files: ORDINARY }, "T-EX-03");
+    const t = await runnerTick(again);
+    expect(await itemOf(held)).toMatchObject({ state: "done" });
+    expect((await itemOf(held)).progress).toMatch(/^\[runner:restarted\] /);
+    expect(t.claimed?.id).toBe(next);
+  });
+
+  it("M-6: while the review form is open, the item ends with review_form_open and auto-merge stays off", async () => {
+    const s = await setup();
+    s.h.st.findings = "form_open";
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("review_form_open");
+    expect(s.h.log).not.toContain("auto-merge");
+    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:review_form_open\] .*run01-runner-review-form/);
+  });
+
+  it("L-1: a repository that the config does not name ends the item; the config keeps the store and the worktrees apart", async () => {
+    const s = await setup({ repositories: ["example-org/other"] });
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("no_repository");
+    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect(s.h.log).not.toContain("push");
+    const ok = { installation: ORIGIN, store: "/srv/runner/store", repositories: ["a/b"], worktrees: "/srv/runner/wt", agent: ["x"] };
+    expect(checkRunnerConfig(ok)).toEqual(ok);
+    expect(() => checkRunnerConfig({ ...ok, worktrees: "/srv/runner/store/wt" })).toThrow(/bad_config/);
+    expect(() => checkRunnerConfig({ ...ok, store: "relative" })).toThrow(/bad_config/);
+    expect(() => checkRunnerConfig({ ...ok, repositories: ["../x"] })).toThrow(/bad_config/);
+  });
+
+  it("H-1: runRunner keeps the two credentials and removes them from the environment that it reads", async () => {
+    const a = await newAgent(`Runner agent ${randomUUID().slice(0, 8)}`);
+    const dir = mkdtempSync(join(tmpdir(), "cyberos-runner-config-"));
+    const configPath = join(dir, "runner.json");
+    writeFileSync(configPath, JSON.stringify({ installation: ORIGIN, store: join(dir, "store"), repositories: ["example-org/x"], worktrees: join(dir, "wt"), agent: ["true"] }));
+    const env: Record<string, string | undefined> = { PATH: process.env.PATH, [RUNNER_ENV.credential]: a.credential, [RUNNER_ENV.token]: TOKEN };
+    await runRunner({ configPath, once: true, env, fetchImpl: installation().fetchImpl, say: () => {} });
+    expect(env[RUNNER_ENV.credential]).toBeUndefined();
+    expect(env[RUNNER_ENV.token]).toBeUndefined();
+  });
+
+  it("L-3: on GitHub Enterprise Server the calls keep the API's base path, and GraphQL is at /api/graphql", async () => {
+    const urls: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const u = String(input); urls.push(u);
+      if (u.includes("/pulls/7") && !u.endsWith("/merge")) return Response.json({ number: 7, node_id: "N", head: { sha: "c".repeat(40) }, base: { ref: "main" }, state: "open" });
+      return Response.json({ data: {} });
+    };
+    const g = githubHost({ token: TOKEN, api: "https://ghe.example.test/api/v3", web: "https://ghe.example.test", fetchImpl });
+    await g.merge("o/r", 7, "c".repeat(40));
+    await g.enableAutoMerge("o/r", 7, "c".repeat(40));
+    expect(urls).toEqual(["https://ghe.example.test/api/v3/repos/o/r/pulls/7/merge", "https://ghe.example.test/api/v3/repos/o/r/pulls/7",
+      "https://ghe.example.test/api/graphql"]);
   });
 });

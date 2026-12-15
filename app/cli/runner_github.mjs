@@ -3,7 +3,8 @@
 // read-back and its merge are part of the runner's grant check.
 //
 // It calls the REST API (and GraphQL for auto-merge, which REST does not have) with the runner's own token (REQ-RUN-02: Contents
-// write and Pull requests write, no administration right). Each request goes to the API's origin only and follows no redirect.
+// write and Pull requests write, no administration right). Each call goes under the API's base address only and follows no
+// redirect.
 // The token is never printed. The tests use a test double with the same methods (tests/cli/cyberos_runner.test.ts).
 // Standard library only. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { REVIEW_RUN } from "./runner_merge.mjs";
@@ -19,10 +20,18 @@ export class CodeHostError extends Error {
   constructor(code, message, status) { super(`[codehost:${code}] ${message}`); this.code = code; this.status = status; }
 }
 
-/** The code host on GitHub. `token` is the runner's code-host token; `api` is the REST origin (GitHub Enterprise Server too). */
+/** The code host on GitHub. `token` is the runner's code-host token. `api` is the REST base address: https://api.github.com, or
+ *  https://<host>/api/v3 on GitHub Enterprise Server. Its path is kept. GraphQL is at /graphql of api.github.com, and at
+ *  /api/graphql on GitHub Enterprise Server. */
 export function githubHost({ token, api = "https://api.github.com", web = "https://github.com", fetchImpl = globalThis.fetch, timeoutMs = CALL_TIMEOUT_MS }) {
   if (typeof token !== "string" || token.length < 20) throw new CodeHostError("no_token", "The runner has no code-host token.");
-  const origin = new URL(api).origin;
+  const apiUrl = new URL(api);
+  if (apiUrl.protocol !== "https:" || apiUrl.search || apiUrl.hash) throw new CodeHostError("bad_api", "The code host's API address must be https, with no query.");
+  const origin = apiUrl.origin;
+  const base = origin + apiUrl.pathname.replace(/\/+$/, "");   // the REST base, with no slash at its end
+  const graphql = apiUrl.pathname.replace(/\/+$/, "").endsWith("/api/v3") ? `${base.slice(0, -"/v3".length)}/graphql` : `${base}/graphql`;
+  /** True when `u` is under the REST base or is the GraphQL address. */
+  const allowed = (u) => u.origin === origin && (u.href === graphql || u.href.startsWith(`${base}/`));
   const webOrigin = new URL(web);
   const repoPath = (repo) => {
     // a dot segment would change the path of the request (/repos/../x), so it is refused too
@@ -31,9 +40,10 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
     }
     return `/repos/${repo.split("/").map(encodeURIComponent).join("/")}`;
   };
+  /** One call. `path` starts with "/" and is under the REST base, or it is a full address that `allowed` accepts. */
   const call = async (method, path, body) => {
-    const url = new URL(path, origin);
-    if (url.origin !== origin) throw new CodeHostError("bad_path", "The path is not on the code host's API.");
+    const url = new URL(/^https:/.test(path) ? path : `${base}${path}`);
+    if (!allowed(url) || url.pathname.split("/").some((x) => x === "..")) throw new CodeHostError("bad_path", "The path is not on the code host's API.");
     const r = await fetchImpl(url.toString(), { method, redirect: "error", signal: globalThis.AbortSignal.timeout(timeoutMs),
       headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
         ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -41,14 +51,14 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
     if (!r.ok) throw new CodeHostError("refused", `${method} ${url.pathname} answered HTTP ${r.status}${data?.message ? `: ${data.message}` : ""}`, r.status);
     return { data, link: r.headers.get("link") };
   };
-  /** Every page of a list (the Link header's next page, on the API's origin only). `pick` takes the items from one page. */
+  /** Every page of a list (the Link header's next page, under the REST base only). `pick` takes the items from one page. */
   const pages = async (path, pick = (d) => d) => {
     const items = [];
     for (let next = path, n = 0; next && n < 50; n++) {
       const { data, link } = await call("GET", next);
       items.push(...(pick(data) ?? []));
       const m = /<([^>]+)>;\s*rel="next"/.exec(link ?? "");
-      next = m && new URL(m[1]).origin === origin ? new URL(m[1]).pathname + new URL(m[1]).search : null;
+      next = m && allowed(new URL(m[1])) ? new URL(m[1]).href : null;
     }
     return items;
   };
@@ -73,10 +83,10 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
       return (await call("POST", `${repoPath(repo)}/pulls`, { title, head: branch, base, body })).data.number;
     },
     async pullRequest(repo, n) { return prOf((await call("GET", `${repoPath(repo)}/pulls/${Number(n)}`)).data); },
-    /** The independent review's findings on the head commit. The approved texts give no form of that review that a program reads
-     *  for a runner's pull request (open item run01-runner-review-form). Until one does, the answer is null: the runner then
-     *  does not turn on auto-merge, and it pushes and opens the pull request only. */
-    async reviewFindings() { return null; },
+    /** The independent review's findings on the head commit. No approved text gives a form of that review that a program reads
+     *  for a runner's pull request (open item run01-runner-review-form). Until one does, the answer is "form_open": the runner
+     *  then does not turn on auto-merge, and it ends the work item with the step review_form_open. */
+    async reviewFindings() { return "form_open"; },
     async reviews(repo, n) {
       const list = await pages(`${repoPath(repo)}/pulls/${Number(n)}/reviews?per_page=100`);
       return list.map((r) => ({ login: r.user?.login ?? "", state: r.state, commit: r.commit_id, at: r.submitted_at }));
@@ -89,15 +99,17 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
       const p = await this.pullRequest(repo, n);
       if (p.head !== head) throw new CodeHostError("head_moved", "The head commit moved; auto-merge stays off.");
       const q = "mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: MERGE, expectedHeadOid: $oid}) { clientMutationId } }";
-      const { data } = await call("POST", "/graphql", { query: q, variables: { id: p.nodeId, oid: head } });
+      const { data } = await call("POST", graphql, { query: q, variables: { id: p.nodeId, oid: head } });
       if (data?.errors?.length) throw new CodeHostError("refused", `auto-merge: ${data.errors[0].message}`);
     },
     /** A merge commit, and only of the head commit that the runner judged (the sha guard). */
     async merge(repo, n, head) { await call("PUT", `${repoPath(repo)}/pulls/${Number(n)}/merge`, { merge_method: "merge", sha: head }); },
-    /** Each pull-request run named "review evidence" of the head commit, found by head_sha and name (AGENTS.md). */
+    /** Each pull-request run named "review evidence" of the head commit, found by head_sha and name (AGENTS.md), with the base
+     *  commit that it used when the code host names it. */
     async reviewRuns(repo, head) {
       const list = await pages(`${repoPath(repo)}/actions/runs?head_sha=${encodeURIComponent(head)}&event=pull_request&per_page=100`, (d) => d?.workflow_runs);
-      return list.filter((r) => r.name === REVIEW_RUN).map((r) => ({ id: r.id, started_at: r.run_started_at ?? r.created_at }));
+      return list.filter((r) => r.name === REVIEW_RUN).map((r) => ({ id: r.id, started_at: r.run_started_at ?? r.created_at,
+        base_sha: typeof r.pull_requests?.[0]?.base?.sha === "string" ? r.pull_requests[0].base.sha : null }));
     },
     async rerun(repo, id) { await call("POST", `${repoPath(repo)}/actions/runs/${Number(id)}/rerun`); },
     async branchTip(repo, branch) {
