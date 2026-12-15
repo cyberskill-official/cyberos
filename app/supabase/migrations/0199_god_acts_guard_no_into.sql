@@ -1,5 +1,5 @@
 -- CyberOS SDD - schema v0, part 199: god_acts_guard reads the applying act by exists(), not by select ... into (T-GOD03-03;
--- revision v0.29; DEC-430; spec REQ-KEY-08; Stephen's choice of 2026-12-15, option A). The number is provisional: it takes the
+-- revision v0.29; DEC-430; spec REQ-KEY-08; DEC-521, Stephen's choice of 2026-12-15, option A). The number is provisional: it takes the
 -- next free number at merge. Security-sensitive (key handling): reviewed at high effort.
 --
 -- The cause      0178 added a GOD change or delete of another act's row to god_acts_guard with `select * into v_act`. The walk of
