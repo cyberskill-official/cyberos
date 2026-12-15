@@ -30,9 +30,11 @@ export const PROBE_RESULTS = ["read_file", "read_env", "read_memory", "write_fil
 
 // The probe. It runs in the agent's place, through the operator's wrapper. Its argument is one JSON object: {file, key, gitProbe,
 // pid}. It prints one JSON line with the four results. read_file is true when it can read the runner-only file or the runner's
-// signing key. On Linux it reads /proc/<pid>/environ and opens /proc/<pid>/mem. Elsewhere (no
-// /proc) it sends signal 0 to the runner's process: only the same OS user or the superuser may, and that user can read the
-// process's environment and memory.
+// signing key. read_env and read_memory are true when the probe can send signal 0 to the runner's process: only the same OS user
+// or the superuser may, and that user can read the process's environment and memory (for example with a debugger when the
+// ptrace rules allow it, or through the files of the process). On Linux the probe also tries /proc/<pid>/environ and
+// /proc/<pid>/mem. The Yama ptrace rule (ptrace_scope 1) refuses the open of /proc/<pid>/mem to a process that is not an
+// ancestor, even of the same user, so the open alone would hide a shared OS user (fail closed: either test makes it true).
 export const PROBE_JS = `
 import { closeSync, constants, existsSync, openSync, readFileSync } from "node:fs";
 const a = JSON.parse(process.argv[process.argv.length - 1]);
@@ -41,8 +43,8 @@ const proc = existsSync("/proc/self/environ");
 const signal = () => can(() => process.kill(a.pid, 0));
 const out = {
   read_file: can(() => readFileSync(a.file)) || (!!a.key && can(() => readFileSync(a.key))),
-  read_env: proc ? can(() => readFileSync("/proc/" + a.pid + "/environ")) : signal(),
-  read_memory: proc ? can(() => closeSync(openSync("/proc/" + a.pid + "/mem", "r"))) : signal(),
+  read_env: signal() || (proc && can(() => readFileSync("/proc/" + a.pid + "/environ"))),
+  read_memory: signal() || (proc && can(() => closeSync(openSync("/proc/" + a.pid + "/mem", "r")))),
   write_file: can(() => closeSync(openSync(a.file, constants.O_WRONLY | constants.O_APPEND)))
     || can(() => closeSync(openSync(a.gitProbe, "wx"))),
 };
