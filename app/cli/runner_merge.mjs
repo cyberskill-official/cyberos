@@ -45,9 +45,8 @@ export const TOOLS_DIRS = [".sdd/kit/sdd/tools", "sdd/tools"];
  *  - "exit": a start refusal. The runner does not start, claims no work item and gives the code in its exit message.
  *  - "log": the runner's log and exit message only, because the API refuses report_work_item at a cap. The work item keeps its
  *    state.
- *  `stops` marks a code for which the approved text names the work item state `stopped`: report_work_item takes only working,
- *  waiting_on_request and done (agents.ts WORK_ITEM_REPORT_STATES), so the runner reports the item done with the code and writes
- *  nothing more for it. */
+ *  `stops` marks a code for which the approved text names the work item state `stopped` (revision v0.31 "Codes"): the runner
+ *  reports the item with the state stopped (report_work_item, migration 0208) and writes nothing more for it. */
 export const MERGE_STEPS = {
   // the runner before the merge rule (runner.mjs)
   working: { done: false, waits: false, text: "The coding agent works on the item." },
@@ -68,7 +67,9 @@ export const MERGE_STEPS = {
   open_only: { done: true, waits: false, text: "A condition of the merge rule is false, so the runner only pushed and opened the pull request." },
   merged: { done: true, waits: false, text: "The pull request is merged." },
   closed: { done: true, waits: false, text: "The pull request is closed without a merge." },
-  auto_merge_on: { done: true, waits: false, text: "Auto-merge is on. The code host merges the pull request when its required checks pass." },
+  // the item stays held after auto-merge is on (review M-4 of 968eaa480): when the base moves, the runner updates its branch
+  // (REQ-MERGE-03); the item ends at merged, closed or base_conflict. It waits on no request, so its state is working.
+  auto_merge_on: { done: false, waits: false, text: "Auto-merge is on. The code host merges the pull request when its required checks pass. The runner keeps watching the base branch." },
   waiting_review: { done: false, waits: false, text: "The runner waits for a review comment of its own login on the head commit." },
   review_findings: { done: true, waits: false, text: "The review session of the head commit found findings, so the runner does not merge. A new work item of the same task continues the branch." },
   review_failed: { done: true, waits: false, text: "The review session of the head commit gave no result, so the runner does not merge. A person merges the pull request or makes a new work item." },

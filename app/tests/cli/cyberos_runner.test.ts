@@ -497,8 +497,15 @@ describe("the merge rule for a pull request that is not dangerous (REQ-MERGE-03;
     s.h.st.checks.set(head, [{ name: "records", conclusion: "success" }]);
     await runnerTick(s.r);
     expect(s.h.st.autoMerged).toEqual([head]);
-    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    // the item stays held while auto-merge is on (review M-4 of 968eaa480); it ends when the pull request is merged
+    expect(await itemOf(id)).toMatchObject({ state: "working" });
     expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+    expect(s.r.held.has(id)).toBe(true);
+    Object.assign(s.h.st.prs.get(1)!, { merged: true, state: "closed" });
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:merged\] /);
+    expect(s.r.held.has(id)).toBe(false);
     expect(s.h.st.comments.length).toBe(1);   // one review session for the head
     expect(await requestsOf(s.a)).toEqual([]);   // no dangerous_merge request for an ordinary pull request
   });
@@ -646,7 +653,7 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     await runnerTick(s.r);
     expect(s.h.log).not.toContain("push");
     expect(headOf(s)).toBe(head);
-    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });
     expect((await itemOf(id)).progress).toMatch(/^\[runner:base_conflict\] /);
   });
 
@@ -1133,7 +1140,7 @@ describe("revision v0.31: isolation, signing, [roles] god, the spending request 
     expect((await runnerTick(s.r)).outcome?.step).toBe("runner_login_holds_god");
     expect(s.h.log).not.toContain("push");
     expect((await q(`select 1 from runner_spend where runner_id = $1`, [s.a.runner])).length).toBe(0);   // the agent did not run
-    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });
     expect((await itemOf(id)).progress).toMatch(/^\[runner:runner_login_holds_god\] .*names the runner's login/);
   });
 
@@ -1150,7 +1157,7 @@ describe("revision v0.31: isolation, signing, [roles] god, the spending request 
     s.h.st.checks.set(headOf(s), [{ name: "records", conclusion: "success" }]);
     await runnerTick(s.r);
     expect(s.h.log).not.toContain("auto-merge");
-    expect(await itemOf(item)).toMatchObject({ state: "done" });
+    expect(await itemOf(item)).toMatchObject({ state: "stopped" });
     expect((await itemOf(item)).progress).toMatch(/^\[runner:runner_login_holds_god\] /);
   });
 
@@ -1178,7 +1185,7 @@ describe("revision v0.31: isolation, signing, [roles] god, the spending request 
       expect((await runnerTick(s.r)).outcome?.step).toBe("evidence_other_project");
       expect(s.inst.deliveries).toEqual([]);
       expect(s.h.log).not.toContain("push");
-      expect(await itemOf(id)).toMatchObject({ state: "done" });
+      expect(await itemOf(id)).toMatchObject({ state: "stopped" });
       expect((await itemOf(id)).progress).toMatch(/^\[runner:evidence_other_project\] /);
     }
   });
@@ -1220,6 +1227,14 @@ describe("revision v0.31: isolation, signing, [roles] god, the spending request 
       await q(`insert into runner_spend (runner_id, usd) values ($1, 1)`, [b.a.runner]);
       expect(await capRequest(b.r, await b.r.api.self())).toEqual(["budget_reached_no_request"]);
       expect((await q(`select 1 from approval_requests where raised_by = $1 and kind = 'spending'`, [b.a.id])).length).toBe(0);
+      // a cap reached and the shared budget reached: write_refusals names both, and the runner raises no request
+      await q(`update runners set daily_cap_usd = 0.5 where id = $1`, [b.a.runner]);
+      const both = await b.r.api.self();
+      expect([both.write_refusal, both.write_refusals]).toEqual(["agent:runner_cap_reached", ["agent:runner_cap_reached", "agent:runner_budget_reached"]]);
+      expect(await capRequest(b.r, both)).toEqual(["budget_reached_no_request"]);
+      expect((await q(`select 1 from approval_requests where raised_by = $1 and kind = 'spending'`, [b.a.id])).length).toBe(0);
+      // a runner view without write_refusals: the runner cannot tell, so it raises no request (fail closed)
+      expect(await capRequest(b.r, { ...both, write_refusals: undefined })).toEqual(["budget_reached_no_request"]);
     } finally { await q(`update org_policy set cap_usd = 100000 where id = 1`); }
   });
 
@@ -1406,6 +1421,38 @@ describe("re-review of d303ee0b6: the review wrapper at start, the kill check, .
     expect(readFileSync(join(s.reviewFile, "..", "runs.txt"), "utf8")).toBe("1");
     expect(s.h.st.comments).toEqual([]);
     expect((await itemOf(id)).progress).toMatch(/^\[runner:review_failed\]/);
+  });
+});
+
+describe("the pending items of 968eaa480 closed in code: stopped, write_refusals, the item held after auto-merge", () => {
+  it("after auto_merge_on the runner keeps the item: a base that moves later gets the update (auto-merge off, read back, merge commit, new review)", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    const head = headOf(s);
+    s.h.st.checks.set(head, [{ name: "records", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.st.autoMerged).toEqual([head]);
+    expect(s.r.held.has(id)).toBe(true);
+    s.h.st.runs = [{ id: 93, started_at: "2030-01-01T00:00:00Z", base_sha: git(s.fx.bare, "rev-parse", "refs/heads/main") }];
+    moveBase(s.fx);
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    const off = s.h.log.indexOf("auto-merge-off"), push = s.h.log.indexOf("push");
+    expect(off).toBeGreaterThanOrEqual(0);
+    expect(s.h.log.slice(off, push)).toContain("read-pr");
+    expect(git(s.fx.bare, "log", "-1", "--format=%P", headOf(s))).toBe(`${head} ${git(s.fx.bare, "rev-parse", "refs/heads/main")}`);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:base_updated\] /);
+    expect(MERGE_STEPS.auto_merge_on).toMatchObject({ done: false, waits: false });
+    // the new head gets a new review session on the next tick
+    s.h.st.runs = [];
+    await runnerTick(s.r);
+    expect(s.h.st.comments.length).toBe(2);
+  });
+
+  it("the codes that stop a work item report the state stopped, and the runner writes nothing more for it", () => {
+    const stops = Object.entries(MERGE_STEPS).filter(([, v]) => (v as { stops?: boolean }).stops).map(([k]) => k).sort();
+    expect(stops).toEqual(["base_conflict", "evidence_other_project", "runner_login_holds_god"]);
   });
 });
 

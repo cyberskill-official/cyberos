@@ -307,7 +307,7 @@ const progressOf = (step, h, extra = "") => {
 export const falseConditions = (c) => [c && !c.loginIsAgent && "login_not_agent_account", c && !c.rulesetRequires && "ruleset_without_checks",
   c && !c.kitFunction && "no_kit_function"].filter(Boolean);
 /** The work item state of a step. */
-const stateOf = (step) => (MERGE_STEPS[step].done ? "done" : MERGE_STEPS[step].waits ? "waiting_on_request" : "working");
+const stateOf = (step) => (MERGE_STEPS[step].stops ? "stopped" : MERGE_STEPS[step].done ? "done" : MERGE_STEPS[step].waits ? "waiting_on_request" : "working");
 
 /** Reports a step of a work item after reading the stop switch, once for each step. Gives the refusal when the runner may not
  *  write, else null. A step that ends the work item finishes it only after the API writes its report. */
@@ -320,7 +320,7 @@ async function reportStep(r, h, step, extra = "") {
   await r.api.report(h.item.id, stateOf(step), progress, idFor(h, `report:${step}:${h.reportSeq}`));
   h.reportSeq += 1;
   h.reported = step;
-  if (MERGE_STEPS[step].done) await finish(r, h);
+  if (MERGE_STEPS[step].done || MERGE_STEPS[step].stops) await finish(r, h);
   return null;
 }
 
@@ -762,15 +762,22 @@ const sayOnce = (r, key, code, extra = "") => {
 };
 
 /** The spending request at a cap (R3, DEC-524): one request for exactly daily_cap_usd, with the subject {amount_usd, runner, day} or
- *  {amount_usd, runner, month} of the UTC period of the cap reached. None when the shared budget is reached, none while one for the
+ *  {amount_usd, runner, month} of the UTC period of the cap reached. None when the shared budget is reached (also with a cap: the
+ *  runner reads write_refusals), none while the stop switch is set, none while one for the
  *  period is pending, none after S declined one for the period. Each such code goes to the runner's log, not to a work item: the
  *  API refuses report_work_item at a cap, and the work item keeps its state. Gives the codes, one for each period reached. */
 export async function capRequest(r, self) {
-  const w = self.write_refusal, s = self.spending;
-  if (w !== "agent:runner_budget_reached") delete r.said.budget;
-  if (w === "agent:runner_budget_reached") { sayOnce(r, "budget", "budget_reached_no_request"); return ["budget_reached_no_request"]; }
-  if (w !== "agent:runner_cap_reached" || !s) return [];
-  // the API names only the first write refusal: with a cap reached it does not say whether the shared budget is also reached
+  const s = self.spending;
+  // each write refusal that holds (runner_json write_refusals, migration 0208). Without the list the runner cannot tell whether the
+  // shared budget is also reached, so it raises no request (fail closed).
+  const all = Array.isArray(self.write_refusals) ? self.write_refusals : self.write_refusal == null ? [] : null;
+  const budget = all ? all.includes("agent:runner_budget_reached") : true;
+  if (!budget) delete r.said.budget;
+  if (budget) {
+    sayOnce(r, "budget", "budget_reached_no_request", all ? "" : "(the runner view gives no write_refusals)");
+    return ["budget_reached_no_request"];
+  }
+  if (!all.includes("agent:runner_cap_reached") || all.includes("agent:runner_stopped") || !s) return [];
   const n = (x) => Number(x ?? NaN);
   const periods = [];
   if (n(s.day_usd) >= n(s.daily_cap_usd) + n(s.day_allowance_usd)) periods.push(["day", String(s.day)]);
