@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { RunnerList, RunnerSet, WorkItemForm, WorkItemList, doneWords, runnerBody, runnerFormFor, spendingLines, workItemBody } from "@/app/runners/RunnerList";
-import { RUNNER_STATE_WORDS, RUNNER_STEP_WORDS, WORK_ITEM_STATE_WORDS, refusalWords, runnerStateWordsOf, runnerStepOf, usd, workItemWordsOf } from "@/app/runners/words";
+import { AUTO_MERGE_AT_STOP_WORDS, RUNNER_STATE_WORDS, RUNNER_STEP_WORDS, WORK_ITEM_STATE_WORDS, refusalWords, runnerStateWordsOf, runnerStepOf, usd, workItemWordsOf } from "@/app/runners/words";
 import { MERGE_STEPS } from "../../cli/runner_merge.mjs";
 import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_STATES, WORK_ITEM_STATES, type RunnerState } from "@/domain/agents";
 import type { Runner, WorkItem } from "@/app/api/v1/runners/_runners";
@@ -205,5 +205,23 @@ describe("revision v0.33 (DEC-531, DEC-532): not heard from beside a pause or a 
     // the states that the runner reports with each code (revision v0.33 "Codes")
     expect([MERGE_STEPS.agent_request_granted, MERGE_STEPS.agent_request_declined, MERGE_STEPS.agent_request_closed].map((v) => [v.done, v.stops ?? false]))
       .toEqual([[true, false], [true, true], [true, true]]);
+  });
+});
+
+describe("state audit of the v0.33 code: L-4, L-6 and the words of agent_request_unknown", () => {
+  it("L-4: while the runner that holds the item is stopped, auto_merge_on says that the runner turns auto-merge off; else the usual words", () => {
+    const wi = work("working", { claimed_by: "r1", progress: `[runner:auto_merge_on] ${MERGE_STEPS.auto_merge_on.text}` });
+    const at = (state: RunnerState) => html(createElement(WorkItemList, { items: [wi], projects, runners: [runner(state, { id: "r1" })] }));
+    expect(item(at("stopped"), "data-work-item-state", "working")).toContain(`Working: ${AUTO_MERGE_AT_STOP_WORDS}`);
+    expect(item(at("working"), "data-work-item-state", "working")).toContain(`Working: ${RUNNER_STEP_WORDS.auto_merge_on}`);
+    // no runner on the screen: the usual words; another step is not changed by a stopped runner
+    expect(workItemWordsOf(wi)).toBe(`Working: ${RUNNER_STEP_WORDS.auto_merge_on}`);
+    expect(workItemWordsOf({ state: "working", progress: "[runner:waiting_checks] x" }, "stopped")).toBe(`Working: ${RUNNER_STEP_WORDS.waiting_checks}`);
+  });
+  it("L-6 and L-3: agent_request_closed says stale; agent_request_unknown is a stopped end with words that say what to do next", () => {
+    expect(RUNNER_STEP_WORDS.agent_request_closed).toContain("it was withdrawn or it is stale");
+    expect([MERGE_STEPS.agent_request_unknown.done, MERGE_STEPS.agent_request_unknown.stops]).toEqual([true, true]);
+    expect(workItemWordsOf({ state: "stopped", progress: `[runner:agent_request_unknown] ${MERGE_STEPS.agent_request_unknown.text}` }))
+      .toMatch(/^Stopped: the runner cannot find the request that the coding agent asked for, so the work item stopped\. An open pull request stays open with auto-merge off/);
   });
 });

@@ -165,15 +165,17 @@ export function WorkItemForm({ projects }: { projects: RunnersView["projects"] }
 
 /** The work items the person reads, newest first. A work item that is not done or stopped offers the stop control: on this screen
  *  only S and the project's approver read work items, and each of them stops one. */
-export function WorkItemList({ items, projects }: { items: WorkItem[]; projects: RunnersView["projects"] }) {
+export function WorkItemList({ items, projects, runners = [] }: { items: WorkItem[]; projects: RunnersView["projects"]; runners?: Pick<Runner, "id" | "state">[] }) {
   const { run, region, busy } = useAction({ lead: "Not stopped: " });
   if (items.length === 0) return <p>No work item that you see.</p>;
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? "a project";
+  // the server's state of the runner that holds the item (state audit L-4 of the v0.33 code); the screen computes nothing
+  const runnerStateOf = (id: string | null | undefined) => runners.find((r) => r.id === id)?.state ?? null;
   return (
     <div>
       <ul data-work-items>{items.map((w) => (
         <li key={w.id} data-work-item-state={w.state}>
-          <span id={`work-${w.id}`}><strong>{w.task_ref}</strong>{w.light ? " (light)" : ""} in {projectName(w.project_id)}, for {w.agent_account_name ?? "an agent account"}: {workItemWordsOf(w)}</span>
+          <span id={`work-${w.id}`}><strong>{w.task_ref}</strong>{w.light ? " (light)" : ""} in {projectName(w.project_id)}, for {w.agent_account_name ?? "an agent account"}: {workItemWordsOf(w, runnerStateOf(w.claimed_by))}</span>
           <p>{w.repository}, from {w.base_branch}. Made {when(w.created_at)}.</p>
           {w.progress ? <p>Progress: {w.progress}</p> : null}
           {w.state !== "done" && w.state !== "stopped" ? <button disabled={busy} aria-describedby={`work-${w.id}`}
