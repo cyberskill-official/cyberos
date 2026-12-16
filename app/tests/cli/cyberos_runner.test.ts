@@ -35,8 +35,11 @@ import { GET as workItemsRoute } from "@/app/api/v1/work-items/route";
 import { POST as reportRoute } from "@/app/api/v1/work-items/[workItemId]/report/route";
 import { GET as requestsList, POST as raiseRoute } from "@/app/api/v1/requests/route";
 import { POST as grantRoute } from "@/app/api/v1/requests/[requestId]/grant/route";
+import { POST as declineRoute } from "@/app/api/v1/requests/[requestId]/decline/route";
+import { GET as requestRoute } from "@/app/api/v1/requests/[requestId]/route";
+import { POST as withdrawalRoute } from "@/app/api/v1/requests/[requestId]/withdrawal/route";
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
-import { AGENT_ENV_REMOVED, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
+import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
   reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
 import { approvalCovers, execFile, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
@@ -65,6 +68,7 @@ const ROUTES: Array<[string, string, Handler]> = [
   ["POST", "/api/v1/runners/me/heartbeat", heartbeatRoute as unknown as Handler], ["POST", "/api/v1/runners/me/spend", spendRoute as unknown as Handler],
   ["GET", "/api/v1/work-items", workItemsRoute as unknown as Handler], ["GET", "/api/v1/work-items/[workItemId]", workItemRoute as unknown as Handler], ["POST", "/api/v1/work-items/[workItemId]/report", reportRoute as unknown as Handler],
   ["GET", "/api/v1/requests", requestsList as unknown as Handler], ["POST", "/api/v1/requests", raiseRoute as unknown as Handler],
+  ["GET", "/api/v1/requests/[requestId]", requestRoute as unknown as Handler], ["POST", "/api/v1/requests/[requestId]/withdrawal", withdrawalRoute as unknown as Handler],
   ["GET", "/api/v1/packages/[packageId]", packageRoute as unknown as Handler],
 ];
 type Seen = { method: string; path: string; body: unknown };
@@ -531,6 +535,10 @@ describe("the merge rule for a pull request that is not dangerous (REQ-MERGE-03;
     const first = await workItem(s.a, s.fx.repo, { files: ORDINARY });
     await runnerTick(s.r);
     await rpc("stop_work_item", [first, U.stephen, rid()]);   // S stops the first item, so the runner takes the next one
+    // the runner lets the first item go at the next tick (auto-merge is off, so it writes nothing: revision v0.33, DEC-533);
+    // then a person turns auto-merge on by hand
+    await runnerTick(s.r);
+    expect(s.r.held.size).toBe(0);
     const pr = [...s.h.st.prs.values()][0];
     pr.autoMerge = true;
     const before = headOf(s);
@@ -1472,7 +1480,7 @@ describe("the pending items of 968eaa480 closed in code: stopped, write_refusals
 
   it("the codes that stop a work item report the state stopped, and the runner writes nothing more for it", () => {
     const stops = Object.entries(MERGE_STEPS).filter(([, v]) => (v as { stops?: boolean }).stops).map(([k]) => k).sort();
-    expect(stops).toEqual(["base_conflict", "evidence_other_project", "required_check_failed", "runner_login_holds_god"]);
+    expect(stops).toEqual(["agent_request_closed", "agent_request_declined", "base_conflict", "evidence_other_project", "required_check_failed", "runner_login_holds_god"]);
   });
 });
 
@@ -2024,6 +2032,235 @@ describe("review of 3497512ef: the hold before auto-merge off, a failed item rea
     expect(s.h.log).not.toContain("auto-merge");
     // one call of the review session: before, after; then the session ended before its second call
     expect((await q(`select 1 from runner_spend where runner_id = $1`, [s.a.runner])).length).toBe(1);
+    expect(s.r.held.size).toBe(0);
+  });
+});
+
+// ---------- revision v0.33 (DEC-531 to DEC-533) ----------
+/** S declines a request in a browser session. */
+const sDeclines = async (requestId: string) => {
+  const g = await res(declineRoute(send("POST", `/api/v1/requests/${requestId}/decline`, { requestId: randomUUID() }), ctx({ requestId })));
+  expect([g.status, g.body.status]).toEqual([200, "declined"]);
+};
+/** The request that the coding agent asked for: a database push, which a person carries out. */
+const DB_PUSH = { kind: "db_push", subject: { target: "staging", migrations: ["0001_a.sql"] }, reason: "The work needs a migration on staging.",
+  ifGranted: "A person pushes it.", ifDeclined: "The work stops." };
+const agentRequestOf = async (a: Agent) => (await q<{ id: string; state: string }>(
+  `select id, request_state(r) as state from approval_requests r where raised_by = $1 and kind = 'db_push' order by raised_at desc, id limit 1`, [a.id]))[0];
+const leaseMinutes = async (id: string) => Number((await q<{ m: number }>(`select extract(epoch from lease_until - now()) / 60 as m from work_items where id = $1`, [id]))[0].m);
+/** A pause and its end: the stop switch, a cap reached, the shared budget reached. */
+const PAUSES: [string, (s: Setup) => Promise<void>, (s: Setup) => Promise<void>][] = [
+  ["the stop switch", async (s) => { await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]); }, async (s) => { await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]); }],
+  ["a cap", async (s) => { await q(`update runners set daily_cap_usd = 0.5 where id = $1`, [s.a.runner]); await q(`insert into runner_spend (runner_id, usd) values ($1, 1)`, [s.a.runner]); },
+    async (s) => { await q(`update runners set daily_cap_usd = 10 where id = $1`, [s.a.runner]); }],
+  ["the shared budget", async (s) => { await q(`update org_policy set cap_usd = 0.0001 where id = 1`); await q(`insert into runner_spend (runner_id, usd) values ($1, 1)`, [s.a.runner]); },
+    async () => { await q(`update org_policy set cap_usd = 100000 where id = 1`); }],
+];
+
+describe("revision v0.33 F1 (DEC-531): at a pause the runner keeps its work items", () => {
+  for (const [name, pause, end] of PAUSES) {
+    it(`at ${name} the runner keeps the held item, renews its lease by the heartbeat, writes nothing for it and claims nothing; after the pause it goes on with the same item`, async () => {
+      const s = await setup();
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+      expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+      const next = await workItem(s.a, s.fx.repo, { files: { "app/c.ts": "export const c = 3;\n" } }, "T-EX-02");
+      await pause(s);
+      // the lease would end in a minute: the heartbeat of the tick renews it, so the item does not read queued
+      await q(`update work_items set lease_until = now() + interval '1 minute' where id = $1`, [id]);
+      green(s.h, headOf(s), s.fx);
+      s.h.log.length = 0;
+      expect((await runnerTick(s.r)).claimed).toBeNull();
+      expect(await leaseMinutes(id)).toBeGreaterThan(14);
+      const w = await itemOf(id);
+      expect([w.state === "queued", w.claimed_by]).toEqual([false, s.a.runner]);
+      expect(s.r.held.has(id)).toBe(true);
+      expect(s.h.log.filter((x) => x !== "read-pr")).toEqual([]);   // no write on the code host
+      expect((await itemOf(next)).state).toBe("queued");
+      expect((await q(`select runner_heard_from(r) as heard_from from runners r where id = $1`, [s.a.runner]))[0]).toEqual({ heard_from: true });
+      // the pause ends: the same item goes on by the merge rule
+      try { await end(s); } finally { await PAUSES[2][2](s); }
+      await runnerTick(s.r);
+      expect(s.h.st.autoMerged).toEqual([headOf(s)]);
+      expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+      expect((await itemOf(next)).state).toBe("queued");   // one heavy item at a time: the held one still blocks it
+    });
+  }
+});
+
+describe("revision v0.33 F2 (DEC-532): a work item that waits on the request that the coding agent asked for", () => {
+  it("a pending request keeps the wait; after S's grant the item ends with agent_request_granted (done), and a second heavy item can be claimed", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_on_request");
+    const second = await workItem(s.a, s.fx.repo, { files: { "app/c.ts": "export const c = 3;\n" } }, "T-EX-02");
+    expect((await runnerTick(s.r)).claimed).toBeNull();   // pending: the wait stays, and the held heavy item blocks the next
+    expect((await itemOf(id)).state).toBe("waiting_on_request");
+    await sGrants((await agentRequestOf(s.a)).id);
+    const t = await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "done", claimed_by: null, progress: expect.stringMatching(/^\[runner:agent_request_granted\] .*The kind is db_push\./) });
+    expect(t.claimed?.id).toBe(second);
+    // the open pull request stays open, with auto-merge off: the runner does not close, merge or update it
+    expect(s.h.st.prs.get(1)).toMatchObject({ state: "open", merged: false, autoMerge: false });
+    expect(s.h.log).not.toContain("auto-merge");
+    expect(s.h.log).not.toContain("merge");
+  });
+
+  it("after S's decline the item ends with agent_request_declined (stopped); a withdrawn or stale request ends it with agent_request_closed (stopped)", async () => {
+    const d = await setup();
+    const declined = await workItem(d.a, d.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(d.r);
+    await sDeclines((await agentRequestOf(d.a)).id);
+    await runnerTick(d.r);
+    expect(await itemOf(declined)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_declined\] /) });
+    expect(d.r.held.size).toBe(0);
+    // withdrawn: the raiser withdraws it (the agent account, for example by hand)
+    const w = await setup();
+    const withdrawn = await workItem(w.a, w.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(w.r);
+    expect((await rpc("withdraw_request", [(await agentRequestOf(w.a)).id, w.a.id, rid()])).status).toBe("withdrawn");
+    await runnerTick(w.r);
+    expect(await itemOf(withdrawn)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_closed\] /) });
+    // stale: the subject no longer matches its digest, so request_state reads stale
+    const t = await setup();
+    const stale = await workItem(t.a, t.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(t.r);
+    await q(`update approval_requests set subject_sha256 = $2 where id = $1`, [(await agentRequestOf(t.a)).id, "0".repeat(64)]);
+    expect((await agentRequestOf(t.a)).state).toBe("stale");
+    await runnerTick(t.r);
+    expect(await itemOf(stale)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_closed\] /) });
+    expect(AGENT_REQUEST_ENDS).toEqual({ granted: "agent_request_granted", declined: "agent_request_declined", withdrawn: "agent_request_closed", stale: "agent_request_closed" });
+    for (const k of Object.keys(AGENT_REQUEST_ENDS)) expect(REQUEST_STATES).toContain(k);
+  });
+
+  it("on a dangerous pull request the runner withdraws its own pending dangerous_merge request before it reports the end; another raiser's stays", async () => {
+    const s = await setup();
+    const other = await newAgent(`Other agent ${randomUUID().slice(0, 8)}`);
+    const id = await workItem(s.a, s.fx.repo, { files: DANGEROUS, request: DB_PUSH });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_on_request");
+    const head = headOf(s);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    expect((await raiseAs(other, s.fx.repo, head)).status).toBe(200);
+    await sGrants((await agentRequestOf(s.a)).id);
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["withdrawn"]);
+    expect((await requestsOf(other)).map((x) => x.state)).toEqual(["pending"]);
+    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:agent_request_granted\] /) });
+    // the withdrawal came before the report
+    const order = s.inst.seen.filter((x) => x.method === "POST" && (x.path.endsWith("/withdrawal") || x.path.endsWith("/report"))).map((x) => x.path.split("/").pop());
+    expect(order.slice(-2)).toEqual(["withdrawal", "report"]);
+  });
+
+  it("a work item that waits for S's grant of its own dangerous_merge request does not end at that grant (waiting_grant, waiting_approval)", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: DANGEROUS });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_grant");
+    await sGrants((await requestsOf(s.a))[0].id);
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "waiting_on_request", progress: expect.stringMatching(/^\[runner:waiting_approval\] /) });
+    expect(s.r.held.has(id)).toBe(true);
+  });
+
+  it("at a cap the withdrawal and the report wait; at the first tick that the API takes the report, the item ends", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: DANGEROUS, request: DB_PUSH });
+    await runnerTick(s.r);
+    await sGrants((await agentRequestOf(s.a)).id);
+    await PAUSES[1][1](s);
+    await runnerTick(s.r);
+    expect((await itemOf(id)).state).toBe("waiting_on_request");
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    expect(s.inst.seen.some((x) => x.path.endsWith("/withdrawal"))).toBe(false);
+    await PAUSES[1][2](s);
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["withdrawn"]);
+    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:agent_request_granted\] /) });
+  });
+});
+
+describe("revision v0.33 F3 (DEC-533): auto-merge off at a person's stop and at the stop switch", () => {
+  /** A work item whose ordinary pull request is on auto-merge (the step auto_merge_on). */
+  async function onAutoMerge() {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    s.h.st.checks.set(headOf(s), [{ name: "records", status: "completed", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    s.h.log.length = 0;
+    return { s, id, said };
+  }
+  const writes = (log: string[]) => log.filter((x) => x !== "read-pr");
+
+  it("a person's stop: the runner turns auto-merge off, reads it back, makes no other write and lets the item go", async () => {
+    const { s, id, said } = await onAutoMerge();
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)).toMatchObject({ autoMerge: false, state: "open", merged: false });
+    expect(writes(s.h.log)).toEqual(["auto-merge-off"]);
+    expect(s.h.log.lastIndexOf("read-pr")).toBeGreaterThan(s.h.log.indexOf("auto-merge-off"));   // the read-back
+    expect(said.filter((x) => x.startsWith("[runner:auto_merge_off_at_stop] "))).toEqual([
+      `[runner:auto_merge_off_at_stop] ${MERGE_STEPS.auto_merge_off_at_stop.text} Work item ${id}, pull request https://code.example.test/${s.fx.repo}/pull/1: a person stopped the work item.`]);
+    expect(s.r.held.size).toBe(0);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });
+    expect(Object.keys(s.r.said).filter((k) => k.endsWith(id))).toEqual([]);
+  });
+
+  it("the stop switch: auto-merge off and read back, the item kept; after S clears the switch the merge rule turns auto-merge on again on its own conditions", async () => {
+    const { s, id, said } = await onAutoMerge();
+    await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    expect(writes(s.h.log)).toEqual(["auto-merge-off"]);
+    expect(said.some((x) => x.startsWith("[runner:auto_merge_off_at_stop] ") && x.endsWith(": the stop switch is set."))).toBe(true);
+    expect(s.r.held.has(id)).toBe(true);
+    expect((await itemOf(id)).state).toBe("working");
+    // a second tick at the switch writes nothing more: auto-merge is off
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    expect(writes(s.h.log)).toEqual([]);
+    await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    expect(s.h.st.autoMerged.length).toBe(2);
+  });
+
+  it("when the read-back still shows auto-merge on, the runner logs auto_merge_still_on and tries again at its next tick", async () => {
+    const { s, id, said } = await onAutoMerge();
+    const off = s.h.host.disableAutoMerge;
+    s.h.host.disableAutoMerge = async () => { s.h.log.push("auto-merge-off"); };   // the code host keeps it on
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await runnerTick(s.r);
+    expect(said.filter((x) => x.startsWith("[runner:auto_merge_still_on] ")).length).toBe(1);
+    expect(s.r.held.has(id)).toBe(true);   // kept, so the next tick sees the stop again
+    s.h.host.disableAutoMerge = off;
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    expect(said.filter((x) => x.startsWith("[runner:auto_merge_off_at_stop] ")).length).toBe(1);
+    expect(s.r.held.size).toBe(0);
+  });
+
+  it("a cap does not turn auto-merge off: the runner writes nothing on the code host (revision v0.33 section 6)", async () => {
+    const { s, id } = await onAutoMerge();
+    await PAUSES[1][1](s);
+    await runnerTick(s.r);
+    await PAUSES[1][2](s);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    expect(writes(s.h.log)).toEqual([]);
+    expect(s.r.held.has(id)).toBe(true);
+  });
+
+  it("a person's stop found by the read before a write (item_not_held): auto-merge off first, then the item is let go", async () => {
+    const { s, id, said } = await onAutoMerge();
+    const h = s.r.held.get(id)!;
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    moveBase(s.fx);   // the merge rule wants to update the branch, and its read before the write shows the stop
+    s.h.st.runs = [{ id: 81, started_at: "2000-01-01T00:00:00Z", base_sha: "f".repeat(40) }];
+    expect(await advance(s.r, h)).toMatchObject({ step: "may_not_write", refusal: "runner:item_not_held" });
+    expect(s.h.log).not.toContain("push");
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    expect(said.some((x) => x.startsWith("[runner:auto_merge_off_at_stop] "))).toBe(true);
     expect(s.r.held.size).toBe(0);
   });
 });

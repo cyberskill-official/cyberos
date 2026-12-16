@@ -97,7 +97,8 @@ export const MERGE_STEPS = {
   base_updated: { done: false, waits: false, text: "The base branch moved after the last review evidence run. The runner merged the base tip into its branch by a signed merge commit and pushed it. The new head needs a new review." },
   base_conflict: { done: true, waits: false, stops: true, via: "phase", text: "The base branch moved, and its tip does not merge into the runner's branch without a conflict. The runner pushed nothing." },
   // the runner may not write now (state audit L-8 of 598bb4c6f: a name apart from the work item state and the runner state stopped)
-  may_not_write: { done: false, waits: false, via: "log", text: "The runner may not write now (its stop switch, a cap, or it no longer holds or cannot read the work item), so it did not write." },
+  // While the stop switch is set and auto-merge is on, the runner turns auto-merge off (revision v0.33, DEC-533): its only write then
+  may_not_write: { done: false, waits: false, via: "log", text: "The runner may not write now (its stop switch, a cap, or it no longer holds or cannot read the work item), so it did not write. While the stop switch is set and auto-merge is on, its only write is to turn auto-merge off (auto_merge_off_at_stop)." },
   // the base update push failed DELIVER_TRIES times for a reason that can go away (guide review N-5 of dfb050913): the item ends
   base_update_failed: { done: true, waits: false, via: "phase", extra: "error", text: "The push of the base update failed again and again. The runner stopped its work on the item. A person merges the pull request or makes a new work item." },
   // the agent replaced the worktree folder (state audit of 598bb4c6f, guide review H-1): the runner commits and pushes nothing
@@ -123,12 +124,17 @@ export const MERGE_STEPS = {
   agent_not_ended: { done: false, waits: false, via: "log", text: "The command isolation.killAll did not end each process of the agent, so the runner keeps the worktree." },
   spend_unreadable: { done: false, waits: false, via: "log", text: "The runner could not report a spending, so it ended the program before its next model call." },
   // DEC-248 clause 3 (state audit H-1 of 598bb4c6f): before each write the runner reads the work item again
-  item_not_held: { done: false, waits: false, via: "log", text: "The runner no longer holds the work item: a person stopped it, its lease ended or it is done. The runner lets it go and writes nothing more for it." },
+  item_not_held: { done: false, waits: false, via: "log", text: "The runner no longer holds the work item: a person stopped it, its lease ended or it is done. After a person's stop while auto-merge is on, the runner first turns auto-merge off and reads it back (auto_merge_off_at_stop). Then it lets the item go and writes nothing more for it." },
   item_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the work item, so it does not write now. A coding agent that runs goes on. The next tick reads the item again." },
+  // auto-merge at a stop (revision v0.33, DEC-533): a person stopped the work item, or the stop switch is set, while auto-merge is
+  // on. The runner writes these codes to its own log: the API refuses its report at the stop switch, and a stopped item is no
+  // longer held. It does not do this at a cap, at the end of a lease, at the end of a membership or at a restart.
+  auto_merge_off_at_stop: { done: false, waits: false, via: "log", text: "A person stopped the work item, or the stop switch is set, while auto-merge was on. The runner turned auto-merge off and read it back. It made no other write." },
+  auto_merge_still_on: { done: false, waits: false, via: "log", text: "The runner turned auto-merge off at a stop, but the read-back still shows auto-merge on. The runner tries again at its next tick." },
 };
 
 /** The request states that the runner compares (agents.ts REQUEST_STATES; tests/cli/cyberos_runner.test.ts ties them). */
-export const REQUEST_STATE = { pending: "pending", granted: "granted", declined: "declined" };
+export const REQUEST_STATE = { pending: "pending", granted: "granted", declined: "declined", withdrawn: "withdrawn", stale: "stale" };
 
 /** The environment of each git command of the runner: no system or global config, no replace object, no prompt.
  *  gitSafe removes each variable whose name starts with GIT_ first, and then adds these.
