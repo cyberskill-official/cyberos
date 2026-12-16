@@ -2444,45 +2444,31 @@ describe("the state audit of the v0.33 code: restarts, the person's stops at the
     expect(said.filter((x) => x.startsWith(`[runner:step_failed] ${MERGE_STEPS.step_failed.text} Work item ${id}: `))).toHaveLength(1);
   });
 
-  it("L-3 (revision v0.34 G2): with no request id the runner replays the raise, then looks since the claim, else agent_request_unknown; a failed read logs request_unreadable once", async () => {
-    const noReplay = (x: Setup) => { x.r.api.raise = async () => { throw new RunnerError("http_500", "The installation answered HTTP 500."); }; };
-    // 1. the replay of the raise (the same idempotency key) names the request: the grant ends the item as usual
-    const s = await setup();
-    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, request: DB_PUSH });
-    await runnerTick(s.r);
-    const want = (await agentRequestOf(s.a)).id;
-    s.r.held.get(id)!.agentRequestId = null;
-    const seen = s.inst.seen.length;
-    await sGrants(want);
-    await runnerTick(s.r);
-    expect(s.inst.seen.slice(seen).some((x) => x.method === "POST" && x.path === "/api/v1/requests")).toBe(true);
-    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:agent_request_granted\] /) });
-    expect((await q(`select 1 from approval_requests where raised_by = $1 and kind = 'db_push'`, [s.a.id])).length).toBe(1);   // the replay made no new request
-    // 2. the replay fails, and exactly one request matches since the claim
+  it("L-3 (revision v0.34 G2): with no request id the runner looks since the claim, else agent_request_unknown; a failed read logs request_unreadable once", async () => {
+    // 1. exactly one request matches since the claim: the grant ends the item as usual, and the runner sends no raise again
     const o = await setup();
     const oid = await workItem(o.a, o.fx.repo, { files: ORDINARY, request: DB_PUSH });
     await runnerTick(o.r);
     o.r.held.get(oid)!.agentRequestId = null;
-    noReplay(o);
     await sGrants((await agentRequestOf(o.a)).id);
+    const seen = o.inst.seen.length;
     await runnerTick(o.r);
+    expect(o.inst.seen.slice(seen).some((x) => x.method === "POST" && x.path === "/api/v1/requests")).toBe(false);
     expect(await itemOf(oid)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:agent_request_granted\] /) });
-    // 3a. two requests match since the claim: agent_request_unknown (stopped)
+    // 2. two requests match since the claim: agent_request_unknown (stopped)
     const t = await setup();
     const tid = await workItem(t.a, t.fx.repo, { files: ORDINARY, request: DB_PUSH });
     await runnerTick(t.r);
     await t.r.api.raise({ ...DB_PUSH, subject: { target: "staging", migrations: ["0002_b.sql"] }, projectId: project });
     t.r.held.get(tid)!.agentRequestId = null;
-    noReplay(t);
     await runnerTick(t.r);
     expect(await itemOf(tid)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_unknown\] .*The kind is db_push\./) });
-    // 3b. only an older closed request exists (raised before the claim, as the claim time says): agent_request_unknown
+    // 3. only an older closed request exists (raised before the claim, as the claim time says): agent_request_unknown
     const b = await setup();
     const bid = await workItem(b.a, b.fx.repo, { files: ORDINARY, request: DB_PUSH });
     await runnerTick(b.r);
     await sDeclines((await agentRequestOf(b.a)).id);
     Object.assign(b.r.held.get(bid)!, { agentRequestId: null, claimedAt: later(1) });
-    noReplay(b);
     await runnerTick(b.r);
     expect(await itemOf(bid)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_unknown\] /) });
     // a failed read: one coded log line, the wait stays

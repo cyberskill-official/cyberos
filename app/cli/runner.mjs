@@ -447,18 +447,10 @@ export const AGENT_REQUEST_ENDS = { [REQUEST_STATE.granted]: "agent_request_gran
  *  agent_request_closed. The runner does not close, merge or update the pull request. At a cap the runner may not write. Then
  *  the withdrawal and the report wait, and a later tick tries again. The function gives the refusal, or null. */
 async function endAgentRequest(r, h) {
-  // The raise gave no request id (state audit L-3 of the v0.33 code; revision v0.34 G2). The runner finds the request in this order:
-  // 1. It sends the raise again with the same idempotency key. The API replays the logged answer (raise_request). It takes the
-  //    request that the answer names. The request row does not keep the key, so this replay is the only route by the key.
-  // 2. It looks at its own raised requests of the same kind and project, raised at or after its claim of the item. It takes the
-  //    request only when exactly one matches.
-  // 3. Else it stops the item with agent_request_unknown.
-  if (!h.agentRequestId && h.agentRequestBody) {
-    try {
-      const again = await r.api.raise(h.agentRequestBody, idFor(h, "raise:agent"));
-      h.agentRequestId = typeof again?.request?.id === "string" ? again.request.id : null;
-    } catch { h.agentRequestId = null; }   // step 2 follows
-  }
+  // The raise gave no request id (state audit L-3 of the v0.33 code; revision v0.34 G2). The runner looks at its own raised requests
+  // of the same kind and project, raised at or after its claim of the item. It takes the request only when exactly one matches.
+  // Else it stops the item with agent_request_unknown. A replay of the raise cannot name the request: the API gives the first
+  // answer again unchanged, and the ids of the item do not stay after a restart.
   if (!h.agentRequestId) {
     const since = Date.parse(h.claimedAt ?? "");
     const own = Number.isNaN(since) ? [] : (await r.api.raised()).filter((x) => x.kind === h.agentRequestKind && x.project_id === h.item.project_id
@@ -963,7 +955,6 @@ export async function deliver(r, h) {
       // the tick reads this request at each tick and ends the item when it is decided or closed (revision v0.33, DEC-532)
       h.agentRequestId = typeof raised?.request?.id === "string" ? raised.request.id : null;
       h.agentRequestKind = q.kind;
-      h.agentRequestBody = { ...q, projectId: item.project_id };   // the replay of the raise, by the same idempotency key (v0.34 G2)
       h.requestDone = true;
     }
     if (await reportStep(r, h, "waiting_on_request", `The kind is ${q.kind}.`)) return { step: "may_not_write" };
