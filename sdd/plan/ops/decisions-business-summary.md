@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-535)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-536)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 345 quy tắc, 3 bảo mật, 145 ghi nhận, 42 kỹ thuật nội bộ. 212 mục còn hiệu lực, 3 mục đã quyết nhưng chưa có hiệu lực, 194 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 345 quy tắc, 3 bảo mật, 146 ghi nhận, 42 kỹ thuật nội bộ. 215 mục còn hiệu lực, 195 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (99 mục)
 
@@ -3401,7 +3401,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-531 - Runner giữ việc khi bị dừng hoặc hết hạn mức
 - Loại: Quy tắc
-- Trạng thái: Đã quyết, chưa có hiệu lực (chờ Gate 1 của bản sửa đổi v0.33)
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó từ Gate 1 của bản sửa đổi v0.33, DEC-536)
 - Chuyện gì: Khi runner bị dừng hoặc hết hạn mức, hệ thống từ chối cả tín hiệu "tôi còn sống" của nó. Sau 15 phút, việc đang làm trở lại hàng chờ. Runner bỏ việc đó, rồi sau này nhận lại và chạy agent AI lần thứ hai, tốn tiền hai lần. Một PR đang chờ tự động gộp thì không còn ai theo dõi. Màn hình cũng không phân biệt được runner còn chạy hay đã chết.
 - Đã quyết: Hệ thống luôn nhận tín hiệu "tôi còn sống", ở mọi trạng thái. Tín hiệu này chỉ ghi lại giờ và giữ việc, không làm gì khác. Khi bị dừng, runner giữ việc cho đến khi một người dừng việc đó hoặc lệnh dừng được gỡ, và chỉ làm một việc: tắt tự động gộp (DEC-533). Bản sửa đổi v0.33 đề xuất thêm, để bạn duyệt ở Gate 1: màn hình báo "không nghe thấy" cả khi runner đang dừng.
 - Nếu muốn đổi: B hệ thống không trả việc về hàng chờ khi runner bị dừng. Lợi: tín hiệu vẫn bị từ chối như cũ. Hại: màn hình vẫn không biết runner còn sống. C giữ như cũ và ghi rằng việc trở lại hàng chờ sau 15 phút. Lợi: không đổi code. Hại: kết quả phụ thuộc vào việc bạn xử lý nhanh hay chậm, và agent có thể chạy lại.
@@ -3409,7 +3409,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-532 - Runner kết thúc việc sau khi bạn duyệt hoặc từ chối yêu cầu của nó
 - Loại: Quy tắc
-- Trạng thái: Đã quyết, chưa có hiệu lực (chờ Gate 1 của bản sửa đổi v0.33)
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó từ Gate 1 của bản sửa đổi v0.33, DEC-536)
 - Chuyện gì: Khi agent cần một việc chỉ người làm được (ví dụ đẩy cơ sở dữ liệu), runner gửi yêu cầu vào hộp thư của bạn rồi chờ. Sau khi bạn duyệt hoặc từ chối, việc đó vẫn chờ mãi và chặn các việc lớn sau của runner.
 - Đã quyết: Mỗi phút runner đọc lại yêu cầu. Khi bạn duyệt hoặc từ chối, runner kết thúc việc với một mã riêng. Lời của mã nói người cần làm gì tiếp, ví dụ: làm việc đã được duyệt, rồi tạo việc mới nếu cần làm thêm.
 - Nếu muốn đổi: B runner kết thúc việc ngay khi gửi yêu cầu. Lợi: không có việc nào phải chờ. Hại: người phải nhớ tạo việc mới sau khi quyết định.
@@ -3417,7 +3417,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-533 - Khi bị dừng, runner tắt tự động gộp
 - Loại: Quy tắc
-- Trạng thái: Đã quyết, chưa có hiệu lực (chờ Gate 1 của bản sửa đổi v0.33)
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó từ Gate 1 của bản sửa đổi v0.33, DEC-536)
 - Chuyện gì: Khi một người dừng một việc có PR đang bật tự động gộp, hoặc khi bật lệnh dừng runner, tự động gộp vẫn bật. GitHub có thể gộp PR đó mà không có runner nào theo dõi.
 - Đã quyết: Trong cả hai trường hợp, runner tắt tự động gộp và kiểm tra lại rằng nó đã tắt. Đây là việc duy nhất runner làm trên GitHub khi bị dừng. Khi lệnh dừng được gỡ, runner chỉ bật lại tự động gộp khi đủ điều kiện như thường.
 - Nếu muốn đổi: Để tự động gộp bật. Lợi: PR sạch vẫn được gộp khi runner dừng. Hại: một thay đổi bạn muốn dừng vẫn có thể vào nhánh chính.
@@ -3425,7 +3425,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-534 - Chìa khóa GitHub của runner được sửa quy trình CI
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực (khớp REQ-RUN-02; phần cyberos từ DEC-535; câu chữ REQ-MERGE-04 chờ Gate 1 của v0.33)
+- Trạng thái: Còn hiệu lực (khớp REQ-RUN-02; phần cyberos từ DEC-535; câu chữ REQ-MERGE-04 từ Gate 1 của v0.33, DEC-536)
 - Chuyện gì: Câu hỏi còn mở từ DEC-440: runner riêng của CyberSkill có được quyền sửa quy trình CI (quyền Workflows) không.
 - Đã quyết: Bạn chọn B, cho quyền (không phải lựa chọn được khuyên). Runner tự sửa được CI. Rủi ro: một agent bị dắt mũi có thể đẩy một quy trình đọc các bí mật của kho mã. PR sửa CI vẫn cần bạn cấp, bạn duyệt và một code owner duyệt. Có một chỗ vướng: DEC-440 nói chỉ bạn đẩy thay đổi CI của cyberos cho đến khi bài thử của T-MERGE01-18 xong, và runner dùng cùng tài khoản agent. Vì vậy quyền này áp dụng ngay cho các kho mã khác. Với cyberos, quyền chờ câu trả lời của bạn: trước hay sau T-MERGE01-18.
 - Nếu muốn đổi: A không cho quyền. Lợi: không có rủi ro lộ bí mật qua CI. Hại: mọi thay đổi CI của runner phải nhờ người đẩy.
@@ -3433,7 +3433,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực từ dòng này (hành động GOD của bạn); câu chữ trong spec đi theo Gate 1 của bản sửa đổi v0.33
+- Trạng thái: Còn hiệu lực từ dòng này (hành động GOD của bạn); câu chữ trong spec có từ Gate 1 của bản sửa đổi v0.33, DEC-536
 - Chuyện gì: DEC-440 nói chỉ bạn đẩy thay đổi CI của cyberos cho đến khi bài thử của T-MERGE01-18 xong. Runner dùng cùng tài khoản agent, nên quyền sửa CI cho runner trên cyberos trái với DEC-440.
 - Đã quyết: Bạn chọn B, ngay bây giờ (không phải lựa chọn được khuyên). Đây là hành động GOD, bỏ qua DEC-440 và một câu của REQ-MERGE-04, chỉ cho chìa khóa của runner. Những điều giữ nguyên: chìa khóa của các phiên agent vẫn không có quyền sửa CI cho đến T-MERGE01-18; bạn vẫn tự đẩy mọi thay đổi CI không do runner làm; PR của runner sửa CI vẫn cần bạn cấp, bạn duyệt và một code owner duyệt. Bạn tự tạo hoặc mở rộng chìa khóa trên GitHub.
 - Rủi ro: một agent bị dắt mũi có thể đẩy một quy trình CI chạy ngay khi đẩy, đọc và gửi đi các bí mật của cyberos trước mọi review. Bài thử xem GitHub có chặn kết quả kiểm tra giả hay không (T-MERGE01-17) chưa chạy.
@@ -3446,6 +3446,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 Phần này giải thích 24 câu hỏi của bản sửa đổi v0.30 bằng ngôn ngữ nghiệp vụ. Bạn đã chọn phương án đề xuất cho mọi câu (DEC-512). Phần này giúp bạn kiểm tra lại sau. Chi tiết kỹ thuật nằm trong sdd/plan/ops/revision-v0.30.md.
 
 Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói điều gì xảy ra bây giờ. "Nếu muốn đổi" nói phương án khác, với cái lợi và cái hại. Câu nào ghi "Chỉ là cách ghi, không đổi hành vi" thì bạn có thể bỏ qua.
+
+### DEC-536 - Gate 1 duyệt bản sửa đổi v0.33
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bốn câu trả lời của bạn về runner (DEC-531 đến DEC-534) và hành động GOD DEC-535 đã được chép vào spec, plan, tasks, ADR-019, AGENTS.md và hướng dẫn agent. Không có chỗ sửa nhỏ nào về câu chữ. Review độc lập đã chạy trên bản kê thay đổi và trên gói.
+- Đã quyết: Bạn duyệt Gate 1 trên commit 956f2e8df, phạm vi SDD-RUN-01 và SDD-MERGE-01, nên văn bản mới có hiệu lực. Khi bị dừng, runner giữ việc; việc chờ yêu cầu của agent tự kết thúc sau khi bạn quyết; khi dừng, runner tắt tự động gộp; chìa khóa của runner được sửa CI, cả trên cyberos. Bạn cũng duyệt các lựa chọn của người phân tích, trong đó có cách hoàn tác quyền sửa CI: S gỡ quyền rồi đọc lại. Bước sau là xây code trong T-RUN01-01 đến T-RUN01-03. Việc S tạo chìa khóa của runner và đọc lại (run01-token-workflows) vẫn còn mở.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
 
 ### Chi tiêu AI và runner
 
