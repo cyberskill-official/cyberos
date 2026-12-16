@@ -91,8 +91,8 @@ export const MERGE_STEPS = {
   // a required check of the head commit failed. The progress names the failed check, and it says what the runner did first:
   // - A pull request that is not dangerous, while auto-merge was on (revision v0.32 F1, DEC-529): the runner turned auto-merge off
   //   and read it back (CHECK_FAILED_AUTO_MERGE_TEXT).
-  // - A dangerous pull request (revision v0.34 G1, DEC-537): it has no auto-merge. The runner withdrew its own pending
-  //   dangerous_merge request of the pull request (CHECK_FAILED_DANGEROUS_TEXT).
+  // - A dangerous pull request (revision v0.34 G1, DEC-537): it has no auto-merge. When the runner had a pending dangerous_merge
+  //   request of the pull request, it withdrew that request. A granted request stays granted (CHECK_FAILED_DANGEROUS_TEXT).
   // A person makes a new work item to retry.
   required_check_failed: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "A required check of the head commit failed." },
   waiting_review: { done: false, waits: false, text: "The runner waits for a review comment of its own login on the head commit." },
@@ -348,7 +348,7 @@ export function failedDangerousCheck(required, runs, statuses, approvedAt) {
 /** The words of the progress of required_check_failed: what the runner did first (revision v0.34 G1). The screen reads
  *  CHECK_FAILED_DANGEROUS_TEXT to drop the words about auto-merge (app/src/app/runners/words.ts). */
 export const CHECK_FAILED_AUTO_MERGE_TEXT = "Auto-merge was on. The runner turned it off and read it back.";
-export const CHECK_FAILED_DANGEROUS_TEXT = "A dangerous pull request has no auto-merge. The runner withdrew its own pending request to merge the pull request.";
+export const CHECK_FAILED_DANGEROUS_TEXT = "A dangerous pull request has no auto-merge. If the runner had a pending request to merge the pull request, it withdrew that request.";
 
 /** True when each required check has a successful run on the head commit. */
 export const checksPass = (required, runs) => required.length > 0
