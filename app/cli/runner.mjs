@@ -341,15 +341,25 @@ export async function holdsItem(r, h) {
   return held;
 }
 
+/** The log line of a write that the runner did not do (re-review M-1 of f92712c42): may_not_write with its refusal, or
+ *  item_unreadable. The runner writes each line once for each work item (sayText), until a write read succeeds again. */
+function noteNoWrite(r, h, refusal) {
+  const id = h.item.id;
+  if (refusal === codeText("item_unreadable")) sayText(r, `unreadable:${id}`, `[${refusal}] ${MERGE_STEPS.item_unreadable.text} Work item ${id}.`);
+  else sayText(r, `no_write:${id}`, `[${codeText("may_not_write")}] ${MERGE_STEPS.may_not_write.text} Refusal ${refusal}. Work item ${id}.`);
+}
+
 /** The read before each write of a work item: the stop switch and the caps (mayWrite), then the work item again (holdsItem).
- *  Gives null when the runner may write. Else it gives the refusal code, and the runner writes nothing. When the runner no longer
- *  holds the item, it marks the item, and letGo() lets it go after the step. */
+ *  Gives null when the runner may write. Else it gives the refusal code, logs it (noteNoWrite), and the runner writes nothing.
+ *  When the runner no longer holds the item, it marks the item, and letGo() lets it go after the step. */
 async function mayWriteItem(r, h) {
   const refusal = await r.api.mayWrite();
-  if (refusal) return refusal;
+  if (refusal) { noteNoWrite(r, h, refusal); return refusal; }
   const held = await holdsItem(r, h);
-  if (held === null) return codeText("item_unreadable");
+  if (held === null) { noteNoWrite(r, h, codeText("item_unreadable")); return codeText("item_unreadable"); }
   if (!held) { h.notHeld = true; return codeText("item_not_held"); }
+  // the read succeeds again: a later refusal is logged again
+  delete r.said[`unreadable:${h.item.id}`]; delete r.said[`no_write:${h.item.id}`];
   return null;
 }
 
@@ -975,7 +985,8 @@ export async function runnerTick(r) {
       const w = await r.api.workItem(h.item.id);
       if (!w || w.claimed_by !== self.id || !HELD_STATES.includes(w.state)) { await finish(r, h); continue; }
       if (h.reported === "waiting_on_request") continue;   // a request of the agent: the work item waits on it (REQ-RUN-07)
-      if (await r.api.mayWrite()) continue;
+      const refusal = await r.api.mayWrite();
+      if (refusal) { noteNoWrite(r, h, refusal); continue; }
       if (h.phase && MERGE_STEPS[h.phase]?.via === "phase") {
         const x = MERGE_STEPS[h.phase].extra;
         const extra = x === "refusal" ? `(${h.refusal})` : x === "error" ? String(h.error ?? "").slice(0, 500) : x === "repository" ? h.item.repository : "";

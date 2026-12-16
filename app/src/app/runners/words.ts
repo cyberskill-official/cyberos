@@ -68,7 +68,6 @@ export const RUNNER_STEP_WORDS: Record<string, string> = {
   waiting_checks: "the runner waits for the required checks",
   base_updated: "the runner brought the newest base into its branch",
   base_conflict: "the newest base does not merge into the runner's branch",
-  may_not_write: "the runner may not write now",
   base_update_failed: "the runner could not send the update of its branch",
   worktree_replaced: "the runner's work folder was replaced, so the runner sent nothing",
 };

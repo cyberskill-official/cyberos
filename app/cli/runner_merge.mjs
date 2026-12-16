@@ -91,7 +91,7 @@ export const MERGE_STEPS = {
   base_updated: { done: false, waits: false, text: "The base branch moved after the last review evidence run. The runner merged the base tip into its branch by a signed merge commit and pushed it. The new head needs a new review." },
   base_conflict: { done: true, waits: false, stops: true, via: "phase", text: "The base branch moved, and its tip does not merge into the runner's branch without a conflict. The runner pushed nothing." },
   // the runner may not write now (state audit L-8 of 598bb4c6f: a name apart from the work item state and the runner state stopped)
-  may_not_write: { done: false, waits: false, text: "The runner may not write now (its stop switch, a cap, or it no longer holds or cannot read the work item), so it did not write." },
+  may_not_write: { done: false, waits: false, via: "log", text: "The runner may not write now (its stop switch, a cap, or it no longer holds or cannot read the work item), so it did not write." },
   // the base update push failed DELIVER_TRIES times for a reason that can go away (guide review N-5 of dfb050913): the item ends
   base_update_failed: { done: true, waits: false, via: "phase", extra: "error", text: "The push of the base update failed again and again. The runner stopped its work on the item. A person merges the pull request or makes a new work item." },
   // the agent replaced the worktree folder (state audit of 598bb4c6f, guide review H-1): the runner commits and pushes nothing
@@ -118,7 +118,7 @@ export const MERGE_STEPS = {
   spend_unreadable: { done: false, waits: false, via: "log", text: "The runner could not report a spending, so it ended the program before its next model call." },
   // DEC-248 clause 3 (state audit H-1 of 598bb4c6f): before each write the runner reads the work item again
   item_not_held: { done: false, waits: false, via: "log", text: "The runner no longer holds the work item: a person stopped it, its lease ended or it is done. The runner lets it go and writes nothing more for it." },
-  item_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the work item, so it does not write now. The coding agent goes on. The next tick reads the item again." },
+  item_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the work item, so it does not write now. A coding agent that runs goes on. The next tick reads the item again." },
 };
 
 /** The request states that the runner compares (agents.ts REQUEST_STATES; tests/cli/cyberos_runner.test.ts ties them). */

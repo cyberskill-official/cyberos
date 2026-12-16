@@ -1871,6 +1871,25 @@ describe("state audit of 598bb4c6f and guide reviews: the item read before each 
     expect(headOf(s)).toBe(head);
   });
 
+  it("L-2 of 3497512ef: a base update push that succeeds sets the count of failed pushes back to 0", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    await runnerTick(s.r);
+    green(s.h, headOf(s), s.fx);
+    s.h.st.runs = [{ id: 91, started_at: "2030-01-01T00:00:00Z", base_sha: git(s.fx.bare, "rev-parse", "refs/heads/main") }];
+    moveBase(s.fx);
+    const run = s.r.run;
+    s.r.run = async (cmd, args, o) => (cmd === "git" && args.includes("push") ? { code: 128, stdout: "", stderr: "fatal: unable to access the code host" } : run(cmd, args, o));
+    for (let i = 1; i < DELIVER_TRIES; i += 1) await runnerTick(s.r);
+    const h = s.r.held.get(id)!;
+    expect(h.updateTries).toBe(DELIVER_TRIES - 1);
+    // the push works again: the base update is sent, and the count starts again
+    s.r.run = run;
+    await runnerTick(s.r);
+    expect(h.updateTries).toBe(0);
+    expect((await itemOf(id)).state).not.toBe("done");
+  });
+
   it("L-5: the read-back still shows auto-merge on for a head with no clean review: the coded step not_pushed, no throw", async () => {
     const pr = { number: 1, head: "a".repeat(40), base: "main", state: "open", merged: false, autoMerge: true, author: AGENT_LOGIN };
     const host = { pullRequest: async () => pr, issueComments: async () => [], disableAutoMerge: async () => {} } as unknown as CodeHost;
@@ -1932,6 +1951,7 @@ describe("review of 3497512ef: the hold before auto-merge off, a failed item rea
     s.r.api.workItem = async (id: string) => { if (fail) throw new RunnerError("http_500", "The installation answered HTTP 500."); return read(id); };
     const pkg = await packageIn(project);
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.1, 0.2], evidence: { packageId: pkg, delivery: { note: "e" } } });
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
     const t = await runnerTick(s.r);
     // the agent made both calls (a row before and a row after each): the failed reads did not stop it
     expect((await q(`select 1 from runner_spend where runner_id = $1`, [s.a.runner])).length).toBe(4);
@@ -1939,6 +1959,9 @@ describe("review of 3497512ef: the hold before auto-merge off, a failed item rea
     for (const w of ["push", "open", "comment", "auto-merge"]) expect(s.h.log).not.toContain(w);
     expect(s.inst.deliveries).toEqual([]);
     expect((await itemOf(id)).state).toBe("working");
+    // the log names the failed read once for the item (re-review M-1 of f92712c42)
+    const unreadable = said.filter((x) => x.startsWith("[runner:item_unreadable] "));
+    expect(unreadable).toEqual([`[runner:item_unreadable] ${MERGE_STEPS.item_unreadable.text} Work item ${id}.`]);
     // when the read works again, the next tick delivers
     fail = false;
     await runnerTick(s.r);
