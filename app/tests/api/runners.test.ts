@@ -97,7 +97,7 @@ describe("the declaration equals the database (plan §6 row 91, the runner's par
   it("each runner refusal is an agents.ts code, and the database's sentence and god_rule_texts() equal its sentence", async () => {
     for (const code of RUNNER_REFUSALS) {
       expect((await q<{ s: string }>(`select runner_refusal_sentence($1) as s`, [`agent:${code}`]))[0].s).toBe(AGENT_CODES[code]);
-      // the refusal the claim, the heartbeat and the report raise carries the same code and sentence
+      // the refusal the claim and the report raise carries the same code and sentence
       await expect(q(`select runner_refuse($1)`, [`agent:${code}`])).rejects.toThrow(`ERR_FORBIDDEN: [agent:${code}] ${AGENT_CODES[code]}`);
     }
     for (const code of [...RUNNER_REFUSALS, "runner_limit_not_confirmed", "not_runner_manager", "lease_lost", "runner_spend_refused"] as const) {
@@ -571,7 +571,7 @@ describe("a GOD act that names a runner's rule code sets it aside (AC-89; ADR-01
       expect((await rpc("claim_work_item", [a.id, rid()])).status).toBe("none");
     });
   });
-  it("a heartbeat and a report check only the write refusals: a runner with no enabled profile still renews and reports (review of 8ed0ce58e, M-3)", async () => {
+  it("a heartbeat checks no refusal and a report checks only the write refusals: a runner with no enabled profile still renews and reports (review of 8ed0ce58e, M-3)", async () => {
     const a = await newAgent("Write refusals agent");
     await setReady(a.id);
     const w = await workItem(a);

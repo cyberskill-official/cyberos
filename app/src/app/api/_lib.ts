@@ -139,11 +139,12 @@ async function bearerActor(req: Request): Promise<boolean> {
   return true;
 }
 
-/** The routes a runner's agent account writes to in every state of its runner (T-RUN01-01; ADR-019 point 4, revisions v0.30 and
- *  v0.33): the spending report and the heartbeat. The spending report records what the runner spent, so the caps count it or it
- *  is recorded as refused (REQ-RUN-04), and its answer carries the refusal. The heartbeat records that the runner lives and renews
- *  the leases of its held work items, and changes nothing else (DEC-531); its answer carries the write refusals. The database
- *  still refuses each of them for a caller that is not the agent account of a runner. tests/api/runners.test.ts checks this list. */
+/** The routes that a runner's agent account writes to in every state of its runner (T-RUN01-01; ADR-019 point 4, revisions v0.30
+ *  and v0.33). There are two routes: the spending report and the heartbeat. The spending report records what the runner spent.
+ *  The caps count that amount, or CyberOS records the report as refused (REQ-RUN-04). The answer of the report carries the
+ *  refusal. The heartbeat records that the runner lives. It renews the leases of the work items that the runner holds (DEC-531).
+ *  It changes nothing else. Its answer carries the write refusals. The database refuses each route for a caller that is not the
+ *  agent account of a runner. tests/api/runners.test.ts checks this list. */
 export const RUNNER_CHECK_EXEMPT: readonly string[] = ["/api/v1/runners/me/spend", "/api/v1/runners/me/heartbeat"];
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** The route of a spending request that a refused runner's agent account may still raise (revision v0.30, Q5b A; ADR-019 point 4;
