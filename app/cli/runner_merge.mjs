@@ -97,7 +97,7 @@ export const MERGE_STEPS = {
   base_updated: { done: false, waits: false, text: "The base branch moved after the last review evidence run. The runner merged the base tip into its branch by a signed merge commit and pushed it. The new head needs a new review." },
   base_conflict: { done: true, waits: false, stops: true, via: "phase", text: "The base branch moved, and its tip does not merge into the runner's branch without a conflict. The runner pushed nothing." },
   // the runner may not write now (state audit L-8 of 598bb4c6f: a name apart from the work item state and the runner state stopped)
-  // While the stop switch is set and auto-merge is on, the runner turns auto-merge off (revision v0.33, DEC-533): its only write then
+  // The stop switch is set and auto-merge is on: the runner turns auto-merge off (revision v0.33, DEC-533). It makes no other write.
   may_not_write: { done: false, waits: false, via: "log", text: "The runner may not write now (its stop switch, a cap, or it no longer holds or cannot read the work item), so it did not write. While the stop switch is set and auto-merge is on, its only write is to turn auto-merge off (auto_merge_off_at_stop)." },
   // the base update push failed DELIVER_TRIES times for a reason that can go away (guide review N-5 of dfb050913): the item ends
   base_update_failed: { done: true, waits: false, via: "phase", extra: "error", text: "The push of the base update failed again and again. The runner stopped its work on the item. A person merges the pull request or makes a new work item." },

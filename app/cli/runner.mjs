@@ -412,7 +412,9 @@ async function autoMergeOffAtStop(r, h, cause) {
   await r.host.disableAutoMerge(repo, h.pr);
   const back = await r.host.pullRequest(repo, h.pr);
   const where = `Work item ${h.item.id}, pull request ${h.prUrl ?? `#${h.pr}`}: ${cause}.`;
-  if (open(back) && back.autoMerge) { r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} ${where}`); return false; }
+  // the pull request merged or closed before the read-back (review L-4 of 27d9782ba): auto-merge has no effect now
+  if (!open(back)) { r.say(`The pull request is ${back.merged ? "merged" : "closed"}, so auto-merge has no effect now. ${where}`); return true; }
+  if (back.autoMerge) { r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} ${where}`); return false; }
   r.say(`[${codeText("auto_merge_off_at_stop")}] ${MERGE_STEPS.auto_merge_off_at_stop.text} ${where}`);
   return true;
 }
@@ -422,12 +424,12 @@ async function autoMergeOffAtStop(r, h, cause) {
 export const AGENT_REQUEST_ENDS = { [REQUEST_STATE.granted]: "agent_request_granted", [REQUEST_STATE.declined]: "agent_request_declined",
   [REQUEST_STATE.withdrawn]: "agent_request_closed", [REQUEST_STATE.stale]: "agent_request_closed" };
 
-/** A work item that waits on the request that the coding agent asked for (a kind other than dangerous_merge; revision v0.33,
- *  DEC-532; spec REQ-RUN-07). The runner reads the request. While it is pending, the item keeps the wait. When S granted it, S
- *  declined it, or it was withdrawn or is stale, the runner first withdraws its own pending dangerous_merge requests of the item's
- *  pull request, and then reports the item with agent_request_granted, agent_request_declined or agent_request_closed. It does not
- *  close, merge or update the pull request. When the runner may not write (a cap), the withdrawal waits with the report, and a
- *  later tick tries again. Gives the refusal when the runner may not write, else null. */
+/** A work item waits on the request that the coding agent asked for (revision v0.33, DEC-532; spec REQ-RUN-07). That request is
+ *  of a kind other than dangerous_merge. The runner reads the request. While the request is pending, the item keeps the wait.
+ *  The request can close: S grants it, S declines it, or it becomes withdrawn or stale. Then the runner withdraws its own pending
+ *  dangerous_merge requests of the item's pull request. After that, it reports agent_request_granted, agent_request_declined or
+ *  agent_request_closed. The runner does not close, merge or update the pull request. At a cap the runner may not write. Then
+ *  the withdrawal and the report wait, and a later tick tries again. The function gives the refusal, or null. */
 async function endAgentRequest(r, h) {
   if (!h.agentRequestId) { sayText(r, `no_request:${h.item.id}`, `The runner does not know the id of the request of work item ${h.item.id}, so the item keeps the wait.`); return null; }
   const q = await r.api.request(h.agentRequestId);

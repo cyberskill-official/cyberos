@@ -2250,7 +2250,7 @@ describe("revision v0.33 F3 (DEC-533): auto-merge off at a person's stop and at 
     expect(s.r.held.has(id)).toBe(true);
   });
 
-  it("a person's stop found by the read before a write (item_not_held): auto-merge off first, then the item is let go", async () => {
+  it("the tick's read sees a person's stop after a write read showed item_not_held: auto-merge off first, then the item is let go", async () => {
     const { s, id, said } = await onAutoMerge();
     const h = s.r.held.get(id)!;
     await rpc("stop_work_item", [id, U.stephen, rid()]);
@@ -2262,5 +2262,44 @@ describe("revision v0.33 F3 (DEC-533): auto-merge off at a person's stop and at 
     expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
     expect(said.some((x) => x.startsWith("[runner:auto_merge_off_at_stop] "))).toBe(true);
     expect(s.r.held.size).toBe(0);
+  });
+
+  it("letGo after a step's read shows a person's stop (review M-1 of 27d9782ba): the tick's read still shows the item held; auto-merge off, the read-back, then the item is let go in the same tick", async () => {
+    const { s, id, said } = await onAutoMerge();
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    // the tick's first read of the item still shows it held (the stop came just after that read); each later read shows the stop
+    const read = s.r.api.workItem;
+    let first = true;
+    s.r.api.workItem = async (x: string) => {
+      const w = await read(x);
+      if (first && w) { first = false; return { ...w, state: "working", claimed_by: s.a.runner }; }
+      return w;
+    };
+    moveBase(s.fx);   // the merge rule wants to update the branch, and its read before the write shows the stop
+    s.h.st.runs = [{ id: 81, started_at: "2000-01-01T00:00:00Z", base_sha: "f".repeat(40) }];
+    const t = await runnerTick(s.r);
+    expect(first).toBe(false);
+    expect(t.outcome).toBeUndefined();
+    expect(s.h.log).not.toContain("push");
+    const off = s.h.log.indexOf("auto-merge-off");
+    expect(off).toBeGreaterThanOrEqual(0);
+    expect(s.h.log.slice(off + 1)).toEqual(["read-pr"]);   // the read-back, and no other call after the write
+    expect(s.h.st.prs.get(1)).toMatchObject({ autoMerge: false, state: "open", merged: false });
+    expect(said.filter((x) => x.startsWith("[runner:item_not_held] ")).length).toBe(1);
+    expect(said.filter((x) => x.startsWith("[runner:auto_merge_off_at_stop] ")).length).toBe(1);
+    expect(s.r.held.size).toBe(0);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });
+  });
+
+  it("the read-back shows the pull request merged or closed (review L-4 of 27d9782ba): the log names the merge or the close, not auto-merge off", async () => {
+    for (const end of [{ merged: true, state: "closed" }, { merged: false, state: "closed" }]) {
+      const { s, id, said } = await onAutoMerge();
+      s.h.host.disableAutoMerge = async (_repo, n) => { s.h.log.push("auto-merge-off"); Object.assign(s.h.st.prs.get(n)!, end); };
+      await rpc("stop_work_item", [id, U.stephen, rid()]);
+      await runnerTick(s.r);
+      expect(said.some((x) => x.startsWith("[runner:auto_merge_off_at_stop] ") || x.startsWith("[runner:auto_merge_still_on] "))).toBe(false);
+      expect(said.filter((x) => x.startsWith(`The pull request is ${end.merged ? "merged" : "closed"}, so auto-merge has no effect now. Work item ${id}`)).length).toBe(1);
+      expect(s.r.held.size).toBe(0);
+    }
   });
 });
