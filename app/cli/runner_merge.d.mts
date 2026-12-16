@@ -6,7 +6,8 @@ export type PullRequest = { number: number; head: string; headRef?: string; base
 export type Findings = { head: string; high: number; medium: number; low: number } | null;
 export type IssueComment = { id?: number; login: string; body: string; created_at: string | null; updated_at: string | null };
 export type Review = { login: string; state: string; commit: string; at?: string };
-export type CheckRun = { name: string; status?: string; conclusion: string | null };
+export type CheckRun = { id?: number; name: string; status?: string; conclusion: string | null };
+export type CommitStatus = { context: string; state: string };
 export type CodeHost = {
   login(): Promise<string>;
   requiredChecks(repo: string, branch: string): Promise<string[]>;
@@ -19,6 +20,7 @@ export type CodeHost = {
   disableAutoMerge(repo: string, n: number): Promise<void>;
   reviews(repo: string, n: number): Promise<Review[]>;
   checks(repo: string, sha: string): Promise<CheckRun[]>;
+  statuses(repo: string, sha: string): Promise<CommitStatus[]>;
   enableAutoMerge(repo: string, n: number, head: string): Promise<void>;
   merge(repo: string, n: number, head: string): Promise<void>;
   reviewRuns(repo: string, head: string): Promise<{ id: number; started_at: string; base_sha?: string | null }[]>;
@@ -28,7 +30,7 @@ export type CodeHost = {
   fileAt(repo: string, ref: string, path: string): Promise<string | null>;
 };
 export type MergeStep = "working" | "failed" | "restarted" | "no_repository" | "not_started" | "agent_stopped" | "agent_failed" | "no_change"
-  | "pr_closed" | "deliver_failed" | "not_pushed" | "waiting_on_request" | "open_only" | "merged" | "closed" | "auto_merge_on" | "waiting_review"
+  | "pr_closed" | "deliver_failed" | "not_pushed" | "waiting_on_request" | "open_only" | "merged" | "closed" | "auto_merge_on" | "required_check_failed" | "waiting_review"
   | "evidence_other_project" | "runner_login_holds_god" | "review_findings" | "review_failed" | "head_moved" | "base_changed" | "records_failed"
   | "waiting_grant" | "waiting_approval" | "waiting_checks" | "base_updated" | "base_conflict" | "stopped" | "runner_not_isolated"
   | "spending_request_pending" | "spending_request_declined" | "budget_reached_no_request" | "spending_request_raised";
@@ -58,6 +60,9 @@ export type RaisedRequest = { kind: string; state: string; raised_by: string; su
 export function grantCovers(requests: RaisedRequest[], o: { agentAccount: string | null; repo: string; pr: number; head: string }): boolean;
 export function approvalCovers(reviews: Review[], o: { approvers: string[] | null; author: string; head: string }): boolean;
 export function checksPass(required: string[], runs: CheckRun[]): boolean;
+export const CHECK_PASS: string[];
+export const STATUS_FAILED: string[];
+export function failedRequiredCheck(required: string[], runs: CheckRun[], statuses: CommitStatus[]): { name: string; by: "check_run" | "status"; result: string } | null;
 export function mergeStep(o: { host: CodeHost; repo: string; pr: number; cond: Conditions; head: string; base: string; agentAccount: string | null;
   mayWrite: () => Promise<string | null>; raised: () => Promise<RaisedRequest[]>;
-  review: (head: string) => Promise<{ refusal?: string; failed?: string }>; update: () => Promise<{ step: MergeStep; refusal?: string }> }): Promise<{ step: MergeStep; head: string; refusal?: string; why?: string; review?: Findings }>;
+  review: (head: string) => Promise<{ refusal?: string; failed?: string }>; update: () => Promise<{ step: MergeStep; refusal?: string }> }): Promise<{ step: MergeStep; head: string; refusal?: string; why?: string; review?: Findings; check?: string }>;
