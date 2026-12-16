@@ -1665,6 +1665,26 @@ describe("revision v0.32 F1 (DEC-529): a required check that fails while auto-me
     expect(w.progress).toMatch(/^\[runner:required_check_failed\] .*The required check gate failed/);
   });
 
+  it("L-1 of 41e8dfea1: auto-merge off after a stale read-back, and a newer run of the check passes: the next tick turns auto-merge on again", async () => {
+    const { s, id, head } = await heldOn();
+    const records: CheckRun = { name: "records", status: "completed", conclusion: "success" };
+    s.h.st.checks.set(head, [records, { id: 5, name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    const read = s.h.host.pullRequest;
+    let stale = 0;
+    s.h.host.disableAutoMerge = async (_repo, n) => { s.h.log.push("auto-merge-off"); s.h.st.prs.get(n)!.autoMerge = false; stale = 1; };
+    s.h.host.pullRequest = async (repo, n) => { const p = await read(repo, n); if (stale === 1) { stale = 2; return { ...p, autoMerge: true }; } return p; };
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:not_pushed\] /);
+    // a rerun of gate passes: its run has a higher id
+    s.h.st.checks.set(head, [records, { id: 5, name: GATE_CHECK, status: "completed", conclusion: "failure" }, { id: 6, name: GATE_CHECK, status: "completed", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.st.autoMerged).toEqual([head, head]);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    expect(s.r.held.has(id)).toBe(true);
+    expect(await itemOf(id)).toMatchObject({ state: "working" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+  });
+
   it("L-2 of 9070ea28d: with the stop switch set, the F1 read writes nothing: auto-merge stays on and the step is stopped", async () => {
     const { s, id, head } = await heldOn();
     s.h.st.checks.set(head, [{ name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
