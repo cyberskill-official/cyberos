@@ -1340,14 +1340,15 @@ class DangerousChanges(unittest.TestCase):
         self.assertEqual(gp.path_kinds("app/supabase/migrations/0166_approval_inbox.sql.bak", []), [])
 
     def test_kind_runner_grant_file(self):   # (h) a file of the runner's grant check (T-RUN01-03): changed, added or deleted
-        self.assertEqual(gp.RUNNER_GRANT_FILES, ("app/cli/runner.mjs", "app/cli/runner_merge.mjs", "app/cli/runner_github.mjs"))
+        self.assertEqual(gp.RUNNER_GRANT_FILES, ("app/cli/runner.mjs", "app/cli/runner_merge.mjs", "app/cli/runner_github.mjs",
+                                                 "app/cli/runner_isolation.mjs"))
         for path in gp.RUNNER_GRANT_FILES:
             with self.subTest(path):
                 self.assertEqual(self.kinds({path: "export {};\n"}), {"grant-file"})
                 self.assertEqual(gp.path_kinds(path, []), ["grant-file"])
                 self.assertEqual(gp.path_kinds(path.upper(), []), ["grant-file"])   # casefolded
         # the runner's other files and its tests stay ordinary changes
-        for path in ("app/cli/runner.d.mts", "app/cli/runner_merge.d.mts", "app/tests/cli/cyberos_runner.test.ts", "app/cli/x/runner_merge.mjs"):
+        for path in ("app/cli/runner.d.mts", "app/cli/runner_merge.d.mts", "app/cli/runner_isolation.d.mts", "app/tests/cli/cyberos_runner.test.ts", "app/cli/x/runner_merge.mjs"):
             with self.subTest(path):
                 self.assertEqual(gp.path_kinds(path, []), [])
 

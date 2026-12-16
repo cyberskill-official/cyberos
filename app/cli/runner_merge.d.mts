@@ -1,9 +1,10 @@
 // Types for cli/runner_merge.mjs (T-RUN01-03), so TypeScript tests can import it.
 export type RunResult = { code: number; stdout: string; stderr: string };
-export type Run = (cmd: string, args: string[], o?: { cwd?: string; env?: Record<string, string | undefined> }) => Promise<RunResult>;
+export type Run = (cmd: string, args: string[], o?: { cwd?: string; env?: Record<string, string | undefined>; input?: string; timeoutMs?: number }) => Promise<RunResult>;
 export type PullRequest = { number: number; head: string; headRef?: string; base: string; author: string; state: string; merged: boolean;
   autoMerge: boolean; url?: string | null; nodeId?: string };
-export type Findings = { head: string; high: number; medium: number; low: number } | "form_open" | null;
+export type Findings = { head: string; high: number; medium: number; low: number } | null;
+export type IssueComment = { id?: number; login: string; body: string; created_at: string | null; updated_at: string | null };
 export type Review = { login: string; state: string; commit: string; at?: string };
 export type CheckRun = { name: string; status?: string; conclusion: string | null };
 export type CodeHost = {
@@ -13,25 +14,30 @@ export type CodeHost = {
   findPullRequest(repo: string, branch: string): Promise<number | null>;
   openPullRequest(repo: string, o: { branch: string; base: string; title: string; body: string }): Promise<number>;
   pullRequest(repo: string, n: number): Promise<PullRequest>;
-  reviewFindings(repo: string, n: number, head: string): Promise<Findings>;
+  issueComments(repo: string, n: number): Promise<IssueComment[]>;
+  postComment(repo: string, n: number, body: string): Promise<void>;
+  disableAutoMerge(repo: string, n: number): Promise<void>;
   reviews(repo: string, n: number): Promise<Review[]>;
   checks(repo: string, sha: string): Promise<CheckRun[]>;
   enableAutoMerge(repo: string, n: number, head: string): Promise<void>;
   merge(repo: string, n: number, head: string): Promise<void>;
   reviewRuns(repo: string, head: string): Promise<{ id: number; started_at: string; base_sha?: string | null }[]>;
-  rerun(repo: string, id: number): Promise<void>;
   branchTip(repo: string, branch: string): Promise<{ sha: string; at: string }>;
+  listRepositories(): Promise<{ repo: string; defaultBranch: string | null }[]>;
+  repository(repo: string): Promise<{ repo: string; defaultBranch: string | null }>;
+  fileAt(repo: string, ref: string, path: string): Promise<string | null>;
 };
 export type MergeStep = "working" | "failed" | "restarted" | "no_repository" | "not_started" | "agent_stopped" | "agent_failed" | "no_change"
   | "pr_closed" | "deliver_failed" | "not_pushed" | "waiting_on_request" | "open_only" | "merged" | "closed" | "auto_merge_on" | "waiting_review"
-  | "review_form_open" | "head_moved" | "base_changed" | "records_failed" | "waiting_grant" | "waiting_approval" | "waiting_checks"
-  | "rerun" | "stopped";
+  | "evidence_other_project" | "runner_login_holds_god" | "review_findings" | "review_failed" | "head_moved" | "base_changed" | "records_failed"
+  | "waiting_grant" | "waiting_approval" | "waiting_checks" | "base_updated" | "base_conflict" | "stopped" | "runner_not_isolated"
+  | "spending_request_pending" | "spending_request_declined" | "budget_reached_no_request" | "spending_request_raised";
 export const GATE_CHECK: "gate";
 export const REVIEW_CHECK: "review-evidence";
 export const REVIEW_RUN: "review evidence";
 export const RECORDS_CHECK: "records";
 export const TOOLS_DIRS: string[];
-export const MERGE_STEPS: Record<MergeStep, { done: boolean; waits: boolean; text: string }>;
+export const MERGE_STEPS: Record<MergeStep, { done: boolean; waits: boolean; text: string; via?: "report" | "phase" | "exit" | "log"; stops?: boolean }>;
 export const execFile: Run;
 export const GIT_SAFE_ENV: Record<string, string>;
 export const GIT_SAFE_ARGS: string[];
@@ -43,10 +49,15 @@ export type Conditions = { login: string; agentAccount: string | null; approvers
   rulesetRequires: boolean; kitFunction: boolean; dangerous: boolean; dangers: [string, string][]; why: string | null; mergeRule: boolean };
 export function mergeConditions(o: { host: CodeHost; repo: string; baseBranch: string; store: string; baseSha: string; head: string; run?: Run; python?: string;
   env?: Record<string, string | undefined> }): Promise<Conditions>;
+export const REVIEW_LINE_RE: RegExp;
+export function sameLogin(a: unknown, b: unknown): boolean;
+export function reviewLine(head: string, c: { high: number; medium: number; low: number }): string;
+export function latestReview(comments: IssueComment[], login: string): Findings;
 export function zeroFindings(review: Findings, head: string): boolean;
 export type RaisedRequest = { kind: string; state: string; raised_by: string; subject: Record<string, unknown> };
 export function grantCovers(requests: RaisedRequest[], o: { agentAccount: string | null; repo: string; pr: number; head: string }): boolean;
 export function approvalCovers(reviews: Review[], o: { approvers: string[] | null; author: string; head: string }): boolean;
 export function checksPass(required: string[], runs: CheckRun[]): boolean;
 export function mergeStep(o: { host: CodeHost; repo: string; pr: number; cond: Conditions; head: string; base: string; agentAccount: string | null;
-  mayWrite: () => Promise<string | null>; raised: () => Promise<RaisedRequest[]> }): Promise<{ step: MergeStep; head: string; refusal?: string; reran?: number[] }>;
+  mayWrite: () => Promise<string | null>; raised: () => Promise<RaisedRequest[]>;
+  review: (head: string) => Promise<{ refusal?: string; failed?: string }>; update: () => Promise<{ step: MergeStep; refusal?: string }> }): Promise<{ step: MergeStep; head: string; refusal?: string; why?: string; review?: Findings }>;

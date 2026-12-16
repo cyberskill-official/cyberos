@@ -17,7 +17,7 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/serve
 const runner = (state: RunnerState, o: Partial<Runner> = {}): Runner => ({
   id: `r-${state}`, agent_account: `a-${state}`, agent_account_name: "Build agent", name: `Runner ${state}`, profile_id: "p1",
   profile_name: "Local model", profile_enabled: true, daily_cap_usd: 10, monthly_cap_usd: 100, profile_limit_confirmed_at: "2026-12-14T08:00:00Z",
-  stop_set_at: null, stop_set_by: null, last_seen_at: "2026-12-14T09:00:00Z", state, refusal: null, write_refusal: null,
+  stop_set_at: null, stop_set_by: null, last_seen_at: "2026-12-14T09:00:00Z", state, refusal: null, write_refusal: null, write_refusals: [],
   spending: { day: "2026-12-14", month: "2026-12", day_usd: 2.5, month_usd: 40, day_allowance_usd: 0, month_allowance_usd: 0, daily_cap_usd: 10, monthly_cap_usd: 100 },
   current_work: [], refused_spend: { month_count: 0, month_usd: 0, last_at: null }, ...o });
 const work = (state: WorkItem["state"], o: Partial<WorkItem> = {}): WorkItem => ({

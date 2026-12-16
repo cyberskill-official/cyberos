@@ -1,67 +1,94 @@
 // The runner's merge rule and its grant check (T-RUN01-03; spec REQ-RUN-01, REQ-RUN-08, REQ-MERGE-01, REQ-MERGE-03, REQ-INB-02,
-// AC-RUN-01; ADR-019 point 5; plan section 31 items 7 and 8; DEC-456, DEC-459). This file is in the dangerous set
-// (sdd/tools/governed_paths.py RUNNER_GRANT_FILES): it decides when the runner merges.
+// AC-RUN-01; ADR-019 point 5; plan section 31 items 7 and 8; DEC-456, DEC-459; revision v0.31 R2 and R5, DEC-523). This file is in
+// the dangerous set (sdd/tools/governed_paths.py RUNNER_GRANT_FILES): it decides when the runner merges.
 //
 // The runner merges its pull request by the agent merge rule only when three conditions are true (REQ-RUN-01):
 //   1. its login on the code host is the project's agent account ([roles] agent_account of sdd/sdd.toml at the base tip);
 //   2. the ruleset of the base branch requires the gate check and the review check;
 //   3. it decides "dangerous" by governed_paths.dangerous_changes() of the base tip's own copy of the kit's tools.
 // When one condition is false, the runner pushes and opens the pull request only.
-// A pull request that is not dangerous: the runner turns on auto-merge only when the independent review covers the head commit
-// with zero findings, lows included, and the records check passed (REQ-MERGE-03).
-// A dangerous pull request: the runner merges only when three things cover the current head commit (plan section 31 item 8):
-// S's grant of a dangerous_merge request that its own agent account raised, an approval by an approver on the code host, and
-// the required checks. Before the merge it reruns each "review evidence" run when the base branch moved after the last run.
+// The review (R2): for each head commit of its pull request, the runner starts a fresh review session that has not seen the work.
+// The runner posts the session's result as an issue comment. The first line of the comment has the form of plan section 31 "A GOD
+// holder acting as Stephen" item 2. Only the latest comment in that form by the runner's own login counts, only when it names the
+// full head commit SHA, and only when it was not edited and no later comment of that login was edited (latestReview).
+// A pull request that is not dangerous: the runner turns on auto-merge only when that comment reports 0 high, 0 medium and 0 low
+// on the head commit, and the records check passed (REQ-MERGE-03).
+// A dangerous pull request: the runner merges only when these cover the current head commit (plan section 31 item 8): the same
+// clean review, S's grant of a dangerous_merge request that its own agent account raised, an approval by an approver on the code
+// host, and the required checks. The review does not replace the grant or the approval. When the base branch moved after the last
+// review evidence run, the runner reruns nothing (R5): it updates its branch by a signed merge commit, and the new head needs all
+// of these again.
 // Before each write on the code host it reads its stop switch.
 // Standard library only. Security-sensitive (access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clearTimeout, setTimeout } from "node:timers";
 
 /** The check names that the base branch's ruleset must require (REQ-RUN-01 condition 2): the gate job and the review job. */
 export const GATE_CHECK = "gate";
 export const REVIEW_CHECK = "review-evidence";
-/** The workflow name of the review runs that the rerun finds (AGENTS.md, the rerun when the base moved). */
+/** The workflow name of the review runs whose base commit tells whether the base moved after the last run (R5). */
 export const REVIEW_RUN = "review evidence";
 /** The records check (REQ-MERGE-03): auto-merge only when it passed on the head commit. */
 export const RECORDS_CHECK = "records";
 /** The kit's tools, in an installed kit's layout first, then in the kit's own repository. */
 export const TOOLS_DIRS = [".sdd/kit/sdd/tools", "sdd/tools"];
 
-/** Each step code of the runner, declared once (DEC-248 clause 1): the steps of the merge rule (each answer of mergeStep() names
- *  one) and the steps of the runner before the merge rule. The progress of the work item starts with the code. `done` says
- *  whether the work item ends at that step. `waits` says whether it waits on a request. */
+/** Each step and refusal code of the runner, declared once (DEC-248 clause 1; revision v0.31 section 3 "Codes"): the steps of the
+ *  merge rule (each answer of mergeStep() names one), the steps of the runner before the merge rule, and the runner's refusals.
+ *  The progress of the work item starts with the code. `done` says whether the work item ends at that step. `waits` says whether
+ *  it waits on a request. `via` says how the runner reports the code:
+ *  - "report" (the default): report_work_item at the step.
+ *  - "phase": report_work_item, and a later tick reports it again from the held item's phase when the runner could not write.
+ *  - "exit": a start refusal. The runner does not start, claims no work item and gives the code in its exit message.
+ *  - "log": the runner's log and exit message only, because the API refuses report_work_item at a cap. The work item keeps its
+ *    state.
+ *  `stops` marks a code for which the approved text names the work item state `stopped` (revision v0.31 "Codes"): the runner
+ *  reports the item with the state stopped (report_work_item, migration 0208) and writes nothing more for it. */
 export const MERGE_STEPS = {
   // the runner before the merge rule (runner.mjs)
   working: { done: false, waits: false, text: "The coding agent works on the item." },
-  failed: { done: true, waits: false, text: "The runner failed on the item before the coding agent finished. A person makes a new work item." },
+  failed: { done: true, waits: false, via: "phase", text: "The runner failed on the item before the coding agent finished. A person makes a new work item." },
   restarted: { done: true, waits: false, text: "The runner restarted while it held the item. A person makes a new work item for the rest." },
-  no_repository: { done: true, waits: false, text: "The runner's config does not name the item's repository." },
-  not_started: { done: true, waits: false, text: "The runner was stopped before the coding agent started." },
-  agent_stopped: { done: true, waits: false, text: "The runner stopped the coding agent before a model call. Its work is not pushed." },
+  no_repository: { done: true, waits: false, via: "phase", text: "The runner's config does not name the item's repository." },
+  not_started: { done: true, waits: false, via: "phase", text: "The runner was stopped before the coding agent started." },
+  agent_stopped: { done: true, waits: false, via: "phase", text: "The runner stopped the coding agent before a model call. Its work is not pushed." },
   agent_failed: { done: true, waits: false, text: "The coding agent exited with an error code." },
-  no_change: { done: true, waits: false, text: "The coding agent made no commit." },
+  no_change: { done: true, waits: false, text: "The coding agent changed no file." },
   pr_closed: { done: true, waits: false, text: "The pull request of the branch is merged or closed, so the runner did not push." },
-  deliver_failed: { done: true, waits: false, text: "The delivery failed after the coding agent finished. The runner did not complete the push, the pull request or the requests. A person makes a new work item." },
+  deliver_failed: { done: true, waits: false, via: "phase", text: "The delivery failed after the coding agent finished. The runner did not complete the push, the pull request or the requests. A person makes a new work item." },
   not_pushed: { done: false, waits: false, text: "Auto-merge is on for the pull request, so the runner did not push." },
   waiting_on_request: { done: false, waits: true, text: "The runner raised the request that the coding agent asked for." },
+  evidence_other_project: { done: true, waits: false, stops: true, via: "phase", text: "The coding agent named a package of another project, or the runner could not read the package's project. The runner submitted no evidence." },
+  runner_login_holds_god: { done: true, waits: false, stops: true, via: "phase", text: "[roles] god of the base branch's sdd/sdd.toml names the runner's code-host login, or the runner could not read or parse that file. The runner writes nothing more for the item." },
   // the merge rule (mergeStep)
   open_only: { done: true, waits: false, text: "A condition of the merge rule is false, so the runner only pushed and opened the pull request." },
   merged: { done: true, waits: false, text: "The pull request is merged." },
   closed: { done: true, waits: false, text: "The pull request is closed without a merge." },
-  auto_merge_on: { done: true, waits: false, text: "Auto-merge is on. The code host merges the pull request when its required checks pass." },
-  waiting_review: { done: false, waits: false, text: "The runner waits for an independent review of the head commit with zero findings." },
-  review_form_open: { done: true, waits: false, text: "No approved text gives a form of the independent review that the runner can read (open "
-    + "item run01-runner-review-form). So the runner does not turn on auto-merge. A person merges the pull request." },
+  // the item stays held after auto-merge is on (review M-4 of 968eaa480): when the base moves, the runner updates its branch
+  // (REQ-MERGE-03); the item ends at merged, closed or base_conflict. It waits on no request, so its state is working.
+  auto_merge_on: { done: false, waits: false, text: "Auto-merge is on. The code host merges the pull request when its required checks pass. The runner keeps watching the base branch." },
+  waiting_review: { done: false, waits: false, text: "The runner waits for a review comment of its own login on the head commit." },
+  review_findings: { done: true, waits: false, text: "The review session of the head commit found findings, so the runner does not merge. A new work item of the same task continues the branch." },
+  review_failed: { done: true, waits: false, text: "The review session of the head commit gave no result, so the runner does not merge. A person merges the pull request or makes a new work item." },
   head_moved: { done: false, waits: false, text: "The head commit moved after the runner judged it. The runner judges it again and writes nothing." },
   base_changed: { done: true, waits: false, text: "The base branch of the pull request is not the work item's base branch, so the runner does not merge it." },
   records_failed: { done: false, waits: false, text: "The records check did not pass on the head commit, so auto-merge stays off." },
   waiting_grant: { done: false, waits: true, text: "The runner waits for S's grant of its dangerous_merge request for the head commit." },
   waiting_approval: { done: false, waits: true, text: "The runner waits for an approver's approval of the head commit on the code host." },
   waiting_checks: { done: false, waits: false, text: "The runner waits for the required checks to pass on the head commit." },
-  rerun: { done: false, waits: false, text: "The base branch moved after the last review evidence run, so the runner reran those runs." },
+  base_updated: { done: false, waits: false, text: "The base branch moved after the last review evidence run. The runner merged the base tip into its branch by a signed merge commit and pushed it. The new head needs a new review." },
+  base_conflict: { done: true, waits: false, stops: true, via: "phase", text: "The base branch moved, and its tip does not merge into the runner's branch without a conflict. The runner pushed nothing." },
   stopped: { done: false, waits: false, text: "The runner may not write now (its stop switch or a cap), so it did not write on the code host." },
+  // the runner's refusals at start (runner.mjs startRunner)
+  runner_not_isolated: { done: false, waits: false, via: "exit", text: "The probe in the coding agent's place read a file of the runner, its environment or its memory, wrote a file of the runner, or did not run. The runner does not start." },
+  // the spending request at a cap (runner.mjs capRequest); the start check also gives runner_login_holds_god as an exit refusal
+  spending_request_pending: { done: false, waits: false, via: "log", text: "A spending request of the runner for this period is pending, so the runner raises no other." },
+  spending_request_declined: { done: false, waits: false, via: "log", text: "S declined the runner's spending request for this period, so the runner raises no other." },
+  budget_reached_no_request: { done: false, waits: false, via: "log", text: "The organization's shared AI budget is reached, so the runner raises no spending request." },
+  spending_request_raised: { done: false, waits: false, via: "log", text: "The runner reached a cap and raised one spending request for its daily cap for the period." },
 };
 
 /** The environment of each git command of the runner: no system or global config, no replace object, no prompt.
@@ -76,20 +103,24 @@ export const gitEnv = (env = {}) => ({ ...Object.fromEntries(Object.entries(env)
 /** git in `cwd` with GIT_SAFE_ARGS and gitEnv(env). */
 export const gitSafe = (run, cwd, args, env = {}) => run("git", [...GIT_SAFE_ARGS, "-C", cwd, ...args], { env: gitEnv(env) });
 
-/** Runs a program with no shell. Gives its exit code and output. */
+/** Runs a program with no shell. Gives its exit code and output. `input` goes to its standard input. After `timeoutMs` the
+ *  program gets SIGKILL, and the code is 124. */
 export const execFile = (cmd, args, o = {}) => new Promise((resolve) => {
-  let stdout = "", stderr = "";
+  let stdout = "", stderr = "", timer = null, timedOut = false;
   let p;
-  try { p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], cwd: o.cwd, env: o.env }); }
+  try { p = spawn(cmd, args, { stdio: [o.input == null ? "ignore" : "pipe", "pipe", "pipe"], cwd: o.cwd, env: o.env }); }
   catch (e) { resolve({ code: 127, stdout, stderr: e instanceof Error ? e.message : String(e) }); return; }
+  if (o.timeoutMs) timer = setTimeout(() => { timedOut = true; try { p.kill("SIGKILL"); } catch { /* it has ended */ } }, o.timeoutMs);
   p.stdout.on("data", (d) => { stdout += d; }); p.stderr.on("data", (d) => { stderr += d; });
-  p.on("error", (e) => resolve({ code: 127, stdout, stderr: e.message }));
-  p.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
+  if (o.input != null) { p.stdin.on("error", () => {}); p.stdin.end(o.input); }
+  p.on("error", (e) => { clearTimeout(timer); resolve({ code: 127, stdout, stderr: e.message }); });
+  p.on("close", (code) => { clearTimeout(timer); resolve({ code: timedOut ? 124 : code ?? 1, stdout, stderr }); });
 });
 
-// The Python program that asks the base tip's own copy of the kit: [roles] agent_account and [review] approvers of sdd/sdd.toml
-// at the base tip (as review_evidence.py reads them), and dangerous_changes(root, base, head). It prints one JSON line. When
-// dangerous_changes raises (SystemExit included), the check cannot tell: the pull request is dangerous (plan section 31 item 3).
+// The Python program that asks the base tip's own copy of the kit for three things: [roles] agent_account and [review] approvers of
+// sdd/sdd.toml at the base tip (as review_evidence.py reads them), and dangerous_changes(root, base, head). It prints one JSON
+// line. When dangerous_changes raises an exception (SystemExit included), the check cannot tell, so the pull request is dangerous
+// (plan section 31 item 3).
 const JUDGE_PY = `
 import json, sys
 tools, root, base, head = sys.argv[1:5]
@@ -156,19 +187,45 @@ export async function kitJudge({ store, baseSha, head, run = execFile, python = 
 }
 
 const fold = (s) => String(s ?? "").normalize("NFC").toLowerCase();
+/** True when two code-host logins are the same, compared casefolded (the one compare of the runner: the agent account, the review
+ *  comment, [roles] god and the committer name). */
+export const sameLogin = (a, b) => typeof a === "string" && typeof b === "string" && a.length > 0 && fold(a) === fold(b);
 
 /** The three conditions of REQ-RUN-01 for a pull request. `mergeRule` is true only when all three hold. */
 export async function mergeConditions({ host, repo, baseBranch, store, baseSha, head, run, python, env }) {
   const [login, required, kit] = await Promise.all([host.login(), host.requiredChecks(repo, baseBranch),
     kitJudge({ store, baseSha, head, run, python, env })]);
-  const loginIsAgent = !!kit.agentAccount && fold(login) === fold(kit.agentAccount);
+  const loginIsAgent = sameLogin(login, kit.agentAccount);
   const rulesetRequires = Array.isArray(required) && required.includes(GATE_CHECK) && required.includes(REVIEW_CHECK);
   return { login, agentAccount: kit.agentAccount, approvers: kit.approvers, required: Array.isArray(required) ? required : [],
     loginIsAgent, rulesetRequires, kitFunction: kit.available, dangerous: kit.dangerous, dangers: kit.dangers, why: kit.why,
     mergeRule: loginIsAgent && rulesetRequires && kit.available };
 }
 
-/** True when the independent review covers `head` with zero findings, lows included (REQ-MERGE-03). */
+/** The first line of the runner's review comment (plan section 31 "A GOD holder acting as Stephen" item 2; review_evidence.py
+ *  COMMENT): a full 40-hex head SHA and three counts, and nothing else on the line. */
+export const REVIEW_LINE_RE = /^Independent agent review \(not human\) - head ([0-9a-f]{40}): (\d+) high, (\d+) medium, (\d+) low$/;
+/** The first line for a head commit and its counts. */
+export const reviewLine = (head, c) => `Independent agent review (not human) - head ${head}: ${c.high} high, ${c.medium} medium, ${c.low} low`;
+
+/** The review that counts for the runner (R2; REQ-MERGE-03): the latest issue comment by `login` (compared casefolded) whose
+ *  first line, stripped, has the form REVIEW_LINE_RE. `comments` are in order, oldest first. It gives {head, high, medium, low},
+ *  or null when there is no such comment, or when that comment or a later comment by `login` was edited (its updated_at is not
+ *  its created_at, or one of the two is missing), as review_evidence.py holder_review reads it. */
+export function latestReview(comments, login) {
+  if (!Array.isArray(comments) || !login) return null;
+  let latest = null, edited = false;
+  for (const c of comments) {
+    if (!c || typeof c.body !== "string" || !sameLogin(c.login, login)) continue;
+    const wasEdited = !(typeof c.created_at === "string" && c.created_at && c.created_at === c.updated_at);
+    const m = REVIEW_LINE_RE.exec(c.body.split("\n", 1)[0].trim());
+    if (m) { latest = m; edited = wasEdited; } else if (wasEdited) edited = true;
+  }
+  if (!latest || edited) return null;
+  return { head: latest[1], high: Number(latest[2]), medium: Number(latest[3]), low: Number(latest[4]) };
+}
+
+/** True when the review covers `head` with zero findings, lows included (REQ-MERGE-03). */
 export const zeroFindings = (review, head) => !!review && review.head === head
   && review.high === 0 && review.medium === 0 && review.low === 0;
 
@@ -206,9 +263,12 @@ export const checksPass = (required, runs) => required.length > 0
 
 /** One step of the merge rule for an open pull request. `head` is the head commit that `cond` judged, and `base` is the work
  *  item's base branch. `mayWrite()` reads the stop switch through the API: null when the runner may write, else the refusal
- *  code. `raised()` gives the requests that the runner's agent account raised (GET /api/v1/requests).
+ *  code. `raised()` gives the requests that the runner's agent account raised (GET /api/v1/requests). `review(head)` runs the
+ *  review session of the head commit and posts its comment, once for each head: it gives {refusal} when the runner may not
+ *  write or the session was stopped at a cap, {failed} when the session gave no result, else {}. `update()` merges the moved base
+ *  tip into the branch and pushes it (R5): it gives the step.
  *  Gives {step, ...}; step is a key of MERGE_STEPS. */
-export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount, mayWrite, raised }) {
+export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount, mayWrite, raised, review, update }) {
   const p = await host.pullRequest(repo, pr);
   if (p.merged) return { step: "merged", head: p.head };
   if (p.state !== "open") return { step: "closed", head: p.head };
@@ -216,35 +276,52 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
   // the verdict is of the judged head only: when the head moved, the runner writes nothing until it judges the new head
   if (p.head !== head) return { step: "head_moved", head: p.head };
   if (!cond.mergeRule) return { step: "open_only", head: p.head };
+  // the base moved (R5): a review evidence run is stale when the base commit that it used is not the base tip. When the code host
+  // does not name that commit, the run is stale when it started before the tip's commit time. The runner reruns no check: it
+  // updates its branch (update() turns auto-merge off and reads it back before the push), and that push starts new runs.
+  const baseMoved = async () => {
+    const [runs, tip] = await Promise.all([host.reviewRuns(repo, p.head), host.branchTip(repo, p.base)]);
+    return runs.some((r) => (r.base_sha ? r.base_sha !== tip.sha : !(r.started_at >= tip.at)));
+  };
+  const updated = async () => {
+    const refusal = await mayWrite();
+    if (refusal) return { step: "stopped", head: p.head, refusal };
+    return { ...(await update()), head: p.head };
+  };
+  // the review of the head commit (R2): a session for each head, dangerous or not; only the runner's own comment counts
+  let rv = latestReview(await host.issueComments(repo, pr), cond.login);
+  if (!cond.dangerous && p.autoMerge) {
+    // auto-merge is on: it stays on only for a head with a clean review (review M-1 of f784dd515). For another head (for example
+    // one that another account pushed), the runner turns auto-merge off, reads it back and goes on to the review step.
+    if (zeroFindings(rv, p.head)) return (await baseMoved()) ? updated() : { step: "auto_merge_on", head: p.head };
+    await host.disableAutoMerge(repo, pr);
+    if ((await host.pullRequest(repo, pr)).autoMerge) throw new Error(`Auto-merge of the pull request ${pr} is still on after the runner turned it off.`);
+  }
+  if (!rv || rv.head !== p.head) {
+    const out = await review(p.head);
+    if (out.refusal) return { step: "stopped", head: p.head, refusal: out.refusal };
+    if (out.failed) return { step: "review_failed", head: p.head, why: out.failed };
+    rv = latestReview(await host.issueComments(repo, pr), cond.login);
+  }
+  if (!rv || rv.head !== p.head) return { step: "waiting_review", head: p.head };
+  if (!zeroFindings(rv, p.head)) return { step: "review_findings", head: p.head, review: rv };
   if (!cond.dangerous) {
-    if (p.autoMerge) return { step: "auto_merge_on", head: p.head };
-    const findings = await host.reviewFindings(repo, pr, p.head);
-    if (findings === "form_open") return { step: "review_form_open", head: p.head };
-    if (!zeroFindings(findings, p.head)) return { step: "waiting_review", head: p.head };
     const records = (await host.checks(repo, p.head)).filter((c) => c.name === RECORDS_CHECK);
     if (!records.length || records.some((c) => c.status && c.status !== "completed")) return { step: "waiting_checks", head: p.head };
     if (!records.every((c) => c.conclusion === "success")) return { step: "records_failed", head: p.head };
+    if (await baseMoved()) return updated();
     const refusal = await mayWrite();
     if (refusal) return { step: "stopped", head: p.head, refusal };
     await host.enableAutoMerge(repo, pr, p.head);
     return { step: "auto_merge_on", head: p.head };
   }
+  // a dangerous pull request: the clean review does not replace S's grant or the approval (REQ-MERGE-03, REQ-RUN-01)
   if (!grantCovers(await raised(), { agentAccount, repo, pr, head: p.head })) return { step: "waiting_grant", head: p.head };
   if (!approvalCovers(await host.reviews(repo, pr), { approvers: cond.approvers, author: p.author, head: p.head })) {
     return { step: "waiting_approval", head: p.head };
   }
   if (!checksPass(cond.required, await host.checks(repo, p.head))) return { step: "waiting_checks", head: p.head };
-  // the rerun when the base moved: before a merge that the runner makes itself (AGENTS.md; plan section 31 item 7). A run is
-  // stale when the base commit that it used is not the base tip; when the code host does not name that commit, when the run
-  // started before the tip's commit time.
-  const [runs, tip] = await Promise.all([host.reviewRuns(repo, p.head), host.branchTip(repo, p.base)]);
-  const stale = runs.some((r) => (r.base_sha ? r.base_sha !== tip.sha : !(r.started_at >= tip.at)));
-  if (stale) {
-    const refusal = await mayWrite();
-    if (refusal) return { step: "stopped", head: p.head, refusal };
-    for (const r of runs) await host.rerun(repo, r.id);
-    return { step: "rerun", head: p.head, reran: runs.map((r) => r.id) };
-  }
+  if (await baseMoved()) return updated();
   const refusal = await mayWrite();
   if (refusal) return { step: "stopped", head: p.head, refusal };
   await host.merge(repo, pr, p.head);

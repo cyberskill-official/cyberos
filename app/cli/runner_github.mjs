@@ -3,9 +3,10 @@
 // read-back and its merge are part of the runner's grant check.
 //
 // It calls the REST API (and GraphQL for auto-merge, which REST does not have) with the runner's own token (REQ-RUN-02: Contents
-// write and Pull requests write, no administration right). Each call goes under the API's base address only and follows no
-// redirect.
-// The token is never printed. The tests use a test double with the same methods (tests/cli/cyberos_runner.test.ts).
+// write and Pull requests write, no administration right; revision v0.31 R6: also Metadata read, Checks read, Actions read and
+// Commit statuses read; no Actions write, so it has no rerun call, R5). Each call goes under the API's base address only and follows
+// no redirect. The runner reads and writes the issue comments of its pull requests with Pull requests write (R2).
+// The runner never prints the token. The tests use a test double with the same methods (tests/cli/cyberos_runner.test.ts).
 // Standard library only. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { REVIEW_RUN } from "./runner_merge.mjs";
 
@@ -61,22 +62,31 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
     }
     return { data, link: r.headers.get("link") };
   };
-  /** Every page of a list (the Link header's next page, under the REST base only). `pick` takes the items from one page. */
+  /** Throws for a page that is not a list, so a caller that reads a list fails closed. */
+  const listOnly = (d) => { if (!Array.isArray(d)) throw new CodeHostError("unreadable", "The code host's answer is not a list."); return d; };
+  /** The most pages that the runner reads of one list. */
+  const PAGES_MAX = 50;
+  /** Every page of a list: the Link header's next page, under the REST base only. `pick` takes the items from one page. A next
+   *  link that leaves the REST base, or a next link after PAGES_MAX pages, throws: the runner does not use a part of a list. */
   const pages = async (path, pick = (d) => d) => {
     const items = [];
-    for (let next = path, n = 0; next && n < 50; n++) {
+    let next = path;
+    for (let n = 0; next; n++) {
+      if (n >= PAGES_MAX) throw new CodeHostError("unreadable", `The list ${path} has more than ${PAGES_MAX} pages.`);
       const { data, link } = await call("GET", next);
       items.push(...(pick(data) ?? []));
       const m = /<([^>]+)>;\s*rel="next"/.exec(link ?? "");
-      next = m && allowed(new URL(m[1])) ? new URL(m[1]).href : null;
+      if (m && !allowed(new URL(m[1]))) throw new CodeHostError("unreadable", `The next page of ${path} is not under the API's base address.`);
+      next = m ? new URL(m[1]).href : null;
     }
     return items;
   };
   const prOf = (d) => ({ number: d.number, head: d.head?.sha, headRef: d.head?.ref, base: d.base?.ref, author: d.user?.login ?? "",
     state: d.state, merged: !!d.merged, autoMerge: d.auto_merge != null, url: d.html_url, nodeId: d.node_id });
   return {
+    /** The login of the token's account. */
     async login() { return (await call("GET", "/user")).data?.login ?? ""; },
-    /** The status checks that the rules of the branch require (rulesets and branch rules alike): their names. */
+    /** The names of the status checks that the rules of the branch require. The rules are the rulesets and the branch rules. */
     async requiredChecks(repo, branch) {
       const rules = await pages(`${repoPath(repo)}/rules/branches/${refPath(branch)}?per_page=100`);
       return rules.filter((r) => r?.type === "required_status_checks")
@@ -93,10 +103,15 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
       return (await call("POST", `${repoPath(repo)}/pulls`, { title, head: branch, base, body })).data.number;
     },
     async pullRequest(repo, n) { return prOf((await call("GET", `${repoPath(repo)}/pulls/${Number(n)}`)).data); },
-    /** The independent review's findings on the head commit. No approved text gives a form of that review that a program reads
-     *  for a runner's pull request (open item run01-runner-review-form). Until one does, the answer is "form_open": the runner
-     *  then does not turn on auto-merge, and it ends the work item with the step review_form_open. */
-    async reviewFindings() { return "form_open"; },
+    /** The issue comments of a pull request, oldest first, every page (R2): who wrote each, its body, and when it was made and
+     *  changed. */
+    async issueComments(repo, n) {
+      const list = await pages(`${repoPath(repo)}/issues/${Number(n)}/comments?per_page=100`, listOnly);
+      return list.map((c) => ({ id: c.id, login: c.user?.login ?? "", body: typeof c.body === "string" ? c.body : "", created_at: c.created_at ?? null,
+        updated_at: c.updated_at ?? null }));
+    },
+    /** A new issue comment on a pull request (R2: the result of the review session). */
+    async postComment(repo, n, body) { await call("POST", `${repoPath(repo)}/issues/${Number(n)}/comments`, { body }); },
     async reviews(repo, n) {
       const list = await pages(`${repoPath(repo)}/pulls/${Number(n)}/reviews?per_page=100`);
       return list.map((r) => ({ login: r.user?.login ?? "", state: r.state, commit: r.commit_id, at: r.submitted_at }));
@@ -112,6 +127,13 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
       const { data } = await call("POST", graphql, { query: q, variables: { id: p.nodeId, oid: head } });
       if (data?.errors?.length) throw new CodeHostError("refused", `auto-merge: ${data.errors[0].message}`);
     },
+    /** Turns auto-merge off (R5: before the push of a merge commit of a moved base). The caller reads the state back. */
+    async disableAutoMerge(repo, n) {
+      const p = await this.pullRequest(repo, n);
+      const q = "mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }";
+      const { data } = await call("POST", graphql, { query: q, variables: { id: p.nodeId } });
+      if (data?.errors?.length) throw new CodeHostError("refused", `auto-merge: ${data.errors[0].message}`);
+    },
     /** A merge commit, and only of the head commit that the runner judged (the sha guard). */
     async merge(repo, n, head) { await call("PUT", `${repoPath(repo)}/pulls/${Number(n)}/merge`, { merge_method: "merge", sha: head }); },
     /** Each pull-request run named "review evidence" of the head commit, found by head_sha and name (AGENTS.md), with the base
@@ -121,10 +143,30 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
       return list.filter((r) => r.name === REVIEW_RUN).map((r) => ({ id: r.id, started_at: r.run_started_at ?? r.created_at,
         base_sha: typeof r.pull_requests?.[0]?.base?.sha === "string" ? r.pull_requests[0].base.sha : null }));
     },
-    async rerun(repo, id) { await call("POST", `${repoPath(repo)}/actions/runs/${Number(id)}/rerun`); },
     async branchTip(repo, branch) {
       const d = (await call("GET", `${repoPath(repo)}/commits/${refPath(branch)}`)).data;
       return { sha: d.sha, at: d.commit?.committer?.date ?? "" };
+    },
+    /** Each repository that the token can list, with its default branch (R4: the start check of [roles] god). */
+    async listRepositories() {
+      const list = await pages("/user/repos?per_page=100", listOnly);
+      return list.filter((r) => typeof r?.full_name === "string").map((r) => ({ repo: r.full_name, defaultBranch: r.default_branch ?? null }));
+    },
+    /** One repository and its default branch. */
+    async repository(repo) {
+      const d = (await call("GET", repoPath(repo))).data;
+      return { repo: d?.full_name ?? repo, defaultBranch: d?.default_branch ?? null };
+    },
+    /** The text of a file at a branch (the contents API): null when the file does not exist (404). Another failure, a file that is
+     *  not a file or a file that the API does not give in base64 throws, so the caller fails closed. */
+    async fileAt(repo, ref, path) {
+      let d;
+      try { d = (await call("GET", `${repoPath(repo)}/contents/${refPath(path)}?ref=${encodeURIComponent(ref)}`)).data; }
+      catch (e) { if (e instanceof CodeHostError && e.status === 404) return null; throw e; }
+      if (!d || d.type !== "file" || d.encoding !== "base64" || typeof d.content !== "string") {
+        throw new CodeHostError("unreadable", `${path} of ${repo} at ${ref} is not a file that the API gives`);
+      }
+      return Buffer.from(d.content, "base64").toString("utf8");
     },
   };
 }
