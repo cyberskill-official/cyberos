@@ -2,6 +2,7 @@
 import type { CodeHost, Conditions, Run } from "./runner_merge.mjs";
 export { CliError } from "./lib.mjs";
 export class RunnerError extends Error { constructor(code: string, message: string); code: string; }
+export function codeText(code: string): string;
 export const RUNNER_ENV: { credential: "CYBEROS_AGENT_CREDENTIAL"; token: "CYBEROS_CODE_HOST_TOKEN" };
 export const AGENT_ENV_REMOVED: string[];
 export const AGENT_ENV_REMOVED_RE: RegExp;
@@ -36,7 +37,7 @@ export type Held = { item: WorkItem; store: string | null; branch: string; pr: n
   cond: Conditions | null; condFor: { base: string; head: string } | null; agentAccount: string; reported: string | null; delivered: boolean;
   phase: string | null; ids: Record<string, string> } & Record<string, unknown>;
 export type Runner = { api: RunnerApi; host: CodeHost; config: RunnerConfig; token: string; run: Run; python: string; say: (s: string) => void;
-  env: Record<string, string | undefined>; held: Map<string, Held>; restartChecked: boolean; ids: Record<string, string>; said: Record<string, string>; login?: string };
+  env: Record<string, string | undefined>; held: Map<string, Held>; restartChecked: boolean; runnerId?: string; ids: Record<string, string>; said: Record<string, string>; login?: string };
 export function runnerApi(o: { installation: string; credential: string | undefined; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<RunnerApi>;
 export function gitRemote(o: { run: Run; store: string; args: string[]; token: string; host: string; env?: Record<string, string | undefined> }): Promise<{ code: number; stdout: string; stderr: string }>;
 export function branchName(item: { task_ref: string }): string;
@@ -48,6 +49,7 @@ export function newRunner(o: { api: RunnerApi; host: CodeHost; config: RunnerCon
   env?: Record<string, string | undefined> }): Runner;
 export type Outcome = { step: string; refusal?: string; why?: string; error?: unknown } & Record<string, unknown>;
 export function advance(r: Runner, h: Held): Promise<Outcome>;
+export function holdsItem(r: Runner, h: Held): Promise<boolean | null>;
 export function pushBranch(r: Runner, h: Held, head: string): Promise<string | null>;
 export function runWorkItem(r: Runner, item: WorkItem, agentAccount: string): Promise<Outcome>;
 export function falseConditions(c: Conditions | null): string[];

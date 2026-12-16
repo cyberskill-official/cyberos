@@ -253,7 +253,9 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
       const module = e.module ? { module: e.module, state: "off" } : {};   // an off module's refusal names the module and its state (AC-85)
       const entitlement = e.entitlement ? { entitlement: e.entitlement } : {};   // and, when it is not entitled, the reason (REQ-ENT-04)
       const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
-      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...entitlement, ...token, ...extra }, { status: e.status });
+      // agent:lease_lost: the work item's state and the membership (state audit L-2 of 598bb4c6f)
+      const held = e.workItemState ? { work_item_state: e.workItemState, current_member: e.currentMember } : {};
+      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...entitlement, ...token, ...held, ...extra }, { status: e.status });
     }
     // the address without the flow's parameters (REQ-CH-08); the bearer's header is never logged and was removed by bearerActor
     console.error(`internal error: ${req.method} ${loggableUrl(req.url)}`, e);

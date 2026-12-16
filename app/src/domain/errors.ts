@@ -4,7 +4,7 @@ import { MODULES, isModuleCode, moduleOffIn, moduleOffMessage } from "./modules"
 import { isTeamCode } from "./team";
 import { carriesTokenState, declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState } from "./god";
 import { isChannelCode } from "./channels";
-import { isAgentCode } from "./agents";
+import { isAgentCode, WORK_ITEM_STATES, type WorkItemState } from "./agents";
 import { ENTITLEMENT_CODE, ENTITLEMENT_RULE_CODE, entitlementIn, entitlementMessage, isEntitlementInstallCode, type EntitlementReason } from "./entitlement";
 export class DomainError extends Error {
   /** The declared code of the refusal, with the qualifier of its declaration (spec REQ-UI-02, AC-92; revision v0.26.8, R1). The
@@ -34,6 +34,11 @@ export class DomainError extends Error {
    *  that detail and checks it against god.ts's DIRECTION_TOKEN_STATES. The route layer sends it as `token_state` (state audit
    *  of T-GOD02-08, L-1). It is unset otherwise. */
   readonly tokenState?: DirectionTokenState;
+  /** The work item's state and whether the agent account is a current member of its project, when the refusal is
+   *  `[agent:lease_lost]` (state audit L-2 of 598bb4c6f). The database writes both in the refusal's fixed detail. The route layer
+   *  sends them as `work_item_state` and `current_member`. They are unset otherwise. */
+  readonly workItemState?: WorkItemState;
+  readonly currentMember?: boolean;
   constructor(public readonly code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE" | "UNAUTHENTICATED" | "UNAVAILABLE", message?: string) {
     super(message ?? code);
     const off = /^\[module:([a-z_]+):off\]/.exec(message ?? "");
@@ -57,7 +62,14 @@ export class DomainError extends Error {
       else if (isEntitlementInstallCode(install[1])) reason = `entitlement:${install[1]}`;
     }
     else if (channel) { if (isChannelCode(channel[1])) reason = `channel:${channel[1]}`; }
-    else if (agent) { if (isAgentCode(agent[1])) reason = `agent:${agent[1]}`; }
+    else if (agent) {
+      if (isAgentCode(agent[1])) reason = `agent:${agent[1]}`;
+      // the fixed detail that only agent:lease_lost carries (report_work_item, migration 0209)
+      const d = agent[1] === "lease_lost" ? / Detail: the work item is ([a-z_]+); the agent account is a current member: (yes|no)$/.exec(message ?? "") : null;
+      if (d && (WORK_ITEM_STATES as readonly string[]).includes(d[1]) && code !== "NOT_FOUND") {
+        this.workItemState = d[1] as WorkItemState; this.currentMember = d[2] === "yes";
+      }
+    }
     else if (off) { reason = "module:module_off"; this.module = off[1]; }
     else if (god) {
       if (isGodCode(god[1])) reason = `god:${god[1]}`;

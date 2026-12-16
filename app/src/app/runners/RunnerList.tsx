@@ -10,7 +10,7 @@ import type { ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
 import type { Runner, RunnersView, WorkItem } from "@/app/api/v1/runners/_runners";
-import { refusalWords, runnerStateWordsOf, usd, workItemStateWords } from "./words";
+import { refusalWords, runnerStateWordsOf, usd, workItemStateWords, workItemWordsOf } from "./words";
 
 /** The spending lines of a runner (REQ-RUN-05): what it spent in the UTC day and month, against the cap and the allowances that
  *  granted spending requests added. */
@@ -172,7 +172,7 @@ export function WorkItemList({ items, projects }: { items: WorkItem[]; projects:
     <div>
       <ul data-work-items>{items.map((w) => (
         <li key={w.id} data-work-item-state={w.state}>
-          <span id={`work-${w.id}`}><strong>{w.task_ref}</strong>{w.light ? " (light)" : ""} in {projectName(w.project_id)}, for {w.agent_account_name ?? "an agent account"}: {workItemStateWords(w.state)}</span>
+          <span id={`work-${w.id}`}><strong>{w.task_ref}</strong>{w.light ? " (light)" : ""} in {projectName(w.project_id)}, for {w.agent_account_name ?? "an agent account"}: {workItemWordsOf(w)}</span>
           <p>{w.repository}, from {w.base_branch}. Made {when(w.created_at)}.</p>
           {w.progress ? <p>Progress: {w.progress}</p> : null}
           {w.state !== "done" && w.state !== "stopped" ? <button disabled={busy} aria-describedby={`work-${w.id}`}

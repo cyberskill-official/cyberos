@@ -24,7 +24,7 @@ import { U } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { pathMatches } from "@/domain/modules";
-import { WORK_ITEM_STATES } from "@/domain/agents";
+import { REQUEST_STATES, WORK_ITEM_HEARTBEAT_SECONDS, WORK_ITEM_STATES } from "@/domain/agents";
 vi.mock("@/db/server", () => serverMock());
 import { GET as listRunners, POST as setRunner } from "@/app/api/v1/runners/route";
 import { POST as claimRoute } from "@/app/api/v1/runners/me/claim/route";
@@ -36,9 +36,9 @@ import { POST as reportRoute } from "@/app/api/v1/work-items/[workItemId]/report
 import { GET as requestsList, POST as raiseRoute } from "@/app/api/v1/requests/route";
 import { POST as grantRoute } from "@/app/api/v1/requests/[requestId]/grant/route";
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
-import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
+import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
   reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
-import { approvalCovers, execFile, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
+import { approvalCovers, execFile, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
 import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
@@ -108,7 +108,7 @@ async function newAgent(name: string): Promise<Agent> {
 /** S (or the project's approver) makes a work item; `plan` is what the coding agent double does. */
 type Plan = { files?: Record<string, string>; calls?: number[]; summary?: string; exit?: number; evidence?: unknown; request?: unknown;
   replaceHead?: boolean; gitConfig?: string[][]; links?: Record<string, string>; after?: Record<string, string>; hardlinks?: Record<string, string>;
-  modes?: Record<string, number>; daemonPid?: string; gitFile?: string };
+  modes?: Record<string, number>; daemonPid?: string; gitFile?: string; replaceWorktree?: string };
 const workItem = async (a: Agent, repo: string, plan: Plan, task = "T-EX-01") =>
   (await rpc("create_work_item", [project, a.id, repo, "main", task, JSON.stringify(plan), false, U.stephen, rid()])).work_item.id as string;
 /** A package of `projectId`, made by its approver `by` (R7: the runner reads its project before it submits evidence). */
@@ -237,7 +237,7 @@ const green = (h: ReturnType<typeof codeHost>, head: string, fx: Fixture) => {
 const AGENT_JS = `
 import { createInterface } from "node:readline";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, linkSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const next = async () => JSON.parse((await lines.next()).value);
@@ -266,6 +266,8 @@ if (plan.daemonPid) { const d = spawn("sleep", ["30"], { detached: true, stdio: 
 // a hostile agent: the worktree's own .git becomes a gitdir file that names another repository
 if (plan.gitFile) { rmSync(".git", { recursive: true, force: true }); writeFileSync(".git", "gitdir: " + plan.gitFile + "\\n"); }
 for (const [p, c] of Object.entries(plan.after ?? {})) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); }
+// a hostile agent: the worktree folder becomes a link to another folder (guide review H-1)
+if (plan.replaceWorktree) { const wt = process.cwd(); process.chdir(".."); renameSync(wt, wt + ".old"); symlinkSync(plan.replaceWorktree, wt); }
 const secrets = ${JSON.stringify(["CYBEROS_AGENT_CREDENTIAL", "CYBEROS_CODE_HOST_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CYBEROS_RUNNER_GIT_HOST",
   "SSH_AUTH_SOCK", "EXAMPLE_API_KEY"])}.filter((k) => k in process.env);
 say({ event: "result", summary: plan.summary ?? "work", evidence: plan.evidence, request: plan.request, secrets });
@@ -438,7 +440,7 @@ describe("the runner contract (AC-RUN-01): claim, worktree, spending, push, pull
     } });
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.1, 0.1] });
     const t = await runnerTick(s.r);
-    expect(t.outcome).toMatchObject({ step: "stopped", refusal: "agent:runner_stopped" });
+    expect(t.outcome).toMatchObject({ step: "may_not_write", refusal: "agent:runner_stopped" });
     expect(s.h.log).not.toContain("push");
     expect(() => headOf(s)).toThrow();
     // only the first call ran: before, after, and the refused report before the second call
@@ -456,7 +458,7 @@ describe("the runner contract (AC-RUN-01): claim, worktree, spending, push, pull
     } });
     await workItem(s.a, s.fx.repo, { files: ORDINARY });
     const t = await runnerTick(s.r);
-    expect(t.outcome).toMatchObject({ step: "stopped", refusal: "agent:runner_stopped" });
+    expect(t.outcome).toMatchObject({ step: "may_not_write", refusal: "agent:runner_stopped" });
     expect(s.h.log).not.toContain("push");
     await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
     await runnerTick(s.r);
@@ -697,7 +699,7 @@ describe("the merge rule for a dangerous pull request (REQ-RUN-01; plan section 
     const h = s.r.held.get(id)!;
     const step = await mergeStep({ host: s.h.host, repo: s.fx.repo, pr: 1, cond: h.cond!, head, base: "main", agentAccount: s.a.id,
       mayWrite: s.r.api.mayWrite, raised: s.r.api.raised, review: async () => ({}), update: async () => ({ step: "base_updated" }) });
-    expect(step).toMatchObject({ step: "stopped", refusal: "agent:runner_stopped" });
+    expect(step).toMatchObject({ step: "may_not_write", refusal: "agent:runner_stopped" });
     expect(s.h.log).not.toContain("merge");
     await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
     await runnerTick(s.r);
@@ -852,7 +854,7 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
     const s = await setup({ failSpend: true });
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.1] });
     const t = await runnerTick(s.r);
-    expect(t.outcome).toMatchObject({ step: "stopped", refusal: "runner:spend_unreadable" });
+    expect(t.outcome).toMatchObject({ step: "may_not_write", refusal: "runner:spend_unreadable" });
     expect(s.h.log).not.toContain("push");
     expect(await itemOf(id)).toMatchObject({ state: "done" });
     expect((await itemOf(id)).progress).toMatch(/^\[runner:agent_stopped\] .*runner:spend_unreadable/);
@@ -1691,7 +1693,7 @@ describe("revision v0.32 F1 (DEC-529): a required check that fails while auto-me
     const h = s.r.held.get(id)!;
     const step = await mergeStep({ host: s.h.host, repo: s.fx.repo, pr: 1, cond: h.cond!, head, base: "main", agentAccount: s.a.id,
       mayWrite: async () => "agent:runner_stopped", raised: s.r.api.raised, review: async () => ({}), update: async () => ({ step: "base_updated" }) });
-    expect(step).toMatchObject({ step: "stopped", refusal: "agent:runner_stopped" });
+    expect(step).toMatchObject({ step: "may_not_write", refusal: "agent:runner_stopped" });
     expect(s.h.log).not.toContain("auto-merge-off");
     expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
   });
@@ -1721,7 +1723,7 @@ describe("revision v0.32 F1 (DEC-529): a required check that fails while auto-me
     const phase = Object.entries(MERGE_STEPS).filter(([, v]) => v.via === "phase");
     expect(Object.fromEntries(phase.map(([k, v]) => [k, v.extra ?? null]))).toEqual({ failed: "error", no_repository: "repository", not_started: null,
       agent_stopped: "refusal", deliver_failed: "error", evidence_other_project: "error", runner_login_holds_god: "error", required_check_failed: "error",
-      base_conflict: null });
+      base_conflict: null, base_update_failed: "error" });
   });
 
   it("checks that pass keep auto-merge on, and the code host's merge ends the item with merged", async () => {
@@ -1772,5 +1774,134 @@ describe("revision v0.32 F1 (DEC-529): a required check that fails while auto-me
     // an answer with no list of statuses fails closed
     const bad = githubHost({ token: TOKEN, api: "https://api.example.test", fetchImpl: async () => Response.json({}) });
     await expect(bad.statuses("example-org/repo", "c".repeat(40))).rejects.toThrow(/not a list/);
+  });
+});
+
+describe("state audit of 598bb4c6f and guide reviews: the item read before each write, the worktree, the codes", () => {
+  it("H-1: a person stops the work item after the first spending report: the agent ends, and nothing is pushed, opened, posted or submitted", async () => {
+    let calls = 0; let id = "";
+    const s: Setup = await setup({ after: async (x) => {
+      if (x.path === "/api/v1/runners/me/spend" && ++calls === 1) await rpc("stop_work_item", [id, U.stephen, rid()]);
+    } });
+    const pkg = await packageIn(project);
+    id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.1, 0.1], evidence: { packageId: pkg, delivery: { note: "e" } } });
+    const t = await runnerTick(s.r);
+    expect(t.outcome).toMatchObject({ step: "item_not_held" });
+    // the spending of the call is reported, then the runner reads the item and ends the agent before its next model call
+    expect((await q(`select 1 from runner_spend where runner_id = $1`, [s.a.runner])).length).toBe(1);
+    expect(s.h.log).not.toContain("push"); expect(s.h.log).not.toContain("open"); expect(s.h.log).not.toContain("auto-merge");
+    expect(s.h.st.comments).toEqual([]); expect(s.inst.deliveries).toEqual([]);
+    expect(s.r.held.size).toBe(0);
+    // the runner wrote nothing after the person's stop: the item keeps the person's state and the last progress of the runner
+    expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:working\] /) });
+    expect(s.inst.seen.filter((x) => x.path.endsWith("/report")).length).toBe(1);
+  });
+
+  it("H-1: a person stops the work item after the agent's last call: the runner reads it before the push and writes nothing", async () => {
+    let id = "";
+    const s: Setup = await setup({ after: async (x) => {
+      if (x.path.endsWith("/report") && (x.body as { progress?: string })?.progress === "[agent] the work is committed") await rpc("stop_work_item", [id, U.stephen, rid()]);
+    } });
+    const pkg = await packageIn(project);
+    id = await workItem(s.a, s.fx.repo, { files: ORDINARY, evidence: { packageId: pkg, delivery: { note: "e" } } });
+    const said: string[] = []; s.r.say = (x) => { said.push(x); };
+    expect((await runnerTick(s.r)).outcome).toMatchObject({ step: "item_not_held" });
+    expect(s.h.log).not.toContain("push"); expect(s.h.log).not.toContain("open");
+    expect(s.inst.deliveries).toEqual([]); expect(s.r.held.size).toBe(0);
+    expect((await itemOf(id)).state).toBe("stopped");
+    expect(said.join("\n")).toMatch(/^\[runner:item_not_held\] .*state stopped\.$/m);
+    // the next tick claims nothing of it and writes nothing for it
+    await runnerTick(s.r);
+    expect(s.h.log).not.toContain("push");
+  });
+
+  it("H-1: a person stops the work item while the merge rule waits: the runner lets it go before auto-merge", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    green(s.h, headOf(s), s.fx);
+    const h = s.r.held.get(id)!;
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    // advance() reads the item again where mergeStep reads mayWrite, before it turns auto-merge on
+    expect(await advance(s.r, h)).toMatchObject({ step: "may_not_write", refusal: "runner:item_not_held" });
+    expect(s.h.log).not.toContain("auto-merge");
+    expect(h.notHeld).toBe(true);
+  });
+
+  it("guide review H-1: the agent replaces the worktree by a link to a folder with a key: nothing is committed or pushed", async () => {
+    const s = await setup();
+    const other = mkdtempSync(join(tmpdir(), "cyberos-other-"));
+    mkdirSync(join(other, "app"), { recursive: true });
+    writeFileSync(join(other, "app/a.ts"), "export const a = 1;\n");
+    writeFileSync(join(other, "runner_signing"), "FAKE KEY, NOT A KEY\n");
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, replaceWorktree: other });
+    expect((await runnerTick(s.r)).outcome).toMatchObject({ step: "worktree_replaced" });
+    expect(s.h.log).not.toContain("push"); expect(s.h.log).not.toContain("open");
+    expect(() => headOf(s)).toThrow();
+    // no commit in the store, and no snapshot of the files behind the link
+    expect(s.runs.some((x) => x.args.includes("commit-tree") || x.args.includes("hash-object"))).toBe(false);
+    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:worktree_replaced\] /) });
+    // the runner does not delete the path that is no longer its folder, or the folder behind it
+    expect(existsSync(join(other, "runner_signing"))).toBe(true);
+    expect(MERGE_STEPS.worktree_replaced.stops).toBeUndefined();
+  });
+
+  it("N-5 of dfb050913: a base update whose push fails ends the item with base_update_failed after DELIVER_TRIES tries", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    await runnerTick(s.r);
+    const head = headOf(s);
+    green(s.h, head, s.fx);
+    s.h.st.runs = [{ id: 91, started_at: "2030-01-01T00:00:00Z", base_sha: git(s.fx.bare, "rev-parse", "refs/heads/main") }];
+    moveBase(s.fx);
+    // each push now fails for a reason that can go away
+    const run = s.r.run;
+    s.r.run = async (cmd, args, o) => (cmd === "git" && args.includes("push") ? { code: 128, stdout: "", stderr: "fatal: unable to access the code host" } : run(cmd, args, o));
+    for (let i = 1; i < DELIVER_TRIES; i += 1) { await runnerTick(s.r); expect((await itemOf(id)).state).not.toBe("done"); }
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:base_update_failed\] .*unable to access/) });
+    expect(s.r.held.size).toBe(0);
+    expect(headOf(s)).toBe(head);
+  });
+
+  it("L-5: the read-back still shows auto-merge on for a head with no clean review: the coded step not_pushed, no throw", async () => {
+    const pr = { number: 1, head: "a".repeat(40), base: "main", state: "open", merged: false, autoMerge: true, author: AGENT_LOGIN };
+    const host = { pullRequest: async () => pr, issueComments: async () => [], disableAutoMerge: async () => {} } as unknown as CodeHost;
+    const cond = { mergeRule: true, dangerous: false, login: AGENT_LOGIN, required: [] } as unknown as Parameters<typeof mergeStep>[0]["cond"];
+    const step = await mergeStep({ host, repo: "o/r", pr: 1, cond, head: pr.head, base: "main", agentAccount: null, mayWrite: async () => null,
+      raised: async () => [], review: async () => ({}), update: async () => ({ step: "base_updated" }) });
+    expect(step).toMatchObject({ step: "not_pushed", why: expect.stringMatching(/still on/) });
+  });
+
+  it("L-1: the runner takes the period of its spending request from the server's caps_reached and computes nothing", async () => {
+    const s = await setup();
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    // the spending numbers say that no cap is reached; caps_reached says the day: the runner follows the server
+    const base = { id: s.a.runner, agent_account: s.a.id, write_refusal: "agent:runner_cap_reached", write_refusals: ["agent:runner_cap_reached"], daily_cap_usd: 0.1,
+      spending: { day: "2026-12-16", month: "2026-12", day_usd: 0.3, month_usd: 0.3, daily_cap_usd: 0.1, monthly_cap_usd: 100, day_allowance_usd: 0.2, month_allowance_usd: 0 } };
+    expect(await capRequest(s.r, { ...base, caps_reached: { day: true, month: false } })).toEqual(["spending_request_raised"]);
+    // with no caps_reached the runner cannot tell the period, so it raises no request
+    const t = await setup();
+    const tsaid: string[] = []; t.r.say = (x: string) => { tsaid.push(x); };
+    expect(await capRequest(t.r, { ...base, id: t.a.runner, agent_account: t.a.id })).toEqual([]);
+    expect(tsaid.join("\n")).toMatch(/gives no caps_reached/);
+    // the real runner view gives it
+    expect((await s.r.api.self()).caps_reached).toEqual({ day: false, month: false });
+  });
+
+  it("L-3, L-4: the heartbeat and the request states are agents.ts's; each code of the runner is declared, and a server code is not wrapped", () => {
+    expect(HEARTBEAT_MS).toBe(WORK_ITEM_HEARTBEAT_SECONDS * 1000);
+    for (const v of Object.values(REQUEST_STATE)) expect(REQUEST_STATES).toContain(v);
+    const src = ["../../cli/runner.mjs", "../../cli/runner_merge.mjs"].map((f) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), "utf8")).join("\n");
+    const codes = new Set([...src.matchAll(/new RunnerError\("([a-z_]+)"/g), ...src.matchAll(/"runner:([a-z_]+)"/g), ...src.matchAll(/codeText\("([a-z_]+)"\)/g),
+      ...src.matchAll(/sayOnce\(r, [^,]+, "([a-z_]+)"/g)].map((m) => m[1]));
+    expect(codes.size).toBeGreaterThan(10);
+    for (const c of codes) expect([c, Object.hasOwn(MERGE_STEPS, c)]).toEqual([c, true]);
+    expect(codeText("agent:runner_stopped")).toBe("agent:runner_stopped");
+    expect(codeText("git_failed")).toBe("runner:git_failed");
+    expect(new RunnerError("agent:runner_stopped", "x").message).toBe("[agent:runner_stopped] x");
+    expect(new RunnerError("bad_config", "x").message).toBe("[runner:bad_config] x");
+    expect(MERGE_STEPS.may_not_write.done).toBe(false);
+    expect(Object.hasOwn(MERGE_STEPS, "stopped")).toBe(false);
   });
 });

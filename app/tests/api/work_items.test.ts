@@ -202,3 +202,29 @@ describe("the reads (REQ-RUN-05, REQ-RUN-07)", () => {
     expect([mine.status, mine.body.id, mine.body.state]).toEqual([200, ida, "queued"]);
   });
 });
+
+describe("state audit of 598bb4c6f: the reported states and the refusal agent:lease_lost (L-2, L-3)", () => {
+  it("report_work_item takes each state of WORK_ITEM_REPORT_STATES and refuses each other work item state", async () => {
+    for (const st of WORK_ITEM_STATES) {
+      const a = await newAgent(`States agent ${st}`, [project]);
+      const id = (await createAs(U.stephen, item(a.id))).body.work_item.id;
+      await claimAs(a);
+      const r = await reportAs(a, id, st);
+      const takes = (WORK_ITEM_REPORT_STATES as readonly string[]).includes(st);
+      expect([st, r.status]).toEqual([st, takes ? 200 : 422]);
+    }
+  });
+  it("agent:lease_lost names the work item's state and whether the agent account is a current member", async () => {
+    const a = await newAgent("Lost agent", [project]);
+    const stoppedId = (await createAs(U.stephen, item(a.id))).body.work_item.id;
+    await claimAs(a);
+    await rpc("stop_work_item", [stoppedId, U.stephen, rid()]);
+    const byStop = await reportAs(a, stoppedId, "working");
+    expect([byStop.status, byStop.body.reason, byStop.body.work_item_state, byStop.body.current_member]).toEqual([409, "agent:lease_lost", "stopped", true]);
+    const lapsedId = (await createAs(U.stephen, item(a.id))).body.work_item.id;
+    await claimAs(a);
+    await q(`update work_items set lease_until = now() - interval '1 second' where id = $1`, [lapsedId]);
+    const byLease = await reportAs(a, lapsedId, "working");
+    expect([byLease.body.reason, byLease.body.work_item_state, byLease.body.current_member]).toEqual(["agent:lease_lost", "queued", true]);
+  });
+});

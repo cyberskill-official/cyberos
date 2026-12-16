@@ -16,7 +16,7 @@ import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U, withRollback } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_SPENDING_REQUEST_REFUSALS, RUNNER_STATES, WORK_ITEM_LEASE_MINUTES, WORK_ITEM_REPORT_STATES } from "@/domain/agents";
+import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_SPEND_REFUSED_CAUSES, RUNNER_SPENDING_REQUEST_REFUSALS, RUNNER_STATES, WORK_ITEM_LEASE_MINUTES, WORK_ITEM_REPORT_STATES } from "@/domain/agents";
 import { isApprovalRoute } from "@/domain/modules";
 vi.mock("@/db/server", () => serverMock());
 import { GET as listRunners, POST as setRunner } from "@/app/api/v1/runners/route";
@@ -108,6 +108,28 @@ describe("the declaration equals the database (plan §6 row 91, the runner's par
   it("the silent time and the lease are agents.ts's 15 minutes", async () => {
     const v = await res(listRunners(new Request("http://test.local/api/v1/runners")));
     expect([v.body.silent_minutes, v.body.lease_minutes]).toEqual([RUNNER_SILENT_MINUTES, WORK_ITEM_LEASE_MINUTES]);
+    // one function for each, which the functions of the runner call (state audit L-3 of 598bb4c6f)
+    const m = (await q<{ s: number; l: number }>(`select extract(epoch from runner_silent_interval()) / 60 as s, extract(epoch from work_item_lease_interval()) / 60 as l`))[0];
+    expect([Number(m.s), Number(m.l)]).toEqual([RUNNER_SILENT_MINUTES, WORK_ITEM_LEASE_MINUTES]);
+    for (const fn of ["runner_state", "claim_work_item", "heartbeat_runner", "report_work_item", "runners_view"]) {
+      const src = (await q<{ s: string }>(`select string_agg(prosrc, ' ') as s from pg_proc where proname = $1`, [fn]))[0].s;
+      expect([fn, /interval '15 minutes'|\b15\b/.test(src)]).toEqual([fn, false]);
+    }
+  });
+  it("the causes of a refused spending report are agents.ts's (state audit L-3 of 598bb4c6f)", async () => {
+    const def = (await q<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conrelid = 'runner_spend_refused'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%cause%'`))[0].d;
+    expect([...def.matchAll(/'([a-z_]+)'::text/g)].map((x) => x[1])).toEqual([...RUNNER_SPEND_REFUSED_CAUSES]);
+  });
+  it("runner_caps_reached decides a cap reached once, in numeric (state audit L-1 of 598bb4c6f)", async () => {
+    const a = await newAgent("Caps reached agent");
+    await setReady(a.id);
+    const r = await runnerOf(a);
+    const reached = async () => (await q<{ c: { day: boolean; month: boolean } }>(`select runner_caps_reached(r) as c from runners r where id = $1`, [r]))[0].c;
+    expect(await reached()).toEqual({ day: false, month: false });
+    await q(`update runners set daily_cap_usd = 0.3 where id = $1`, [r]);
+    await q(`insert into runner_spend (runner_id, usd) values ($1, 0.1), ($1, 0.2)`, [r]);
+    expect(await reached()).toEqual({ day: true, month: false });
+    expect((await q<{ v: string[] }>(`select runner_refusals(r) as v from runners r where id = $1`, [r]))[0].v).toContain("agent:runner_cap_reached");
   });
   it("runner_state gives each of agents.ts's four states, and no other", async () => {
     const a = await newAgent("States agent");

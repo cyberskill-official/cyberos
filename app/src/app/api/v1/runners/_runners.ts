@@ -3,7 +3,7 @@
 // it may write. runner_state and work_item_state give the derived states. set_runner and clear_runner_stop refuse every channel
 // but the session. This file only shapes the calls. Security-sensitive (access rules and spending).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { AgentCode, RunnerRefusal, RunnerState, WorkItemState } from "@/domain/agents";
+import type { AgentCode, RunnerRefusal, RunnerSpendRefusedCause, RunnerState, WorkItemState } from "@/domain/agents";
 import { fromPostgres } from "@/domain/errors";
 
 /** A runner as runner_json gives it. `state` is runner_state. `refusal` is runner_refusal: it is null when the runner may claim.
@@ -17,6 +17,9 @@ export type Runner = {
   stop_set_at: string | null; stop_set_by: string | null; last_seen_at: string | null;
   state: RunnerState; refusal: `agent:${RunnerRefusal}` | null; write_refusal: `agent:${RunnerRefusal}` | null;
   write_refusals: `agent:${RunnerRefusal}`[];
+  /** Whether the daily cap and the monthly cap are reached now (runner_caps_reached, migration 0209). The runner reads the period
+   *  of its spending request from it. */
+  caps_reached: { day: boolean; month: boolean };
   spending: { day: string; month: string; day_usd: number; month_usd: number; day_allowance_usd: number; month_allowance_usd: number;
     daily_cap_usd: number | null; monthly_cap_usd: number | null };
   current_work: { id: string; project_id: string; task_ref: string; state: WorkItemState; light: boolean; lease_until: string }[];
@@ -35,7 +38,7 @@ export type WorkItem = {
 };
 type Answer = { status: string; runner?: Runner; work_item?: WorkItem; may_write?: boolean; refusal?: `agent:${AgentCode}` | null;
   /** A refused spending report only: why it does not count (runner_spend_refused.cause). */
-  cause?: "stopped" | "caps_unset" | "above_daily_cap" | "cap_reached" };
+  cause?: RunnerSpendRefusedCause };
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);

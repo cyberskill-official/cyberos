@@ -33,6 +33,58 @@ export function runnerStateWordsOf(r: { state: string; write_refusal?: string | 
 }
 export const workItemStateWords = (s: string) => (WORK_ITEM_STATE_WORDS as Record<string, string>)[s] ?? s;
 
+/** Each step that the runner reports at the start of a work item's progress (`[runner:<step>] ...`), in plain words (state audit
+ *  M-2 of 598bb4c6f). The runner reports many endings with the state done, so the screen shows the step beside the state, for
+ *  example "Done: the review found findings". The runner declares the steps once, in MERGE_STEPS of app/cli/runner_merge.mjs.
+ *  tests/ui/runners.test.ts compares these keys with each step that MERGE_STEPS does not mark "exit" or "log". */
+export const RUNNER_STEP_WORDS: Record<string, string> = {
+  working: "the coding agent works on it",
+  failed: "the runner failed before the coding agent finished",
+  restarted: "the runner restarted while it held the item",
+  no_repository: "the runner is not set up for this repository",
+  not_started: "the runner was stopped before the coding agent started",
+  agent_stopped: "the runner stopped the coding agent, and its work is not sent",
+  agent_failed: "the coding agent ended with an error",
+  no_change: "the coding agent changed no file",
+  pr_closed: "the pull request is merged or closed, so the runner sent nothing",
+  deliver_failed: "the runner could not send the work",
+  not_pushed: "auto-merge is on, so the runner sent nothing",
+  waiting_on_request: "the runner waits on the request that the coding agent asked for",
+  evidence_other_project: "the coding agent named a package of another project",
+  runner_login_holds_god: "the repository settings give the runner's login full rights, so the runner does no work there",
+  open_only: "the runner opened the pull request only and does not merge it",
+  merged: "the pull request is merged",
+  closed: "the pull request is closed without a merge",
+  auto_merge_on: "auto-merge is on, and the pull request merges when its checks pass",
+  required_check_failed: "a required check failed, and the runner turned auto-merge off",
+  waiting_review: "the runner waits for the review of the newest change",
+  review_findings: "the review found findings",
+  review_failed: "the review gave no result",
+  head_moved: "the newest change moved, and the runner looks at it again",
+  base_changed: "the pull request now goes to another branch",
+  records_failed: "the records check did not pass",
+  waiting_grant: "the runner waits for the organization owner to grant the merge",
+  waiting_approval: "the runner waits for an approver's approval of the pull request",
+  waiting_checks: "the runner waits for the required checks",
+  base_updated: "the runner brought the newest base into its branch",
+  base_conflict: "the newest base does not merge into the runner's branch",
+  may_not_write: "the runner may not write now",
+  base_update_failed: "the runner could not send the update of its branch",
+  worktree_replaced: "the runner's work folder was replaced, so the runner sent nothing",
+};
+
+/** The step at the start of a work item's progress, when the runner wrote one; null otherwise. */
+export function runnerStepOf(progress: string | null | undefined): string | null {
+  const m = /^\[runner:([a-z_]+)\]/.exec(progress ?? "");
+  return m && Object.hasOwn(RUNNER_STEP_WORDS, m[1]) ? m[1] : null;
+}
+
+/** A work item's state in plain words, with the runner's step beside it: "Done: the review found findings". */
+export function workItemWordsOf(w: { state: string; progress?: string | null }): string {
+  const step = runnerStepOf(w.progress);
+  return step ? `${workItemStateWords(w.state)}: ${RUNNER_STEP_WORDS[step]}` : workItemStateWords(w.state);
+}
+
 /** The sentence of the runner's refusal (`agent:<code>`), as agents.ts declares it; null when there is none. */
 export function refusalWords(refusal: string | null): string | null {
   if (!refusal) return null;

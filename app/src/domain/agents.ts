@@ -111,6 +111,10 @@ export const RUNNER_SPENDING_REQUEST_REFUSALS = ["runner_cap_reached", "runner_b
  *  (work_item_state). `stopped` is also the maker's (stop_work_item); the runner reports it for the codes of revision v0.31 that
  *  stop a work item (migration 0208). done and stopped end the runner's hold. */
 export const WORK_ITEM_REPORT_STATES = ["working", "waiting_on_request", "done", "stopped"] as const satisfies readonly WorkItemState[];
+/** Why a spending report does not count (runner_spend_refused.cause; migration 0207's check constraint, which
+ *  tests/api/runners.test.ts compares with this list; state audit L-3 of 598bb4c6f). */
+export const RUNNER_SPEND_REFUSED_CAUSES = ["stopped", "caps_unset", "above_daily_cap", "cap_reached"] as const;
+export type RunnerSpendRefusedCause = (typeof RUNNER_SPEND_REFUSED_CAUSES)[number];
 /** The states in which a runner holds a work item under its lease. */
 export const WORK_ITEM_HELD_STATES = ["claimed", "working", "waiting_on_request"] as const satisfies readonly WorkItemState[];
 export const isAgentCode = (c: unknown): c is AgentCode => typeof c === "string" && Object.hasOwn(AGENT_CODES, c);
