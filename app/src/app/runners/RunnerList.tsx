@@ -1,8 +1,9 @@
 "use client";
 // The runner screens' lists and forms (T-RUN01-02; spec REQ-RUN-03 to REQ-RUN-05, REQ-RUN-07; ADR-019 point 4; DEC-248 clauses 4
 // and 5). Each runner shows its state, its refusal, when it was last heard from, its current work and its spending against its
-// caps. The server gives each state and the refusal (runner_state, work_item_state, runner_refusal): this file does not compute
-// them. Each action uses the shared action hook: busy until settled, one request id for each intent, the result read back from the
+// caps. A runner paused at a cap or stopped also shows "not heard from" when the server's heard_from is false (revision v0.33,
+// DEC-531). The server gives each state, heard_from and the refusal (runner_state, runner_heard_from, work_item_state,
+// runner_refusal): this file does not compute them. Each action uses the shared action hook: busy until settled, one request id for each intent, the result read back from the
 // server's answer and announced, and the page read again.
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
@@ -30,9 +31,9 @@ export function spendingLines(r: Pick<Runner, "spending" | "refused_spend">): st
 /** The message for a settled act on a runner or a work item, from the server's answer (DEC-248 clause 4): `unchanged` says that
  *  nothing changed and gives the state the server has now. */
 export function doneWords(r: ApiResult, done: string): string {
-  const body = r.data as { status?: string; runner?: { state?: string; write_refusal?: string | null }; work_item?: { state?: string } } | null;
+  const body = r.data as { status?: string; runner?: { state?: string; write_refusal?: string | null; heard_from?: boolean }; work_item?: { state?: string } } | null;
   if (body?.status === "unchanged") {
-    const now = body.runner?.state ? runnerStateWordsOf({ state: body.runner.state, write_refusal: body.runner.write_refusal }) : body.work_item?.state ? workItemStateWords(body.work_item.state) : null;
+    const now = body.runner?.state ? runnerStateWordsOf({ state: body.runner.state, write_refusal: body.runner.write_refusal, heard_from: body.runner.heard_from }) : body.work_item?.state ? workItemStateWords(body.work_item.state) : null;
     return now ? `Nothing changed. It is now: ${now}.` : "Nothing changed.";
   }
   return done;
@@ -63,7 +64,7 @@ export function RunnerList({ runners, owner }: { runners: Runner[]; owner: boole
               : <p>No current work.</p>}
             {r.stop_set_at === null
               ? <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop`, body: {} },
-                  (x) => doneWords(x, `The stop switch of ${r.name} is set. It may not claim work or write until the organization owner clears it. It still reports what it spends.`))}>Set the stop switch</button>
+                  (x) => doneWords(x, `The stop switch of ${r.name} is set. It may not claim work or write until the organization owner clears it. It still reports that it lives and what it spends, and it keeps its work items.`))}>Set the stop switch</button>
               : <p>The stop switch is set, {when(r.stop_set_at)}.{owner ? "" : " Only the organization owner clears it."}</p>}
             {owner && r.stop_set_at !== null ? <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop/clearance`, body: {} },

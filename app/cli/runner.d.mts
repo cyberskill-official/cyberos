@@ -14,6 +14,7 @@ export const HEARTBEAT_MS: number;
 export const AGENT_KILL_GRACE_MS: number;
 export const DELIVER_TRIES: number;
 export const HELD_STATES: string[];
+export const AGENT_REQUEST_ENDS: Record<string, "agent_request_granted" | "agent_request_declined" | "agent_request_closed">;
 export const CREDENTIAL_HELPER: string;
 export type RunnerApi = {
   installation: string;
@@ -25,6 +26,8 @@ export type RunnerApi = {
   report(workItemId: string, state: string, progress: string | null, requestId?: string): Promise<unknown>;
   raise(o: { kind: string; projectId?: string | null; subject: unknown; reason: string; ifGranted: string; ifDeclined: string }, requestId?: string): Promise<unknown>;
   raised(): Promise<{ id: string; kind: string; state: string; raised_by: string; subject: Record<string, unknown> }[]>;
+  request(id: string): Promise<{ id: string; kind: string; state: string; subject: Record<string, unknown> } & Record<string, unknown>>;
+  withdraw(id: string, requestId?: string): Promise<unknown>;
   workItem(id: string): Promise<(WorkItem & { state: string; claimed_by: string | null }) | null>;
   workItems(): Promise<(WorkItem & { state: string; claimed_by: string | null })[]>;
   submitEvidence(packageId: string, delivery: unknown, requestId?: string): Promise<unknown>;

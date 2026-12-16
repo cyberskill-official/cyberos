@@ -139,10 +139,13 @@ async function bearerActor(req: Request): Promise<boolean> {
   return true;
 }
 
-/** The routes a runner's agent account writes to in every state of its runner (T-RUN01-01; ADR-019 point 4, revision v0.30): the
- *  spending report only. It records what the runner spent, so the caps count it or it is recorded as refused (REQ-RUN-04), and
- *  its answer carries the refusal. tests/api/runners.test.ts checks this list. */
-export const RUNNER_CHECK_EXEMPT: readonly string[] = ["/api/v1/runners/me/spend"];
+/** The routes that a runner's agent account writes to in every state of its runner (T-RUN01-01; ADR-019 point 4, revisions v0.30
+ *  and v0.33). There are two routes: the spending report and the heartbeat. The spending report records what the runner spent.
+ *  The caps count that amount, or CyberOS records the report as refused (REQ-RUN-04). The answer of the report carries the
+ *  refusal. The heartbeat records that the runner lives. It renews the leases of the work items that the runner holds (DEC-531).
+ *  It changes nothing else. Its answer carries the write refusals. The database refuses each route for a caller that is not the
+ *  agent account of a runner. tests/api/runners.test.ts checks this list. */
+export const RUNNER_CHECK_EXEMPT: readonly string[] = ["/api/v1/runners/me/spend", "/api/v1/runners/me/heartbeat"];
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** The route of a spending request that a refused runner's agent account may still raise (revision v0.30, Q5b A; ADR-019 point 4;
  *  spec REQ-RUN-07). agents.ts RUNNER_SPENDING_REQUEST_REFUSALS gives the refusals under which it passes. */
@@ -165,10 +168,10 @@ async function namesOwnSpendingRequest(req: Request, path: string, runner: unkno
 /** The reader's runner check (T-RUN01-01; ADR-019 point 4; REQ-RUN-07): before each write of an agent account signed in by its
  *  credential, the reader asks runner_write_check. It gives may_runner_write and runner_write_refusal's code (ADR-019 point 4).
  *  The write is refused 403 with the refusal's code while the stop switch is set, a cap is reached or the shared budget is
- *  reached. An agent account that has no runner passes. A read passes. Two writes pass in other states (revision v0.30; ADR-019
- *  point 4). The spending report passes in every state (RUNNER_CHECK_EXEMPT). A spending request for the account's own runner
- *  passes while a cap or the shared budget is reached (RUNNER_SPENDING_REQUEST_REFUSALS). It does not pass while the stop switch
- *  is set. The check asks no god_set_aside: it is a declared exception (god.ts GOD_DECLARED_EXCEPTIONS.runnerCheck). */
+ *  reached. An agent account that has no runner passes. A read passes. Three writes pass in other states (revisions v0.30 and
+ *  v0.33; ADR-019 point 4). The spending report and the heartbeat pass in every state (RUNNER_CHECK_EXEMPT). A spending request
+ *  for the account's own runner passes while a cap or the shared budget is reached (RUNNER_SPENDING_REQUEST_REFUSALS). It does not
+ *  pass while the stop switch is set. The check asks no god_set_aside: it is a declared exception (god.ts GOD_DECLARED_EXCEPTIONS.runnerCheck). */
 async function runnerWriteGuard(req: Request): Promise<void> {
   if (!actorIsService() || !WRITE_METHODS.has(req.method)) return;
   const path = servedPath(req.url);

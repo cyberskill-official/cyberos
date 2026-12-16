@@ -499,8 +499,9 @@ describe("every function a route calls is declared, as an operation or outside (
       stop_work_item: ["agent:not_runner_manager"],
       claim_work_item: [], heartbeat_runner: [], report_runner_spend: [],
       report_work_item: ["agent:lease_lost"],
-      // the runner's refusals, raised for claim_work_item, heartbeat_runner and report_work_item; no role calls it. Each of the three
-      // asks god_set_aside for each refusal that holds, with its own subject, before it calls runner_refuse (review of 8ed0ce58e, H-1).
+      // the runner's refusals, raised for claim_work_item and report_work_item; no role calls it. Each of the two asks god_set_aside
+      // for each refusal that holds, with its own subject, before it calls runner_refuse (review of 8ed0ce58e, H-1). heartbeat_runner
+      // calls it no longer (revision v0.33, DEC-531).
       runner_refuse: ["agent:runner_budget_reached", "agent:runner_cap_reached", "agent:runner_caps_unset", "agent:runner_profile_not_enabled", "agent:runner_stopped"],
     };
     for (const [fn, codes] of Object.entries(guards)) {
@@ -515,9 +516,10 @@ describe("every function a route calls is declared, as an operation or outside (
       }
       if (fn !== "runner_refuse") expect(ops.has(fn), fn).toBe(true);
     }
-    // each refusal that holds is asked, so an act sets aside only the codes it names; a claim checks the claim refusals, a heartbeat
-    // and a report the write refusals (ADR-019 point 4; review of 8ed0ce58e, H-1 and M-3)
-    for (const [fn, list, subject] of [["claim_work_item", "runner_refusals", "'users', p_actor"], ["heartbeat_runner", "runner_write_refusals", "'users', p_actor"],
+    // each refusal that holds is asked, so an act sets aside only the codes it names; a claim checks the claim refusals, and a report
+    // the write refusals (ADR-019 point 4; review of 8ed0ce58e, H-1 and M-3). The heartbeat checks none (revision v0.33, DEC-531).
+    expect(functionSource("heartbeat_runner")).not.toMatch(/runner_refuse|runner_write_refusals|runner_refusals/);
+    for (const [fn, list, subject] of [["claim_work_item", "runner_refusals", "'users', p_actor"],
       ["report_work_item", "runner_write_refusals", "'work_items', p_work_item"]]) {
       const b = functionSource(fn).replace(/--.*$/gm, "").replace(/\s+/g, " ");
       expect(b, fn).toContain(`foreach v_code in array ${list}(r) loop if not god_set_aside(v_code, ${subject}) then perform runner_refuse(v_code); end if; end loop;`);
