@@ -330,9 +330,9 @@ async function reportStep(r, h, step, extra = "") {
 /** The runner's own id, read once for each process. */
 const runnerIdOf = async (r) => (r.runnerId ??= (await r.api.self()).id);
 
-/** Whether the runner still holds the work item (DEC-248 clause 3; state audit H-1 of 598bb4c6f): the runner reads it again
- *  (GET /api/v1/work-items/:id). Gives true when its runner holds it in a held state, false when not (a person stopped it, its
- *  lease ended, it is done or the agent account no longer reads it), and null when the read fails. */
+/** Whether the runner still holds the work item (DEC-248 clause 3; state audit H-1 of 598bb4c6f). The runner reads it again with
+ *  GET /api/v1/work-items/:id. Gives true when its runner holds the item in a held state. Gives false when it does not: a person
+ *  stopped it, its lease ended, it is done, or the agent account no longer reads it. Gives null when the read fails. */
 export async function holdsItem(r, h) {
   let w;
   try { w = await r.api.workItem(h.item.id); r.runnerId = await runnerIdOf(r); } catch { return null; }
@@ -536,15 +536,16 @@ async function runReview(r, h, head) {
   }
 }
 
-/** The spending report of a model call of the coding agent or the review session (REQ-RUN-04): the API takes it in every
- *  state. Then the runner reads the work item again (state audit H-1 of 598bb4c6f): when it no longer holds the item, the answer
- *  is item_not_held, and the runner ends the program before its next model call. Gives null when the call may go on. */
+/** The spending report of a model call of the coding agent or the review session (REQ-RUN-04). The API takes it in every state.
+ *  Then the runner reads the work item again (state audit H-1 of 598bb4c6f). When it no longer holds the item, the answer is
+ *  item_not_held, and the runner ends the program before its next model call. A read that fails does not end the program (review
+ *  M-2 of 3497512ef): each later write reads the item again and writes nothing while the read fails (mayWriteItem). Gives null
+ *  when the call may go on. */
 async function spendFor(r, h, usd) {
   const s = await r.api.spend(usd, h.item.id);
   if (s.refusal) return s.refusal;
-  const held = await holdsItem(r, h);
-  if (held === false) { h.notHeld = true; return codeText("item_not_held"); }
-  return held === null ? codeText("item_unreadable") : null;
+  if ((await holdsItem(r, h)) === false) { h.notHeld = true; return codeText("item_not_held"); }
+  return null;
 }
 
 /** The base branch moved after the last review evidence run (R5): the runner merges the base tip into its branch by a signed merge
@@ -570,6 +571,7 @@ async function updateBranch(r, h) {
   if (why === "auto_merge_on") return { step: "not_pushed" };
   if (why) return { step: "may_not_write", refusal: why };
   h.pushed = commit;
+  h.updateTries = 0;   // the count starts again after a push that succeeds (review L-2 of 3497512ef)
   return { step: "base_updated" };
 }
 
@@ -622,6 +624,10 @@ export async function pushBranch(r, h, head) {
   return null;
 }
 
+/** The progress text of the coding agent, as the runner reports it: "[agent] " first, unless the text already starts so. So
+ *  the text never starts with a step of the runner ("[runner:<step>]"), which the screen words (review M-3 of 3497512ef). */
+export const agentProgress = (text) => (String(text).startsWith("[agent] ") ? String(text) : `[agent] ${text}`);
+
 /** Runs one claimed work item: its worktree and the coding agent, then deliver(). When the runner no longer holds the item, it
  *  lets the item go (letGo) and gives the step item_not_held. */
 export async function runWorkItem(r, item, agentAccount) {
@@ -673,7 +679,8 @@ async function workOn(r, h) {
         // At agent:runner_cap_reached or agent:runner_budget_reached the runner stops the agent. The spending request at a cap is
         // capRequest()'s, at the next tick (R3).
         onSpend: (_phase, usd) => spendFor(r, h, usd),
-        onProgress: async (text) => { if (!(await mayWriteItem(r, h))) await r.api.report(item.id, "working", text); } });
+        // the agent's text starts with "[agent] ", so it cannot show a step of the runner on the screen (review M-3 of 3497512ef)
+        onProgress: async (text) => { if (!(await mayWriteItem(r, h))) await r.api.report(item.id, "working", agentProgress(text)); } });
     } finally { clearInterval(beat); }
     // each process of the agent ends before the runner reads or deletes the worktree (M-1 of the review of 968eaa480)
     try { await endAgentProcesses(r); } catch (e) { h.keepWorktree = true; throw e; }

@@ -36,13 +36,14 @@ import { POST as reportRoute } from "@/app/api/v1/work-items/[workItemId]/report
 import { GET as requestsList, POST as raiseRoute } from "@/app/api/v1/requests/route";
 import { POST as grantRoute } from "@/app/api/v1/requests/[requestId]/grant/route";
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
-import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
+import { AGENT_ENV_REMOVED, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
   reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
 import { approvalCovers, execFile, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
 import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
+import { workItemWordsOf } from "@/app/runners/words";
 
 const ORIGIN = "https://cyberos.example.test";
 const TOKEN = `test-token-${"0".repeat(24)}`;   // synthetic, low entropy (LSN-029)
@@ -108,7 +109,7 @@ async function newAgent(name: string): Promise<Agent> {
 /** S (or the project's approver) makes a work item; `plan` is what the coding agent double does. */
 type Plan = { files?: Record<string, string>; calls?: number[]; summary?: string; exit?: number; evidence?: unknown; request?: unknown;
   replaceHead?: boolean; gitConfig?: string[][]; links?: Record<string, string>; after?: Record<string, string>; hardlinks?: Record<string, string>;
-  modes?: Record<string, number>; daemonPid?: string; gitFile?: string; replaceWorktree?: string };
+  modes?: Record<string, number>; daemonPid?: string; gitFile?: string; replaceWorktree?: string; renameWorktree?: boolean; progress?: string };
 const workItem = async (a: Agent, repo: string, plan: Plan, task = "T-EX-01") =>
   (await rpc("create_work_item", [project, a.id, repo, "main", task, JSON.stringify(plan), false, U.stephen, rid()])).work_item.id as string;
 /** A package of `projectId`, made by its approver `by` (R7: the runner reads its project before it submits evidence). */
@@ -258,6 +259,7 @@ if (files.length) {
 for (const [k, v] of plan.gitConfig ?? []) execFileSync("git", ["config", k, v]);
 if (plan.replaceHead) execFileSync("git", ["replace", "-f", "HEAD", "HEAD~1"]);
 say({ event: "progress", text: "[agent] the work is committed" });
+if (plan.progress) say({ event: "progress", text: plan.progress });
 for (const [p, t] of Object.entries(plan.links ?? {})) symlinkSync(t, p);
 for (const [p, t] of Object.entries(plan.hardlinks ?? {})) linkSync(t, p);
 for (const [p, m] of Object.entries(plan.modes ?? {})) chmodSync(p, m);
@@ -268,6 +270,8 @@ if (plan.gitFile) { rmSync(".git", { recursive: true, force: true }); writeFileS
 for (const [p, c] of Object.entries(plan.after ?? {})) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); }
 // a hostile agent: the worktree folder becomes a link to another folder (guide review H-1)
 if (plan.replaceWorktree) { const wt = process.cwd(); process.chdir(".."); renameSync(wt, wt + ".old"); symlinkSync(plan.replaceWorktree, wt); }
+// a hostile agent: another real folder in place of the worktree (dev and inode differ)
+if (plan.renameWorktree) { const wt = process.cwd(); process.chdir(".."); renameSync(wt, wt + ".old"); mkdirSync(wt); writeFileSync(wt + "/x.ts", "x"); }
 const secrets = ${JSON.stringify(["CYBEROS_AGENT_CREDENTIAL", "CYBEROS_CODE_HOST_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CYBEROS_RUNNER_GIT_HOST",
   "SSH_AUTH_SOCK", "EXAMPLE_API_KEY"])}.filter((k) => k in process.env);
 say({ event: "result", summary: plan.summary ?? "work", evidence: plan.evidence, request: plan.request, secrets });
@@ -1826,6 +1830,9 @@ describe("state audit of 598bb4c6f and guide reviews: the item read before each 
     expect(await advance(s.r, h)).toMatchObject({ step: "may_not_write", refusal: "runner:item_not_held" });
     expect(s.h.log).not.toContain("auto-merge");
     expect(h.notHeld).toBe(true);
+    // the next tick lets the item go (review L-5 of 3497512ef)
+    await runnerTick(s.r);
+    expect(s.r.held.size).toBe(0);
   });
 
   it("guide review H-1: the agent replaces the worktree by a link to a folder with a key: nothing is committed or pushed", async () => {
@@ -1903,5 +1910,73 @@ describe("state audit of 598bb4c6f and guide reviews: the item read before each 
     expect(new RunnerError("bad_config", "x").message).toBe("[runner:bad_config] x");
     expect(MERGE_STEPS.may_not_write.done).toBe(false);
     expect(Object.hasOwn(MERGE_STEPS, "stopped")).toBe(false);
+  });
+});
+
+describe("review of 3497512ef: the hold before auto-merge off, a failed item read, the agent's progress, more worktree and review stops", () => {
+  it("M-1: the runner reads the hold before it turns auto-merge off for a head with no clean review", async () => {
+    const pr = { number: 1, head: "a".repeat(40), base: "main", state: "open", merged: false, autoMerge: true, author: AGENT_LOGIN };
+    let off = 0;
+    const host = { pullRequest: async () => pr, issueComments: async () => [], disableAutoMerge: async () => { off += 1; } } as unknown as CodeHost;
+    const cond = { mergeRule: true, dangerous: false, login: AGENT_LOGIN, required: [] } as unknown as Parameters<typeof mergeStep>[0]["cond"];
+    const step = await mergeStep({ host, repo: "o/r", pr: 1, cond, head: pr.head, base: "main", agentAccount: null, mayWrite: async () => "runner:item_not_held",
+      raised: async () => [], review: async () => ({}), update: async () => ({ step: "base_updated" }) });
+    expect(step).toMatchObject({ step: "may_not_write", refusal: "runner:item_not_held" });
+    expect(off).toBe(0);
+  });
+
+  it("M-2, M-4: a failed item read does not end the agent; after the agent, each write waits with item_unreadable, and nothing is written", async () => {
+    let fail = false;
+    const s: Setup = await setup({ after: async (x) => { if (x.path === "/api/v1/runners/me/spend") fail = true; } });
+    const read = s.r.api.workItem;
+    s.r.api.workItem = async (id: string) => { if (fail) throw new RunnerError("http_500", "The installation answered HTTP 500."); return read(id); };
+    const pkg = await packageIn(project);
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.1, 0.2], evidence: { packageId: pkg, delivery: { note: "e" } } });
+    const t = await runnerTick(s.r);
+    // the agent made both calls (a row before and a row after each): the failed reads did not stop it
+    expect((await q(`select 1 from runner_spend where runner_id = $1`, [s.a.runner])).length).toBe(4);
+    expect(t.outcome).toMatchObject({ step: "may_not_write", refusal: "runner:item_unreadable" });
+    for (const w of ["push", "open", "comment", "auto-merge"]) expect(s.h.log).not.toContain(w);
+    expect(s.inst.deliveries).toEqual([]);
+    expect((await itemOf(id)).state).toBe("working");
+    // when the read works again, the next tick delivers
+    fail = false;
+    await runnerTick(s.r);
+    expect(s.h.log).toContain("push");
+    expect(s.inst.deliveries.length).toBe(1);
+  });
+
+  it("M-3: the agent's progress cannot show a step of the runner: \"[runner:merged] x\" shows Working only", async () => {
+    const s = await setup();
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, progress: "[runner:merged] x" });
+    await runnerTick(s.r);
+    const sent = s.inst.seen.filter((x) => x.path.endsWith("/report")).map((x) => (x.body as { progress?: string }).progress);
+    expect(sent).toContain("[agent] [runner:merged] x");
+    expect(sent).not.toContain("[runner:merged] x");
+    expect(workItemWordsOf({ state: "working", progress: "[agent] [runner:merged] x" })).toBe("Working");
+    expect(agentProgress("[agent] y")).toBe("[agent] y");
+  });
+
+  it("L-5: another real folder in place of the worktree ends the item with worktree_replaced", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, renameWorktree: true });
+    expect((await runnerTick(s.r)).outcome).toMatchObject({ step: "worktree_replaced" });
+    expect(s.h.log).not.toContain("push");
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:worktree_replaced\] /);
+  });
+
+  it("L-5: a person stops the work item during the review session: the session ends, and no comment is posted", async () => {
+    let id = "";
+    const s: Setup = await setup({ after: async (x) => {
+      if (x.path === "/api/v1/runners/me/spend") await rpc("stop_work_item", [id, U.stephen, rid()]);
+    } });
+    s.answer({ high: 0, medium: 0, low: 0, calls: [0.1, 0.1] });
+    id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome).toMatchObject({ step: "item_not_held" });
+    expect(s.h.st.comments).toEqual([]);
+    expect(s.h.log).not.toContain("auto-merge");
+    // one call of the review session: before, after; then the session ended before its second call
+    expect((await q(`select 1 from runner_spend where runner_id = $1`, [s.a.runner])).length).toBe(1);
+    expect(s.r.held.size).toBe(0);
   });
 });

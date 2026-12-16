@@ -16,11 +16,11 @@
 --                    the runner reports what it spent, before and after each model call (REQ-RUN-04). No runner refusal
 --                    refuses the call, in any state of the runner (ADR-019 point 4, revision v0.30). A lost report would let the
 --                    runner spend past its caps. A report counts against the caps and the shared budget only when four
---                    conditions hold: the stop switch is not set, both caps are set, the amount is at most the daily cap, and no
---                    cap is reached yet (runner_caps_reached). Else the function records the report in runner_spend_refused and
---                    answers agent:runner_spend_refused. So no credential uses up the shared budget of the others. The bound of
---                    migration 0207 does not change (L-8: this text replaces the comment of 0207, which a migration that is
---                    applied keeps).
+--                    conditions hold. The stop switch is not set. Both caps are set. The amount is at most the daily cap. No
+--                    cap is reached yet (runner_caps_reached). Else the function records the report in runner_spend_refused.
+--                    Then it answers agent:runner_spend_refused. So no credential uses up the shared budget of the others. The
+--                    bound of migration 0207 does not change. This text replaces the comment of 0207 (L-8). A migration that
+--                    is applied keeps its bytes.
 -- report_work_item   as migration 0208. The refusal agent:lease_lost also names, in its detail, the work item's state
 --                    (work_item_state) and whether the agent account is a current member of the project (L-2). The code and
 --                    its sentence do not change.

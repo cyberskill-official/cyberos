@@ -50,6 +50,7 @@ export function newRunner(o: { api: RunnerApi; host: CodeHost; config: RunnerCon
 export type Outcome = { step: string; refusal?: string; why?: string; error?: unknown } & Record<string, unknown>;
 export function advance(r: Runner, h: Held): Promise<Outcome>;
 export function holdsItem(r: Runner, h: Held): Promise<boolean | null>;
+export function agentProgress(text: string): string;
 export function pushBranch(r: Runner, h: Held, head: string): Promise<string | null>;
 export function runWorkItem(r: Runner, item: WorkItem, agentAccount: string): Promise<Outcome>;
 export function falseConditions(c: Conditions | null): string[];
