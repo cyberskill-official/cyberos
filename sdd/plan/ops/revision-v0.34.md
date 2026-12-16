@@ -2,7 +2,7 @@
 id: REV-SDD-034
 title: Revision v0.34 - change manifest (the reference runner at a failed required check of a dangerous pull request, the end code agent_request_unknown, and auto-merge after a restart)
 date: 2026-12-16
-status: candidate 4 (review rounds 1 to 4 in section 9); nothing changes until a Gate 1 verdict on its package commit (C-13). Section 2 gives the exact wording of each change; section 3 lists the files.
+status: candidate 5 (review rounds 1 to 5 in section 9); nothing changes until a Gate 1 verdict on its package commit (C-13). Section 2 gives the exact wording of each change; section 3 lists the files.
 derives_from: DEC-537 (Stephen's answer of 2026-12-16 about 21:16 +07 on L-5, "Lam giong PR thuong (Recommended)", as the coordinator reports it); finding L-5 of the state audit of T-RUN01-04 at 598bb4c6f (sdd/records/evidence/run01/state-audit-598bb4c6f-2026-12-16.md); the step agent_request_unknown of the implementer branch impl/run01-audit033-2026-12-16 at d8ccaf3af (not merged; state audit L-3 of the v0.33 code); spec v0.42, plan v0.47, tasks v0.47 (governing by DEC-536); REV-SDD-032; REV-SDD-033
 owner: Stephen Cheng (answer, Gate 1); Claude (analyst, draft)
 branch: analyst/run01-gate2-2026-12-16
@@ -113,7 +113,7 @@ None open. With his Gate 1 verdict Stephen approves the analyst's choices of sec
 
 ## 7. Items reviewed and not included
 
-- The other lows of the state audit of 598bb4c6f and the findings of the state audit of the v0.33 code: code fixes within the approved texts, on impl/run01-audit033-2026-12-16.
+- The other lows of the state audit of 598bb4c6f and the findings of the state audit of the v0.33 code: code fixes within the approved texts, on impl/run01-audit033-2026-12-16. That branch also holds the G2 and G3 code of this revision, so the whole branch waits for this Gate 1 (section 8 item 4).
 - `pull_request_ended_at_stop` of d8ccaf3af: a log step of F3 of revision v0.33 (as `auto_merge_off_at_stop`), which ends no work item, so it needs no approved text.
 
 ## 8. Path to governing and the build work (ordered, no dates; DEC-359)
@@ -121,7 +121,7 @@ None open. With his Gate 1 verdict Stephen approves the analyst's choices of sec
 1. Independent text review rounds of this manifest until none is open at any severity (DEC-408).
 2. The analyst writes the approved-text changes of section 3 as the package candidate, with independent review rounds to 0 high, 0 medium and 0 low.
 3. The Gate 1 question names the package commit, the scope SDD-RUN-01 and one-person mode with the overrides of DEC-283. Stephen's verdict row closes rev034-gate1.
-4. Build, after impl/run01-audit033-2026-12-16 merges: the code of G1, G2 and G3 of section 3 with its tests. Its merge closes run01-dangerous-check. The implementer is building G2 and G3 on impl/run01-audit033-2026-12-16 now. The part that its final head holds is checked against section 3 at the delivery review.
+4. Build: the code of G1, G2 and G3 of section 3 with its tests. Its merge closes run01-dangerous-check. The implementer is building G2 and G3 on impl/run01-audit033-2026-12-16 now. The part that its final head holds is checked against section 3 at the delivery review. impl/run01-audit033-2026-12-16 holds the G2 and G3 code (agent_request_unknown, the restart path and the start scan). It merges only after the Gate 1 verdict of item 3 (C-10). The G1 code follows it, or goes on the same branch.
 
 ## 9. Review history
 
@@ -132,3 +132,5 @@ Review round 1 (4481778b8 and 4d5da6add): the records part only; the manifest ha
 Review round 3 of candidate 2 (1f3a031a2): 1 high, 3 medium, 1 low, fixed in candidate 3. H-1: the time rule covers only `review-evidence`, because the re-run workflow re-runs only that check; G1 has no precondition of the grant and the approval, and the runner reads the failures before grantCovers, with the request still pending (sections 1, 2 and 6, the Decided paragraph, the code paragraph, T-RUN01-03). M-1: the replay step is removed, because `replay` returns the first answer unchanged and h.ids is lost at a restart; G2 takes its own request of that kind and project raised at or after the claim, only when exactly one matches, else `agent_request_unknown`. M-2: the code paragraph names the build work of G3 that d8ccaf3af does not do (each adopted item read again at each tick; at `stopped`, auto-merge off and read back, also at a cap, then the item let go). M-3: AC-RUN-01 uses the same words for `review-evidence` as the other texts. L-1: the round 2 M-1 summary.
 
 Review round 4 of candidate 3 (3e9875a56): 0 high, 1 medium, 1 low, fixed in candidate 4. M-1: section 1 names run01-dangerous-check for G2 and G3, and section 8 item 4 orders the code of G1, G2 and G3, as the code paragraph does. L-1: the G1 rule applies at every tick, also after the grant (T-RUN01-03, section 6).
+
+Review round 5 of candidate 4 (9c896c72a): 0 high, 1 medium, 0 low, fixed in candidate 5. M-1: section 8 item 4 says that impl/run01-audit033-2026-12-16, which holds the G2 and G3 code, merges only after the Gate 1 verdict (C-10), and section 7 says that the branch waits for this Gate 1.
