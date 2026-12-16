@@ -18,7 +18,11 @@
 // (revision v0.32 F1).
 // A dangerous pull request: the runner merges only when these cover the current head commit (plan section 31 item 8): the same
 // clean review, S's grant of a dangerous_merge request that its own agent account raised, an approval by an approver on the code
-// host, and the required checks. The review does not replace the grant or the approval. When the base branch moved after the last
+// host, and the required checks. The review does not replace the grant or the approval. After the clean review and before the
+// grant check, the runner reads the required checks of the head commit (revision v0.34 G1, DEC-537). When one failed, the runner
+// withdraws its own pending dangerous_merge request of the pull request and stops the work item with required_check_failed. A
+// failed review-evidence run counts only when it started after the approval covered the head commit (failedDangerousCheck).
+// When the base branch moved after the last
 // review evidence run, the runner reruns nothing (R5): it updates its branch by a signed merge commit, and the new head needs all
 // of these again.
 // Before each write on the code host it reads its stop switch.
@@ -72,6 +76,8 @@ export const MERGE_STEPS = {
   agent_request_granted: { done: true, waits: false, text: "S granted the request that the coding agent asked for. A person carries out the granted act. The pull request of the work item, if one is open, stays open with auto-merge off: a person merges or closes it, or makes a new work item that continues the branch." },
   agent_request_declined: { done: true, waits: false, stops: true, text: "S declined the request that the coding agent asked for. A person reads the reason of the decline. The pull request of the work item, if one is open, stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch." },
   agent_request_closed: { done: true, waits: false, stops: true, text: "The request that the coding agent asked for closed with no decision: it was withdrawn or it is stale. The pull request of the work item, if one is open, stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch." },
+  // the runner cannot find the request that the coding agent asked for (state audit L-3 of the v0.33 code): it stops the item
+  agent_request_unknown: { done: true, waits: false, stops: true, text: "The runner cannot find the request that the coding agent asked for, so the work item cannot wait on it. The pull request of the work item, if one is open, stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch." },
   evidence_other_project: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "The coding agent named a package of another project, or the runner could not read the package's project. The runner submitted no evidence." },
   runner_login_holds_god: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "[roles] god of the base branch's sdd/sdd.toml names the runner's code-host login, or the runner could not read or parse that file. The runner writes nothing more for the item." },
   // the merge rule (mergeStep)
@@ -82,9 +88,13 @@ export const MERGE_STEPS = {
   // (REQ-MERGE-03); the item ends at merged, closed, base_conflict or required_check_failed. It waits on no request, so its state
   // is working.
   auto_merge_on: { done: false, waits: false, text: "Auto-merge is on. The code host merges the pull request when its required checks pass. The runner keeps watching the base branch." },
-  // a required check of the head commit failed while auto-merge was on (revision v0.32 F1, DEC-529): the runner turned auto-merge
-  // off and read it back first. The progress names the failed check. A person makes a new work item to retry.
-  required_check_failed: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "A required check of the head commit failed while auto-merge was on. The runner turned auto-merge off." },
+  // a required check of the head commit failed. The progress names the failed check, and it says what the runner did first:
+  // - A pull request that is not dangerous, while auto-merge was on (revision v0.32 F1, DEC-529): the runner turned auto-merge off
+  //   and read it back (CHECK_FAILED_AUTO_MERGE_TEXT).
+  // - A dangerous pull request (revision v0.34 G1, DEC-537): it has no auto-merge. When the runner had a pending dangerous_merge
+  //   request of the pull request, it withdrew that request. A granted request stays granted (CHECK_FAILED_DANGEROUS_TEXT).
+  // A person makes a new work item to retry.
+  required_check_failed: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "A required check of the head commit failed." },
   waiting_review: { done: false, waits: false, text: "The runner waits for a review comment of its own login on the head commit." },
   review_findings: { done: true, waits: false, text: "The review session of the head commit found findings, so the runner does not merge. A new work item of the same task continues the branch." },
   review_failed: { done: true, waits: false, text: "The review session of the head commit gave no result, so the runner does not merge. A person merges the pull request or makes a new work item." },
@@ -126,12 +136,25 @@ export const MERGE_STEPS = {
   // DEC-248 clause 3 (state audit H-1 of 598bb4c6f): before each write the runner reads the work item again
   item_not_held: { done: false, waits: false, via: "log", text: "The runner no longer holds the work item: a person stopped it, its lease ended or it is done. After a person's stop while auto-merge is on, the runner first turns auto-merge off and reads it back (auto_merge_off_at_stop). Then it lets the item go and writes nothing more for it." },
   item_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the work item, so it does not write now. A coding agent that runs goes on. The next tick reads the item again." },
-  // auto-merge at a stop (revision v0.33, DEC-533): a person stopped the work item, or the stop switch is set, while auto-merge is
-  // on. The runner writes these codes to its own log: the API refuses its report at the stop switch, and a stopped item is no
-  // longer held. It does not do this at a cap, at the end of a lease, at the end of a membership or at a restart.
-  auto_merge_off_at_stop: { done: false, waits: false, via: "log", text: "A person stopped the work item, or the stop switch is set, while auto-merge was on. The runner turned auto-merge off and read it back. It made no other write." },
-  auto_merge_still_on: { done: false, waits: false, via: "log", text: "The runner turned auto-merge off at a stop, but the read-back still shows auto-merge on. The runner tries again at its next tick." },
+  // Auto-merge at a stop (revision v0.33, DEC-533). A person stopped the work item, or the stop switch is set, and auto-merge is
+  // on. The runner turns auto-merge off and reads it back. It writes these codes to its own log, because the API refuses its report
+  // at the stop switch, and a stopped item is no longer held. A cap, the end of a lease and the end of a membership are not stops.
+  // After a restart the runner also does this for a work item of an earlier process (state audit H-1 and M-1 of the v0.33 code).
+  auto_merge_off_at_stop: { done: false, waits: false, via: "log", text: "A person stopped the work item, or the stop switch is set, while auto-merge was on. The runner turned auto-merge off and read it back. It made no other write on the code host." },
+  // the end of the request that the coding agent asked for (state audit L-5 of the v0.33 code): this is not a stop
+  auto_merge_off_at_request_end: { done: false, waits: false, via: "log", text: "The request that the coding agent asked for ended while auto-merge was on. The runner turned auto-merge off and read it back before it reported the end. It made no other write on the code host." },
+  auto_merge_still_on: { done: false, waits: false, via: "log", text: "The runner tried to turn auto-merge off at a stop or at the end of a request. The read-back still shows auto-merge on, or the code host failed. The runner tries again at its next tick." },
+  // codes for log lines that had no code (state audit L-2 of the v0.33 code). Other such lines use an existing code:
+  // auto_merge_still_on for a failure of the code host at a stop or at the end of a request, and agent_stopped for the stop of the coding agent.
+  pull_request_ended_at_stop: { done: false, waits: false, via: "log", text: "The runner turned auto-merge off at a stop or at the end of a request, and the read-back shows the pull request merged or closed. Auto-merge has no effect now." },
+  request_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the request that the coding agent asked for, so the work item keeps the wait. The next tick reads the request again." },
+  step_failed: { done: false, waits: false, via: "log", text: "A step of the work item failed. The runner tries the step again at its next tick." },
+  run_failed: { done: false, waits: false, via: "log", text: "The run of the work item failed. The runner reports failed or deliver_failed, or it tries the step again at its next tick." },
 };
+
+/** True when the pull request `p` (as host.pullRequest gives it) is open and auto-merge is on (state audit L-7 of the v0.33 code).
+ *  Each check of the runner for "auto-merge is on" uses this function. */
+export const autoMergeOn = (p) => !!p && !p.merged && p.state === "open" && !!p.autoMerge;
 
 /** The request states that the runner compares (agents.ts REQUEST_STATES; tests/cli/cyberos_runner.test.ts ties them). */
 export const REQUEST_STATE = { pending: "pending", granted: "granted", declined: "declined", withdrawn: "withdrawn", stale: "stale" };
@@ -290,17 +313,42 @@ export function grantCovers(requests, { agentAccount, repo, pr, head }) {
  *  When the list is empty, the runner is stricter than review_evidence.py: DEC-099 counts any account other than the author
  *  there. The runner merges with no person present, so it fails closed. A dangerous pull request of the runner then waits for
  *  an approver that the config names. */
-export function approvalCovers(reviews, { approvers, author, head }) {
+export const approvalCovers = (reviews, o) => coveringApprovals(reviews, o).length > 0;
+
+/** The approvals that cover `head` by approvalCovers' rule: the latest review of each approver, other than the author, is an
+ *  approval of `head`. Gives the list of those reviews. */
+function coveringApprovals(reviews, { approvers, author, head }) {
   if (!Array.isArray(reviews) || !Array.isArray(approvers) || !approvers.length
-      || !approvers.every((a) => typeof a === "string" && a.trim())) return false;
+      || !approvers.every((a) => typeof a === "string" && a.trim())) return [];
   const latest = new Map();
   for (const r of reviews) if (r && r.state !== "COMMENTED" && r.login) latest.set(fold(r.login), r);
   const allowed = new Set(approvers.map(fold));
-  for (const [login, r] of latest) {
-    if (r.state === "APPROVED" && r.commit === head && login !== fold(author) && allowed.has(login)) return true;
-  }
-  return false;
+  return [...latest].filter(([login, r]) => r.state === "APPROVED" && r.commit === head && login !== fold(author) && allowed.has(login))
+    .map(([, r]) => r);
 }
+
+/** The time at which an approval first covered `head` (revision v0.34 G1): the earliest submitted time of the covering approvals.
+ *  Gives null when no approval covers the head, or when no covering approval has a time that the runner can read. */
+export function approvalAt(reviews, o) {
+  const times = coveringApprovals(reviews, o).map((r) => r.at).filter((t) => typeof t === "string" && !Number.isNaN(Date.parse(t)));
+  return times.length ? times.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
+}
+
+/** The first failed required check of the head commit of a dangerous pull request, or null (revision v0.34 G1, DEC-537). The rule
+ *  is the rule of failedRequiredCheck, with one change: a review-evidence check run (REVIEW_CHECK) counts only when it started
+ *  after `approvedAt`, the time at which the approval covered the head. An earlier failed run keeps the wait: the repository runs
+ *  the review check again on the approval. With no approval time, no review-evidence check run counts. A commit status of each
+ *  name, and the check runs of other names, count at once (REQ-MERGE-03 v0.43; review round 3 M-1 of 292ee0ce3). */
+export function failedDangerousCheck(required, runs, statuses, approvedAt) {
+  const since = approvedAt == null ? NaN : Date.parse(approvedAt);
+  const after = (t) => !Number.isNaN(since) && typeof t === "string" && Date.parse(t) > since;
+  return failedRequiredCheck(required, (Array.isArray(runs) ? runs : []).filter((c) => c?.name !== REVIEW_CHECK || after(c.started_at)), statuses);
+}
+
+/** The words of the progress of required_check_failed: what the runner did first (revision v0.34 G1). The screen reads
+ *  CHECK_FAILED_DANGEROUS_TEXT to drop the words about auto-merge (app/src/app/runners/words.ts). */
+export const CHECK_FAILED_AUTO_MERGE_TEXT = "Auto-merge was on. The runner turned it off and read it back.";
+export const CHECK_FAILED_DANGEROUS_TEXT = "A dangerous pull request has no auto-merge. If the runner had a pending request to merge the pull request, it withdrew that request.";
 
 /** True when each required check has a successful run on the head commit. */
 export const checksPass = (required, runs) => required.length > 0
@@ -363,12 +411,14 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
     if (refusal) return { step: "may_not_write", head: p.head, refusal };
     return { ...(await update()), head: p.head };
   };
-  /** The step required_check_failed for a failed required check: the progress names the check. */
-  const checkFailed = (failed) => ({ step: "required_check_failed", head: p.head, check: failed.name,
-    why: `The required check ${failed.name} failed: its latest ${failed.by === "status" ? "commit status" : "check run"} gives ${failed.result}.` });
+  /** The step required_check_failed for a failed required check: the progress names the check and what the runner did first.
+   *  For a dangerous pull request (`dangerous` true), the runner withdraws its pending dangerous_merge request before the report
+   *  (advance in runner.mjs). */
+  const checkFailed = (failed, dangerous = false) => ({ step: "required_check_failed", head: p.head, check: failed.name, dangerous,
+    why: `${dangerous ? CHECK_FAILED_DANGEROUS_TEXT : CHECK_FAILED_AUTO_MERGE_TEXT} The required check ${failed.name} failed: its latest ${failed.by === "status" ? "commit status" : "check run"} gives ${failed.result}.` });
   // the review of the head commit (R2): a session for each head, dangerous or not; only the runner's own comment counts
   let rv = latestReview(await host.issueComments(repo, pr), cond.login);
-  if (!cond.dangerous && p.autoMerge) {
+  if (!cond.dangerous && autoMergeOn(p)) {
     // auto-merge is on: it stays on only for a head with a clean review (review M-1 of f784dd515). For another head (for example
     // one that another account pushed), the runner turns auto-merge off, reads it back and goes on to the review step.
     if (zeroFindings(rv, p.head)) {
@@ -379,7 +429,7 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
       const refusal = await mayWrite();
       if (refusal) return { step: "may_not_write", head: p.head, refusal };
       await host.disableAutoMerge(repo, pr);
-      if ((await host.pullRequest(repo, pr)).autoMerge) {
+      if (autoMergeOn(await host.pullRequest(repo, pr))) {
         return { step: "not_pushed", head: p.head, check: failed.name, why: "Auto-merge is still on after the runner turned it off for a failed required check." };
       }
       return checkFailed(failed);
@@ -389,7 +439,7 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
     if (refusal) return { step: "may_not_write", head: p.head, refusal };
     await host.disableAutoMerge(repo, pr);
     // the read-back still shows auto-merge on (state audit L-5 of 598bb4c6f): a coded step, and the next tick tries again
-    if ((await host.pullRequest(repo, pr)).autoMerge) {
+    if (autoMergeOn(await host.pullRequest(repo, pr))) {
       return { step: "not_pushed", head: p.head, why: `Auto-merge of the pull request ${pr} is still on after the runner turned it off for a head with no clean review.` };
     }
   } else if (!cond.dangerous && checkOffFor === p.head) {
@@ -417,8 +467,14 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
     return { step: "auto_merge_on", head: p.head };
   }
   // a dangerous pull request: the clean review does not replace S's grant or the approval (REQ-MERGE-03, REQ-RUN-01)
+  // A failed required check stops the item before and after the grant and the approval (revision v0.34 G1, DEC-537). The runner
+  // makes no auto-merge call: a dangerous pull request has no auto-merge.
+  const reviews = await host.reviews(repo, pr);
+  const approval = { approvers: cond.approvers, author: p.author, head: p.head };
+  const failed = failedDangerousCheck(cond.required, await host.checks(repo, p.head), await host.statuses(repo, p.head), approvalAt(reviews, approval));
+  if (failed) return checkFailed(failed, true);
   if (!grantCovers(await raised(), { agentAccount, repo, pr, head: p.head })) return { step: "waiting_grant", head: p.head };
-  if (!approvalCovers(await host.reviews(repo, pr), { approvers: cond.approvers, author: p.author, head: p.head })) {
+  if (!approvalCovers(reviews, approval)) {
     return { step: "waiting_approval", head: p.head };
   }
   if (!checksPass(cond.required, await host.checks(repo, p.head))) return { step: "waiting_checks", head: p.head };

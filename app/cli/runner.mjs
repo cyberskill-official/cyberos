@@ -63,7 +63,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
 import { apiClient, CliError, refusalText } from "./lib.mjs";
-import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, REQUEST_STATE, reviewLine, sameLogin } from "./runner_merge.mjs";
+import { autoMergeOn, execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, REQUEST_STATE, reviewLine, sameLogin } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
 import { checkKillAll, checkSeparateUsers, godList, listsLogin, mergeTree, probeIsolation, reviewHomeEmpty, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
 
@@ -74,8 +74,9 @@ export const RUNNER_ENV = { credential: "CYBEROS_AGENT_CREDENTIAL", token: "CYBE
  *  the runner signs with its key file, R4). */
 export const AGENT_ENV_REMOVED = [RUNNER_ENV.credential, RUNNER_ENV.token, "GH_TOKEN", "GITHUB_TOKEN", "CYBEROS_RUNNER_GIT_HOST", "SSH_AUTH_SOCK"];
 export const AGENT_CREDENTIAL_RE = /^cyos_svc_[A-Za-z0-9_-]{43}$/;
-/** The heartbeat (agents.ts WORK_ITEM_HEARTBEAT_SECONDS): every minute. So a lease of 15 minutes never ends while the runner
- *  lives. */
+/** The heartbeat (agents.ts WORK_ITEM_HEARTBEAT_SECONDS): every minute. Each tick sends one. While the coding agent or a review
+ *  session runs, a timer sends one each minute too (withHeartbeat; state audit M-2 of the v0.33 code). Thus a lease of 15 minutes
+ *  does not end while the runner process lives and reaches CyberOS. */
 export const HEARTBEAT_MS = 60 * 1000;
 /** The time from SIGTERM to SIGKILL when the runner ends the coding agent. */
 export const AGENT_KILL_GRACE_MS = 10 * 1000;
@@ -303,7 +304,15 @@ export function newRunner({ api, host, config, token, run = execFile, python = "
   // each program that the runner starts gets an environment without the two credentials, unless the call gives its own (the
   // calls of gitRemote): git and Python get the safe environment of gitSafe on top
   const safeRun = (cmd, args, o = {}) => run(cmd, args, { ...o, env: o.env ?? agentEnv(env) });
-  return { api, host, config, token, run: safeRun, python, say, env: agentEnv(env), held: new Map(), restartChecked: false, ids: {}, said: {} };
+  return { api, host, config, token, run: safeRun, python, say, env: agentEnv(env), held: new Map(), restartChecked: false, stopsChecked: false,
+    adopted: new Map(), heartbeatMs: HEARTBEAT_MS, ids: {}, said: {} };
+}
+
+/** Runs `fn` while a timer sends the heartbeat every r.heartbeatMs (state audit M-2 of the v0.33 code): the coding agent and the
+ *  review session can run longer than the lease. */
+async function withHeartbeat(r, fn) {
+  const beat = setInterval(() => { r.api.heartbeat().catch(() => {}); }, r.heartbeatMs ?? HEARTBEAT_MS);
+  try { return await fn(); } finally { clearInterval(beat); }
 }
 
 /** The request id of one intent of a work item: the same id each time the runner tries that write again. A report's key holds
@@ -374,10 +383,10 @@ async function mayWriteItem(r, h) {
 
 /** Forgets the log line of a write that the runner did not do, so that the next refusal is logged again: the may_not_write line.
  *  When `read` is true (the work item read succeeded, or finish), it also forgets the item_unreadable and item_not_held lines,
- *  and the line of a request whose id the runner does not know. */
+ *  and the request_unreadable line. */
 function forgetNoWrite(r, h, read) {
   delete r.said[`no_write:${h.item.id}`];
-  if (read) { for (const k of ["unreadable", "not_held", "no_request"]) delete r.said[`${k}:${h.item.id}`]; }
+  if (read) { for (const k of ["unreadable", "not_held", "request_unreadable"]) delete r.said[`${k}:${h.item.id}`]; }
 }
 
 /** Lets a work item go that the runner no longer holds (h.notHeld): it logs the code and the state that it read, and removes the
@@ -388,34 +397,45 @@ function forgetNoWrite(r, h, read) {
 async function letGo(r, h) {
   if (!h.notHeld || !r.held.has(h.item.id)) return false;
   sayText(r, `not_held:${h.item.id}`, `[${codeText("item_not_held")}] ${MERGE_STEPS.item_not_held.text} Work item ${h.item.id}, state ${h.notHeldState ?? "unknown"}.`);
-  if (h.notHeldState === "stopped") {
-    let off;
-    try { off = await autoMergeOffAtStop(r, h, "a person stopped the work item"); }
-    catch (e) { r.say(`The work item ${h.item.id} failed: ${e instanceof Error ? e.message : String(e)}`); off = false; }
-    if (!off) return false;
-  }
+  if (h.notHeldState === "stopped" && !(await offAtStop(r, h, "a person stopped the work item"))) return false;
   await finish(r, h);
   return true;
 }
 
-/** Auto-merge at a stop (revision v0.33, DEC-533; spec REQ-MERGE-03; plan section 31 item 8): a person stopped the work item, or the
- *  stop switch is set. When the item's pull request is open with auto-merge on, the runner turns auto-merge off and reads it back.
- *  It makes no other write. It logs auto_merge_off_at_stop, or auto_merge_still_on when the read-back still shows auto-merge on.
- *  Gives true when auto-merge is off (or the item has no open pull request), false when the read-back still shows it on. A
- *  failure of the code host throws: the caller keeps the item, and the next tick tries again. */
-async function autoMergeOffAtStop(r, h, cause) {
+/** autoMergeOffAtStop, with a failure of the code host logged as auto_merge_still_on (state audit L-2 of the v0.33 code), at a stop
+ *  or at the end of a request. Gives true when auto-merge is off. Gives false when it is still on or the code host failed: the
+ *  caller keeps the item, and the next tick tries again. */
+async function offAtStop(r, h, cause, code) {
+  try { return await autoMergeOffAtStop(r, h, cause, code); }
+  catch (e) {
+    // a failure of the code host at a stop or at the end of a request: the same log code as a read-back that still shows auto-merge on
+    r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} Work item ${h.item.id}: ${cause}. ${e instanceof Error ? e.message : String(e)}`);
+    return false;
+  }
+}
+
+/** Auto-merge at a stop or at the end of a request (revision v0.33, DEC-532, DEC-533; spec REQ-MERGE-03; plan section 31 item 8).
+ *  The callers are these:
+ *  - A person stopped the work item, or the stop switch is set (code auto_merge_off_at_stop).
+ *  - The request that the coding agent asked for ended (code auto_merge_off_at_request_end; endAgentRequest).
+ *  When the item's pull request is open with auto-merge on, the runner turns auto-merge off and reads it back. It makes no other
+ *  write. It logs `code`, or auto_merge_still_on when the read-back still shows auto-merge on. Gives true when auto-merge is off
+ *  (or the item has no open pull request), false when the read-back still shows it on. A failure of the code host throws: the
+ *  caller keeps the item, and the next tick tries again. */
+async function autoMergeOffAtStop(r, h, cause, code = "auto_merge_off_at_stop") {
   if (!h.pr) return true;
   const repo = h.item.repository;
-  const open = (p) => !p.merged && p.state === "open";
-  const p = await r.host.pullRequest(repo, h.pr);
-  if (!open(p) || !p.autoMerge) return true;
+  if (!autoMergeOn(await r.host.pullRequest(repo, h.pr))) return true;
   await r.host.disableAutoMerge(repo, h.pr);
   const back = await r.host.pullRequest(repo, h.pr);
   const where = `Work item ${h.item.id}, pull request ${h.prUrl ?? `#${h.pr}`}: ${cause}.`;
   // the pull request merged or closed before the read-back (review L-4 of 27d9782ba): auto-merge has no effect now
-  if (!open(back)) { r.say(`The pull request is ${back.merged ? "merged" : "closed"}, so auto-merge has no effect now. ${where}`); return true; }
-  if (back.autoMerge) { r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} ${where}`); return false; }
-  r.say(`[${codeText("auto_merge_off_at_stop")}] ${MERGE_STEPS.auto_merge_off_at_stop.text} ${where}`);
+  if (back.merged || back.state !== "open") {
+    r.say(`[${codeText("pull_request_ended_at_stop")}] ${MERGE_STEPS.pull_request_ended_at_stop.text} The pull request is ${back.merged ? "merged" : "closed"}. ${where}`);
+    return true;
+  }
+  if (autoMergeOn(back)) { r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} ${where}`); return false; }
+  r.say(`[${codeText(code)}] ${MERGE_STEPS[code].text} ${where}`);
   return true;
 }
 
@@ -431,19 +451,47 @@ export const AGENT_REQUEST_ENDS = { [REQUEST_STATE.granted]: "agent_request_gran
  *  agent_request_closed. The runner does not close, merge or update the pull request. At a cap the runner may not write. Then
  *  the withdrawal and the report wait, and a later tick tries again. The function gives the refusal, or null. */
 async function endAgentRequest(r, h) {
-  if (!h.agentRequestId) { sayText(r, `no_request:${h.item.id}`, `The runner does not know the id of the request of work item ${h.item.id}, so the item keeps the wait.`); return null; }
-  const q = await r.api.request(h.agentRequestId);
-  const step = Object.hasOwn(AGENT_REQUEST_ENDS, q.state) ? AGENT_REQUEST_ENDS[q.state] : null;
-  if (!step) return null;
+  // The raise gave no request id (state audit L-3 of the v0.33 code; revision v0.34 G2). The runner looks at its own raised requests
+  // of the same kind and project, raised at or after its claim of the item. It takes the request only when exactly one matches.
+  // Else it stops the item with agent_request_unknown. A replay of the raise cannot name the request: the API gives the first
+  // answer again unchanged, and the ids of the item do not stay after a restart.
+  if (!h.agentRequestId) {
+    const since = Date.parse(h.claimedAt ?? "");
+    const own = Number.isNaN(since) ? [] : (await r.api.raised()).filter((x) => x.kind === h.agentRequestKind && x.project_id === h.item.project_id
+      && Date.parse(x.raised_at) >= since);
+    h.agentRequestId = own.length === 1 ? own[0].id : null;
+  }
+  let step = "agent_request_unknown"; let kind = h.agentRequestKind ?? "unknown";
+  if (h.agentRequestId) {
+    let q;
+    try { q = await r.api.request(h.agentRequestId); }
+    catch (e) {
+      sayText(r, `request_unreadable:${h.item.id}`, `[${codeText("request_unreadable")}] ${MERGE_STEPS.request_unreadable.text} Work item ${h.item.id}, request ${h.agentRequestId}: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
+    delete r.said[`request_unreadable:${h.item.id}`];   // the read succeeded
+    step = Object.hasOwn(AGENT_REQUEST_ENDS, q.state) ? AGENT_REQUEST_ENDS[q.state] : null;
+    kind = q.kind;
+    if (!step) return null;
+  }
   const refusal = await mayWriteItem(r, h);
   if (refusal) return refusal;
-  if (h.pr) {
-    const fold = (x) => String(x ?? "").toLowerCase();
-    const pending = (await r.api.raised()).filter((x) => x.kind === "dangerous_merge" && x.state === REQUEST_STATE.pending
-      && fold(x.subject?.repository) === fold(h.item.repository) && Number(x.subject?.pull_request) === Number(h.pr));
-    for (const x of pending) await r.api.withdraw(x.id, idFor(h, `withdraw:${x.id}`));
-  }
-  return reportStep(r, h, step, `The kind is ${q.kind}.`);
+  // the pull request stays open with auto-merge off (state audit L-5 of the v0.33 code): when auto-merge is on, the runner turns it
+  // off and reads it back first. When the read-back still shows it on, the report waits for the next tick.
+  if (!(await offAtStop(r, h, "the request that the coding agent asked for ended", "auto_merge_off_at_request_end"))) return null;
+  await withdrawOwnDangerous(r, h);
+  return reportStep(r, h, step, `The kind is ${kind}.`);
+}
+
+/** Withdraws the runner's own pending dangerous_merge requests of the item's pull request (POST /api/v1/requests/:id/withdrawal).
+ *  endAgentRequest and reportRestarted call it before the report that ends the item (revision v0.33, DEC-532; state audit M-3 of
+ *  the v0.33 code). The request id of each withdrawal stays the same when the runner tries again. */
+async function withdrawOwnDangerous(r, h) {
+  if (!h.pr) return;
+  const fold = (x) => String(x ?? "").toLowerCase();
+  const pending = (await r.api.raised()).filter((x) => x.kind === "dangerous_merge" && x.state === REQUEST_STATE.pending
+    && fold(x.subject?.repository) === fold(h.item.repository) && Number(x.subject?.pull_request) === Number(h.pr));
+  for (const x of pending) await r.api.withdraw(x.id, idFor(h, `withdraw:${x.id}`));
 }
 
 /** The three conditions of REQ-RUN-01 for the head commit, judged against the base tip `baseSha` in the store. */
@@ -601,9 +649,9 @@ async function runReview(r, h, head) {
     const d = await gitLocal(r, h.store, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", `${base}...${head}`]);
     if (d.code !== 0) throw new RunnerError("git_failed", "git diff of the head commit failed");
     const diff = d.stdout.length > REVIEW_DIFF_MAX ? d.stdout.slice(0, REVIEW_DIFF_MAX) : d.stdout;
-    const ran = await runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item, env: withoutHome(agentEnv(r.env)),
-      first: { review: { work_item: h.item, head, base, diff, diff_truncated: diff.length < d.stdout.length } },
-      onSpend: (_phase, usd) => spendFor(r, h, usd) });
+    const ran = await withHeartbeat(r, () => runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item,
+      env: withoutHome(agentEnv(r.env)), first: { review: { work_item: h.item, head, base, diff, diff_truncated: diff.length < d.stdout.length } },
+      onSpend: (_phase, usd) => spendFor(r, h, usd) }));
     await endAgentProcesses(r);
     ended = true;
     if (ran.refusal && ran.refusal !== "runner:agent_not_started") return { refusal: ran.refusal };
@@ -641,7 +689,7 @@ async function updateBranch(r, h) {
   const commit = await signedCommit({ store: h.store, tree: m.tree, parents: [head, base], signing: r.config.signing, run: r.run, env: agentEnv(r.env),
     message: `Merge the base branch ${h.item.base_branch} into ${h.branch}\n\nThe runner updates its branch because the base moved (work item ${h.item.id}).` });
   const pr = await r.host.pullRequest(h.item.repository, h.pr);
-  if (pr.autoMerge) await r.host.disableAutoMerge(h.item.repository, h.pr);
+  if (autoMergeOn(pr)) await r.host.disableAutoMerge(h.item.repository, h.pr);
   let why;
   try { why = await pushBranch(r, h, commit); }   // it reads the auto-merge state back first
   catch (e) {
@@ -676,7 +724,16 @@ export async function advance(r, h) {
     update: () => updateBranch(r, h), checkOffFor: h.checkOffFor ?? null });
   h.last = s;
   if (s.step === "may_not_write") return s;   // no write while the runner may not write; the next tick reads the switch again
-  // Auto-merge is off now. When the API refuses this report, a later tick reports the stop again from the phase (revision v0.32 F1).
+  // A dangerous pull request (revision v0.34 G1, DEC-537): first the runner withdraws its own pending dangerous_merge request of the
+  // pull request, after the read of the stop switch, the caps and the work item. When it may not write, it writes nothing now, and
+  // the next tick reads the checks again.
+  if (s.step === "required_check_failed" && s.dangerous) {
+    const refusal = await mayWriteItem(r, h);
+    if (refusal) { h.last = { step: "may_not_write", refusal }; return h.last; }
+    await withdrawOwnDangerous(r, h);
+  }
+  // Auto-merge is off now, or the withdrawal is done. When the API refuses this report, a later tick reports the stop again from the
+  // phase (revision v0.32 F1).
   if (s.step === "required_check_failed") { h.phase = s.step; h.error = s.why ?? ""; }
   // The read-back still showed auto-merge on. The next tick reads the checks of this head again before it can turn auto-merge on.
   if (s.step === "not_pushed" && s.check) h.checkOffFor = s.head;
@@ -699,7 +756,7 @@ export async function pushBranch(r, h, head) {
   if (h.pr) {
     const p = await r.host.pullRequest(h.item.repository, h.pr);
     if (p.merged || p.state !== "open") return "pr_closed";
-    if (p.autoMerge) return "auto_merge_on";
+    if (autoMergeOn(p)) return "auto_merge_on";
   }
   const refusal = await mayWriteItem(r, h);
   if (refusal) return refusal;
@@ -717,7 +774,8 @@ export const agentProgress = (text) => (String(text).startsWith("[agent] ") ? St
  *  lets the item go (letGo) and gives the step item_not_held. */
 export async function runWorkItem(r, item, agentAccount) {
   const h = { item, store: null, branch: branchName(item), pr: null, prUrl: null, worktree: null, cond: null, condFor: null, agentAccount,
-    reported: null, ran: null, startSha: null, pushed: null, evidenceDone: false, requestDone: false, delivered: false, phase: null, ids: {} };
+    reported: null, ran: null, startSha: null, pushed: null, evidenceDone: false, requestDone: false, delivered: false, phase: null, ids: {},
+    claimedAt: typeof item.updated_at === "string" ? item.updated_at : null };   // the claim sets updated_at (claim_work_item)
   r.held.set(item.id, h);
   const out = await workOn(r, h);
   return (await letGo(r, h)) ? { step: "item_not_held" } : out;
@@ -757,16 +815,12 @@ async function workOn(r, h) {
     await must(gitLocal(r, h.worktree, ["checkout", "-q", h.branch]), "git checkout");
     if (await reportStep(r, h, "working")) { h.phase = "not_started"; return { step: "may_not_write" }; }
 
-    const beat = setInterval(() => { r.api.heartbeat().catch(() => {}); }, HEARTBEAT_MS);
-    let ran;
-    try {
-      ran = await runAgent({ argv: [...r.config.isolation.wrapper, ...r.config.agent], cwd: h.worktree, item, env: agentEnv(r.env),
+    const ran = await withHeartbeat(r, () => runAgent({ argv: [...r.config.isolation.wrapper, ...r.config.agent], cwd: h.worktree, item, env: agentEnv(r.env),
         // At agent:runner_cap_reached or agent:runner_budget_reached the runner stops the agent. The spending request at a cap is
         // capRequest()'s, at the next tick (R3).
         onSpend: (_phase, usd) => spendFor(r, h, usd),
         // the agent's text starts with "[agent] ", so it cannot show a step of the runner on the screen (review M-3 of 3497512ef)
-        onProgress: async (text) => { if (!(await mayWriteItem(r, h))) await r.api.report(item.id, "working", agentProgress(text)); } });
-    } finally { clearInterval(beat); }
+        onProgress: async (text) => { if (!(await mayWriteItem(r, h))) await r.api.report(item.id, "working", agentProgress(text)); } }));
     // each process of the agent ends before the runner reads or deletes the worktree (M-1 of the review of 968eaa480)
     try { await endAgentProcesses(r); } catch (e) { h.keepWorktree = true; throw e; }
     if (h.notHeld) return { step: "item_not_held" };   // the agent is ended; runWorkItem lets the item go and writes nothing
@@ -774,7 +828,7 @@ async function workOn(r, h) {
     if (ran.refusal) {
       // The agent stopped before a model call. Its work is not complete, so the runner pushes nothing of it.
       // When the runner may write, it reports the item done with this code. A person makes a new work item for the rest.
-      r.say(`The runner stopped the coding agent: ${ran.refusal}`);
+      r.say(`[${codeText("agent_stopped")}] ${MERGE_STEPS.agent_stopped.text} Work item ${item.id}: ${ran.refusal}`);
       h.phase = "agent_stopped"; h.refusal = ran.refusal;
       await reportStep(r, h, "agent_stopped", `(${ran.refusal})`);
       return { step: "may_not_write", refusal: ran.refusal };
@@ -783,7 +837,7 @@ async function workOn(r, h) {
     return await deliver(r, h);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    r.say(`The work item ${item.id} failed: ${why}`);
+    r.say(`[${codeText("run_failed")}] ${MERGE_STEPS.run_failed.text} Work item ${item.id}: ${why}`);
     if (!h.ran) {
       // Before the coding agent finished, the item ends with the step `failed` when the runner may write.
       // Else a later tick reports it.
@@ -913,6 +967,7 @@ export async function deliver(r, h) {
       const raised = await r.api.raise({ ...q, projectId: item.project_id }, idFor(h, "raise:agent"));
       // the tick reads this request at each tick and ends the item when it is decided or closed (revision v0.33, DEC-532)
       h.agentRequestId = typeof raised?.request?.id === "string" ? raised.request.id : null;
+      h.agentRequestKind = q.kind;
       h.requestDone = true;
     }
     if (await reportStep(r, h, "waiting_on_request", `The kind is ${q.kind}.`)) return { step: "may_not_write" };
@@ -923,15 +978,81 @@ export async function deliver(r, h) {
   return await advance(r, h);
 }
 
-/** At the first tick: each work item that the runner's own runner holds and that this process does not hold is from an earlier
- *  process. The runner reports it done with the step `restarted`. Gives true when the API writes each such report. */
+/** At the first ticks: each work item that the runner's own runner holds and that this process does not hold is from an earlier
+ *  process. The runner adopts it (r.adopted) and finds its open pull request (state audit H-1 of the v0.33 code). While the stop
+ *  switch is set, it turns auto-merge off on that pull request (offAtStop, DEC-533). When the runner may write, it withdraws its
+ *  own pending dangerous_merge requests of that pull request (M-3), and then it reports the item done with the step `restarted`.
+ *  Once for each process, it also checks the person's stops (stoppedAtStart, M-1). Gives true when the API writes each report. */
 async function reportRestarted(r, self) {
-  if (await r.api.mayWrite()) return false;
+  const items = await r.api.workItems();
+  for (const w of items) {
+    if (w.claimed_by !== self.id || !HELD_STATES.includes(w.state) || r.held.has(w.id) || r.adopted.has(w.id)) continue;
+    r.adopted.set(w.id, { item: w, store: null, worktree: null, reported: null, branch: branchName(w), pr: undefined, prUrl: null, cond: null, ids: {} });
+  }
+  for (const h of r.adopted.values()) {
+    if (h.pr === undefined) h.pr = (await r.host.findPullRequest(h.item.repository, h.branch)) ?? null;
+  }
+  // an adopted item that the runner no longer holds (review H-1 and M-1 of d8ccaf3af): the runner marks it (notHeld), so that the
+  // report loop below writes nothing for it (round 2 H-1 of 1196a9cd6). After a person's stop the runner turns auto-merge off and
+  // reads it back, also at a cap. Then it lets the item go. When the read-back still shows auto-merge on, it keeps the item and
+  // tries again at the next tick.
+  for (const [id, h] of [...r.adopted]) {
+    const w = items.find((x) => x.id === id);
+    if (w && w.claimed_by === self.id && HELD_STATES.includes(w.state)) continue;
+    h.notHeld = true;
+    h.notHeldState = w ? w.state : "not readable by the agent account";
+    if (w?.state === "stopped" && !(await offAtStop(r, h, "a person stopped the work item"))) continue;
+    r.adopted.delete(id);
+  }
+  const refusal = await r.api.mayWrite();
+  if (refusal === "agent:runner_stopped") { for (const h of r.adopted.values()) await offAtStop(r, h, "the stop switch is set"); }
+  if (!r.stopsChecked) r.stopsChecked = await stoppedAtStart(r, self, items);
+  if (refusal) return false;
   let ok = true;
-  for (const w of await r.api.workItems()) {
-    if (w.claimed_by !== self.id || !HELD_STATES.includes(w.state) || r.held.has(w.id)) continue;
-    const h = { item: w, store: null, worktree: null, reported: null, prUrl: null, cond: null, ids: {} };
-    try { if (await reportStep(r, h, "restarted")) ok = false; } catch (e) { ok = false; r.say(`The work item ${w.id} failed: ${e instanceof Error ? e.message : String(e)}`); }
+  for (const h of [...r.adopted.values()]) {
+    // no write for an item that the runner no longer holds: the loop above lets it go at a later tick
+    if (h.notHeld) { ok = false; continue; }
+    try {
+      // the read of the work item before the withdrawal (round 2 H-1 of 1196a9cd6): a person can stop it after the list was read
+      const held = await holdsItem(r, h);
+      if (held !== true) { if (held === false) h.notHeld = true; ok = false; continue; }
+      await withdrawOwnDangerous(r, h);
+      if (await reportStep(r, h, "restarted")) ok = false; else r.adopted.delete(h.item.id);
+    } catch (e) { ok = false; r.say(`[${codeText("step_failed")}] ${MERGE_STEPS.step_failed.text} Work item ${h.item.id}: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+  return ok;
+}
+
+/** The person's stops at the start of a process (state audit M-1 of the v0.33 code; REQ-MERGE-03). A person can stop a work item
+ *  while no runner process runs. The runner looks at the newest work item of each branch of its agent account. It acts only when
+ *  all of these are true:
+ *  - That item is stopped.
+ *  - The runner did not stop it itself (closed_by is not the agent account; review H-2 of d8ccaf3af).
+ *  - The branch has an open pull request with auto-merge on.
+ *  - The code host shows that the runner's login turned auto-merge on. A person may turn it on after a stop.
+ *  Then the runner turns auto-merge off and reads it back (offAtStop). It skips a branch that a held or adopted item uses. It skips
+ *  a repository that is not in its config. The function gives true when each check completed. */
+async function stoppedAtStart(r, self, items) {
+  const fold = (x) => String(x ?? "").toLowerCase();
+  const keyOf = (repo, branch) => `${fold(repo)}#${branch}`;
+  const skip = new Set([...r.held.values(), ...r.adopted.values()].map((h) => keyOf(h.item.repository, h.branch)));
+  const repos = new Set(r.config.repositories.map(fold));
+  const seen = new Set();
+  let ok = true;
+  for (const w of items) {   // newest first (GET /api/v1/work-items)
+    const key = keyOf(w.repository, branchName(w));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (w.state !== "stopped" || w.agent_account !== self.agent_account || w.closed_by === self.agent_account) continue;
+    if (skip.has(key) || !repos.has(fold(w.repository))) continue;
+    const h = { item: w, branch: branchName(w), pr: null, prUrl: null, ids: {} };
+    try {
+      h.pr = await r.host.findPullRequest(w.repository, h.branch);
+      if (!h.pr) continue;
+      const p = await r.host.pullRequest(w.repository, h.pr);
+      if (!autoMergeOn(p) || !sameLogin(p.autoMergeBy ?? "", await loginOf(r))) continue;
+    } catch (e) { ok = false; r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} Work item ${w.id}: ${e instanceof Error ? e.message : String(e)}`); continue; }
+    if (!(await offAtStop(r, h, "a person stopped the work item while no runner process ran"))) ok = false;
   }
   return ok;
 }
@@ -1054,7 +1175,12 @@ export async function runnerTick(r) {
   const self = await r.api.self().catch(() => null);
   if (self) r.runnerId = self.id;
   if (self) await capRequest(r, self).catch((e) => r.say(`The spending request failed: ${e instanceof Error ? e.message : String(e)}`));
-  if (self && !r.restartChecked) r.restartChecked = await reportRestarted(r, self).catch(() => false);
+  if (self && (!r.restartChecked || !r.stopsChecked)) {
+    r.restartChecked = await reportRestarted(r, self).catch((e) => {
+      r.say(`[${codeText("step_failed")}] ${MERGE_STEPS.step_failed.text} The check of the work items of an earlier process: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }) || r.restartChecked;
+  }
   for (const h of self ? [...r.held.values()] : []) {   // no step of a held item while the runner cannot read itself
     try {
       // the runner reads the rule of the claim again where it uses the item (DEC-248 clause 3): a work item that a person stopped, or whose
@@ -1062,17 +1188,20 @@ export async function runnerTick(r) {
       // At a pause the heartbeat renews the lease (revision v0.33, DEC-531), so the item still reads held and the runner keeps it.
       const w = await r.api.workItem(h.item.id);
       if (!w || w.claimed_by !== self.id || !HELD_STATES.includes(w.state)) {
-        // a person stopped the item while auto-merge is on: auto-merge off and read back first (DEC-533); when the read-back still
-        // shows it on, the runner keeps the item and tries again at the next tick
-        if (w?.state === "stopped" && !(await autoMergeOffAtStop(r, h, "a person stopped the work item"))) continue;
-        await finish(r, h); continue;
+        // one path for an item that the runner no longer holds (state audit L-1 of the v0.33 code): letGo. After a person's stop
+        // while auto-merge is on, it turns auto-merge off and reads it back first (DEC-533). When the read-back still shows it on,
+        // the runner keeps the item and tries again at the next tick.
+        h.notHeld = true;
+        h.notHeldState = w ? w.state : "not readable by the agent account";
+        await letGo(r, h);
+        continue;
       }
       delete r.said[`unreadable:${h.item.id}`];   // the read succeeded
       const refusal = await r.api.mayWrite();
       if (refusal) {
         noteNoWrite(r, h, refusal);
         // the stop switch while auto-merge is on (DEC-533): auto-merge off and read back, and the runner keeps the item (DEC-531)
-        if (refusal === "agent:runner_stopped") await autoMergeOffAtStop(r, h, "the stop switch is set");
+        if (refusal === "agent:runner_stopped") await offAtStop(r, h, "the stop switch is set");
         continue;
       }
       forgetNoWrite(r, h, false);   // the switch is clear: the next stop is logged again (round 3 L-1 of c1ba48403)
@@ -1086,7 +1215,7 @@ export async function runnerTick(r) {
       }
       if (h.ran && !h.delivered) { try { await deliver(r, h); } catch (e) { if (!h.delivered) await deliverFailed(r, h, e); throw e; } }
       else if (h.delivered) await advance(r, h);
-    } catch (e) { r.say(`The work item ${h.item.id} failed: ${e instanceof Error ? e.message : String(e)}`); }
+    } catch (e) { r.say(`[${codeText("step_failed")}] ${MERGE_STEPS.step_failed.text} Work item ${h.item.id}: ${e instanceof Error ? e.message : String(e)}`); }
     // a write read showed that the runner no longer holds the item: it lets the item go and writes nothing for it
     await letGo(r, h).catch(() => {});
   }

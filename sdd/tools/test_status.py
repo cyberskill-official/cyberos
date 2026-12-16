@@ -595,12 +595,16 @@ class StatusCheck(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True).stdout.strip()
 
     def stored_report(self, newest=True):
-        """(full commit, digest) of a stored CI report: the newest row of a merge commit (one with two parents), or the
-        oldest row (a stale report for HEAD)."""
+        """(full commit, digest) of a stored CI report: the newest row of a merge commit (one with two parents) that is in the
+        history of the copy's HEAD, or the oldest row (a stale report for HEAD)."""
         rows = re.findall(r"^\| `([0-9a-f]{7,40})` \| yes \| [^|]+ \| \d+ \| \d+ \| `([0-9a-f]{64})` \|", (self.root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"), re.M)
         rows = [(self.git_("rev-parse", c), d) for c, d in rows]
         if not newest: return rows[0]
-        return next((c, d) for c, d in reversed(rows) if len(self.git_("rev-list", "--parents", "-n", "1", c).split()) == 3)
+        # unset_god_key() rewrites each commit of the copy after the god_risks_from_dec adoption. So the commit of a newer row
+        # (for example ecea6d891, stored on a branch) is not an ancestor of the copy's HEAD. status.py refuses such a report.
+        # Only a row whose commit is in HEAD's history can stand for a passing report (PR #719 CI, run 49846847037).
+        ancestor = lambda c: subprocess.run(["git", "merge-base", "--is-ancestor", c, self.head], cwd=self.root, capture_output=True).returncode == 0
+        return next((c, d) for c, d in reversed(rows) if len(self.git_("rev-list", "--parents", "-n", "1", c).split()) == 3 and ancestor(c))
 
     def archive_fixture(self, commit, head_matches="yes"):
         """Store a fresh report (new bytes, new digest) for `commit` in the clone with archive_evidence.py; returns the digest."""

@@ -36,7 +36,7 @@ export default async function RunnersPage() {
         <WorkItemForm projects={v.data.projects} />
       </Panel> : null}
       <Panel title="Work items">
-        <WorkItemList items={w.data.work_items} projects={v.data.projects} />
+        <WorkItemList items={w.data.work_items} projects={v.data.projects} runners={v.data.runners} />
       </Panel>
     </Shell>
   );

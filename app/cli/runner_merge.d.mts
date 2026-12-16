@@ -1,12 +1,12 @@
 // Types for cli/runner_merge.mjs (T-RUN01-03), so TypeScript tests can import it.
 export type RunResult = { code: number; stdout: string; stderr: string };
 export type Run = (cmd: string, args: string[], o?: { cwd?: string; env?: Record<string, string | undefined>; input?: string; timeoutMs?: number }) => Promise<RunResult>;
-export type PullRequest = { number: number; head: string; headRef?: string; base: string; author: string; state: string; merged: boolean;
+export type PullRequest = { number: number; head: string; headRef?: string; base: string; author: string; state: string; merged: boolean; autoMergeBy?: string | null;
   autoMerge: boolean; url?: string | null; nodeId?: string };
 export type Findings = { head: string; high: number; medium: number; low: number } | null;
 export type IssueComment = { id?: number; login: string; body: string; created_at: string | null; updated_at: string | null };
 export type Review = { login: string; state: string; commit: string; at?: string };
-export type CheckRun = { id?: number; name: string; status?: string; conclusion: string | null };
+export type CheckRun = { id?: number; name: string; status?: string; conclusion: string | null; started_at?: string | null };
 export type CommitStatus = { context: string; state: string };
 export type CodeHost = {
   login(): Promise<string>;
@@ -36,7 +36,9 @@ export type MergeStep = "working" | "failed" | "restarted" | "no_repository" | "
   | "runner_not_isolated" | "spending_request_pending" | "spending_request_declined" | "budget_reached_no_request" | "spending_request_raised"
   | "no_credential" | "no_token" | "bad_config" | "no_login" | "no_runner" | "unreadable" | "git_failed" | "bad_work_item" | "agent_not_started"
   | "agent_not_ended" | "spend_unreadable" | "item_not_held" | "item_unreadable" | "agent_request_granted" | "agent_request_declined"
-  | "agent_request_closed" | "auto_merge_off_at_stop" | "auto_merge_still_on";
+  | "agent_request_closed" | "auto_merge_off_at_stop" | "auto_merge_still_on" | "agent_request_unknown" | "pull_request_ended_at_stop"
+  | "request_unreadable" | "step_failed" | "auto_merge_off_at_request_end" | "run_failed";
+export function autoMergeOn(p: { merged?: boolean; state?: string; autoMerge?: boolean } | null | undefined): boolean;
 export const REQUEST_STATE: { pending: "pending"; granted: "granted"; declined: "declined"; withdrawn: "withdrawn"; stale: "stale" };
 export const GATE_CHECK: "gate";
 export const REVIEW_CHECK: "review-evidence";
@@ -68,7 +70,11 @@ export function checksPass(required: string[], runs: CheckRun[]): boolean;
 export const CHECK_PASS: string[];
 export const STATUS_FAILED: string[];
 export function failedRequiredCheck(required: string[], runs: CheckRun[], statuses: CommitStatus[]): { name: string; by: "check_run" | "status"; result: string } | null;
+export function failedDangerousCheck(required: string[], runs: CheckRun[], statuses: CommitStatus[], approvedAt: string | null): { name: string; by: "check_run" | "status"; result: string } | null;
+export function approvalAt(reviews: Review[], o: { approvers: string[] | null; author: string; head: string }): string | null;
+export const CHECK_FAILED_AUTO_MERGE_TEXT: string;
+export const CHECK_FAILED_DANGEROUS_TEXT: string;
 export function mergeStep(o: { host: CodeHost; repo: string; pr: number; cond: Conditions; head: string; base: string; agentAccount: string | null;
   mayWrite: () => Promise<string | null>; raised: () => Promise<RaisedRequest[]>;
   review: (head: string) => Promise<{ refusal?: string; failed?: string }>; update: () => Promise<{ step: MergeStep; refusal?: string }>;
-  checkOffFor?: string | null }): Promise<{ step: MergeStep; head: string; refusal?: string; why?: string; review?: Findings; check?: string }>;
+  checkOffFor?: string | null }): Promise<{ step: MergeStep; head: string; refusal?: string; why?: string; review?: Findings; check?: string; dangerous?: boolean }>;

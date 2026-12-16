@@ -82,7 +82,8 @@ export const RUNNER_STEP_WORDS: Record<string, string> = {
   // a request that the coding agent asked for, decided or closed (revision v0.33, DEC-532): the words say what the person does next
   agent_request_granted: "the request that the coding agent asked for is granted. A person does the granted act. An open pull request stays open with auto-merge off: a person merges or closes it, or makes a new work item that continues the branch",
   agent_request_declined: "the request that the coding agent asked for is declined. A person reads the reason of the decline. An open pull request stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch",
-  agent_request_closed: "the request that the coding agent asked for closed with no decision: it was withdrawn or it is out of date. An open pull request stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch",
+  agent_request_unknown: "the runner cannot find the request that the coding agent asked for, so the work item stopped. An open pull request stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch",
+  agent_request_closed: "the request that the coding agent asked for closed with no decision: it was withdrawn or it is stale. An open pull request stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch",
 };
 
 /** The step at the start of a work item's progress, when the runner wrote one; null otherwise. */
@@ -91,10 +92,25 @@ export function runnerStepOf(progress: string | null | undefined): string | null
   return m && Object.hasOwn(RUNNER_STEP_WORDS, m[1]) ? m[1] : null;
 }
 
-/** A work item's state in plain words, with the runner's step beside it: "Done: the review found findings". */
-export function workItemWordsOf(w: { state: string; progress?: string | null }): string {
+/** The words of auto_merge_on while the runner that holds the item is stopped (state audit L-4 of the v0.33 code): the progress
+ *  still names auto_merge_on, but the runner turns auto-merge off while its stop switch is set (DEC-533). */
+export const AUTO_MERGE_AT_STOP_WORDS = "auto-merge was on, and the runner turns it off while its stop switch is set";
+
+/** The words of required_check_failed for a dangerous pull request (revision v0.34 G1, DEC-537). A dangerous pull request has no
+ *  auto-merge, so the words say nothing about it. The runner's progress then contains REQUIRED_CHECK_DANGEROUS_MARK, the
+ *  sentence CHECK_FAILED_DANGEROUS_TEXT of app/cli/runner_merge.mjs (tests/ui/runners.test.ts compares the two). */
+export const REQUIRED_CHECK_DANGEROUS_MARK = "A dangerous pull request has no auto-merge. If the runner had a pending request to merge the pull request, it withdrew that request.";
+export const REQUIRED_CHECK_DANGEROUS_WORDS = "a required check failed";
+
+/** A work item's state in plain words, with the runner's step beside it: "Done: the review found findings". `runnerState` is the
+ *  server's state of the runner that holds the item, when the screen reads it. */
+export function workItemWordsOf(w: { state: string; progress?: string | null }, runnerState?: string | null): string {
   const step = runnerStepOf(w.progress);
-  return step ? `${workItemStateWords(w.state)}: ${RUNNER_STEP_WORDS[step]}` : workItemStateWords(w.state);
+  if (!step) return workItemStateWords(w.state);
+  const words = step === "auto_merge_on" && runnerState === "stopped" ? AUTO_MERGE_AT_STOP_WORDS
+    : step === "required_check_failed" && (w.progress ?? "").includes(REQUIRED_CHECK_DANGEROUS_MARK) ? REQUIRED_CHECK_DANGEROUS_WORDS
+      : RUNNER_STEP_WORDS[step];
+  return `${workItemStateWords(w.state)}: ${words}`;
 }
 
 /** The sentence of the runner's refusal (`agent:<code>`), as agents.ts declares it; null when there is none. */

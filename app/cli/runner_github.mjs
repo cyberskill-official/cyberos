@@ -82,7 +82,7 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
     return items;
   };
   const prOf = (d) => ({ number: d.number, head: d.head?.sha, headRef: d.head?.ref, base: d.base?.ref, author: d.user?.login ?? "",
-    state: d.state, merged: !!d.merged, autoMerge: d.auto_merge != null, url: d.html_url, nodeId: d.node_id });
+    state: d.state, merged: !!d.merged, autoMerge: d.auto_merge != null, autoMergeBy: d.auto_merge?.enabled_by?.login ?? null, url: d.html_url, nodeId: d.node_id });
   return {
     /** The login of the token's account. */
     async login() { return (await call("GET", "/user")).data?.login ?? ""; },
@@ -118,7 +118,7 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
     },
     async checks(repo, sha) {
       const list = await pages(`${repoPath(repo)}/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`, (d) => d?.check_runs);
-      return list.map((c) => ({ id: c.id, name: c.name, status: c.status, conclusion: c.conclusion }));
+      return list.map((c) => ({ id: c.id, name: c.name, status: c.status, conclusion: c.conclusion, started_at: c.started_at ?? null }));
     },
     /** The commit statuses of a commit, every page (revision v0.32 F1): the combined status, which gives the latest status of each
      *  name (context). A page that has no list of statuses throws, so the caller fails closed. */

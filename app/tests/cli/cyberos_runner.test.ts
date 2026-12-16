@@ -41,7 +41,7 @@ import { POST as withdrawalRoute } from "@/app/api/v1/requests/[requestId]/withd
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
 import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
   reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
-import { approvalCovers, execFile, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
+import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
 import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
@@ -175,7 +175,7 @@ function moveBase(fx: Fixture, files: Record<string, string> = {}) {
   git(w, "add", "-A"); git(w, "commit", "-q", "-m", "base moves"); git(w, "push", "-q", fx.bare, "main");
 }
 
-type Pr = { number: number; branch: string; base: string; state: string; merged: boolean; autoMerge: boolean; author: string };
+type Pr = { number: number; branch: string; base: string; state: string; merged: boolean; autoMerge: boolean; author: string; autoMergeBy?: string | null };
 /** The code host: an object with the methods of githubHost, over the fixture's bare repository. `log` keeps the order of the
  *  calls that the tests check (each push is logged by the git wrapper). */
 function codeHost(fx: Fixture) {
@@ -213,11 +213,11 @@ function codeHost(fx: Fixture) {
       log.push("comment"); const at = new Date().toISOString();
       st.comments.push({ login: st.login, body, created_at: at, updated_at: at });
     },
-    disableAutoMerge: async (_repo, n) => { log.push("auto-merge-off"); st.prs.get(n)!.autoMerge = false; },
+    disableAutoMerge: async (_repo, n) => { log.push("auto-merge-off"); Object.assign(st.prs.get(n)!, { autoMerge: false, autoMergeBy: null }); },
     reviews: async () => st.reviews,
     checks: async (_repo, sha) => st.checks.get(sha) ?? [],
     statuses: async (_repo, sha) => st.statuses.get(sha) ?? [],
-    enableAutoMerge: async (_repo, n, head) => { log.push("auto-merge"); st.prs.get(n)!.autoMerge = true; st.autoMerged.push(head); },
+    enableAutoMerge: async (_repo, n, head) => { log.push("auto-merge"); Object.assign(st.prs.get(n)!, { autoMerge: true, autoMergeBy: st.login }); st.autoMerged.push(head); },
     merge: async (_repo, n, head) => { log.push("merge"); const p = st.prs.get(n)!; p.merged = true; p.state = "closed"; st.merged.push(head); },
     reviewRuns: async () => st.runs,
     branchTip: async (_repo, b) => ({ sha: headOf(b), at: st.tipAt }),
@@ -301,6 +301,7 @@ writeFileSync(join(dirname(file), "seen.json"), JSON.stringify({ head: review.he
   home: process.env.HOME, homeEmpty: readdirSync(process.env.HOME).length === 0, wrapped: process.env.REVIEW_WRAPPED ?? null,
   cwd: process.cwd(), cwdMode: statSync(".").mode & 0o777 }));
 appendFileSync(join(dirname(file), "runs.txt"), "1");
+if (a.sleepMs) await new Promise((res) => setTimeout(res, a.sleepMs));
 for (const usd of a.calls ?? []) {
   say({ event: "model_call", phase: "before", usd: 0 }); if (!(await next()).ok) process.exit(3);
   say({ event: "model_call", phase: "after", usd }); if (!(await next()).ok) process.exit(3);
@@ -1480,7 +1481,7 @@ describe("the pending items of 968eaa480 closed in code: stopped, write_refusals
 
   it("the codes that stop a work item report the state stopped, and the runner writes nothing more for it", () => {
     const stops = Object.entries(MERGE_STEPS).filter(([, v]) => (v as { stops?: boolean }).stops).map(([k]) => k).sort();
-    expect(stops).toEqual(["agent_request_closed", "agent_request_declined", "base_conflict", "evidence_other_project", "required_check_failed", "runner_login_holds_god"]);
+    expect(stops).toEqual(["agent_request_closed", "agent_request_declined", "agent_request_unknown", "base_conflict", "evidence_other_project", "required_check_failed", "runner_login_holds_god"]);
   });
 });
 
@@ -1780,7 +1781,7 @@ describe("revision v0.32 F1 (DEC-529): a required check that fails while auto-me
     };
     const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
     expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: GATE_CHECK, state: "failure" }, { context: REVIEW_CHECK, state: "pending" }]);
-    expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: GATE_CHECK, status: "completed", conclusion: "success" }]);
+    expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: GATE_CHECK, status: "completed", conclusion: "success", started_at: null }]);
     expect(urls.map((u) => new URL(u).pathname)).toEqual([`/repos/example-org/repo/commits/${"c".repeat(40)}/status`, `/repos/example-org/repo/commits/${"c".repeat(40)}/status`,
       `/repos/example-org/repo/commits/${"c".repeat(40)}/check-runs`]);
     // an answer with no list of statuses fails closed
@@ -2298,8 +2299,485 @@ describe("revision v0.33 F3 (DEC-533): auto-merge off at a person's stop and at 
       await rpc("stop_work_item", [id, U.stephen, rid()]);
       await runnerTick(s.r);
       expect(said.some((x) => x.startsWith("[runner:auto_merge_off_at_stop] ") || x.startsWith("[runner:auto_merge_still_on] "))).toBe(false);
-      expect(said.filter((x) => x.startsWith(`The pull request is ${end.merged ? "merged" : "closed"}, so auto-merge has no effect now. Work item ${id}`)).length).toBe(1);
+      expect(said.filter((x) => x.startsWith(`[runner:pull_request_ended_at_stop] ${MERGE_STEPS.pull_request_ended_at_stop.text} The pull request is ${end.merged ? "merged" : "closed"}. Work item ${id}`)).length).toBe(1);
       expect(s.r.held.size).toBe(0);
     }
+  });
+});
+
+
+// ---------- the state audit of the v0.33 code (H-1, M-1 to M-3, L-1 to L-7) ----------
+describe("the state audit of the v0.33 code: restarts, the person's stops at the start, the review heartbeat, the request's end", () => {
+  /** A work item held with auto-merge on (auto_merge_on); the runner's log goes to `said`. */
+  async function heldOnAutoMerge() {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    s.h.st.checks.set(headOf(s), [{ name: "records", status: "completed", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    s.h.log.length = 0;
+    return { s, id };
+  }
+  /** A new runner process over the same API and code host: the earlier process ended. */
+  const restart = (s: Setup) => {
+    const again = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, config: s.r.config, env: process.env });
+    const said: string[] = []; again.say = (x: string) => { said.push(x); };
+    return { again, said };
+  };
+  const writes = (log: string[]) => log.filter((x) => x !== "read-pr");
+
+  it("H-1: a restart while the stop switch is set: the new process adopts the item, finds its pull request, turns auto-merge off and reads it back; after S clears the switch it reports restarted", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);
+    const { again, said } = restart(s);
+    await runnerTick(again);
+    expect(s.h.st.prs.get(1)).toMatchObject({ autoMerge: false, state: "open", merged: false });
+    expect(writes(s.h.log)).toEqual(["auto-merge-off"]);
+    expect(said.filter((x) => x.startsWith("[runner:auto_merge_off_at_stop] ") && x.endsWith(": the stop switch is set."))).toHaveLength(1);
+    expect([again.adopted.has(id), again.adopted.get(id)!.pr, again.restartChecked]).toEqual([true, 1, false]);
+    expect(await itemOf(id)).toMatchObject({ claimed_by: s.a.runner });   // kept at the switch: the heartbeat renews the lease
+    // a second tick at the switch writes nothing more
+    s.h.log.length = 0;
+    await runnerTick(again);
+    expect(writes(s.h.log)).toEqual([]);
+    await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
+    await runnerTick(again);
+    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:restarted\] /) });
+    expect([again.adopted.size, again.restartChecked]).toEqual([0, true]);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+  });
+
+  it("M-1 (audit probe P1): a person stops the item while no runner process runs; the next process turns auto-merge off at its first tick, once", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    const { again, said } = restart(s);
+    await runnerTick(again);
+    expect(s.h.st.prs.get(1)).toMatchObject({ autoMerge: false, state: "open" });
+    expect(writes(s.h.log)).toEqual(["auto-merge-off"]);
+    expect(said.filter((x) => x.startsWith("[runner:auto_merge_off_at_stop] ") && x.includes("while no runner process ran"))).toHaveLength(1);
+    expect(again.stopsChecked).toBe(true);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });
+    // the check runs once for each process: a person turns auto-merge on again by hand, and the runner does not touch it
+    s.h.st.prs.get(1)!.autoMerge = true;
+    s.h.log.length = 0;
+    await runnerTick(again);
+    expect(writes(s.h.log)).toEqual([]);
+  });
+
+  it("M-1: the check looks at the newest work item of each branch: a newer queued item of the same task keeps auto-merge as it is", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await workItem(s.a, s.fx.repo, { files: { "app/c.ts": "export const c = 3;\n" } });   // the same task, so the same branch
+    await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);   // so the new process claims nothing
+    const { again } = restart(s);
+    await runnerTick(again);
+    expect(again.stopsChecked).toBe(true);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    expect(writes(s.h.log)).toEqual([]);
+  });
+
+  it("M-2: a review session that runs longer than the lease: the heartbeat goes on during the session, and the lease does not end", async () => {
+    const s = await setup();
+    s.r.heartbeatMs = 100;
+    s.answer({ high: 0, medium: 0, low: 0, sleepMs: 1500 });
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    let reviewing = false; let beats = 0; let leaseAtEnd: boolean | null = null;
+    const beat = s.r.api.heartbeat;
+    s.r.api.heartbeat = async () => { if (reviewing) beats += 1; return beat(); };
+    const run = s.r.run;
+    s.r.run = async (cmd, args, o) => {
+      // the review session starts after the tar of the head commit: the lease then ends in one second
+      if (cmd === "tar") { reviewing = true; await q(`update work_items set lease_until = now() + interval '1 second' where id = $1`, [id]); }
+      return run(cmd, args, o);
+    };
+    const post = s.h.host.postComment;
+    s.h.host.postComment = async (...a) => {
+      reviewing = false;
+      leaseAtEnd = (await q<{ ok: boolean }>(`select lease_until > now() as ok from work_items where id = $1`, [id]))[0].ok;
+      return post(...a);
+    };
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    expect(beats).toBeGreaterThanOrEqual(3);
+    expect(leaseAtEnd).toBe(true);
+    expect((await itemOf(id)).state).not.toBe("queued");
+  });
+
+  it("M-3 (audit probe P3): a restart ends a waiting dangerous item with restarted, and withdraws the runner's own pending dangerous_merge request first", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: DANGEROUS, request: DB_PUSH });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_on_request");
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    const { again } = restart(s);
+    s.inst.seen.length = 0;
+    await runnerTick(again);
+    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:restarted\] /) });
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["withdrawn"]);
+    const order = s.inst.seen.filter((x) => x.method === "POST" && (x.path.endsWith("/withdrawal") || x.path.endsWith("/report"))).map((x) => x.path.split("/").pop());
+    expect(order).toEqual(["withdrawal", "report"]);
+  });
+
+  it("L-1, L-2: the tick lets a stopped item go by letGo (item_not_held is logged); a failure of the code host at the stop logs auto_merge_still_on and keeps the item", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    const read = s.h.host.pullRequest;
+    let fail = true;
+    s.h.host.pullRequest = async (repo, n) => { if (fail) throw new CodeHostError("refused", "GET /pulls answered HTTP 502", 502); return read(repo, n); };
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await runnerTick(s.r);
+    expect(said.filter((x) => x.startsWith("[runner:item_not_held] "))).toHaveLength(1);
+    expect(said.filter((x) => x.startsWith("[runner:auto_merge_still_on] ") && x.includes("HTTP 502"))).toHaveLength(1);
+    expect(s.r.held.has(id)).toBe(true);
+    fail = false;
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    expect(s.r.held.size).toBe(0);
+    // each line of the runner's log about a work item has a code now (L-2)
+    expect(said.every((x) => /^\[runner:[a-z_]+\] /.test(x))).toBe(true);
+  });
+
+  it("L-2: a failed step of a held item is logged with step_failed", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    s.h.host.issueComments = async () => { throw new CodeHostError("refused", "GET comments answered HTTP 500", 500); };
+    await runnerTick(s.r);
+    expect(said.filter((x) => x.startsWith(`[runner:step_failed] ${MERGE_STEPS.step_failed.text} Work item ${id}: `))).toHaveLength(1);
+  });
+
+  it("L-3 (revision v0.34 G2): with no request id the runner looks since the claim, else agent_request_unknown; a failed read logs request_unreadable once", async () => {
+    // 1. exactly one request matches since the claim: the grant ends the item as usual, and the runner sends no raise again
+    const o = await setup();
+    const oid = await workItem(o.a, o.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(o.r);
+    o.r.held.get(oid)!.agentRequestId = null;
+    await sGrants((await agentRequestOf(o.a)).id);
+    const seen = o.inst.seen.length;
+    await runnerTick(o.r);
+    expect(o.inst.seen.slice(seen).some((x) => x.method === "POST" && x.path === "/api/v1/requests")).toBe(false);
+    expect(await itemOf(oid)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:agent_request_granted\] /) });
+    // 2. two requests match since the claim: agent_request_unknown (stopped)
+    const t = await setup();
+    const tid = await workItem(t.a, t.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(t.r);
+    await t.r.api.raise({ ...DB_PUSH, subject: { target: "staging", migrations: ["0002_b.sql"] }, projectId: project });
+    t.r.held.get(tid)!.agentRequestId = null;
+    await runnerTick(t.r);
+    expect(await itemOf(tid)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_unknown\] .*The kind is db_push\./) });
+    // 3. only an older closed request exists (raised before the claim, as the claim time says): agent_request_unknown
+    const b = await setup();
+    const bid = await workItem(b.a, b.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(b.r);
+    await sDeclines((await agentRequestOf(b.a)).id);
+    Object.assign(b.r.held.get(bid)!, { agentRequestId: null, claimedAt: later(1) });
+    await runnerTick(b.r);
+    expect(await itemOf(bid)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_unknown\] /) });
+    // a failed read: one coded log line, the wait stays
+    const f = await setup();
+    const fid = await workItem(f.a, f.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(f.r);
+    const said: string[] = []; f.r.say = (x: string) => { said.push(x); };
+    f.r.api.request = async () => { throw new RunnerError("http_500", "The installation answered HTTP 500."); };
+    await runnerTick(f.r); await runnerTick(f.r);
+    expect(said.filter((x) => x.startsWith("[runner:request_unreadable] "))).toHaveLength(1);
+    expect((await itemOf(fid)).state).toBe("waiting_on_request");
+  });
+
+  it("L-5: before it reports the end of the request, the runner turns auto-merge off on the item's pull request and reads it back", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(s.r);
+    s.h.st.prs.get(1)!.autoMerge = true;   // a person turned auto-merge on by hand
+    await sGrants((await agentRequestOf(s.a)).id);
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)).toMatchObject({ autoMerge: false, state: "open", merged: false });
+    expect(writes(s.h.log)).toEqual(["auto-merge-off"]);
+    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:agent_request_granted\] /) });
+  });
+
+  it("L-7: autoMergeOn is true only for an open pull request with auto-merge on", () => {
+    expect([autoMergeOn({ state: "open", merged: false, autoMerge: true }), autoMergeOn({ state: "open", merged: false, autoMerge: false }),
+      autoMergeOn({ state: "closed", merged: true, autoMerge: true }), autoMergeOn({ state: "closed", merged: false, autoMerge: true }), autoMergeOn(null)])
+      .toEqual([true, false, false, false, false]);
+  });
+});
+
+
+// ---------- the review of d8ccaf3af (H-1, H-2, M-1, M-2, L-3, L-4) ----------
+describe("the review of d8ccaf3af: adopted items that a person stops, the start scan and the runner's own auto-merge", () => {
+  async function heldOnAutoMerge() {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    s.h.st.checks.set(headOf(s), [{ name: "records", status: "completed", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)).toMatchObject({ autoMerge: true, autoMergeBy: AGENT_LOGIN });
+    s.h.log.length = 0;
+    return { s, id };
+  }
+  const restart = (s: Setup) => {
+    const again = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, config: s.r.config, env: process.env });
+    const said: string[] = []; again.say = (x: string) => { said.push(x); };
+    return { again, said };
+  };
+  const writes = (log: string[]) => log.filter((x) => x !== "read-pr");
+
+  it("H-1 (probe P4): a person stops an adopted item at the stop switch; after S clears the switch the runner lets it go and claims the next item", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);
+    const { again } = restart(s);
+    await runnerTick(again);
+    expect(again.adopted.has(id)).toBe(true);
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
+    await runnerTick(again);
+    expect([again.adopted.size, again.restartChecked]).toEqual([0, true]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });   // the person's state stays: no restarted report
+    const next = await workItem(s.a, s.fx.repo, { files: { "app/c.ts": "export const c = 3;\n" } }, "T-EX-02");
+    expect((await runnerTick(again)).claimed?.id).toBe(next);
+  });
+
+  it("M-1 (probe P5): at a cap, a person stops an adopted item while auto-merge is on: auto-merge off and read back, then the item is let go", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    await PAUSES[1][1](s);
+    try {
+      const { again, said } = restart(s);
+      await runnerTick(again);
+      expect(again.adopted.has(id)).toBe(true);
+      expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);   // a cap is not a stop
+      await rpc("stop_work_item", [id, U.stephen, rid()]);
+      await runnerTick(again);
+      expect(s.h.st.prs.get(1)).toMatchObject({ autoMerge: false, state: "open" });
+      expect(writes(s.h.log)).toEqual(["auto-merge-off"]);
+      expect(said.filter((x) => x.startsWith("[runner:auto_merge_off_at_stop] "))).toHaveLength(1);
+      expect(again.adopted.size).toBe(0);
+    } finally { await PAUSES[1][2](s); }
+  });
+
+  it("H-2 (a) (probe P6): the runner stopped the item itself, then a person turned auto-merge on: the start scan leaves it on", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_on_request");
+    await sDeclines((await agentRequestOf(s.a)).id);
+    await runnerTick(s.r);
+    expect((await itemOf(id)).state).toBe("stopped");
+    Object.assign(s.h.st.prs.get(1)!, { autoMerge: true, autoMergeBy: APPROVER_LOGIN });   // a person merges it by auto-merge
+    s.h.log.length = 0;
+    const { again } = restart(s);
+    await runnerTick(again);
+    expect(again.stopsChecked).toBe(true);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    expect(writes(s.h.log)).toEqual([]);
+  });
+
+  it("H-2 (b): a person's old stop, then a person turned auto-merge on: the start scan leaves it on, because the runner did not turn it on", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await runnerTick(s.r);   // the runner lets the item go and turns its own auto-merge off
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    Object.assign(s.h.st.prs.get(1)!, { autoMerge: true, autoMergeBy: APPROVER_LOGIN });
+    s.h.log.length = 0;
+    const { again } = restart(s);
+    await runnerTick(again);
+    expect(again.stopsChecked).toBe(true);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    expect(writes(s.h.log)).toEqual([]);
+  });
+
+  it("H-2: githubHost names the login that turned auto-merge on (auto_merge.enabled_by.login)", async () => {
+    const fetchImpl = (async (url: RequestInfo | URL) => {
+      const n = String(url).endsWith("/pulls/8") ? 8 : 9;
+      return Response.json({ number: n, head: { sha: "a".repeat(40), ref: "b" }, base: { ref: "main" }, user: { login: AGENT_LOGIN }, state: "open", merged: false,
+        auto_merge: n === 8 ? { enabled_by: { login: AGENT_LOGIN }, merge_method: "merge" } : null, html_url: "u", node_id: "x" });
+    }) as typeof fetch;
+    const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
+    expect(await g.pullRequest("example-org/repo", 8)).toMatchObject({ autoMerge: true, autoMergeBy: AGENT_LOGIN });
+    expect(await g.pullRequest("example-org/repo", 9)).toMatchObject({ autoMerge: false, autoMergeBy: null });
+  });
+
+  it("L-3: the end of the request turns auto-merge off under its own code, auto_merge_off_at_request_end", async () => {
+    const s = await setup();
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(s.r);
+    s.h.st.prs.get(1)!.autoMerge = true;
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    await sGrants((await agentRequestOf(s.a)).id);
+    await runnerTick(s.r);
+    expect(said.filter((x) => x.startsWith(`[runner:auto_merge_off_at_request_end] ${MERGE_STEPS.auto_merge_off_at_request_end.text} `))).toHaveLength(1);
+    expect(said.some((x) => x.startsWith("[runner:auto_merge_off_at_stop] "))).toBe(false);
+    expect(MERGE_STEPS.auto_merge_off_at_stop.text).toContain("It made no other write on the code host.");
+  });
+
+  it("L-4: the stop of the coding agent and a failed run have codes in the runner's log", async () => {
+    const s = await setup();
+    await q(`update runners set daily_cap_usd = 0.15 where id = $1`, [s.a.runner]);
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.1, 0.1, 0.1] });
+    await runnerTick(s.r);
+    expect(said.filter((x) => x.startsWith(`[runner:agent_stopped] ${MERGE_STEPS.agent_stopped.text} Work item ${id}: `))).toHaveLength(1);
+    expect(MERGE_STEPS.run_failed.via).toBe("log");
+  });
+});
+
+// ---------- round 2 of the review of 1196a9cd6 (H-1) ----------
+describe("round 2 of the review of 1196a9cd6: no write for an adopted item that the runner no longer holds", () => {
+  it("H-1 (probe P8): a person stops an adopted dangerous item while the read-back still shows auto-merge on: the runner keeps the item, withdraws no request and reports nothing", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: DANGEROUS });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_grant");
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    Object.assign(s.h.st.prs.get(1)!, { autoMerge: true, autoMergeBy: APPROVER_LOGIN });   // a person turned auto-merge on
+    const disable = s.h.host.disableAutoMerge;
+    s.h.host.disableAutoMerge = async () => { s.h.log.push("auto-merge-off"); };   // the read-back stays on
+    await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);
+    const again = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, config: s.r.config, env: process.env });
+    const said: string[] = []; again.say = (x: string) => { said.push(x); };
+    await runnerTick(again);
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
+    s.inst.seen.length = 0;
+    await runnerTick(again);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);   // no withdrawal for an item that a person stopped
+    expect(s.inst.seen.filter((x) => x.method === "POST" && x.path !== "/api/v1/runners/me/heartbeat").map((x) => x.path)).toEqual([]);
+    expect([again.adopted.size, again.adopted.get(id)?.notHeld, again.restartChecked]).toEqual([1, true, false]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });
+    expect(said.some((x) => x.startsWith(`[runner:auto_merge_still_on] ${MERGE_STEPS.auto_merge_still_on.text} Work item ${id}`))).toBe(true);
+    // the code host turns auto-merge off again: the next tick lets the item go, and the request stays pending
+    s.h.host.disableAutoMerge = disable;
+    await runnerTick(again);
+    expect([again.adopted.size, again.restartChecked, s.h.st.prs.get(1)!.autoMerge]).toEqual([0, true, false]);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });
+  });
+});
+
+// ---------- revision v0.34 G1 (DEC-537; tasks v0.48, package 7fac84927, DEC-538) ----------
+describe("revision v0.34 G1: a failed required check of a dangerous pull request", () => {
+  const T0 = "2030-01-01T00:00:00Z", APPROVED_AT = "2030-01-01T00:05:00Z", AFTER = "2030-01-01T00:06:00Z";
+  /** A dangerous work item that waits for S's grant: its pending dangerous_merge request, the head commit. */
+  async function dangerousWaiting() {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: DANGEROUS });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_grant");
+    const head = headOf(s);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    return { s, id, head };
+  }
+  /** The POST paths of the API since `from`, the heartbeat left out. */
+  const posts = (s: Setup, from: number) => s.inst.seen.slice(from).filter((x) => x.method === "POST" && !x.path.endsWith("/heartbeat")).map((x) => x.path);
+
+  it("before the grant: a failed check run withdraws the pending dangerous_merge request first, then stops the item with required_check_failed; no auto-merge call", async () => {
+    const { s, id, head } = await dangerousWaiting();
+    s.h.st.checks.set(head, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    s.h.log.length = 0;
+    const from = s.inst.seen.length;
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.withdrawn]);
+    const w = await itemOf(id);
+    expect(w.state).toBe("stopped");
+    expect(w.progress).toMatch(/^\[runner:required_check_failed\] A required check of the head commit failed\. /);
+    expect(w.progress).toContain(`${CHECK_FAILED_DANGEROUS_TEXT} The required check ${GATE_CHECK} failed: its latest check run gives failure.`);
+    expect(w.progress).not.toMatch(/turned (it|auto-merge) off/);
+    const p = posts(s, from);
+    const withdrawal = p.findIndex((x) => x.endsWith("/withdrawal"));
+    const report = p.findIndex((x) => x.includes(id));
+    expect(withdrawal).toBeGreaterThanOrEqual(0);
+    expect(withdrawal).toBeLessThan(report);   // the withdrawal first, then the report
+    expect(s.h.log.filter((x) => x === "auto-merge" || x === "auto-merge-off" || x === "merge")).toEqual([]);
+  });
+
+  it("before the grant: a commit status with the state failure or error stops the item the same way; pending keeps the wait", async () => {
+    for (const state of ["failure", "error"]) {
+      const { s, id, head } = await dangerousWaiting();
+      s.h.st.statuses.set(head, [{ context: GATE_CHECK, state }]);
+      await runnerTick(s.r);
+      expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.withdrawn]);
+      expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringContaining(`The required check ${GATE_CHECK} failed: its latest commit status gives ${state}.`) });
+      expect(s.h.log).not.toContain("auto-merge-off");
+    }
+    const { s, id, head } = await dangerousWaiting();
+    s.h.st.statuses.set(head, [{ context: GATE_CHECK, state: "pending" }]);
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    expect((await itemOf(id)).state).toBe("waiting_on_request");
+  });
+
+  it("review round 3 M-1 (probe G1b): a review-evidence commit status of failure before the approval stops the item at once", async () => {
+    const { s, id, head } = await dangerousWaiting();
+    s.h.st.statuses.set(head, [{ context: REVIEW_CHECK, state: "failure" }]);
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.withdrawn]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringContaining(`The required check ${REVIEW_CHECK} failed: its latest commit status gives failure.`) });
+    expect(s.h.log.filter((x) => x === "auto-merge" || x === "auto-merge-off" || x === "merge")).toEqual([]);
+  });
+
+  it("after the grant and the approval: no request to withdraw, the item stops with required_check_failed, and nothing merges", async () => {
+    const { s, id, head } = await dangerousWaiting();
+    const [req] = await requestsOf(s.a);
+    await sGrants(req.id);
+    s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head, at: APPROVED_AT }];
+    s.h.st.checks.set(head, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "failure" }, { id: 2, name: REVIEW_CHECK, status: "completed", conclusion: "success", started_at: AFTER }]);
+    const from = s.inst.seen.length;
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.granted]);
+    expect(posts(s, from).filter((x) => x.endsWith("/withdrawal"))).toEqual([]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:required_check_failed\] /) });
+    expect(s.h.st.merged).toEqual([]);
+  });
+
+  it("review-evidence: a run that failed before the approval keeps the wait until its re-run completes; a re-run that started after the approval and failed stops the item", async () => {
+    const { s, id, head } = await dangerousWaiting();
+    const [req] = await requestsOf(s.a);
+    // no approval yet: a failed review-evidence run keeps the wait
+    s.h.st.checks.set(head, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "success" }, { id: 2, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: T0 }]);
+    await runnerTick(s.r);
+    expect((await itemOf(id)).state).toBe("waiting_on_request");
+    await sGrants(req.id);
+    s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head, at: APPROVED_AT }];
+    // the approval covers the head; the failed run started before it: the wait stays
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "working", progress: expect.stringMatching(/^\[runner:waiting_checks\] /) });
+    // the re-run started after the approval and is not complete: the wait stays
+    s.h.st.checks.get(head)!.push({ id: 3, name: REVIEW_CHECK, status: "in_progress", conclusion: null, started_at: AFTER });
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "working", progress: expect.stringMatching(/^\[runner:waiting_checks\] /) });
+    // the re-run fails: the item stops; the granted request has nothing to withdraw
+    Object.assign(s.h.st.checks.get(head)![2], { status: "completed", conclusion: "failure" });
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringContaining(`The required check ${REVIEW_CHECK} failed: its latest check run gives failure.`) });
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.granted]);
+    expect(s.h.st.merged).toEqual([]);
+  });
+
+  it("failedDangerousCheck and approvalAt: the review check counts only after the approval; other checks count at each time", () => {
+    const approvers = [APPROVER_LOGIN]; const head = "a".repeat(40);
+    const reviews: Review[] = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head, at: AFTER }, { login: "other", state: "APPROVED", commit: head, at: T0 },
+      { login: APPROVER_LOGIN.toUpperCase(), state: "APPROVED", commit: head, at: APPROVED_AT }];
+    expect(approvalAt(reviews, { approvers, author: AGENT_LOGIN, head })).toBe(APPROVED_AT);   // the latest review of each approver; "other" is not an approver
+    expect(approvalAt([{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }], { approvers, author: AGENT_LOGIN, head })).toBeNull();
+    expect(approvalAt([{ login: APPROVER_LOGIN, state: "APPROVED", commit: "b".repeat(40), at: T0 }], { approvers, author: AGENT_LOGIN, head })).toBeNull();
+    const req = [GATE_CHECK, REVIEW_CHECK];
+    const before = [{ id: 1, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: T0 }];
+    expect(failedDangerousCheck(req, before, [], APPROVED_AT)).toBeNull();
+    expect(failedDangerousCheck(req, before, [], null)).toBeNull();
+    expect(failedDangerousCheck(req, [{ ...before[0], started_at: AFTER }], [], APPROVED_AT)).toEqual({ name: REVIEW_CHECK, by: "check_run", result: "failure" });
+    expect(failedDangerousCheck(req, [{ ...before[0], started_at: null }], [], APPROVED_AT)).toBeNull();
+    // a commit status counts at once (review round 3 M-1 of 292ee0ce3), also before the approval and with no approval
+    expect(failedDangerousCheck(req, [], [{ context: REVIEW_CHECK, state: "error" }], APPROVED_AT)).toEqual({ name: REVIEW_CHECK, by: "status", result: "error" });
+    expect(failedDangerousCheck(req, [], [{ context: REVIEW_CHECK, state: "failure" }], null)).toEqual({ name: REVIEW_CHECK, by: "status", result: "failure" });
+    expect(failedDangerousCheck(req, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "failure" }], [], null)).toEqual({ name: GATE_CHECK, by: "check_run", result: "failure" });
+  });
+
+  it("githubHost gives the start time of a check run", async () => {
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/status?")) return Response.json({ statuses: [{ context: REVIEW_CHECK, state: "error", created_at: AFTER }] });
+      if (url.includes("/check-runs")) return Response.json({ check_runs: [{ id: 9, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: AFTER }] });
+      return Response.json({});
+    };
+    const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
+    expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: REVIEW_CHECK, state: "error" }]);
+    expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: AFTER }]);
   });
 });
