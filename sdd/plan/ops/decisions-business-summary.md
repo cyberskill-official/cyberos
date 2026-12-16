@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 345 quy tắc, 3 bảo mật, 145 ghi nhận, 42 kỹ thuật nội bộ. 210 mục còn hiệu lực, 4 mục đã quyết nhưng chưa có hiệu lực, 194 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 345 quy tắc, 3 bảo mật, 145 ghi nhận, 42 kỹ thuật nội bộ. 211 mục còn hiệu lực, 4 mục đã quyết nhưng chưa có hiệu lực, 194 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (99 mục)
 
@@ -3425,7 +3425,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-534 - Chìa khóa GitHub của runner được sửa quy trình CI
 - Loại: Bảo mật
-- Trạng thái: Đã quyết; phần về kho mã cyberos do DEC-535 quyết
+- Trạng thái: Đã quyết, chưa có hiệu lực (chờ Gate 1 của bản sửa đổi v0.33); phần về kho mã cyberos có hiệu lực từ DEC-535
 - Chuyện gì: Câu hỏi còn mở từ DEC-440: runner riêng của CyberSkill có được quyền sửa quy trình CI (quyền Workflows) không.
 - Đã quyết: Bạn chọn B, cho quyền (không phải lựa chọn được khuyên). Runner tự sửa được CI. Rủi ro: một agent bị dắt mũi có thể đẩy một quy trình đọc các bí mật của kho mã. PR sửa CI vẫn cần bạn cấp, bạn duyệt và một code owner duyệt. Có một chỗ vướng: DEC-440 nói chỉ bạn đẩy thay đổi CI của cyberos cho đến khi bài thử của T-MERGE01-18 xong, và runner dùng cùng tài khoản agent. Vì vậy quyền này áp dụng ngay cho các kho mã khác. Với cyberos, quyền chờ câu trả lời của bạn: trước hay sau T-MERGE01-18.
 - Nếu muốn đổi: A không cho quyền. Lợi: không có rủi ro lộ bí mật qua CI. Hại: mọi thay đổi CI của runner phải nhờ người đẩy.
