@@ -82,7 +82,7 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
     return items;
   };
   const prOf = (d) => ({ number: d.number, head: d.head?.sha, headRef: d.head?.ref, base: d.base?.ref, author: d.user?.login ?? "",
-    state: d.state, merged: !!d.merged, autoMerge: d.auto_merge != null, url: d.html_url, nodeId: d.node_id });
+    state: d.state, merged: !!d.merged, autoMerge: d.auto_merge != null, autoMergeBy: d.auto_merge?.enabled_by?.login ?? null, url: d.html_url, nodeId: d.node_id });
   return {
     /** The login of the token's account. */
     async login() { return (await call("GET", "/user")).data?.login ?? ""; },

@@ -1,7 +1,7 @@
 // Types for cli/runner_merge.mjs (T-RUN01-03), so TypeScript tests can import it.
 export type RunResult = { code: number; stdout: string; stderr: string };
 export type Run = (cmd: string, args: string[], o?: { cwd?: string; env?: Record<string, string | undefined>; input?: string; timeoutMs?: number }) => Promise<RunResult>;
-export type PullRequest = { number: number; head: string; headRef?: string; base: string; author: string; state: string; merged: boolean;
+export type PullRequest = { number: number; head: string; headRef?: string; base: string; author: string; state: string; merged: boolean; autoMergeBy?: string | null;
   autoMerge: boolean; url?: string | null; nodeId?: string };
 export type Findings = { head: string; high: number; medium: number; low: number } | null;
 export type IssueComment = { id?: number; login: string; body: string; created_at: string | null; updated_at: string | null };
@@ -37,7 +37,7 @@ export type MergeStep = "working" | "failed" | "restarted" | "no_repository" | "
   | "no_credential" | "no_token" | "bad_config" | "no_login" | "no_runner" | "unreadable" | "git_failed" | "bad_work_item" | "agent_not_started"
   | "agent_not_ended" | "spend_unreadable" | "item_not_held" | "item_unreadable" | "agent_request_granted" | "agent_request_declined"
   | "agent_request_closed" | "auto_merge_off_at_stop" | "auto_merge_still_on" | "agent_request_unknown" | "pull_request_ended_at_stop"
-  | "request_unreadable" | "step_failed";
+  | "request_unreadable" | "step_failed" | "auto_merge_off_at_request_end" | "run_failed";
 export function autoMergeOn(p: { merged?: boolean; state?: string; autoMerge?: boolean } | null | undefined): boolean;
 export const REQUEST_STATE: { pending: "pending"; granted: "granted"; declined: "declined"; withdrawn: "withdrawn"; stale: "stale" };
 export const GATE_CHECK: "gate";

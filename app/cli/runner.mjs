@@ -405,8 +405,8 @@ async function letGo(r, h) {
 /** autoMergeOffAtStop, with a failure of the code host logged as auto_merge_still_on (state audit L-2 of the v0.33 code). Gives true
  *  when auto-merge is off. Gives false when it is still on or the code host failed: the caller keeps the item, and the next tick
  *  tries again. */
-async function offAtStop(r, h, cause) {
-  try { return await autoMergeOffAtStop(r, h, cause); }
+async function offAtStop(r, h, cause, code) {
+  try { return await autoMergeOffAtStop(r, h, cause, code); }
   catch (e) {
     r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} Work item ${h.item.id}: ${cause}. ${e instanceof Error ? e.message : String(e)}`);
     return false;
@@ -418,7 +418,7 @@ async function offAtStop(r, h, cause) {
  *  It makes no other write. It logs auto_merge_off_at_stop, or auto_merge_still_on when the read-back still shows auto-merge on.
  *  Gives true when auto-merge is off (or the item has no open pull request), false when the read-back still shows it on. A
  *  failure of the code host throws: the caller keeps the item, and the next tick tries again. */
-async function autoMergeOffAtStop(r, h, cause) {
+async function autoMergeOffAtStop(r, h, cause, code = "auto_merge_off_at_stop") {
   if (!h.pr) return true;
   const repo = h.item.repository;
   if (!autoMergeOn(await r.host.pullRequest(repo, h.pr))) return true;
@@ -431,7 +431,7 @@ async function autoMergeOffAtStop(r, h, cause) {
     return true;
   }
   if (autoMergeOn(back)) { r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} ${where}`); return false; }
-  r.say(`[${codeText("auto_merge_off_at_stop")}] ${MERGE_STEPS.auto_merge_off_at_stop.text} ${where}`);
+  r.say(`[${codeText(code)}] ${MERGE_STEPS[code].text} ${where}`);
   return true;
 }
 
@@ -447,12 +447,23 @@ export const AGENT_REQUEST_ENDS = { [REQUEST_STATE.granted]: "agent_request_gran
  *  agent_request_closed. The runner does not close, merge or update the pull request. At a cap the runner may not write. Then
  *  the withdrawal and the report wait, and a later tick tries again. The function gives the refusal, or null. */
 async function endAgentRequest(r, h) {
-  // the raise gave no request id (state audit L-3 of the v0.33 code): the runner finds the request in its own raised requests by
-  // its kind and project, a pending one first, else the newest. When it finds none, it stops the item with agent_request_unknown.
+  // The raise gave no request id (state audit L-3 of the v0.33 code; revision v0.34 G2). The runner finds the request in this order:
+  // 1. It sends the raise again with the same idempotency key. The API replays the logged answer (raise_request). It takes the
+  //    request that the answer names. The request row does not keep the key, so this replay is the only route by the key.
+  // 2. It looks at its own raised requests of the same kind and project, raised at or after its claim of the item. It takes the
+  //    request only when exactly one matches.
+  // 3. Else it stops the item with agent_request_unknown.
+  if (!h.agentRequestId && h.agentRequestBody) {
+    try {
+      const again = await r.api.raise(h.agentRequestBody, idFor(h, "raise:agent"));
+      h.agentRequestId = typeof again?.request?.id === "string" ? again.request.id : null;
+    } catch { h.agentRequestId = null; }   // step 2 follows
+  }
   if (!h.agentRequestId) {
-    const own = (await r.api.raised()).filter((x) => x.kind === h.agentRequestKind && x.project_id === h.item.project_id)
-      .sort((a, b) => Number(b.state === REQUEST_STATE.pending) - Number(a.state === REQUEST_STATE.pending) || String(b.raised_at).localeCompare(String(a.raised_at)));
-    h.agentRequestId = own[0]?.id ?? null;
+    const since = Date.parse(h.claimedAt ?? "");
+    const own = Number.isNaN(since) ? [] : (await r.api.raised()).filter((x) => x.kind === h.agentRequestKind && x.project_id === h.item.project_id
+      && Date.parse(x.raised_at) >= since);
+    h.agentRequestId = own.length === 1 ? own[0].id : null;
   }
   let step = "agent_request_unknown"; let kind = h.agentRequestKind ?? "unknown";
   if (h.agentRequestId) {
@@ -471,7 +482,7 @@ async function endAgentRequest(r, h) {
   if (refusal) return refusal;
   // the pull request stays open with auto-merge off (state audit L-5 of the v0.33 code): when auto-merge is on, the runner turns it
   // off and reads it back first. When the read-back still shows it on, the report waits for the next tick.
-  if (!(await offAtStop(r, h, "the request that the coding agent asked for ended"))) return null;
+  if (!(await offAtStop(r, h, "the request that the coding agent asked for ended", "auto_merge_off_at_request_end"))) return null;
   await withdrawOwnDangerous(r, h);
   return reportStep(r, h, step, `The kind is ${kind}.`);
 }
@@ -758,7 +769,8 @@ export const agentProgress = (text) => (String(text).startsWith("[agent] ") ? St
  *  lets the item go (letGo) and gives the step item_not_held. */
 export async function runWorkItem(r, item, agentAccount) {
   const h = { item, store: null, branch: branchName(item), pr: null, prUrl: null, worktree: null, cond: null, condFor: null, agentAccount,
-    reported: null, ran: null, startSha: null, pushed: null, evidenceDone: false, requestDone: false, delivered: false, phase: null, ids: {} };
+    reported: null, ran: null, startSha: null, pushed: null, evidenceDone: false, requestDone: false, delivered: false, phase: null, ids: {},
+    claimedAt: typeof item.updated_at === "string" ? item.updated_at : null };   // the claim sets updated_at (claim_work_item)
   r.held.set(item.id, h);
   const out = await workOn(r, h);
   return (await letGo(r, h)) ? { step: "item_not_held" } : out;
@@ -811,7 +823,7 @@ async function workOn(r, h) {
     if (ran.refusal) {
       // The agent stopped before a model call. Its work is not complete, so the runner pushes nothing of it.
       // When the runner may write, it reports the item done with this code. A person makes a new work item for the rest.
-      r.say(`The runner stopped the coding agent: ${ran.refusal}`);
+      r.say(`[${codeText("agent_stopped")}] ${MERGE_STEPS.agent_stopped.text} Work item ${item.id}: ${ran.refusal}`);
       h.phase = "agent_stopped"; h.refusal = ran.refusal;
       await reportStep(r, h, "agent_stopped", `(${ran.refusal})`);
       return { step: "may_not_write", refusal: ran.refusal };
@@ -820,7 +832,7 @@ async function workOn(r, h) {
     return await deliver(r, h);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    r.say(`The work item ${item.id} failed: ${why}`);
+    r.say(`[${codeText("run_failed")}] ${MERGE_STEPS.run_failed.text} Work item ${item.id}: ${why}`);
     if (!h.ran) {
       // Before the coding agent finished, the item ends with the step `failed` when the runner may write.
       // Else a later tick reports it.
@@ -951,6 +963,7 @@ export async function deliver(r, h) {
       // the tick reads this request at each tick and ends the item when it is decided or closed (revision v0.33, DEC-532)
       h.agentRequestId = typeof raised?.request?.id === "string" ? raised.request.id : null;
       h.agentRequestKind = q.kind;
+      h.agentRequestBody = { ...q, projectId: item.project_id };   // the replay of the raise, by the same idempotency key (v0.34 G2)
       h.requestDone = true;
     }
     if (await reportStep(r, h, "waiting_on_request", `The kind is ${q.kind}.`)) return { step: "may_not_write" };
@@ -975,6 +988,15 @@ async function reportRestarted(r, self) {
   for (const h of r.adopted.values()) {
     if (h.pr === undefined) h.pr = (await r.host.findPullRequest(h.item.repository, h.branch)) ?? null;
   }
+  // an adopted item that the runner no longer holds (review H-1 and M-1 of d8ccaf3af): after a person's stop the runner turns
+  // auto-merge off and reads it back, also at a cap. Then it lets the item go. When the read-back still shows auto-merge on, it keeps
+  // the item and tries again at the next tick.
+  for (const [id, h] of [...r.adopted]) {
+    const w = items.find((x) => x.id === id);
+    if (w && w.claimed_by === self.id && HELD_STATES.includes(w.state)) continue;
+    if (w?.state === "stopped" && !(await offAtStop(r, h, "a person stopped the work item"))) continue;
+    r.adopted.delete(id);
+  }
   const refusal = await r.api.mayWrite();
   if (refusal === "agent:runner_stopped") { for (const h of r.adopted.values()) await offAtStop(r, h, "the stop switch is set"); }
   if (!r.stopsChecked) r.stopsChecked = await stoppedAtStart(r, self, items);
@@ -989,11 +1011,15 @@ async function reportRestarted(r, self) {
   return ok;
 }
 
-/** The person's stops at the start of a process (state audit M-1 of the v0.33 code; REQ-MERGE-03): a person can stop a work item
- *  while no runner process runs. For each branch of the agent account's work items, the runner looks at the newest work item of
- *  that branch. When that item is stopped and the branch has an open pull request with auto-merge on, the runner turns auto-merge
- *  off and reads it back (offAtStop). It skips a branch that a held or adopted item uses, and a repository that is not in its
- *  config. Gives true when each check completed. */
+/** The person's stops at the start of a process (state audit M-1 of the v0.33 code; REQ-MERGE-03). A person can stop a work item
+ *  while no runner process runs. The runner looks at the newest work item of each branch of its agent account. It acts only when
+ *  all of these are true:
+ *  - That item is stopped.
+ *  - The runner did not stop it itself (closed_by is not the agent account; review H-2 of d8ccaf3af).
+ *  - The branch has an open pull request with auto-merge on.
+ *  - The code host shows that the runner's login turned auto-merge on. A person may turn it on after a stop.
+ *  Then the runner turns auto-merge off and reads it back (offAtStop). It skips a branch that a held or adopted item uses. It skips
+ *  a repository that is not in its config. The function gives true when each check completed. */
 async function stoppedAtStart(r, self, items) {
   const fold = (x) => String(x ?? "").toLowerCase();
   const keyOf = (repo, branch) => `${fold(repo)}#${branch}`;
@@ -1005,10 +1031,15 @@ async function stoppedAtStart(r, self, items) {
     const key = keyOf(w.repository, branchName(w));
     if (seen.has(key)) continue;
     seen.add(key);
-    if (w.state !== "stopped" || w.agent_account !== self.agent_account || skip.has(key) || !repos.has(fold(w.repository))) continue;
+    if (w.state !== "stopped" || w.agent_account !== self.agent_account || w.closed_by === self.agent_account) continue;
+    if (skip.has(key) || !repos.has(fold(w.repository))) continue;
     const h = { item: w, branch: branchName(w), pr: null, prUrl: null, ids: {} };
-    try { h.pr = await r.host.findPullRequest(w.repository, h.branch); }
-    catch (e) { ok = false; r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} Work item ${w.id}: ${e instanceof Error ? e.message : String(e)}`); continue; }
+    try {
+      h.pr = await r.host.findPullRequest(w.repository, h.branch);
+      if (!h.pr) continue;
+      const p = await r.host.pullRequest(w.repository, h.pr);
+      if (!autoMergeOn(p) || !sameLogin(p.autoMergeBy ?? "", await loginOf(r))) continue;
+    } catch (e) { ok = false; r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} Work item ${w.id}: ${e instanceof Error ? e.message : String(e)}`); continue; }
     if (!(await offAtStop(r, h, "a person stopped the work item while no runner process ran"))) ok = false;
   }
   return ok;

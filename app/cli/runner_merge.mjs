@@ -128,15 +128,20 @@ export const MERGE_STEPS = {
   // DEC-248 clause 3 (state audit H-1 of 598bb4c6f): before each write the runner reads the work item again
   item_not_held: { done: false, waits: false, via: "log", text: "The runner no longer holds the work item: a person stopped it, its lease ended or it is done. After a person's stop while auto-merge is on, the runner first turns auto-merge off and reads it back (auto_merge_off_at_stop). Then it lets the item go and writes nothing more for it." },
   item_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the work item, so it does not write now. A coding agent that runs goes on. The next tick reads the item again." },
-  // auto-merge at a stop (revision v0.33, DEC-533): a person stopped the work item, or the stop switch is set, while auto-merge is
-  // on. The runner writes these codes to its own log: the API refuses its report at the stop switch, and a stopped item is no
-  // longer held. It does not do this at a cap, at the end of a lease, at the end of a membership or at a restart.
-  auto_merge_off_at_stop: { done: false, waits: false, via: "log", text: "Auto-merge was on at a stop: a person stopped the work item, the stop switch is set, or the request that the coding agent asked for ended. The runner turned auto-merge off and read it back. It made no other write." },
+  // Auto-merge at a stop (revision v0.33, DEC-533). A person stopped the work item, or the stop switch is set, and auto-merge is
+  // on. The runner turns auto-merge off and reads it back. It writes these codes to its own log, because the API refuses its report
+  // at the stop switch, and a stopped item is no longer held. A cap, the end of a lease and the end of a membership are not stops.
+  // After a restart the runner also does this for a work item of an earlier process (state audit H-1 and M-1 of the v0.33 code).
+  auto_merge_off_at_stop: { done: false, waits: false, via: "log", text: "A person stopped the work item, or the stop switch is set, while auto-merge was on. The runner turned auto-merge off and read it back. It made no other write on the code host." },
+  // the end of the request that the coding agent asked for (state audit L-5 of the v0.33 code): this is not a stop
+  auto_merge_off_at_request_end: { done: false, waits: false, via: "log", text: "The request that the coding agent asked for ended while auto-merge was on. The runner turned auto-merge off and read it back before it reported the end. It made no other write on the code host." },
   auto_merge_still_on: { done: false, waits: false, via: "log", text: "The runner tried to turn auto-merge off at a stop. The read-back still shows auto-merge on, or the code host failed. The runner tries again at its next tick." },
-  // the codes of four log lines that had no code (state audit L-2 of the v0.33 code)
+  // codes for log lines that had no code (state audit L-2 of the v0.33 code). Other such lines use an existing code:
+  // auto_merge_still_on for a failure of the code host at a stop, and agent_stopped for the stop of the coding agent.
   pull_request_ended_at_stop: { done: false, waits: false, via: "log", text: "The runner turned auto-merge off at a stop, and the read-back shows the pull request merged or closed. Auto-merge has no effect now." },
   request_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the request that the coding agent asked for, so the work item keeps the wait. The next tick reads the request again." },
   step_failed: { done: false, waits: false, via: "log", text: "A step of the work item failed. The runner tries the step again at its next tick." },
+  run_failed: { done: false, waits: false, via: "log", text: "The run of the work item failed. The runner reports failed or deliver_failed, or it tries the step again at its next tick." },
 };
 
 /** True when the pull request `p` (as host.pullRequest gives it) is open and auto-merge is on (state audit L-7 of the v0.33 code).

@@ -175,7 +175,7 @@ function moveBase(fx: Fixture, files: Record<string, string> = {}) {
   git(w, "add", "-A"); git(w, "commit", "-q", "-m", "base moves"); git(w, "push", "-q", fx.bare, "main");
 }
 
-type Pr = { number: number; branch: string; base: string; state: string; merged: boolean; autoMerge: boolean; author: string };
+type Pr = { number: number; branch: string; base: string; state: string; merged: boolean; autoMerge: boolean; author: string; autoMergeBy?: string | null };
 /** The code host: an object with the methods of githubHost, over the fixture's bare repository. `log` keeps the order of the
  *  calls that the tests check (each push is logged by the git wrapper). */
 function codeHost(fx: Fixture) {
@@ -213,11 +213,11 @@ function codeHost(fx: Fixture) {
       log.push("comment"); const at = new Date().toISOString();
       st.comments.push({ login: st.login, body, created_at: at, updated_at: at });
     },
-    disableAutoMerge: async (_repo, n) => { log.push("auto-merge-off"); st.prs.get(n)!.autoMerge = false; },
+    disableAutoMerge: async (_repo, n) => { log.push("auto-merge-off"); Object.assign(st.prs.get(n)!, { autoMerge: false, autoMergeBy: null }); },
     reviews: async () => st.reviews,
     checks: async (_repo, sha) => st.checks.get(sha) ?? [],
     statuses: async (_repo, sha) => st.statuses.get(sha) ?? [],
-    enableAutoMerge: async (_repo, n, head) => { log.push("auto-merge"); st.prs.get(n)!.autoMerge = true; st.autoMerged.push(head); },
+    enableAutoMerge: async (_repo, n, head) => { log.push("auto-merge"); Object.assign(st.prs.get(n)!, { autoMerge: true, autoMergeBy: st.login }); st.autoMerged.push(head); },
     merge: async (_repo, n, head) => { log.push("merge"); const p = st.prs.get(n)!; p.merged = true; p.state = "closed"; st.merged.push(head); },
     reviewRuns: async () => st.runs,
     branchTip: async (_repo, b) => ({ sha: headOf(b), at: st.tipAt }),
@@ -2444,23 +2444,47 @@ describe("the state audit of the v0.33 code: restarts, the person's stops at the
     expect(said.filter((x) => x.startsWith(`[runner:step_failed] ${MERGE_STEPS.step_failed.text} Work item ${id}: `))).toHaveLength(1);
   });
 
-  it("L-3: with no request id the runner finds the request by its kind and project; with none it stops the item with agent_request_unknown; a failed read logs request_unreadable once", async () => {
-    // found in raised(): the grant ends the item as usual
+  it("L-3 (revision v0.34 G2): with no request id the runner replays the raise, then looks since the claim, else agent_request_unknown; a failed read logs request_unreadable once", async () => {
+    const noReplay = (x: Setup) => { x.r.api.raise = async () => { throw new RunnerError("http_500", "The installation answered HTTP 500."); }; };
+    // 1. the replay of the raise (the same idempotency key) names the request: the grant ends the item as usual
     const s = await setup();
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, request: DB_PUSH });
     await runnerTick(s.r);
-    const h = s.r.held.get(id)!;
-    h.agentRequestId = null;
-    await sGrants((await agentRequestOf(s.a)).id);
+    const want = (await agentRequestOf(s.a)).id;
+    s.r.held.get(id)!.agentRequestId = null;
+    const seen = s.inst.seen.length;
+    await sGrants(want);
     await runnerTick(s.r);
+    expect(s.inst.seen.slice(seen).some((x) => x.method === "POST" && x.path === "/api/v1/requests")).toBe(true);
     expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:agent_request_granted\] /) });
-    // none of that kind: agent_request_unknown (stopped)
-    const u = await setup();
-    const uid = await workItem(u.a, u.fx.repo, { files: ORDINARY, request: DB_PUSH });
-    await runnerTick(u.r);
-    Object.assign(u.r.held.get(uid)!, { agentRequestId: null, agentRequestKind: "other_kind" });
-    await runnerTick(u.r);
-    expect(await itemOf(uid)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_unknown\] .*The kind is other_kind\./) });
+    expect((await q(`select 1 from approval_requests where raised_by = $1 and kind = 'db_push'`, [s.a.id])).length).toBe(1);   // the replay made no new request
+    // 2. the replay fails, and exactly one request matches since the claim
+    const o = await setup();
+    const oid = await workItem(o.a, o.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(o.r);
+    o.r.held.get(oid)!.agentRequestId = null;
+    noReplay(o);
+    await sGrants((await agentRequestOf(o.a)).id);
+    await runnerTick(o.r);
+    expect(await itemOf(oid)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:agent_request_granted\] /) });
+    // 3a. two requests match since the claim: agent_request_unknown (stopped)
+    const t = await setup();
+    const tid = await workItem(t.a, t.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(t.r);
+    await t.r.api.raise({ ...DB_PUSH, subject: { target: "staging", migrations: ["0002_b.sql"] }, projectId: project });
+    t.r.held.get(tid)!.agentRequestId = null;
+    noReplay(t);
+    await runnerTick(t.r);
+    expect(await itemOf(tid)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_unknown\] .*The kind is db_push\./) });
+    // 3b. only an older closed request exists (raised before the claim, as the claim time says): agent_request_unknown
+    const b = await setup();
+    const bid = await workItem(b.a, b.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(b.r);
+    await sDeclines((await agentRequestOf(b.a)).id);
+    Object.assign(b.r.held.get(bid)!, { agentRequestId: null, claimedAt: later(1) });
+    noReplay(b);
+    await runnerTick(b.r);
+    expect(await itemOf(bid)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_unknown\] /) });
     // a failed read: one coded log line, the wait stays
     const f = await setup();
     const fid = await workItem(f.a, f.fx.repo, { files: ORDINARY, request: DB_PUSH });
@@ -2489,5 +2513,122 @@ describe("the state audit of the v0.33 code: restarts, the person's stops at the
     expect([autoMergeOn({ state: "open", merged: false, autoMerge: true }), autoMergeOn({ state: "open", merged: false, autoMerge: false }),
       autoMergeOn({ state: "closed", merged: true, autoMerge: true }), autoMergeOn({ state: "closed", merged: false, autoMerge: true }), autoMergeOn(null)])
       .toEqual([true, false, false, false, false]);
+  });
+});
+
+
+// ---------- the review of d8ccaf3af (H-1, H-2, M-1, M-2, L-3, L-4) ----------
+describe("the review of d8ccaf3af: adopted items that a person stops, the start scan and the runner's own auto-merge", () => {
+  async function heldOnAutoMerge() {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    s.h.st.checks.set(headOf(s), [{ name: "records", status: "completed", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.st.prs.get(1)).toMatchObject({ autoMerge: true, autoMergeBy: AGENT_LOGIN });
+    s.h.log.length = 0;
+    return { s, id };
+  }
+  const restart = (s: Setup) => {
+    const again = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, config: s.r.config, env: process.env });
+    const said: string[] = []; again.say = (x: string) => { said.push(x); };
+    return { again, said };
+  };
+  const writes = (log: string[]) => log.filter((x) => x !== "read-pr");
+
+  it("H-1 (probe P4): a person stops an adopted item at the stop switch; after S clears the switch the runner lets it go and claims the next item", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);
+    const { again } = restart(s);
+    await runnerTick(again);
+    expect(again.adopted.has(id)).toBe(true);
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
+    await runnerTick(again);
+    expect([again.adopted.size, again.restartChecked]).toEqual([0, true]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });   // the person's state stays: no restarted report
+    const next = await workItem(s.a, s.fx.repo, { files: { "app/c.ts": "export const c = 3;\n" } }, "T-EX-02");
+    expect((await runnerTick(again)).claimed?.id).toBe(next);
+  });
+
+  it("M-1 (probe P5): at a cap, a person stops an adopted item while auto-merge is on: auto-merge off and read back, then the item is let go", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    await PAUSES[1][1](s);
+    try {
+      const { again, said } = restart(s);
+      await runnerTick(again);
+      expect(again.adopted.has(id)).toBe(true);
+      expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);   // a cap is not a stop
+      await rpc("stop_work_item", [id, U.stephen, rid()]);
+      await runnerTick(again);
+      expect(s.h.st.prs.get(1)).toMatchObject({ autoMerge: false, state: "open" });
+      expect(writes(s.h.log)).toEqual(["auto-merge-off"]);
+      expect(said.filter((x) => x.startsWith("[runner:auto_merge_off_at_stop] "))).toHaveLength(1);
+      expect(again.adopted.size).toBe(0);
+    } finally { await PAUSES[1][2](s); }
+  });
+
+  it("H-2 (a) (probe P6): the runner stopped the item itself, then a person turned auto-merge on: the start scan leaves it on", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_on_request");
+    await sDeclines((await agentRequestOf(s.a)).id);
+    await runnerTick(s.r);
+    expect((await itemOf(id)).state).toBe("stopped");
+    Object.assign(s.h.st.prs.get(1)!, { autoMerge: true, autoMergeBy: APPROVER_LOGIN });   // a person merges it by auto-merge
+    s.h.log.length = 0;
+    const { again } = restart(s);
+    await runnerTick(again);
+    expect(again.stopsChecked).toBe(true);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    expect(writes(s.h.log)).toEqual([]);
+  });
+
+  it("H-2 (b): a person's old stop, then a person turned auto-merge on: the start scan leaves it on, because the runner did not turn it on", async () => {
+    const { s, id } = await heldOnAutoMerge();
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await runnerTick(s.r);   // the runner lets the item go and turns its own auto-merge off
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    Object.assign(s.h.st.prs.get(1)!, { autoMerge: true, autoMergeBy: APPROVER_LOGIN });
+    s.h.log.length = 0;
+    const { again } = restart(s);
+    await runnerTick(again);
+    expect(again.stopsChecked).toBe(true);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    expect(writes(s.h.log)).toEqual([]);
+  });
+
+  it("H-2: githubHost names the login that turned auto-merge on (auto_merge.enabled_by.login)", async () => {
+    const fetchImpl = (async (url: RequestInfo | URL) => {
+      const n = String(url).endsWith("/pulls/8") ? 8 : 9;
+      return Response.json({ number: n, head: { sha: "a".repeat(40), ref: "b" }, base: { ref: "main" }, user: { login: AGENT_LOGIN }, state: "open", merged: false,
+        auto_merge: n === 8 ? { enabled_by: { login: AGENT_LOGIN }, merge_method: "merge" } : null, html_url: "u", node_id: "x" });
+    }) as typeof fetch;
+    const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
+    expect(await g.pullRequest("example-org/repo", 8)).toMatchObject({ autoMerge: true, autoMergeBy: AGENT_LOGIN });
+    expect(await g.pullRequest("example-org/repo", 9)).toMatchObject({ autoMerge: false, autoMergeBy: null });
+  });
+
+  it("L-3: the end of the request turns auto-merge off under its own code, auto_merge_off_at_request_end", async () => {
+    const s = await setup();
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(s.r);
+    s.h.st.prs.get(1)!.autoMerge = true;
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    await sGrants((await agentRequestOf(s.a)).id);
+    await runnerTick(s.r);
+    expect(said.filter((x) => x.startsWith(`[runner:auto_merge_off_at_request_end] ${MERGE_STEPS.auto_merge_off_at_request_end.text} `))).toHaveLength(1);
+    expect(said.some((x) => x.startsWith("[runner:auto_merge_off_at_stop] "))).toBe(false);
+    expect(MERGE_STEPS.auto_merge_off_at_stop.text).toContain("It made no other write on the code host.");
+  });
+
+  it("L-4: the stop of the coding agent and a failed run have codes in the runner's log", async () => {
+    const s = await setup();
+    await q(`update runners set daily_cap_usd = 0.15 where id = $1`, [s.a.runner]);
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, calls: [0.1, 0.1, 0.1] });
+    await runnerTick(s.r);
+    expect(said.filter((x) => x.startsWith(`[runner:agent_stopped] ${MERGE_STEPS.agent_stopped.text} Work item ${id}: `))).toHaveLength(1);
+    expect(MERGE_STEPS.run_failed.via).toBe("log");
   });
 });
