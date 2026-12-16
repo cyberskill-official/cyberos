@@ -37,7 +37,7 @@ A read-only permission is not a write right (REQ-RUN-02).
 
 **The permissions it must not hold.**
 
-- No Workflows permission. A workflow file that the runner pushes runs with the repository's secrets, so a misled coding agent could reach those secrets through it. REQ-RUN-02 allows Workflows write only on CyberSkill's own runner. REQ-MERGE-04 leaves that decision open (open item dec440-runner-workflows, owner analyst). Until a decision row gives it, CyberSkill's own runner also gets none.
+- No Workflows permission, except on CyberSkill's own runner. A workflow file that the runner pushes runs with the repository's secrets, so a misled coding agent could reach those secrets through it. REQ-RUN-02 allows Workflows write only on CyberSkill's own runner. The token of CyberSkill's own runner may hold Workflows write, also on this repository (cyberos) before the read-back of T-MERGE01-18. DEC-440 does not apply to that token (REQ-MERGE-04, DEC-535).
 - Without the Workflows permission, the code host refuses a push of a change that the coding agent makes under `.github/workflows/`. The runner tries the delivery five times. Then it ends the work item with `deliver_failed`. A person carries such a change. A base update is the runner's merge commit of a moved base branch. When the code host refuses its push, the runner also tries five times. Then it ends the work item with `base_update_failed` (section 8).
 - No Administration permission, and no right to change rulesets or branch protection (REQ-RUN-02).
 - No Actions write (revision v0.31 R5). The runner reruns no check. When the base branch moved, it merges the base tip into its branch by a signed merge commit and pushes. That push starts new runs of the required checks (REQ-MERGE-03).
