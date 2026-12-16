@@ -1,0 +1,200 @@
+---
+id: REV-SDD-033
+title: Revision v0.33 - change manifest (the reference runner at a pause, a request decision and a stop, and the Workflows permission of its token; state audit of T-RUN01-04)
+date: 2026-12-16
+status: candidate 1, not approved. One question is open (section 5, run01-workflows-cyberos), so F4 has two variants. Spec v0.41, plan v0.46, tasks v0.46 and the ADRs as revision v0.31 left them govern (Gate 1 DEC-530). Section 2 gives the exact wording of each change; section 3 lists the files.
+derives_from: DEC-531 to DEC-534 (Stephen's answers of 2026-12-16 about 13:47 +07, as the coordinator reports them); the state audit of T-RUN01-04 at 598bb4c6f (findings H-1, H-2, M-1 and M-3, confirmed by a verifier); DEC-440; spec v0.41, plan v0.46, tasks v0.46 (governing by DEC-530); REV-SDD-031; REV-SDD-032
+owner: Stephen Cheng (answers, Gate 1); Claude (analyst, draft)
+branch: analyst/run01-v033-2026-12-16
+---
+
+# Revision v0.33 - the reference runner at a pause, after a request decision and at a stop
+
+This branch is made from 8c6129d31, the head of impl/first-wave after PR #714. Its rows are provisional until the merge slot (DEC-178). Line numbers of the approved texts are at 8c6129d31. Line numbers of the code are at 598bb4c6f, the head of the state audit.
+
+## 0. Id, versions and what governs until Gate 1
+
+The id is REV-SDD-033 and the version is v0.33. This revision states four answers of Stephen (DEC-531 to DEC-534). It adds no baseline decision, on the reading of section 4, and does not change the constitution. The texts it would make are spec v0.42, plan v0.47 and tasks v0.47, and ADR-019 point 4.
+
+Until Stephen approves the package of this revision at Gate 1, nothing changes. Under C-13 the texts that apply section 3 are a new revision of the approved files, so they govern only after a Gate 1 verdict on their package commit. Until then the runner keeps the behavior of spec v0.41.
+
+Scope of the Gate 1: SDD-RUN-01.
+
+## 1. The items
+
+| Item | Open items it closes | Texts | Source | Proposed |
+|---|---|---|---|---|
+| F1. The runner at a pause | spec-debt-DEC-531 (DEC-531), at the package row | spec REQ-RUN-05, REQ-RUN-07, AC-RUN-01; plan section 29 "Mechanism", "Planned migrations" and "Residual risks"; ADR-019 point 4; T-RUN01-01, T-RUN01-02, T-RUN01-03 (tests) | DEC-531 (A); audit H-2, M-1 | the API takes the heartbeat in every state; it records that the runner lives and renews the leases of its held work items, and changes nothing else; at a pause the runner keeps its work items; the screen shows "not heard from" also while the runner is paused or stopped |
+| F2. A work item that waits on a request | spec-debt-DEC-532 (DEC-532), at the package row | spec REQ-RUN-07, AC-RUN-01; plan section 29 "Mechanism"; T-RUN01-02, T-RUN01-03 (tests) | DEC-532 (A); audit M-3 | at each tick the runner reads the request; after a grant, a decline, a withdrawal or staleness it ends the item with `request_granted`, `request_declined` or `request_closed` |
+| F3. Auto-merge at a stop | spec-debt-DEC-533 (DEC-533), at the package row | spec REQ-MERGE-03, AC-RUN-01; plan section 31 "The agent merge path" item 8 and "Residual risks"; T-RUN01-03 (tests) | DEC-533 (A); audit residual of H-1 and H-2 | when a person stops the work item, or the stop switch is set, while auto-merge is on, the runner turns auto-merge off and reads it back, and makes no other write |
+| F4. The Workflows permission of the runner's token | spec-debt-DEC-534 (DEC-534), at the package row; run01-workflows-cyberos (DEC-534), by Stephen's answer before the package | spec REQ-MERGE-04; plan section 31 "Residual risks"; T-RUN01-04 (variant A) | DEC-534 (B); section 5 | the token of CyberSkill's own runner may hold Workflows write; on cyberos, from the read-back of T-MERGE01-18 (variant A) or at once (variant B) |
+
+One question is open for Stephen (section 5). F1 to F3 do not depend on it.
+
+## 2. The change
+
+### F1. The runner at a pause (DEC-531)
+
+The problem. While the stop switch is set, or a cap or the shared budget is reached, the API refuses the runner's writes, the heartbeat included (spec REQ-RUN-07, spec.md:916; ADR-019 point 4: "`heartbeat_runner` and `report_work_item` check each write refusal", ADR-019:16). So `heartbeat_runner` renews no lease (0207_runners.sql:627-643), each lease ends after 15 minutes, and `work_item_state` reads the held item queued (0207_runners.sql:284-288). The runner drops the item (runner.mjs:883-884) and later claims it again and runs the coding agent a second time (audit probe P2). A delivered pull request on auto-merge has no watcher. The refused heartbeat also rolls back `last_seen_at`, and `runner_state` puts `stopped` and `paused_at_cap` before `not_heard_from` (0207_runners.sql:274-280), so the screen cannot tell a live runner from a dead one at a pause (REQ-RUN-05; audit M-1, probe P3). The approved text of revision v0.31 section 3 ("The work item keeps its state") and REQ-RUN-07 cannot both hold.
+
+Decision (DEC-531, A). The heartbeat becomes a third write that the API takes in every state of the runner. It records that the runner lives and renews the leases of the work items that the runner holds. It changes nothing else. At a pause the runner keeps its work items until a person stops them or the pause ends. The screen shows a runner not heard from for 15 minutes also while it is paused or stopped. The other options of the audit were (b) a held item does not lose its lease while its runner has a write refusal, and (c) the text says that an item returns to the queue after 15 minutes of a pause.
+
+Proposed text.
+- spec REQ-RUN-05 (spec.md:914), after "a runner not heard from for 15 minutes is shown as such.": " (SPEC v0.42, revision v0.33, DEC-531) This holds also while the runner is paused at a cap or stopped: the heartbeat records that the runner lives in every state (REQ-RUN-07), and one function decides whether the runner was heard from in the last 15 minutes. The screen then shows that the runner is not heard from, beside the state paused at a cap or stopped."
+- spec REQ-RUN-07 (spec.md:916): "refuses its claims and writes (SPEC v0.39, revision v0.30), except two:" becomes "refuses its claims and writes (SPEC v0.39, revision v0.30), except three (SPEC v0.42, revision v0.33):".
+- spec REQ-RUN-07 (spec.md:916): "which the API takes while a cap or the shared budget is reached, not while the stop switch is set. [D-077; AC-RUN-01, AC-91]" becomes "which the API takes while a cap or the shared budget is reached, not while the stop switch is set; and (SPEC v0.42, revision v0.33, DEC-531) the heartbeat, which the API takes in every state, the stop switch included. The heartbeat records that the runner lives and renews the leases of the work items that the runner holds, and it changes nothing else. So at a pause the runner keeps its work items, and does no other work for them, until a person stops them or the pause ends. [F2 text] [D-077; AC-RUN-01, AC-91]", where "[F2 text] " is the F2 insertion below, followed by one space.
+- spec AC-RUN-01 (spec.md:530): "the API refuses the runner's claims and writes (SPEC v0.39, revision v0.30), except two:" becomes "the API refuses the runner's claims and writes (SPEC v0.39, revision v0.30), except three (SPEC v0.42):".
+- spec AC-RUN-01 (spec.md:530), after "which the API takes while a cap or the shared budget is reached, not while the stop switch is set;": " and (SPEC v0.42) the heartbeat, which the API takes in every state; it records that the runner lives and renews the leases of the held work items; at a pause a held work item stays held, does not read queued and is not claimed again, and a runner not heard from for 15 minutes shows as such also while it is paused or stopped;" (then the F2 insertion of AC-RUN-01).
+- plan section 29 "Mechanism" (plan.md:745), after "stops a work item while the base branch's `[roles] god` names its login or cannot be read (spec REQ-RUN-02).": " (revision v0.33, DEC-531) `heartbeat_runner` passes the API's runner check in every state of the runner. It sets `last_seen_at` and renews the leases of the work items that the runner holds, and it changes nothing else. At a pause the runner keeps its work items and does no other work for them. `runner_heard_from(runner)` is the one function that decides whether the runner was heard from in the last 15 minutes. `runner_state` and the runner screens call it, and the screens show that the runner is not heard from, beside the state paused at a cap or stopped." (then the F2 insertion of plan section 29).
+- plan section 29 "Planned migrations" (plan.md:749), after "`runners.sql` (`runners`, `work_items`, `runner_spend`, `runner_allowances`, `claim_work_item`, `heartbeat`, `may_runner_write`).": " (revision v0.33, DEC-531) `heartbeat_runners.sql`: `heartbeat_runner` without the write refusals, `runner_heard_from`, and `heard_from` in the runner's JSON."
+- plan section 29 "Residual risks" (plan.md:753), after "and GitHub does not enforce the rule (as R-72).": " (Revision v0.33) At a pause the runner holds its work items for as long as the pause lasts, so a person stops a work item to free it. A runner whose host is taken over keeps its leases also while it is stopped, until S removes its tokens (R-62)."
+- ADR-019 point 4 (ADR-019:16): "`claim_work_item` checks each claim refusal; `heartbeat_runner` and `report_work_item` check each write refusal." becomes "`claim_work_item` checks each claim refusal; `report_work_item` checks each write refusal. (revision v0.33, DEC-531) `heartbeat_runner` checks none. It is a third write that passes the API's runner check, in every state of the runner. It sets `last_seen_at` and renews the leases of the work items that the runner holds in a project where its agent account is a current member, and it changes nothing else. `runner_heard_from(runner)` is true while `last_seen_at` is within the last 15 minutes. `runner_state` calls it, and the runner's JSON carries it as `heard_from`."
+- T-RUN01-01 (tasks.md:554), after "whose subject names that runner while a cap or the shared budget is reached (ADR-019 point 4);": " (tasks v0.47, revision v0.33, DEC-531) and for the heartbeat, in every state: a migration `heartbeat_runners.sql` takes the write refusals out of `heartbeat_runner`, which then sets `last_seen_at`, renews the leases of the held work items and changes nothing else; it adds `runner_heard_from`, which `runner_state` calls, and `heard_from` in the runner's JSON; the reader does not refuse the heartbeat route; tests: at the stop switch, at a cap and at the shared budget the heartbeat passes, sets `last_seen_at` and renews the lease, so the held work item does not read queued after 15 minutes and no runner claims it; the heartbeat changes no other column; `heard_from` is false after 15 minutes of silence also while the runner is paused or stopped;"
+- T-RUN01-02 (tasks.md:555), after "Runner screens: each runner's state, current work and spending against the caps, not heard from after 15 minutes;": " (tasks v0.47, revision v0.33, DEC-531) not heard from also shown beside the state paused at a cap or stopped, when `heard_from` is false;" (then the F2 insertion of T-RUN01-02).
+- T-RUN01-03 (tasks.md:556), in the tests, after "a required check or commit status that passes keeps the wait;": " (tasks v0.47, revision v0.33, DEC-531) at the stop switch, at a cap and at the shared budget the runner keeps its held work items, renews their leases by the heartbeat, does no other work for them and does not claim them again, and after the pause ends it goes on with the same work item;" (then the F2 and F3 insertions of T-RUN01-03).
+
+Closes: spec-debt-DEC-531 at the package row.
+
+### F2. A work item that waits on a request (DEC-532)
+
+The problem. After the runner raises the request that the coding agent asked for, it reports the step `waiting_on_request` (runner.mjs:740-750) and skips the item at each later tick (runner.mjs:885). A grant or a decline changes nothing. The heartbeat renews the lease, so the item stays held and blocks each later heavy work item of the runner (audit M-3, probe P4). Only a person's stop or a restart of the runner ends it.
+
+Decision (DEC-532, A). The item keeps the state waiting on a request. At each tick the runner reads the request. At a grant or a decline it ends the item with a new declared code, and the words of the code tell the person what to do next. The other option was B (the runner ends the item when it raises the request).
+
+Proposed text.
+- spec REQ-RUN-07 (spec.md:916), the "[F2 text]" of F1: "(SPEC v0.42, revision v0.33, DEC-532) A work item waiting on a request stays held. At each tick the runner reads the request. When S grants it, the runner ends the item (state `done`) with the step `request_granted`. When S declines it, the runner ends the item (state `stopped`) with the step `request_declined`. When it is withdrawn or stale, the runner ends the item (state `stopped`) with the step `request_closed`. The words of each step tell the person what to do next."
+- spec AC-RUN-01 (spec.md:530), after the F1 insertion of AC-RUN-01: " (SPEC v0.42) a work item waiting on a request ends with `request_granted` after a grant, `request_declined` after a decline and `request_closed` after a withdrawal or staleness, and a pending request keeps the wait;"
+- plan section 29 "Mechanism" (plan.md:745), after the F1 insertion of plan section 29: " (revision v0.33, DEC-532) For a work item waiting on a request, the runner reads the request at each tick and ends the item with `request_granted`, `request_declined` or `request_closed`."
+- T-RUN01-02 (tasks.md:555), after the F1 insertion of T-RUN01-02: " (DEC-532) the words of `request_granted`, `request_declined` and `request_closed`, which tell the person what to do next;"
+- T-RUN01-03 (tasks.md:556), after the F1 insertion of T-RUN01-03: " (DEC-532) a work item waiting on a request ends with `request_granted` (state `done`) after a grant, `request_declined` (state `stopped`) after a decline and `request_closed` (state `stopped`) after a withdrawal or staleness, and then a second heavy work item can be claimed; a pending request keeps the wait;"
+
+Closes: spec-debt-DEC-532 at the package row.
+
+### F3. Auto-merge at a stop (DEC-533)
+
+The problem. When a person stops a work item whose pull request has auto-merge on, or while the stop switch is set, auto-merge stays on, and the code host can merge the pull request with no runner that watches it (audit H-1, probe P1; audit H-2). AC-RUN-01 says that the runner "stops at its stop switch before a merge" (spec.md:530), but a merge by auto-merge is not the runner's own act.
+
+Decision (DEC-533, A). In both cases the runner turns auto-merge off and reads it back. This is a write on the code host that the runner makes while stopped, and it makes no other write. After a person's stop, the runner lets the work item go. While the stop switch is set, the runner keeps the work item (DEC-531). After S clears the switch, the runner goes on by the merge path of REQ-MERGE-03.
+
+Proposed text.
+- spec REQ-MERGE-03 (spec.md:925), after "A person makes a new work item to retry." and before " The agent never approves": " (SPEC v0.42, revision v0.33, DEC-533) When a person stops the work item, or the stop switch is set, while auto-merge is on, the runner turns auto-merge off and reads it back. It makes no other write then. After a person's stop, it lets the work item go. While the stop switch is set, it keeps the work item (REQ-RUN-07). After S clears the switch, it goes on by this requirement, which turns auto-merge on again only on its own conditions."
+- spec AC-RUN-01 (spec.md:530), after "which names the check, when a required check fails while auto-merge is on,": " (SPEC v0.42) turns auto-merge off and reads it back when a person stops the work item or the stop switch is set while auto-merge is on, and makes no other write then,".
+- plan section 31 "The agent merge path" item 8 (plan.md:783), after "A person makes a new work item to retry." and before " After Stephen's approval": " (revision v0.33, DEC-533) When a person stops the work item, or the stop switch is set, while auto-merge is on, the runner turns auto-merge off and reads it back, and makes no other write. When the read-back still shows auto-merge on, it tries again at its next tick."
+- plan section 31 "Residual risks" (plan.md:795), after "an earlier clean comment decides again (as R-76).": " (Revision v0.33) Between a stop and the runner's next tick, the code host can still merge a pull request on auto-merge." (then the F4 insertion of plan section 31).
+- T-RUN01-03 (tasks.md:556), after the F2 insertion of T-RUN01-03: " (DEC-533) when a person stops the work item, or the stop switch is set, while auto-merge is on: auto-merge turned off and read back, and no other write; after a person's stop the work item is let go; after the switch is cleared the merge path goes on; when the read-back still shows auto-merge on, the runner tries again at the next tick;"
+
+Closes: spec-debt-DEC-533 at the package row.
+
+### F4. The Workflows permission of the runner's token (DEC-534)
+
+The problem. DEC-440 took the Workflows permission from the token of cyberskill-agent and left open whether the runner's token keeps Workflows write (open item dec440-runner-workflows). Spec REQ-MERGE-04 (spec.md:926) ends: "The runner's token (REQ-RUN-02) is not decided here (open item dec440-runner-workflows)."
+
+Decision (DEC-534, B). The token of CyberSkill's own runner may hold Workflows write. This agrees with baseline D-077 (v0.9 proposal 7), DEC-432 confirmation 3, spec REQ-RUN-02 ("Workflows write only on CyberSkill's own runner", spec.md:911) and T-RUN01-04. DEC-534 closes dec440-runner-workflows. The part for cyberos before the read-back of T-MERGE01-18 waits for Stephen's answer (section 5). Until then the runner's token holds no Workflows permission on cyberos.
+
+Proposed text, variant A (section 5 option A, recommended).
+- spec REQ-MERGE-04 (spec.md:926): "The runner's token (REQ-RUN-02) is not decided here (open item dec440-runner-workflows)." becomes "(SPEC v0.42, revision v0.33, DEC-534) The token of CyberSkill's own runner (REQ-RUN-02) may hold Workflows write. On this repository it holds it only from the read-back of T-MERGE01-18; until then DEC-440 holds for that token too."
+- T-RUN01-04 (tasks.md:557), after "(no workflows permission except on CyberSkill's own runner (REQ-RUN-02; tasks v0.33)": " ((tasks v0.47, revision v0.33, DEC-534) on cyberos only from the read-back of T-MERGE01-18)".
+
+Proposed text, variant B (section 5 option B).
+- spec REQ-MERGE-04 (spec.md:926): "The runner's token (REQ-RUN-02) is not decided here (open item dec440-runner-workflows)." becomes "(SPEC v0.42, revision v0.33, DEC-534) The token of CyberSkill's own runner (REQ-RUN-02) may hold Workflows write, also on this repository before the read-back of T-MERGE01-18. DEC-440 does not apply to that token."
+- T-RUN01-04: no change.
+
+Both variants.
+- plan section 31 "Residual risks" (plan.md:795), after the F3 insertion of plan section 31: " (Revision v0.33, DEC-534) The token of CyberSkill's own runner may hold Workflows write. So a misled coding agent can make the runner push a workflow that runs with the repository's secrets. The pull request of that change is dangerous and does not merge without S's grant, Stephen's approval and a code owner's approval."
+
+The package applies only the variant that Stephen's answer names. The other variant is not applied.
+
+Closes: spec-debt-DEC-534 at the package row; run01-workflows-cyberos by the decision row of Stephen's answer.
+
+## 3. Changes to the approved subject (applied in the package commit; they govern after its Gate 1 verdict)
+
+| File | Change | Items |
+|---|---|---|
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.42. REQ-RUN-05, REQ-RUN-07, AC-RUN-01, REQ-MERGE-03 and REQ-MERGE-04 as section 2 says. One "Decided for SPEC v0.42" paragraph after the "Decided for SPEC v0.41" paragraph (spec.md:623), and one trace row after the trace row of SPEC v0.41 (spec.md:690) | F1 to F4 |
+| `sdd/plan/plan.md` | version 0.47; derives_from "SPEC-SDD-001 v0.42 (revision v0.33, DEC-531 to DEC-534)" in place of "SPEC-SDD-001 v0.41 (revision v0.32, DEC-529)". Section 29 "Mechanism", "Planned migrations" and "Residual risks"; section 31 "The agent merge path" item 8 and "Residual risks" | F1 to F4 |
+| `sdd/tasks/tasks.md` | version 0.47; derives_from "SPEC-SDD-001 v0.42; PLAN-SDD-001 v0.47 (revision v0.33, DEC-531 to DEC-534)" in place of "SPEC-SDD-001 v0.41; PLAN-SDD-001 v0.46 (revision v0.32, DEC-529)". T-RUN01-01 (text and tests), T-RUN01-02, T-RUN01-03 (tests), T-RUN01-04 (variant A only); the package row of v0.33 in section 1 after the package row of v0.32 (tasks.md:71) | F1 to F4 |
+| `sdd/plan/adr/ADR-019-agent-account-inbox-runner.md` | status line; point 4 | F1 |
+
+The constitution, the architecture, the baseline and the other ADRs do not change. REQ-RUN-01, REQ-RUN-02, REQ-RUN-03, REQ-RUN-04, REQ-RUN-06, REQ-RUN-08 and REQ-MERGE-05 do not change.
+
+The status line. ADR-019 (ADR-019:4): "points 4 and 5 and Consequences amended in revision v0.31)" becomes "points 4 and 5 and Consequences amended in revision v0.31; point 4 amended in revision v0.33)".
+
+Order at shared anchors. Where two or more items insert at one anchor, the insertions come in the order of section 2: F1, then F2, then F3, then F4. That is:
+- spec REQ-RUN-07, before " [D-077; AC-RUN-01, AC-91]": the F1 text, then the F2 text.
+- spec AC-RUN-01, after "not while the stop switch is set;": the F1 insertion, then the F2 insertion. The F3 insertion has its own anchor.
+- plan section 29 "Mechanism", at the end: F1, then F2.
+- plan section 31 "Residual risks", at the end: F3, then F4.
+- T-RUN01-02, after "not heard from after 15 minutes;": F1, then F2.
+- T-RUN01-03, after "a required check or commit status that passes keeps the wait;": F1, then F2, then F3.
+
+Codes. The new steps of the runner are declared once, in the runner's list of steps and refusal codes in app/cli (MERGE_STEPS, DEC-248 clause 1), each with how the runner reports it and the state of the work item (`report_work_item`, `p_state`):
+- `request_granted`: S granted the request that the runner raised for the work item (F2). `report_work_item` with the state `done`. The words: the person carries out the granted act, and makes a new work item for any more work.
+- `request_declined`: S declined that request (F2). `report_work_item` with the state `stopped`. The words: the person reads the reason of the decline, and makes a new work item if the work is still needed.
+- `request_closed`: that request is withdrawn or stale (F2). `report_work_item` with the state `stopped`. The words: the request closed with no decision; the person makes a new work item if the work is still needed.
+- `auto_merge_off_at_stop`: the runner turned auto-merge off and read it back because a person stopped the work item or the stop switch is set (F3). The runner writes it to its own log, because the API refuses its report then (the stop switch) or the item is no longer held (a person's stop).
+- `auto_merge_still_on`: the read-back after F3 still shows auto-merge on. The runner writes it to its own log and tries again at its next tick.
+
+The heartbeat (F1) adds no code. Its answer carries the runner's write refusals, so the runner knows that it is paused or stopped.
+
+The proposed paragraph for spec "Decided for SPEC v0.42" (variant A; for variant B, "on cyberos from the read-back of T-MERGE01-18" becomes "also on cyberos before the read-back of T-MERGE01-18"): "Decided for SPEC v0.42 (revision v0.33, manifest sdd/plan/ops/revision-v0.33.md; DEC-531 to DEC-534, Stephen's answers of 2026-12-16 about 13:47 +07, as the coordinator reported them; no baseline delta): the API takes the runner's heartbeat in every state, so at a pause the runner keeps its work items, and a runner not heard from shows as such also while it is paused or stopped (REQ-RUN-05, REQ-RUN-07, AC-RUN-01); a work item waiting on a request ends with `request_granted`, `request_declined` or `request_closed` (REQ-RUN-07, AC-RUN-01); a person's stop and the stop switch turn auto-merge off (REQ-MERGE-03, AC-RUN-01); the token of CyberSkill's own runner may hold Workflows write, on cyberos from the read-back of T-MERGE01-18 (REQ-MERGE-04)."
+
+The proposed trace row: "| DEC-531 to DEC-534 (SPEC v0.42, revision v0.33) | REQ-RUN-05; REQ-RUN-07; REQ-MERGE-03; REQ-MERGE-04; AC-RUN-01; ADR-019 point 4 |".
+
+The proposed package row of tasks section 1: "| v0.33 package: within the approved scope of SDD-RUN-01, the answers on the state audit of T-RUN01-04 (DEC-531 to DEC-534): text and tests of T-RUN01-01 to T-RUN01-03 and the guide of T-RUN01-04; no new task | manifest sdd/plan/ops/revision-v0.33.md | tasks v0.47 section 1 and section 37 |". For variant B, "and the guide of T-RUN01-04" is left out.
+
+Migration and code changes, in a pull request from impl/first-wave after this Gate 1:
+- T-RUN01-01. A new migration with a name that matches the task's Files (`*_runners.sql`), for example `0209_heartbeat_runners.sql`. `heartbeat_runner` no longer loops over `runner_write_refusals` (0207_runners.sql:633-636): it sets `last_seen_at`, renews the leases as today (held states, a current member), and answers the runner's JSON with its write refusals. A new function `runner_heard_from(r runners)`: `last_seen_at` is not null and is within the last 15 minutes. `runner_state` calls it in place of its own test (0207_runners.sql:278), with the same order of states. `runner_json` adds `heard_from`. `RUNNER_CHECK_EXEMPT` in app/src/app/api/_lib.ts adds `/api/v1/runners/me/heartbeat`. Tests in app/tests/api/runners.test.ts as T-RUN01-01 says.
+- T-RUN01-02. The runner screens show "Not heard from" beside "Paused" or "Stopped" when `heard_from` is false (RunnerList.tsx:55-58), and the words of the three request steps (words.ts). Tests in app/tests/ui/runners.test.ts.
+- T-RUN01-03. In the tick (runner.mjs:881-885): a held item stays held at a pause, and the runner does not drop it when its lease is renewed; for a held item whose step is `waiting_on_request`, the runner reads its request and ends the item by F2; for a held item that a person stopped, or for each held item while the stop switch is set, the runner turns auto-merge off and reads it back when auto-merge is on (F3). The codes above in MERGE_STEPS. Tests in app/tests/cli/cyberos_runner.test.ts as T-RUN01-03 says.
+- F4 changes no code. The operator's guide of T-RUN01-04 names the Workflows permission as section 2 F4 says.
+
+## 4. Readings
+
+R-a. Baseline D-077 and spec REQ-RUN-01 say that the runner "stops at its stop switch before its next push, merge or record write". The reading: a record write is a write of the work's results (progress, evidence, a request, a report). The heartbeat records that the runner lives and renews its leases; it writes no result of the work. Revision v0.30 used the same reading for the spending report, which the API takes in every state because it records money already spent (REQ-RUN-07). So F1 needs no baseline delta. Stephen confirms this reading with his Gate 1 verdict.
+
+R-b. Turning auto-merge off (F3) is not a push, a merge or a record write. It stops a merge that the code host would make. So F3 agrees with D-077 and REQ-RUN-01, and needs no baseline delta.
+
+## 5. Questions for Stephen
+
+Q-A (run01-workflows-cyberos, DEC-534). The facts:
+- The runner works under the agent account (baseline D-075, D-077). In CyberSkill's installation that account is cyberskill-agent (`[roles] agent_account` in sdd/sdd.toml; plan section 29). So the runner's token is a second token of the same account as the token of DEC-440.
+- DEC-440: from the merge of SDD-MERGE-01's second pull request, Stephen commits and pushes each change under `.github/workflows/`, because a workflow on an unmerged branch made a passing `review-evidence` check run (R-67, PRG-2991). Spec REQ-MERGE-04: until the read-back of T-MERGE01-18, DEC-440 holds, also while an account holds GOD. T-MERGE01-17 (the probe) and T-MERGE01-18 are not started.
+- `[roles] god` lists only Stephen, so the runner may serve cyberos now (REQ-RUN-02 forbids only a repository whose `[roles] god` lists its login).
+- A pull request of the runner that changes `.github/` is dangerous: it merges only with S's grant, Stephen's approval and a code owner's approval. But the pushed workflow runs on the push, with the repository's secrets, before any review.
+
+The question: may the token of CyberSkill's own runner hold Workflows on cyberos before the read-back of T-MERGE01-18?
+- Option A (recommended): no; on cyberos only from the read-back of T-MERGE01-18, and at once on other repositories. Good: DEC-440 and REQ-MERGE-04 stay as they are; no workflow runs on cyberos that Stephen did not push until the probe shows that GitHub does not count a branch workflow's check run. Bad: until T-MERGE01-18, the runner cannot change the CI of cyberos, and a person pushes those changes.
+- Option B: yes, at once. Good: the runner can change the CI of cyberos now. Bad: it sets aside DEC-440 and REQ-MERGE-04 for that token, so it needs a recorded override of Stephen; a misled coding agent can make the runner push a workflow that reads the secrets of cyberos, before the probe of T-MERGE01-17 has run.
+
+With his Gate 1 verdict Stephen also approves the code names and the analyst's choices of section 6, and the readings of section 4.
+
+## 6. What text cannot settle, and the analyst's choices
+
+- Baseline deltas: none, on the readings of section 4.
+- The analyst's choices in the wording, for Gate 1:
+  - The code names `request_granted`, `request_declined`, `request_closed`, `auto_merge_off_at_stop` and `auto_merge_still_on` (DEC-532 and DEC-533 leave the names to this revision).
+  - The states: `request_granted` takes `done`, because the runner's part ends as planned. `request_declined` and `request_closed` take `stopped`, as the codes of revision v0.31 that end an item without its result do. Audit finding M-2 (which state an ending that is not a success takes) is not answered (section 7). A later answer to it can change these states.
+  - A withdrawn or stale request: DEC-532 names only a grant and a decline. A request that is withdrawn or stale is no longer pending and will get no decision, so without a code the item would wait for all time again. The analyst adds `request_closed`.
+  - A cap at the end of a request: the API refuses `report_work_item` while a cap or the shared budget is reached. Then the runner keeps the item and the step, and reports it at the first tick at which the API takes the report.
+  - Auto-merge at a cap: DEC-533 names a person's stop and the stop switch, not a cap. At a cap the runner keeps watching its pull request (DEC-531), and REQ-MERGE-03 (`required_check_failed`, the update of a moved base) still applies; a report that the API refuses waits as above.
+  - How the runner sees a stop: at each tick it reads each held work item (`GET /api/v1/work-items/:id`) and its own write refusals (the heartbeat's answer). A work item that a person stopped reads `stopped`; the stop switch reads as the refusal `runner_stopped`.
+  - The heartbeat route passes the API's runner check (`RUNNER_CHECK_EXEMPT`), as the spending report does. It is still refused for a caller that is not the agent account of a runner, and it still renews no lease of a project that the account left.
+
+## 7. Items reviewed and not included
+
+These findings of the same audit need no answer of Stephen, or are not asked yet. This revision does not include them:
+- H-1 (the runner reads the work item only at the start of a tick): a code fix within the approved texts, in T-RUN01-03 (a check before each code-host and API write, and a refusal field from `report_runner_spend`). F3 adds only the part about auto-merge.
+- M-2 (an ending that is not a success shows "Done"): the audit says that it needs a decision. It is not asked yet. No text here.
+- L-1 to L-8: code and comment fixes, before the next Gate 2 candidate (DEC-408). L-5 (a failed required check on a dangerous pull request) and L-6 (the cause behind `paused_at_cap`) can need text in a later revision.
+
+## 8. Path to governing and the build work (ordered, no dates; DEC-359)
+
+1. Stephen answers Q-A of section 5. The decision row closes run01-workflows-cyberos and names the variant of F4.
+2. Independent text review rounds of this manifest until none is open at any severity (DEC-408).
+3. The analyst writes the approved-text changes of section 3 as the package candidate, with the variant of F4 that Stephen named, with independent review rounds to 0 high, 0 medium and 0 low. The package row closes spec-debt-DEC-531 to spec-debt-DEC-534.
+4. The Gate 1 question names the package commit, the scope SDD-RUN-01 and one-person mode with the overrides of DEC-283. Stephen's verdict row closes rev033-gate1.
+5. Build, in a pull request from impl/first-wave: the migration and code of section 3 in T-RUN01-01, T-RUN01-02 and T-RUN01-03, with their tests. A change of app/cli/runner.mjs or app/cli/runner_merge.mjs is a dangerous pull request (RUNNER_GRANT_FILES), so it merges after Stephen's approval.
+
+## 9. Review history
+
+Candidate 1. Self-review by the analyst of each citation (file and line at 8c6129d31 for the approved texts, at 598bb4c6f for the code), and a check that each quoted anchor occurs once in its file. No independent round has run yet.
