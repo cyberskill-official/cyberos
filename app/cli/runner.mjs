@@ -530,11 +530,13 @@ export async function advance(r, h) {
   }
   const s = await mergeStep({ host: r.host, repo: h.item.repository, pr: h.pr, cond: h.cond, head: h.condFor.head, base: h.item.base_branch,
     agentAccount: h.agentAccount, mayWrite: r.api.mayWrite, raised: r.api.raised, review: (head) => reviewHead(r, h, head),
-    update: () => updateBranch(r, h) });
+    update: () => updateBranch(r, h), checkOffFor: h.checkOffFor ?? null });
   h.last = s;
   if (s.step === "stopped") return s;   // no write while the runner may not write; the next tick reads the switch again
-  // auto-merge is off now, so a later tick reports the stop again from the phase when this report is refused (revision v0.32 F1)
+  // Auto-merge is off now. When the API refuses this report, a later tick reports the stop again from the phase (revision v0.32 F1).
   if (s.step === "required_check_failed") { h.phase = s.step; h.error = s.why ?? ""; }
+  // The read-back still showed auto-merge on. The next tick reads the checks of this head again before it can turn auto-merge on.
+  if (s.step === "not_pushed" && s.check) h.checkOffFor = s.head;
   if (s.step === "head_moved" || s.step === "base_updated") h.condFor = null;   // the next tick judges the new head
   await reportStep(r, h, s.step, s.why ?? "");
   return s;
@@ -883,8 +885,8 @@ export async function runnerTick(r) {
       if (h.reported === "waiting_on_request") continue;   // a request of the agent: the work item waits on it (REQ-RUN-07)
       if (await r.api.mayWrite()) continue;
       if (h.phase && MERGE_STEPS[h.phase]?.via === "phase") {
-        const extra = h.phase === "agent_stopped" ? `(${h.refusal})` : ["failed", "deliver_failed", "runner_login_holds_god", "evidence_other_project", "required_check_failed"].includes(h.phase)
-          ? String(h.error ?? "").slice(0, 500) : h.phase === "no_repository" ? h.item.repository : "";
+        const x = MERGE_STEPS[h.phase].extra;
+        const extra = x === "refusal" ? `(${h.refusal})` : x === "error" ? String(h.error ?? "").slice(0, 500) : x === "repository" ? h.item.repository : "";
         await reportStep(r, h, h.phase, extra);
         continue;
       }

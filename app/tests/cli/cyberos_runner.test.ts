@@ -1646,6 +1646,64 @@ describe("revision v0.32 F1 (DEC-529): a required check that fails while auto-me
     await stoppedFor(s, id, GATE_CHECK);
   });
 
+  it("L-1 of 9070ea28d: auto-merge off after a read-back that still showed it on: the next tick stops the item and does not turn auto-merge on", async () => {
+    const { s, id, head } = await heldOn();
+    s.h.st.checks.set(head, [{ name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    const read = s.h.host.pullRequest;
+    let stale = 0;
+    s.h.host.disableAutoMerge = async (_repo, n) => { s.h.log.push("auto-merge-off"); s.h.st.prs.get(n)!.autoMerge = false; stale = 1; };
+    // the first read after the off write still shows auto-merge on
+    s.h.host.pullRequest = async (repo, n) => { const p = await read(repo, n); if (stale === 1) { stale = 2; return { ...p, autoMerge: true }; } return p; };
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:not_pushed\] /);
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    expect(s.h.log).not.toContain("auto-merge");
+    expect(s.h.st.autoMerged).toEqual([head]);
+    const w = await itemOf(id);
+    expect(w.state).toBe("stopped");
+    expect(w.progress).toMatch(/^\[runner:required_check_failed\] .*The required check gate failed/);
+  });
+
+  it("L-2 of 9070ea28d: with the stop switch set, the F1 read writes nothing: auto-merge stays on and the step is stopped", async () => {
+    const { s, id, head } = await heldOn();
+    s.h.st.checks.set(head, [{ name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    const h = s.r.held.get(id)!;
+    const step = await mergeStep({ host: s.h.host, repo: s.fx.repo, pr: 1, cond: h.cond!, head, base: "main", agentAccount: s.a.id,
+      mayWrite: async () => "agent:runner_stopped", raised: s.r.api.raised, review: async () => ({}), update: async () => ({ step: "base_updated" }) });
+    expect(step).toMatchObject({ step: "stopped", refusal: "agent:runner_stopped" });
+    expect(s.h.log).not.toContain("auto-merge-off");
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+  });
+
+  it("L-2 of 9070ea28d: a refused report of required_check_failed is reported again from the phase, and auto-merge stays off", async () => {
+    const { s, id, head } = await heldOn();
+    s.h.st.checks.set(head, [{ name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    const report = s.r.api.report;
+    let refuse = true;
+    s.r.api.report = async (w, state, progress, requestId) => {
+      if (refuse && String(progress).startsWith("[runner:required_check_failed]")) { refuse = false; throw new Error("the API refused the report"); }
+      return report(w, state, progress, requestId);
+    };
+    await runnerTick(s.r);
+    expect(s.r.held.has(id)).toBe(true);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    expect(s.h.log).not.toContain("auto-merge");
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    const w = await itemOf(id);
+    expect(w.state).toBe("stopped");
+    expect(w.progress).toMatch(/^\[runner:required_check_failed\] .*The required check gate failed/);
+  });
+
+  it("L-3 of 9070ea28d: each code that a later tick reports again from the phase declares what it adds", () => {
+    const phase = Object.entries(MERGE_STEPS).filter(([, v]) => v.via === "phase");
+    expect(Object.fromEntries(phase.map(([k, v]) => [k, v.extra ?? null]))).toEqual({ failed: "error", no_repository: "repository", not_started: null,
+      agent_stopped: "refusal", deliver_failed: "error", evidence_other_project: "error", runner_login_holds_god: "error", required_check_failed: "error",
+      base_conflict: null });
+  });
+
   it("checks that pass keep auto-merge on, and the code host's merge ends the item with merged", async () => {
     const { s, id, head } = await heldOn();
     green(s.h, head, s.fx);
