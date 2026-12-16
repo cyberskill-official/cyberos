@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-534)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-535)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 346 quy tắc, 145 ghi nhận, 42 kỹ thuật nội bộ. 209 mục còn hiệu lực, 194 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 347 quy tắc, 145 ghi nhận, 42 kỹ thuật nội bộ. 209 mục còn hiệu lực, 194 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (98 mục)
+## Nên xem lại trước (99 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -108,6 +108,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-523 - Một phiên AI thứ hai kiểm tra thay đổi của runner trước khi tự gộp
 - DEC-525 - Runner có khóa ký riêng
 - DEC-534 - Chìa khóa GitHub của runner được sửa quy trình CI
+- DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -3424,10 +3425,19 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-534 - Chìa khóa GitHub của runner được sửa quy trình CI
 - Loại: Bảo mật
-- Trạng thái: Đã quyết một phần; phần về kho mã cyberos chờ bạn trả lời (mục mở run01-workflows-cyberos)
+- Trạng thái: Đã quyết; phần về kho mã cyberos do DEC-535 quyết
 - Chuyện gì: Câu hỏi còn mở từ DEC-440: runner riêng của CyberSkill có được quyền sửa quy trình CI (quyền Workflows) không.
 - Đã quyết: Bạn chọn B, cho quyền (không phải lựa chọn được khuyên). Runner tự sửa được CI. Rủi ro: một agent bị dắt mũi có thể đẩy một quy trình đọc các bí mật của kho mã. PR sửa CI vẫn cần bạn cấp, bạn duyệt và một code owner duyệt. Có một chỗ vướng: DEC-440 nói chỉ bạn đẩy thay đổi CI của cyberos cho đến khi bài thử của T-MERGE01-18 xong, và runner dùng cùng tài khoản agent. Vì vậy quyền này áp dụng ngay cho các kho mã khác. Với cyberos, quyền chờ câu trả lời của bạn: trước hay sau T-MERGE01-18.
 - Nếu muốn đổi: A không cho quyền. Lợi: không có rủi ro lộ bí mật qua CI. Hại: mọi thay đổi CI của runner phải nhờ người đẩy.
+- Nên xem lại: có (bảo mật)
+
+### DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực từ dòng này (hành động GOD của bạn); câu chữ trong spec đi theo Gate 1 của bản sửa đổi v0.33
+- Chuyện gì: DEC-440 nói chỉ bạn đẩy thay đổi CI của cyberos cho đến khi bài thử của T-MERGE01-18 xong. Runner dùng cùng tài khoản agent, nên quyền sửa CI cho runner trên cyberos trái với DEC-440.
+- Đã quyết: Bạn chọn B, ngay bây giờ (không phải lựa chọn được khuyên). Đây là hành động GOD, bỏ qua DEC-440 và một câu của REQ-MERGE-04, chỉ cho chìa khóa của runner. Những điều giữ nguyên: chìa khóa của các phiên agent vẫn không có quyền sửa CI cho đến T-MERGE01-18; bạn vẫn tự đẩy mọi thay đổi CI không do runner làm; PR của runner sửa CI vẫn cần bạn cấp, bạn duyệt và một code owner duyệt. Bạn tự tạo hoặc mở rộng chìa khóa trên GitHub.
+- Rủi ro: một agent bị dắt mũi có thể đẩy một quy trình CI chạy ngay khi đẩy, đọc và gửi đi các bí mật của cyberos trước mọi review. Bài thử xem GitHub có chặn kết quả kiểm tra giả hay không (T-MERGE01-17) chưa chạy.
+- Nếu muốn đổi: A chỉ cho quyền trên cyberos sau T-MERGE01-18. Lợi: không có quy trình CI nào chạy trên cyberos mà bạn chưa đẩy. Hại: runner chưa tự sửa CI của cyberos được.
 - Nên xem lại: có (bảo mật)
 
 ## Bản sửa đổi v0.30 (Q1 đến Q24)
