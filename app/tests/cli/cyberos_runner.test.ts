@@ -2618,3 +2618,36 @@ describe("the review of d8ccaf3af: adopted items that a person stops, the start 
     expect(MERGE_STEPS.run_failed.via).toBe("log");
   });
 });
+
+// ---------- round 2 of the review of 1196a9cd6 (H-1) ----------
+describe("round 2 of the review of 1196a9cd6: no write for an adopted item that the runner no longer holds", () => {
+  it("H-1 (probe P8): a person stops an adopted dangerous item while the read-back still shows auto-merge on: the runner keeps the item, withdraws no request and reports nothing", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: DANGEROUS });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_grant");
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    Object.assign(s.h.st.prs.get(1)!, { autoMerge: true, autoMergeBy: APPROVER_LOGIN });   // a person turned auto-merge on
+    const disable = s.h.host.disableAutoMerge;
+    s.h.host.disableAutoMerge = async () => { s.h.log.push("auto-merge-off"); };   // the read-back stays on
+    await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);
+    const again = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, config: s.r.config, env: process.env });
+    const said: string[] = []; again.say = (x: string) => { said.push(x); };
+    await runnerTick(again);
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
+    s.inst.seen.length = 0;
+    await runnerTick(again);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);   // no withdrawal for an item that a person stopped
+    expect(s.inst.seen.filter((x) => x.method === "POST" && x.path !== "/api/v1/runners/me/heartbeat").map((x) => x.path)).toEqual([]);
+    expect([again.adopted.size, again.adopted.get(id)?.notHeld, again.restartChecked]).toEqual([1, true, false]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });
+    expect(said.some((x) => x.startsWith(`[runner:auto_merge_still_on] ${MERGE_STEPS.auto_merge_still_on.text} Work item ${id}`))).toBe(true);
+    // the code host turns auto-merge off again: the next tick lets the item go, and the request stays pending
+    s.h.host.disableAutoMerge = disable;
+    await runnerTick(again);
+    expect([again.adopted.size, again.restartChecked, s.h.st.prs.get(1)!.autoMerge]).toEqual([0, true, false]);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped" });
+  });
+});

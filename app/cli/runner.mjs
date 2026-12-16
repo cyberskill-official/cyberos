@@ -402,22 +402,26 @@ async function letGo(r, h) {
   return true;
 }
 
-/** autoMergeOffAtStop, with a failure of the code host logged as auto_merge_still_on (state audit L-2 of the v0.33 code). Gives true
- *  when auto-merge is off. Gives false when it is still on or the code host failed: the caller keeps the item, and the next tick
- *  tries again. */
+/** autoMergeOffAtStop, with a failure of the code host logged as auto_merge_still_on (state audit L-2 of the v0.33 code), at a stop
+ *  or at the end of a request. Gives true when auto-merge is off. Gives false when it is still on or the code host failed: the
+ *  caller keeps the item, and the next tick tries again. */
 async function offAtStop(r, h, cause, code) {
   try { return await autoMergeOffAtStop(r, h, cause, code); }
   catch (e) {
+    // a failure of the code host at a stop or at the end of a request: the same log code as a read-back that still shows auto-merge on
     r.say(`[${codeText("auto_merge_still_on")}] ${MERGE_STEPS.auto_merge_still_on.text} Work item ${h.item.id}: ${cause}. ${e instanceof Error ? e.message : String(e)}`);
     return false;
   }
 }
 
-/** Auto-merge at a stop (revision v0.33, DEC-533; spec REQ-MERGE-03; plan section 31 item 8): a person stopped the work item, or the
- *  stop switch is set. When the item's pull request is open with auto-merge on, the runner turns auto-merge off and reads it back.
- *  It makes no other write. It logs auto_merge_off_at_stop, or auto_merge_still_on when the read-back still shows auto-merge on.
- *  Gives true when auto-merge is off (or the item has no open pull request), false when the read-back still shows it on. A
- *  failure of the code host throws: the caller keeps the item, and the next tick tries again. */
+/** Auto-merge at a stop or at the end of a request (revision v0.33, DEC-532, DEC-533; spec REQ-MERGE-03; plan section 31 item 8).
+ *  The callers are these:
+ *  - A person stopped the work item, or the stop switch is set (code auto_merge_off_at_stop).
+ *  - The request that the coding agent asked for ended (code auto_merge_off_at_request_end; endAgentRequest).
+ *  When the item's pull request is open with auto-merge on, the runner turns auto-merge off and reads it back. It makes no other
+ *  write. It logs `code`, or auto_merge_still_on when the read-back still shows auto-merge on. Gives true when auto-merge is off
+ *  (or the item has no open pull request), false when the read-back still shows it on. A failure of the code host throws: the
+ *  caller keeps the item, and the next tick tries again. */
 async function autoMergeOffAtStop(r, h, cause, code = "auto_merge_off_at_stop") {
   if (!h.pr) return true;
   const repo = h.item.repository;
@@ -979,12 +983,15 @@ async function reportRestarted(r, self) {
   for (const h of r.adopted.values()) {
     if (h.pr === undefined) h.pr = (await r.host.findPullRequest(h.item.repository, h.branch)) ?? null;
   }
-  // an adopted item that the runner no longer holds (review H-1 and M-1 of d8ccaf3af): after a person's stop the runner turns
-  // auto-merge off and reads it back, also at a cap. Then it lets the item go. When the read-back still shows auto-merge on, it keeps
-  // the item and tries again at the next tick.
+  // an adopted item that the runner no longer holds (review H-1 and M-1 of d8ccaf3af): the runner marks it (notHeld), so that the
+  // report loop below writes nothing for it (round 2 H-1 of 1196a9cd6). After a person's stop the runner turns auto-merge off and
+  // reads it back, also at a cap. Then it lets the item go. When the read-back still shows auto-merge on, it keeps the item and
+  // tries again at the next tick.
   for (const [id, h] of [...r.adopted]) {
     const w = items.find((x) => x.id === id);
     if (w && w.claimed_by === self.id && HELD_STATES.includes(w.state)) continue;
+    h.notHeld = true;
+    h.notHeldState = w ? w.state : "not readable by the agent account";
     if (w?.state === "stopped" && !(await offAtStop(r, h, "a person stopped the work item"))) continue;
     r.adopted.delete(id);
   }
@@ -994,7 +1001,12 @@ async function reportRestarted(r, self) {
   if (refusal) return false;
   let ok = true;
   for (const h of [...r.adopted.values()]) {
+    // no write for an item that the runner no longer holds: the loop above lets it go at a later tick
+    if (h.notHeld) { ok = false; continue; }
     try {
+      // the read of the work item before the withdrawal (round 2 H-1 of 1196a9cd6): a person can stop it after the list was read
+      const held = await holdsItem(r, h);
+      if (held !== true) { if (held === false) h.notHeld = true; ok = false; continue; }
       await withdrawOwnDangerous(r, h);
       if (await reportStep(r, h, "restarted")) ok = false; else r.adopted.delete(h.item.id);
     } catch (e) { ok = false; r.say(`[${codeText("step_failed")}] ${MERGE_STEPS.step_failed.text} Work item ${h.item.id}: ${e instanceof Error ? e.message : String(e)}`); }

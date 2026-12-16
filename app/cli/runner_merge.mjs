@@ -135,10 +135,10 @@ export const MERGE_STEPS = {
   auto_merge_off_at_stop: { done: false, waits: false, via: "log", text: "A person stopped the work item, or the stop switch is set, while auto-merge was on. The runner turned auto-merge off and read it back. It made no other write on the code host." },
   // the end of the request that the coding agent asked for (state audit L-5 of the v0.33 code): this is not a stop
   auto_merge_off_at_request_end: { done: false, waits: false, via: "log", text: "The request that the coding agent asked for ended while auto-merge was on. The runner turned auto-merge off and read it back before it reported the end. It made no other write on the code host." },
-  auto_merge_still_on: { done: false, waits: false, via: "log", text: "The runner tried to turn auto-merge off at a stop. The read-back still shows auto-merge on, or the code host failed. The runner tries again at its next tick." },
+  auto_merge_still_on: { done: false, waits: false, via: "log", text: "The runner tried to turn auto-merge off at a stop or at the end of a request. The read-back still shows auto-merge on, or the code host failed. The runner tries again at its next tick." },
   // codes for log lines that had no code (state audit L-2 of the v0.33 code). Other such lines use an existing code:
-  // auto_merge_still_on for a failure of the code host at a stop, and agent_stopped for the stop of the coding agent.
-  pull_request_ended_at_stop: { done: false, waits: false, via: "log", text: "The runner turned auto-merge off at a stop, and the read-back shows the pull request merged or closed. Auto-merge has no effect now." },
+  // auto_merge_still_on for a failure of the code host at a stop or at the end of a request, and agent_stopped for the stop of the coding agent.
+  pull_request_ended_at_stop: { done: false, waits: false, via: "log", text: "The runner turned auto-merge off at a stop or at the end of a request, and the read-back shows the pull request merged or closed. Auto-merge has no effect now." },
   request_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the request that the coding agent asked for, so the work item keeps the wait. The next tick reads the request again." },
   step_failed: { done: false, waits: false, via: "log", text: "A step of the work item failed. The runner tries the step again at its next tick." },
   run_failed: { done: false, waits: false, via: "log", text: "The run of the work item failed. The runner reports failed or deliver_failed, or it tries the step again at its next tick." },
