@@ -142,8 +142,9 @@ describe("the declaration equals the database (plan §6 row 91, the runner's par
     await rpc("set_runner_stop", [r, U.stephen, rid()]); seen.add(await stateOf(r));
     expect([...seen].sort()).toEqual([...RUNNER_STATES].sort());
   });
-  it("the spending report passes the reader's check in every state; a spending request for the own runner at a cap or the budget; the caps and the clear are approval routes", () => {
-    expect([...RUNNER_CHECK_EXEMPT]).toEqual(["/api/v1/runners/me/spend"]);
+  it("the spending report and the heartbeat pass the reader's check in every state; a spending request for the own runner at a cap or the budget; the caps and the clear are approval routes", () => {
+    // revision v0.33, DEC-531 (ADR-019 point 4): the heartbeat is the third write that passes in other states
+    expect([...RUNNER_CHECK_EXEMPT]).toEqual(["/api/v1/runners/me/spend", "/api/v1/runners/me/heartbeat"]);
     // revision v0.30, Q5b A (ADR-019 point 4): a cap or the shared budget, never the stop switch
     expect([RUNNER_SPENDING_REQUEST_ROUTE, [...RUNNER_SPENDING_REQUEST_REFUSALS]]).toEqual(["POST /api/v1/requests", ["runner_cap_reached", "runner_budget_reached"]]);
     const id = randomUUID();
@@ -549,9 +550,11 @@ describe("a GOD act that names a runner's rule code sets it aside (AC-89; ADR-01
     await rpc("clear_runner_stop", [r, U.stephen, rid()]);
     await spendAs(a, 1);
     await inAct(["agent:runner_cap_reached"], "users", a.id, async () => {
-      expect((await rpc("heartbeat_runner", [a.id, rid()])).status).toBe("renewed");
+      expect((await rpc("claim_work_item", [a.id, rid()])).status).toBe("none");
     });
-    await expect(rpc("heartbeat_runner", [a.id, rid()])).rejects.toThrow(/\[agent:runner_cap_reached\]/);
+    await expect(rpc("claim_work_item", [a.id, rid()])).rejects.toThrow(/\[agent:runner_cap_reached\]/);
+    // the heartbeat checks no refusal (revision v0.33, DEC-531): it renews with no act
+    expect((await rpc("heartbeat_runner", [a.id, rid()])).status).toBe("renewed");
   });
   it("an act sets aside only the codes it names: a runner stopped and at its cap, an act naming only agent:runner_stopped, is refused agent:runner_cap_reached (review of 8ed0ce58e, H-1)", async () => {
     const a = await newAgent("GOD two refusals agent");
@@ -562,9 +565,8 @@ describe("a GOD act that names a runner's rule code sets it aside (AC-89; ADR-01
     await inAct(["agent:runner_stopped"], "users", a.id, async () => {
       await expect(rpc("claim_work_item", [a.id, rid()])).rejects.toThrow(/\[agent:runner_cap_reached\]/);
     });
-    await inAct(["agent:runner_stopped"], "users", a.id, async () => {
-      await expect(rpc("heartbeat_runner", [a.id, rid()])).rejects.toThrow(/\[agent:runner_cap_reached\]/);
-    });
+    // the heartbeat checks no refusal (revision v0.33, DEC-531): a stopped runner at its cap renews with no act
+    expect((await rpc("heartbeat_runner", [a.id, rid()])).status).toBe("renewed");
     await inAct(["agent:runner_stopped", "agent:runner_cap_reached"], "users", a.id, async () => {
       expect((await rpc("claim_work_item", [a.id, rid()])).status).toBe("none");
     });
@@ -655,5 +657,83 @@ describe("migration 0208: the runner reports stopped, and the runner view gives 
     expect([(await view()).write_refusal, (await view()).write_refusals]).toEqual(["agent:runner_cap_reached", ["agent:runner_cap_reached", "agent:runner_budget_reached"]]);
     await rpc("set_runner_stop", [r, U.stephen, rid()]);
     expect((await view()).write_refusals).toEqual(["agent:runner_stopped", "agent:runner_cap_reached", "agent:runner_budget_reached"]);
+  });
+});
+
+describe("revision v0.33 F1 (DEC-531): the heartbeat in every state of the runner (REQ-RUN-05, REQ-RUN-07; ADR-019 point 4; migration 0210)", () => {
+  const beat = (a: Agent) => asAgent(() => res(heartbeat(send("POST", "/api/v1/runners/me/heartbeat", { requestId: randomUUID() }, bearer(a.credential)))));
+  /** Each column of the runner and of its work items, as text: the test compares them before and after a heartbeat. */
+  const rows = async (runner: string) => ({
+    runner: (await q<Record<string, unknown>>(`select to_jsonb(r) as j from runners r where id = $1`, [runner]))[0].j as Record<string, unknown>,
+    items: (await q<{ j: Record<string, unknown> }>(`select to_jsonb(w) as j from work_items w where claimed_by = $1 order by id`, [runner])).map((x) => x.j),
+  });
+  const heldState = async (id: string) => (await q<{ s: string }>(`select work_item_state(w) as s from work_items w where id = $1`, [id]))[0].s;
+  // each pause: the stop switch, a cap reached, the shared budget reached
+  // each pause, and its end: the stop switch, a cap reached, the shared budget reached
+  const pauses: [string, (a: Agent, r: string) => Promise<void>, string, (r: string) => Promise<void>][] = [
+    ["the stop switch", async (_a, r) => { await rpc("set_runner_stop", [r, U.stephen, rid()]); }, "agent:runner_stopped",
+      async (r) => { await rpc("clear_runner_stop", [r, U.stephen, rid()]); }],
+    ["a cap", async (a) => { await spendAs(a, 1); }, "agent:runner_cap_reached",
+      async (r) => { await q(`update runners set daily_cap_usd = 100 where id = $1`, [r]); }],
+    ["the shared budget", async () => {
+      const s = await rpc("allowance_status", []);
+      await q(`update org_policy set cap_usd = $1 where id = 1`, [Number(s.reserved_usd) + Number(s.settled_usd) + Number(s.runner_usd)]);
+    }, "agent:runner_budget_reached", async () => { await q(`update org_policy set cap_usd = 100000 where id = 1`); }],
+  ];
+  for (const [name, pause, code, end] of pauses) {
+    it(`at ${name} the heartbeat passes the reader, sets last_seen_at and renews the lease; the held item does not read queued and no runner claims it`, async () => {
+      const a = await newAgent(`Pause agent ${name}`);
+      const r = (await setReady(a.id, { dailyCapUsd: 1, monthlyCapUsd: 1000 })).body.runner.id as string;
+      const w = await workItem(a);
+      expect((await claimAs(a)).body.work_item.id).toBe(w);
+      await pause(a, r);
+      expect((await claimAs(a)).body.reason).toBe(code);   // a claim is still refused
+      // the lease would end in a minute, and the runner was last heard from 14 minutes ago
+      await q(`update work_items set lease_until = now() + interval '1 minute' where id = $1`, [w]);
+      await q(`update runners set last_seen_at = now() - interval '14 minutes' where id = $1`, [r]);
+      const before = await rows(r);
+      const h = await beat(a);
+      expect([h.status, h.body.status, h.body.runner.heard_from, h.body.runner.write_refusals[0]]).toEqual([200, "renewed", true, code]);
+      const after = await rows(r);
+      // the heartbeat changes runners.last_seen_at and the lease_until and updated_at of the held work items, and nothing else
+      const others = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+      expect(others(after.runner, ["last_seen_at"])).toEqual(others(before.runner, ["last_seen_at"]));
+      expect(after.runner.last_seen_at).not.toEqual(before.runner.last_seen_at);
+      expect(after.items.map((x) => others(x, ["lease_until", "updated_at"]))).toEqual(before.items.map((x) => others(x, ["lease_until", "updated_at"])));
+      const until = (await q<{ m: number }>(`select extract(epoch from lease_until - now()) / 60 as m from work_items where id = $1`, [w]))[0].m;
+      expect(Number(until)).toBeGreaterThan(14);
+      // the item is still held: it does not read queued, and after the pause no claim takes it again
+      expect(await heldState(w)).toBe("claimed");
+      await end(r);
+      expect((await claimAs(a)).body.status).toBe("none");
+      expect(await q<{ c: string }>(`select claimed_by::text as c from work_items where id = $1`, [w])).toEqual([{ c: r }]);
+    });
+  }
+  it("heard_from is false after 15 minutes of silence also while the runner is paused or stopped; runner_state calls runner_heard_from", async () => {
+    const a = await newAgent("Silent paused agent");
+    const r = (await setReady(a.id, { dailyCapUsd: 1, monthlyCapUsd: 1000 })).body.runner.id as string;
+    const view = async () => (await rpc("runners_view", [U.stephen])).runners.find((x: { id: string }) => x.id === r);
+    await beat(a);
+    expect([(await view()).state, (await view()).heard_from]).toEqual(["working", true]);
+    await q(`update runners set last_seen_at = now() - interval '16 minutes' where id = $1`, [r]);
+    expect([(await view()).state, (await view()).heard_from]).toEqual(["not_heard_from", false]);
+    await spendAs(a, 1);   // the spending report sets last_seen_at too
+    await q(`update runners set last_seen_at = now() - interval '16 minutes' where id = $1`, [r]);
+    expect([(await view()).state, (await view()).heard_from]).toEqual(["paused_at_cap", false]);
+    await rpc("set_runner_stop", [r, U.stephen, rid()]);
+    expect([(await view()).state, (await view()).heard_from]).toEqual(["stopped", false]);
+    expect((await beat(a)).status).toBe(200);
+    expect([(await view()).state, (await view()).heard_from]).toEqual(["stopped", true]);
+    // one function decides it: runner_state and runner_json call runner_heard_from, and neither tests last_seen_at itself
+    for (const fn of ["runner_state", "runner_json"]) {
+      const src = (await q<{ s: string }>(`select string_agg(prosrc, ' ') as s from pg_proc where proname = $1`, [fn]))[0].s;
+      expect([fn, src.includes("runner_heard_from(r)"), /last_seen_at\s*(<|>|is null|is not null)/.test(src)]).toEqual([fn, true, false]);
+    }
+  });
+  it("the heartbeat is still refused for a caller that is not the agent account of a runner", async () => {
+    const free = await newAgent("No runner heartbeat agent");
+    const h = await beat(free);
+    expect(h.status).toBe(404);
+    await expect(rpc("heartbeat_runner", [member, rid()])).rejects.toThrow(/\[core:record_missing\]/);
   });
 });

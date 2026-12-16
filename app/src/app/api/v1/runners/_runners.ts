@@ -15,6 +15,9 @@ export type Runner = {
   profile_id: string | null; profile_name: string | null; profile_enabled: boolean;
   daily_cap_usd: number | null; monthly_cap_usd: number | null; profile_limit_confirmed_at: string | null;
   stop_set_at: string | null; stop_set_by: string | null; last_seen_at: string | null;
+  /** Whether the runner was heard from in the last 15 minutes (runner_heard_from, migration 0210; REQ-RUN-05). The heartbeat sets
+   *  last_seen_at in every state, so the screens show "not heard from" also beside the state paused at a cap or stopped. */
+  heard_from: boolean;
   state: RunnerState; refusal: `agent:${RunnerRefusal}` | null; write_refusal: `agent:${RunnerRefusal}` | null;
   write_refusals: `agent:${RunnerRefusal}`[];
   /** Whether the daily cap and the monthly cap are reached now (runner_caps_reached, migration 0209). The runner reads the period
