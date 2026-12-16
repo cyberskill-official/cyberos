@@ -2,7 +2,7 @@
 id: REC-RUN01-DEV-001
 kind: completion annex
 date: 2026-12-16
-status: the files of T-RUN01-01 to T-RUN01-04 outside their Files column, and the placement of migrations 0208 to 0210, as at ecea6d891 (impl/first-wave after PR #717); closes the open item run01-v031-placement (PRG-4006); cited by the analyst rows that close it
+status: the files of T-RUN01-01 to T-RUN01-04 outside their Files column, and the placement of migrations 0208 to 0210, as at ecea6d891 (impl/first-wave after PR #717); and, in the section 'PR #719' (PRG-4176), those of PR #719 (merge ec4423f24); closes the open item run01-v031-placement (PRG-4006); cited by the analyst rows that close it
 derives_from: tasks v0.47 section 0 "Planned files" (tasks.md:19); tasks v0.47 section 37; revision v0.31 section 3; revision v0.33 section 3
 owner: Claude (analyst per DEC-041)
 ---
