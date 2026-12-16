@@ -139,7 +139,7 @@ State audit (agent, not human) - head 0d43a92bc5d3f9de4348caa7ce0d91d8a69c1b88: 
 
 ## Record
 
-The analyst session of 2026-12-17 (Claude) copied this report from the auditor's final message of 2026-12-16 to this file, for the Gate 2 manifest of SDD-RUN-01. It removed only the local scratch paths. The probe files were in a scratch folder and are not stored. The findings and the counts are as the auditor wrote them. The progress rows PRG-4118 and PRG-4138 to PRG-4141 give the counts and the fixes.
+The analyst session of 2026-12-17 (Claude) copied this report from the auditor's final message of 2026-12-16 to this file, for the Gate 2 manifest of SDD-RUN-01. It removed only the local scratch paths, and the first line takes the heading form of the earlier audit record; the auditor wrote "Agent audit. This is not a human review and not an approval." The probe files were in a scratch folder and are not stored. The findings and the counts are as the auditor wrote them. The progress rows PRG-4118 and PRG-4138 to PRG-4141 give the counts and the fixes.
 
 ## Fixes
 
