@@ -335,16 +335,14 @@ export function approvalAt(reviews, o) {
 }
 
 /** The first failed required check of the head commit of a dangerous pull request, or null (revision v0.34 G1, DEC-537). The rule
- *  is the rule of failedRequiredCheck, with one change for the review check (REVIEW_CHECK):
- *  - A review-evidence check run counts only when it started after `approvedAt`, the time at which the approval covered the head.
- *  - A review-evidence commit status counts only when it was set after `approvedAt`.
- *  An earlier failed run keeps the wait: the repository runs the review check again on the approval. With no approval time, no
- *  review-evidence result counts. The checks of other names count at each time. */
+ *  is the rule of failedRequiredCheck, with one change: a review-evidence check run (REVIEW_CHECK) counts only when it started
+ *  after `approvedAt`, the time at which the approval covered the head. An earlier failed run keeps the wait: the repository runs
+ *  the review check again on the approval. With no approval time, no review-evidence check run counts. A commit status of each
+ *  name, and the check runs of other names, count at once (REQ-MERGE-03 v0.43; review round 3 M-1 of 292ee0ce3). */
 export function failedDangerousCheck(required, runs, statuses, approvedAt) {
   const since = approvedAt == null ? NaN : Date.parse(approvedAt);
   const after = (t) => !Number.isNaN(since) && typeof t === "string" && Date.parse(t) > since;
-  return failedRequiredCheck(required, (Array.isArray(runs) ? runs : []).filter((c) => c?.name !== REVIEW_CHECK || after(c.started_at)),
-    (Array.isArray(statuses) ? statuses : []).filter((x) => x?.context !== REVIEW_CHECK || after(x.at)));
+  return failedRequiredCheck(required, (Array.isArray(runs) ? runs : []).filter((c) => c?.name !== REVIEW_CHECK || after(c.started_at)), statuses);
 }
 
 /** The words of the progress of required_check_failed: what the runner did first (revision v0.34 G1). The screen reads

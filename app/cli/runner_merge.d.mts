@@ -7,7 +7,7 @@ export type Findings = { head: string; high: number; medium: number; low: number
 export type IssueComment = { id?: number; login: string; body: string; created_at: string | null; updated_at: string | null };
 export type Review = { login: string; state: string; commit: string; at?: string };
 export type CheckRun = { id?: number; name: string; status?: string; conclusion: string | null; started_at?: string | null };
-export type CommitStatus = { context: string; state: string; at?: string | null };
+export type CommitStatus = { context: string; state: string };
 export type CodeHost = {
   login(): Promise<string>;
   requiredChecks(repo: string, branch: string): Promise<string[]>;

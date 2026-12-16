@@ -1780,7 +1780,7 @@ describe("revision v0.32 F1 (DEC-529): a required check that fails while auto-me
       return Response.json({});
     };
     const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
-    expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: GATE_CHECK, state: "failure", at: null }, { context: REVIEW_CHECK, state: "pending", at: null }]);
+    expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: GATE_CHECK, state: "failure" }, { context: REVIEW_CHECK, state: "pending" }]);
     expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: GATE_CHECK, status: "completed", conclusion: "success", started_at: null }]);
     expect(urls.map((u) => new URL(u).pathname)).toEqual([`/repos/example-org/repo/commits/${"c".repeat(40)}/status`, `/repos/example-org/repo/commits/${"c".repeat(40)}/status`,
       `/repos/example-org/repo/commits/${"c".repeat(40)}/check-runs`]);
@@ -2703,6 +2703,15 @@ describe("revision v0.34 G1: a failed required check of a dangerous pull request
     expect((await itemOf(id)).state).toBe("waiting_on_request");
   });
 
+  it("review round 3 M-1 (probe G1b): a review-evidence commit status of failure before the approval stops the item at once", async () => {
+    const { s, id, head } = await dangerousWaiting();
+    s.h.st.statuses.set(head, [{ context: REVIEW_CHECK, state: "failure" }]);
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.withdrawn]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringContaining(`The required check ${REVIEW_CHECK} failed: its latest commit status gives failure.`) });
+    expect(s.h.log.filter((x) => x === "auto-merge" || x === "auto-merge-off" || x === "merge")).toEqual([]);
+  });
+
   it("after the grant and the approval: no request to withdraw, the item stops with required_check_failed, and nothing merges", async () => {
     const { s, id, head } = await dangerousWaiting();
     const [req] = await requestsOf(s.a);
@@ -2754,12 +2763,13 @@ describe("revision v0.34 G1: a failed required check of a dangerous pull request
     expect(failedDangerousCheck(req, before, [], null)).toBeNull();
     expect(failedDangerousCheck(req, [{ ...before[0], started_at: AFTER }], [], APPROVED_AT)).toEqual({ name: REVIEW_CHECK, by: "check_run", result: "failure" });
     expect(failedDangerousCheck(req, [{ ...before[0], started_at: null }], [], APPROVED_AT)).toBeNull();
-    expect(failedDangerousCheck(req, [], [{ context: REVIEW_CHECK, state: "error", at: T0 }], APPROVED_AT)).toBeNull();
-    expect(failedDangerousCheck(req, [], [{ context: REVIEW_CHECK, state: "error", at: AFTER }], APPROVED_AT)).toEqual({ name: REVIEW_CHECK, by: "status", result: "error" });
+    // a commit status counts at once (review round 3 M-1 of 292ee0ce3), also before the approval and with no approval
+    expect(failedDangerousCheck(req, [], [{ context: REVIEW_CHECK, state: "error" }], APPROVED_AT)).toEqual({ name: REVIEW_CHECK, by: "status", result: "error" });
+    expect(failedDangerousCheck(req, [], [{ context: REVIEW_CHECK, state: "failure" }], null)).toEqual({ name: REVIEW_CHECK, by: "status", result: "failure" });
     expect(failedDangerousCheck(req, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "failure" }], [], null)).toEqual({ name: GATE_CHECK, by: "check_run", result: "failure" });
   });
 
-  it("githubHost gives the start time of a check run and the time of a commit status", async () => {
+  it("githubHost gives the start time of a check run", async () => {
     const fetchImpl: typeof fetch = async (input) => {
       const url = String(input);
       if (url.includes("/status?")) return Response.json({ statuses: [{ context: REVIEW_CHECK, state: "error", created_at: AFTER }] });
@@ -2767,7 +2777,7 @@ describe("revision v0.34 G1: a failed required check of a dangerous pull request
       return Response.json({});
     };
     const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
-    expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: REVIEW_CHECK, state: "error", at: AFTER }]);
+    expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: REVIEW_CHECK, state: "error" }]);
     expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: AFTER }]);
   });
 });

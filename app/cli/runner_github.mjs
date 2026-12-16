@@ -124,7 +124,7 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
      *  name (context). A page that has no list of statuses throws, so the caller fails closed. */
     async statuses(repo, sha) {
       const list = await pages(`${repoPath(repo)}/commits/${encodeURIComponent(sha)}/status?per_page=100`, (d) => listOnly(d?.statuses));
-      return list.map((x) => ({ context: x?.context, state: x?.state, at: x?.created_at ?? null }));
+      return list.map((x) => ({ context: x?.context, state: x?.state }));
     },
     async enableAutoMerge(repo, n, head) {
       const p = await this.pullRequest(repo, n);
