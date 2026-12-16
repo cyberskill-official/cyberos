@@ -16,13 +16,13 @@ S does these steps in the application, as the organization owner. The runner ope
 4. Choose the runner's AI profile. It must be a profile of S's catalog, evaluated and enabled as any profile is (REQ-RUN-04). Before S names the profile, S confirms that the provider's own spending limit on the runner's AI key is no higher than the daily cap. The screen asks for this confirmation (`agent:runner_limit_not_confirmed`). Without an enabled profile, the runner claims nothing (`agent:runner_profile_not_enabled`).
 5. Make the runner's code-host token (section 2) and register the runner's signing key (section 3).
 
-A work item is made on the Runners screen, panel "Make a work item", by S or by the approver of the project. It names the project, the repository, its base branch, the approved task and the instructions. A work item is heavy unless its maker marks it light (REQ-RUN-07).
+S or the approver of the project makes a work item on the Runners screen, panel "Make a work item". It names the project, the repository, its base branch, the approved task and the instructions. A work item is heavy unless its maker marks it light (REQ-RUN-07).
 
 ## 2. The code-host token
 
-The runner pushes with its own code-host token (REQ-RUN-02, ADR-019 point 5). On GitHub, make it as a fine-grained personal access token of the agent account. Select only the repositories that the runner works on. Set an expiry date, and replace the token before it ends.
+The runner pushes with its own code-host token (REQ-RUN-02, ADR-019 point 5). On GitHub, make it as a fine-grained personal access token of the agent account. Select only the repositories that the runner works on. Set an expiry date, and replace the token before it ends. S gives the token to the runner operator by a private channel.
 
-**The permissions it needs (tasks v0.45, revision v0.31 R6).** Give exactly these repository permissions:
+**The permissions it needs (tasks v0.45, revision v0.31 R6).** Give exactly these repository permissions. Give no account permission and no organization permission.
 
 | Permission | Access | What the runner does with it |
 |---|---|---|
@@ -37,7 +37,8 @@ A read-only permission is not a write right (REQ-RUN-02).
 
 **The permissions it must not hold.**
 
-- No Workflows permission. A workflow file that the runner pushes runs with the repository's secrets, so a misled coding agent could reach those secrets through it. REQ-RUN-02 allows Workflows write only on CyberSkill's own runner. REQ-MERGE-04 leaves that point open (open item dec440-runner-workflows), so CyberSkill's own runner also gets none until a decision row gives it.
+- No Workflows permission. A workflow file that the runner pushes runs with the repository's secrets, so a misled coding agent could reach those secrets through it. REQ-RUN-02 allows Workflows write only on CyberSkill's own runner. REQ-MERGE-04 leaves that decision open (open item dec440-runner-workflows, owner analyst). Until a decision row gives it, CyberSkill's own runner also gets none.
+- Without the Workflows permission, the code host refuses a push that changes a file under `.github/workflows/`. The runner tries the delivery five times, then ends the work item with `deliver_failed`. A person carries such a change.
 - No Administration permission, and no right to change rulesets or branch protection (REQ-RUN-02).
 - No Actions write (revision v0.31 R5). The runner reruns no check. When the base branch moved, it merges the base tip into its branch by a signed merge commit and pushes. That push starts new runs of the required checks (REQ-MERGE-03).
 - No database credential that can push, staging included. A database push that the work needs is an approval request that a person carries out (REQ-RUN-02).
@@ -47,13 +48,13 @@ A read-only permission is not a write right (REQ-RUN-02).
 - At start it reads `sdd/sdd.toml` on the default branch of each repository that its token can list, and of each repository of its config. A missing file or list is an empty list. When a list names its login (compared casefolded), or a file cannot be read or parsed, the runner does not start (`runner_login_holds_god`).
 - Before it works on a work item, at each new base tip and before each merge, it reads `[roles] god` of the base tip. When the list names its login, or the file cannot be read or parsed, it stops the work item with `runner_login_holds_god` and writes nothing more for it.
 
-While the agent account holds GOD in this repository, no runner runs here under its login (REQ-MERGE-05).
+While the agent account holds GOD in this repository, no runner runs here under its login (REQ-MERGE-05). Before S grants GOD to the agent account in a repository, S removes that repository from the runner's token. The runner reads `[roles] god` only at the base tip, so it does not see a grant that is not yet in that list (plan section 29, residual risks).
 
 ## 3. The runner's signing key
 
-The runner signs each commit that it pushes with its own SSH key (REQ-RUN-02, REQ-MERGE-02; revision v0.31 R4, DEC-525). The key is kept only on the runner host. The agent account's other signing key, for the sessions that Stephen directs, is never on the runner host (plan section 29).
+The runner signs each commit that it pushes with its own SSH key (REQ-RUN-02, REQ-MERGE-02; revision v0.31 R4, DEC-525). Only the runner host keeps the key. The agent account's other signing key, for the sessions that Stephen directs, is never on the runner host (plan section 29).
 
-**The operator makes the key on the host.** Run this as the runner's OS user (section 4). The key has no passphrase, because the runner signs with no SSH agent and no terminal. Its file mode protects it.
+**The operator makes the key on the host.** First make the runner's OS user and its folders (section 4, the first commands of your host kind). Then run this as the runner's OS user. The key has no passphrase, because the runner signs with no SSH agent and no terminal. Its file mode protects it.
 
 ```bash
 mkdir -p /srv/cyberos-runner/key && chmod 700 /srv/cyberos-runner/key
@@ -71,9 +72,9 @@ Give the path of the private key file, `/srv/cyberos-runner/key/signing`, as `si
 
 The runner runs the coding agent and the review session as a separate OS user, or in a container (REQ-RUN-06, REQ-RUN-08; DEC-522). The agent cannot read the runner's files, its process environment or its memory, and cannot write the runner's files or its git directory. The agent gets the work item's instructions and the AI key, and nothing else of the runner: not the agent account's credential, not the code-host token and not the signing key.
 
-**What the host needs.** Node.js 22 or later, git 2.38 or later (the runner uses `git merge-tree --write-tree`), Python 3.11 or later (the runner reads `sdd/sdd.toml` with `tomllib`), `ssh-keygen` and `tar`. The CLI package is `app/cli` of the release, and its command is `cyberos`.
+**What the host needs.** Node.js 22 or later, git 2.38 or later (the runner uses `git merge-tree --write-tree`), Python 3.11 or later (the runner reads `sdd/sdd.toml` with `tomllib`), `ssh-keygen` and `tar`. The CLI package is the folder `app/cli`, and its command is `cyberos`. The release archive does not hold `app/cli` or this guide, so take `app/cli` from the source tree at the release tag.
 
-**Three config keys run the isolation.** Each is a command as a list of strings, with no shell:
+**Four config keys run the isolation (`node` is optional).** Each of the first three is a command as a list of strings, with no shell:
 
 - `isolation.wrapper` starts the coding agent in its place. The runner runs `isolation.wrapper` + `agent` in the worktree.
 - `isolation.reviewWrapper` starts the review session in its place. The runner runs `isolation.reviewWrapper` + `review` in a new folder with the files of the head commit. The review session must not share an OS user with the coding agent. The runner gives the review session no `HOME`, so the review wrapper makes a new empty home folder as the review user. It never uses the runner's home folder.
@@ -86,6 +87,8 @@ The runner runs the coding agent and the review session as a separate OS user, o
 2. A sleeper process leaves its process group through the wrapper. Then the runner runs `isolation.killAll` and checks through the wrapper that the sleeper is gone.
 
 Then a program through `isolation.wrapper` writes a marker in its home folder and its temporary folder. A program through `isolation.reviewWrapper` must read neither marker and must find its own home folder empty.
+
+The probe does not test that the agent can write its worktree. When the default access rights of the `worktrees` folder are missing, the work item ends with `agent_failed` or `no_change`.
 
 When one check fails or cannot run, the runner refuses to start with `runner_not_isolated` and claims no work item. Its message names the wrapper and the check. Before each review session, the runner also checks that the review session's home folder is empty. If it is not, it starts no session, and the step is `review_failed`.
 
@@ -103,26 +106,28 @@ sudo mkdir -p /srv/cyberos-runner/store /srv/cyberos-runner/worktrees
 sudo chown -R cyberos-runner: /srv/cyberos-runner
 sudo chmod 700 /srv/cyberos-runner/store
 sudo chmod 711 /srv/cyberos-runner
-sudo setfacl -m u:cyberos-agent:rwx /srv/cyberos-runner/worktrees
 sudo setfacl -d -m u:cyberos-agent:rwx,u:cyberos-runner:rwx /srv/cyberos-runner/worktrees
 ```
 
-The runner makes each worktree under `worktrees`. The inherited access rights let the coding agent write there, and let the runner read and delete what the agent writes. The agent cannot enter `store`. The runner makes the review folder `/srv/cyberos-runner/store-review` itself, with mode 0711 (the config's `store` with `-review` at the end).
+The runner makes each worktree under `worktrees`. The default access rights (`setfacl -d`) pass to each new worktree. They let the coding agent write in its worktree, and let the runner read and delete what the agent writes. The agent has no write right on the worktrees folder itself.
 
-Put each AI key in a file that only its user can read, for example `/home/cyberos-agent/.ai-key` with owner `cyberos-agent` and mode 0600, and the same for `cyberos-review`. Then add the two wrapper scripts and the kill script, each owned by root with mode 0755:
+**Warning.** Do not give the agent a write right on the `worktrees` folder. With that right, the agent can put a symbolic link in place of its worktree, and the runner would then commit and push the files that the link names, its key folder included. The runner does not yet check that the worktree is the folder that it made. A code fix follows. The agent cannot enter `store`. The runner makes the review folder `/srv/cyberos-runner/store-review` itself, with mode 0711 (the config's `store` with `-review` at the end).
+
+Put each AI key in a file that only its user can read, outside the home folder that the program gets: for example `/etc/cyberos-runner/agent.key` with owner `cyberos-agent` and mode 0400, and `/etc/cyberos-runner/review.key` with owner `cyberos-review`. Each wrapper gives its program a new empty home folder for each run, so no run sees what an earlier run left. Then add the two wrapper scripts and the kill script, each owned by root with mode 0755:
 
 ```sh
 #!/bin/sh
-# /usr/local/libexec/cyberos-agent-env: runs as cyberos-agent. It gives the coding agent its AI key, then runs the program.
-MODEL_API_KEY=$(cat "$HOME/.ai-key") || exit 1
-export MODEL_API_KEY
+# /usr/local/libexec/cyberos-agent-env: runs as cyberos-agent. It makes a new empty home folder, gives the AI key, then runs the program.
+MODEL_API_KEY=$(cat /etc/cyberos-runner/agent.key) || exit 1
+HOME=$(mktemp -d) || exit 1
+export MODEL_API_KEY HOME
 exec "$@"
 ```
 
 ```sh
 #!/bin/sh
 # /usr/local/libexec/cyberos-review-env: runs as cyberos-review. It makes a new empty home folder, gives the AI key, then runs the program.
-MODEL_API_KEY=$(cat /home/cyberos-review/.ai-key) || exit 1
+MODEL_API_KEY=$(cat /etc/cyberos-runner/review.key) || exit 1
 HOME=$(mktemp -d) || exit 1
 export MODEL_API_KEY HOME
 exec "$@"
@@ -135,7 +140,7 @@ pkill -KILL -u cyberos-agent
 pkill -KILL -u cyberos-review
 for i in 1 2 3 4 5; do
   if ! pgrep -u cyberos-agent,cyberos-review >/dev/null; then
-    find /tmp -maxdepth 1 -user cyberos-review -name 'tmp.*' -exec rm -rf {} +
+    find /tmp -maxdepth 1 \( -user cyberos-agent -o -user cyberos-review \) -name 'tmp.*' -exec rm -rf {} +
     exit 0
   fi
   sleep 1
@@ -155,14 +160,14 @@ The `isolation` part of the config is then:
 
 ```json
 "isolation": {
-  "wrapper": ["sudo", "-n", "-H", "-u", "cyberos-agent", "/usr/local/libexec/cyberos-agent-env"],
+  "wrapper": ["sudo", "-n", "-u", "cyberos-agent", "/usr/local/libexec/cyberos-agent-env"],
   "reviewWrapper": ["sudo", "-n", "-u", "cyberos-review", "/usr/local/libexec/cyberos-review-env"],
   "killAll": ["sudo", "-n", "/usr/local/sbin/cyberos-runner-killall"],
   "node": "/usr/bin/node"
 }
 ```
 
-Give `node` as an absolute path, because `sudo` resets the search path. Run the runner as `cyberos-runner`, never as root: the probe in the agent's place must not be able to signal the runner's process.
+Give `node` as an absolute path, because `sudo` resets the search path. Run the runner as `cyberos-runner`, never as root. The runner needs no root right, so give it none (least privilege). The sudo rules above give it only the three commands.
 
 ### On an office machine
 
@@ -170,25 +175,25 @@ Use the setup of a cloud machine. A Linux machine takes the commands above as th
 
 ### In a container
 
-A container runtime can take the place of the two OS users. Mount only the folder that the program needs: the worktree for the coding agent (read and write), the review folder for the review session (read only). Never mount the runner's `store`, its key folder, its home folder or the runtime's socket. The runner starts the wrapper in the folder of the work, so the wrapper is a script that mounts its current folder. For example, with Docker:
+A container runtime can take the place of the two OS users. Mount only the folder that the program needs: the worktree for the coding agent (read and write), the review folder for the review session (read only). Never mount the runner's `store`, its key folder, its home folder or the runtime's socket. The wrapper is a script that mounts its current folder. The runner starts the coding agent in the worktree, the review session in the review folder and the probe in `worktrees`. It starts the other start checks (the kill check and the separation check) and the home check before each review with no folder of their own, so they run in the runner's own current folder. So start the runner in the `worktrees` folder, for example with `WorkingDirectory=/srv/cyberos-runner/worktrees` in its service file. Else `-v "$PWD:$PWD"` mounts the runner's own folder into the container. For example, with Docker:
 
 ```sh
 #!/bin/sh
 # /usr/local/libexec/cyberos-agent-container: runs the program in a new container, with only the current folder mounted.
-exec docker run --rm -i --init --label cyberos-runner-agent --user 10001:10001 \
+exec docker run --rm -i --init --label cyberos-runner-agent --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges \
   --env-file /srv/cyberos-runner/agent.env -v "$PWD:$PWD" -w "$PWD" cyberos-agent-image "$@"
 ```
 
-The image holds Node.js and the coding agent. `agent.env` holds the agent's AI key, with owner `cyberos-runner` and mode 0600. Give user 10001 the inherited access rights of the `worktrees` folder, as for `cyberos-agent` above, so that it can write the worktree. The agent also needs a home folder that it can write, for example `--tmpfs /home/agent:uid=10001,gid=10001 -e HOME=/home/agent`. The review wrapper is the same with another label, another user, a read-only mount (`-v "$PWD:$PWD:ro"`), its own key file and a new empty home folder, for example `--tmpfs /home/review:uid=10002,gid=10002 -e HOME=/home/review`. The start probe confirms the result. The kill command ends each container with one of the two labels, for example with `docker ps -q --filter label=...` and `docker kill`, and exits with code 0 only when no such container remains. Set `isolation.node` to the path of Node.js in the image.
+The image holds Node.js and the coding agent. `agent.env` holds the agent's AI key, with owner `cyberos-runner` and mode 0600. Give user 10001 the default access rights of the `worktrees` folder (`setfacl -d`), as for `cyberos-agent` above, so that it can write its worktree. Do not give it a write right on the `worktrees` folder itself. The agent also needs a home folder that it can write, for example `--tmpfs /home/agent:uid=10001,gid=10001 -e HOME=/home/agent`. The review wrapper is the same with another label, another user, a read-only mount (`-v "$PWD:$PWD:ro"`), its own key file and a new empty home folder, for example `--tmpfs /home/review:uid=10002,gid=10002 -e HOME=/home/review`. The start probe confirms the result. The kill command ends each container with one of the two labels, for example with `docker ps -q --filter label=...` and `docker kill`, and exits with code 0 only when no such container remains. Set `isolation.node` to the path of Node.js in the image.
 
 ### On the code host's CI
 
-On the code host's CI, the coding agent runs in a container of the job (REQ-RUN-06). Use the container setup above inside the job. Keep these points:
+On the code host's CI, the coding agent runs in a container of the job (REQ-RUN-06). Use the container setup above inside the job. A hosted CI machine does not give the isolation by itself. The start probe decides: the runner starts only when each check passes (revision v0.31 R1). Keep these points:
 
 - Run the runner's job in a repository that the runner's token cannot reach. A workflow of a repository that the runner works on runs code that the coding agent wrote, so it must never hold the runner's secrets.
 - Keep `CYBEROS_AGENT_CREDENTIAL`, `CYBEROS_CODE_HOST_TOKEN`, the signing key and the AI keys as secrets of an environment that only the runner's job uses. The job writes the key to a file with mode 0600 and gives its path as `signing.key`. The secret store of that environment is part of the runner host.
 - Give the job's own `GITHUB_TOKEN` no permissions (`permissions: {}`). The runner also removes `GITHUB_TOKEN` and `GH_TOKEN` from each program that it starts.
-- The runner holds a work item only while its process lives. A new process reports each work item that an earlier process held as done with the step `restarted`, and a person makes a new work item for the rest. So run the runner as one long job, not one short job for each tick: `--once` ends the process after one tick, and the next run then ends the work item with `restarted`.
+- The runner holds a work item only while its process lives. A new process reports each work item that an earlier process held as done with the step `restarted`, and a person makes a new work item for the rest. So run the runner as one long job, not one short job for each tick: `--once` ends the process after one tick, and the next run then ends the work item with `restarted`. When no runner process sends a heartbeat for 15 minutes, the lease ends, and the work item is queued again.
 
 ## 5. The config file
 
@@ -203,7 +208,7 @@ The config is one JSON file. The runner reads it with `cyberos runner --config <
   "agent": ["/usr/local/bin/coding-agent", "--headless"],
   "review": ["/usr/local/bin/review-session"],
   "isolation": {
-    "wrapper": ["sudo", "-n", "-H", "-u", "cyberos-agent", "/usr/local/libexec/cyberos-agent-env"],
+    "wrapper": ["sudo", "-n", "-u", "cyberos-agent", "/usr/local/libexec/cyberos-agent-env"],
     "reviewWrapper": ["sudo", "-n", "-u", "cyberos-review", "/usr/local/libexec/cyberos-review-env"],
     "killAll": ["sudo", "-n", "/usr/local/sbin/cyberos-runner-killall"],
     "node": "/usr/bin/node"
@@ -227,7 +232,7 @@ The config is one JSON file. The runner reads it with `cyberos runner --config <
 
 ## 6. Start the runner
 
-Run the runner as its own OS user, with the two credentials in its environment:
+Run the runner as its own OS user, in the `worktrees` folder (section 4), with the credential and the token in its environment:
 
 ```bash
 CYBEROS_AGENT_CREDENTIAL="$(cat /srv/cyberos-runner/key/agent-credential)" \
@@ -235,9 +240,9 @@ CYBEROS_CODE_HOST_TOKEN="$(cat /srv/cyberos-runner/key/code-host-token)" \
 cyberos runner --config /srv/cyberos-runner/config.json
 ```
 
-Keep the two credential files with owner `cyberos-runner` and mode 0600, in the key folder. The runner never prints them. It runs one tick a minute until it gets SIGINT or SIGTERM. With `--once`, it runs one tick and exits. Each tick sends a heartbeat, raises the spending request at a cap when one is due, takes one step of each work item that it holds, and then claims a work item when it may write. A runner not heard from for 15 minutes shows as not heard from on the Runners screen (REQ-RUN-05).
+Keep the credential file and the token file with owner `cyberos-runner` and mode 0600, in the key folder. The runner never prints them. It runs one tick a minute until it gets SIGINT or SIGTERM. With `--once`, it runs one tick and exits. Each tick sends a heartbeat, raises the spending request at a cap when one is due, takes one step of each work item that it holds, and then claims a work item when it may write. A runner not heard from for 15 minutes shows as not heard from on the Runners screen (REQ-RUN-05).
 
-When the runner refuses to start, it exits with code 1 and writes a line that names the code as `[runner:<code>]`:
+When the runner refuses to start, it exits with code 1 and writes one line. The line starts with "The CLI failed:" and names the code as `[runner:<code>]` or `[codehost:<code>]`:
 
 | Code | Cause | What to do |
 |---|---|---|
@@ -245,6 +250,8 @@ When the runner refuses to start, it exits with code 1 and writes a line that na
 | `no_credential` | `CYBEROS_AGENT_CREDENTIAL` is not an agent account's credential | Ask S for the credential (section 1). |
 | `bad_config` | a config key is wrong, the signing key file does not exist, `signing.name` is not the token's login, or the review folder is not the runner's with mode 0711 | Correct the config or the folder (sections 3 to 5). |
 | `no_login` | the runner cannot read its code-host login | Check the token and the network. |
+| `codehost:no_token` | the code-host token is shorter than a token | Give the whole token (section 2). |
+| `codehost:bad_api` | `codeHost.api` is not an https address, or it has a query | Correct `codeHost` in the config (section 5). |
 | `runner_not_isolated` | a check of the start probe failed or could not run | Correct the wrapper, the users or the kill command that the message names (section 4). |
 | `runner_login_holds_god` | `[roles] god` of a repository that the token reaches names the runner's login, or a `sdd/sdd.toml` cannot be read or parsed | Remove that repository from the token, or correct the file (section 2). |
 
@@ -254,7 +261,7 @@ The runner's spending counts against its daily cap and its monthly cap, and agai
 
 **The review session costs AI too (tasks v0.45, revision v0.31 R2, DEC-523).** For each head commit of its pull request, the runner starts a fresh review session (REQ-MERGE-03). A new head comes from each push: the first delivery, a later work item of the same task, and each signed merge commit of a moved base branch. So one work item can cost one coding session and several review sessions. The spending of each review session counts against the same caps. Set the daily cap with room for these sessions. S also sets the caps to keep room for the organization's other AI use (REQ-RUN-04).
 
-**What happens at a cap.** When a cap or the shared budget is reached, CyberOS refuses the runner's claims and writes. It still takes the spending reports and the runner's spending request (REQ-RUN-07). The runner stops a coding agent or a review session before its next model call. A stopped coding agent ends the work item with the step `agent_stopped`, and the runner pushes none of its work. A stopped review session runs again from the start after S grants more. The Runners screen shows the runner as paused.
+**What happens at a cap.** When a cap or the shared budget is reached, CyberOS refuses the runner's claims and writes. It still takes the spending reports and the runner's spending request (REQ-RUN-07). The runner stops a coding agent or a review session before its next model call. A stopped coding agent ends the work item with the step `agent_stopped`, and the runner pushes none of its work. A stopped review session runs again from the start after S grants more. The Runners screen shows the runner as paused. While the runner is paused at a cap, the shared budget or the stop switch, CyberOS refuses its heartbeat too. After 15 minutes the lease ends, and the item is queued again. The runner can then claim it and run it again. Look at its state on the Runners screen before you make a new work item.
 
 **The spending request at a cap (REQ-RUN-03, DEC-524).** At a cap, the runner raises one spending request for exactly its daily cap, for the period of the cap that it reached: the current UTC day at the daily cap, the current UTC month at the monthly cap. S grants or declines it in the approval inbox. A grant adds that amount for that day or month. The runner writes one of these codes in its log, not on a work item:
 
@@ -274,29 +281,30 @@ The runner writes its step as the first part of the work item's progress, for ex
 | Code | State | What a person does |
 |---|---|---|
 | `required_check_failed` | stopped | A required check of the head commit failed while auto-merge was on. The runner turned auto-merge off (revision v0.32, DEC-529). Read the check that the progress names, then make a new work item to fix and retry. |
-| `base_conflict` | stopped | The moved base tip does not merge into the runner's branch without a conflict. The runner pushed nothing. Resolve the conflict, or make a new work item that asks for it. |
+| `base_conflict` | stopped | The moved base tip does not merge into the runner's branch without a conflict. The runner pushed nothing. A person resolves the conflict, or merges by hand. |
 | `runner_login_holds_god` | stopped | `[roles] god` of the base branch names the runner's login, or `sdd/sdd.toml` cannot be read. Remove the repository from the runner's token (section 2), or correct the file. |
 | `evidence_other_project` | stopped | The coding agent named a package of another project, or the runner could not read it. Check the work item's instructions. |
 | `review_findings` | done | The review session found findings, so the runner did not merge. Make a new work item of the same task: it continues the branch. |
 | `review_failed` | done | The review session gave no result, its home folder was not empty, or `isolation.killAll` failed (`agent_not_ended`). Check the review program, the review user's home folder and the kill command. Then merge by hand or make a new work item. |
-| `agent_stopped` | done | The runner stopped the coding agent at a cap, the shared budget or the stop switch. S grants more or clears the switch. Make a new work item. |
-| `agent_failed`, `failed`, `deliver_failed` | done | The coding agent or the delivery failed. Read the progress and the runner's log. A failed `isolation.killAll` shows here as `agent_not_ended`: check the kill command. |
+| `agent_stopped` | done | The runner stopped the coding agent at a cap, the shared budget or the stop switch. S grants more or clears the switch. After 15 minutes the lease ends, and the item is queued again. Look at its state on the Runners screen before you make a new work item. |
+| `agent_failed`, `failed`, `deliver_failed` | done | The coding agent or the delivery failed. Read the progress and the runner's log. A failed `isolation.killAll` shows here as `agent_not_ended`: check the kill command. A change under `.github/workflows/` also ends at `deliver_failed` (section 2). |
 | `no_change` | done | The coding agent changed no file. Check the instructions. |
 | `no_repository` | done | Add the repository to `repositories` in the config and to the token, or correct the work item. |
 | `open_only` | done | A condition of the merge rule is false. The progress names it: `login_not_agent_account`, `ruleset_without_checks` or `no_kit_function`. A person reviews and merges the pull request. |
-| `restarted`, `not_started` | done | The runner process ended while it held the item, or it was stopped first. Make a new work item. |
+| `restarted`, `not_started` | done | The runner process ended while it held the item, or it was stopped first. After 15 minutes the lease ends, and the item is queued again. Look at its state on the Runners screen before you make a new work item. |
 | `merged`, `closed`, `pr_closed`, `base_changed` | done | Nothing to fix. For `base_changed`, the pull request now has another base branch. |
 
-These codes do not end the work item. The runner goes on at its next tick: `working`, `auto_merge_on`, `waiting_review`, `waiting_checks`, `records_failed`, `base_updated`, `head_moved`, `not_pushed` and `stopped`. The codes `waiting_grant`, `waiting_approval` and `waiting_on_request` wait on a person. For a dangerous pull request, S grants the `dangerous_merge` request of the head commit, and Stephen approves the head commit on the code host (REQ-RUN-01). The code `stopped` means that the stop switch is set or a cap is reached. S or the approver of a project sets the stop switch on the Runners screen ("Set the stop switch"). Only S clears it.
+These codes do not end the work item. The runner goes on at its next tick: `working`, `auto_merge_on`, `waiting_review`, `waiting_checks`, `records_failed`, `base_updated`, `head_moved` and `not_pushed`. The codes `waiting_grant`, `waiting_approval` and `waiting_on_request` wait on a person. For a dangerous pull request, S grants the `dangerous_merge` request of the head commit, and an approver approves the head commit on the code host (REQ-RUN-01). The runner counts an approval only when it is the latest review of an account in `[review] approvers` of `sdd/sdd.toml` at the base tip, on the head commit, and that account is not the author of the pull request. In CyberSkill's repository that account is Stephen's. When the list is missing or empty, no approval counts, and the work item waits at `waiting_approval` with no end. The code `stopped` means that the stop switch is set or a cap is reached. S or the approver of a project sets the stop switch on the Runners screen ("Set the stop switch"). Only S clears it.
 
 ## 9. When the host is taken over
 
-A taken-over runner host acts with the agent account's rights until its tokens are revoked and its signing key is removed (plan section 29, residual risk R-62). Where the agent account holds GOD, a commit signed with the runner's key counts as the holder's own. So act at once, in this order:
+A taken-over runner host acts with the agent account's rights until its tokens are revoked and its signing key is removed (plan section 29, residual risk R-62). Where the agent account holds GOD, a commit signed with the runner's key counts as the holder's own. So act at once. Do steps 1 to 4 at the same time, not one after another:
 
 1. S or the approver of a project sets the runner's stop switch on the Runners screen. CyberOS then refuses the runner's claims and writes.
 2. S rotates the agent account's credential on the Organization screen, or retires the agent account. The old credential ends at once.
 3. S revokes the runner's code-host token. On GitHub, signed in as the agent account: Settings > Developer settings > Personal access tokens > Fine-grained tokens, then revoke the token.
 4. S removes the runner's signing key from the agent account: Settings > SSH and GPG keys, then delete the signing key.
-5. Revoke each AI key that the host held, at its provider, and make new ones.
+5. Turn auto-merge off on each open pull request of the agent account. Read each commit that the host pushed before you merge anything of it.
+6. Revoke each AI key that the host held, at its provider, and make new ones.
 
 Then make a new host with a new signing key (section 3) and a new token (section 2). S registers the new key. Do not move the old key to the new host.
