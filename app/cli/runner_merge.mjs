@@ -66,6 +66,12 @@ export const MERGE_STEPS = {
   deliver_failed: { done: true, waits: false, via: "phase", extra: "error", text: "The delivery failed after the coding agent finished. The runner did not complete the push, the pull request or the requests. A person makes a new work item." },
   not_pushed: { done: false, waits: false, text: "Auto-merge is on for the pull request, so the runner did not push." },
   waiting_on_request: { done: false, waits: true, text: "The runner raised the request that the coding agent asked for." },
+  // the end of a work item that waits on the request that the coding agent asked for (a kind other than dangerous_merge; revision
+  // v0.33, DEC-532): the runner reads the request at each tick. Before it reports, it withdraws its own pending dangerous_merge
+  // request of the item's pull request. At a cap the API refuses the report, so the item keeps its step until a later tick.
+  agent_request_granted: { done: true, waits: false, text: "S granted the request that the coding agent asked for. A person carries out the granted act. The pull request of the work item, if one is open, stays open with auto-merge off: a person merges or closes it, or makes a new work item that continues the branch." },
+  agent_request_declined: { done: true, waits: false, stops: true, text: "S declined the request that the coding agent asked for. A person reads the reason of the decline. The pull request of the work item, if one is open, stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch." },
+  agent_request_closed: { done: true, waits: false, stops: true, text: "The request that the coding agent asked for closed with no decision: it was withdrawn or it is stale. The pull request of the work item, if one is open, stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch." },
   evidence_other_project: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "The coding agent named a package of another project, or the runner could not read the package's project. The runner submitted no evidence." },
   runner_login_holds_god: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "[roles] god of the base branch's sdd/sdd.toml names the runner's code-host login, or the runner could not read or parse that file. The runner writes nothing more for the item." },
   // the merge rule (mergeStep)

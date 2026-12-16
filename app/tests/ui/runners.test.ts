@@ -81,14 +81,14 @@ describe("each runner: its state, its work and its spending against its caps (RE
   });
   it("paused_at_cap follows the write refusal: set, the runner may not claim or write; null, it may not claim only (reviews of 8ed0ce58e M-4, ee5acfc74 M-1)", () => {
     for (const refusal of ["agent:runner_cap_reached", "agent:runner_budget_reached"] as const)
-      expect(runnerStateWordsOf(runner("paused_at_cap", { refusal, write_refusal: refusal })), refusal).toBe("Paused: it may not claim work, and it writes only its spending reports and spending requests");
+      expect(runnerStateWordsOf(runner("paused_at_cap", { refusal, write_refusal: refusal })), refusal).toBe("Paused: it may not claim work, and it writes only its heartbeat, its spending reports and its spending requests");
     for (const refusal of ["agent:runner_caps_unset", "agent:runner_profile_not_enabled"] as const)
       expect(runnerStateWordsOf(runner("paused_at_cap", { refusal })), refusal).toBe("Paused: it may not claim work now");
     // two refusals: the claim refusal comes first, but the write refusal holds too, and the list says why the writes stop
     // (reviews of ee5acfc74 M-1, 352b5ca75 L-1)
     for (const write of ["agent:runner_cap_reached", "agent:runner_budget_reached"] as const) {
       const two = runner("paused_at_cap", { refusal: "agent:runner_profile_not_enabled", write_refusal: write });
-      expect(runnerStateWordsOf(two), write).toBe("Paused: it may not claim work, and it writes only its spending reports and spending requests");
+      expect(runnerStateWordsOf(two), write).toBe("Paused: it may not claim work, and it writes only its heartbeat, its spending reports and its spending requests");
       const h = html(createElement(RunnerList, { runners: [two], owner: true }));
       expect(h, write).toContain(`data-runner-write-refusal="${write}"`);
       // the server render escapes an apostrophe of the sentence
@@ -172,5 +172,38 @@ describe("the runner's step beside the work item's state (state audit M-2 of 598
     expect(runnerStepOf(null)).toBeNull();
     const h = html(createElement(WorkItemList, { items: [work("done", { progress: "[runner:agent_stopped] (agent:runner_stopped)" })], projects }));
     expect(item(h, "data-work-item-state", "done")).toContain("Done: the runner stopped the coding agent, and its work is not sent");
+  });
+});
+
+describe("revision v0.33 (DEC-531, DEC-532): not heard from beside a pause or a stop, and the words of a request's end", () => {
+  it("a runner paused at a cap or stopped also shows not heard from when the server's heard_from is false; a working runner does not", () => {
+    const words = RUNNER_STATE_WORDS.not_heard_from;
+    const silent = [runner("paused_at_cap", { refusal: "agent:runner_cap_reached", write_refusal: "agent:runner_cap_reached", heard_from: false }),
+      runner("stopped", { refusal: "agent:runner_stopped", write_refusal: "agent:runner_stopped", heard_from: false })];
+    const h = html(createElement(RunnerList, { runners: silent, owner: false }));
+    expect(item(h, "data-runner-state", "paused_at_cap")).toContain(`Paused: it may not claim work, and it writes only its heartbeat, its spending reports and its spending requests. ${words}`);
+    expect(item(h, "data-runner-state", "stopped")).toContain(`${RUNNER_STATE_WORDS.stopped}. ${words}`);
+    // heard from: the state words only
+    expect(runnerStateWordsOf(runner("stopped", { heard_from: true }))).toBe(RUNNER_STATE_WORDS.stopped);
+    expect(runnerStateWordsOf(runner("paused_at_cap", { refusal: "agent:runner_caps_unset", heard_from: false }))).toBe(`Paused: it may not claim work now. ${words}`);
+    // the state working is heard from by its definition; not_heard_from shows its own words once
+    expect(runnerStateWordsOf(runner("not_heard_from"))).toBe(words);
+    // the message of an unchanged act reads heard_from from the server's answer (DEC-248 clause 4)
+    expect(doneWords({ ok: true, status: 200, data: { status: "unchanged", runner: { state: "stopped", write_refusal: "agent:runner_stopped", heard_from: false } } }, "x"))
+      .toBe(`Nothing changed. It is now: ${RUNNER_STATE_WORDS.stopped}. ${words}.`);
+  });
+  it("the three ends of a request that the coding agent asked for tell the person what to do next", () => {
+    expect(workItemWordsOf({ state: "done", progress: `[runner:agent_request_granted] ${MERGE_STEPS.agent_request_granted.text}` }))
+      .toBe(`Done: ${RUNNER_STEP_WORDS.agent_request_granted}`);
+    expect(workItemWordsOf({ state: "stopped", progress: `[runner:agent_request_declined] ${MERGE_STEPS.agent_request_declined.text}` }))
+      .toMatch(/^Stopped: the request that the coding agent asked for is declined\. A person reads the reason of the decline\./);
+    expect(workItemWordsOf({ state: "stopped", progress: `[runner:agent_request_closed] ${MERGE_STEPS.agent_request_closed.text}` }))
+      .toMatch(/^Stopped: the request that the coding agent asked for closed with no decision/);
+    for (const k of ["agent_request_granted", "agent_request_declined", "agent_request_closed"] as const) {
+      expect(RUNNER_STEP_WORDS[k], k).toMatch(/auto-merge off: a person (merges or closes|closes or merges) it, or makes a new work item that continues the branch$/);
+    }
+    // the states that the runner reports with each code (revision v0.33 "Codes")
+    expect([MERGE_STEPS.agent_request_granted, MERGE_STEPS.agent_request_declined, MERGE_STEPS.agent_request_closed].map((v) => [v.done, v.stops ?? false]))
+      .toEqual([[true, false], [true, true], [true, true]]);
   });
 });

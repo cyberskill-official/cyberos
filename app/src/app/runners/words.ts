@@ -24,12 +24,21 @@ export const WORK_ITEM_STATE_WORDS = {
 
 export const runnerStateWords = (s: string) => (RUNNER_STATE_WORDS as Record<string, string>)[s] ?? s;
 
+/** The states beside which the screens also show "not heard from" when the server's heard_from is false (REQ-RUN-05; revision
+ *  v0.33, DEC-531): the heartbeat sets last_seen_at in every state, so a silent runner is also shown while it is paused or stopped. */
+const SHOWN_WITH_NOT_HEARD_FROM: readonly RunnerState[] = ["paused_at_cap", "stopped"];
+
 /** A runner's state in plain words. For paused_at_cap the words follow the server's write refusal (ADR-019 point 4). When it is
- *  set, the runner may not claim work. It writes only its spending reports and its spending requests (revision v0.30, R5). When
- *  it is null, only a claim refusal holds, so the runner may not claim work. */
-export function runnerStateWordsOf(r: { state: string; write_refusal?: string | null }): string {
-  if (r.state === "paused_at_cap" && r.write_refusal) return "Paused: it may not claim work, and it writes only its spending reports and spending requests";
-  return runnerStateWords(r.state);
+ *  set, the runner may not claim work. It writes only its heartbeat, its spending reports and its spending requests (revisions
+ *  v0.30 and v0.33). When it is null, only a claim refusal holds, so the runner may not claim work. When the server's heard_from
+ *  (runner_heard_from) is false, the words of not_heard_from follow the words of paused_at_cap or stopped. This file does not
+ *  compute heard_from. */
+export function runnerStateWordsOf(r: { state: string; write_refusal?: string | null; heard_from?: boolean }): string {
+  const words = r.state === "paused_at_cap" && r.write_refusal
+    ? "Paused: it may not claim work, and it writes only its heartbeat, its spending reports and its spending requests"
+    : runnerStateWords(r.state);
+  return r.heard_from === false && (SHOWN_WITH_NOT_HEARD_FROM as readonly string[]).includes(r.state)
+    ? `${words}. ${RUNNER_STATE_WORDS.not_heard_from}` : words;
 }
 export const workItemStateWords = (s: string) => (WORK_ITEM_STATE_WORDS as Record<string, string>)[s] ?? s;
 
@@ -70,6 +79,10 @@ export const RUNNER_STEP_WORDS: Record<string, string> = {
   base_conflict: "the newest base does not merge into the runner's branch",
   base_update_failed: "the runner could not send the update of its branch",
   worktree_replaced: "the runner's work folder was replaced, so the runner sent nothing",
+  // a request that the coding agent asked for, decided or closed (revision v0.33, DEC-532): the words say what the person does next
+  agent_request_granted: "the request that the coding agent asked for is granted. A person does the granted act. An open pull request stays open with auto-merge off: a person merges or closes it, or makes a new work item that continues the branch",
+  agent_request_declined: "the request that the coding agent asked for is declined. A person reads the reason of the decline. An open pull request stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch",
+  agent_request_closed: "the request that the coding agent asked for closed with no decision: it was withdrawn or it is out of date. An open pull request stays open with auto-merge off: a person closes or merges it, or makes a new work item that continues the branch",
 };
 
 /** The step at the start of a work item's progress, when the runner wrote one; null otherwise. */

@@ -35,7 +35,8 @@ export type MergeStep = "working" | "failed" | "restarted" | "no_repository" | "
   | "waiting_grant" | "waiting_approval" | "waiting_checks" | "base_updated" | "base_conflict" | "may_not_write" | "base_update_failed" | "worktree_replaced"
   | "runner_not_isolated" | "spending_request_pending" | "spending_request_declined" | "budget_reached_no_request" | "spending_request_raised"
   | "no_credential" | "no_token" | "bad_config" | "no_login" | "no_runner" | "unreadable" | "git_failed" | "bad_work_item" | "agent_not_started"
-  | "agent_not_ended" | "spend_unreadable" | "item_not_held" | "item_unreadable";
+  | "agent_not_ended" | "spend_unreadable" | "item_not_held" | "item_unreadable" | "agent_request_granted" | "agent_request_declined"
+  | "agent_request_closed";
 export const REQUEST_STATE: { pending: "pending"; granted: "granted"; declined: "declined" };
 export const GATE_CHECK: "gate";
 export const REVIEW_CHECK: "review-evidence";
