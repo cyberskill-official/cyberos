@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-536)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-538)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 345 quy tắc, 3 bảo mật, 146 ghi nhận, 42 kỹ thuật nội bộ. 215 mục còn hiệu lực, 195 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 346 quy tắc, 3 bảo mật, 147 ghi nhận, 42 kỹ thuật nội bộ. 216 mục còn hiệu lực, 196 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (99 mục)
+## Nên xem lại trước (100 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -109,6 +109,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-525 - Runner có khóa ký riêng
 - DEC-534 - Chìa khóa GitHub của runner được sửa quy trình CI
 - DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
+- DEC-537 - Gate 2 của runner không cần chạy thử trên staging và chỉ cần đóng lỗi nhỏ của runner
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -3452,6 +3453,25 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Trạng thái: Đã xong (việc một lần)
 - Chuyện gì: Bốn câu trả lời của bạn về runner (DEC-531 đến DEC-534) và hành động GOD DEC-535 đã được chép vào spec, plan, tasks, ADR-019, AGENTS.md và hướng dẫn agent. Không có chỗ sửa nhỏ nào về câu chữ. Review độc lập đã chạy trên bản kê thay đổi và trên gói.
 - Đã quyết: Bạn duyệt Gate 1 trên commit 956f2e8df, phạm vi SDD-RUN-01 và SDD-MERGE-01, nên văn bản mới có hiệu lực. Khi bị dừng, runner giữ việc; việc chờ yêu cầu của agent tự kết thúc sau khi bạn quyết; khi dừng, runner tắt tự động gộp; chìa khóa của runner được sửa CI, cả trên cyberos. Bạn cũng duyệt các lựa chọn của người phân tích, trong đó có cách hoàn tác quyền sửa CI: S gỡ quyền rồi đọc lại. Bước sau là xây code trong T-RUN01-01 đến T-RUN01-03. Việc S tạo chìa khóa của runner và đọc lại (run01-token-workflows) vẫn còn mở.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-537 - Gate 2 của runner không cần chạy thử trên staging và chỉ cần đóng lỗi nhỏ của runner
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (hành động GOD của bạn, chỉ cho Gate 2 của SDD-RUN-01; bạn xác nhận lại lúc 21:16)
+- Chuyện gì: Quy tắc C-37 đòi một lần chạy thử trên staging sau mỗi đợt có thay đổi cơ sở dữ liệu, nhưng DEC-513 chặn staging cho đến khi công cụ ký giấy phép (entitlement-issuer) xong. DEC-411 đòi đóng mọi lỗi nhỏ còn mở trong cả kho trước mỗi Gate 2, mà có khoảng 65 đến 70 lỗi nhỏ cũ của các phần khác. Câu hỏi đầu nói runner không có lỗi nào, nhưng điều này bỏ sót hai thứ: lỗi nhỏ L-5 của lần kiểm tra trạng thái 598bb4c6f (khi một kiểm tra bắt buộc của PR nguy hiểm thất bại, runner chờ mãi) và lần kiểm tra trạng thái của mã v0.33 (1 cao, 3 trung bình, 7 thấp). Câu hỏi tiếp theo lúc 21:16 đã nói rõ điều này.
+- Đã quyết: Bạn chọn A3 và B2 (cả hai là lựa chọn được khuyên). Gate 2 của runner đi tiếp không cần staging; bản kê giao hàng ghi rõ việc thiếu này, và lần chạy thử trên staging trở thành điều kiện trước bất kỳ bản phát hành nào có các thay đổi cơ sở dữ liệu của runner. Gate 2 này chỉ cần đóng lỗi nhỏ của runner, kể cả lỗi của lần kiểm tra trạng thái v0.33; việc phân loại lỗi nhỏ của cả kho chạy song song và phải xong trước bản phát hành thử kế tiếp. Các Gate 2 khác vẫn theo DEC-408 và DEC-411. Lúc 21:16 bạn giữ A3 và B2, và chọn cách sửa L-5: làm giống PR thường, tức runner rút yêu cầu dangerous_merge đang chờ của nó rồi dừng việc và nêu tên kiểm tra thất bại. Việc này cần bản sửa đổi nhỏ v0.34 và Gate 1 của nó, trước Gate 2 này.
+- Rủi ro: thay đổi cơ sở dữ liệu của runner chưa chạy trên Postgres thật, nên một lỗi chỉ hiện ở đó sẽ chưa thấy cho đến lần chạy thử; lỗi nhỏ cũ của các phần khác vẫn mở sau Gate 2 này.
+- Cách hoàn tác: một dòng GOD mới rút lại một hoặc cả hai câu trả lời trước phán quyết Gate 2 của runner.
+- Nếu muốn đổi: A1 hoặc A2 chờ staging trước Gate 2. Lợi: thay đổi cơ sở dữ liệu được thử trên Postgres thật trước khi duyệt. Hại: Gate 2 chờ đến khi entitlement-issuer xong. B1 đóng mọi lỗi nhỏ của cả kho trước. Lợi: kho sạch trước Gate 2. Hại: Gate 2 chờ thêm một đợt sửa lớn.
+- Nên xem lại: có (bỏ qua một quy tắc)
+
+### DEC-538 - Gate 1 duyệt bản sửa đổi v0.34
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cách sửa L-5 mà bạn chọn lúc 21:16 (DEC-537) và hai lựa chọn của người phân tích (G2, G3) đã được chép vào spec, plan và tasks. Không có chỗ sửa nhỏ nào về câu chữ. Review độc lập đã chạy trên bản kê thay đổi và trên gói, đến khi không còn lỗi.
+- Đã quyết: Bạn duyệt Gate 1 trên commit 7fac84927, phạm vi SDD-RUN-01, nên văn bản mới có hiệu lực. Khi một kiểm tra bắt buộc của PR nguy hiểm thất bại, runner rút yêu cầu đang chờ và dừng việc; kiểm tra review-evidence chỉ tính sau khi bạn duyệt PR. Khi thiếu mã yêu cầu, runner chỉ lấy đúng một yêu cầu của chính nó từ lúc nhận việc, nếu không thì dừng việc và nêu lý do. Sau khi khởi động lại, runner tắt tự động gộp khi có nút dừng hoặc khi một người dừng việc, và chỉ tắt tự động gộp do chính nó bật.
+- Rủi ro: một PR nguy hiểm có kiểm tra thất bại sẽ dừng ngay, nên người dùng phải tạo việc mới để làm lại; trong lúc không có runner nào chạy, GitHub vẫn có thể tự gộp một PR đang bật tự động gộp.
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
