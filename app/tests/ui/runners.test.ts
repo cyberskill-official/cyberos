@@ -9,7 +9,8 @@ import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { RunnerList, RunnerSet, WorkItemForm, WorkItemList, doneWords, runnerBody, runnerFormFor, spendingLines, workItemBody } from "@/app/runners/RunnerList";
-import { RUNNER_STATE_WORDS, WORK_ITEM_STATE_WORDS, refusalWords, runnerStateWordsOf, usd } from "@/app/runners/words";
+import { RUNNER_STATE_WORDS, RUNNER_STEP_WORDS, WORK_ITEM_STATE_WORDS, refusalWords, runnerStateWordsOf, runnerStepOf, usd, workItemWordsOf } from "@/app/runners/words";
+import { MERGE_STEPS } from "../../cli/runner_merge.mjs";
 import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_STATES, WORK_ITEM_STATES, type RunnerState } from "@/domain/agents";
 import type { Runner, WorkItem } from "@/app/api/v1/runners/_runners";
 
@@ -18,7 +19,7 @@ const runner = (state: RunnerState, o: Partial<Runner> = {}): Runner => ({
   id: `r-${state}`, agent_account: `a-${state}`, agent_account_name: "Build agent", name: `Runner ${state}`, profile_id: "p1",
   profile_name: "Local model", profile_enabled: true, daily_cap_usd: 10, monthly_cap_usd: 100, profile_limit_confirmed_at: "2026-12-14T08:00:00Z",
   stop_set_at: null, stop_set_by: null, last_seen_at: "2026-12-14T09:00:00Z", state, refusal: null, write_refusal: null, write_refusals: [],
-  spending: { day: "2026-12-14", month: "2026-12", day_usd: 2.5, month_usd: 40, day_allowance_usd: 0, month_allowance_usd: 0, daily_cap_usd: 10, monthly_cap_usd: 100 },
+  spending: { day: "2026-12-14", month: "2026-12", day_usd: 2.5, month_usd: 40, day_allowance_usd: 0, month_allowance_usd: 0, daily_cap_usd: 10, monthly_cap_usd: 100 }, caps_reached: { day: false, month: false },
   current_work: [], refused_spend: { month_count: 0, month_usd: 0, last_at: null }, ...o });
 const work = (state: WorkItem["state"], o: Partial<WorkItem> = {}): WorkItem => ({
   id: `w-${state}`, project_id: "p1", agent_account: "a1", agent_account_name: "Build agent", repository: "example-org/example-repo", base_branch: "main",
@@ -155,5 +156,21 @@ describe("work items (REQ-RUN-07)", () => {
     for (const s of ["queued", "claimed", "working", "waiting_on_request"] as const) expect(item(h, "data-work-item-state", s)).toContain("Stop this work item");
     for (const s of ["done", "stopped"] as const) expect(item(h, "data-work-item-state", s)).not.toContain("Stop this work item");
     expect(html(createElement(WorkItemList, { items: [], projects }))).toContain("No work item that you see.");
+  });
+});
+
+describe("the runner's step beside the work item's state (state audit M-2 of 598bb4c6f)", () => {
+  it("each step that the runner reports to a work item has its words, and no other key", () => {
+    const reported = Object.entries(MERGE_STEPS).filter(([, v]) => v.via !== "exit" && v.via !== "log").map(([k]) => k).sort();
+    expect(Object.keys(RUNNER_STEP_WORDS).sort()).toEqual(reported);
+  });
+  it("a done item says which ending it had; a progress with no runner step shows the state only", () => {
+    expect(workItemWordsOf({ state: "done", progress: "[runner:review_findings] The review session found findings." })).toBe("Done: the review found findings");
+    expect(workItemWordsOf({ state: "done", progress: "[runner:merged] The pull request is merged." })).toBe("Done: the pull request is merged");
+    expect(workItemWordsOf({ state: "working", progress: "[agent] the work is committed" })).toBe("Working");
+    expect(workItemWordsOf({ state: "done", progress: "[runner:not_a_step] x" })).toBe("Done");
+    expect(runnerStepOf(null)).toBeNull();
+    const h = html(createElement(WorkItemList, { items: [work("done", { progress: "[runner:agent_stopped] (agent:runner_stopped)" })], projects }));
+    expect(item(h, "data-work-item-state", "done")).toContain("Done: the runner stopped the coding agent, and its work is not sent");
   });
 });

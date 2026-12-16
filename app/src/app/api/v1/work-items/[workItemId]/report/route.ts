@@ -3,7 +3,9 @@
 // (migration 0208). The lease is renewed; done and stopped end it.
 // - 200 {status: <the new state>, work_item}.
 // - 403 with the runner's refusal (agent:runner_stopped and the others), from the reader or the function.
-// - 409 `agent:lease_lost` when the runner no longer holds the work item. 404 for a work item not of its agent account.
+// - 409 `agent:lease_lost` when the runner no longer holds the work item, with work_item_state (the item's state now) and
+//   current_member (whether the agent account is still a current member of the project). 404 for a work item not of its agent
+//   account.
 // - 422 `core:input_shape` for another state or a progress over 4000 characters.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

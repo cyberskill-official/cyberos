@@ -10,6 +10,7 @@ Short guides for the people and agents who work in CyberOS's spec-driven deliver
 | Organization admin (S), GOD, release authority | Stephen Cheng (C-05, C-05a, DEC-062) | [org-admin.md](org-admin.md) |
 | Implementing or analysing agent | Claude Code, Codex, Cursor driven by Stephen (DEC-041) | [agent.md](agent.md) |
 | Operator of a self-hosted installation (install, upgrade, recover, uninstall) | the installing organization's operator | [operator.md](operator.md) — shipped in every release as `guide/operator.md` |
+| Operator of a reference runner (`cyberos runner`) on a host the organization runs | the organization's runner operator; the organization owner registers its key and sets its caps | [runner.md](runner.md) - token permissions, isolation of the coding agent, signing key, caps and stop codes (T-RUN01-04) |
 | Anyone pushing a change | — | [local-ci.md](local-ci.md) — check locally before pushing |
 | Anyone starting another SDD repository | — | [kit.md](kit.md) — `sdd_init.py` and `sdd/sdd.toml` |
 | Anyone changing or releasing the kit | Stephen Cheng tags releases (DEC-108, DEC-112) | [kit-maintainers.md](kit-maintainers.md) - building, testing, signing and releasing the kit (not shipped to projects) |

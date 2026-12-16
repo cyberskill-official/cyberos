@@ -63,7 +63,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
 import { apiClient, CliError, refusalText } from "./lib.mjs";
-import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, reviewLine, sameLogin } from "./runner_merge.mjs";
+import { execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, REQUEST_STATE, reviewLine, sameLogin } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
 import { checkKillAll, checkSeparateUsers, godList, listsLogin, mergeTree, probeIsolation, reviewHomeEmpty, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
 
@@ -88,10 +88,13 @@ const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 /** A repository name of the form owner/name, with no dot segment (the runner makes a store's path from it). */
 const validRepo = (x) => typeof x === "string" && REPO_RE.test(x) && !x.split("/").some((p) => p === "." || p === "..");
 
+/** A code as the runner gives it: a server code (qualified, for example agent:runner_stopped) as it is, a code of the runner
+ *  (MERGE_STEPS) as runner:<code> (state audit L-4 of 598bb4c6f). */
+export const codeText = (code) => (String(code).includes(":") ? String(code) : `runner:${code}`);
 /** A refusal of the runner: its first line names a code. */
 export class RunnerError extends Error {
   /** @param {string} code @param {string} message */
-  constructor(code, message) { super(`[runner:${code}] ${message}`); this.code = code; }
+  constructor(code, message) { super(`[${codeText(code)}] ${message}`); this.code = code; }
 }
 
 // ---------- the installation's API ----------
@@ -118,7 +121,7 @@ export async function runnerApi({ installation, credential, fetchImpl = globalTh
     /** The stop switch and the caps, read from the server (REQ-RUN-07): null when the runner may write, else the refusal code. A
      *  read that fails answers with a code too, so the runner does not write when it cannot tell. */
     async mayWrite() {
-      try { return (await self()).write_refusal ?? null; } catch (e) { return `runner:${e instanceof RunnerError ? e.code : "unreadable"}`; }
+      try { return (await self()).write_refusal ?? null; } catch (e) { return codeText(e instanceof RunnerError ? e.code : "unreadable"); }
     },
     claim: () => write("/api/v1/runners/me/claim", {}),
     heartbeat: () => write("/api/v1/runners/me/heartbeat", {}),
@@ -313,7 +316,7 @@ const stateOf = (step) => (MERGE_STEPS[step].stops ? "stopped" : MERGE_STEPS[ste
  *  write, else null. A step that ends the work item finishes it only after the API writes its report. */
 async function reportStep(r, h, step, extra = "") {
   if (h.reported === step) return null;
-  const refusal = await r.api.mayWrite();
+  const refusal = await mayWriteItem(r, h);
   if (refusal) return refusal;
   const progress = progressOf(step, h, extra);
   h.reportSeq = h.reportSeq ?? 0;
@@ -322,6 +325,58 @@ async function reportStep(r, h, step, extra = "") {
   h.reported = step;
   if (MERGE_STEPS[step].done || MERGE_STEPS[step].stops) await finish(r, h);
   return null;
+}
+
+/** The runner's own id, read once for each process. */
+const runnerIdOf = async (r) => (r.runnerId ??= (await r.api.self()).id);
+
+/** Whether the runner still holds the work item (DEC-248 clause 3; state audit H-1 of 598bb4c6f). The runner reads it again with
+ *  GET /api/v1/work-items/:id. Gives true when its runner holds the item in a held state. Gives false when it does not: a person
+ *  stopped it, its lease ended, it is done, or the agent account no longer reads it. Gives null when the read fails. */
+export async function holdsItem(r, h) {
+  let w;
+  try { w = await r.api.workItem(h.item.id); r.runnerId = await runnerIdOf(r); } catch { return null; }
+  const held = !!w && w.claimed_by === r.runnerId && HELD_STATES.includes(w.state);
+  if (!held) h.notHeldState = w ? w.state : "not readable by the agent account";
+  return held;
+}
+
+/** The log line of a write that the runner did not do (re-review M-1 of f92712c42): may_not_write with its refusal, or
+ *  item_unreadable. The runner writes each line once for each work item (sayText), until a write read succeeds again. */
+function noteNoWrite(r, h, refusal) {
+  const id = h.item.id;
+  if (refusal === codeText("item_unreadable")) sayText(r, `unreadable:${id}`, `[${refusal}] ${MERGE_STEPS.item_unreadable.text} Work item ${id}.`);
+  else sayText(r, `no_write:${id}`, `[${codeText("may_not_write")}] ${MERGE_STEPS.may_not_write.text} Refusal ${refusal}. Work item ${id}.`);
+}
+
+/** The read before each write of a work item: the stop switch and the caps (mayWrite), then the work item again (holdsItem).
+ *  Gives null when the runner may write. Else it gives the refusal code, logs it (noteNoWrite), and the runner writes nothing.
+ *  When the runner no longer holds the item, it marks the item, and letGo() lets it go after the step. */
+async function mayWriteItem(r, h) {
+  const refusal = await r.api.mayWrite();
+  if (refusal) { noteNoWrite(r, h, refusal); return refusal; }
+  const held = await holdsItem(r, h);
+  if (held === null) { noteNoWrite(r, h, codeText("item_unreadable")); return codeText("item_unreadable"); }
+  if (!held) { h.notHeld = true; return codeText("item_not_held"); }
+  // the read succeeds again: a later refusal is logged again
+  forgetNoWrite(r, h, true);
+  return null;
+}
+
+/** Forgets the log line of a write that the runner did not do, so that the next refusal is logged again: the may_not_write line.
+ *  When `read` is true (the work item read succeeded, or finish), it also forgets the item_unreadable and item_not_held lines. */
+function forgetNoWrite(r, h, read) {
+  delete r.said[`no_write:${h.item.id}`];
+  if (read) { delete r.said[`unreadable:${h.item.id}`]; delete r.said[`not_held:${h.item.id}`]; }
+}
+
+/** Lets a work item go that the runner no longer holds (h.notHeld): it writes nothing for it, logs the code and the state that it
+ *  read, and removes the worktree and the refs (finish). Gives true when it let the item go. */
+async function letGo(r, h) {
+  if (!h.notHeld || !r.held.has(h.item.id)) return false;
+  sayText(r, `not_held:${h.item.id}`, `[${codeText("item_not_held")}] ${MERGE_STEPS.item_not_held.text} Work item ${h.item.id}, state ${h.notHeldState ?? "unknown"}.`);
+  await finish(r, h);
+  return true;
 }
 
 /** The three conditions of REQ-RUN-01 for the head commit, judged against the base tip `baseSha` in the store. */
@@ -349,7 +404,7 @@ async function rejudge(r, h) {
   h.godBlock = await godRefusal(r, h, baseSha);
   if (h.godBlock) return null;
   if (h.cond.mergeRule && h.cond.dangerous && !was) {
-    const refusal = await r.api.mayWrite();
+    const refusal = await mayWriteItem(r, h);
     if (refusal) { h.condFor = null; return refusal; }   // judged again on the next tick, so the request is not lost
     await raiseDangerous(r, h, head);
   }
@@ -418,7 +473,7 @@ async function reviewHead(r, h, head) {
   if (was?.failed) return { failed: was.failed };
   if (was?.posted) return {};
   if (!was) {
-    const refusal = await r.api.mayWrite();
+    const refusal = await mayWriteItem(r, h);
     if (refusal) return { refusal };
     let out;
     try { out = await runReview(r, h, head); } catch (e) {
@@ -432,7 +487,7 @@ async function reviewHead(r, h, head) {
     if (out.failed) return { failed: out.failed };
   }
   const kept = h.reviews[head];
-  const again = await r.api.mayWrite();
+  const again = await mayWriteItem(r, h);
   if (again) return { refusal: again };
   await r.host.postComment(h.item.repository, h.pr, `${reviewLine(head, kept.counts)}\n\n${kept.summary}`.trim());
   kept.posted = true;
@@ -481,7 +536,7 @@ async function runReview(r, h, head) {
     const diff = d.stdout.length > REVIEW_DIFF_MAX ? d.stdout.slice(0, REVIEW_DIFF_MAX) : d.stdout;
     const ran = await runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item, env: withoutHome(agentEnv(r.env)),
       first: { review: { work_item: h.item, head, base, diff, diff_truncated: diff.length < d.stdout.length } },
-      onSpend: async (_phase, usd) => { const s = await r.api.spend(usd, h.item.id); return s.refusal ?? null; } });
+      onSpend: (_phase, usd) => spendFor(r, h, usd) });
     await endAgentProcesses(r);
     ended = true;
     if (ran.refusal && ran.refusal !== "runner:agent_not_started") return { refusal: ran.refusal };
@@ -498,6 +553,18 @@ async function runReview(r, h, head) {
   }
 }
 
+/** The spending report of a model call of the coding agent or the review session (REQ-RUN-04). The API takes it in every state.
+ *  Then the runner reads the work item again (state audit H-1 of 598bb4c6f). When it no longer holds the item, the answer is
+ *  item_not_held, and the runner ends the program before its next model call. A read that fails does not end the program (review
+ *  M-2 of 3497512ef): each later write reads the item again and writes nothing while the read fails (mayWriteItem). Gives null
+ *  when the call may go on. */
+async function spendFor(r, h, usd) {
+  const s = await r.api.spend(usd, h.item.id);
+  if (s.refusal) return s.refusal;
+  if ((await holdsItem(r, h)) === false) { h.notHeld = true; return codeText("item_not_held"); }
+  return null;
+}
+
 /** The base branch moved after the last review evidence run (R5): the runner merges the base tip into its branch by a signed merge
  *  commit made in its own store, turns auto-merge off and reads it back, and pushes. It reruns no check. Gives the step. */
 async function updateBranch(r, h) {
@@ -508,11 +575,20 @@ async function updateBranch(r, h) {
     message: `Merge the base branch ${h.item.base_branch} into ${h.branch}\n\nThe runner updates its branch because the base moved (work item ${h.item.id}).` });
   const pr = await r.host.pullRequest(h.item.repository, h.pr);
   if (pr.autoMerge) await r.host.disableAutoMerge(h.item.repository, h.pr);
-  const why = await pushBranch(r, h, commit);   // it reads the auto-merge state back first
+  let why;
+  try { why = await pushBranch(r, h, commit); }   // it reads the auto-merge state back first
+  catch (e) {
+    // a push that fails ends the item after DELIVER_TRIES tries, as deliverFailed does (guide review N-5 of dfb050913)
+    h.updateTries = (h.updateTries ?? 0) + 1;
+    if (h.updateTries < DELIVER_TRIES) throw e;
+    h.phase = "base_update_failed"; h.error = e instanceof Error ? e.message : String(e);
+    return { step: "base_update_failed", why: h.error.slice(0, 500) };
+  }
   if (why === "pr_closed") return { step: "pr_closed" };
   if (why === "auto_merge_on") return { step: "not_pushed" };
-  if (why) return { step: "stopped", refusal: why };
+  if (why) return { step: "may_not_write", refusal: why };
   h.pushed = commit;
+  h.updateTries = 0;   // the count starts again after a push that succeeds (review L-2 of 3497512ef)
   return { step: "base_updated" };
 }
 
@@ -520,7 +596,7 @@ async function updateBranch(r, h) {
  *  written. Before the step, the runner reads [roles] god of the base tip (R4). */
 export async function advance(r, h) {
   const refused = await rejudge(r, h);
-  if (refused) { h.last = { step: "stopped", refusal: refused }; return h.last; }
+  if (refused) { h.last = { step: "may_not_write", refusal: refused }; return h.last; }
   const god = h.godBlock ?? await godRefusal(r, h, await storeBase(r, h));
   if (god) {
     h.phase = "runner_login_holds_god"; h.error = god;
@@ -529,10 +605,10 @@ export async function advance(r, h) {
     return h.last;
   }
   const s = await mergeStep({ host: r.host, repo: h.item.repository, pr: h.pr, cond: h.cond, head: h.condFor.head, base: h.item.base_branch,
-    agentAccount: h.agentAccount, mayWrite: r.api.mayWrite, raised: r.api.raised, review: (head) => reviewHead(r, h, head),
+    agentAccount: h.agentAccount, mayWrite: () => mayWriteItem(r, h), raised: r.api.raised, review: (head) => reviewHead(r, h, head),
     update: () => updateBranch(r, h), checkOffFor: h.checkOffFor ?? null });
   h.last = s;
-  if (s.step === "stopped") return s;   // no write while the runner may not write; the next tick reads the switch again
+  if (s.step === "may_not_write") return s;   // no write while the runner may not write; the next tick reads the switch again
   // Auto-merge is off now. When the API refuses this report, a later tick reports the stop again from the phase (revision v0.32 F1).
   if (s.step === "required_check_failed") { h.phase = s.step; h.error = s.why ?? ""; }
   // The read-back still showed auto-merge on. The next tick reads the checks of this head again before it can turn auto-merge on.
@@ -545,6 +621,7 @@ export async function advance(r, h) {
 /** Lets a work item go: it removes the item's worktree and its refs in the store. */
 async function finish(r, h) {
   r.held.delete(h.item.id);
+  forgetNoWrite(r, h, true);   // no log key stays for an item that the runner no longer holds (round 3 L-1 of c1ba48403)
   if (h.worktree && !h.keepWorktree) rmSync(h.worktree, { recursive: true, force: true });
   if (h.store) for (const ref of Object.values(refsOf(h.item.id))) await gitLocal(r, h.store, ["update-ref", "-d", ref]);
 }
@@ -557,7 +634,7 @@ export async function pushBranch(r, h, head) {
     if (p.merged || p.state !== "open") return "pr_closed";
     if (p.autoMerge) return "auto_merge_on";
   }
-  const refusal = await r.api.mayWrite();
+  const refusal = await mayWriteItem(r, h);
   if (refusal) return refusal;
   const remote = r.host.remote(h.item.repository);
   await must(gitRemote({ run: r.run, store: h.store, token: r.token, host: remote.host, env: r.env,
@@ -565,16 +642,28 @@ export async function pushBranch(r, h, head) {
   return null;
 }
 
-/** Runs one claimed work item: its worktree and the coding agent, then deliver(). */
+/** The progress text of the coding agent, as the runner reports it: "[agent] " first, unless the text already starts so. So
+ *  the text never starts with a step of the runner ("[runner:<step>]"), which the screen words (review M-3 of 3497512ef). */
+export const agentProgress = (text) => (String(text).startsWith("[agent] ") ? String(text) : `[agent] ${text}`);
+
+/** Runs one claimed work item: its worktree and the coding agent, then deliver(). When the runner no longer holds the item, it
+ *  lets the item go (letGo) and gives the step item_not_held. */
 export async function runWorkItem(r, item, agentAccount) {
   const h = { item, store: null, branch: branchName(item), pr: null, prUrl: null, worktree: null, cond: null, condFor: null, agentAccount,
     reported: null, ran: null, startSha: null, pushed: null, evidenceDone: false, requestDone: false, delivered: false, phase: null, ids: {} };
   r.held.set(item.id, h);
+  const out = await workOn(r, h);
+  return (await letGo(r, h)) ? { step: "item_not_held" } : out;
+}
+
+/** The steps of runWorkItem for the held item `h`. */
+async function workOn(r, h) {
+  const { item } = h;
   try {
     if (!UUID_RE.test(String(item.id))) throw new RunnerError("bad_work_item", "The work item's id is not a UUID.");
     if (!validRepo(item.repository) || !Array.isArray(r.config.repositories) || !r.config.repositories.includes(item.repository)) {
       h.phase = "no_repository";
-      return (await reportStep(r, h, "no_repository", item.repository)) ? { step: "stopped" } : { step: "no_repository" };
+      return (await reportStep(r, h, "no_repository", item.repository)) ? { step: "may_not_write" } : { step: "no_repository" };
     }
     h.store = await ensureStore(r, item.repository);
     await must(gitLocal(r, h.store, ["check-ref-format", "--branch", h.branch]), `the branch name ${h.branch}`);
@@ -586,17 +675,20 @@ export async function runWorkItem(r, item, agentAccount) {
     const god = await godRefusal(r, h, await storeBase(r, h));
     if (god) {
       h.phase = "runner_login_holds_god"; h.error = god;
-      return (await reportStep(r, h, "runner_login_holds_god", god)) ? { step: "stopped" } : { step: "runner_login_holds_god" };
+      return (await reportStep(r, h, "runner_login_holds_god", god)) ? { step: "may_not_write" } : { step: "runner_login_holds_god" };
     }
     // the worktree: a repository of its own, with no remote. The store is not one of its remotes. So the agent's git does not
     // write there.
     h.worktree = join(resolve(r.config.worktrees), item.id);
     rmSync(h.worktree, { recursive: true, force: true });
     mkdirSync(h.worktree, { recursive: true });
+    // the real folder that the runner made (guide review H-1): deliver() compares it before it reads the worktree
+    const made = lstatSync(h.worktree);
+    h.worktreeId = { dev: made.dev, ino: made.ino };
     await must(r.run("git", ["init", "-q", h.worktree], { env: gitEnv(agentEnv(r.env)) }), "git init of the worktree");
     await must(gitLocal(r, h.worktree, ["fetch", "-q", "--no-tags", "--no-write-fetch-head", h.store, `+${hasBranch ? refs.branch : refs.base}:refs/heads/${h.branch}`]), "git fetch into the worktree");
     await must(gitLocal(r, h.worktree, ["checkout", "-q", h.branch]), "git checkout");
-    if (await reportStep(r, h, "working")) { h.phase = "not_started"; return { step: "stopped" }; }
+    if (await reportStep(r, h, "working")) { h.phase = "not_started"; return { step: "may_not_write" }; }
 
     const beat = setInterval(() => { r.api.heartbeat().catch(() => {}); }, HEARTBEAT_MS);
     let ran;
@@ -604,11 +696,13 @@ export async function runWorkItem(r, item, agentAccount) {
       ran = await runAgent({ argv: [...r.config.isolation.wrapper, ...r.config.agent], cwd: h.worktree, item, env: agentEnv(r.env),
         // At agent:runner_cap_reached or agent:runner_budget_reached the runner stops the agent. The spending request at a cap is
         // capRequest()'s, at the next tick (R3).
-        onSpend: async (_phase, usd) => { const s = await r.api.spend(usd, item.id); return s.refusal ?? null; },
-        onProgress: async (text) => { if (!(await r.api.mayWrite())) await r.api.report(item.id, "working", text); } });
+        onSpend: (_phase, usd) => spendFor(r, h, usd),
+        // the agent's text starts with "[agent] ", so it cannot show a step of the runner on the screen (review M-3 of 3497512ef)
+        onProgress: async (text) => { if (!(await mayWriteItem(r, h))) await r.api.report(item.id, "working", agentProgress(text)); } });
     } finally { clearInterval(beat); }
     // each process of the agent ends before the runner reads or deletes the worktree (M-1 of the review of 968eaa480)
     try { await endAgentProcesses(r); } catch (e) { h.keepWorktree = true; throw e; }
+    if (h.notHeld) return { step: "item_not_held" };   // the agent is ended; runWorkItem lets the item go and writes nothing
     if (ran.refusal === "runner:agent_not_started") throw new RunnerError("agent_not_started", "The coding agent did not start.");
     if (ran.refusal) {
       // The agent stopped before a model call. Its work is not complete, so the runner pushes nothing of it.
@@ -616,7 +710,7 @@ export async function runWorkItem(r, item, agentAccount) {
       r.say(`The runner stopped the coding agent: ${ran.refusal}`);
       h.phase = "agent_stopped"; h.refusal = ran.refusal;
       await reportStep(r, h, "agent_stopped", `(${ran.refusal})`);
-      return { step: "stopped", refusal: ran.refusal };
+      return { step: "may_not_write", refusal: ran.refusal };
     }
     h.ran = ran;
     return await deliver(r, h);
@@ -661,7 +755,7 @@ async function deliverFailed(r, h, e) {
 export async function deliver(r, h) {
   const { item, ran } = h;
   const summary = typeof ran.result?.summary === "string" ? ran.result.summary : "";
-  if (ran.code !== 0) return (await reportStep(r, h, "agent_failed", `Code ${ran.code}. ${summary}`)) ? { step: "stopped" } : { step: "agent_failed" };
+  if (ran.code !== 0) return (await reportStep(r, h, "agent_failed", `Code ${ran.code}. ${summary}`)) ? { step: "may_not_write" } : { step: "agent_failed" };
   // the project of the evidence's package, before any write (R7): a package of another project, or a read that fails, stops the
   // item, and the runner submits and pushes nothing
   const ev = ran.result?.evidence;
@@ -672,7 +766,7 @@ export async function deliver(r, h) {
     if (project !== item.project_id) {
       h.phase = "evidence_other_project";
       const why = project ? `The package ${ev.packageId} is of the project ${project}.` : `The read of the package ${ev.packageId} failed: ${String(h.error ?? "").slice(0, 300)}`;
-      return (await reportStep(r, h, "evidence_other_project", why)) ? { step: "stopped" } : { step: "evidence_other_project" };
+      return (await reportStep(r, h, "evidence_other_project", why)) ? { step: "may_not_write" } : { step: "evidence_other_project" };
     }
     h.evidenceChecked = true;
   }
@@ -680,6 +774,14 @@ export async function deliver(r, h) {
   // commit of the agent as it is
   const refs = refsOf(item.id);
   if (!h.made) {
+    // the worktree must be the real folder that the runner made, not a link or another folder that the agent put in its place
+    // (guide review H-1). Each process of the agent has ended, so the folder does not change after this check.
+    let now;
+    try { now = lstatSync(h.worktree); } catch { now = null; }
+    if (!h.worktreeId || !now || now.isSymbolicLink() || !now.isDirectory() || now.dev !== h.worktreeId.dev || now.ino !== h.worktreeId.ino) {
+      h.keepWorktree = true;   // the runner does not delete a path that is not its own folder
+      return (await reportStep(r, h, "worktree_replaced", h.worktree)) ? { step: "may_not_write" } : { step: "worktree_replaced" };
+    }
     const tree = await snapshotTree({ store: h.store, worktree: h.worktree, start: h.startSha, run: r.run, env: agentEnv(r.env) });
     const startTree = await must(gitLocal(r, h.store, ["rev-parse", "--verify", `${h.startSha}^{tree}`]), "git rev-parse");
     h.made = tree === startTree ? h.startSha : await signedCommit({ store: h.store, tree, parents: [h.startSha], signing: r.config.signing,
@@ -688,22 +790,22 @@ export async function deliver(r, h) {
   }
   const head = h.made;
   h.pr = h.pr ?? await r.host.findPullRequest(item.repository, h.branch);
-  if (head === h.startSha && !h.pr) return (await reportStep(r, h, "no_change", summary)) ? { step: "stopped" } : { step: "no_change" };
+  if (head === h.startSha && !h.pr) return (await reportStep(r, h, "no_change", summary)) ? { step: "may_not_write" } : { step: "no_change" };
   let pushedNow = false;
   if (head !== h.pushed) {
     const why = await pushBranch(r, h, head);
-    if (why === "pr_closed") return (await reportStep(r, h, "pr_closed")) ? { step: "stopped" } : { step: "pr_closed" };
+    if (why === "pr_closed") return (await reportStep(r, h, "pr_closed")) ? { step: "may_not_write" } : { step: "pr_closed" };
     if (why === "auto_merge_on") {
       // the auto-merge read-back (REQ-MERGE-03): a new commit would merge with no review, so the runner does not push
       await reportStep(r, h, "not_pushed");
       return { step: "not_pushed", why };
     }
-    if (why) return { step: "stopped", refusal: why };
+    if (why) return { step: "may_not_write", refusal: why };
     h.pushed = head; pushedNow = true;
   }
   if (!h.pr) {
-    const refusal = await r.api.mayWrite();
-    if (refusal) return { step: "stopped", refusal };
+    const refusal = await mayWriteItem(r, h);
+    if (refusal) return { step: "may_not_write", refusal };
     h.pr = await r.host.openPullRequest(item.repository, { branch: h.branch, base: item.base_branch,
       title: `${item.task_ref}: ${summary.split("\n")[0] || "work of the runner"}`.slice(0, 72),
       body: `Work item ${item.id} (${item.task_ref}), made by the runner of this agent account.\n\n${summary}` });
@@ -718,8 +820,8 @@ export async function deliver(r, h) {
   // after each push to a dangerous pull request: a new request for the new head (DEC-456 Q2); the API makes the earlier pending
   // ones of this agent account for this pull request stale (DEC-459 (1))
   if (h.raiseFor) {
-    const refusal = await r.api.mayWrite();
-    if (refusal) return { step: "stopped", refusal };
+    const refusal = await mayWriteItem(r, h);
+    if (refusal) return { step: "may_not_write", refusal };
     await raiseDangerous(r, h, h.raiseFor);
     h.raiseFor = null;
   }
@@ -728,10 +830,10 @@ export async function deliver(r, h) {
     const project = await r.api.packageProject(ev.packageId).catch(() => null);
     if (project !== item.project_id) {
       h.phase = "evidence_other_project"; h.delivered = true;
-      return (await reportStep(r, h, "evidence_other_project", `The package ${ev.packageId} is not of the work item's project now.`)) ? { step: "stopped" } : { step: "evidence_other_project" };
+      return (await reportStep(r, h, "evidence_other_project", `The package ${ev.packageId} is not of the work item's project now.`)) ? { step: "may_not_write" } : { step: "evidence_other_project" };
     }
-    const refusal = await r.api.mayWrite();
-    if (refusal) return { step: "stopped", refusal };
+    const refusal = await mayWriteItem(r, h);
+    if (refusal) return { step: "may_not_write", refusal };
     await r.api.submitEvidence(ev.packageId, ev.delivery, idFor(h, "evidence"));
     h.evidenceDone = true;
   }
@@ -739,12 +841,12 @@ export async function deliver(r, h) {
   // the runner alone raises a dangerous_merge request, for the head that it pushed and judged
   if (q && typeof q.kind === "string" && q.kind !== "dangerous_merge") {
     if (!h.requestDone) {
-      const refusal = await r.api.mayWrite();
-      if (refusal) return { step: "stopped", refusal };
+      const refusal = await mayWriteItem(r, h);
+      if (refusal) return { step: "may_not_write", refusal };
       await r.api.raise({ ...q, projectId: item.project_id }, idFor(h, "raise:agent"));
       h.requestDone = true;
     }
-    if (await reportStep(r, h, "waiting_on_request", `The kind is ${q.kind}.`)) return { step: "stopped" };
+    if (await reportStep(r, h, "waiting_on_request", `The kind is ${q.kind}.`)) return { step: "may_not_write" };
     h.delivered = true;
     return { step: "waiting_on_request" };
   }
@@ -800,9 +902,16 @@ export async function capRequest(r, self) {
   if (budget) { sayOnce(r, "budget", "budget_reached_no_request"); return ["budget_reached_no_request"]; }
   if (!all.includes("agent:runner_cap_reached") || all.includes("agent:runner_stopped") || !s) return [];
   const n = (x) => Number(x ?? NaN);
+  // the server decides which cap is reached (runner_caps_reached, migration 0209; state audit L-1 of 598bb4c6f). The runner
+  // computes nothing. Without the field the runner cannot tell the period, so it raises no request (fail closed).
+  const reached = self.caps_reached;
+  if (!reached || typeof reached !== "object") {
+    sayText(r, "fallback", "The runner view gives no caps_reached, so the runner cannot tell which cap is reached. It raises no spending request.");
+    return [];
+  }
   const periods = [];
-  if (n(s.day_usd) >= n(s.daily_cap_usd) + n(s.day_allowance_usd)) periods.push(["day", String(s.day)]);
-  if (n(s.month_usd) >= n(s.monthly_cap_usd) + n(s.month_allowance_usd)) periods.push(["month", String(s.month)]);
+  if (reached.day === true) periods.push(["day", String(s.day)]);
+  if (reached.month === true) periods.push(["month", String(s.month)]);
   const amount = n(self.daily_cap_usd ?? s.daily_cap_usd);
   if (!periods.length || !(amount > 0)) return [];
   const raised = (await r.api.raised()).filter((q) => q.kind === "spending" && q.subject?.runner === self.id);
@@ -811,8 +920,8 @@ export async function capRequest(r, self) {
     const mine = raised.filter((q) => q.subject?.[unit] === value);
     const key = `cap:${unit}:${value}`;
     let code;
-    if (mine.some((q) => q.state === "pending")) code = "spending_request_pending";
-    else if (mine.some((q) => q.state === "declined")) code = "spending_request_declined";
+    if (mine.some((q) => q.state === REQUEST_STATE.pending)) code = "spending_request_pending";
+    else if (mine.some((q) => q.state === REQUEST_STATE.declined)) code = "spending_request_declined";
     else {
       await r.api.raise({ kind: "spending", projectId: null, subject: { amount_usd: amount, runner: self.id, [unit]: value },
         reason: `The runner ${self.name ?? self.id} reached its ${unit === "day" ? "daily" : "monthly"} spending cap for ${value} (UTC).`,
@@ -874,6 +983,7 @@ export async function startRunner(r) {
 export async function runnerTick(r) {
   await r.api.heartbeat().catch((e) => r.say(`The heartbeat was refused: ${e instanceof Error ? e.message : String(e)}`));
   const self = await r.api.self().catch(() => null);
+  if (self) r.runnerId = self.id;
   if (self) await capRequest(r, self).catch((e) => r.say(`The spending request failed: ${e instanceof Error ? e.message : String(e)}`));
   if (self && !r.restartChecked) r.restartChecked = await reportRestarted(r, self).catch(() => false);
   for (const h of self ? [...r.held.values()] : []) {   // no step of a held item while the runner cannot read itself
@@ -882,8 +992,11 @@ export async function runnerTick(r) {
       // lease ended, is no longer the runner's; the runner lets it go and writes nothing for it
       const w = await r.api.workItem(h.item.id);
       if (!w || w.claimed_by !== self.id || !HELD_STATES.includes(w.state)) { await finish(r, h); continue; }
+      delete r.said[`unreadable:${h.item.id}`];   // the read succeeded
       if (h.reported === "waiting_on_request") continue;   // a request of the agent: the work item waits on it (REQ-RUN-07)
-      if (await r.api.mayWrite()) continue;
+      const refusal = await r.api.mayWrite();
+      if (refusal) { noteNoWrite(r, h, refusal); continue; }
+      forgetNoWrite(r, h, false);   // the switch is clear: the next stop is logged again (round 3 L-1 of c1ba48403)
       if (h.phase && MERGE_STEPS[h.phase]?.via === "phase") {
         const x = MERGE_STEPS[h.phase].extra;
         const extra = x === "refusal" ? `(${h.refusal})` : x === "error" ? String(h.error ?? "").slice(0, 500) : x === "repository" ? h.item.repository : "";
@@ -893,6 +1006,8 @@ export async function runnerTick(r) {
       if (h.ran && !h.delivered) { try { await deliver(r, h); } catch (e) { if (!h.delivered) await deliverFailed(r, h, e); throw e; } }
       else if (h.delivered) await advance(r, h);
     } catch (e) { r.say(`The work item ${h.item.id} failed: ${e instanceof Error ? e.message : String(e)}`); }
+    // a write read showed that the runner no longer holds the item: it lets the item go and writes nothing for it
+    await letGo(r, h).catch(() => {});
   }
   if (!self || !r.restartChecked || await r.api.mayWrite()) return { claimed: null };
   let c;

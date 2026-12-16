@@ -46,8 +46,8 @@ export const TOOLS_DIRS = [".sdd/kit/sdd/tools", "sdd/tools"];
  *  - "report" (the default): report_work_item at the step.
  *  - "phase": report_work_item, and a later tick reports it again from the held item's phase when the runner could not write.
  *  - "exit": a start refusal. The runner does not start, claims no work item and gives the code in its exit message.
- *  - "log": the runner's log and exit message only, because the API refuses report_work_item at a cap. The work item keeps its
- *    state.
+ *  - "log": the runner's log and exit message only. The spending request codes go there because the API refuses
+ *    report_work_item at a cap; the work item keeps its state. The other "log" codes are not a step of a work item.
  *  `stops` marks a code for which the approved text names the work item state `stopped` (revision v0.31 "Codes"): the runner
  *  reports the item with the state stopped (report_work_item, migration 0208) and writes nothing more for it.
  *  `extra` says what a later tick adds to the progress when it reports a "phase" code again from the held item: "error" (the
@@ -82,7 +82,7 @@ export const MERGE_STEPS = {
   waiting_review: { done: false, waits: false, text: "The runner waits for a review comment of its own login on the head commit." },
   review_findings: { done: true, waits: false, text: "The review session of the head commit found findings, so the runner does not merge. A new work item of the same task continues the branch." },
   review_failed: { done: true, waits: false, text: "The review session of the head commit gave no result, so the runner does not merge. A person merges the pull request or makes a new work item." },
-  head_moved: { done: false, waits: false, text: "The head commit moved after the runner judged it. The runner judges it again and writes nothing." },
+  head_moved: { done: false, waits: false, text: "The head commit moved after the runner judged it. The runner judges it again and writes nothing on the code host." },
   base_changed: { done: true, waits: false, text: "The base branch of the pull request is not the work item's base branch, so the runner does not merge it." },
   records_failed: { done: false, waits: false, text: "The records check did not pass on the head commit, so auto-merge stays off." },
   waiting_grant: { done: false, waits: true, text: "The runner waits for S's grant of its dangerous_merge request for the head commit." },
@@ -90,7 +90,12 @@ export const MERGE_STEPS = {
   waiting_checks: { done: false, waits: false, text: "The runner waits for the required checks to pass on the head commit." },
   base_updated: { done: false, waits: false, text: "The base branch moved after the last review evidence run. The runner merged the base tip into its branch by a signed merge commit and pushed it. The new head needs a new review." },
   base_conflict: { done: true, waits: false, stops: true, via: "phase", text: "The base branch moved, and its tip does not merge into the runner's branch without a conflict. The runner pushed nothing." },
-  stopped: { done: false, waits: false, text: "The runner may not write now (its stop switch or a cap), so it did not write on the code host." },
+  // the runner may not write now (state audit L-8 of 598bb4c6f: a name apart from the work item state and the runner state stopped)
+  may_not_write: { done: false, waits: false, via: "log", text: "The runner may not write now (its stop switch, a cap, or it no longer holds or cannot read the work item), so it did not write." },
+  // the base update push failed DELIVER_TRIES times for a reason that can go away (guide review N-5 of dfb050913): the item ends
+  base_update_failed: { done: true, waits: false, via: "phase", extra: "error", text: "The push of the base update failed again and again. The runner stopped its work on the item. A person merges the pull request or makes a new work item." },
+  // the agent replaced the worktree folder (state audit of 598bb4c6f, guide review H-1): the runner commits and pushes nothing
+  worktree_replaced: { done: true, waits: false, text: "The worktree folder is not the folder that the runner made, so the runner committed and pushed nothing. A person makes a new work item." },
   // the runner's refusals at start (runner.mjs startRunner)
   runner_not_isolated: { done: false, waits: false, via: "exit", text: "The probe in the coding agent's place read a file of the runner, its environment or its memory, wrote a file of the runner, or did not run. The runner does not start." },
   // the spending request at a cap (runner.mjs capRequest); the start check also gives runner_login_holds_god as an exit refusal
@@ -98,7 +103,26 @@ export const MERGE_STEPS = {
   spending_request_declined: { done: false, waits: false, via: "log", text: "S declined the runner's spending request for this period, so the runner raises no other." },
   budget_reached_no_request: { done: false, waits: false, via: "log", text: "The organization's shared AI budget is reached, so the runner raises no spending request." },
   spending_request_raised: { done: false, waits: false, via: "log", text: "The runner reached a cap and raised one spending request for its daily cap for the period." },
+  // the other start refusals of runner.mjs (state audit L-4 of 598bb4c6f): the runner does not start and gives the code
+  no_credential: { done: false, waits: false, via: "exit", text: "The environment does not hold an agent account's credential. The runner does not start." },
+  no_token: { done: false, waits: false, via: "exit", text: "The environment holds no code-host token. The runner does not start." },
+  bad_config: { done: false, waits: false, via: "exit", text: "The runner's config is not complete or not correct. The runner does not start." },
+  no_login: { done: false, waits: false, via: "exit", text: "The runner cannot read its code-host login. The runner does not start." },
+  // the codes that go only to the runner's log (state audit L-4 of 598bb4c6f); the step failed names some of them in the progress
+  no_runner: { done: false, waits: false, via: "log", text: "This agent account has no runner." },
+  unreadable: { done: false, waits: false, via: "log", text: "The runner could not read its own runner, so it does not write." },
+  git_failed: { done: false, waits: false, via: "log", text: "A git command of the runner failed." },
+  bad_work_item: { done: false, waits: false, via: "log", text: "The work item's id is not a UUID." },
+  agent_not_started: { done: false, waits: false, via: "log", text: "The coding agent or the review session did not start." },
+  agent_not_ended: { done: false, waits: false, via: "log", text: "The command isolation.killAll did not end each process of the agent, so the runner keeps the worktree." },
+  spend_unreadable: { done: false, waits: false, via: "log", text: "The runner could not report a spending, so it ended the program before its next model call." },
+  // DEC-248 clause 3 (state audit H-1 of 598bb4c6f): before each write the runner reads the work item again
+  item_not_held: { done: false, waits: false, via: "log", text: "The runner no longer holds the work item: a person stopped it, its lease ended or it is done. The runner lets it go and writes nothing more for it." },
+  item_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the work item, so it does not write now. A coding agent that runs goes on. The next tick reads the item again." },
 };
+
+/** The request states that the runner compares (agents.ts REQUEST_STATES; tests/cli/cyberos_runner.test.ts ties them). */
+export const REQUEST_STATE = { pending: "pending", granted: "granted", declined: "declined" };
 
 /** The environment of each git command of the runner: no system or global config, no replace object, no prompt.
  *  gitSafe removes each variable whose name starts with GIT_ first, and then adds these.
@@ -243,7 +267,7 @@ export const zeroFindings = (review, head) => !!review && review.head === head
  *  when the API lists it. The check compares the repository's name in the one form that raise_request stores (lower case, trimmed). */
 export function grantCovers(requests, { agentAccount, repo, pr, head }) {
   if (!agentAccount || !Array.isArray(requests)) return false;
-  return requests.some((q) => q && q.kind === "dangerous_merge" && q.state === "granted" && q.raised_by === agentAccount
+  return requests.some((q) => q && q.kind === "dangerous_merge" && q.state === REQUEST_STATE.granted && q.raised_by === agentAccount
     && q.subject && q.subject.repository === fold(repo).trim() && q.subject.pull_request === pr && q.subject.head_sha === head);
 }
 
@@ -324,7 +348,7 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
   };
   const updated = async () => {
     const refusal = await mayWrite();
-    if (refusal) return { step: "stopped", head: p.head, refusal };
+    if (refusal) return { step: "may_not_write", head: p.head, refusal };
     return { ...(await update()), head: p.head };
   };
   /** The step required_check_failed for a failed required check: the progress names the check. */
@@ -341,15 +365,21 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
       const failed = failedRequiredCheck(cond.required, await host.checks(repo, p.head), await host.statuses(repo, p.head));
       if (!failed) return (await baseMoved()) ? updated() : { step: "auto_merge_on", head: p.head };
       const refusal = await mayWrite();
-      if (refusal) return { step: "stopped", head: p.head, refusal };
+      if (refusal) return { step: "may_not_write", head: p.head, refusal };
       await host.disableAutoMerge(repo, pr);
       if ((await host.pullRequest(repo, pr)).autoMerge) {
         return { step: "not_pushed", head: p.head, check: failed.name, why: "Auto-merge is still on after the runner turned it off for a failed required check." };
       }
       return checkFailed(failed);
     }
+    // the read of the stop switch and of the hold before this write (review M-1 of 3497512ef)
+    const refusal = await mayWrite();
+    if (refusal) return { step: "may_not_write", head: p.head, refusal };
     await host.disableAutoMerge(repo, pr);
-    if ((await host.pullRequest(repo, pr)).autoMerge) throw new Error(`Auto-merge of the pull request ${pr} is still on after the runner turned it off.`);
+    // the read-back still shows auto-merge on (state audit L-5 of 598bb4c6f): a coded step, and the next tick tries again
+    if ((await host.pullRequest(repo, pr)).autoMerge) {
+      return { step: "not_pushed", head: p.head, why: `Auto-merge of the pull request ${pr} is still on after the runner turned it off for a head with no clean review.` };
+    }
   } else if (!cond.dangerous && checkOffFor === p.head) {
     // auto-merge is off now, after a read-back that still showed it on (review L-1 of 9070ea28d): the runner reads the checks
     // again. When the failure stays, it stops the item and does not turn auto-merge on again.
@@ -358,7 +388,7 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
   }
   if (!rv || rv.head !== p.head) {
     const out = await review(p.head);
-    if (out.refusal) return { step: "stopped", head: p.head, refusal: out.refusal };
+    if (out.refusal) return { step: "may_not_write", head: p.head, refusal: out.refusal };
     if (out.failed) return { step: "review_failed", head: p.head, why: out.failed };
     rv = latestReview(await host.issueComments(repo, pr), cond.login);
   }
@@ -370,7 +400,7 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
     if (!records.every((c) => c.conclusion === "success")) return { step: "records_failed", head: p.head };
     if (await baseMoved()) return updated();
     const refusal = await mayWrite();
-    if (refusal) return { step: "stopped", head: p.head, refusal };
+    if (refusal) return { step: "may_not_write", head: p.head, refusal };
     await host.enableAutoMerge(repo, pr, p.head);
     return { step: "auto_merge_on", head: p.head };
   }
@@ -382,7 +412,7 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
   if (!checksPass(cond.required, await host.checks(repo, p.head))) return { step: "waiting_checks", head: p.head };
   if (await baseMoved()) return updated();
   const refusal = await mayWrite();
-  if (refusal) return { step: "stopped", head: p.head, refusal };
+  if (refusal) return { step: "may_not_write", head: p.head, refusal };
   await host.merge(repo, pr, p.head);
   return { step: "merged", head: p.head };
 }
