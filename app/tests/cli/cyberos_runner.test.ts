@@ -1871,6 +1871,28 @@ describe("state audit of 598bb4c6f and guide reviews: the item read before each 
     expect(headOf(s)).toBe(head);
   });
 
+  it("round 3 L-1 of c1ba48403: a second stop of a waiting item is logged again, and finish keeps no log key", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    const said: string[] = []; s.r.say = (x: string) => { said.push(x); };
+    const stops = () => said.filter((x) => x.startsWith("[runner:may_not_write] ")).length;
+    await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);
+    await runnerTick(s.r); await runnerTick(s.r);
+    expect(stops()).toBe(1);   // one line for one stop
+    await rpc("clear_runner_stop", [s.a.runner, U.stephen, rid()]);
+    await runnerTick(s.r);
+    await rpc("set_runner_stop", [s.a.runner, U.stephen, rid()]);
+    await runnerTick(s.r);
+    expect(stops()).toBe(2);
+    expect(said.filter((x) => x.startsWith("[runner:may_not_write] ")).every((x) => x.endsWith(`Refusal agent:runner_stopped. Work item ${id}.`))).toBe(true);
+    // a person stops the item: the runner lets it go, and no log key of the item stays
+    await rpc("stop_work_item", [id, U.stephen, rid()]);
+    await runnerTick(s.r);
+    expect(s.r.held.size).toBe(0);
+    expect(Object.keys(s.r.said).filter((k) => k.endsWith(id))).toEqual([]);
+  });
+
   it("L-2 of 3497512ef: a base update push that succeeds sets the count of failed pushes back to 0", async () => {
     const s = await setup();
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });

@@ -359,8 +359,15 @@ async function mayWriteItem(r, h) {
   if (held === null) { noteNoWrite(r, h, codeText("item_unreadable")); return codeText("item_unreadable"); }
   if (!held) { h.notHeld = true; return codeText("item_not_held"); }
   // the read succeeds again: a later refusal is logged again
-  delete r.said[`unreadable:${h.item.id}`]; delete r.said[`no_write:${h.item.id}`];
+  forgetNoWrite(r, h, true);
   return null;
+}
+
+/** Forgets the log line of a write that the runner did not do, so that the next refusal is logged again: the may_not_write line,
+ *  and also the item_unreadable line when `read` is true (the work item read succeeded). */
+function forgetNoWrite(r, h, read) {
+  delete r.said[`no_write:${h.item.id}`];
+  if (read) delete r.said[`unreadable:${h.item.id}`];
 }
 
 /** Lets a work item go that the runner no longer holds (h.notHeld): it writes nothing for it, logs the code and the state that it
@@ -614,6 +621,7 @@ export async function advance(r, h) {
 /** Lets a work item go: it removes the item's worktree and its refs in the store. */
 async function finish(r, h) {
   r.held.delete(h.item.id);
+  forgetNoWrite(r, h, true);   // no log key stays for an item that the runner no longer holds (round 3 L-1 of c1ba48403)
   if (h.worktree && !h.keepWorktree) rmSync(h.worktree, { recursive: true, force: true });
   if (h.store) for (const ref of Object.values(refsOf(h.item.id))) await gitLocal(r, h.store, ["update-ref", "-d", ref]);
 }
@@ -984,9 +992,11 @@ export async function runnerTick(r) {
       // lease ended, is no longer the runner's; the runner lets it go and writes nothing for it
       const w = await r.api.workItem(h.item.id);
       if (!w || w.claimed_by !== self.id || !HELD_STATES.includes(w.state)) { await finish(r, h); continue; }
+      delete r.said[`unreadable:${h.item.id}`];   // the read succeeded
       if (h.reported === "waiting_on_request") continue;   // a request of the agent: the work item waits on it (REQ-RUN-07)
       const refusal = await r.api.mayWrite();
       if (refusal) { noteNoWrite(r, h, refusal); continue; }
+      forgetNoWrite(r, h, false);   // the switch is clear: the next stop is logged again (round 3 L-1 of c1ba48403)
       if (h.phase && MERGE_STEPS[h.phase]?.via === "phase") {
         const x = MERGE_STEPS[h.phase].extra;
         const extra = x === "refusal" ? `(${h.refusal})` : x === "error" ? String(h.error ?? "").slice(0, 500) : x === "repository" ? h.item.repository : "";
