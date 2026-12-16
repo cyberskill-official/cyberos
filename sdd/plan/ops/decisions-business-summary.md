@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-537)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-538)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 346 quy tắc, 3 bảo mật, 146 ghi nhận, 42 kỹ thuật nội bộ. 216 mục còn hiệu lực, 195 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 346 quy tắc, 3 bảo mật, 147 ghi nhận, 42 kỹ thuật nội bộ. 216 mục còn hiệu lực, 196 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3465,6 +3465,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Cách hoàn tác: một dòng GOD mới rút lại một hoặc cả hai câu trả lời trước phán quyết Gate 2 của runner.
 - Nếu muốn đổi: A1 hoặc A2 chờ staging trước Gate 2. Lợi: thay đổi cơ sở dữ liệu được thử trên Postgres thật trước khi duyệt. Hại: Gate 2 chờ đến khi entitlement-issuer xong. B1 đóng mọi lỗi nhỏ của cả kho trước. Lợi: kho sạch trước Gate 2. Hại: Gate 2 chờ thêm một đợt sửa lớn.
 - Nên xem lại: có (bỏ qua một quy tắc)
+
+### DEC-538 - Gate 1 duyệt bản sửa đổi v0.34
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Cách sửa L-5 mà bạn chọn lúc 21:16 (DEC-537) và hai lựa chọn của người phân tích (G2, G3) đã được chép vào spec, plan và tasks. Không có chỗ sửa nhỏ nào về câu chữ. Review độc lập đã chạy trên bản kê thay đổi và trên gói, đến khi không còn lỗi.
+- Đã quyết: Bạn duyệt Gate 1 trên commit 7fac84927, phạm vi SDD-RUN-01, nên văn bản mới có hiệu lực. Khi một kiểm tra bắt buộc của PR nguy hiểm thất bại, runner rút yêu cầu đang chờ và dừng việc; kiểm tra review-evidence chỉ tính sau khi bạn duyệt PR. Khi thiếu mã yêu cầu, runner chỉ lấy đúng một yêu cầu của chính nó từ lúc nhận việc, nếu không thì dừng việc và nêu lý do. Sau khi khởi động lại, runner tắt tự động gộp khi có nút dừng hoặc khi một người dừng việc, và chỉ tắt tự động gộp do chính nó bật.
+- Rủi ro: một PR nguy hiểm có kiểm tra thất bại sẽ dừng ngay, nên người dùng phải tạo việc mới để làm lại; trong lúc không có runner nào chạy, GitHub vẫn có thể tự gộp một PR đang bật tự động gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
 
 ### Chi tiêu AI và runner
 
