@@ -36,7 +36,9 @@ export type MergeStep = "working" | "failed" | "restarted" | "no_repository" | "
   | "runner_not_isolated" | "spending_request_pending" | "spending_request_declined" | "budget_reached_no_request" | "spending_request_raised"
   | "no_credential" | "no_token" | "bad_config" | "no_login" | "no_runner" | "unreadable" | "git_failed" | "bad_work_item" | "agent_not_started"
   | "agent_not_ended" | "spend_unreadable" | "item_not_held" | "item_unreadable" | "agent_request_granted" | "agent_request_declined"
-  | "agent_request_closed" | "auto_merge_off_at_stop" | "auto_merge_still_on" | "agent_request_unknown";
+  | "agent_request_closed" | "auto_merge_off_at_stop" | "auto_merge_still_on" | "agent_request_unknown" | "pull_request_ended_at_stop"
+  | "request_unreadable" | "step_failed";
+export function autoMergeOn(p: { merged?: boolean; state?: string; autoMerge?: boolean } | null | undefined): boolean;
 export const REQUEST_STATE: { pending: "pending"; granted: "granted"; declined: "declined"; withdrawn: "withdrawn"; stale: "stale" };
 export const GATE_CHECK: "gate";
 export const REVIEW_CHECK: "review-evidence";

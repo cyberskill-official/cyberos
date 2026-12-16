@@ -40,7 +40,8 @@ export type Held = { item: WorkItem; store: string | null; branch: string; pr: n
   cond: Conditions | null; condFor: { base: string; head: string } | null; agentAccount: string; reported: string | null; delivered: boolean;
   phase: string | null; ids: Record<string, string> } & Record<string, unknown>;
 export type Runner = { api: RunnerApi; host: CodeHost; config: RunnerConfig; token: string; run: Run; python: string; say: (s: string) => void;
-  env: Record<string, string | undefined>; held: Map<string, Held>; restartChecked: boolean; runnerId?: string; ids: Record<string, string>; said: Record<string, string>; login?: string };
+  env: Record<string, string | undefined>; held: Map<string, Held>; restartChecked: boolean; stopsChecked: boolean; adopted: Map<string, Held>;
+  heartbeatMs: number; runnerId?: string; ids: Record<string, string>; said: Record<string, string>; login?: string };
 export function runnerApi(o: { installation: string; credential: string | undefined; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<RunnerApi>;
 export function gitRemote(o: { run: Run; store: string; args: string[]; token: string; host: string; env?: Record<string, string | undefined> }): Promise<{ code: number; stdout: string; stderr: string }>;
 export function branchName(item: { task_ref: string }): string;

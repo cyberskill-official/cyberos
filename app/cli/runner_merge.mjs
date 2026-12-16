@@ -131,9 +131,17 @@ export const MERGE_STEPS = {
   // auto-merge at a stop (revision v0.33, DEC-533): a person stopped the work item, or the stop switch is set, while auto-merge is
   // on. The runner writes these codes to its own log: the API refuses its report at the stop switch, and a stopped item is no
   // longer held. It does not do this at a cap, at the end of a lease, at the end of a membership or at a restart.
-  auto_merge_off_at_stop: { done: false, waits: false, via: "log", text: "A person stopped the work item, or the stop switch is set, while auto-merge was on. The runner turned auto-merge off and read it back. It made no other write." },
-  auto_merge_still_on: { done: false, waits: false, via: "log", text: "The runner turned auto-merge off at a stop, but the read-back still shows auto-merge on. The runner tries again at its next tick." },
+  auto_merge_off_at_stop: { done: false, waits: false, via: "log", text: "Auto-merge was on at a stop: a person stopped the work item, the stop switch is set, or the request that the coding agent asked for ended. The runner turned auto-merge off and read it back. It made no other write." },
+  auto_merge_still_on: { done: false, waits: false, via: "log", text: "The runner tried to turn auto-merge off at a stop. The read-back still shows auto-merge on, or the code host failed. The runner tries again at its next tick." },
+  // the codes of four log lines that had no code (state audit L-2 of the v0.33 code)
+  pull_request_ended_at_stop: { done: false, waits: false, via: "log", text: "The runner turned auto-merge off at a stop, and the read-back shows the pull request merged or closed. Auto-merge has no effect now." },
+  request_unreadable: { done: false, waits: false, via: "log", text: "The runner could not read the request that the coding agent asked for, so the work item keeps the wait. The next tick reads the request again." },
+  step_failed: { done: false, waits: false, via: "log", text: "A step of the work item failed. The runner tries the step again at its next tick." },
 };
+
+/** True when the pull request `p` (as host.pullRequest gives it) is open and auto-merge is on (state audit L-7 of the v0.33 code).
+ *  Each check of the runner for "auto-merge is on" uses this function. */
+export const autoMergeOn = (p) => !!p && !p.merged && p.state === "open" && !!p.autoMerge;
 
 /** The request states that the runner compares (agents.ts REQUEST_STATES; tests/cli/cyberos_runner.test.ts ties them). */
 export const REQUEST_STATE = { pending: "pending", granted: "granted", declined: "declined", withdrawn: "withdrawn", stale: "stale" };
@@ -370,7 +378,7 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
     why: `The required check ${failed.name} failed: its latest ${failed.by === "status" ? "commit status" : "check run"} gives ${failed.result}.` });
   // the review of the head commit (R2): a session for each head, dangerous or not; only the runner's own comment counts
   let rv = latestReview(await host.issueComments(repo, pr), cond.login);
-  if (!cond.dangerous && p.autoMerge) {
+  if (!cond.dangerous && autoMergeOn(p)) {
     // auto-merge is on: it stays on only for a head with a clean review (review M-1 of f784dd515). For another head (for example
     // one that another account pushed), the runner turns auto-merge off, reads it back and goes on to the review step.
     if (zeroFindings(rv, p.head)) {
@@ -381,7 +389,7 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
       const refusal = await mayWrite();
       if (refusal) return { step: "may_not_write", head: p.head, refusal };
       await host.disableAutoMerge(repo, pr);
-      if ((await host.pullRequest(repo, pr)).autoMerge) {
+      if (autoMergeOn(await host.pullRequest(repo, pr))) {
         return { step: "not_pushed", head: p.head, check: failed.name, why: "Auto-merge is still on after the runner turned it off for a failed required check." };
       }
       return checkFailed(failed);
@@ -391,7 +399,7 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
     if (refusal) return { step: "may_not_write", head: p.head, refusal };
     await host.disableAutoMerge(repo, pr);
     // the read-back still shows auto-merge on (state audit L-5 of 598bb4c6f): a coded step, and the next tick tries again
-    if ((await host.pullRequest(repo, pr)).autoMerge) {
+    if (autoMergeOn(await host.pullRequest(repo, pr))) {
       return { step: "not_pushed", head: p.head, why: `Auto-merge of the pull request ${pr} is still on after the runner turned it off for a head with no clean review.` };
     }
   } else if (!cond.dangerous && checkOffFor === p.head) {
