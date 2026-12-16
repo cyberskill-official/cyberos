@@ -363,11 +363,11 @@ async function mayWriteItem(r, h) {
   return null;
 }
 
-/** Forgets the log line of a write that the runner did not do, so that the next refusal is logged again: the may_not_write line,
- *  and also the item_unreadable line when `read` is true (the work item read succeeded). */
+/** Forgets the log line of a write that the runner did not do, so that the next refusal is logged again: the may_not_write line.
+ *  When `read` is true (the work item read succeeded, or finish), it also forgets the item_unreadable and item_not_held lines. */
 function forgetNoWrite(r, h, read) {
   delete r.said[`no_write:${h.item.id}`];
-  if (read) delete r.said[`unreadable:${h.item.id}`];
+  if (read) { delete r.said[`unreadable:${h.item.id}`]; delete r.said[`not_held:${h.item.id}`]; }
 }
 
 /** Lets a work item go that the runner no longer holds (h.notHeld): it writes nothing for it, logs the code and the state that it

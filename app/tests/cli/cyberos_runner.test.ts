@@ -1814,6 +1814,8 @@ describe("state audit of 598bb4c6f and guide reviews: the item read before each 
     expect(s.inst.deliveries).toEqual([]); expect(s.r.held.size).toBe(0);
     expect((await itemOf(id)).state).toBe("stopped");
     expect(said.join("\n")).toMatch(/^\[runner:item_not_held\] .*state stopped\.$/m);
+    // letGo wrote its line before finish, and finish keeps no log key of the item (round 4 L-1 of 8fc3b1475)
+    expect(Object.keys(s.r.said).filter((k) => k.endsWith(id))).toEqual([]);
     // the next tick claims nothing of it and writes nothing for it
     await runnerTick(s.r);
     expect(s.h.log).not.toContain("push");
