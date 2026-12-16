@@ -99,7 +99,7 @@ export const AUTO_MERGE_AT_STOP_WORDS = "auto-merge was on, and the runner turns
 /** The words of required_check_failed for a dangerous pull request (revision v0.34 G1, DEC-537). A dangerous pull request has no
  *  auto-merge, so the words say nothing about it. The runner's progress then contains REQUIRED_CHECK_DANGEROUS_MARK, the
  *  sentence CHECK_FAILED_DANGEROUS_TEXT of app/cli/runner_merge.mjs (tests/ui/runners.test.ts compares the two). */
-export const REQUIRED_CHECK_DANGEROUS_MARK = "A dangerous pull request has no auto-merge. The runner withdrew its own pending dangerous_merge request of the pull request.";
+export const REQUIRED_CHECK_DANGEROUS_MARK = "A dangerous pull request has no auto-merge. The runner withdrew its own pending request to merge the pull request.";
 export const REQUIRED_CHECK_DANGEROUS_WORDS = "a required check failed";
 
 /** A work item's state in plain words, with the runner's step beside it: "Done: the review found findings". `runnerState` is the

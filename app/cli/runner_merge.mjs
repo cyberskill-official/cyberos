@@ -348,7 +348,7 @@ export function failedDangerousCheck(required, runs, statuses, approvedAt) {
 /** The words of the progress of required_check_failed: what the runner did first (revision v0.34 G1). The screen reads
  *  CHECK_FAILED_DANGEROUS_TEXT to drop the words about auto-merge (app/src/app/runners/words.ts). */
 export const CHECK_FAILED_AUTO_MERGE_TEXT = "Auto-merge was on. The runner turned it off and read it back.";
-export const CHECK_FAILED_DANGEROUS_TEXT = "A dangerous pull request has no auto-merge. The runner withdrew its own pending dangerous_merge request of the pull request.";
+export const CHECK_FAILED_DANGEROUS_TEXT = "A dangerous pull request has no auto-merge. The runner withdrew its own pending request to merge the pull request.";
 
 /** True when each required check has a successful run on the head commit. */
 export const checksPass = (required, runs) => required.length > 0
