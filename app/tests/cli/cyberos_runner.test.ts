@@ -38,8 +38,8 @@ import { POST as grantRoute } from "@/app/api/v1/requests/[requestId]/grant/rout
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
 import { AGENT_ENV_REMOVED, CREDENTIAL_HELPER, HELD_STATES, RUNNER_ENV, advance, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
   reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
-import { approvalCovers, execFile, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK, type CheckRun,
-  type CodeHost, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
+import { approvalCovers, execFile, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
+  type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
 import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
@@ -176,7 +176,7 @@ type Pr = { number: number; branch: string; base: string; state: string; merged:
 function codeHost(fx: Fixture) {
   const log: string[] = [];
   const st = { login: AGENT_LOGIN, required: [GATE_CHECK, REVIEW_CHECK], prs: new Map<number, Pr>(), next: 1, comments: [] as IssueComment[],
-    reviews: [] as Review[], checks: new Map<string, CheckRun[]>(), runs: [] as { id: number; started_at: string; base_sha?: string | null }[],
+    reviews: [] as Review[], checks: new Map<string, CheckRun[]>(), statuses: new Map<string, CommitStatus[]>(), runs: [] as { id: number; started_at: string; base_sha?: string | null }[],
     tipAt: "2000-01-01T00:00:00Z", merged: [] as string[], autoMerged: [] as string[], remoteUrl: fx.bare,
     failOpen: false, openFailures: [] as number[], commentFailures: [] as number[], postFailures: [] as number[], files: new Map<string, string | null | Error>(), extraRepos: [] as string[] };
   const headOf = (branch: string) => git(fx.bare, "rev-parse", `refs/heads/${branch}`);
@@ -211,6 +211,7 @@ function codeHost(fx: Fixture) {
     disableAutoMerge: async (_repo, n) => { log.push("auto-merge-off"); st.prs.get(n)!.autoMerge = false; },
     reviews: async () => st.reviews,
     checks: async (_repo, sha) => st.checks.get(sha) ?? [],
+    statuses: async (_repo, sha) => st.statuses.get(sha) ?? [],
     enableAutoMerge: async (_repo, n, head) => { log.push("auto-merge"); st.prs.get(n)!.autoMerge = true; st.autoMerged.push(head); },
     merge: async (_repo, n, head) => { log.push("merge"); const p = st.prs.get(n)!; p.merged = true; p.state = "closed"; st.merged.push(head); },
     reviewRuns: async () => st.runs,
@@ -1465,7 +1466,7 @@ describe("the pending items of 968eaa480 closed in code: stopped, write_refusals
 
   it("the codes that stop a work item report the state stopped, and the runner writes nothing more for it", () => {
     const stops = Object.entries(MERGE_STEPS).filter(([, v]) => (v as { stops?: boolean }).stops).map(([k]) => k).sort();
-    expect(stops).toEqual(["base_conflict", "evidence_other_project", "runner_login_holds_god"]);
+    expect(stops).toEqual(["base_conflict", "evidence_other_project", "required_check_failed", "runner_login_holds_god"]);
   });
 });
 
@@ -1545,5 +1546,231 @@ describe("review of d4acad365: the review environment in the separation check, t
     expect((await runnerTick(s.r)).outcome?.step).toBe("review_failed");
     expect(existsSync(join(s.reviewFile, "..", "runs.txt"))).toBe(false);
     expect((await itemOf(id)).progress).toMatch(/^\[runner:review_failed\]/);
+  });
+});
+
+describe("revision v0.32 F1 (DEC-529): a required check that fails while auto-merge is on", () => {
+  /** A work item held with auto-merge on (auto_merge_on), with the records check passed on its head. */
+  const heldOn = async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_checks");
+    const head = headOf(s);
+    s.h.st.checks.set(head, [{ name: "records", status: "completed", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.st.autoMerged).toEqual([head]);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+    s.h.log.length = 0;
+    return { s, id, head };
+  };
+  /** The item stopped with required_check_failed, which names `check`; auto-merge turned off and read back first. */
+  const stoppedFor = async (s: Setup, id: string, check: string) => {
+    const off = s.h.log.indexOf("auto-merge-off");
+    expect(off).toBeGreaterThanOrEqual(0);
+    expect(s.h.log.slice(off)).toContain("read-pr");
+    expect(s.h.log).not.toContain("push");
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    const w = await itemOf(id);
+    expect(w.state).toBe("stopped");
+    expect(w.progress).toMatch(/^\[runner:required_check_failed\] /);
+    expect(w.progress).toContain(`The required check ${check} failed`);
+    expect(s.r.held.has(id)).toBe(false);
+  };
+
+  it("a required check run that fails: auto-merge off and read back, then the item stops with required_check_failed, which names the check", async () => {
+    const { s, id, head } = await heldOn();
+    s.h.st.checks.set(head, [{ name: "records", status: "completed", conclusion: "success" }, { id: 5, name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    await runnerTick(s.r);
+    await stoppedFor(s, id, GATE_CHECK);
+    expect((await itemOf(id)).progress).toContain("its latest check run gives failure");
+    // the runner writes nothing more for the item
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    expect(s.h.log).toEqual([]);
+  });
+
+  it("a required check that fails also stops the item when the base moved: no update, no push", async () => {
+    const { s, id, head } = await heldOn();
+    s.h.st.runs = [{ id: 94, started_at: "2030-01-01T00:00:00Z", base_sha: git(s.fx.bare, "rev-parse", "refs/heads/main") }];
+    moveBase(s.fx);
+    s.h.st.checks.set(head, [{ name: REVIEW_CHECK, status: "completed", conclusion: "timed_out" }]);
+    await runnerTick(s.r);
+    await stoppedFor(s, id, REVIEW_CHECK);
+    expect(headOf(s)).toBe(head);
+  });
+
+  it("a required name met by a commit status with the state failure or error stops the item in the same way", async () => {
+    for (const state of ["failure", "error"]) {
+      const { s, id, head } = await heldOn();
+      s.h.st.statuses.set(head, [{ context: "other", state: "failure" }, { context: GATE_CHECK, state }]);
+      await runnerTick(s.r);
+      await stoppedFor(s, id, GATE_CHECK);
+      expect((await itemOf(id)).progress).toContain(`its latest commit status gives ${state}`);
+    }
+  });
+
+  it("a required check that is still running, a pending commit status, or a check or status that passes keeps the wait", async () => {
+    const { s, id, head } = await heldOn();
+    const waits: [CheckRun[], CommitStatus[]][] = [
+      [[{ name: GATE_CHECK, status: "in_progress", conclusion: null }], [{ context: REVIEW_CHECK, state: "pending" }]],
+      [[{ name: GATE_CHECK, status: "completed", conclusion: "success" }, { name: REVIEW_CHECK, status: "completed", conclusion: "neutral" }], []],
+      [[{ name: REVIEW_CHECK, status: "completed", conclusion: "skipped" }], [{ context: GATE_CHECK, state: "success" }]],
+      // a failure of a check that the ruleset does not require does not count
+      [[{ name: "lint", status: "completed", conclusion: "failure" }], [{ context: "deploy", state: "error" }]],
+    ];
+    for (const [runs, statuses] of waits) {
+      s.h.st.checks.set(head, [{ name: "records", status: "completed", conclusion: "success" }, ...runs]);
+      s.h.st.statuses.set(head, statuses);
+      await runnerTick(s.r);
+      expect(s.h.log).not.toContain("auto-merge-off");
+      expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+      expect(s.r.held.has(id)).toBe(true);
+      expect(await itemOf(id)).toMatchObject({ state: "working" });
+      expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+    }
+  });
+
+  it("when the read-back shows auto-merge still on, the runner gives not_pushed, keeps the item and tries again at its next tick", async () => {
+    const { s, id, head } = await heldOn();
+    s.h.st.checks.set(head, [{ name: GATE_CHECK, status: "completed", conclusion: "cancelled" }]);
+    const off = s.h.host.disableAutoMerge;
+    s.h.host.disableAutoMerge = async () => { s.h.log.push("auto-merge-off"); };   // the code host keeps auto-merge on
+    await runnerTick(s.r);
+    expect(s.h.log).toContain("auto-merge-off");
+    expect(s.r.held.has(id)).toBe(true);
+    expect(await itemOf(id)).toMatchObject({ state: "working" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:not_pushed\] .*still on after the runner turned it off/);
+    s.h.host.disableAutoMerge = off;
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    await stoppedFor(s, id, GATE_CHECK);
+  });
+
+  it("L-1 of 9070ea28d: auto-merge off after a read-back that still showed it on: the next tick stops the item and does not turn auto-merge on", async () => {
+    const { s, id, head } = await heldOn();
+    s.h.st.checks.set(head, [{ name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    const read = s.h.host.pullRequest;
+    let stale = 0;
+    s.h.host.disableAutoMerge = async (_repo, n) => { s.h.log.push("auto-merge-off"); s.h.st.prs.get(n)!.autoMerge = false; stale = 1; };
+    // the first read after the off write still shows auto-merge on
+    s.h.host.pullRequest = async (repo, n) => { const p = await read(repo, n); if (stale === 1) { stale = 2; return { ...p, autoMerge: true }; } return p; };
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:not_pushed\] /);
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    expect(s.h.log).not.toContain("auto-merge");
+    expect(s.h.st.autoMerged).toEqual([head]);
+    const w = await itemOf(id);
+    expect(w.state).toBe("stopped");
+    expect(w.progress).toMatch(/^\[runner:required_check_failed\] .*The required check gate failed/);
+  });
+
+  it("L-1 of 41e8dfea1: auto-merge off after a stale read-back, and a newer run of the check passes: the next tick turns auto-merge on again", async () => {
+    const { s, id, head } = await heldOn();
+    const records: CheckRun = { name: "records", status: "completed", conclusion: "success" };
+    s.h.st.checks.set(head, [records, { id: 5, name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    const read = s.h.host.pullRequest;
+    let stale = 0;
+    s.h.host.disableAutoMerge = async (_repo, n) => { s.h.log.push("auto-merge-off"); s.h.st.prs.get(n)!.autoMerge = false; stale = 1; };
+    s.h.host.pullRequest = async (repo, n) => { const p = await read(repo, n); if (stale === 1) { stale = 2; return { ...p, autoMerge: true }; } return p; };
+    await runnerTick(s.r);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:not_pushed\] /);
+    // a rerun of gate passes: its run has a higher id
+    s.h.st.checks.set(head, [records, { id: 5, name: GATE_CHECK, status: "completed", conclusion: "failure" }, { id: 6, name: GATE_CHECK, status: "completed", conclusion: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.st.autoMerged).toEqual([head, head]);
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+    expect(s.r.held.has(id)).toBe(true);
+    expect(await itemOf(id)).toMatchObject({ state: "working" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+  });
+
+  it("L-2 of 9070ea28d: with the stop switch set, the F1 read writes nothing: auto-merge stays on and the step is stopped", async () => {
+    const { s, id, head } = await heldOn();
+    s.h.st.checks.set(head, [{ name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    const h = s.r.held.get(id)!;
+    const step = await mergeStep({ host: s.h.host, repo: s.fx.repo, pr: 1, cond: h.cond!, head, base: "main", agentAccount: s.a.id,
+      mayWrite: async () => "agent:runner_stopped", raised: s.r.api.raised, review: async () => ({}), update: async () => ({ step: "base_updated" }) });
+    expect(step).toMatchObject({ step: "stopped", refusal: "agent:runner_stopped" });
+    expect(s.h.log).not.toContain("auto-merge-off");
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(true);
+  });
+
+  it("L-2 of 9070ea28d: a refused report of required_check_failed is reported again from the phase, and auto-merge stays off", async () => {
+    const { s, id, head } = await heldOn();
+    s.h.st.checks.set(head, [{ name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    const report = s.r.api.report;
+    let refuse = true;
+    s.r.api.report = async (w, state, progress, requestId) => {
+      if (refuse && String(progress).startsWith("[runner:required_check_failed]")) { refuse = false; throw new Error("the API refused the report"); }
+      return report(w, state, progress, requestId);
+    };
+    await runnerTick(s.r);
+    expect(s.r.held.has(id)).toBe(true);
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+    s.h.log.length = 0;
+    await runnerTick(s.r);
+    expect(s.h.log).not.toContain("auto-merge");
+    expect(s.h.st.prs.get(1)!.autoMerge).toBe(false);
+    const w = await itemOf(id);
+    expect(w.state).toBe("stopped");
+    expect(w.progress).toMatch(/^\[runner:required_check_failed\] .*The required check gate failed/);
+  });
+
+  it("L-3 of 9070ea28d: each code that a later tick reports again from the phase declares what it adds", () => {
+    const phase = Object.entries(MERGE_STEPS).filter(([, v]) => v.via === "phase");
+    expect(Object.fromEntries(phase.map(([k, v]) => [k, v.extra ?? null]))).toEqual({ failed: "error", no_repository: "repository", not_started: null,
+      agent_stopped: "refusal", deliver_failed: "error", evidence_other_project: "error", runner_login_holds_god: "error", required_check_failed: "error",
+      base_conflict: null });
+  });
+
+  it("checks that pass keep auto-merge on, and the code host's merge ends the item with merged", async () => {
+    const { s, id, head } = await heldOn();
+    green(s.h, head, s.fx);
+    s.h.st.statuses.set(head, [{ context: GATE_CHECK, state: "success" }]);
+    await runnerTick(s.r);
+    expect(s.h.log).not.toContain("auto-merge-off");
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:auto_merge_on\] /);
+    const pr = s.h.st.prs.get(1)!; pr.merged = true; pr.state = "closed";
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "done" });
+    expect((await itemOf(id)).progress).toMatch(/^\[runner:merged\] /);
+  });
+
+  it("failedRequiredCheck: the latest run of a name counts, a run with no conclusion waits, and checksPass() does not change", () => {
+    const req = [GATE_CHECK, REVIEW_CHECK];
+    expect(failedRequiredCheck(req, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "failure" }, { id: 2, name: GATE_CHECK, status: "completed", conclusion: "success" }], [])).toBeNull();
+    expect(failedRequiredCheck(req, [{ id: 3, name: GATE_CHECK, status: "completed", conclusion: "failure" }, { id: 2, name: GATE_CHECK, status: "completed", conclusion: "success" }], []))
+      .toEqual({ name: GATE_CHECK, by: "check_run", result: "failure" });
+    expect(failedRequiredCheck(req, [{ id: 4, name: GATE_CHECK, status: "queued", conclusion: null }, { id: 3, name: GATE_CHECK, status: "completed", conclusion: "failure" }], [])).toBeNull();
+    expect(failedRequiredCheck(req, [{ name: GATE_CHECK, conclusion: null }], [])).toBeNull();
+    for (const c of ["failure", "cancelled", "timed_out", "action_required", "stale", "startup_failure"]) {
+      expect(failedRequiredCheck(req, [{ name: REVIEW_CHECK, status: "completed", conclusion: c }], [])?.name).toBe(REVIEW_CHECK);
+    }
+    expect(failedRequiredCheck(req, [], [{ context: REVIEW_CHECK, state: "error" }])).toEqual({ name: REVIEW_CHECK, by: "status", result: "error" });
+    expect(failedRequiredCheck([], [{ name: GATE_CHECK, status: "completed", conclusion: "failure" }], [])).toBeNull();
+    expect(MERGE_STEPS.required_check_failed).toMatchObject({ done: true, waits: false, stops: true, via: "phase" });
+  });
+
+  it("githubHost reads the combined commit status of the head, every page, and the id of each check run", async () => {
+    const urls: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const req = new Request(input as string, init);
+      urls.push(req.url);
+      if (req.url.includes("/status?") && !req.url.includes("page=2")) {
+        return Response.json({ statuses: [{ context: GATE_CHECK, state: "failure" }] }, { headers: { link: `<https://api.example.test/repos/example-org/repo/commits/${"c".repeat(40)}/status?per_page=100&page=2>; rel="next"` } });
+      }
+      if (req.url.includes("/status?")) return Response.json({ statuses: [{ context: REVIEW_CHECK, state: "pending" }] });
+      if (req.url.includes("/check-runs")) return Response.json({ check_runs: [{ id: 9, name: GATE_CHECK, status: "completed", conclusion: "success" }] });
+      return Response.json({});
+    };
+    const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
+    expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: GATE_CHECK, state: "failure" }, { context: REVIEW_CHECK, state: "pending" }]);
+    expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: GATE_CHECK, status: "completed", conclusion: "success" }]);
+    expect(urls.map((u) => new URL(u).pathname)).toEqual([`/repos/example-org/repo/commits/${"c".repeat(40)}/status`, `/repos/example-org/repo/commits/${"c".repeat(40)}/status`,
+      `/repos/example-org/repo/commits/${"c".repeat(40)}/check-runs`]);
+    // an answer with no list of statuses fails closed
+    const bad = githubHost({ token: TOKEN, api: "https://api.example.test", fetchImpl: async () => Response.json({}) });
+    await expect(bad.statuses("example-org/repo", "c".repeat(40))).rejects.toThrow(/not a list/);
   });
 });

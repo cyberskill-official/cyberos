@@ -118,7 +118,13 @@ export function githubHost({ token, api = "https://api.github.com", web = "https
     },
     async checks(repo, sha) {
       const list = await pages(`${repoPath(repo)}/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`, (d) => d?.check_runs);
-      return list.map((c) => ({ name: c.name, status: c.status, conclusion: c.conclusion }));
+      return list.map((c) => ({ id: c.id, name: c.name, status: c.status, conclusion: c.conclusion }));
+    },
+    /** The commit statuses of a commit, every page (revision v0.32 F1): the combined status, which gives the latest status of each
+     *  name (context). A page that has no list of statuses throws, so the caller fails closed. */
+    async statuses(repo, sha) {
+      const list = await pages(`${repoPath(repo)}/commits/${encodeURIComponent(sha)}/status?per_page=100`, (d) => listOnly(d?.statuses));
+      return list.map((x) => ({ context: x?.context, state: x?.state }));
     },
     async enableAutoMerge(repo, n, head) {
       const p = await this.pullRequest(repo, n);

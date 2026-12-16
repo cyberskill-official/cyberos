@@ -1,7 +1,7 @@
 // The reference runner, `cyberos runner` (T-RUN01-03; spec SPEC v0.23 §31 REQ-RUN-01 to REQ-RUN-08, AC-RUN-01; SPEC v0.40 revision
-// v0.31; ADR-019 points 4 and 5; plan section 29 and section 31 item 8; DEC-456, DEC-459, DEC-522 to DEC-526). This file is in the
-// dangerous set (sdd/tools/governed_paths.py RUNNER_GRANT_FILES): it gives the grant check its inputs. The runner contract on a
-// host that the organization runs:
+// v0.31; SPEC v0.41 revision v0.32; ADR-019 points 4 and 5; plan section 29 and section 31 item 8; DEC-456, DEC-459, DEC-522 to
+// DEC-526, DEC-529). This file is in the dangerous set (sdd/tools/governed_paths.py RUNNER_GRANT_FILES): it gives the grant check
+// its inputs. The runner contract on a host that the organization runs:
 //
 // - It acts under an agent account's credential (`cyos_svc_`, from CYBEROS_AGENT_CREDENTIAL).
 //   It pushes with its own code-host token (CYBEROS_CODE_HOST_TOKEN).
@@ -530,9 +530,13 @@ export async function advance(r, h) {
   }
   const s = await mergeStep({ host: r.host, repo: h.item.repository, pr: h.pr, cond: h.cond, head: h.condFor.head, base: h.item.base_branch,
     agentAccount: h.agentAccount, mayWrite: r.api.mayWrite, raised: r.api.raised, review: (head) => reviewHead(r, h, head),
-    update: () => updateBranch(r, h) });
+    update: () => updateBranch(r, h), checkOffFor: h.checkOffFor ?? null });
   h.last = s;
   if (s.step === "stopped") return s;   // no write while the runner may not write; the next tick reads the switch again
+  // Auto-merge is off now. When the API refuses this report, a later tick reports the stop again from the phase (revision v0.32 F1).
+  if (s.step === "required_check_failed") { h.phase = s.step; h.error = s.why ?? ""; }
+  // The read-back still showed auto-merge on. The next tick reads the checks of this head again before it can turn auto-merge on.
+  if (s.step === "not_pushed" && s.check) h.checkOffFor = s.head;
   if (s.step === "head_moved" || s.step === "base_updated") h.condFor = null;   // the next tick judges the new head
   await reportStep(r, h, s.step, s.why ?? "");
   return s;
@@ -881,8 +885,8 @@ export async function runnerTick(r) {
       if (h.reported === "waiting_on_request") continue;   // a request of the agent: the work item waits on it (REQ-RUN-07)
       if (await r.api.mayWrite()) continue;
       if (h.phase && MERGE_STEPS[h.phase]?.via === "phase") {
-        const extra = h.phase === "agent_stopped" ? `(${h.refusal})` : ["failed", "deliver_failed", "runner_login_holds_god", "evidence_other_project"].includes(h.phase)
-          ? String(h.error ?? "").slice(0, 500) : h.phase === "no_repository" ? h.item.repository : "";
+        const x = MERGE_STEPS[h.phase].extra;
+        const extra = x === "refusal" ? `(${h.refusal})` : x === "error" ? String(h.error ?? "").slice(0, 500) : x === "repository" ? h.item.repository : "";
         await reportStep(r, h, h.phase, extra);
         continue;
       }
