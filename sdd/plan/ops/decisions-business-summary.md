@@ -2,9 +2,9 @@
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
-Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
+Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 347 quy tắc, 145 ghi nhận, 42 kỹ thuật nội bộ. 209 mục còn hiệu lực, 194 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 345 quy tắc, 3 bảo mật, 145 ghi nhận, 42 kỹ thuật nội bộ. 210 mục còn hiệu lực, 4 mục đã quyết nhưng chưa có hiệu lực, 194 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (99 mục)
 
@@ -3403,7 +3403,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Đã quyết, chưa có hiệu lực (chờ Gate 1 của bản sửa đổi v0.33)
 - Chuyện gì: Khi runner bị dừng hoặc hết hạn mức, hệ thống từ chối cả tín hiệu "tôi còn sống" của nó. Sau 15 phút, việc đang làm trở lại hàng chờ. Runner bỏ việc đó, rồi sau này nhận lại và chạy agent AI lần thứ hai, tốn tiền hai lần. Một PR đang chờ tự động gộp thì không còn ai theo dõi. Màn hình cũng không phân biệt được runner còn chạy hay đã chết.
-- Đã quyết: Hệ thống luôn nhận tín hiệu "tôi còn sống", ở mọi trạng thái. Tín hiệu này chỉ ghi lại giờ và giữ việc, không làm gì khác. Khi bị dừng, runner giữ việc cho đến khi một người dừng việc đó hoặc lệnh dừng được gỡ. Màn hình báo "không nghe thấy" cả khi runner đang dừng.
+- Đã quyết: Hệ thống luôn nhận tín hiệu "tôi còn sống", ở mọi trạng thái. Tín hiệu này chỉ ghi lại giờ và giữ việc, không làm gì khác. Khi bị dừng, runner giữ việc cho đến khi một người dừng việc đó hoặc lệnh dừng được gỡ, và chỉ làm một việc: tắt tự động gộp (DEC-533). Bản sửa đổi v0.33 đề xuất thêm, để bạn duyệt ở Gate 1: màn hình báo "không nghe thấy" cả khi runner đang dừng.
 - Nếu muốn đổi: B hệ thống không trả việc về hàng chờ khi runner bị dừng. Lợi: tín hiệu vẫn bị từ chối như cũ. Hại: màn hình vẫn không biết runner còn sống. C giữ như cũ và ghi rằng việc trở lại hàng chờ sau 15 phút. Lợi: không đổi code. Hại: kết quả phụ thuộc vào việc bạn xử lý nhanh hay chậm, và agent có thể chạy lại.
 - Nên xem lại: không
 
@@ -3419,7 +3419,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Đã quyết, chưa có hiệu lực (chờ Gate 1 của bản sửa đổi v0.33)
 - Chuyện gì: Khi một người dừng một việc có PR đang bật tự động gộp, hoặc khi bật lệnh dừng runner, tự động gộp vẫn bật. GitHub có thể gộp PR đó mà không có runner nào theo dõi.
-- Đã quyết: Trong cả hai trường hợp, runner tắt tự động gộp và kiểm tra lại rằng nó đã tắt. Đây là việc duy nhất runner làm khi bị dừng. Khi lệnh dừng được gỡ, runner chỉ bật lại tự động gộp khi đủ điều kiện như thường.
+- Đã quyết: Trong cả hai trường hợp, runner tắt tự động gộp và kiểm tra lại rằng nó đã tắt. Đây là việc duy nhất runner làm trên GitHub khi bị dừng. Khi lệnh dừng được gỡ, runner chỉ bật lại tự động gộp khi đủ điều kiện như thường.
 - Nếu muốn đổi: Để tự động gộp bật. Lợi: PR sạch vẫn được gộp khi runner dừng. Hại: một thay đổi bạn muốn dừng vẫn có thể vào nhánh chính.
 - Nên xem lại: không
 
@@ -3437,6 +3437,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: DEC-440 nói chỉ bạn đẩy thay đổi CI của cyberos cho đến khi bài thử của T-MERGE01-18 xong. Runner dùng cùng tài khoản agent, nên quyền sửa CI cho runner trên cyberos trái với DEC-440.
 - Đã quyết: Bạn chọn B, ngay bây giờ (không phải lựa chọn được khuyên). Đây là hành động GOD, bỏ qua DEC-440 và một câu của REQ-MERGE-04, chỉ cho chìa khóa của runner. Những điều giữ nguyên: chìa khóa của các phiên agent vẫn không có quyền sửa CI cho đến T-MERGE01-18; bạn vẫn tự đẩy mọi thay đổi CI không do runner làm; PR của runner sửa CI vẫn cần bạn cấp, bạn duyệt và một code owner duyệt. Bạn tự tạo hoặc mở rộng chìa khóa trên GitHub.
 - Rủi ro: một agent bị dắt mũi có thể đẩy một quy trình CI chạy ngay khi đẩy, đọc và gửi đi các bí mật của cyberos trước mọi review. Bài thử xem GitHub có chặn kết quả kiểm tra giả hay không (T-MERGE01-17) chưa chạy.
+- Cách hoàn tác: bạn gỡ quyền Workflows khỏi chìa khóa của runner rồi kiểm tra lại. Câu hỏi chưa nêu cách này, nên câu hỏi Gate 1 của bản sửa đổi v0.33 sẽ hỏi bạn xác nhận.
 - Nếu muốn đổi: A chỉ cho quyền trên cyberos sau T-MERGE01-18. Lợi: không có quy trình CI nào chạy trên cyberos mà bạn chưa đẩy. Hại: runner chưa tự sửa CI của cyberos được.
 - Nên xem lại: có (bảo mật)
 
