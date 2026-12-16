@@ -724,7 +724,16 @@ export async function advance(r, h) {
     update: () => updateBranch(r, h), checkOffFor: h.checkOffFor ?? null });
   h.last = s;
   if (s.step === "may_not_write") return s;   // no write while the runner may not write; the next tick reads the switch again
-  // Auto-merge is off now. When the API refuses this report, a later tick reports the stop again from the phase (revision v0.32 F1).
+  // A dangerous pull request (revision v0.34 G1, DEC-537): first the runner withdraws its own pending dangerous_merge request of the
+  // pull request, after the read of the stop switch, the caps and the work item. When it may not write, it writes nothing now, and
+  // the next tick reads the checks again.
+  if (s.step === "required_check_failed" && s.dangerous) {
+    const refusal = await mayWriteItem(r, h);
+    if (refusal) { h.last = { step: "may_not_write", refusal }; return h.last; }
+    await withdrawOwnDangerous(r, h);
+  }
+  // Auto-merge is off now, or the withdrawal is done. When the API refuses this report, a later tick reports the stop again from the
+  // phase (revision v0.32 F1).
   if (s.step === "required_check_failed") { h.phase = s.step; h.error = s.why ?? ""; }
   // The read-back still showed auto-merge on. The next tick reads the checks of this head again before it can turn auto-merge on.
   if (s.step === "not_pushed" && s.check) h.checkOffFor = s.head;

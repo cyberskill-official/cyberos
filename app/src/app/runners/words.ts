@@ -96,12 +96,20 @@ export function runnerStepOf(progress: string | null | undefined): string | null
  *  still names auto_merge_on, but the runner turns auto-merge off while its stop switch is set (DEC-533). */
 export const AUTO_MERGE_AT_STOP_WORDS = "auto-merge was on, and the runner turns it off while its stop switch is set";
 
+/** The words of required_check_failed for a dangerous pull request (revision v0.34 G1, DEC-537). A dangerous pull request has no
+ *  auto-merge, so the words say nothing about it. The runner's progress then contains REQUIRED_CHECK_DANGEROUS_MARK, the
+ *  sentence CHECK_FAILED_DANGEROUS_TEXT of app/cli/runner_merge.mjs (tests/ui/runners.test.ts compares the two). */
+export const REQUIRED_CHECK_DANGEROUS_MARK = "A dangerous pull request has no auto-merge. The runner withdrew its own pending dangerous_merge request of the pull request.";
+export const REQUIRED_CHECK_DANGEROUS_WORDS = "a required check failed";
+
 /** A work item's state in plain words, with the runner's step beside it: "Done: the review found findings". `runnerState` is the
  *  server's state of the runner that holds the item, when the screen reads it. */
 export function workItemWordsOf(w: { state: string; progress?: string | null }, runnerState?: string | null): string {
   const step = runnerStepOf(w.progress);
   if (!step) return workItemStateWords(w.state);
-  const words = step === "auto_merge_on" && runnerState === "stopped" ? AUTO_MERGE_AT_STOP_WORDS : RUNNER_STEP_WORDS[step];
+  const words = step === "auto_merge_on" && runnerState === "stopped" ? AUTO_MERGE_AT_STOP_WORDS
+    : step === "required_check_failed" && (w.progress ?? "").includes(REQUIRED_CHECK_DANGEROUS_MARK) ? REQUIRED_CHECK_DANGEROUS_WORDS
+      : RUNNER_STEP_WORDS[step];
   return `${workItemStateWords(w.state)}: ${words}`;
 }
 

@@ -41,7 +41,7 @@ import { POST as withdrawalRoute } from "@/app/api/v1/requests/[requestId]/withd
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
 import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
   reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
-import { approvalCovers, autoMergeOn, execFile, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
+import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
 import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
@@ -1780,8 +1780,8 @@ describe("revision v0.32 F1 (DEC-529): a required check that fails while auto-me
       return Response.json({});
     };
     const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
-    expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: GATE_CHECK, state: "failure" }, { context: REVIEW_CHECK, state: "pending" }]);
-    expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: GATE_CHECK, status: "completed", conclusion: "success" }]);
+    expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: GATE_CHECK, state: "failure", at: null }, { context: REVIEW_CHECK, state: "pending", at: null }]);
+    expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: GATE_CHECK, status: "completed", conclusion: "success", started_at: null }]);
     expect(urls.map((u) => new URL(u).pathname)).toEqual([`/repos/example-org/repo/commits/${"c".repeat(40)}/status`, `/repos/example-org/repo/commits/${"c".repeat(40)}/status`,
       `/repos/example-org/repo/commits/${"c".repeat(40)}/check-runs`]);
     // an answer with no list of statuses fails closed
@@ -2649,5 +2649,125 @@ describe("round 2 of the review of 1196a9cd6: no write for an adopted item that 
     expect([again.adopted.size, again.restartChecked, s.h.st.prs.get(1)!.autoMerge]).toEqual([0, true, false]);
     expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
     expect(await itemOf(id)).toMatchObject({ state: "stopped" });
+  });
+});
+
+// ---------- revision v0.34 G1 (DEC-537; tasks v0.48, package 7fac84927, pending Gate 1) ----------
+describe("revision v0.34 G1: a failed required check of a dangerous pull request", () => {
+  const T0 = "2030-01-01T00:00:00Z", APPROVED_AT = "2030-01-01T00:05:00Z", AFTER = "2030-01-01T00:06:00Z";
+  /** A dangerous work item that waits for S's grant: its pending dangerous_merge request, the head commit. */
+  async function dangerousWaiting() {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: DANGEROUS });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("waiting_grant");
+    const head = headOf(s);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    return { s, id, head };
+  }
+  /** The POST paths of the API since `from`, the heartbeat left out. */
+  const posts = (s: Setup, from: number) => s.inst.seen.slice(from).filter((x) => x.method === "POST" && !x.path.endsWith("/heartbeat")).map((x) => x.path);
+
+  it("before the grant: a failed check run withdraws the pending dangerous_merge request first, then stops the item with required_check_failed; no auto-merge call", async () => {
+    const { s, id, head } = await dangerousWaiting();
+    s.h.st.checks.set(head, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "failure" }]);
+    s.h.log.length = 0;
+    const from = s.inst.seen.length;
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.withdrawn]);
+    const w = await itemOf(id);
+    expect(w.state).toBe("stopped");
+    expect(w.progress).toMatch(/^\[runner:required_check_failed\] A required check of the head commit failed\. /);
+    expect(w.progress).toContain(`${CHECK_FAILED_DANGEROUS_TEXT} The required check ${GATE_CHECK} failed: its latest check run gives failure.`);
+    expect(w.progress).not.toMatch(/turned (it|auto-merge) off/);
+    const p = posts(s, from);
+    const withdrawal = p.findIndex((x) => x.endsWith("/withdrawal"));
+    const report = p.findIndex((x) => x.includes(id));
+    expect(withdrawal).toBeGreaterThanOrEqual(0);
+    expect(withdrawal).toBeLessThan(report);   // the withdrawal first, then the report
+    expect(s.h.log.filter((x) => x === "auto-merge" || x === "auto-merge-off" || x === "merge")).toEqual([]);
+  });
+
+  it("before the grant: a commit status with the state failure or error stops the item the same way; pending keeps the wait", async () => {
+    for (const state of ["failure", "error"]) {
+      const { s, id, head } = await dangerousWaiting();
+      s.h.st.statuses.set(head, [{ context: GATE_CHECK, state }]);
+      await runnerTick(s.r);
+      expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.withdrawn]);
+      expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringContaining(`The required check ${GATE_CHECK} failed: its latest commit status gives ${state}.`) });
+      expect(s.h.log).not.toContain("auto-merge-off");
+    }
+    const { s, id, head } = await dangerousWaiting();
+    s.h.st.statuses.set(head, [{ context: GATE_CHECK, state: "pending" }]);
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual(["pending"]);
+    expect((await itemOf(id)).state).toBe("waiting_on_request");
+  });
+
+  it("after the grant and the approval: no request to withdraw, the item stops with required_check_failed, and nothing merges", async () => {
+    const { s, id, head } = await dangerousWaiting();
+    const [req] = await requestsOf(s.a);
+    await sGrants(req.id);
+    s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head, at: APPROVED_AT }];
+    s.h.st.checks.set(head, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "failure" }, { id: 2, name: REVIEW_CHECK, status: "completed", conclusion: "success", started_at: AFTER }]);
+    const from = s.inst.seen.length;
+    await runnerTick(s.r);
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.granted]);
+    expect(posts(s, from).filter((x) => x.endsWith("/withdrawal"))).toEqual([]);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:required_check_failed\] /) });
+    expect(s.h.st.merged).toEqual([]);
+  });
+
+  it("review-evidence: a run that failed before the approval keeps the wait until its re-run completes; a re-run that started after the approval and failed stops the item", async () => {
+    const { s, id, head } = await dangerousWaiting();
+    const [req] = await requestsOf(s.a);
+    // no approval yet: a failed review-evidence run keeps the wait
+    s.h.st.checks.set(head, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "success" }, { id: 2, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: T0 }]);
+    await runnerTick(s.r);
+    expect((await itemOf(id)).state).toBe("waiting_on_request");
+    await sGrants(req.id);
+    s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head, at: APPROVED_AT }];
+    // the approval covers the head; the failed run started before it: the wait stays
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "working", progress: expect.stringMatching(/^\[runner:waiting_checks\] /) });
+    // the re-run started after the approval and is not complete: the wait stays
+    s.h.st.checks.get(head)!.push({ id: 3, name: REVIEW_CHECK, status: "in_progress", conclusion: null, started_at: AFTER });
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "working", progress: expect.stringMatching(/^\[runner:waiting_checks\] /) });
+    // the re-run fails: the item stops; the granted request has nothing to withdraw
+    Object.assign(s.h.st.checks.get(head)![2], { status: "completed", conclusion: "failure" });
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringContaining(`The required check ${REVIEW_CHECK} failed: its latest check run gives failure.`) });
+    expect((await requestsOf(s.a)).map((x) => x.state)).toEqual([REQUEST_STATE.granted]);
+    expect(s.h.st.merged).toEqual([]);
+  });
+
+  it("failedDangerousCheck and approvalAt: the review check counts only after the approval; other checks count at each time", () => {
+    const approvers = [APPROVER_LOGIN]; const head = "a".repeat(40);
+    const reviews: Review[] = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head, at: AFTER }, { login: "other", state: "APPROVED", commit: head, at: T0 },
+      { login: APPROVER_LOGIN.toUpperCase(), state: "APPROVED", commit: head, at: APPROVED_AT }];
+    expect(approvalAt(reviews, { approvers, author: AGENT_LOGIN, head })).toBe(APPROVED_AT);   // the latest review of each approver; "other" is not an approver
+    expect(approvalAt([{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }], { approvers, author: AGENT_LOGIN, head })).toBeNull();
+    expect(approvalAt([{ login: APPROVER_LOGIN, state: "APPROVED", commit: "b".repeat(40), at: T0 }], { approvers, author: AGENT_LOGIN, head })).toBeNull();
+    const req = [GATE_CHECK, REVIEW_CHECK];
+    const before = [{ id: 1, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: T0 }];
+    expect(failedDangerousCheck(req, before, [], APPROVED_AT)).toBeNull();
+    expect(failedDangerousCheck(req, before, [], null)).toBeNull();
+    expect(failedDangerousCheck(req, [{ ...before[0], started_at: AFTER }], [], APPROVED_AT)).toEqual({ name: REVIEW_CHECK, by: "check_run", result: "failure" });
+    expect(failedDangerousCheck(req, [{ ...before[0], started_at: null }], [], APPROVED_AT)).toBeNull();
+    expect(failedDangerousCheck(req, [], [{ context: REVIEW_CHECK, state: "error", at: T0 }], APPROVED_AT)).toBeNull();
+    expect(failedDangerousCheck(req, [], [{ context: REVIEW_CHECK, state: "error", at: AFTER }], APPROVED_AT)).toEqual({ name: REVIEW_CHECK, by: "status", result: "error" });
+    expect(failedDangerousCheck(req, [{ id: 1, name: GATE_CHECK, status: "completed", conclusion: "failure" }], [], null)).toEqual({ name: GATE_CHECK, by: "check_run", result: "failure" });
+  });
+
+  it("githubHost gives the start time of a check run and the time of a commit status", async () => {
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/status?")) return Response.json({ statuses: [{ context: REVIEW_CHECK, state: "error", created_at: AFTER }] });
+      if (url.includes("/check-runs")) return Response.json({ check_runs: [{ id: 9, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: AFTER }] });
+      return Response.json({});
+    };
+    const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
+    expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: REVIEW_CHECK, state: "error", at: AFTER }]);
+    expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: AFTER }]);
   });
 });

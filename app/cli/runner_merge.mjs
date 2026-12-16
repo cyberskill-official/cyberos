@@ -18,7 +18,11 @@
 // (revision v0.32 F1).
 // A dangerous pull request: the runner merges only when these cover the current head commit (plan section 31 item 8): the same
 // clean review, S's grant of a dangerous_merge request that its own agent account raised, an approval by an approver on the code
-// host, and the required checks. The review does not replace the grant or the approval. When the base branch moved after the last
+// host, and the required checks. The review does not replace the grant or the approval. After the clean review and before the
+// grant check, the runner reads the required checks of the head commit (revision v0.34 G1, DEC-537). When one failed, the runner
+// withdraws its own pending dangerous_merge request of the pull request and stops the work item with required_check_failed. A
+// failed review-evidence run counts only when it started after the approval covered the head commit (failedDangerousCheck).
+// When the base branch moved after the last
 // review evidence run, the runner reruns nothing (R5): it updates its branch by a signed merge commit, and the new head needs all
 // of these again.
 // Before each write on the code host it reads its stop switch.
@@ -84,9 +88,13 @@ export const MERGE_STEPS = {
   // (REQ-MERGE-03); the item ends at merged, closed, base_conflict or required_check_failed. It waits on no request, so its state
   // is working.
   auto_merge_on: { done: false, waits: false, text: "Auto-merge is on. The code host merges the pull request when its required checks pass. The runner keeps watching the base branch." },
-  // a required check of the head commit failed while auto-merge was on (revision v0.32 F1, DEC-529): the runner turned auto-merge
-  // off and read it back first. The progress names the failed check. A person makes a new work item to retry.
-  required_check_failed: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "A required check of the head commit failed while auto-merge was on. The runner turned auto-merge off." },
+  // a required check of the head commit failed. The progress names the failed check, and it says what the runner did first:
+  // - A pull request that is not dangerous, while auto-merge was on (revision v0.32 F1, DEC-529): the runner turned auto-merge off
+  //   and read it back (CHECK_FAILED_AUTO_MERGE_TEXT).
+  // - A dangerous pull request (revision v0.34 G1, DEC-537): it has no auto-merge. The runner withdrew its own pending
+  //   dangerous_merge request of the pull request (CHECK_FAILED_DANGEROUS_TEXT).
+  // A person makes a new work item to retry.
+  required_check_failed: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "A required check of the head commit failed." },
   waiting_review: { done: false, waits: false, text: "The runner waits for a review comment of its own login on the head commit." },
   review_findings: { done: true, waits: false, text: "The review session of the head commit found findings, so the runner does not merge. A new work item of the same task continues the branch." },
   review_failed: { done: true, waits: false, text: "The review session of the head commit gave no result, so the runner does not merge. A person merges the pull request or makes a new work item." },
@@ -305,17 +313,44 @@ export function grantCovers(requests, { agentAccount, repo, pr, head }) {
  *  When the list is empty, the runner is stricter than review_evidence.py: DEC-099 counts any account other than the author
  *  there. The runner merges with no person present, so it fails closed. A dangerous pull request of the runner then waits for
  *  an approver that the config names. */
-export function approvalCovers(reviews, { approvers, author, head }) {
+export const approvalCovers = (reviews, o) => coveringApprovals(reviews, o).length > 0;
+
+/** The approvals that cover `head` by approvalCovers' rule: the latest review of each approver, other than the author, is an
+ *  approval of `head`. Gives the list of those reviews. */
+function coveringApprovals(reviews, { approvers, author, head }) {
   if (!Array.isArray(reviews) || !Array.isArray(approvers) || !approvers.length
-      || !approvers.every((a) => typeof a === "string" && a.trim())) return false;
+      || !approvers.every((a) => typeof a === "string" && a.trim())) return [];
   const latest = new Map();
   for (const r of reviews) if (r && r.state !== "COMMENTED" && r.login) latest.set(fold(r.login), r);
   const allowed = new Set(approvers.map(fold));
-  for (const [login, r] of latest) {
-    if (r.state === "APPROVED" && r.commit === head && login !== fold(author) && allowed.has(login)) return true;
-  }
-  return false;
+  return [...latest].filter(([login, r]) => r.state === "APPROVED" && r.commit === head && login !== fold(author) && allowed.has(login))
+    .map(([, r]) => r);
 }
+
+/** The time at which an approval first covered `head` (revision v0.34 G1): the earliest submitted time of the covering approvals.
+ *  Gives null when no approval covers the head, or when no covering approval has a time that the runner can read. */
+export function approvalAt(reviews, o) {
+  const times = coveringApprovals(reviews, o).map((r) => r.at).filter((t) => typeof t === "string" && !Number.isNaN(Date.parse(t)));
+  return times.length ? times.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
+}
+
+/** The first failed required check of the head commit of a dangerous pull request, or null (revision v0.34 G1, DEC-537). The rule
+ *  is the rule of failedRequiredCheck, with one change for the review check (REVIEW_CHECK):
+ *  - A review-evidence check run counts only when it started after `approvedAt`, the time at which the approval covered the head.
+ *  - A review-evidence commit status counts only when it was set after `approvedAt`.
+ *  An earlier failed run keeps the wait: the repository runs the review check again on the approval. With no approval time, no
+ *  review-evidence result counts. The checks of other names count at each time. */
+export function failedDangerousCheck(required, runs, statuses, approvedAt) {
+  const since = approvedAt == null ? NaN : Date.parse(approvedAt);
+  const after = (t) => !Number.isNaN(since) && typeof t === "string" && Date.parse(t) > since;
+  return failedRequiredCheck(required, (Array.isArray(runs) ? runs : []).filter((c) => c?.name !== REVIEW_CHECK || after(c.started_at)),
+    (Array.isArray(statuses) ? statuses : []).filter((x) => x?.context !== REVIEW_CHECK || after(x.at)));
+}
+
+/** The words of the progress of required_check_failed: what the runner did first (revision v0.34 G1). The screen reads
+ *  CHECK_FAILED_DANGEROUS_TEXT to drop the words about auto-merge (app/src/app/runners/words.ts). */
+export const CHECK_FAILED_AUTO_MERGE_TEXT = "Auto-merge was on. The runner turned it off and read it back.";
+export const CHECK_FAILED_DANGEROUS_TEXT = "A dangerous pull request has no auto-merge. The runner withdrew its own pending dangerous_merge request of the pull request.";
 
 /** True when each required check has a successful run on the head commit. */
 export const checksPass = (required, runs) => required.length > 0
@@ -378,9 +413,11 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
     if (refusal) return { step: "may_not_write", head: p.head, refusal };
     return { ...(await update()), head: p.head };
   };
-  /** The step required_check_failed for a failed required check: the progress names the check. */
-  const checkFailed = (failed) => ({ step: "required_check_failed", head: p.head, check: failed.name,
-    why: `The required check ${failed.name} failed: its latest ${failed.by === "status" ? "commit status" : "check run"} gives ${failed.result}.` });
+  /** The step required_check_failed for a failed required check: the progress names the check and what the runner did first.
+   *  For a dangerous pull request (`dangerous` true), the runner withdraws its pending dangerous_merge request before the report
+   *  (advance in runner.mjs). */
+  const checkFailed = (failed, dangerous = false) => ({ step: "required_check_failed", head: p.head, check: failed.name, dangerous,
+    why: `${dangerous ? CHECK_FAILED_DANGEROUS_TEXT : CHECK_FAILED_AUTO_MERGE_TEXT} The required check ${failed.name} failed: its latest ${failed.by === "status" ? "commit status" : "check run"} gives ${failed.result}.` });
   // the review of the head commit (R2): a session for each head, dangerous or not; only the runner's own comment counts
   let rv = latestReview(await host.issueComments(repo, pr), cond.login);
   if (!cond.dangerous && autoMergeOn(p)) {
@@ -432,8 +469,14 @@ export async function mergeStep({ host, repo, pr, cond, head, base, agentAccount
     return { step: "auto_merge_on", head: p.head };
   }
   // a dangerous pull request: the clean review does not replace S's grant or the approval (REQ-MERGE-03, REQ-RUN-01)
+  // A failed required check stops the item before and after the grant and the approval (revision v0.34 G1, DEC-537). The runner
+  // makes no auto-merge call: a dangerous pull request has no auto-merge.
+  const reviews = await host.reviews(repo, pr);
+  const approval = { approvers: cond.approvers, author: p.author, head: p.head };
+  const failed = failedDangerousCheck(cond.required, await host.checks(repo, p.head), await host.statuses(repo, p.head), approvalAt(reviews, approval));
+  if (failed) return checkFailed(failed, true);
   if (!grantCovers(await raised(), { agentAccount, repo, pr, head: p.head })) return { step: "waiting_grant", head: p.head };
-  if (!approvalCovers(await host.reviews(repo, pr), { approvers: cond.approvers, author: p.author, head: p.head })) {
+  if (!approvalCovers(reviews, approval)) {
     return { step: "waiting_approval", head: p.head };
   }
   if (!checksPass(cond.required, await host.checks(repo, p.head))) return { step: "waiting_checks", head: p.head };

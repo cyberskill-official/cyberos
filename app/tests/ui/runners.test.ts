@@ -9,8 +9,8 @@ import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { RunnerList, RunnerSet, WorkItemForm, WorkItemList, doneWords, runnerBody, runnerFormFor, spendingLines, workItemBody } from "@/app/runners/RunnerList";
-import { AUTO_MERGE_AT_STOP_WORDS, RUNNER_STATE_WORDS, RUNNER_STEP_WORDS, WORK_ITEM_STATE_WORDS, refusalWords, runnerStateWordsOf, runnerStepOf, usd, workItemWordsOf } from "@/app/runners/words";
-import { MERGE_STEPS } from "../../cli/runner_merge.mjs";
+import { AUTO_MERGE_AT_STOP_WORDS, REQUIRED_CHECK_DANGEROUS_MARK, REQUIRED_CHECK_DANGEROUS_WORDS, RUNNER_STATE_WORDS, RUNNER_STEP_WORDS, WORK_ITEM_STATE_WORDS, refusalWords, runnerStateWordsOf, runnerStepOf, usd, workItemWordsOf } from "@/app/runners/words";
+import { CHECK_FAILED_AUTO_MERGE_TEXT, CHECK_FAILED_DANGEROUS_TEXT, MERGE_STEPS } from "../../cli/runner_merge.mjs";
 import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_STATES, WORK_ITEM_STATES, type RunnerState } from "@/domain/agents";
 import type { Runner, WorkItem } from "@/app/api/v1/runners/_runners";
 
@@ -223,5 +223,20 @@ describe("state audit of the v0.33 code: L-4, L-6 and the words of agent_request
     expect([MERGE_STEPS.agent_request_unknown.done, MERGE_STEPS.agent_request_unknown.stops]).toEqual([true, true]);
     expect(workItemWordsOf({ state: "stopped", progress: `[runner:agent_request_unknown] ${MERGE_STEPS.agent_request_unknown.text}` }))
       .toMatch(/^Stopped: the runner cannot find the request that the coding agent asked for, so the work item stopped\. An open pull request stays open with auto-merge off/);
+  });
+});
+
+describe("revision v0.34 G1 (DEC-537): the words of required_check_failed for a dangerous pull request", () => {
+  it("a dangerous pull request: the words say nothing about auto-merge; a pull request that is not dangerous keeps the auto-merge words", () => {
+    expect(REQUIRED_CHECK_DANGEROUS_MARK).toBe(CHECK_FAILED_DANGEROUS_TEXT);
+    const dangerous = `[runner:required_check_failed] ${MERGE_STEPS.required_check_failed.text} ${CHECK_FAILED_DANGEROUS_TEXT} The required check gate failed: its latest check run gives failure.`;
+    const ordinary = `[runner:required_check_failed] ${MERGE_STEPS.required_check_failed.text} ${CHECK_FAILED_AUTO_MERGE_TEXT} The required check gate failed: its latest check run gives failure.`;
+    expect(workItemWordsOf({ state: "stopped", progress: dangerous })).toBe(`Stopped: ${REQUIRED_CHECK_DANGEROUS_WORDS}`);
+    expect(REQUIRED_CHECK_DANGEROUS_WORDS).not.toMatch(/auto-merge/);
+    expect(workItemWordsOf({ state: "stopped", progress: ordinary })).toBe(`Stopped: ${RUNNER_STEP_WORDS.required_check_failed}`);
+    expect(MERGE_STEPS.required_check_failed.text).not.toMatch(/auto-merge/);
+    const h = html(createElement(WorkItemList, { items: [work("stopped", { progress: dangerous })], projects }));
+    expect(item(h, "data-work-item-state", "stopped")).toContain(`Stopped: ${REQUIRED_CHECK_DANGEROUS_WORDS}`);
+    expect(item(h, "data-work-item-state", "stopped")).not.toContain("turned auto-merge off");
   });
 });
