@@ -2652,7 +2652,7 @@ describe("round 2 of the review of 1196a9cd6: no write for an adopted item that 
   });
 });
 
-// ---------- revision v0.34 G1 (DEC-537; tasks v0.48, package 7fac84927, pending Gate 1) ----------
+// ---------- revision v0.34 G1 (DEC-537; tasks v0.48, package 7fac84927, DEC-538) ----------
 describe("revision v0.34 G1: a failed required check of a dangerous pull request", () => {
   const T0 = "2030-01-01T00:00:00Z", APPROVED_AT = "2030-01-01T00:05:00Z", AFTER = "2030-01-01T00:06:00Z";
   /** A dangerous work item that waits for S's grant: its pending dangerous_merge request, the head commit. */
