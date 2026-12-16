@@ -38,7 +38,7 @@ A read-only permission is not a write right (REQ-RUN-02).
 **The permissions it must not hold.**
 
 - No Workflows permission. A workflow file that the runner pushes runs with the repository's secrets, so a misled coding agent could reach those secrets through it. REQ-RUN-02 allows Workflows write only on CyberSkill's own runner. REQ-MERGE-04 leaves that decision open (open item dec440-runner-workflows, owner analyst). Until a decision row gives it, CyberSkill's own runner also gets none.
-- Without the Workflows permission, the code host refuses a push that changes a file under `.github/workflows/`. The runner tries the delivery five times, then ends the work item with `deliver_failed`. A person carries such a change.
+- Without the Workflows permission, the code host refuses a push of a change that the coding agent makes under `.github/workflows/`. The runner tries the delivery five times, then ends the work item with `deliver_failed`. A person carries such a change. When the code host refuses the push of a base update (the runner's merge commit of a moved base branch), the runner also tries five times, then ends the work item with `base_update_failed` (section 8).
 - No Administration permission, and no right to change rulesets or branch protection (REQ-RUN-02).
 - No Actions write (revision v0.31 R5). The runner reruns no check. When the base branch moved, it merges the base tip into its branch by a signed merge commit and pushes. That push starts new runs of the required checks (REQ-MERGE-03).
 - No database credential that can push, staging included. A database push that the work needs is an approval request that a person carries out (REQ-RUN-02).
@@ -109,11 +109,11 @@ sudo chmod 711 /srv/cyberos-runner
 sudo setfacl -d -m u:cyberos-agent:rwx,u:cyberos-runner:rwx /srv/cyberos-runner/worktrees
 ```
 
-The runner makes each worktree under `worktrees`. The default access rights (`setfacl -d`) pass to each new worktree. They let the coding agent write in its worktree, and let the runner read and delete what the agent writes. The agent has no write right on the worktrees folder itself.
+The runner makes each worktree under `worktrees`. The default access rights (`setfacl -d`) pass to each new worktree. They let the coding agent write in its worktree, and let the runner read and delete what the agent writes. The agent has no write right on the worktrees folder itself. The agent cannot enter `store`. The runner makes the review folder `/srv/cyberos-runner/store-review` itself, with mode 0711 (the config's `store` with `-review` at the end).
 
-**Warning.** Do not give the agent a write right on the `worktrees` folder. With that right, the agent can put a symbolic link in place of its worktree, and the runner would then commit and push the files that the link names, its key folder included. The runner does not yet check that the worktree is the folder that it made. A code fix follows. The agent cannot enter `store`. The runner makes the review folder `/srv/cyberos-runner/store-review` itself, with mode 0711 (the config's `store` with `-review` at the end).
+**Warning.** Do not give the agent a write right on the `worktrees` folder. With that right, the agent can put a symbolic link in place of its worktree, and the runner would then commit and push the files that the link names, its key folder included. The runner checks that the worktree is the folder that it made before it reads it. When the check fails, it commits and pushes nothing and ends the work item with `worktree_replaced` (section 8). Keep the right off all the same: it would also let the agent change the worktree of another work item.
 
-Put each AI key in a file that only its user can read, outside the home folder that the program gets: for example `/etc/cyberos-runner/agent.key` with owner `cyberos-agent` and mode 0400, and `/etc/cyberos-runner/review.key` with owner `cyberos-review`. Each wrapper gives its program a new empty home folder for each run, so no run sees what an earlier run left. Then add the two wrapper scripts and the kill script, each owned by root with mode 0755:
+Put each AI key in a file that only its user can read, outside the home folder that the program gets. Make the folder first: `sudo install -d -o root -m 0755 /etc/cyberos-runner`. Each key file has mode 0400: for example `/etc/cyberos-runner/agent.key` with owner `cyberos-agent`, and `/etc/cyberos-runner/review.key` with owner `cyberos-review`. Each wrapper gives its program a new empty home folder for each run, so no run sees what an earlier run left. Then add the two wrapper scripts and the kill script, each owned by root with mode 0755:
 
 ```sh
 #!/bin/sh
@@ -154,6 +154,12 @@ exit 1
 cyberos-runner ALL=(cyberos-agent) NOPASSWD: /usr/local/libexec/cyberos-agent-env
 cyberos-runner ALL=(cyberos-review) NOPASSWD: /usr/local/libexec/cyberos-review-env
 cyberos-runner ALL=(root) NOPASSWD: /usr/local/sbin/cyberos-runner-killall
+```
+
+Do not let the two users start programs by a timer. Add `cyberos-agent` and `cyberos-review` to `/etc/cron.deny` and `/etc/at.deny`, or keep `/etc/cron.allow` and `/etc/at.allow` with only the users that may use them. The reason: cron or at can start a process of the agent's user after `isolation.killAll` reported that no process remains, and that process can then change the worktree while the runner reads it.
+
+```bash
+printf 'cyberos-agent\ncyberos-review\n' | sudo tee -a /etc/cron.deny /etc/at.deny >/dev/null
 ```
 
 The `isolation` part of the config is then:
@@ -250,7 +256,7 @@ When the runner refuses to start, it exits with code 1 and writes one line. The 
 | `no_credential` | `CYBEROS_AGENT_CREDENTIAL` is not an agent account's credential | Ask S for the credential (section 1). |
 | `bad_config` | a config key is wrong, the signing key file does not exist, `signing.name` is not the token's login, or the review folder is not the runner's with mode 0711 | Correct the config or the folder (sections 3 to 5). |
 | `no_login` | the runner cannot read its code-host login | Check the token and the network. |
-| `codehost:no_token` | the code-host token is shorter than a token | Give the whole token (section 2). |
+| `codehost:no_token` | the code-host token is shorter than 20 characters (runner_github.mjs:35) | Give the whole token (section 2). |
 | `codehost:bad_api` | `codeHost.api` is not an https address, or it has a query | Correct `codeHost` in the config (section 5). |
 | `runner_not_isolated` | a check of the start probe failed or could not run | Correct the wrapper, the users or the kill command that the message names (section 4). |
 | `runner_login_holds_god` | `[roles] god` of a repository that the token reaches names the runner's login, or a `sdd/sdd.toml` cannot be read or parsed | Remove that repository from the token, or correct the file (section 2). |
@@ -286,19 +292,19 @@ The runner writes its step as the first part of the work item's progress, for ex
 | `evidence_other_project` | stopped | The coding agent named a package of another project, or the runner could not read it. Check the work item's instructions. |
 | `review_findings` | done | The review session found findings, so the runner did not merge. Make a new work item of the same task: it continues the branch. |
 | `review_failed` | done | The review session gave no result, its home folder was not empty, or `isolation.killAll` failed (`agent_not_ended`). Check the review program, the review user's home folder and the kill command. Then merge by hand or make a new work item. |
-| `agent_stopped` | done | The runner stopped the coding agent at a cap, the shared budget or the stop switch. S grants more or clears the switch. After 15 minutes the lease ends, and the item is queued again. Look at its state on the Runners screen before you make a new work item. |
+| `agent_stopped` | done | The runner stopped the coding agent at a cap, the shared budget or the stop switch. S grants more or clears the switch. When the runner could not write this code within 15 minutes, the item is queued again instead. Look at its state before you make a new work item. |
 | `agent_failed`, `failed`, `deliver_failed` | done | The coding agent or the delivery failed. Read the progress and the runner's log. A failed `isolation.killAll` shows here as `agent_not_ended`: check the kill command. A change under `.github/workflows/` also ends at `deliver_failed` (section 2). |
 | `no_change` | done | The coding agent changed no file. Check the instructions. |
 | `no_repository` | done | Add the repository to `repositories` in the config and to the token, or correct the work item. |
 | `open_only` | done | A condition of the merge rule is false. The progress names it: `login_not_agent_account`, `ruleset_without_checks` or `no_kit_function`. A person reviews and merges the pull request. |
-| `restarted`, `not_started` | done | The runner process ended while it held the item, or it was stopped first. After 15 minutes the lease ends, and the item is queued again. Look at its state on the Runners screen before you make a new work item. |
+| `restarted`, `not_started` | done | The runner process ended while it held the item, or it was stopped first. When the runner could not write this code within 15 minutes, the item is queued again instead. Look at its state before you make a new work item. |
 | `merged`, `closed`, `pr_closed`, `base_changed` | done | Nothing to fix. For `base_changed`, the pull request now has another base branch. |
 | `worktree_replaced` | done | The worktree folder is not the folder that the runner made: for example, the coding agent put a link to another folder in its place. The runner committed and pushed nothing, and it did not delete that path. Check the isolation of the coding agent (section 4), then make a new work item. |
 | `base_update_failed` | done | The base moved, and the push of the runner's merge commit failed 5 times (`DELIVER_TRIES`) for a reason that can go away, for example the network. Read the progress, check the token and the network, then merge by hand or make a new work item. |
 
 **A person stops a work item.** Before each write and after each spending report, the runner reads the work item again (DEC-248 clause 3). When the runner no longer holds the item (a person stopped it, its lease ended or it is done), the runner ends the coding agent or the review session before its next model call. It writes nothing more for the item on the code host or to CyberOS, and it lets the item go. Its log gets the line `[runner:item_not_held]` with the state that it read. The item keeps the person's state and the last progress of the runner. When the API refuses a report with `agent:lease_lost`, the answer also names the item's state (`work_item_state`) and whether the agent account is still a current member of the project (`current_member`).
 
-These codes do not end the work item. The runner goes on at its next tick: `working`, `auto_merge_on`, `waiting_review`, `waiting_checks`, `records_failed`, `base_updated`, `head_moved` and `not_pushed`. The codes `waiting_grant`, `waiting_approval` and `waiting_on_request` wait on a person. For a dangerous pull request, S grants the `dangerous_merge` request of the head commit, and an approver approves the head commit on the code host (REQ-RUN-01). The runner counts an approval only when it is the latest review of an account in `[review] approvers` of `sdd/sdd.toml` at the base tip, on the head commit, and that account is not the author of the pull request. In CyberSkill's repository that account is Stephen's. When the list is missing or empty, no approval counts, and the work item waits at `waiting_approval` with no end. The code `stopped` means that the stop switch is set or a cap is reached. S or the approver of a project sets the stop switch on the Runners screen ("Set the stop switch"). Only S clears it.
+These codes do not end the work item. The runner goes on at its next tick: `working`, `auto_merge_on`, `waiting_review`, `waiting_checks`, `records_failed`, `base_updated`, `head_moved` and `not_pushed`. The codes `waiting_grant`, `waiting_approval` and `waiting_on_request` wait on a person. For a dangerous pull request, S grants the `dangerous_merge` request of the head commit, and an account in `[review] approvers` approves the head commit on the code host (REQ-RUN-01). The runner counts an approval only when it is the latest review of an account in `[review] approvers` of `sdd/sdd.toml` at the base tip, on the head commit, and that account is not the author of the pull request. In CyberSkill's repository that account is Stephen's. When the list is missing or empty, no approval counts, and the work item waits at `waiting_approval` with no end. While the stop switch is set or a cap is reached, the runner writes nothing. S or the approver of a project sets the stop switch on the Runners screen ("Set the stop switch"). Only S clears it.
 
 ## 9. When the host is taken over
 
