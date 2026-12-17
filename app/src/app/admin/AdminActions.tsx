@@ -392,18 +392,29 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
   );
 }
 
+/** The step before recovery starts (dist01-ev7-02): what starting it does, then Confirm or Cancel. */
+export function RecoveryConfirm({ reason, busy, onConfirm, onCancel }: { reason: string; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  return <div role="group" aria-label="Confirm the start of recovery" id="recovery-confirm">
+    <p id="recovery-confirm-text">Recovery makes the system read-only for every person: each write is refused until you end it. Every page shows this reason: {reason}</p>
+    <button aria-describedby="recovery-confirm-text" disabled={busy} onClick={onConfirm}>Confirm: start recovery</button>{" "}
+    <button disabled={busy} onClick={onCancel}>Cancel</button>
+  </div>;
+}
+
 /** S starts or ends recovery (spec section 13 "Recovery in progress", DEC-126): while it runs every write is refused and every
- *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. */
+ *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. Starting it has a
+ *  confirmation step (dist01-ev7-02). */
 export function MaintenanceControl({ active }: { active: boolean }) {
-  const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState("");
-  const send = (on: boolean) => void run({ url: "/api/v1/admin/maintenance", stateful: true, body: { active: on, reason: reason.trim() || null } }, on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) setReason(""); });
+  const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState(""); const [asking, setAsking] = useState(false);
+  const send = (on: boolean) => void run({ url: "/api/v1/admin/maintenance", stateful: true, body: { active: on, reason: reason.trim() || null } }, on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) { setReason(""); setAsking(false); } });
   return (
     <div>
-      <input aria-label={active ? "Note on ending recovery" : "Recovery reason"} value={reason} onChange={(e) => setReason(e.target.value)}
+      <input aria-label={active ? "Note on ending recovery" : "Recovery reason"} value={reason} onChange={(e) => { setReason(e.target.value); setAsking(false); }}
         placeholder={active ? "note (optional, kept in the history)" : "reason (shown to every user)"} />{" "}
       {active
         ? <button disabled={busy} onClick={() => send(false)}>End recovery</button>
-        : <button disabled={busy || !reason.trim()} onClick={() => send(true)}>Start recovery (read-only)</button>}
+        : <button aria-expanded={asking} aria-controls="recovery-confirm" disabled={busy || !reason.trim()} onClick={() => setAsking(!asking)}>Start recovery (read-only)</button>}
+      {!active && asking && reason.trim() && <RecoveryConfirm reason={reason.trim()} busy={busy} onConfirm={() => send(true)} onCancel={() => setAsking(false)} />}
       {region}
     </div>
   );

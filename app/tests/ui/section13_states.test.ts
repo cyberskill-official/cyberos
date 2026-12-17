@@ -24,6 +24,7 @@ import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/delive
 import CapabilitiesPage from "@/app/projects/[projectId]/capabilities/page";
 import RootLayout from "@/app/layout";
 import AdminPage from "@/app/admin/page";
+import { RecoveryConfirm } from "@/app/admin/AdminActions";
 import { POST as maintenancePost } from "@/app/api/v1/admin/maintenance/route";
 import { POST as packagesPost } from "@/app/api/v1/projects/[projectId]/packages/route";
 import { overrideByAct } from "../god-override-step";
@@ -192,6 +193,12 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const admin0 = await page(AdminPage());
     expect(admin0).toContain("Recovery in progress (maintenance)");
     expect(admin0).toMatch(/<button[^>]*>Start recovery \(read-only\)<\/button>/);
+    // dist01-ev7-02: Start recovery opens a confirmation step; only its Confirm sends the request
+    expect(admin0).toMatch(/<button aria-expanded="false" aria-controls="recovery-confirm" disabled=""[^>]*>Start recovery \(read-only\)<\/button>/);
+    expect(admin0).not.toContain("Confirm: start recovery");
+    const confirm = renderToStaticMarkup(createElement(RecoveryConfirm, { reason: "restoring", busy: false, onConfirm: () => {}, onCancel: () => {} }));
+    expect(confirm).toContain('<p id="recovery-confirm-text">Recovery makes the system read-only for every person: each write is refused until you end it. Every page shows this reason: restoring</p>');
+    expect(confirm).toMatch(/<button aria-describedby="recovery-confirm-text">Confirm: start recovery<\/button> <button>Cancel<\/button>/);
     const on = await res(maintenancePost(req("POST", { active: true, reason: "restoring after a bad migration", requestId: rid() })));
     expect(on.status).toBe(200); expect(on.body.status).toBe("set");
     as(U.demo);
