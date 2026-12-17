@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-538)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-539)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 346 quy tắc, 3 bảo mật, 147 ghi nhận, 42 kỹ thuật nội bộ. 216 mục còn hiệu lực, 196 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 346 quy tắc, 3 bảo mật, 148 ghi nhận, 42 kỹ thuật nội bộ. 216 mục còn hiệu lực, 197 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3473,6 +3473,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Bạn duyệt Gate 1 trên commit 7fac84927, phạm vi SDD-RUN-01, nên văn bản mới có hiệu lực. Khi một kiểm tra bắt buộc của PR nguy hiểm thất bại, runner rút yêu cầu đang chờ và dừng việc; kiểm tra review-evidence chỉ tính sau khi bạn duyệt PR. Khi thiếu mã yêu cầu, runner chỉ lấy đúng một yêu cầu của chính nó từ lúc nhận việc, nếu không thì dừng việc và nêu lý do. Sau khi khởi động lại, runner tắt tự động gộp khi có nút dừng hoặc khi một người dừng việc, và chỉ tắt tự động gộp do chính nó bật.
 - Rủi ro: một PR nguy hiểm có kiểm tra thất bại sẽ dừng ngay, nên người dùng phải tạo việc mới để làm lại; trong lúc không có runner nào chạy, GitHub vẫn có thể tự gộp một PR đang bật tự động gộp.
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-539 - Nghiệm thu gói runner (chế độ một người)
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bạn nghiệm thu gói runner (SDD-RUN-01, bốn task) trên commit ec4423f24. CI đạt 4102 bài kiểm tra, không bài nào hỏng. Review độc lập của agent không còn lỗi, và các lỗi của hai lần kiểm tra trạng thái đã sửa xong.
+- Đã quyết: Gói runner được nghiệm thu theo hai ngoại lệ của DEC-537: không chạy thử trên staging trước, và chỉ lỗi nhỏ của runner phải đóng. Vì dự án chỉ có một người, review của agent thay cho người review thứ hai. Đây không phải bản phát hành, và chưa có chi tiêu nào bắt đầu.
+- Rủi ro: các migration của runner chưa chạy trên staging, nên phải chạy thử trước khi phát hành (run01-staging); runner của CyberSkill chưa có máy chạy và chưa có token, nên chưa chạy việc thật nào.
+- Nếu muốn đổi: Ghi một DEC mới để rút lại nghiệm thu, rồi làm lại Gate 2. Lợi: chặn gói nếu bạn thấy rủi ro. Hại: thêm một vòng review và CI.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
