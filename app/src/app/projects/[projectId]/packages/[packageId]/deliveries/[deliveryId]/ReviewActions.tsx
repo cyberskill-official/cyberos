@@ -18,6 +18,11 @@ export type GeneratedScopeContext = { coverage_version: string; generated_units:
 // the raiser; the page passes only the findings the caller may resolve) (T-GUI04-02, T-EVID01-05). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
+/** A run in a sentence or an option: its kind and who recorded it, never its identifier (REQ-UI-05 (4); ux01-04-review-lows). */
+export const runName = (r: Pick<ScopeRun, "kind" | "recorded_by">) => `${r.kind} run recorded by ${r.recorded_by}`;
+/** One regeneration run offered for the proof: its place in the list, what recorded it, its output and its assessment. */
+export const runOption = (r: Pick<ScopeRun, "kind" | "recorded_by" | "output_commit" | "assessment">, i: number) =>
+  `${i + 1}. ${runName(r)} → ${r.output_commit ?? "no output commit"}${r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}`;
 export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, isApprover, canAccept, member = true, needsReview, reviewPrimary, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed, oneCase = false }: {
   deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean;
   /** false for a GOD holder who is no member and reads the screen only to accept for the organization owner (D-083; 0185) */
@@ -126,13 +131,13 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
                 <select aria-label="Generation manifest" value={contractId} onChange={(e) => setContractId(e.target.value)}><option value="">(no generation manifest)</option>
                   {generatedScope.contracts.map((k) => <option key={k.id} value={k.id}>{k.name} v{k.version}</option>)}</select>{" "}
                 <select aria-label="Regeneration run" value={runId} onChange={(e) => setRunId(e.target.value)}><option value="">(no regeneration run)</option>
-                  {named.map((r) => <option key={r.id} value={r.id}>run {r.id.slice(0, 8)} → {r.output_commit}{r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}</option>)}</select>
+                  {named.map((r, i) => <option key={r.id} value={r.id}>{runOption(r, i)}</option>)}</select>
                 {gsBlockers.length > 0 && <><br /><small>The proof would be refused: {gsBlockers.join("; ")}.{evidenceOverride ? "" : " Only a recorded override of evidence sufficiency stands in for it."}</small></>}</span>}<br />
           {toAcknowledge.length > 0 && <><small>Runs of this output that delivery acceptance (Gate 2) does not count (neither named nor recorded by the submitter or a declared human)
             worked on tasks outside the approved revision. They do not block, but you acknowledge each before accepting; this is not an override and does not count them:</small>
             {toAcknowledge.map((r) => <span key={r.id}><br /><label><input type="checkbox" checked={acked.includes(r.id)}
               onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
-              run {r.id.slice(0, 8)} recorded by {r.recorded_by}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
+              {runName(r)}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
           <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
           <button disabled={busy || !acceptable} {...(blockers.length === 0 && (!reviewRequired || reviewOverride) && attributed ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
             onClick={() => void accept(() => act.send({ url: `/api/v1/submissions/${submissionId}/accept`, body: { submissionSha256: submissionSha, overrideId: cite?.id ?? null, rationale: gateRationale,
