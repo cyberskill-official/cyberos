@@ -3480,7 +3480,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Trạng thái: Đã xong (việc một lần)
 - Chuyện gì: Bạn nghiệm thu gói runner (SDD-RUN-01, bốn task) trên commit ec4423f24. CI đạt 4102 bài kiểm tra, không bài nào hỏng. Review độc lập của agent không còn lỗi, và các lỗi của hai lần kiểm tra trạng thái đã sửa xong.
 - Đã quyết: Gói runner được nghiệm thu theo hai ngoại lệ của DEC-537: không chạy thử trên staging trước, và chỉ lỗi nhỏ của runner phải đóng. Vì dự án chỉ có một người, review của agent thay cho người review thứ hai. Đây không phải bản phát hành, và chưa có chi tiêu nào bắt đầu.
-- Rủi ro: các migration của runner chưa chạy trên staging, nên phải chạy thử trước khi phát hành (run01-staging); runner của CyberSkill chưa có máy chạy và chưa có token, nên chưa chạy việc thật nào.
+- Rủi ro: các migration của runner chưa chạy trên staging, nên phải chạy thử trước khi phát hành (run01-staging); runner của CyberSkill chưa có máy chạy và chưa có token, nên chưa chạy việc thật nào; khoảng 89 lỗi nhỏ ngoài runner vẫn mở cho đến khi được phân loại, hạn trước bản phát hành thử tiếp theo (lows-triage-rc).
 - Nếu muốn đổi: Ghi một DEC mới để rút lại nghiệm thu, rồi làm lại Gate 2. Lợi: chặn gói nếu bạn thấy rủi ro. Hại: thêm một vòng review và CI.
 - Nên xem lại: không
 
