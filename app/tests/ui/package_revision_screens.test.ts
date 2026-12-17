@@ -51,6 +51,9 @@ describe("package and revision screens (PGlite)", () => {
     expect(stageOf(html)).toEqual(stageOf(await packagePage()));
     expect(h2(html)).toEqual(["Content", "Before approval", "Plan approval", "Exports", "More"]);   // the toolkit export is offered on a draft too
     expect(primaries(html)).toEqual(["Declare the contribution"]);   // the readiness blocker left is the missing contribution: declaring it is the act (F-UX-01)
+    // day walk P-1: the line above the blockers says that they block Mark ready, not that the checks add nothing
+    expect(html).toContain("<h3>Readiness</h3><p>Mark ready needs every readiness check to pass. The checks are not a gate of their own.</p><ul>");
+    expect(html).not.toContain("The checks add no gate.");
     await q("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, rid()]);
     html = await revisionPage();
     expect(primaries(html)).toEqual(["Mark ready for plan approval (Gate 1)"]);

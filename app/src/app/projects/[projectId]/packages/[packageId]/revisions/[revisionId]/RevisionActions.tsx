@@ -117,7 +117,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   return (
     <>
       <Panel title="Before approval">
-      <section><h3>Readiness</h3><p>The checks add no gate.</p>
+      {/* the checks block Mark ready and are no gate of their own (REQ-J03-04); said so that the line does not read as a contradiction of the list (day walk P-1) */}
+      <section><h3>Readiness</h3><p>Mark ready needs every readiness check to pass. The checks are not a gate of their own.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
         {member && rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
