@@ -1,4 +1,4 @@
-# Guide — organization admin, GOD and release authority
+# Guide — organization owner, GOD and recorded releases
 
 Held by Stephen Cheng (C-05, C-05a, DEC-062). Administrative status alone grants no project content (C-07).
 
@@ -24,7 +24,7 @@ Held by Stephen Cheng (C-05, C-05a, DEC-062). Administrative status alone grants
 
 **Installation configuration (T-DIST01-01, REQ-DIST-05)** — the application has no organization values of its own: each deployment's environment sets them (names in `app/.env.example`, read only by `app/src/config/installation.ts`). `GOOGLE_WORKSPACE_DOMAIN` is the Google Workspace domain people sign in with (sent to Google as `hd`; without it sign-in answers 503 naming the variable); `ORGANIZATION_NAME` is the name the sign-in prompt shows; `APP_ORIGIN` is the application's https origin (optional: when unset, the origin is taken from the request as before; when set, a malformed value makes every response 503 naming it); `FIRST_OWNER_EMAIL` is the first owner's address inside that domain; `NEXT_PUBLIC_SUPABASE_URL` is the only origin besides the application the browser may connect to (Content-Security-Policy). A missing or malformed required value is refused with its name, never replaced by a default: sign-in answers 503, a missing `NEXT_PUBLIC_SUPABASE_URL` makes every response 503, and a missing `ORGANIZATION_NAME` makes the sign-in prompt name no organization and say the name is not configured (the sign-in link stays). Set them in every environment before deploying a build that includes this change.
 
-**Release authority (DEC-062)** — only as a current member of the project, record a deployed release on the capabilities page: label, deployed reference, schema version, configuration digest, and only Gate 2-accepted deliveries. Recording a release is not deploying it.
+**Recording a release (DEC-062)** — only as a current member of the project, record a deployed release on the capabilities page: label, deployed reference, schema version, configuration digest, and only Gate 2-accepted deliveries. Recording a release is not deploying it.
 
 **GOD (C-32)** — a recorded, immutable override of a process rule on one exact subject, with rationale; never for C-08, C-14, C-17 or C-30, never content access without membership. No GOD grant or override is recorded before the GOD-role Gate 2 (DEC-051).
 
