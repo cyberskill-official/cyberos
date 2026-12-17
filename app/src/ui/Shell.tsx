@@ -54,8 +54,7 @@ export const Frame = ({ account = "", owner = false, keys = false, workstation =
 /** One entry of the trail: a record by its own name and its address (REQ-UI-03 (1)). */
 export type TrailEntry = { href: string; label: string };
 /** A screen under a project: the trail names the project and its records, each a link, the last one this screen. */
-export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; frame?: FrameData; children: ReactNode;
-  /** @deprecated replaced by `trail` (T-UX01-03); accepted and ignored so earlier callers still compile. */ crumbs?: unknown }) {
+export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; frame?: FrameData; children: ReactNode }) {
   return (
     <><Frame {...frame} /><main>
       {trail.length > 0 && <nav aria-label="Trail" className="app-crumbs"><ol>{trail.map((c, i) =>
