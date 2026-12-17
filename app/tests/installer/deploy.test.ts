@@ -197,6 +197,11 @@ describe("install with sign-up off (dist01-run3 S4)", () => {
     expect(w.output()).toContain("refused: sign-in: \"Allow new users to sign up\" is off");
     expect(w.calls.cli).toEqual([]);
     expect(w.calls.vercel).toEqual([]);
+    // the refusal comes before apply (dist01-run3-guide-fixes-lows): the database is only read, the first owner is not set and no
+    // report is written, so the operator fixes the setting and runs install again on the same project
+    expect(w.calls.queries.filter((q) => !/^\s*select\b/i.test(q))).toEqual([]);
+    expect(w.state.firstOwner).toBeNull();
+    expect(existsSync(join(dir, "r.json"))).toBe(false);
   });
 });
 
