@@ -49,6 +49,10 @@ export type RevisionView = {
 export const overrideProposed = (rule: string, subject: string, actId: string, on: "content" | "version" = "content") =>
   <>Override of {ruleName(rule)} proposed on {on} {sha(subject)}: it is recorded only after its statement of the risks is approved. <a href={`/god/acts/${actId}`}>Read and approve the statement</a>.</>;
 
+/** Findings of a review, one per line (T-PILOT01-03): each is numbered, so a blocking one can be resolved on its own (REQ-J03-06).
+ *  A line that only says there is none ("none", "None.", "-", "n/a") is no finding: the approver guide says to write none in an
+ *  empty section, and that word must not become an open finding (drill 2026-11-13, D6a). */
+export const findingLines = (t: string) => t.split("\n").map((x) => x.trim()).filter((x) => x && !/^(?:none|-|n\/a)\.?$/i.test(x));
 export function RevisionActions({ projectId, packageId, view: v, actorId, trace = null, projections = null }: { projectId: string; packageId: string; view: RevisionView; actorId: string;
   trace?: ReactNode; projections?: ReactNode }) {
   const rev = v.revision; const subject = rev.content_sha256;   // the digest this client loaded — cited on every decision
@@ -82,9 +86,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     downloadZip(`task-bundle-${r.data.export_id}`, r.data); s.say("Task bundle exported; its contents are listed above.", { refresh: true });
   });
-  // findings of a review, one per line (T-PILOT01-03): each is numbered, so a blocking one can be resolved on its own (REQ-J03-06)
-  const lines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
-  const reviewFindings = [...lines(blockingText).map((text) => ({ severity: "blocking", text })), ...lines(otherText).map((text) => ({ severity: "non_blocking", text }))];
+  const reviewFindings = [...findingLines(blockingText).map((text) => ({ severity: "blocking", text })), ...findingLines(otherText).map((text) => ({ severity: "non_blocking", text }))];
   // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083)
   const decides = v.is_approver || !!v.for_owner;
   // the members' controls: a GOD holder who is no member reads the screen only to record the owner's verdict
