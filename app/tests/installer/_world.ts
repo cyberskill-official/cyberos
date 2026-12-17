@@ -102,6 +102,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
   const sink = { write: (s: string) => { text += s; } };
   const io: World["io"] = {
     env: {}, stdout: sink, stderr: sink, ask: null, nodeVersion: "22.11.0",
+    wait: async () => {},   // the reads again of what production serves do not wait in a test (deploy.mjs REREAD_MS)
     run: (cmd: string) => ({ status: 0, stdout: cmd === "vercel" ? `Vercel CLI ${vercelVersion}\n${vercelVersion}\n` : `${supabaseVersion}\n` }),
     runVercel: (args, { cwd, env }) => {
       calls.vercel.push({ args, env, cwd, built: existsSync(join(cwd, ".vercel", "output", "config.json")) });

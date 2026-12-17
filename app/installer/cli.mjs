@@ -358,7 +358,7 @@ export async function main(argv, io = {}) {
     // (5) apply, (6) verify, (7) report
     const startedAt = new Date().toISOString();
     let steps = [], checks = [], outcome, extra = {}, done, unconfirmed = null;
-    const world = { release, values, catalog, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env };
+    const world = { release, values, catalog, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env, ...(io.wait ? { wait: io.wait } : {}) };
     if (opts.mode === "upgrade") {
       const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, resume: opts.resume ?? null, entitlement });
       ({ steps, checks, outcome } = r);
@@ -390,7 +390,7 @@ export async function main(argv, io = {}) {
       }
       if (outcome === "installed") {   // (5b) the application build, only onto a verified database
         try {
-          const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, ambient: env, log: out });
+          const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, ambient: env, log: out, ...(io.wait ? { wait: io.wait } : {}) });
           steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: new Date().toISOString() });
         } catch (e) {
           if (!(e instanceof DeployError)) throw e;

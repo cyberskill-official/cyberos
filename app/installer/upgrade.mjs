@@ -63,7 +63,7 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
  * a new directory for the backup. Returns {steps, checks, outcome, flagOn, restore, backup}; `restore` holds the procedure
  * lines when the database changed and the upgrade did not complete.
  */
-export async function upgrade({ release, values, catalog, connect, runCli, runVercel, fetch, operator, backupDir, resume = null, log = () => {}, ambient = process.env, entitlement = null }) {
+export async function upgrade({ release, values, catalog, connect, runCli, runVercel, fetch, operator, backupDir, resume = null, log = () => {}, ambient = process.env, entitlement = null, wait }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
@@ -179,7 +179,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
       ok("installation id", id === entitlement.id ? `${id} made` : `${id}, held already`);
     }
     try {
-      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log });
+      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log, ...(wait ? { wait } : {}) });
       ok("deploy", deployedDetail(d));
     } catch (e) {
       failed("deploy", e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`);
@@ -221,7 +221,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
  * step, then the backup is loaded and the installation verified. Returns {steps, checks, lost, outcome}: `lost` holds the
  * hash of every stored file accepted as lost with acceptMissing (review L-b of PR #384).
  */
-export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, acceptMissing = null, log = () => {}, ambient = process.env, godStore }) {
+export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, acceptMissing = null, log = () => {}, ambient = process.env, godStore, wait }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
@@ -309,7 +309,7 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   if (!checks.every((c) => c.ok)) return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore failed verify; the application was not deployed" };
   // the release's own application, onto the restored database (the hosting project already points at it, step 2)
   try {
-    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log });
+    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log, ...(wait ? { wait } : {}) });
     steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: at() });
   } catch (e) {
     steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });

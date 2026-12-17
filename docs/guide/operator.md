@@ -230,14 +230,14 @@ support with the diagnostics of section 8. Exit code 2
 means the command line was wrong; the usage is printed.
 
 **When production does not serve the deploy.** After the deploy, install, upgrade and restore read back from Vercel that
-every production domain of the project serves the deployment just made; the deploy step fails otherwise, its line starting
-with a code. `production-not-promoted` means the deployment exists but the production domains still serve an older one: an
+every production domain of the project serves the deployment just made. When a read does not show it served, they read again after 5 and then 10 seconds, because Vercel can assign the domains a few seconds after its CLI ends. The deploy step fails if the last read does not show it served, its line starting
+with a code; a deploy step that succeeds says `production-served` and names the domains. `production-not-promoted` means the deployment exists but the production domains still serve an older one: an
 **Instant Rollback** on the project (Vercel → Deployments → Instant Rollback) switches off the automatic assignment of the
 production domains to new deployments, and it stays off until a deployment is promoted. The line names the deployment:
 promote it (Vercel → Deployments → that deployment's menu → **Promote**, or `vercel promote <its URL>`), which also switches
 the automatic assignment back on, and check that your address shows the new release. The installer does not promote it
 itself, because promoting undoes a rollback someone made on purpose. `production-unverified` means the installer could not
-read what production serves (the Vercel API did not answer, or the CLI printed no deployment URL): check the address
+read what production serves (the Vercel API did not answer, the CLI printed no deployment URL, or a production domain is assigned to another Vercel project, which the installer does not promote for you): check the address
 yourself and promote the deployment if it is not the one serving. Only domains whose ownership Vercel has verified count; one
 still waiting for its ownership check is left out. Install and restore then end with `not installed: deployed, not serving (…)`
 or `not installed: deployed, serving not confirmed (…)` (restore: `not restored: restored and verified; deployed, …`) and exit
