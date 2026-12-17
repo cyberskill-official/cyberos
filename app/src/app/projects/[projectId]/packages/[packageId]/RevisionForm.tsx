@@ -18,8 +18,10 @@ type Criterion = { id: string; text: string; check: string; rest?: Rest };
 type Task = { id: string; title: string; criteria: string; rest?: Rest };   // criteria covered, comma-separated in the form
 export type RevisionFormState = { title: string; text: string; requirements: string; criteria: Criterion[]; plan: string; tasks: Task[]; nonGoals: string; policy: string; other: string;
   specRest?: Rest; planRest?: Rest; planAs?: "string" | "json" };
+// The policy version starts empty and is required: the author names it, the form gives no default (Stephen's decision Q8, lows triage
+// 2026-12-17; drill D6b, ux01-walk-lows).
 export const EMPTY_FORM: RevisionFormState = { title: "", text: "", requirements: "", criteria: [], plan: "", tasks: [], nonGoals: "",
-  policy: "CONST-SDD-001 v0.7", other: JSON.stringify({ adr_refs: [], open_inputs: [], attachments: [] }, null, 2) };
+  policy: "", other: JSON.stringify({ adr_refs: [], open_inputs: [], attachments: [] }, null, 2) };
 
 const FORM_KEYS = ["spec_set", "criteria", "plan", "tasks", "non_goals", "policy_version"];
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -33,6 +35,8 @@ const keep = (orig: unknown, edited: string[]): unknown => {
   const s = strs(orig);
   return s.length === edited.length && s.every((x, i) => x === edited[i]) ? orig : [...edited, ...orig.filter((x) => typeof x !== "string")];
 };
+/** The refusal of a revision with no policy version: the code UNPROCESSABLE and the message of the readiness check ("policy version missing"). */
+export const POLICY_MISSING = { ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "policy version missing; name the policy version" } } as const;
 const num = (p: string, i: number) => `${p}-${String(i + 1).padStart(2, "0")}`;
 
 /** A draft's fields (connector/runtime.ts DISCOVERY_FIELDS) onto the revision form; policy and other fields stay as they were. */
@@ -97,6 +101,8 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   useEffect(() => { if (fillFrom && !filled.current && draft === fillFrom) { filled.current = true; void fillFromDraft(); } });   // once, on arrival (the ref guards a second run)
   const create = () => guard(async () => {
     s.begin();
+    // a required field, refused before the request with the code and the words of the readiness check (DEC-248 clause 4)
+    if (!form.policy.trim()) { s.fail(refusal(POLICY_MISSING, "Not created: ")); return; }
     let content; try { content = formToContent(form); } catch (e) { s.fail((e as Error).message); return; }
     const r = await send({ url: `/api/v1/packages/${packageId}/revisions`, body: { predecessorId: pred || null, content } });
     if (!r.ok) { s.fail(refusal(r, "Not created: ")); return; }
@@ -138,7 +144,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
         <button onClick={() => set({ tasks: [...form.tasks, { id: `T-${String(form.tasks.length + 1).padStart(2, "0")}`, title: "", criteria: "" }] })}>Add task</button>
       </fieldset>
       <p><label>Non-goals (one per line)<br /><textarea value={form.nonGoals} onChange={(e) => set({ nonGoals: e.target.value })} rows={3} {...area} /></label></p>
-      <p><label>Policy version <input value={form.policy} onChange={(e) => set({ policy: e.target.value })} /></label></p>
+      <p><label>Policy version (required) <input required value={form.policy} onChange={(e) => set({ policy: e.target.value })} /></label></p>
       <details><summary>Other fields (advanced)</summary>
         <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} className="app-w-full app-mono" /></label>
       </details>

@@ -10,7 +10,8 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
-import { RevisionForm, draftToForm, contentToForm, formToContent, EMPTY_FORM } from "@/app/projects/[projectId]/packages/[packageId]/RevisionForm";
+import { RevisionForm, draftToForm, contentToForm, formToContent, EMPTY_FORM, POLICY_MISSING } from "@/app/projects/[projectId]/packages/[packageId]/RevisionForm";
+import { refusalDetail, refusalSentence } from "@/ui/refusal";
 import { POST as revisionsPost } from "@/app/api/v1/packages/[packageId]/revisions/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -36,7 +37,7 @@ describe("package from a draft (T-PILOT01-01, AC-49)", () => {
     expect(stored.plan).toEqual({ text: "Add the zip route\nAdd the download button" });
     expect(stored.tasks).toEqual([{ id: "T-01", title: "Add the zip route", criteria: [] }, { id: "T-02", title: "Add the download button", criteria: [] }]);
     expect(stored.non_goals).toEqual(["No PDF export"]);
-    expect(stored.policy_version).toBe(EMPTY_FORM.policy);
+    expect(stored.policy_version).toBe("");   // the form gives no default policy version (decision Q8)
   });
 
   it("a form round-trips a predecessor's content, keeping fields the form does not show", () => {
@@ -105,5 +106,14 @@ describe("package from a draft (T-PILOT01-01, AC-49)", () => {
     expect(html).toMatch(/<input/);
     const outside = html.replace(/<label\b[^>]*>[\s\S]*?<\/label>/g, "").match(/<(input|select|textarea)\b[^>]*>/g) ?? [];
     expect(outside.filter((t) => !/aria-label="[^"]+"/.test(t))).toEqual([]);
+  });
+
+  it("the policy version starts empty and is required; an empty one is refused with a code (decision Q8, drill D6b)", () => {
+    expect(EMPTY_FORM.policy).toBe("");
+    expect(draftToForm(DRAFT).policy).toBe("");
+    const html = renderToStaticMarkup(createElement(RevisionForm, { projectId: "p", packageId: "k", currentApproved: null, revisions: [], drafts: [] }));
+    expect(html).toMatch(/Policy version \(required\) <input required="" value=""/);
+    expect(refusalSentence(POLICY_MISSING)).toBe("Policy version missing; name the policy version.");
+    expect(refusalDetail(POLICY_MISSING)).toBe("UNPROCESSABLE (422): policy version missing; name the policy version");
   });
 });
