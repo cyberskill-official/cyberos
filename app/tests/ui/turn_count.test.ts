@@ -103,9 +103,6 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     expect(shown[1]).toBe(""); expect(shown[2]).toBe("");
     expect(shown[3]).toMatch(/<span class="app-turn-count" data-turn-count="5"[^>]*>5<\/span>/);
     stop();
-    // a fresh server-rendered number is not lost to useState's first value
-    const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
-    expect(src).toMatch(/if \(initial !== shownInitial\) \{ setShownInitial\(initial\); setN\(initial\); \}/);
   });
   // review round 11, L-c (mod01-off-unread): off, then a failed read, keeps the count hidden; a later number shows it again
   it("after TURN_OFF a failed read does not show not known; the next number shows the count", async () => {
@@ -116,6 +113,14 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     expect(read).toHaveBeenCalledTimes(7);
     expect(seen).toEqual([3, null, TURN_OFF, 5, null]);   // a failed read before off still shows not known
     stop();
+  });
+  // review round 11, L-b (mod01-turncount-token): each server render replaces the shown number, also an equal one
+  it("each server render gives the part a new token, and the number of that render replaces the shown one", () => {
+    const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
+    expect(src).toMatch(/const render = rendered \?\? String\(initial\);/);
+    expect(src).toMatch(/if \(render !== shownRender\) \{ setShownRender\(render\); setN\(initial\); \}/);
+    const shell = readFileSync(new URL("../../src/ui/Shell.tsx", import.meta.url), "utf8");
+    expect(shell).toMatch(/<TurnCount initial=\{admitted \? count : 0\} poll=\{admitted\} rendered=\{globalThis\.crypto\.randomUUID\(\)\} \/>/);
   });
   it("a person not yet admitted: the frame asks nothing; the part stores nothing in the browser", () => {
     const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");

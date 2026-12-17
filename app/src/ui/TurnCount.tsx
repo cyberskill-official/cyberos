@@ -10,9 +10,9 @@ import { entitlementIn } from "@/domain/entitlement";
 // the code the answer carries), the count and the title's number go, as the server-rendered frame leaves them out while the module
 // is off (T-MOD01-08 audit, L-5); the part keeps asking every 60 seconds, so once the module is on again the next numeric answer
 // shows the count again without a reload (review round 10, M1). A failed read after an off answer keeps the count hidden: the module
-// can still be off, and the server-rendered frame leaves the count out while it is off (review round 11, L-c). A server render
-// (router.refresh) with a changed number replaces the shown one at once; an equal one does not, and the next poll corrects the shown
-// number within 60 s (review round 11, L-b).
+// can still be off, and the server-rendered frame leaves the count out while it is off (review round 11, L-c). Each server render
+// (router.refresh) gives the part a new token, and the number of that render replaces the shown one at once, also when it is equal
+// to the first number (review round 11, L-b).
 // When the route answers 401 (the session ended), the part shows "Signed out. Sign in again." with a link to the sign-in screen
 // and stops the reads: a signed-out person gets no count until they sign in again. "not known" is only for another failed read
 // (spec REQ-DAY-04, AC-94; revision v0.26.8, R3; T-STATE02-03).
@@ -77,11 +77,13 @@ export function TurnCountView({ n }: { n: TurnRead }) {
   return <span className="app-turn-count" data-turn-count={n === null ? "unknown" : n} aria-label={`Waiting on you: ${countText(n)}`}>{countText(n)}</span>;
 }
 
-export function TurnCount({ initial, poll = true }: { initial: number | null; poll?: boolean }) {
+/** `rendered`: a token that is new on each server render (Frame gives one). Left out, only a changed number replaces the shown one. */
+export function TurnCount({ initial, poll = true, rendered }: { initial: number | null; poll?: boolean; rendered?: string }) {
   const [n, setN] = useState<TurnRead>(initial);
-  // A new server-rendered number (router.refresh) replaces the shown one; useState alone would keep the first.
-  const [shownInitial, setShownInitial] = useState(initial);
-  if (initial !== shownInitial) { setShownInitial(initial); setN(initial); }
+  // The number of a new server render (router.refresh) replaces the shown one; useState alone would keep the first.
+  const render = rendered ?? String(initial);
+  const [shownRender, setShownRender] = useState(render);
+  if (render !== shownRender) { setShownRender(render); setN(initial); }
   useEffect(() => {
     document.title = n === TURN_OFF || n === TURN_SIGNED_OUT ? TITLE : titleFor(n);
   }, [n]);
