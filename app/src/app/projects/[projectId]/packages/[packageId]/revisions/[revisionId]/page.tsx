@@ -9,6 +9,7 @@ import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 import { TraceView, type Trace } from "@/ui/TraceView";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { offScreen } from "@/ui/ModuleOff";
+import { SpecFields } from "@/ui/SpecFields";
 export const dynamic = "force-dynamic";
 type RevisionContent = { policy_version?: string; adr_refs?: string[]; spec_set?: unknown; criteria?: Array<{ id: string; text: string; check?: string }>; plan?: unknown; tasks?: unknown; open_inputs?: unknown[] };
 export default async function RevisionPage({ params }: { params: Promise<{ projectId: string; packageId: string; revisionId: string }> }) {
@@ -38,7 +39,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
       {st && <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Panel title="Content">
         <p>This revision is fixed: an edit is a new revision.</p>
-        <details open><summary>Specification</summary><pre>{JSON.stringify(c.spec_set, null, 2)}</pre></details>
+        <details open><summary>Specification</summary><SpecFields spec={c.spec_set} /></details>
         <details open><summary>Criteria → deciding checks</summary><table><thead><tr><th>id</th><th>criterion</th><th>check</th></tr></thead><tbody>
           {(c.criteria ?? []).map((x) => <tr key={x.id}><td>{x.id}</td><td>{x.text}</td><td>{x.check || <strong>missing</strong>}</td></tr>)}</tbody></table></details>
         <details><summary>Plan</summary><pre>{JSON.stringify(c.plan, null, 2)}</pre></details>

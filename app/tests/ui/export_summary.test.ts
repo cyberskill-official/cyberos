@@ -27,6 +27,13 @@ describe("export shows scope, completeness and missing objects (audit4-F060)", (
     expect(html).toContain('<summary>as listed in the manifest</summary><code>revisionId: r1; taskIds: T-1</code>');
     expect(html).toMatch(new RegExp(`<details><summary>Missing objects: 1 [^<]*</summary><ul><li><code>${MISSING}</code>`));
   });
+  it("a scope key with no value is left out: a bundle of all tasks shows no empty task_ids (p3-cosmetic)", () => {
+    const html = renderToStaticMarkup(ExportSummary({ manifest: { ...manifest, export: { scope: { task_ids: [], revision_id: "r1", note: "", base: null } } }, exportId: "e3" }));
+    expect(html).toContain("<code>revision_id: r1</code>");
+    expect(html).not.toContain("task_ids");
+    const none = renderToStaticMarkup(ExportSummary({ manifest: { ...manifest, export: { scope: { task_ids: [] } } }, exportId: "e4" }));
+    expect(none).toContain("Scope: whole project.");
+  });
   it("a complete export says so and lists no missing object", () => {
     const html = renderToStaticMarkup(ExportSummary({ manifest: { ...manifest, attachments: [], completeness: { complete: true, missing: [], externalOnly: [] } }, exportId: "e2" }));
     expect(html).toMatch(/Complete: <strong>yes<\/strong>/);
