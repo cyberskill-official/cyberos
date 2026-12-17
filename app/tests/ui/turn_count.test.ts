@@ -107,6 +107,16 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
     expect(src).toMatch(/if \(initial !== shownInitial\) \{ setShownInitial\(initial\); setN\(initial\); \}/);
   });
+  // review round 11, L-c (mod01-off-unread): off, then a failed read, keeps the count hidden; a later number shows it again
+  it("after TURN_OFF a failed read does not show not known; the next number shows the count", async () => {
+    vi.useFakeTimers();
+    const doc = fakeDoc(); const answers: TurnRead[] = [3, null, TURN_OFF, null, null, 5, null]; const read = vi.fn(async () => answers.shift()!); const seen: TurnRead[] = [];
+    const stop = startTurnRefresh({ doc, read, set: (n) => { seen.push(n); } });
+    await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS * 7);
+    expect(read).toHaveBeenCalledTimes(7);
+    expect(seen).toEqual([3, null, TURN_OFF, 5, null]);   // a failed read before off still shows not known
+    stop();
+  });
   it("a person not yet admitted: the frame asks nothing; the part stores nothing in the browser", () => {
     const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
     expect(src).toMatch(/if \(!poll\) return;/);
