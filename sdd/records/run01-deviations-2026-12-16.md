@@ -2,7 +2,7 @@
 id: REC-RUN01-DEV-001
 kind: completion annex
 date: 2026-12-16
-status: the files of T-RUN01-01 to T-RUN01-04 outside their Files column, and the placement of migrations 0208 to 0210, as at ecea6d891 (impl/first-wave after PR #717); closes the open item run01-v031-placement (PRG-4006); cited by the analyst rows that close it
+status: the files of T-RUN01-01 to T-RUN01-04 outside their Files column, and the placement of migrations 0208 to 0210, as at ecea6d891 (impl/first-wave after PR #717); and, in the section 'PR #719' (PRG-4182), those of PR #719 (merge ec4423f24); closes the open item run01-v031-placement (PRG-4006); cited by the analyst rows that close it
 derives_from: tasks v0.47 section 0 "Planned files" (tasks.md:19); tasks v0.47 section 37; revision v0.31 section 3; revision v0.33 section 3
 owner: Claude (analyst per DEC-041)
 ---
@@ -43,6 +43,16 @@ The list comes from `git log --no-merges --name-only ecea6d891` for each commit 
 ## T-RUN01-04 (Files: `docs/guide/**`, `sdd/records/evidence/**`)
 
 - The fixes of the state audit at 598bb4c6f change files of T-RUN01-01 to T-RUN01-03: `app/cli/runner.mjs`, `app/cli/runner.d.mts`, `app/cli/runner_merge.mjs`, `app/cli/runner_merge.d.mts`, `app/src/app/api/_lib.ts`, `app/src/app/api/v1/runners/_runners.ts`, `app/src/app/api/v1/runners/route.ts`, `app/src/app/api/v1/work-items/[workItemId]/report/route.ts`, `app/src/app/runners/RunnerList.tsx`, `app/src/app/runners/words.ts`, `app/src/domain/agents.ts`, `app/src/domain/errors.ts`, `app/src/domain/export.ts`, `app/supabase/migrations/0209_runner_state_audit.sql`, `app/supabase/schema.snapshot.sql`, `app/tests/api/runners.test.ts`, `app/tests/api/work_items.test.ts`, `app/tests/cli/cyberos_runner.test.ts`, `app/tests/ui/runners.test.ts`, and the generated status block of `AGENTS.md`, `README.md` and `app/README.md`. Stated: PRG-4069 ("T-RUN01-01 to -03 files") and the audit record, for fb3f36512 and e3ba2b984. Stated here: 519be7f44 (PRG-4075), 9d61cf337 (PRG-4078), 5f63e62b5 (PRG-4081), bd38ab7e1 (PRG-4084), which change `app/cli/runner.mjs`, `app/cli/runner.d.mts`, `app/cli/runner_merge.mjs`, `app/src/app/runners/words.ts`, `app/supabase/migrations/0209_runner_state_audit.sql` and `app/tests/cli/cyberos_runner.test.ts`.
+
+## PR #719 (correction row PRG-4182)
+
+PR #719 (merge ec4423f24) changed these files outside the Files column of their task:
+
+- T-RUN01-02, 80f65993e: `app/cli/runner_merge.mjs` and `app/cli/runner_merge.d.mts`.
+- T-RUN01-03, `docs/guide/runner.md`: 85bc857dd, 3405e946d, a43274352, d393a88b3 and ae7121bab.
+- T-RUN01-03, `app/src/app/runners/words.ts`: a43274352, ffa8f3016 and ae7121bab.
+- T-RUN01-03, `app/tests/ui/runners.test.ts`: a43274352.
+- T-RUN01-03, `sdd/tools/test_status.py`: ddb71dd87 and ae7121bab.
 
 ## What stays
 
