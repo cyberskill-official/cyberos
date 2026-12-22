@@ -15,6 +15,12 @@ describe("the spacing of the main walk's screens (ux01-walk-lows)", () => {
     expect(css).toContain(".action-status:has([data-action-message]) { margin-block: var(--space-2); }");
     expect(css).toMatch(/\.app-frame \{[^}]*padding: var\(--space-3\) 0; \}/);   // lines up with the page; the body pads both
   });
+  it("the Assess column is one stack of fields and its rationale field fills the column (review of N2: the cut placeholder)", () => {
+    expect(css).toContain(".app-w-fill { width: 100%; }");
+    const src = readFileSync(join(SRC, "app", "projects", "[projectId]", "packages", "[packageId]", "deliveries", "[deliveryId]", "CriterionTable.tsx"), "utf8");
+    expect(src).toContain('placeholder="rationale against the evidence" className="app-w-fill"');
+    expect(src).toContain('<div className="app-fields">');
+  });
   it("a button of several lines has vertical padding (review L-6 of N2)", () => {
     expect(css).toMatch(/button:not\(\.cs-button\) \{[^}]*padding: var\(--space-1\) var\(--space-4\);/);
   });
