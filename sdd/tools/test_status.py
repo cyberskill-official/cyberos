@@ -5092,6 +5092,78 @@ def load_tests(loader, tests, pattern):
     return shard(tests, spec)
 
 
+def always_read(root):
+    """{path: text} of the files that an agent reads in each session, without the generated status block of AGENTS.md. That
+    block grows with each gate verdict, and nobody writes it by hand."""
+    files = [root / "AGENTS.md", root / "CLAUDE.md", root / "docs/guide/agent.md", *sorted((root / ".claude/agents").glob("*.md"))]
+    return {p.relative_to(root).as_posix(): re.sub(r"(?s)<!-- BEGIN GENERATED STATUS.*?<!-- END GENERATED STATUS -->", "", p.read_text(encoding="utf-8")) for p in files}
+
+
+def repeated_sentences(texts, longer_than=60):
+    """The sentences longer than `longer_than` characters that two or more of the texts hold: {sentence: [path, ...]}. A
+    wrapped line is joined first, and a list marker is not part of a sentence."""
+    found = {}
+    for path, text in texts.items():
+        text = re.sub(r"\n[ \t]+(?![ \t]|[-*] |\d+\. )", " ", text)
+        for line in text.split("\n"):
+            for s in re.split(r"(?<=[.!?;:])\s+", re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", line)):
+                if len(s.strip()) > longer_than: found.setdefault(s.strip(), set()).add(path)
+    return {s: sorted(p) for s, p in found.items() if len(p) > 1}
+
+
+def dead_paths(texts, root):
+    """The repository paths that the texts quote in backticks and that `root` does not hold: [(file, path), ...]. A path
+    starts with a folder below. A path with a slot (`<name>`, YYYY) is no path. A `*` is a pattern that must find a file."""
+    dead = []
+    for name, text in texts.items():
+        for quoted in re.findall(r"`([^`\n]+)`", text):
+            for word in re.findall(r"(?<!\S)(?:sdd|docs|app|\.github|\.claude)/[^\s,;:'\"]*", quoted):
+                word = word.rstrip("/.)")
+                if re.search(r"[<>]|YYYY", word) or word in ABSENT_PATHS: continue
+                if not (any(root.glob(word)) if "*" in word else (root / word).exists()): dead.append((name, word))
+    return dead
+
+
+# the quoted paths that a clone does not hold, each with the reason
+ABSENT_PATHS = {".claude/settings.local.json",   # git-ignored: it holds the token of one machine
+                "sdd/kit.py"}                    # only a project that installs the kit has it
+
+
+class AlwaysReadText(unittest.TestCase):
+    """The text that an agent reads in each session costs each session. So its size has a limit, each constraint is in one
+    place, and each path that it quotes exists."""
+    # bytes without the generated block, as they were before the agent rules of 2026-12-23. To raise the limit, change it in
+    # the commit that adds the text, and give the reason in the message of that commit
+    LIMIT = 63225
+
+    def test_the_size_stays_under_the_limit(self):
+        size = {p: len(t.encode("utf-8")) for p, t in always_read(REPO).items()}
+        self.assertIn(".claude/agents/sdd-implementer.md", size)
+        self.assertLessEqual(sum(size.values()), self.LIMIT, f"take text out, or raise LIMIT and give the reason: {size}")
+
+    def test_no_sentence_is_in_two_files(self):
+        self.assertEqual(repeated_sentences(always_read(REPO)), {}, "keep each sentence in one file, and name that file in the other")
+
+    def test_each_quoted_path_exists(self):
+        self.assertEqual(dead_paths(always_read(REPO), REPO), [])
+
+    def test_the_detectors_on_fixtures(self):
+        long = "A sentence that is longer than the limit of sixty characters, in two files."
+        self.assertEqual(len(long[:60]), 60)
+        texts = {"a": f"- {long} Short.\n", "b": "1. Another. " + long.replace("limit of", "limit\n  of") + "\n", "c": "Short.\n"}
+        self.assertEqual(repeated_sentences(texts), {long: ["a", "b"]})   # the wrapped copy is found; the short one is not
+        self.assertEqual(repeated_sentences({"a": f"{long} {long}\n", "c": "x" * 60 + "\n", "d": "x" * 60 + "\n"}), {})   # one file; 60 is not over 60
+        self.assertEqual(len(repeated_sentences({"c": "x" * 61, "d": "x" * 61})), 1)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); (root / "docs/guide").mkdir(parents=True); (root / "docs/guide/a.md").write_text("x", encoding="utf-8")
+            text = ("`docs/guide/a.md` `docs/guide/` `docs/**` `python3 docs/guide/a.md --check` `docs/<name>.md` `docs/YYYY.md` `impl/x` docs/none.md "
+                    "`sdd/kit.py` `docs/gone.md` `docs/*.py` `run docs/old.sh now`")
+            self.assertEqual(dead_paths({"f": text}, root), [("f", "docs/gone.md"), ("f", "docs/*.py"), ("f", "docs/old.sh")])
+            for p, t in (("AGENTS.md", "one <!-- BEGIN GENERATED STATUS x -->long<!-- END GENERATED STATUS --> two"), ("CLAUDE.md", ""), ("docs/guide/agent.md", "")):
+                (root / p).write_text(t, encoding="utf-8")
+            self.assertEqual(always_read(root)["AGENTS.md"], "one  two")
+
+
 class ShardSplit(unittest.TestCase):
     def test_the_gates_slices_are_every_test_once(self):
         # every test case class of the module, loaded without load_tests (which would apply this run's own slice)

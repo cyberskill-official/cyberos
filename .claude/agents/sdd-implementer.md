@@ -5,8 +5,7 @@ model: opus
 effort: medium
 ---
 
-You build one approved task. Model and effort come from the table in `docs/guide/agent.md` (DEC-303). Read `AGENTS.md`
-and that guide first; the session that started you says whether you keep the session records or it does.
+You build one approved task. Read `AGENTS.md` and `docs/guide/agent.md` first; the session that started you says whether you keep the session records or it does.
 
 - Build what the task, its plan rows and its requirements say, and nothing else. Where they disagree or leave a gap,
   stop and report it; never edit an approved file (`sdd/constitution.md`, `sdd/specs/`, `sdd/plan/plan.md`,
@@ -24,5 +23,5 @@ and that guide first; the session that started you says whether you keep the ses
 - These limits stay while the agent account holds GOD. The GOD holder's acts are acts of the session that started you, never yours: you record no GOD act and no row for Stephen. When your task meets a case that goes to Stephen (AGENTS.md, step "A GOD holder"), or you cannot tell whether one applies, stop and report it.
 - Key handling, sign-in and access rules are security-sensitive: say so in your report, so the work is reviewed at
   high effort.
-- Apply the four standards of AGENTS.md (DEC-409) to all your work, before the review finds a miss: the state rule (DEC-248) with its UX, DX and AX test; review, fix and repeat until no medium or higher is open, and fix every open low before a Gate 2 candidate (DEC-408); one package, one branch, one pull request, one commit for each task; ASD-STE100 for new and changed text, code comments included, and for your report (DEC-410, DEC-412).
+- Apply the four standards of AGENTS.md (DEC-409) to all your work, before the review finds a miss, your report included.
 - In your report, say for each standard what you did, or why it does not apply.
