@@ -95,3 +95,21 @@ describe("db-gates-2 #2: the revision page names past reviewers and deciders by 
     expect(src).toContain("'reviewer_email', (select email from users where id = rv.reviewer_id)");
   });
 });
+
+describe("review of N2b, L-4: one function adds the amounts of the shared AI budget (migration 0222)", () => {
+  it("allowance_sum is the sum that allowance_status, reserve_allowance and shared_ai_budget_reached read; only service_role runs it", async () => {
+    const period = (await db.query<{ p: string }>(`select current_period() as p`)).rows[0].p;
+    const sum = async (s: string[]) => Number((await db.query<{ n: string }>(`select allowance_sum($1, $2) as n`, [period, s])).rows[0].n);
+    const status = await rpc("allowance_status", []);
+    expect(await sum(["reserved"])).toBe(Number(status.reserved_usd));
+    expect(await sum(["settled"])).toBe(Number(status.settled_usd));
+    expect(await sum([])).toBe(0);
+    for (const fn of ["allowance_status()", "reserve_allowance(uuid, numeric, uuid, uuid)", "shared_ai_budget_reached()"]) {
+      const src = (await db.query<{ d: string }>(`select pg_get_functiondef($1::regprocedure) d`, [fn])).rows[0].d;
+      expect(src, fn).toContain("allowance_sum(current_period(), array[");
+      expect(src, fn).not.toMatch(/sum\(amount_usd\)/);
+    }
+    const grants = (await db.query<{ r: string }>(`select grantee as r from information_schema.routine_privileges where routine_name = 'allowance_sum' and grantee <> (select rolname from pg_roles r join pg_proc p on p.proowner = r.oid where p.proname = 'allowance_sum')`)).rows.map((x) => x.r);
+    expect(grants).toEqual(["service_role"]);
+  });
+});
