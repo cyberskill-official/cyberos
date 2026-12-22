@@ -27,6 +27,9 @@ names="$(cd "$apple/../../sdd/tools" && pwd)/release_names.py"   # the one parse
 MACOS_ALLOWED="com.apple.security.app-sandbox com.apple.security.network.client com.apple.security.files.user-selected.read-write"
 SIGNING_ADDED="application-identifier com.apple.application-identifier com.apple.developer.team-identifier get-task-allow com.apple.security.get-task-allow beta-reports-active"
 
+# Every temporary file is made in this directory. The trap removes it on each exit, a refusal included (lows batch N1 review, L-6).
+work="$(mktemp -d "${TMPDIR:-/tmp}/check_build.XXXXXX")"; trap 'rm -rf "$work"' EXIT
+
 fail() { echo "check_build: FAIL: $*" >&2; exit 1; }
 
 # check <app> <project.pbxproj> <entitlements file> <sources folder> [--release]
@@ -81,10 +84,8 @@ check() {
   if [[ "$release" == --release ]]; then
     local tag
     tag="$(git -C "$apple" tag --points-at HEAD | python3 "$names" shell-tag)" || fail "a release build needs the commit checked out to carry a tag apps-vYEAR.MONTH.BUILD-candidate.N"
-    local published; published="$(mktemp)"
-    git -C "$apple" tag -l 'apps-v*' > "$published"
-    check_version "$plist" "$tag" "$published" || { rm -f "$published"; exit 1; }
-    rm -f "$published"
+    git -C "$apple" tag -l 'apps-v*' > "$work/published"
+    check_version "$plist" "$tag" "$work/published"
     [[ -z "$(git -C "$apple" status --porcelain -- .)" ]] || fail "app/apple has changes not in the tagged commit"
   fi
   echo "check_build: OK $platform $(basename "$app"): no App Transport Security key, entitlements [${keys//$'\n'/ }], no package"
@@ -95,12 +96,11 @@ check() {
 # two settings; its errors are read apart from it (ver01-review-lows N-6).
 check_version() {
   local plist="$1" tag="$2" published="$3" at="${4:-}" version build settings errors want_version want_build
-  errors="$(mktemp)"
+  errors="$(mktemp "$work/errors.XXXXXX")"
   settings="$(python3 "$names" shell-version --tag "$tag" --published "$published" ${at:+--at "$at"} 2>"$errors")" \
-    || { local why; why="$(cat "$errors")"; rm -f "$errors"; fail "$why"; }
-  rm -f "$errors"
+    || fail "$(cat "$errors")"
   [[ "$settings" =~ ^MARKETING_VERSION=([0-9]+\.[0-9]+\.[0-9]+)\ CURRENT_PROJECT_VERSION=([0-9]+\.[0-9]+)$ ]] \
-    || fail "release_names.py shell-version printed '$settings', not MARKETING_VERSION=Y.M.B CURRENT_PROJECT_VERSION=B.N"
+    || fail "[check-build:bad_settings] release_names.py shell-version printed '$settings', not MARKETING_VERSION=Y.M.B CURRENT_PROJECT_VERSION=B.N"
   want_version="${BASH_REMATCH[1]}"; want_build="${BASH_REMATCH[2]}"
   version="$(plutil -extract CFBundleShortVersionString raw -o - "$plist" 2>/dev/null || true)"
   build="$(plutil -extract CFBundleVersion raw -o - "$plist" 2>/dev/null || true)"
@@ -109,7 +109,7 @@ check_version() {
 }
 
 self_test() {
-  local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' RETURN
+  local tmp="$work/self-test"; mkdir "$tmp"
   # a minimal built macOS application and an iOS one, unsigned, from the project's own files
   mkdir -p "$tmp/mac.app/Contents" "$tmp/ios.app"
   printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>0.1.0</string></dict></plist>' > "$tmp/plist"
@@ -162,13 +162,18 @@ self_test() {
   printf 'print("MARKETING_VERSION=2027.1.3 CURRENT_PROJECT_VERSION=3.2 EXTRA=1")\n' > "$tmp/names.py"
   plutil -replace CFBundleShortVersionString -string 2027.1.3 "$tmp/v.plist"
   names="$tmp/names.py"
-  if ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 "$tmp/published" "$at" ) >/dev/null 2>&1; then names="$real_names"; echo "self-test: let through: shell-version output with more than the two settings" >&2; exit 1; fi
+  local why; why="$( ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 "$tmp/published" "$at" ) 2>&1 >/dev/null || true)"
   names="$real_names"
+  [[ "$why" == *"[check-build:bad_settings] "* ]] || { echo "self-test: let through: shell-version output with more than the two settings: $why" >&2; exit 1; }
+  # L-6: a refusal leaves no temporary file
+  mkdir "$tmp/tmpdir"
+  if TMPDIR="$tmp/tmpdir" "$here/check_build.sh" "$tmp/no.app" >/dev/null 2>&1; then echo "self-test: let through: no application" >&2; exit 1; fi
+  [[ -z "$(ls -A "$tmp/tmpdir")" ]] || { echo "self-test: a refusal left a temporary file" >&2; exit 1; }
   # apps01-review-lows V2: --release refuses get-task-allow (a debug build's entitlement); without --release it passes. The refusal
   # is read from the message, since a release check without a tag fails in any case
   cp "$tmp/ents" "$tmp/ents.debug"; /usr/libexec/PlistBuddy -c "Add :com.apple.security.get-task-allow bool true" "$tmp/ents.debug"
   expect_ok "$tmp/mac.app" "$tmp/project.pbxproj" "$tmp/ents.debug" "$tmp/src"
-  local why; why="$( ( check "$tmp/mac.app" "$tmp/project.pbxproj" "$tmp/ents.debug" "$tmp/src" --release ) 2>&1 >/dev/null || true)"
+  why="$( ( check "$tmp/mac.app" "$tmp/project.pbxproj" "$tmp/ents.debug" "$tmp/src" --release ) 2>&1 >/dev/null || true)"
   [[ "$why" == *"a release build carries get-task-allow = true"* ]] || { echo "self-test: --release let through get-task-allow: $why" >&2; exit 1; }
   # set_version.sh: both settings from the tag, its name checked; release_notes.sh: the operator-action line first
   local got
