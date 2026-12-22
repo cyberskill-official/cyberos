@@ -244,7 +244,9 @@ describe("the sweep's own deadline and per-call timeouts (below the 800 s functi
     for (const x of w.objs) await mirrorObject(w.client, w.stores, x.sha);
     w.mirror.stalled.add(mirrorPath(w.objs[1].sha));
     const before = (await w.db.query(`select 1 from mirror_parity_runs`)).rows.length;
-    const r = await sweepMirror(w.client, w.stores, { now: clock, deadlineMs: 300, callTimeoutMs: 60_000 });
+    // a still clock (sm-mediums-a review, flaky once in six runs): the calls before the stalled read cannot use up the deadline
+    // under load; only the stalled read waits its 300 ms and meets the deadline
+    const r = await sweepMirror(w.client, w.stores, { now: clock, deadlineMs: 300, callTimeoutMs: 60_000, clockMs: () => 0 });
     expect(r).toMatchObject({ stopped: "deadline", parity: false, objects: 3, counts: { hash_verified: 1, unverified: 2 } });
     expect((await w.db.query(`select 1 from mirror_parity_runs`)).rows.length).toBe(before + 1);
     const a = parityAlert(r);
