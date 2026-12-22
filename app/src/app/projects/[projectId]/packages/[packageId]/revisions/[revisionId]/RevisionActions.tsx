@@ -149,12 +149,12 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
               <button disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
                 () => setResolutions((cur) => ({ ...cur, [key]: "" })))}>Resolve the finding</button></>}</li>; })}</ul>}</li>; })}</ul>
-        {canReview && <p>
-          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />{" "}
-          <br /><label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
-          <br /><label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label><br />
+        {canReview && <div className="app-fields">
+          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />
+          <label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
+          <label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label>
           <button {...(!reviewedOnSubject ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
-            () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></p>}
+            () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></div>}
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
       {(v.team_case === "one" || v.independent_reviews.length > 0) && <IndependentReviewForm projectId={projectId} kind="revision" subjectId={rev.id} subjectSha={subject}

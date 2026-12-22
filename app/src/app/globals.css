@@ -58,7 +58,7 @@ th, td { border-bottom: 1px solid var(--border); padding: var(--space-2); text-a
 /* Page shell */
 /* The frame (REQ-UI-03 (1)): product name, My work, My workstation, Organization for the owner, the account, sign-out. */
 .app-frame { align-items: center; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; font-size: var(--text-ui-size);
-  gap: var(--space-2) var(--space-4); margin: 0 auto var(--space-4); max-width: 60rem; padding: var(--space-3) var(--space-8); }
+  gap: var(--space-2) var(--space-4); margin: 0 auto var(--space-4); max-width: 60rem; padding: var(--space-3) 0; }
 .app-product { font-weight: 600; }
 .app-frame-links { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .app-account { color: var(--muted); margin-inline-start: auto; }
@@ -80,6 +80,15 @@ a.cs-button[data-variant="primary"], a.cs-button[data-variant="primary"]:hover {
 [data-statement-name] { border-radius: var(--radius-sm); outline: 1px solid var(--border); outline-offset: 1px; }
 .app-inline { display: inline; }
 .app-inline-block { display: inline-block; }
+/* the spacing nits of the main walk (ux01-walk-lows, PRG-2227), seen in the local walk shots of N2: a folded fingerprint stands a
+   little apart from the word before it ("#1 > fingerprint", not "#1>"); controls in a sentence keep a gap when they wrap to a new
+   line; a form of stacked fields keeps the same gap between each field and the next label */
+details.app-inline-block { margin-inline-start: 0.25em; }
+p > :is(input, select, textarea, button) { margin-block: var(--space-1); }
+.app-fields { display: grid; gap: var(--space-2); justify-items: start; }
+/* an action's result line keeps a gap to the section after it ("Saved as version 2" touched the next panel); the frame has no
+   inline padding of its own, so it lines up with the page under it (the body pads both) and Sign out stays on the frame's line */
+.action-status:has([data-action-message]) { margin-block: var(--space-2); }
 .app-block { display: block; }
 .app-spaced { margin-block: var(--space-4); }
 .app-gap-end { margin-inline-end: var(--space-4); }
