@@ -270,7 +270,7 @@ application was never deployed onto that database), and in the Supabase project 
 
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
 sign-in makes that person the organization's administrator (the role the application calls S) and records it; the step then
-closes for good, and later administrators are appointed in the application. Go to Organization (People tab), admit the
+closes for good, and later administrators are appointed in the application. The step accepts only an account whose one way in is Google: an account of that address that was made with a password, or that ever signed in with a magic link or a one-time code on this Supabase project, is refused, the person signs in without the role, and the application log names the cause, `first-owner step refused: god:not_owner (other-identity)`. That is why step 3 of section 2 turns the Email provider off before the first owner signs in. Go to Organization (People tab), admit the
 people who have signed in. When an entitlement file that names SDD is installed (section 15), open the Projects tab and create the first project with its approver. Keep the install report with your records.
 
 **When no owner can sign in (owner recovery).** The organization owner passes the role on in the application (Organization (People tab) →
