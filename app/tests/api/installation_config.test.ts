@@ -3,7 +3,8 @@
 // origin the CSP connects to are read from src/config/installation.ts, which refuses a missing or malformed value by its
 // variable name and has no default. The sign-in route sends the configured domain as Google's `hd` and, without one,
 // refuses rather than falling back to any domain.
-import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
+import { spawnSync } from "node:child_process";
 import { FakeAuth, SUPA, authEnv } from "./_harness";
 import {
   ENV, InstallationConfigError, appOrigin, configuredAppOrigin, firstOwnerEmail, installationConfig, organizationName, signInDomain, supabaseOrigin,
@@ -47,6 +48,11 @@ describe("installation configuration: every value is read, validated and refused
     expect(appOrigin(withValue(ENV.appOrigin, "https://sdd.example.org/"))).toBe("https://sdd.example.org");
     expect(appOrigin(withValue(ENV.appOrigin, "http://localhost:3000"))).toBe("http://localhost:3000");   // local runs only
     expect(supabaseOrigin(withValue(ENV.supabaseUrl, "http://127.0.0.1:54321"))).toBe("http://127.0.0.1:54321");
+    // pr361-review-lows nits 1 and 2: a top-level domain in punycode, and a *.localhost name as a local host
+    expect(signInDomain(withValue(ENV.signInDomain, "example.xn--p1ai"))).toBe("example.xn--p1ai");
+    expect(appOrigin(withValue(ENV.appOrigin, "http://app.localhost:3000"))).toBe("http://app.localhost:3000");
+    expect(refusal(() => appOrigin(withValue(ENV.appOrigin, "http://app.localhost.example.org:3000"))).reason).toBe("malformed");
+    expect(refusal(() => signInDomain(withValue(ENV.signInDomain, "example.xn--"))).reason).toBe("malformed");
   });
 
   const getters: Array<[string, (env: Record<string, string | undefined>) => unknown]> = [
@@ -101,6 +107,11 @@ describe("callers read the module (no CyberSkill default anywhere)", () => {
     expect(refusal(() => requestOriginFrom(h, { APP_ORIGIN: "sdd.example.org" })).variable).toBe(ENV.appOrigin);
   });
 
+  it("NEXT_PUBLIC_SUPABASE_URL has one reader: no file of the application reads it but the configuration module (pr361-review-lows L5)", () => {
+    const r = spawnSync("git", ["grep", "-l", "-e", "NEXT_PUBLIC_SUPABASE_URL\")", "-e", "env.NEXT_PUBLIC_SUPABASE_URL", "--", "src"], { cwd: process.cwd(), encoding: "utf8" });
+    expect([r.status, r.stdout.split("\n").filter(Boolean)]).toEqual([1, []]);   // git grep: 1 is "no match"
+  });
+
   it("the CSP connects to the configured Supabase origin only; a missing or malformed one is refused by name", () => {
     expect(declaredConnectOrigins(GOOD)).toEqual(["https://abcdefghijklmnopqrst.supabase.co"]);
     expect(refusal(() => declaredConnectOrigins(without(ENV.supabaseUrl))).variable).toBe(ENV.supabaseUrl);
@@ -145,8 +156,9 @@ describe("sign-in sends the configured domain and has no default (T-DIST01-01)",
 });
 
 describe("a missing configuration value refuses by name instead of failing the response (T-DIST01-01, PR #361 review)", () => {
-  const savedUrl = process.env[ENV.supabaseUrl];
-  const savedName = process.env[ENV.organizationName];
+  // read before each test, not when the file is collected: the describes above set the values this file runs with (nit 1)
+  let savedUrl: string | undefined; let savedName: string | undefined;
+  beforeEach(() => { savedUrl = process.env[ENV.supabaseUrl]; savedName = process.env[ENV.organizationName]; });
   afterEach(() => {
     if (savedUrl === undefined) delete process.env[ENV.supabaseUrl]; else process.env[ENV.supabaseUrl] = savedUrl;
     if (savedName === undefined) delete process.env[ENV.organizationName]; else process.env[ENV.organizationName] = savedName;
@@ -170,7 +182,7 @@ describe("a missing configuration value refuses by name instead of failing the r
     }
   });
 
-  it("the signed-out prompt names the configured organization, and without one says sign-in is not configured", () => {
+  it("the signed-out prompt names the configured organization; without one it says the name is not configured and keeps the sign-in link", () => {
     process.env[ENV.organizationName] = "Example Organization";
     expect(renderToStaticMarkup(createElement(Gate, { state: "signed-out" }))).toContain("Sign in with your Example Organization Google account");
     delete process.env[ENV.organizationName];

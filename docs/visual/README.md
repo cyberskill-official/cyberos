@@ -19,7 +19,7 @@ system overview. A stacked card opens the view under it; Esc goes back up.
 
 - `build_model.py` writes the model `cyberos-sdd.json`; edit the script, not the JSON.
 - Drawn with [umlimator](https://github.com/zintaen/umlimator) **0.44.0** (tag `v0.44.0`, commit `679af7da`), the newest
-  0.44 at the render, on Stephen's word "get newest 0.44" (2026-11-20; DEC-281 named 0.43.0, so a decision row is open for it). It is a documentation tool only: never an application dependency and never part of
+  0.44 at the render, on Stephen's word "get newest 0.44" (2026-11-20; DEC-281 named 0.43.0, and DEC-294 records 0.44.0 in its place). It is a documentation tool only: never an application dependency and never part of
   a release archive.
 
 ```bash

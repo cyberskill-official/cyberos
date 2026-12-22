@@ -1,7 +1,7 @@
 ---
 id: REC-GATE2-FORMAT
 title: Bootstrap record format, completed — evidence review, Gate 2 verdict, handover verification
-version: 0.1 (2026-10-04)
+version: 0.2 (2026-12-23; the deviations line of section 1 and the deviation rulings of section 4)
 derives_from: T-BOOT-05 (bootstrap record format, drafted in sdd/records/gate1-package-and-review.md) completed by T-EVID01-04; constitution C-10, C-11, C-12, C-15, C-32, C-34, C-35, C-36, C-40; spec §6 "Gate 2 accept" row, REQ-ACC-07, REQ-J05-02…04, AC-16, AC-17, AC-19, AC-41, AC-42; tasks §15 "First Gate 2" and "Gate 2 record format"; ADR-007 §8; DEC-013, DEC-051, DEC-061, DEC-067, DEC-068, DEC-070, DEC-072, DEC-073
 audience: Demo (evidence reviewer and second reviewer), Stephen Cheng (approver), the analyst session that records the entries
 ---
@@ -33,6 +33,7 @@ staging reports:    one line per run: <commit> · report-sha256:<64-hex> · <cou
 migrations:         <files> · staging <PRG id> · main <main-schema row | not pushed>
 generated scope:    changed units · coverage-inventory version checked · proof (contract, run manifest, assessment) or "not applicable"
 GOD overrides:      none | <override id, rule, subject digest>
+deviations:         none | (1) <what differs from the approved text or this format, its rows, and the ruling it needs, if any> (2) <…>
 <!-- END DELIVERY MANIFEST -->
 ```
 
@@ -74,13 +75,14 @@ When the approver contributed to the delivered implementation — directing the 
 Only after the evidence review (and the C-11 review where required) exists for the **same** delivery digest, the approver gives the verdict in his own words; the analyst session records it as one decision-log row:
 
 ```
-| DEC-nnn | <YYYY-MM-DD HH:MM +07> | **GATE 2 — <ACCEPTED\|REJECTED>. "<the approver's words>" — <approver>, designated approver of <project>.** gate:2 verdict:<accept\|reject> subject:<delivered commit, 40-hex> delivery-sha256:<64-hex> scope:<SDD-XXX-nn,…> . Delivery manifest `<path>` (<bytes> bytes between its markers). Implements: <Gate 1 DEC ids and subjects>. Evidence review: <DEC id> by <evidence reviewer>, blocking findings open: none. C-11 review: <DEC id> by <reviewer> \| not required — <why>. Generated scope (AC-42): <proof — run manifest, contract, assessment> \| not applicable against coverage inventory <version>. GOD overrides: none \| <id, rule, digest>. Sign-off — approver: <name> (this verdict) · evidence reviewer: <name> (<review DEC id>) · second reviewer: <name> (<C-11 review DEC id> \| not required) · PM·BA: <name> · architect: <name> · designer: none separate (DEC-072) · developer: <coding agent> (tool identity, C-39; no authority). Acceptance is not deployment or a release (C-15, DEC-062). | <approver> (verdict); <analyst> (record, analyst) | <where the words were given>; <review ids> |
+| DEC-nnn | <YYYY-MM-DD HH:MM +07> | **GATE 2 — <ACCEPTED\|REJECTED>. "<the approver's words>" — <approver>, designated approver of <project>.** gate:2 verdict:<accept\|reject> subject:<delivered commit, 40-hex> delivery-sha256:<64-hex> scope:<SDD-XXX-nn,…> . Delivery manifest `<path>` (<bytes> bytes between its markers). Implements: <Gate 1 DEC ids and subjects>. Evidence review: <DEC id> by <evidence reviewer>, blocking findings open: none. C-11 review: <DEC id> by <reviewer> \| not required — <why>. Generated scope (AC-42): <proof — run manifest, contract, assessment> \| not applicable against coverage inventory <version>. GOD overrides: none \| <id, rule, digest>. Deviation rulings: none \| <each deviation that the manifest or its review sends to the approver, by its number, with the approver's ruling>. Sign-off — approver: <name> (this verdict) · evidence reviewer: <name> (<review DEC id>) · second reviewer: <name> (<C-11 review DEC id> \| not required) · PM·BA: <name> · architect: <name> · designer: none separate (DEC-072) · developer: <coding agent> (tool identity, C-39; no authority). Acceptance is not deployment or a release (C-15, DEC-062). | <approver> (verdict); <analyst> (record, analyst) | <where the words were given>; <review ids> |
 ```
 
 Rules:
 - The tokens `gate:2 verdict:<accept|reject> subject:<40-hex>` are what `sdd/tools/status.py` reads (its fixture test fills this template and parses it). `delivery-sha256:` and `scope:` follow on the same line. Alternatives are written `\|` inside the row, as every literal pipe in a log cell is (AGENTS.md); the recorded row keeps only the alternative that applies.
 - **One sign-off line per role of C-34**, each naming its holder; a role one person holds is still listed once per role. The developer line names the tool identity and carries no authority (C-08, C-39).
 - The verdict is refused — not recorded — when: the subject is not the delivered commit of the manifest; the digest differs from the one the reviews cite; any criterion is unassessed or not satisfied, or a blocking finding is open (AC-16); a newer delivery manifest exists for the same scope (AC-17); the governing revision was superseded (AC-14); attribution is missing (C-09); generated scope is not stated (AC-42). The only exception is a recorded GOD override for the specific condition, named in the row (REQ-J05-04), never for actor, digest, ordering or attribution.
+- Deviation rulings names each deviation that the delivery manifest or its review leaves for the approver to rule on, by its number in the manifest, and the approver's ruling in his words; `none` when no deviation waits for a ruling.
 - A reject verdict uses the same row with `verdict:reject` and states what would change it.
 - Every new DEC row is reflected in `sdd/records/standing.md` in the same session (status.py fails otherwise).
 
