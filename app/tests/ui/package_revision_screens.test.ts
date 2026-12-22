@@ -11,7 +11,7 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
-import { STAGES } from "@/ui/steps";
+import { QUEUE_KINDS, STAGES, groupQueue, type QueueView } from "@/ui/steps";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function
@@ -97,6 +97,44 @@ describe("package and revision screens (PGlite)", () => {
     for (const tab of [undefined, "work"]) {
       const html = renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: other }), searchParams: Promise.resolve({ tab }) }));
       expect(primaries(html)).toEqual([STAGES.paused.action]);
+    }
+  });
+
+  // review H-1 of 5e54b4d33: a pause is possible in every stage, so the item opens the Work tab, and Resume is its one primary act
+  it("a paused package in another stage: the paused item opens the Work tab, and Resume is its one primary action", async () => {
+    const R = "00000000-0000-4000-8000-0000000000e7";
+    await state.db!.exec(`insert into users (id, email, admitted_at) values ('${R}', 'paused.reviewer@example.test', now())`);
+    await q("add_member", [state.project, R, U.stephen, rid()]);
+    await q("designate_evidence_reviewer", [state.project, R, U.stephen, rid()]);
+    const paused = async (title: string, stage: "drafting" | "plan-approval" | "delivery-review") => {
+      const id = (await q("create_package", [state.project, title, U.demo, rid()])).package_id as string;
+      const r = await q("create_revision", [id, null, content, U.demo, rid()]);
+      if (stage !== "drafting") {
+        await q("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+        await q("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+      }
+      if (stage === "delivery-review") {
+        await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), null]);
+        await q("submit_delivery", [id, null, "Paused delivery", r.revision_id, r.content_sha256, "commit h1", null, "tool", JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+          JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok" }]), null, U.demo, rid()]);
+      }
+      await q("set_authorization", [id, "paused", "quiet", U.stephen, rid()]);
+      return id;
+    };
+    for (const stage of ["drafting", "plan-approval", "delivery-review"] as const) {
+      const id = await paused(`Paused in ${stage}`, stage);
+      const items = groupQueue(await q("resume_view", [U.stephen]) as QueueView, () => "")["your turn"];
+      const url = new URL(items.find((x) => x.kind === "paused" && x.subject === `Paused in ${stage}`)!.href!, "http://app");
+      expect(url.pathname).toBe(`/projects/${state.project}/packages/${id}`);
+      const screen = async (tab?: string) => renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: id }), searchParams: Promise.resolve({ tab }) }));
+      as(U.stephen);
+      const html = await screen(url.searchParams.get("tab") ?? undefined);
+      expect(stageOf(html)?.[0], stage).toBe(stage);
+      expect(primaries(html), stage).toEqual([QUEUE_KINDS.paused.act]);
+      expect(html).toMatch(/aria-label="Work tab">/);   // the tab with the control is the one shown
+      // another person keeps the act of the stage, also on the Work tab
+      as(stage === "delivery-review" ? R : U.demo);
+      expect(primaries(await screen("work")), stage).toEqual({ drafting: ["Open the revision"], "plan-approval": [], "delivery-review": ["Open the delivery"] }[stage]);
     }
   });
 

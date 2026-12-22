@@ -100,6 +100,7 @@ describe("work-queue kinds (REQ-J01-06)", () => {
     // each sentence starts with the act that the screen behind the item marks as primary (REQ-J01-06, AC-66)
     expect(QUEUE_KINDS.paused.act).toBe(STAGES.paused.action);
     expect(QUEUE_KINDS.blocked.act).toBe("Resolve the blocking findings");
+    expect(primaryAction("package", "project approver", "external work is paused, on the Work tab")).toBe(QUEUE_KINDS.paused.act);
     expect(primaryAction("revision", "project approver", "ready, a blocking finding is open")).toBe("Resolve the finding");
   });
   it("one sentence: the act first, then the subject, the project and since when", () => {

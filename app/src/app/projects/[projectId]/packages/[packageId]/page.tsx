@@ -49,7 +49,8 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
   // the person who takes it (REQ-UI-04: create a revision, open the revision to decide, submit a delivery, open the delivery)
   const st = await loadPackageStage(packageId);
   const viewer = st ? { member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter } : null;
-  const resumeIsNext = !!st && st.stage.stage === "paused" && v.is_approver;
+  // on the Work tab, Resume is the approver's one primary act while external work is paused, in every stage (AC-66)
+  const resumeIsNext = v.is_approver && v.authorization === "paused";
   const tabHref = (k: string) => (k === "plan" ? base : `${base}?tab=${k}`);
   const TABS: Array<[string, string]> = [["plan", "Plan"], ["work", "Work"], ["deliveries", "Deliveries"], ["history", "History"]];
   return (

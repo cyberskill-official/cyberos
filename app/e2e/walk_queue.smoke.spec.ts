@@ -27,7 +27,7 @@ const LANDS: Record<YourTurn, { row: [Screen, Viewer, string]; control: RegExp }
   blockers: { row: ["revision", "member", "draft, no contribution declared"], control: /^Declare the contribution$/ },
   admission: { row: ["organization", "organization owner", "a person waits for admission"], control: /^Admit this person$/ },   // T-DAY01-09 (DEC-314, Q5)
   // revision v0.35 (DEC-541): the project approver resumes the paused work, and resolves the finding that stops the gate
-  paused: { row: ["package", "member", "the stage's actor"], control: /^Resume external work$/ },
+  paused: { row: ["package", "project approver", "external work is paused, on the Work tab"], control: /^Resume external work$/ },
   blocked: { row: ["revision", "project approver", "ready, a blocking finding is open"], control: /^Resolve the finding$/ },
   // an override act that waits for its approver's approval lands on its statement (revision v0.26.8, T-GOD02-09)
   god_act: { row: ["statement", "approver of the act", "the act waits for your approval"], control: /^Approve this statement and run the act$/ },
@@ -131,7 +131,7 @@ test("walk-queue: My work groups, sentences, primary item, in progress", async (
   // the approver: a package whose external work is paused, and a ready revision that an open blocking finding stops (revision v0.35)
   const held = await harness.approvedRevision(other, "developer", content("Queue paused"));
   await harness.rpc("set_authorization", { p_package: held.packageId, p_state: "paused", p_reason: "queue walk", p_actor: s, p_request_id: rid() });
-  await lands(page, harness, "approver", "paused", `/projects/${other}/packages/${held.packageId}`);
+  await lands(page, harness, "approver", "paused", `/projects/${other}/packages/${held.packageId}?tab=work`);
   const fpkg = await harness.rpc<{ package_id: string }>("create_package", { p_project: other, p_title: "Finding package", p_actor: s, p_request_id: rid() });
   const frev = await harness.rpc<{ revision_id: string; content_sha256: string }>("create_revision", { p_package: fpkg.package_id, p_predecessor: null, p_content: content("Queue finding"), p_actor: dev, p_request_id: rid() });
   await harness.rpc("declare_contribution", { p_revision: frev.revision_id, p_human: dev, p_kind: "authored", p_agent_label: null, p_actor: dev, p_request_id: rid() });
