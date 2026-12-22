@@ -1,0 +1,49 @@
+// The migrations of the lows-fix batch D2 (sdd/plan/ops/lows-triage-2026-12-17.md, D1 migrations): one describe for each item.
+// Each test states the rule that the migration adds, against the throwaway local database.
+import { describe, it, expect, beforeAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { open, seed, U, withRollback, type Db } from "./db";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb results of the functions under test; the tests read their documented fields
+type Json = Record<string, any>;
+let db: Db; let project: string; let other: string; let pkg: string; let rev: Json; let otherPkg: string;
+const rpc = async (fn: string, args: unknown[]) => {
+  const ph = args.map((_, i) => `$${i + 1}`).join(",");
+  return (await db.query<{ r: Json }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
+};
+const rid = () => randomUUID();
+
+beforeAll(async () => {
+  db = await open(); ({ project } = await seed(db));
+  other = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('Other project', $1) returning id`, [U.stephen])).rows[0].id;
+  await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $2), ($1, $3, $2)`, [other, U.stephen, U.demo]);
+  await db.query(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $2)`, [other, U.stephen]);
+  pkg = (await rpc("create_package", [project, "P", U.stephen, rid()])).package_id;
+  otherPkg = (await rpc("create_package", [other, "Q", U.stephen, rid()])).package_id;
+  rev = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: {}, policy_version: "CONST-SDD-001 v0.1", criteria: [], plan: {}, tasks: [] }), U.demo, rid()]);
+});
+
+describe("sm-audit-lows class 4 (migration 0211)", () => {
+  it("one current GOD holding for each user: a second current row is refused by the unique index", async () => {
+    await withRollback(db, async () => {
+      await db.query(`insert into god_holders (user_id, granted_by) values ($1, $1)`, [U.stephen]);
+      await expect(db.query(`insert into god_holders (user_id, granted_by) values ($1, $1)`, [U.stephen])).rejects.toThrow(/god_holders_one_current/);
+    });
+    const ix = await db.query(`select indexname from pg_indexes where tablename = 'god_holders' and indexname like 'god_holders_%current%'`);
+    expect(ix.rows.map((r) => (r as { indexname: string }).indexname)).toEqual(["god_holders_one_current"]);
+  });
+  it("a Gate 1 decision is never an acceptance: a Gate 1 accept is refused", async () => {
+    await expect(db.query(`insert into decisions (project_id, package_id, revision_id, gate, verdict, subject_sha256, actor_id, request_id)
+      values ($1, $2, $3, 1, 'accept', $4, $5, $6)`, [project, pkg, rev.revision_id, rev.content_sha256, U.stephen, rid()])).rejects.toThrow(/decisions_gate1_not_acceptance/);
+  });
+  it("record_lesson refuses a package of another project and a revision of another package; a lesson of the project is recorded", async () => {
+    await expect(rpc("record_lesson", [project, otherPkg, null, "x", U.demo, rid()])).rejects.toThrow(/ERR_NOT_FOUND: \[sdd:record_missing\].*package is not in this project/);
+    await expect(rpc("record_lesson", [other, null, rev.revision_id, "x", U.demo, rid()])).rejects.toThrow(/ERR_NOT_FOUND: \[sdd:record_missing\].*revision is not in this project/);
+    await expect(rpc("record_lesson", [other, otherPkg, rev.revision_id, "x", U.demo, rid()])).rejects.toThrow(/sdd:record_missing/);
+    // the membership check stays first: an outsider learns nothing about the package
+    await expect(rpc("record_lesson", [project, otherPkg, null, "x", U.outsider, rid()])).rejects.toThrow(/C-06-membership/);
+    const l = await rpc("record_lesson", [project, pkg, rev.revision_id, "Reviews state what was examined", U.demo, rid()]);
+    expect(l.status).toBe("proposed");
+  });
+});
+

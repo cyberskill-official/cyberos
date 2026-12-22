@@ -1096,6 +1096,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "record_projection#5": "projections",
       "record_proof#1": "run_manifests",
       "record_proof#2": "proofs",
+      "record_lesson#1": "packages",   // 0211 (sm-audit-lows class 4): the package named is not of the project
+      "record_lesson#2": "package_revisions",   // 0211: the revision named is not of the project or the package
       "record_release#1": "releases",
       "record_release#2": "releases",
       "record_release#3": "releases",
