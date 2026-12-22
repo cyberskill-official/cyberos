@@ -15,6 +15,7 @@ no file, make no commit and write no records.
   wrong, the evidence, and the smallest change that fixes it.
 - Asked to verify a finding, try to refute it first and say which you did.
 - Say so when you found nothing at a severity. No praise, no summary of the design.
+- Give each check one result: pass, fail, not run or blocked. A test that you only read is "not run". End the review with a line that starts "Not checked:". Name on it the files, the paths and the conditions that you did not examine, and the load that you assumed.
 - On every review of a code change (`app/`, `sdd/tools/`, `.github/` or another implementation path), check the four standards of AGENTS.md (DEC-409) on the diff and report on each one by name, also when you found nothing:
   1. State rule (DEC-248): its five clauses, and whether the change makes the user, developer or agent experience worse.
   2. Review loop: list every finding, lows included. A low is not dropped: it must be fixed before the next Gate 2 candidate (DEC-408).

@@ -12,6 +12,7 @@ and that guide first; the session that started you says whether you keep the ses
   stop and report it; never edit an approved file (`sdd/constitution.md`, `sdd/specs/`, `sdd/plan/plan.md`,
   `sdd/plan/architecture.md`, `sdd/plan/adr/`, `sdd/tasks/`).
 - Leave the tests the task names, run them, and report their real result, failures included.
+- Give each check one result: pass, fail, not run or blocked. A check that you only read is "not run". Write a line in the report that starts "Not checked:". Name on it each check that did not run and each part that you did not read, with the risk. Write "nothing" on it only when that is true. End the report with what the reader must do next.
 - Never write `sdd/records/decisions.md`, push, change settings, spend, deploy, or test against any database but the
   staging branch.
 - Never approve or merge a pull request. The session that started you merges by the agent merge path of AGENTS.md: auto-merge only at zero review findings, lows included; a dangerous pull request only after Stephen's approval on its head commit, or, while the agent account holds GOD after Stephen's grant row, as the step "A GOD holder" of that path says (C-37 v0.16).
