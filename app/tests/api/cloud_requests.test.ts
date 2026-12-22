@@ -109,7 +109,10 @@ describe("no key-encryption key (REQ-KEY-07; keys01-review-lows L3)", () => {
     for (const k of Object.keys(KEK)) delete process.env[k];
     try {
       stub.requests.length = 0; const requestId = randomUUID();
+      const reserved = async () => Number((await q<{ n: string }>(`select coalesce(sum(amount_usd), 0) as n from allowance_reservations where status = 'reserved' and period = current_period()`)).rows[0].n);
+      const before = await reserved();
       const r = await ask(MEMBER2, p, { requestId });
+      expect([Number(r.body.allowance.reserved_usd), await reserved()]).toEqual([before, before]);   // the answer's budget is the database's
       expect(r).toMatchObject({ status: 423, body: { status: "refused", reason: "sdd:key_unavailable" } });
       expect(deferred).toHaveLength(0);
       expect(stub.requests).toHaveLength(0);
