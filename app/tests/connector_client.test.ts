@@ -278,6 +278,15 @@ describe("one job's error does not stop the poll loop; only a refused claim does
     await expect(loop(server, logs)).rejects.toBeInstanceOf(DeviceRefused);
     expect(logs.filter((m) => /unexpected/.test(m))).toHaveLength(1);
   });
+  it("a normal answer ends a run of odd answers: a later odd answer is logged again (sm-batch-a review)", async () => {
+    let claims = 0; const logs: string[] = [];
+    const answers: ClaimResponse[] = [{} as ClaimResponse, {} as ClaimResponse, { status: "none" }, {} as ClaimResponse];
+    const server = client(async () => { claims++; const a = answers.shift(); if (a) return a; throw new DeviceRefused("server refused the device (401)"); },
+      async () => ({ status: "failed" }));
+    await expect(loop(server, logs)).rejects.toBeInstanceOf(DeviceRefused);
+    expect(claims).toBe(5);
+    expect(logs.filter((m) => /unexpected/.test(m))).toHaveLength(2);
+  });
 });
 
 // REC-AUDIT-005 connector-1#5: only SIGINT was handled and only by a flag, so a second Ctrl-C was swallowed until the loop

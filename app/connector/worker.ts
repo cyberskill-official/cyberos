@@ -197,13 +197,15 @@ export async function pollLoop(d: WorkerDeps & { stop?: () => boolean; minPollMs
       log(`claim failed: ${(e as Error).message}`); await sleep(wait); wait = Math.min(max, wait * 2); continue;
     }
     if (c.status === "claimed") {
-      wait = min;
+      wait = min; oddClaim = false;
       try { const o = await runJob(c, d); log(`job ${o.jobId}: ${o.kind}`); }
       catch (e) { log(`job ${c.job_id} ended without an outcome: ${(e as Error).message}; its lease will lapse`); await sleep(wait); }
       continue;
     }
     const status: unknown = (c as { status?: unknown }).status;   // the server's JSON as it came, not as it is typed
-    if (status !== "busy" && status !== "none" && !oddClaim) { oddClaim = true; log("claim answered an unexpected body (not claimed, busy or none): check the server address"); }
+    // logged once for each run of odd answers: a normal answer ends the run, so a later odd answer is logged again (sm-batch-a review)
+    if (status === "busy" || status === "none") oddClaim = false;
+    else if (!oddClaim) { oddClaim = true; log("claim answered an unexpected body (not claimed, busy or none): check the server address"); }
     await sleep(wait); wait = Math.min(max, Math.round(wait * 1.5));
   }
 }

@@ -60,6 +60,17 @@ describe("draft and discovery pages: the shared gate, and a failed read is an er
     broken.table = "conversations";
     await expect(render(DiscoveryPage(p({ projectId: state.project, conversationId: conversation })))).rejects.toThrow(/could not be read: connection terminated/);
   });
+  // sm-batch-a review: the page side of a failed selection read had no test, only the component side
+  it("a failed read of the selected context: the discovery page renders, and the section neither selects nor composes", async () => {
+    as(U.demo);
+    broken.table = "context_selections";
+    const { html } = await render(DiscoveryPage(p({ projectId: state.project, conversationId: conversation })));
+    expect(html).toMatch(/<button disabled="">Add to the context<\/button>/);
+    expect(html).toMatch(/<button disabled="">Send AI request/);
+    broken.table = "";
+    const ok = (await render(DiscoveryPage(p({ projectId: state.project, conversationId: conversation })))).html;
+    expect(ok).not.toMatch(/<button disabled="">Add to the context<\/button>/);
+  });
   it("a missing or malformed id still answers 404, and the draft API answers a malformed id 404 and a failed read 500", async () => {
     as(U.demo);
     for (const id of [randomUUID(), "not-a-uuid"]) {

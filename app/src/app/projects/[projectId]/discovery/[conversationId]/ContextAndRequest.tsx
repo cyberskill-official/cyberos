@@ -28,6 +28,9 @@ export const asCancelled = (cur: JobView | null): JobView | null => (cur ? { ...
  *  applied here and tested through the updaters themselves (review L-12). */
 type SetJob = (u: (cur: JobView | null) => JobView | null) => void;
 
+/** The section's sentence when the page could not read the selections. */
+export const UNREAD_SELECTIONS = <><strong>The selected context could not be loaded</strong>, so it is not shown here and no AI request can be composed. Reload the page to try again; everything else on this screen still works.</>;
+
 /** Why a followed request ended refused, in plain words (REQ-AI-13, REQ-UI-02: no code on screen). A request is refused after it
  *  was sent when AI is paused or its profile is disabled or deselected; nothing is proposed and a new request is needed. */
 const REFUSED: Record<RefusalReason, string> = {
@@ -102,6 +105,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
   // the shared action hook (DEC-248 clause 5; REC-AUDIT-006 UI-1): busy until settled, one request id per intent through send
   const { guard, send, busy, s } = useAction();
+  useEffect(() => { if (unread) s.note(UNREAD_SELECTIONS); }, [unread]);   // eslint-disable-line react-hooks/exhaustive-deps -- once per unread state
   const open = openJob === "unread" ? null : openJob;
   const [job, setJob] = useState<JobView | null>(open?.view ?? null);
   // the job followed: the one this screen queued, else the one in flight when the page was read; the server's job is the only
@@ -172,8 +176,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     <section aria-labelledby="c-title">
       <h2 id="c-title">Selected context</h2>
       <p>This, and nothing else, is sent to AI.</p>
-      {/* A state of the page at load, not the result of an action: the region is always rendered and only its content is conditional (REQ-UI-01; tests/ui/a11y_review_fixes L-2), as the AI banner above is. */}
-      <div role="status">{unread && <p><strong>The selected context could not be loaded</strong>, so it is not shown here and no AI request can be composed. Reload the page to try again; everything else on this screen still works.</p>}</div>
+      {/* a failed read of the selections is said through the area's region after the first render, so it is announced (sm-batch-a
+          review: a sentence present from the first render is not spoken); s.note keeps any action's focus return */}
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
