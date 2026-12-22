@@ -3497,7 +3497,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (văn bản trong bản sửa đổi v0.35, chờ Gate 1)
 - Chuyện gì: Bản sửa đổi v0.35 có hai câu hỏi. Ngày 22/12, khoảng 23:58, bạn chọn phương án đề xuất ở cả hai câu.
-- Đã quyết: Khi một gói bị tạm dừng, người duyệt dự án thấy nó ở "Đến lượt bạn", vì họ là người cho gói chạy lại. Khi một việc bị chặn, người nêu vấn đề và người duyệt dự án thấy nó ở "Đến lượt bạn". Màn hình sẽ được sửa trong đợt N2. Một việc AI liên tục báo lỗi vẫn được thử lại cho đến khi hết hạn, tối đa 10 phút, không có giới hạn số lần thử. Văn bản hiện có đã nói việc hết hạn thì kết thúc, nên không cần sửa văn bản cho câu này.
+- Đã quyết: Khi một gói bị tạm dừng, người duyệt dự án thấy nó ở "Đến lượt bạn", vì họ là người cho gói chạy lại. Khi một bản sửa đổi bị chặn vì còn lỗi chặn chưa xử lý, người duyệt dự án cũng thấy nó ở "Đến lượt bạn", vì họ cùng người nêu lỗi xử lý các lỗi đó. Màn hình sẽ được sửa trong đợt N2. Một việc AI liên tục báo lỗi vẫn được thử lại cho đến khi hết hạn, tối đa 10 phút, không có giới hạn số lần thử. Văn bản hiện có đã nói việc hết hạn thì kết thúc, nên không cần sửa văn bản cho câu này.
 - Rủi ro: số việc chờ trên khung màn hình và trong mail thông báo của người phải xử lý sẽ tăng thêm các việc tạm dừng hoặc bị chặn; một việc AI hỏng có thể chạy lại khoảng 10 lần trước khi hết hạn và tốn lượt gọi AI.
 - Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của bản sửa đổi v0.35. Lợi: đổi trước khi văn bản có hiệu lực. Hại: thêm một vòng review văn bản.
 - Nên xem lại: không
