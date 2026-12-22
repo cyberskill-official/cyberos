@@ -33,8 +33,8 @@ type SetJob = (u: (cur: JobView | null) => JobView | null) => void;
 const REFUSED: Record<RefusalReason, string> = {
   paused: "AI assistance was paused for this project, so nothing was proposed; send a new request once it is resumed",
   profile_unavailable: "its AI profile is no longer enabled or selected for this project, so nothing was proposed; send a new request when a profile is available",
-  cap: "the shared allowance cap would be exceeded, so nothing was proposed",
-  requester_not_member: "you are no longer an admitted member of this project, so nothing was proposed",
+  cap: "the shared allowance cap would be exceeded, so nothing was proposed; wait for the next period, or ask the owner for a larger allowance",
+  requester_not_member: "you are no longer an admitted member of this project, so nothing was proposed; the approver of the project can add you again",
   key_unavailable: "no usable AI key is saved for its profile (none was saved, or it was removed or replaced), so nothing was proposed; manual work continues, and a new request uses the key saved now",
   key_invalid: "the AI provider did not accept the key saved for its profile, so nothing was proposed; its owner replaces or removes it, and manual work continues",
 };
@@ -207,7 +207,7 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
       {job && (
         <p>
           {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}. Missing step: {mine
-              ? <>start the connector on your workstation (<Link href="/devices">My workstation</Link> shows its connection), yours as the member who sent it.</> : <>the member who sent it starts the connector on their workstation.</>}</>
+              ? <>pair a workstation and start its connector (<Link href="/devices">My workstation</Link> shows both), yours as the member who sent it.</> : <>the member who sent it pairs a workstation and starts its connector.</>}</>
             : job.state === "waiting" ? <>Waiting for {whose}.</>
             : job.state === "running" ? <>{mine ? "Your workstation" : "The workstation of the member who sent it"} is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>

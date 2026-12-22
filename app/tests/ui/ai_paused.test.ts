@@ -15,7 +15,7 @@ describe("AI paused state is shown with its reason (audit4-F055)", () => {
   it("a 'paused' refusal names the pause and the approver's reason", () => {
     expect(aiRefusalText("paused", "budget review")).toBe("AI assistance is paused by the project's approver: budget review");
     expect(aiRefusalText("paused", null)).toBe("AI assistance is paused by the project's approver (no reason given)");
-    expect(aiRefusalText("cap", null)).toBe("the shared allowance cap would be exceeded");
+    expect(aiRefusalText("cap", null)).toBe("the shared allowance cap would be exceeded; wait for the next period, or ask the owner for a larger allowance");
     expect(aiRefusalText("profile_unavailable", null)).toBe("no enabled profile is eligible for this project");
   });
   // REC-AUDIT-005 db-gates-2#5: the reason is the one the refusal carries (0109), not the settings the page read at load; only a
@@ -62,5 +62,17 @@ describe("a followed request ended by a pause or a profile change is shown with 
     expect(html).toBe(`<div role="status"><p><strong>AI request ended</strong> — ${refusedText("paused")}. Manual editing stays fully available.</p></div>`);
     expect(html).not.toContain("paused:");   // no code on screen
     expect(renderToStaticMarkup(createElement(FollowedJob, { job: null }))).toBe(`<div role="status"></div>`);   // the region is there before a state
+  });
+  // ux01-evidence-nb NB-1: an unavailable job names both missing steps (pair, then start), since the reason may be that no
+  // workstation is paired; a refused cap or ended membership names the next step and who takes it
+  it("an unavailable job's missing step names pairing and the connector; cap and membership refusals name a next step", () => {
+    const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+    const job: JobView = { job_id: "j2", status: "queued", state: "unavailable", reason: "no workstation is paired for the requester", failure: null, attempts: 0, availability: [], expires_at: null,
+      proposal_id: null, stale_draft: null, assurance_tier: null, workstation: { paired_devices: 0, last_seen_at: null, connected: false }, manual_work_available: true };
+    const mine = renderToStaticMarkup(createElement(FollowedJob, { job }));
+    expect(mine).toMatch(/Missing step: pair a workstation and start its connector/);
+    expect(renderToStaticMarkup(createElement(FollowedJob, { job, mine: false }))).toMatch(/the member who sent it pairs a workstation and starts its connector/);
+    expect(refusedText("cap")).toMatch(/ask the owner for a larger allowance$/);
+    expect(refusedText("requester_not_member")).toMatch(/the approver of the project can add you again$/);
   });
 });
