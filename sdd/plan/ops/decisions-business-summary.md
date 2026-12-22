@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-542)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-546)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 348 quy tắc, 3 bảo mật, 149 ghi nhận, 42 kỹ thuật nội bộ. 218 mục còn hiệu lực, 198 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 351 quy tắc, 3 bảo mật, 149 ghi nhận, 43 kỹ thuật nội bộ. 222 mục còn hiệu lực, 198 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3509,6 +3509,42 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Ngày 23/12 lúc 00:40, bạn duyệt Gate 1 trên commit bc0378e51 (chế độ một người), nên spec v0.44, plan v0.49 và tasks v0.49 có hiệu lực. Gói tạm dừng và bản sửa đổi bị chặn hiện ở "Đến lượt bạn" của người duyệt dự án; người nêu lỗi vẫn không thấy. Còn hai việc xây: migration mốc mới (đợt D1, bạn đẩy lên) và màn hình "Đến lượt bạn" (đợt N2 hoặc PR mã kế tiếp). Việc "phiên bản đã cài" chỉ xong phần cơ sở dữ liệu; phần bản ứng dụng đang chạy sau một lần nâng cấp triển khai thất bại vẫn mở.
 - Rủi ro: số việc "Đến lượt bạn" và số trong mail báo của người duyệt sẽ tăng; người nêu lỗi không thấy bản sửa đổi bị chặn; migration mốc mới cần bạn đẩy lên từng cơ sở dữ liệu.
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-543 - Ba repo bên ngoài: làm cả hai phần ngay, sau khi đọc lại kỹ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mình đề xuất viết lại vài quy tắc từ ba repo caveman, ponytail và i-have-adhd bằng lời của dự án, không cài repo nào: bốn quy tắc cho SDD và hai ý cho sản phẩm CyberOS. Ngày 23/12 lúc 01:00, bạn tự gõ câu trả lời: làm cả hai ngay, nhưng kiểm tra thật kỹ lại để không bỏ sót quy tắc hữu ích, dùng Fable ở mức high nếu cần. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: Lần đọc thứ hai đã chạy bằng Fable ở mức high. Phần sản phẩm CyberOS thành bản sửa đổi v0.36, có Gate 1 riêng. Các quy tắc SDD đi trong một thay đổi riêng. Không cài repo bên ngoài nào.
+- Rủi ro: thêm một bản sửa đổi và một Gate 1 trước bản 1.0; mỗi quy tắc thêm chữ vào mỗi phiên và mỗi gói bàn giao, và chữ quy tắc không phải lúc nào cũng đổi được cách agent làm.
+- Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của v0.36. Lợi: bớt việc trước bản 1.0. Hại: phần sản phẩm được cải thiện muộn hơn.
+- Nên xem lại: không
+
+### DEC-544 - Nâng cấp lỗi khi đưa ứng dụng lên: báo cáo nói rõ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (phần xây trong đợt D1)
+- Chuyện gì: Khi nâng cấp đã sửa cơ sở dữ liệu nhưng đưa ứng dụng mới lên bị lỗi, ứng dụng cũ vẫn chạy ở chế độ chỉ đọc, và công cụ chẩn đoán không nói ứng dụng nào đang chạy. Ngày 23/12 lúc 01:00, bạn chọn phương án đề xuất. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: Báo cáo nâng cấp và công cụ chẩn đoán nói rõ "ứng dụng cũ đang chạy, cơ sở dữ liệu đã ở bản mới". Cơ sở dữ liệu vẫn không ghi số phiên bản (giữ DEC-540 câu 10). Bản sửa đổi v0.36 nói văn bản có cần sửa không. Phần xây nằm trong đợt D1; việc "phiên bản đã cài" còn mở đến khi phần đó xong.
+- Rủi ro: chỉ đúng khi người vận hành còn giữ tệp báo cáo của lần nâng cấp đó.
+- Nếu muốn đổi: Ghi một DEC mới trước khi đợt D1 xây phần này. Lợi: chọn ghi vào cơ sở dữ liệu nếu bạn muốn chắc hơn. Hại: thêm một thay đổi cơ sở dữ liệu và một Gate 1.
+- Nên xem lại: không
+
+### DEC-545 - Tắt plugin không cần cho thư mục dự án
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Máy của bạn bật 211 plugin cho Claude Code; đa số không liên quan tới CyberOS, và vài plugin chèn lời dặn trái với quy tắc dự án. Ngày 23/12 lúc 01:29, bạn chọn tắt chúng riêng cho thư mục dự án. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: Chỉ giữ các plugin dự án cần, riêng cho thư mục dự án trên máy của bạn. Không tệp nào trong repo thay đổi.
+- Rủi ro: một plugin cần cho việc nào đó sẽ tắt cho đến khi có người bật lại; mức tiết kiệm hạn mức chưa được đo.
+- Nếu muốn đổi: Bật lại plugin cần dùng. Lợi: plugin sẵn sàng ngay. Hại: tốn hạn mức và agent nhận thêm lời dặn không liên quan.
+- Nên xem lại: không
+
+### DEC-546 - Kết quả bàn giao có thêm giá trị "chưa chạy"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản trong bản sửa đổi v0.36, chờ Gate 1)
+- Chuyện gì: Khi agent bên ngoài trả kết quả về CyberOS, mỗi kiểm tra chỉ có ba giá trị: đạt, không đạt, không áp dụng. Agent không có cách nói thật là chưa chạy. Ngày 23/12 lúc 01:29, bạn chọn thêm giá trị "chưa chạy". Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: Tệp kết quả có một giá trị riêng cho kiểm tra chưa ai chạy. Bản sửa đổi v0.36 nói rõ phiên bản định dạng tệp, cách xử lý tệp cũ và dữ liệu đã lưu, và nghĩa của từng giá trị khi nộp và ở Gate 2: kiểm tra chưa chạy không bao giờ được tính là đạt. Lỗi mẫu kết quả và form nộp điền sẵn "đạt" được sửa riêng, dù bạn chọn gì.
+- Rủi ro: phải đổi định dạng tệp kết quả và cơ sở dữ liệu; các dòng đã lưu từ trước không phân biệt được "không áp dụng" với "chưa chạy".
+- Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của v0.36. Lợi: không đổi cơ sở dữ liệu. Hại: người duyệt dễ bỏ sót kiểm tra chưa chạy.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
