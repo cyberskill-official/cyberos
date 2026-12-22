@@ -6,11 +6,12 @@ import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import { groupQueue, QUEUE_KINDS, type QueueView } from "@/ui/steps";
 
-const view = vi.hoisted(() => ({ current: null as unknown }));
+const view = vi.hoisted(() => ({ current: null as unknown, projectsFail: false }));
 vi.mock("@/db/server", () => {
   const client = {
     // every module on (module_state): a state the mock did not answer reads as off
-    rpc: async (fn: string) => ({ data: fn === "resume_view" ? view.current : fn === "my_projects" ? [{ project_id: "p1", name: "Pilot", is_approver: true }] : fn === "module_state" ? "on" : false, error: null }),
+    rpc: async (fn: string) => ({ data: fn === "resume_view" ? view.current : fn === "my_projects" ? (view.projectsFail ? null : [{ project_id: "p1", name: "Pilot", is_approver: true }]) : fn === "module_state" ? "on" : false,
+      error: fn === "my_projects" && view.projectsFail ? { message: "read failed" } : null }),
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "s@example.test", admitted_at: "2026-10-01T00:00:00Z" }, error: null }) }) }) }),
   };
   return { currentUserId: async () => "00000000-0000-4000-8000-000000000001", transitionClient: () => client };
@@ -61,5 +62,16 @@ describe("My work", () => {
     expect(html).toContain("<h2>For your information</h2>");
     expect(html).toContain('<a href="/projects/p1">Pilot</a>');
     expect(html).toContain("Only the projects you are assigned to are listed.");   // the rule the old heading carried, as a sentence
+  });
+  // ux01-04 review L2: a failed project-list read is stated when the queue still names a project, and not stated otherwise
+  it("a failed project-list read: the projects come from the work queue, and the screen says so", async () => {
+    const SENT = "Your project list could not be read just now, so these come from your work queue.";
+    view.projectsFail = true;
+    try {
+      view.current = FULL;
+      expect(renderToStaticMarkup(await Home({}))).toContain(SENT);
+      view.current = { admission: [], projects: [] };
+      expect(renderToStaticMarkup(await Home({}))).not.toContain(SENT);
+    } finally { view.projectsFail = false; }
   });
 });
