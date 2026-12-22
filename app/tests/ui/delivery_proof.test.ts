@@ -24,6 +24,7 @@ const q = async (fn: string, args: unknown[]) =>
 const rid = () => randomUUID();
 const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: neither contributor, submitter nor approver
 const UNIT = "app/src/generated.ts";
+const OUT = "ab".repeat(32);   // the output's digest: the page names it as the output fingerprint (review L-2 of N2)
 let pkg: string; let delivery: string; let named: string; let unnamed: string;
 const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: delivery }) }));
 // the one named run, by its place and name, never its id (review M-4 of N2); the unnamed run never has a control
@@ -56,7 +57,7 @@ beforeAll(async () => {
     JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]), "{}", "agent", "env", "{}", output, JSON.stringify({ [UNIT]: "d".repeat(64) }),
     JSON.stringify([{ check: "c", criterion: "AC-61", outcome: "pass", evidence: "r" }]), "[]", "[]", U.demo, rid()])).run_manifest_id;
   named = await run("commit p1"); unnamed = await run("commit p2");
-  delivery = (await q("submit_delivery", [pkg, null, "Proof delivery", rev.revision_id, rev.content_sha256, "commit p1", null, "Claude Code",
+  delivery = (await q("submit_delivery", [pkg, null, "Proof delivery", rev.revision_id, rev.content_sha256, "commit p1", OUT, "Claude Code",
     JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-61", result: "pass", summary: "ok" }]), null, U.demo, rid(),
     JSON.stringify([named])])).delivery_id;
 });
@@ -76,6 +77,7 @@ describe("a regeneration proof is recorded on the delivery page (AC-61)", () => 
     expect(html).not.toContain(named.slice(0, 8));     // no run identifier on the screen (REQ-UI-05 (4))
     expect(html).not.toContain(unnamed.slice(0, 8));
     expect(html.match(/Proof verdict for /g)).toHaveLength(1);
+    expect(html).toContain(`output <details class="app-inline-block"><summary>output fingerprint</summary><code title="${OUT}">${OUT.slice(0, 12)}…</code></details>`);
     const item = html.slice(html.indexOf(`${name}, for `));
     expect(item.slice(0, item.indexOf("</li>"))).not.toMatch(/\b(C|DEC|AC|REQ)-\d/);   // plain words on screen (REQ-UI-02)
     for (const who of [U.demo, U.stephen]) {          // the run's creator; a member who is not the evidence reviewer
