@@ -8,6 +8,8 @@ import { open, seed, U, withRollback, type Db } from "./db";
 import { overrideByAct } from "./god-override-step";
 
 let db: Db; let project: string; let pkg: string; let rev: any;
+// a run as the blocker texts name it (0224, REQ-UI-05): its place, kind and recorder, never its id
+const rn = async (run: string, submission: string) => (await db.query<{ n: string }>(`select run_name($1, $2) as n`, [run, submission])).rows[0].n;
 const PRESENT = "1".repeat(64); const MISSING = "2".repeat(64);
 const rpc = async (fn: string, args: unknown[]) => {
   const ph = args.map((_, i) => `$${i + 1}`).join(",");
@@ -210,7 +212,10 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
   it("out-of-scope work cannot satisfy acceptance: with every criterion satisfied, Gate 2 still refuses it (AC-29, 0075)", async () => {
     for (const c of ["AC-08", "AC-02"]) await rpc("record_assessment", [outOfScope.submission_id, outOfScope.content_sha256, c, "satisfied", `${c} checked`, R, randomUUID()]);
     const blockers = (await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [outOfScope.submission_id])).rows[0].b;
-    expect(blockers).toEqual([`run ${runOut.run_manifest_id} worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
+    // the name is the run's place on the delivery page, its kind and its recorder (placedRun), with no record id (0224)
+    expect(await rn(runOut.run_manifest_id, outOfScope.submission_id)).toMatch(/^1\. [a-z-]+ run recorded by \S+@\S+$/);
+    expect(blockers.join(" ")).not.toContain(runOut.run_manifest_id);
+    expect(blockers).toEqual([`${await rn(runOut.run_manifest_id, outOfScope.submission_id)} worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
     await expect(rpc("gate2_accept", [outOfScope.submission_id, outOfScope.content_sha256, U.stephen, randomUUID(), null,
       JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]))
       .rejects.toThrow(/not acceptable: .*outside the approved revision's tasks/);
@@ -290,7 +295,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const hidden = await runFor(contract, "commit H", ["T-ELSEWHERE-03"], R);   // R is neither contributor nor operator
     const s = await assessed("Delivery naming an undeclared member's run", "commit H", [hidden.run_manifest_id]);
     expect((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b)
-      .toEqual([`run ${hidden.run_manifest_id} worked on task T-ELSEWHERE-03, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
+      .toEqual([`${await rn(hidden.run_manifest_id, s.submission_id)} worked on task T-ELSEWHERE-03, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
     await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable(hidden.run_manifest_id)]))
       .rejects.toThrow(/T-ELSEWHERE-03, outside the approved revision's tasks.*the override control does not set scope aside/);
     const v = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
@@ -332,7 +337,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const s = await rpc("submit_delivery", [pkg, null, "Submitted for someone else", rev.revision_id, rev.content_sha256, "commit W", null, null,
       JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID()]);
     expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b)
-      .toEqual([`run ${own.run_manifest_id} worked on task T-ELSEWHERE-04, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
+      .toEqual([`${await rn(own.run_manifest_id, s.submission_id)} worked on task T-ELSEWHERE-04, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
     const later = await assessed("Delivery a contributor ran again later", "commit L");
     await runFor(contract, "commit L", ["T-ELSEWHERE-05"], U.demo);          // the declared contributor, after the submission
     expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [later.submission_id])).rows[0].b).toEqual([]);
@@ -344,10 +349,10 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
       JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID(), JSON.stringify(runs)]);
     const blockers = async (s: any) => (await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b;
     const spaced = await runFor(contract, "Commit V ", ["T-ELSEWHERE-06"], W);
-    expect(await blockers(await sub("Spelled with a space", "commit v"))).toEqual([expect.stringContaining(`run ${spaced.run_manifest_id} worked on task T-ELSEWHERE-06`)]);
+    expect(await blockers(await sub("Spelled with a space", "commit v"))).toEqual([expect.stringMatching(/run recorded by \S+ worked on task T-ELSEWHERE-06\b/)]);
     const full = await runFor(contract, "ABCDEF0123456789abcdef0123456789abcdef01", ["T-ELSEWHERE-07"], W);
     const short = await sub("Short sha", "abcdef0");
-    expect(await blockers(short)).toEqual([expect.stringContaining(`run ${full.run_manifest_id} worked on task T-ELSEWHERE-07`)]);
+    expect(await blockers(short)).toEqual([expect.stringMatching(/run recorded by \S+ worked on task T-ELSEWHERE-07\b/)]);
     // the trace and the run list show it too, not only the gate
     const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
     expect(t.deliveries.find((x: any) => x.title === "Short sha").submissions[0].runs).toEqual([expect.objectContaining({ id: full.run_manifest_id, counted: true })]);
@@ -381,7 +386,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     expect((await db.query<{ o: string }>(`select output_commit as o from run_manifests where id = $1`, [run.run_manifest_id])).rows[0].o).toBe("Commit Q");
     const s = await sub("Pasted with a line break", "commit q\r\n");
     expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b)
-      .toEqual([expect.stringContaining(`run ${run.run_manifest_id} worked on task T-ELSEWHERE-09`)]);
+      .toEqual([expect.stringMatching(/run recorded by \S+ worked on task T-ELSEWHERE-09\b/)]);
     expect((await sub("Named across whitespace", "\u200bcommit q\t", [run.run_manifest_id])).status).toBe("submitted");
     await expect(runFor(contract, "commit\u0007q", ["T-GUI01-03"], W)).rejects.toThrow(/other than printable ASCII/);
     await expect(runFor(contract, " \t ", ["T-GUI01-03"], W)).rejects.toThrow(/empty/);
@@ -426,7 +431,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
       const s = await rpc("submit_delivery", [pkg, null, "Run with an unreadable scope", rev.revision_id, rev.content_sha256, "commit S", null, null,
         JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID()]);
       expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b)
-        .toEqual([`run ${id} records a task scope that is not a list of task ids, so its scope cannot be checked: unreadable scope cannot satisfy acceptance (AC-29)`]);
+        .toEqual([`${await rn(id, s.submission_id)} records a task scope that is not a list of task ids, so its scope cannot be checked: unreadable scope cannot satisfy acceptance (AC-29)`]);
       const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
       const sub0 = t.deliveries.find((x: any) => x.title === "Run with an unreadable scope").submissions[0];
       expect(sub0.in_scope).toBe(false);
@@ -519,7 +524,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
                   (select created_at + interval '1 second' from submissions where id = $7))`,
           [project, contract.contract_id, contract.contract_sha256, JSON.stringify({ tasks: [task] }), randomUUID(), by, s.submission_id]);
       expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b)
-        .toEqual([expect.stringContaining(`run ${own.run_manifest_id} worked on task T-ELSEWHERE-14`)]);
+        .toEqual([expect.stringMatching(/run recorded by \S+ worked on task T-ELSEWHERE-14\b/)]);
       expect((await db.query<{ r: string[] }>(`select runs_to_acknowledge($1) as r`, [s.submission_id])).rows[0].r).toEqual([foreign.run_manifest_id]);
       // one scope_blockers and one delivery_generated_scope: the counted runs are passed in, not a second overload (low 5)
       expect((await db.query<{ n: number }>(`select count(*)::int as n from pg_proc where proname in ('scope_blockers', 'delivery_generated_scope')`)).rows[0].n).toBe(2);

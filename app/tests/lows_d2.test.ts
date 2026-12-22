@@ -161,3 +161,19 @@ describe("drill-lows D2: the health probe fails when the application and the dat
     expect((await runProbe({ database: async () => undefined, auth: async () => undefined, schema: probeChecks(() => failing, {}).schema })).checks).not.toHaveProperty("schema");
   });
 });
+
+describe("batch N2 (PRG-4245): the database names a run by place, kind and recorder, never by its id (REQ-UI-05 (4); migration 0224)", () => {
+  it("scope_blockers, generated_scope_proof and resume_view's proof item call run_name; run_name runs for the owner only", async () => {
+    const def = async (f: string) => (await db.query<{ d: string }>(`select pg_get_functiondef($1::regprocedure) d`, [f])).rows[0].d;
+    expect(await def("scope_blockers(uuid, uuid, uuid[])")).toContain("run_name(o.id, p_submission)");
+    expect(await def("scope_blockers(uuid, uuid, uuid[])")).not.toMatch(/'run %s/);
+    expect(await def("generated_scope_proof(uuid, text[], uuid, uuid)")).toContain("run_name(r.id, s.id)");
+    const rv = await def("resume_view(uuid)");
+    expect(rv).toContain("'Run awaiting a proof: ' || run_name(rm.id, nd.submission_id)");
+    expect(rv).not.toContain("left(rm.id::text, 8)");
+    expect(await def("delivery_generated_scope(uuid, uuid[])")).toContain("order by r.created_at, r.id)");
+    const grants = (await db.query<{ r: string }>(`select grantee as r from information_schema.routine_privileges where routine_name = 'run_name'
+      and grantee <> (select rolname from pg_roles r join pg_proc p on p.proowner = r.oid where p.proname = 'run_name')`)).rows;
+    expect(grants).toEqual([]);
+  });
+});
