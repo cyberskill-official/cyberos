@@ -21,6 +21,11 @@
 // decided_at, id): if either is gone the run checks only the chain's own links and the stored head (PR #351 review L-12), stores
 // no head and sends one critical alert asking to restore it (and the break alert for any break found).
 // Heads are stored per database (headIdentity) and the reference is the highest seq.
+// A break is settled by a new anchor (revision v0.35, DEC-540 Q1; migration 0221; runbook section 3): one journal entry of the
+// format cyberos/anchor/v1 that names the incident record and the entry from which the chain starts again. Only
+// settle_journal_break writes it. The check verifies the chain from the newest anchor: the entries before it are settled and
+// are not verified again, every anchor is listed in the result, and a stored head written before the newest anchor is not the
+// reference (a restore from a logical export leaves the stored heads ahead of the journal; the anchor settles that too).
 import { createHash } from "node:crypto";
 import type { MirrorStore } from "@/domain/mirror";
 import type { Alert, Notifier } from "./alerts";
@@ -43,7 +48,12 @@ export const DECISION_COLUMNS = FORMATS[CURRENT_FORMAT];
 export type DecisionRow = { id: string; project_id: string; package_id: string; revision_id: string; gate: number; verdict: string;
   subject_sha256: string; actor_id: string; decided_at: string; request_id: string; override_id: string | null; submission_id: string | null;
   generated_scope: unknown; rationale: string | null; team_label?: unknown; holder_id?: string | null };
-export type JournalEntry = { seq: number; decision_id: string; format: string; row_sha256: string; prev_sha256: string; chain_sha256: string };
+/** An entry of the journal: a decision entry (decision_id, under a decision format), or an anchor (ANCHOR_FORMAT, no decision,
+ *  incident_ref and from_seq; 0221). recorded_at is read for the anchors only. */
+export type JournalEntry = { seq: number; decision_id: string | null; format: string; row_sha256: string; prev_sha256: string; chain_sha256: string;
+  incident_ref?: string | null; from_seq?: number | null; recorded_at?: string };
+/** An anchor as the check lists it: its seq, the incident record it names, the entry from which the chain starts again, and when it was written. */
+export type JournalAnchor = { seq: number; incident_ref: string; from_seq: number; recorded_at: string | null };
 /** head_truncated: the journal ends before the seq of the stored head with the highest seq; head_changed: the entry at that seq has another chain
  *  hash (decision_id null when there is no entry at the seq). */
 /** The columns the journal itself relies on: rows are matched by id and ordered by (decided_at, id). They may never be renamed
@@ -66,7 +76,8 @@ export type JournalHead = { seq: number; chain_sha256: string };
 /** A head as stored outside the database, with the time of the run that stored it. */
 export type StoredHead = JournalHead & { at: string };
 /** Where the heads are kept outside the database: the Blob store (blobHeadStore); an in-memory store in the tests. */
-export interface HeadStore { latest(): Promise<StoredHead | null>; record(head: StoredHead): Promise<void>; where?: string }
+/** latest(since): with since, only the heads stored at or after that time (an ISO time) count. */
+export interface HeadStore { latest(since?: string): Promise<StoredHead | null>; record(head: StoredHead): Promise<void>; where?: string }
 /** Entries that cannot be verified because their format names columns the table no longer has (dropped or renamed). */
 export type Unverifiable = { format: string; missing_columns: string[]; entries: number; first_seq: number };
 /** previous_head: the stored head with the highest seq, which the chain was checked against (null: none stored, or no head
@@ -75,7 +86,7 @@ export type Unverifiable = { format: string; missing_columns: string[]; entries:
  *  anchor_restarted: no stored head while the journal was not empty. */
 export type JournalResult = { ok: boolean; checked: number; appended: number; pending: number; breaks: JournalBreak[]; head: JournalHead | null;
   previous_head: StoredHead | null; unknown_columns?: string[]; unverifiable?: Unverifiable[]; key_columns_gone?: string[]; anchor_restarted?: boolean;
-  skipped?: "maintenance" };
+  skipped?: "maintenance"; anchors?: JournalAnchor[] };
 
 export const GENESIS = "0".repeat(64);
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -119,6 +130,16 @@ export function unknownColumns(decisions: DecisionRow[]): string[] {
   return [...out].sort();
 }
 export const chainHash = (prev: string, row: string) => sha256(prev + row);
+/** The format of an anchor entry, and its row hash: the format, the incident reference and from_seq, one per line, as
+ *  settle_journal_break computes it (0221). */
+export const ANCHOR_FORMAT = "cyberos/anchor/v1";
+export const anchorHash = (incidentRef: string, fromSeq: number) => sha256(`${ANCHOR_FORMAT}\n${incidentRef}\n${fromSeq}`);
+const isAnchor = (e: JournalEntry) => e.format === ANCHOR_FORMAT;
+/** Every anchor of the journal, oldest first. */
+export function journalAnchors(entries: JournalEntry[]): JournalAnchor[] {
+  return [...entries].filter(isAnchor).sort((a, b) => Number(a.seq) - Number(b.seq))
+    .map((e) => ({ seq: Number(e.seq), incident_ref: String(e.incident_ref), from_seq: Number(e.from_seq), recorded_at: e.recorded_at ?? null }));
+}
 
 /** The columns a format names that the table no longer has, judged from the rows read with select * (none when no row is read). */
 function goneColumns(format: string, decisions: DecisionRow[], formats: Readonly<Record<string, readonly string[]>>): string[] {
@@ -134,12 +155,25 @@ export function checkJournal(entries: JournalEntry[], decisions: DecisionRow[], 
   const byId = new Map(decisions.map((d) => [d.id, d]));
   const breaks: JournalBreak[] = [];
   const unverifiable = new Map<string, Unverifiable>();
+  const sorted = [...entries].sort((a, b) => a.seq - b.seq);
+  // the chain is verified from the newest anchor (0221): the entries before it are settled
+  const from = sorted.findLastIndex(isAnchor);
   let prev = GENESIS;
-  [...entries].sort((a, b) => a.seq - b.seq).forEach((e, i) => {
+  sorted.forEach((e, i) => {
+    if (i < from) return;
     const at = { seq: Number(e.seq), decision_id: e.decision_id };
-    if (Number(e.seq) !== i + 1) breaks.push({ kind: "seq_gap", ...at });
+    if (from >= 0 && i === from) {
+      // the anchor: its link is the stored chain hash of the entry from which the chain starts again, and its row hash is anchorHash
+      const base = Number(e.from_seq) === 0 ? GENESIS : sorted.find((x) => Number(x.seq) === Number(e.from_seq))?.chain_sha256;
+      if (e.prev_sha256 !== base) breaks.push({ kind: "prev_mismatch", ...at });
+      if (e.chain_sha256 !== chainHash(e.prev_sha256, e.row_sha256)) breaks.push({ kind: "chain_mismatch", ...at });
+      if (e.row_sha256 !== anchorHash(String(e.incident_ref), Number(e.from_seq))) breaks.push({ kind: "row_changed", ...at });
+      prev = e.chain_sha256; return;
+    }
+    if (Number(e.seq) !== (from >= 0 ? Number(sorted[from].seq) + i - from : i + 1)) breaks.push({ kind: "seq_gap", ...at });
     if (e.prev_sha256 !== prev) breaks.push({ kind: "prev_mismatch", ...at });
     if (e.chain_sha256 !== chainHash(e.prev_sha256, e.row_sha256)) breaks.push({ kind: "chain_mismatch", ...at });
+    if (isAnchor(e) || e.decision_id === null) { breaks.push({ kind: "format_unknown", ...at }); prev = e.chain_sha256; return; }
     const d = byId.get(e.decision_id);
     const gone = goneColumns(e.format, decisions, formats);
     if (!Object.hasOwn(formats, e.format)) breaks.push({ kind: "format_unknown", ...at });
@@ -150,7 +184,7 @@ export function checkJournal(entries: JournalEntry[], decisions: DecisionRow[], 
     } else if (decisionHash(d, e.format, formats) !== e.row_sha256) breaks.push({ kind: "row_changed", ...at });
     prev = e.chain_sha256;
   });
-  const journaled = new Set(entries.map((e) => e.decision_id));
+  const journaled = new Set(entries.flatMap((e) => (e.decision_id === null ? [] : [e.decision_id])));
   const pending = decisions.filter((d) => !journaled.has(d.id))
     .sort((a, b) => canonicalTime(a.decided_at).localeCompare(canonicalTime(b.decided_at)) || a.id.localeCompare(b.id));
   return { breaks, pending, unverifiable: [...unverifiable.values()] };
@@ -204,12 +238,17 @@ export function blobHeadStore(blob: MirrorStore, identity: string): HeadStore {
   };
   return {
     where: dir,
-    latest: async () => {
+    latest: async (since?: string) => {
       const names: string[] = [];
-      for await (const e of blob.list(dir)) if (NAME.test(e.path.slice(dir.length))) names.push(e.path);
+      // a name carries its run time in the form fileOf writes it, which sorts as the time does
+      const after = since === undefined ? null : new Date(Date.parse(since)).toISOString().replace(/[:.]/g, "-");
+      for await (const e of blob.list(dir)) {
+        const name = e.path.slice(dir.length);
+        if (NAME.test(name) && (after === null || name.slice(13, -5) >= after)) names.push(e.path);
+      }
       for (const path of names.sort().reverse()) {
         const h = await readJson(path);
-        if (isHead(h, identity) && fileOf(h.seq, h.at) === path) return { seq: h.seq, chain_sha256: h.chain_sha256, at: h.at };
+        if (isHead(h, identity) && fileOf(h.seq, h.at) === path && (since === undefined || Date.parse(h.at) >= Date.parse(since))) return { seq: h.seq, chain_sha256: h.chain_sha256, at: h.at };
       }
       return null;
     },
@@ -240,8 +279,13 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
   };
   let result: JournalResult; let restartedAt: number;
   try {
-    const previous = heads ? await heads.latest() : null;
     const entries = await store.entries();   // journal first: a later decision is pending, never missing
+    // the newest anchor settles what came before it (0221): a head stored before it is not the reference, and no head stored
+    // since it is no "anchor restarted"
+    const anchors = journalAnchors(entries);
+    const newest = anchors.at(-1);
+    const since = newest?.recorded_at ? canonicalTime(newest.recorded_at) : undefined;
+    const previous = heads ? await heads.latest(since) : null;
     const last = entries.reduce<JournalEntry | null>((m, e) => (!m || Number(e.seq) > Number(m.seq) ? e : m), null);
     const headOf = (e: JournalEntry | null): JournalHead | null => (e ? { seq: Number(e.seq), chain_sha256: e.chain_sha256 } : null);
     const columns = await store.decisionColumns();
@@ -260,7 +304,7 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     const canAppend = breaks.length === 0 && unknown.length === 0 && currentGone.length === 0;   // the current format matches the table
     result = { ok: canAppend && checked.unverifiable.length === 0, checked: entries.length, appended: 0, pending: pending.length, breaks, head: headOf(last),
       previous_head: previous, ...(unknown.length ? { unknown_columns: unknown } : {}), ...(checked.unverifiable.length ? { unverifiable: checked.unverifiable } : {}),
-      ...(heads && !previous && last ? { anchor_restarted: true } : {}) };
+      ...(heads && !previous && last && !newest ? { anchor_restarted: true } : {}), ...(anchors.length ? { anchors } : {}) };
     restartedAt = last ? Number(last.seq) : 0;
     if (canAppend && pending.length > 0) {
       if (await store.maintenanceOpen()) result.skipped = "maintenance";
@@ -296,6 +340,7 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
       : p ? `passes through the stored head seq ${p.seq} of ${p.at}` : "first stored head";
     await notifier.notify(alert(`heartbeat: journal verified, head seq ${seq}; ${anchor}`, { head_seq: seq, head_chain_sha256: chain_sha256, checked: result.checked,
       appended: result.appended, pending: result.pending, ...(result.skipped ? { skipped: result.skipped } : {}), anchor: heads ? "blob" : "none",
+      ...(result.anchors ? { anchors: result.anchors } : {}),
       ...(heads ? { previous_head: p } : {}) }, "info"));
   }
   return result;

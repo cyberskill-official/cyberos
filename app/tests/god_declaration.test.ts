@@ -1102,6 +1102,9 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "record_proof#2": "proofs",
       "record_lesson#1": "packages",   // 0211 (sm-audit-lows class 4): the package named is not of the project
       "record_lesson#2": "package_revisions",   // 0211: the revision named is not of the project or the package
+      "settle_journal_break#1": "journal",   // 0221 (DEC-540 Q1): the incident reference
+      "settle_journal_break#2": "journal",   // 0221: the entry from which the chain starts again
+      "settle_journal_break#3": "journal",   // 0221: no entry has the seq given
       "record_release#1": "releases",
       "record_release#2": "releases",
       "record_release#3": "releases",
