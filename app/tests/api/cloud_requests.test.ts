@@ -109,6 +109,8 @@ describe("no key-encryption key (REQ-KEY-07; keys01-review-lows L3)", () => {
     for (const k of Object.keys(KEK)) delete process.env[k];
     try {
       stub.requests.length = 0; const requestId = randomUUID();
+      // more open reservations than one answer of the Data API holds (review of N2b, L-4)
+      await q(`insert into allowance_reservations (period, amount_usd, status, request_id, created_by) select current_period(), 0.001, 'reserved', gen_random_uuid(), $1 from generate_series(1, 1500)`, [U.stephen]);
       const reserved = async () => Number((await q<{ n: string }>(`select coalesce(sum(amount_usd), 0) as n from allowance_reservations where status = 'reserved' and period = current_period()`)).rows[0].n);
       const before = await reserved();
       const r = await ask(MEMBER2, p, { requestId });

@@ -61,7 +61,7 @@ function fromTable(rls: boolean) {
     };
     // A list read is the builder itself awaited, as with supabase-js; is(column, null), in(column, values), gt(column, value), order(column) (each
     // call adds a key, as in supabase-js) and limit(n) are the filters the pages use.
-    const then = <T,>(ok: (v: { data: Record<string, unknown>[]; error: null }) => T) => rows(lim).then((data) => ok({ data, error: null }));
+    const then = <T,>(ok: (v: { data: Record<string, unknown>[]; error: null }) => T) => rows(lim).then((data) => ok({ data: data.slice(0, 1000), error: null }));   // the default max-rows of the Data API
     const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b),
       in: (c: string, v: unknown[]) => (where.push([c, v]), b), gt: (c: string, v: unknown) => (where.push([c, v, ">"]), b),
       is: (c: string, _v: null) => (nulls.push(c), b),
