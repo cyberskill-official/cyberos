@@ -348,7 +348,7 @@ describe("a fault after apply, and the restore procedure", () => {
     const own = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, during(true));
     expect(own.code).toBe(1);
     expect(own.report.outcome).toBe(`upgraded and deployed; ${refusal("window_not_own")}`);
-    expect(own.out).toContain("FAIL recovery flag off: [installer:window_not_own] The open recovery window is not this upgrade's: the organization owner or another run opened it, so the upgrade leaves it open.");
+    expect(own.out).toContain("FAIL recovery flag off: [installer:window_not_own] The open recovery window is not the window of this upgrade. The organization owner or another run opened it. The upgrade leaves it open.");
     expect((await db.query<{ reason: string }>(`select reason from maintenance_windows where ended_at is null`)).rows.map((x) => x.reason)).toEqual(["S incident"]);
   });
   it("a push that fails after it started keeps the flag on and prints the procedure", async () => {
@@ -477,7 +477,7 @@ describe("the upgrade stops before apply, the flag cleared and nothing changed",
       };
     });
     expect(r.code).toBe(1);
-    expect(r.out).toMatch(/FAIL recovery flag on: another recovery window is open; S ends it first/);
+    expect(r.out).toMatch(/FAIL recovery flag on: \[installer:other_window_open\] /);
     expect((await db.query<{ reason: string }>(`select reason from maintenance_windows where ended_at is null`)).rows.map((x) => x.reason)).toEqual(["S drill"]);
   });
   it("when the operator is not an organization admin", async () => {
@@ -510,7 +510,7 @@ describe("refused before any connection", () => {
     w.io.signer = SIGNER.line;
     const base = ["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL];
     expect(await main([...base, "--target", "2.0.0", "--backup", join(dir, "b1"), "--report", join(dir, "r1.json")], w.io)).toBe(1);
-    expect(w.output()).toMatch(/--target 2\.0\.0 is not this release \(sdd 1\.0\.0-candidate\.1\)/);
+    expect(w.output()).toMatch(/\[installer:target_not_release\] .* Detail: --target 2\.0\.0, archive sdd 1\.0\.0-candidate\.1/);
     expect(await main([...base, "--target", "1.0.0-candidate.1", "--backup", dir, "--report", join(dir, "r2.json")], w.io)).toBe(1);
     expect(w.output()).toMatch(/already exists; the backup goes to a new directory/);
     expect(w.calls.connect).toBe(0);
@@ -526,7 +526,7 @@ describe("refused before any connection", () => {
     const base = ["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL];
     for (const [i, target] of ["1.0.0", "1.0.0-candidate.1", "1.0.0-candidate.3"].entries()) {
       expect(await main([...base, "--target", target, "--backup", join(dir, `b${i}`), "--report", join(dir, `r${i}.json`)], w.io)).toBe(1);
-      expect(w.output()).toContain(`--target ${target} is not this release (sdd 1.0.0-candidate.2)`);
+      expect(w.output()).toContain(`Detail: --target ${target}, archive sdd 1.0.0-candidate.2`);
     }
     for (const target of ["1.0.0-candidate", "1.0.0-candidate.0", "1.0.0-candidate.01", "1.0.0-rc1"])   // not a release name: usage
       expect(await main([...base, "--target", target, "--backup", join(dir, "bx"), "--report", join(dir, "rx.json")], w.io)).not.toBe(0);

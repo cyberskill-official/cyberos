@@ -85,7 +85,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
   const flag = async (active) => withClient(async (c) => {
     if (active) {
       const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [true, reason, actor, randomUUID()])).rows[0]?.r;
-      if (r?.status !== "set") throw new UpgradeError("another recovery window is open; S ends it first");
+      if (r?.status !== "set") throw new UpgradeError(refusal("other_window_open"));
       flagOn = true;
       return;
     }
@@ -98,7 +98,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
       if (open.length && open[0].reason !== reason) throw new UpgradeError(refusal("window_not_own"));
       if (open.length) {
         const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [false, null, actor, randomUUID()])).rows[0]?.r;
-        if (!["cleared", "unchanged"].includes(r?.status)) throw new UpgradeError("the recovery flag did not clear");
+        if (!["cleared", "unchanged"].includes(r?.status)) throw new UpgradeError(refusal("window_not_cleared"));
       }
       await c.query("commit");
     } catch (e) {

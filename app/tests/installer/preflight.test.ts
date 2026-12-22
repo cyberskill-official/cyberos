@@ -178,9 +178,9 @@ describe("a release or numbered candidate N (DEC-247)", () => {
     expect(releaseName(signed((r) => { r.manifest.candidate = false; delete r.manifest.candidate_number; })().manifest)).toBe("1.0.0");
   });
   it("refuses a candidate without a number from 1 to 999999, and a release or other value that names one", () => {
-    const wrong = (shown: string) => new RegExp(`release.json writes candidate_number as ${shown}; write it as an integer from 1 to 999999`);
-    const neither = /release.json is neither a release nor a numbered candidate/;
-    for (const [edit, message] of [[(r: Release) => { delete r.manifest.candidate_number; }, /release.json marks a candidate without its candidate_number/],
+    const wrong = (shown: string) => new RegExp(`^\\[installer:bad_candidate_number\\] .* Detail: the file writes ${shown}$`);
+    const neither = /^\[installer:not_release_or_candidate\] /;
+    for (const [edit, message] of [[(r: Release) => { delete r.manifest.candidate_number; }, /^\[installer:no_candidate_number\] /],
       [(r: Release) => { r.manifest.candidate_number = 0; }, wrong("0")], [(r: Release) => { r.manifest.candidate_number = "1"; }, wrong('"1"')],
       [(r: Release) => { r.manifest.candidate_number = 1.5; }, wrong("1\\.5")], [(r: Release) => { r.manifest.candidate_number = 1_000_000; }, wrong("1000000")],
       [(r: Release) => { r.manifest.candidate = false; }, neither], [(r: Release) => { r.manifest.candidate = 1; }, neither],
@@ -191,20 +191,20 @@ describe("a release or numbered candidate N (DEC-247)", () => {
     let edited = 0;
     const a = archiveOf(release(), (t) => { const r = t.replace(/"candidate_number": 1\b/, '"candidate_number": 1e400'); edited += Number(r !== t); return r; });
     expect(edited).toBe(1);
-    expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line)).toThrow(/release.json writes candidate_number as Infinity; write it as an integer from 1 to 999999/);
+    expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line)).toThrow(/^\[installer:bad_candidate_number\] .* Detail: the file writes Infinity$/);
   });
   it("refuses a candidate_number key in an escaped form, which the text check cannot read (review round 2 F-1)", () => {
     let edited = 0;
     const a = archiveOf(release(), (t) => { const r = t.replace(/"candidate_number": 1\b/, '"candidate\\u005fnumber": 1'); edited += Number(r !== t); return r; });
     expect(edited).toBe(1);
-    expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line)).toThrow(/release.json writes the candidate_number key in an escaped form/);
+    expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line)).toThrow(/^\[installer:escaped_candidate_number\] /);
   });
   it("refuses a candidate number written as 1.0 or 1e0, which the Python tools refuse too (candidate-numbering-lows)", () => {
     for (const w of ["1.0", "1e0"]) {
       let edited = 0;
       const a = archiveOf(release(), (t) => { const r = t.replace(/"candidate_number": 1\b/, `"candidate_number": ${w}`); edited += Number(r !== t); return r; });
       expect(edited, w).toBe(1);
-      expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line), w).toThrow(new RegExp(`release.json writes candidate_number as ${w.replace(".", "\\.")}; write it as an integer from 1 to 999999`));
+      expect(() => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line), w).toThrow(new RegExp(`^\\[installer:bad_candidate_number\\] .* Detail: the file writes ${w.replace(".", "\\.")}$`));
     }
   });
 });
@@ -270,7 +270,7 @@ describe("a target named YEAR.MONTH.BUILD (T-VER01-04; spec §22 REQ-VER-04; pla
     expect(await main(target("2027.01.1-candidate.2")("a", "s", "c"), world().io)).toBe(2);
     const other = await run(target("2027.1.1-candidate.1"), named, { w: world({ applied: applied("0001_init") }) });
     expect(other.code).toBe(1);
-    expect(other.out).toMatch(/--target 2027\.1\.1-candidate\.1 is not this release \(sdd 2027\.1\.1-candidate\.2\)/);
+    expect(other.out).toMatch(/\[installer:target_not_release\] .* Detail: --target 2027\.1\.1-candidate\.1, archive sdd 2027\.1\.1-candidate\.2/);
   });
 });
 
@@ -322,15 +322,15 @@ describe("archive format", () => {
       return h;
     };
     const big = gzipSync(Buffer.concat([header("installer/big", MAX_MEMBER + 1), Buffer.alloc(1024)]));
-    expect(() => readArchive(big)).toThrow(/^installer\/big: the archive exceeds its size bound$/);
+    expect(() => readArchive(big)).toThrow(/^\[installer:archive_too_large\] .* Detail: installer\/big$/);
     const at = gzipSync(Buffer.concat([header("installer/at", 0), Buffer.alloc(1024)]));
     expect(readArchive(at).files.get("installer/at")).toEqual(Buffer.alloc(0));   // the same header, a size inside the bound: read
     const three = tarGz([{ name: "installer/a", data: Buffer.alloc(600) }, { name: "installer/b", data: Buffer.alloc(600) }, { name: "installer/c", data: Buffer.alloc(600) }]);
     expect(readArchive(three, { maxMember: 600, maxArchive: 1800 }).files.size).toBe(3);
-    expect(() => readArchive(three, { maxMember: 599, maxArchive: 1800 })).toThrow(/^installer\/a: the archive exceeds its size bound$/);
-    expect(() => readArchive(three, { maxMember: 600, maxArchive: 1799 })).toThrow(/^installer\/c: the archive exceeds its size bound$/);
+    expect(() => readArchive(three, { maxMember: 599, maxArchive: 1800 })).toThrow(/^\[installer:archive_too_large\] .* Detail: installer\/a$/);
+    expect(() => readArchive(three, { maxMember: 600, maxArchive: 1799 })).toThrow(/^\[installer:archive_too_large\] .* Detail: installer\/c$/);
     const zeros = gzipSync(Buffer.alloc(64 * 1024 * 1024 + 4096));   // a small gzip whose output passes the gunzip bound
-    expect(() => readArchive(zeros, { maxArchive: 1024 })).toThrow(/^the archive exceeds its size bound$/);
+    expect(() => readArchive(zeros, { maxArchive: 1024 })).toThrow(/^\[installer:archive_too_large\] The archive exceeds its size bound\.$/);
   });
 });
 

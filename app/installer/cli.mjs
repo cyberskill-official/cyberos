@@ -40,6 +40,7 @@ import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
 import { blobStore, installationIdentity } from "./god-anchor.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
 import { PreflightError, RELEASE_NAME, ambientRefusals, compareMigrations, preflight, releaseName } from "./preflight.mjs";
+import { refusal } from "./refusals.mjs";
 import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "./report.mjs";
 import { SignatureError, pinnedSigner } from "./signature.mjs";
 import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
@@ -270,7 +271,7 @@ export async function main(argv, io = {}) {
     if (opts.mode !== "diagnostics") checkReportPath(reportPath);
     if (opts.mode === "upgrade") {   // authorization names the target; the backup goes to a new directory
       // the exact build: a candidate is named with its number, and no candidate stands for its release (DEC-247)
-      if (opts.target !== releaseName(release.manifest)) throw new PreflightError(`--target ${opts.target} is not this release (sdd ${releaseName(release.manifest)}); name the release you mean to install`);
+      if (opts.target !== releaseName(release.manifest)) throw new PreflightError(refusal("target_not_release", `--target ${opts.target}, archive sdd ${releaseName(release.manifest)}`));
       if (!opts.resume) {   // a resume takes no backup: the first run's --backup may be named again
         if (existsSync(opts.backup)) throw new PreflightError(`${opts.backup} already exists; the backup goes to a new directory`);
         try { accessSync(dirname(resolvePath(opts.backup)), fsConstants.W_OK); }

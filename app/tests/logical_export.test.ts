@@ -486,7 +486,7 @@ describe("restore proof: export, restore into an empty database, compare every t
       f.set("manifest.json", new TextEncoder().encode(JSON.stringify(m)));
     });
     const e = await restoreExport({ ...RESTORE_TARGET(), source: src, db: target, log: () => undefined }).catch((x) => x);
-    expect(String(e?.message)).toMatch(/^restore refused: \[installer:foreign_key_broken\] The loaded rows name rows that the backup does not hold, so the restore rolled everything back\. Detail: \w+\.\w+ \(\d+ rows\)/);
+    expect(String(e?.message)).toMatch(/^restore refused: \[installer:foreign_key_broken\] Some loaded rows name rows that the backup does not hold\. The restore rolled everything back\. Detail: \w+\.\w+ \(\d+ rows\)/);
     expect(await emptyTarget(target)).toBe(true);
     expect(await brokenForeignKeys(target)).toEqual([]);
   });
