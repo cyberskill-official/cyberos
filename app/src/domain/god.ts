@@ -509,7 +509,7 @@ export const GOD_SDD_CODES = {
   finding_state: "This is refused because the finding is already in that state, and a resolution is never changed. Reload the finding.",
   override_other_subject: "This is refused because the override was recorded on another subject. Record an override on this subject.",
   override_not_for_gate: "This is refused because the override's rule does not apply to this gate. Use a rule this gate honours.",
-  profile_not_enabled: "This is refused because only a profile the organization owner has enabled is selected. Ask the owner to enable it.",
+  profile_not_enabled: "This is refused because only a profile the organization owner has enabled is selected. Ask the organization owner to enable it.",
   job_ended: "This is refused because the AI job already ended. Nothing needs to be done.",
   request_in_flight: "This is refused because an AI request for this conversation is already waiting or running. Cancel it, or wait for it to finish.",
   archive_imported: "This is refused because this archive was already imported into this project. Nothing needs to be done.",
@@ -520,7 +520,7 @@ export const GOD_SDD_CODES = {
   ai_paused: "This is refused because AI is paused for this project. Ask the approver to resume it.",
   profile_unavailable: "This is refused because the AI profile is not enabled or not selected for this project. Choose an enabled profile of the project.",
   key_invalid: "This is refused because the provider refused the stored key. Save a new key.",
-  allowance_cap: "This is refused because the period's AI allowance would be exceeded. Wait for the next period, or ask the owner for a larger allowance.",
+  allowance_cap: "This is refused because the period's AI allowance would be exceeded. Wait for the next period, or ask the organization owner for a larger allowance.",
 } as const;
 export type GodSddCode = keyof typeof GOD_SDD_CODES;
 const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
