@@ -4,6 +4,8 @@
 // it was and what to do. The refusals made before this answer keep their words until a change touches them.
 export const INSTALLER_REFUSALS = Object.freeze({
   window_not_own: "The open recovery window is not this upgrade's: the organization owner or another run opened it, so the upgrade leaves it open.",
+  replica_role_refused: "The database role of SDD_DATABASE_URL may not set session_replication_role, which the load of a backup needs, so the restore stops before it writes anything. Use the project's postgres role.",
+  foreign_key_broken: "The loaded rows name rows that the backup does not hold, so the restore rolled everything back.",
 });
 
 /** The text of a refusal: `[installer:<code>] <sentence>`, with ` Detail: <detail>` when a detail is given. */

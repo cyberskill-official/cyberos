@@ -22,7 +22,8 @@
 //      export, cut short or missing refuses the restore.
 //   2. target: the same tables with the same columns (names, types, order) as the manifest; every table empty, except the rows
 //      the migrations themselves insert (org_policy's single row; the module declaration's two tables, 0144), which the export's
-//      rows replace.
+//      rows replace. The session's role may set session_replication_role (a superuser, or SET granted on it), else nothing is
+//      loaded.
 //   3. load, in one transaction: session_replication_role = replica (the immutability, guard and audit triggers do not fire on
 //      rows that already passed them in the source; foreign keys are not re-checked one row at a time), marked "restore"
 //      (cyberos.core_write, transaction-scoped; the restore is a declared core writer of kind owner session, accepted by the
@@ -30,7 +31,7 @@
 //      foreign-key dependency order (parents first; the order is printed), each row's text forms cast back to the column types,
 //      the sequences set to the exported values.
 //   4. check, in the same transaction: export_snapshot() of the target rendered as the export renders it gives the manifest's
-//      SHA-256 and row count for every table, and the sequences match; then the GOD record's restore entry is appended, citing the
+//      SHA-256 and row count for every table, the sequences match and no row breaks a foreign key; then the GOD record's restore entry is appended, citing the
 //      backup and the head its manifest records (T-GOD02-06, migration 0149), and the transaction commits. Any difference rolls
 //      everything back.
 //   5. the receipt (revision v0.26.4 reading 2): right after the commit, a pending receipt file is written to the local filesystem
@@ -44,6 +45,7 @@
 // Timings of each phase and each table are printed. Supabase Auth is not part of the export: re-create the auth users from
 // users (id, email) before members sign in, then the remaining runbook section 3 step 3 items.
 import { createHash } from "node:crypto";
+import { refusal } from "./refusals.mjs";
 import { entitlementSigner, keyFingerprint, verifyEntitlementFile } from "./entitlement.mjs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -79,6 +81,33 @@ export const ENTITLEMENT_KEYS = "entitlement_signers";
 export const CORE_WRITER = "restore";
 const BATCH_ROWS = 500;
 const BATCH_BYTES = 4 * 1024 * 1024;
+
+/** Whether the session's role may set session_replication_role, which the load needs (step 3): a superuser, or a role granted SET
+ *  on the parameter (PostgreSQL 15 and later). Read before anything is written (pr357-review-lows N-3). */
+export async function replicaRoleAllowed(db) {
+  return (await db.query(`select coalesce((select rolsuper from pg_roles where rolname = current_user), false)
+    or has_parameter_privilege('session_replication_role', 'SET') as ok`)).rows[0]?.ok === true;
+}
+
+/** The foreign keys of schema public that the loaded rows break: the load runs with session_replication_role = replica, so no
+ *  foreign key is checked row by row; this reads each one once after the load (pr357-review-lows N-4). A key with a null column
+ *  is not checked (MATCH SIMPLE). → ["<table>.<constraint> (<n> rows)"], empty when none. */
+export async function brokenForeignKeys(db) {
+  const keys = (await db.query(`select c.conname as name, cc.relname as child, pc.relname as parent,
+      array(select a.attname::text from unnest(c.conkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.n order by k.i) as ccols,
+      array(select a.attname::text from unnest(c.confkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.n order by k.i) as pcols
+    from pg_constraint c join pg_class cc on cc.oid = c.conrelid join pg_class pc on pc.oid = c.confrelid join pg_namespace n on n.oid = cc.relnamespace
+    where c.contype = 'f' and n.nspname = 'public' and pc.relnamespace = n.oid order by cc.relname, c.conname`)).rows;
+  const out = [];
+  for (const k of keys) {
+    const set = k.ccols.map((col) => `c.${ident(col)} is not null`).join(" and ");
+    const match = k.ccols.map((col, i) => `p.${ident(k.pcols[i])} = c.${ident(col)}`).join(" and ");
+    const n = Number((await db.query(`select count(*)::int as n from public.${ident(k.child)} c where ${set}
+      and not exists (select 1 from public.${ident(k.parent)} p where ${match})`)).rows[0].n);
+    if (n) out.push(`${k.child}.${k.name} (${n} rows)`);
+  }
+  return out;
+}
 
 export class RestoreRefused extends Error {
   constructor(message) { super(`restore refused: ${message}`); this.name = "RestoreRefused"; }
@@ -198,8 +227,9 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   const timings = { verify_ms: ms(T0), tables: {} };
   log(`export ${manifest.export_id} (snapshot ${manifest.snapshot_at}, schema ${manifest.schema?.migration}), manifest SHA-256 ${digest}: ${manifest.tables.length} tables, ${manifest.totals?.rows} rows, files verified in ${timings.verify_ms} ms`);
 
-  // 2. the target: same tables and columns, empty
+  // 2. the target: same tables and columns, empty; and a role that may load under replica (N-3)
   const T1 = clock();
+  if (!await replicaRoleAllowed(db)) throw new RestoreRefused(refusal("replica_role_refused"));
   const cols = await targetColumns(db);
   const excluded = new Set(await excludedTables(db));   // compared by neither side; still required empty below
   const want = new Map(manifest.tables.map((t) => [t.name, t]));
@@ -268,6 +298,8 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
     const ownSeq = (q) => q.filter((x) => x.table !== ENTITLEMENT_KEYS);   // the key table keeps the target's sequence
     if (JSON.stringify(ownSeq(snap.sequences)) !== JSON.stringify(ownSeq(manifest.sequences))) diffs.push(`sequences: ${JSON.stringify(snap.sequences)}; the export ${JSON.stringify(manifest.sequences)}`);
     if (diffs.length) throw new RestoreRefused(`the restored tables do not reproduce the export; rolled back:\n  ${diffs.join("\n  ")}`);
+    const broken = await brokenForeignKeys(db);
+    if (broken.length) throw new RestoreRefused(refusal("foreign_key_broken", broken.join(", ")));
     timings.check_ms = ms(T3);
     restoreEntry = await appendRestoreEntry(db, manifest, digest);
     await db.query("commit");

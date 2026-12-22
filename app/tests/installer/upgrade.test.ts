@@ -195,6 +195,23 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(c4).toBe(1);
     expect(JSON.parse(readFileSync(join(d4, "restore-report.json"), "utf8")).outcome).toBe("restored and verified; deployed, not serving (production-not-promoted); promote the deployment the deploy step names; nothing else to run");
     expect(w4.output()).toMatch(/FAIL deploy: deploy: production-not-promoted: .*vercel promote https:\/\/sdd-example-abc123\.vercel\.app/);
+    // pr357-review-lows N-3: a database role that may not set session_replication_role stops the restore before its first write
+    const t5 = await openLocalAt("0000"); const w5 = onPglite(t5, world()); w5.io.signer = SIGNER.line;
+    const connect5 = w5.io.connect!;
+    w5.io.connect = (url, o) => {
+      const c = connect5(url, o) as { query: (s: string, p?: unknown[]) => Promise<unknown> };
+      const q = c.query;
+      c.query = async (sql: string, params?: unknown[]) => (sql.includes("has_parameter_privilege") ? { rows: [{ ok: false }] } : q(sql, params));
+      return c as never;
+    };
+    const o5 = tmp(); writeFileSync(join(o5, FILE_SHA), FILE);
+    const d5 = tmp();
+    const c5 = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(d5), "--operator", "Test Operator",
+      "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", o5, "--report", join(d5, "restore-report.json")], w5.io);
+    const rep5 = JSON.parse(readFileSync(join(d5, "restore-report.json"), "utf8"));
+    expect([c5, rep5.outcome]).toEqual([1, "restore refused before anything was written"]);
+    expect(rep5.steps.at(-1)).toMatchObject({ step: "check role", result: "failed", detail: refusal("replica_role_refused") });
+    expect(w5.calls.cli).toEqual([]);   // no migration pushed: the new project can take the restore again
   });
   it("a stored file storage does not give back intact is listed, not fatal: the upgrade goes on, and the restore steps add --objects", async () => {
     const db = await installationAt("0093");

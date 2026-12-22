@@ -20,7 +20,8 @@ import { MemoryExportStore, rpcClient } from "./mirror-fakes";
 import { buildExport, exportId, exportReportAlert, exportWriteTimeoutMs, idTime, planRetention, runExport, SCHEMA_MIGRATION, type Manifest, type Snapshot } from "@/domain/export";
 import { DomainError } from "@/domain/errors";
 import { dependencyOrder, dirSource, pickExport, restoreExport, verifyExport, type ExportSource } from "../scripts/restore-export.mjs";
-import { restoreExport as restoreExportInstaller } from "../installer/restore-export.mjs";
+import { brokenForeignKeys, restoreExport as restoreExportInstaller } from "../installer/restore-export.mjs";
+import { refusal } from "../installer/refusals.mjs";
 import { restoredTableRows } from "./installer/_installed";
 import { mkdtempSync as mkdtempPending } from "node:fs";
 import { tmpdir as tmpdirPending } from "node:os";
@@ -470,6 +471,31 @@ describe("restore proof: export, restore into an empty database, compare every t
     await expect(restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/the restored tables do not reproduce the export; rolled back:\n {2}users:/);
     expect(await emptyTarget(target)).toBe(true);
     expect((await target.query(`select count(*)::int as n from decisions`)).rows).toEqual([{ n: 0 }]);
+  });
+
+  // pr357-review-lows N-4: the load runs under replica, so no foreign key is checked row by row; a backup whose files and manifest
+  // agree but whose rows name a row it does not hold is found after the load, and everything is rolled back
+  it("a load whose rows break a foreign key rolls back entirely and names the key", async () => {
+    const target = await openRestoreTarget();
+    const src = tampered((f) => {
+      const m = manifestOf(f); const t = m.tables.find((x) => x.name === "users")!;
+      const lines = new TextDecoder().decode(f.get(t.file)!).split("\n").filter(Boolean);
+      const bytes = new TextEncoder().encode(lines.slice(1).map((l) => `${l}\n`).join(""));
+      f.set(t.file, bytes); t.bytes = bytes.byteLength; t.sha256 = sha(bytes); t.rows = lines.length - 1;
+      m.totals = { ...m.totals, rows: (m.totals?.rows ?? 0) - 1 };
+      f.set("manifest.json", new TextEncoder().encode(JSON.stringify(m)));
+    });
+    const e = await restoreExport({ ...RESTORE_TARGET(), source: src, db: target, log: () => undefined }).catch((x) => x);
+    expect(String(e?.message)).toMatch(/^restore refused: \[installer:foreign_key_broken\] The loaded rows name rows that the backup does not hold, so the restore rolled everything back\. Detail: \w+\.\w+ \(\d+ rows\)/);
+    expect(await emptyTarget(target)).toBe(true);
+    expect(await brokenForeignKeys(target)).toEqual([]);
+  });
+  // pr357-review-lows N-3: the load sets session_replication_role; a role that may not is refused before anything is loaded
+  it("a role that may not set session_replication_role is refused before anything is loaded", async () => {
+    const target = await openRestoreTarget();
+    const db = { query: (sql: string, p?: unknown[]) => (sql.includes("has_parameter_privilege") ? Promise.resolve({ rows: [{ ok: false }] }) : target.query(sql, p)) } as unknown as Db;
+    await expect(restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db, log: () => undefined })).rejects.toThrow(`restore refused: ${refusal("replica_role_refused")}`);
+    expect(await emptyTarget(target)).toBe(true);
   });
 
   it("dependency order: parents first, ties by name, self-references ignored", () => {

@@ -17,7 +17,7 @@ import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mj
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { releaseName } from "./preflight.mjs";
 import { blobStore, installationIdentity, targetIdentity } from "./god-anchor.mjs";
-import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
+import { dirSource, replicaRoleAllowed, restoreExport, verifyExport } from "./restore-export.mjs";
 import { installationIdOf, installVerified, makeInstallation, refusalText } from "./entitlement.mjs";
 import { readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
 import { refusal } from "./refusals.mjs";
@@ -283,6 +283,16 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     steps.push({ step: "check backup", result: "ok", detail: `manifest sha256 ${manifestSha256}, every file read back, taken at migration ${want}, ${lost.size ? `every stored file at hand but the ${lost.size} accepted as lost` : "every stored file at hand"}`, at: at() });
   } catch (e) {
     steps.push({ step: "check backup", result: "failed", detail: e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
+    return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore refused before anything was written" };
+  }
+  // the load sets session_replication_role; a role that may not is refused before the migrations use up the new project (N-3)
+  try {
+    if (!await withClient(replicaRoleAllowed)) {
+      steps.push({ step: "check role", result: "failed", detail: refusal("replica_role_refused"), at: at() });
+      return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore refused before anything was written" };
+    }
+  } catch (e) {
+    steps.push({ step: "check role", result: "failed", detail: `failed (${code(e) || "unexpected"})`, at: at() });
     return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore refused before anything was written" };
   }
   try { steps.push(...await applyRelease({ release, values, connect, runCli, log, ambient, firstOwner: false })); }
