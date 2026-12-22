@@ -151,10 +151,12 @@ const octal = (h, from, len) => {
   return parseInt(s, 8);
 };
 
-/** {files: Map<name, Buffer>, links: Map<name, target>} of a release archive, refusing what verify refuses. */
-export function readArchive(archive) {
+/** {files: Map<name, Buffer>, links: Map<name, target>} of a release archive, refusing what verify refuses. The bounds are
+ *  MAX_MEMBER and MAX_ARCHIVE; the tests give smaller ones (pr369-review-lows L-3), so that each bound is tested without
+ *  gigabytes of data. The gunzip output may pass the archive bound by 64 MiB, for the tar headers and padding. */
+export function readArchive(archive, { maxMember = MAX_MEMBER, maxArchive = MAX_ARCHIVE } = {}) {
   let tar;
-  try { tar = gunzipSync(archive, { maxOutputLength: MAX_ARCHIVE + 64 * 1024 * 1024 }); }
+  try { tar = gunzipSync(archive, { maxOutputLength: maxArchive + 64 * 1024 * 1024 }); }
   catch (e) {
     if (e instanceof RangeError || e?.code === "ERR_BUFFER_TOO_LARGE") throw new PreflightError("the archive exceeds its size bound");
     throw new PreflightError("the archive is not a gzip tar");
@@ -179,7 +181,7 @@ export function readArchive(archive) {
     if (lower.has(name.toLowerCase())) throw new PreflightError(`${name}: listed twice (in any case)`);
     lower.add(name.toLowerCase());
     if (type === "2") { links.set(name, field(h, 157, 100)); continue; }
-    if (size > MAX_MEMBER || total + size > MAX_ARCHIVE) throw new PreflightError(`${name}: the archive exceeds its size bound`);
+    if (size > maxMember || total + size > maxArchive) throw new PreflightError(`${name}: the archive exceeds its size bound`);
     if (pos + size > tar.length) throw new PreflightError(`${name}: the archive ends inside this member`);
     total += size;
     files.set(name, Buffer.from(tar.subarray(pos, pos + size)));

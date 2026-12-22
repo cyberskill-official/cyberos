@@ -8,9 +8,10 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
-import { PreflightError, RELEASE_NAME, compareMigrations, readArchive, releaseName, verifyRelease, type Manifest } from "../../installer/preflight.mjs";
+import { MAX_MEMBER, PreflightError, RELEASE_NAME, compareMigrations, readArchive, releaseName, verifyRelease, type Manifest } from "../../installer/preflight.mjs";
 import { SignatureError, pinnedSigner, verifySshsig } from "../../installer/signature.mjs";
 import { archiveOf, makeSigner, release, sshsig, tarGz, type Release, type Signer } from "./_release";
 import { configFile, scanReports, tmp, values, world } from "./_world";
@@ -307,6 +308,29 @@ describe("archive format", () => {
     expect(() => readArchive(tarGz([{ name: "installer", type: "5" }]))).toThrow(/not a regular file or symlink/);
     expect(() => readArchive(tarGz([{ name: "installer/x", type: "1", link: "installer/y" }]))).toThrow(/not a regular file or symlink/);
     expect(() => readArchive(Buffer.from("not gzip"))).toThrow(/not a gzip tar/);
+  });
+  // pr369-review-lows L-3: the three size bounds. A member header that claims MAX_MEMBER + 1 bytes is refused before its data is
+  // read, so it needs none; the archive bound and the gunzip output bound are tested with smaller bounds of the same code
+  it("refuses a member over the member bound, members over the archive bound and a gzip whose output passes its bound", () => {
+    const header = (name: string, size: number) => {
+      const h = Buffer.alloc(512);
+      h.write(name, 0, "utf8"); h.write("0000644\0", 100); h.write("0000000\0", 108); h.write("0000000\0", 116);
+      h.write(`${size.toString(8).padStart(11, "0")}\0`, 124); h.write("00000000000\0", 136); h.write("0", 156); h.write("ustar\0", 257); h.write("00", 263);
+      h.fill(32, 148, 156);
+      let sum = 0; for (const b of h) sum += b;
+      h.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+      return h;
+    };
+    const big = gzipSync(Buffer.concat([header("installer/big", MAX_MEMBER + 1), Buffer.alloc(1024)]));
+    expect(() => readArchive(big)).toThrow(/^installer\/big: the archive exceeds its size bound$/);
+    const at = gzipSync(Buffer.concat([header("installer/at", 0), Buffer.alloc(1024)]));
+    expect(readArchive(at).files.get("installer/at")).toEqual(Buffer.alloc(0));   // the same header, a size inside the bound: read
+    const three = tarGz([{ name: "installer/a", data: Buffer.alloc(600) }, { name: "installer/b", data: Buffer.alloc(600) }, { name: "installer/c", data: Buffer.alloc(600) }]);
+    expect(readArchive(three, { maxMember: 600, maxArchive: 1800 }).files.size).toBe(3);
+    expect(() => readArchive(three, { maxMember: 599, maxArchive: 1800 })).toThrow(/^installer\/a: the archive exceeds its size bound$/);
+    expect(() => readArchive(three, { maxMember: 600, maxArchive: 1799 })).toThrow(/^installer\/c: the archive exceeds its size bound$/);
+    const zeros = gzipSync(Buffer.alloc(64 * 1024 * 1024 + 4096));   // a small gzip whose output passes the gunzip bound
+    expect(() => readArchive(zeros, { maxArchive: 1024 })).toThrow(/^the archive exceeds its size bound$/);
   });
 });
 
