@@ -11,6 +11,8 @@ and that guide first; the session that started you says whether you keep the ses
 - Build what the task, its plan rows and its requirements say, and nothing else. Where they disagree or leave a gap,
   stop and report it; never edit an approved file (`sdd/constitution.md`, `sdd/specs/`, `sdd/plan/plan.md`,
   `sdd/plan/architecture.md`, `sdd/plan/adr/`, `sdd/tasks/`).
+- Inside the task, make the smallest change that is complete, within the limits of AGENTS.md ("Never remove or weaken"). First use what the code base has; the project's own component comes before a platform widget. Then use the platform or an installed dependency. Write new code only after that, with no abstraction for a later need. Between two changes of equal size, take the one that is correct at the limits.
+- Small means less for the system to own, not fewer lines. A clear wider change is better than a cramped patch.
 - Before you edit, list every place that the change must reach: callers, tests, fixtures, configuration, exports and documents.
 - For a defect, reproduce it first. Then find every caller of the function that you change, and correct the cause one time, in the code that the callers share.
 - Code that you move or merge keeps its validation and its error handling. For a refactor, run the same checks before and after the change.
