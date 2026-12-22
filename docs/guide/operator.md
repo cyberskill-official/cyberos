@@ -120,11 +120,11 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `ALERT_WEBHOOK_URL` | optional: an https address that receives alerts as JSON `{text}` (a chat webhook); without it alerts reach only the function log |
    | `BLOB_READ_WRITE_TOKEN` | set by Vercel when you connected the Blob store in step 4 |
    | `PROVIDER_KEY_ENCRYPTION_KEY_V1` | optional, only when your organization will save AI provider keys: 32 random bytes in base64, the output of `openssl rand -base64 32` (Type Secret); never in the database, never pasted anywhere else (section 9) |
-   | `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT` | optional, with the one above: the version new keys are saved under, `1` at first; without both, every AI key action answers that keys are unavailable and nothing else changes |
+   | `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT` | optional, with the one above: the version new keys are saved under, `1` at first; without both, each save, each removal and each use of an AI key answers that keys are unavailable, and nothing else changes |
    | `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM` | optional, all five or none: your mail provider for email notices (section 13); `NOTICE_SMTP_PASSWORD` Type Secret |
    | `ENTITLEMENT_ENDPOINT` | optional, no default: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15); without it the fetch sends nothing |
 
-   The application refuses to start a page with a missing or malformed value and names it; it has no defaults. The optional key-encryption values are the exception: when they are absent or malformed, AI keys are unavailable, the log names the variable, and nothing else changes.
+   The application refuses to start a page with a missing or malformed value and names it; it has no defaults. The optional key-encryption values are the exception: when they are absent or malformed, AI keys are unavailable, and nothing else changes. For a malformed value, the log names the variable. For an absent value, the log says nothing.
 
 ## 3. The configuration file
 
@@ -228,7 +228,7 @@ says which steps), or `failed: …`. A `failed:` line means either the report co
 or its directory is the cause) or an unexpected error stopped the installer before it printed any step: then nothing tells
 you how far it got, and install refuses a database that already holds migrations, so before running it again ask for
 support with the diagnostics of section 8. Exit code 2
-means the command line was wrong; the usage is printed.
+means the command line was wrong; the usage is printed. Some refusals start with a code, for example `[installer:target_not_release]`. Give this code to support.
 
 **When production does not serve the deploy.** After the deploy, install, upgrade and restore read back from Vercel that
 every production domain of the project serves the deployment just made. When a read does not show it served, they read again after 5 and then 10 seconds, because Vercel can assign the domains a few seconds after its CLI ends. The deploy step fails if the last read does not show it served, its line starting
@@ -361,23 +361,32 @@ domain if the URL uses one), in lower case:
 printf 'supabase:%s' "<host of NEXT_PUBLIC_SUPABASE_URL>" | shasum -a 256 | cut -c1-16
 ```
 
-In the folder of the project you are restoring, open the export (named by its start time; take the newest complete one before the incident: it has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and every table file in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place. The Browser downloads one file at a time, and an export has one file per table (75 in the 2026-11-13 drill). To download all of them at once, run this in an empty directory, with `BLOB_READ_WRITE_TOKEN` set to the store's read-write token and the export's folder in place of `<folder>/<export>` (it installs Vercel's `@vercel/blob` package there):
+Open the folder of the project that you are restoring. The name of each export is its start time. Use the newest complete export from before the incident. A complete export has a `manifest.json`. Download the export and keep its layout. Put `manifest.json` at the top of a local directory. Put every table file in the `tables/` subfolder of that directory. The restore refuses a file that is missing or in another place.
+
+The Browser downloads one file at a time. An export has one file for each table (75 in the 2026-11-13 drill). The script below downloads all the files.
+
+1. Go to an empty directory. The script installs Vercel's `@vercel/blob` package there.
+2. Set `BLOB_READ_WRITE_TOKEN` to the read-write token of the store.
+3. In the script, replace `<folder>/<export>` with the folder of the export.
+4. Run the script. If it stops with an error, the export in `export/` is not complete. Delete `export/` and run the script again.
 
 ```bash
-npm install @vercel/blob && node --input-type=module -e '
+npm install @vercel/blob@2.9.0 && node --input-type=module -e '
 import { list, get } from "@vercel/blob"; import { mkdirSync, writeFileSync } from "node:fs"; import { dirname } from "node:path";
 const prefix = "exports/<folder>/<export>/", token = process.env.BLOB_READ_WRITE_TOKEN;
 for (let cursor; ;) {
   const page = await list({ prefix, cursor, limit: 1000, token });
   for (const b of page.blobs) {
-    const r = await get(b.pathname, { access: "private", useCache: false, token }); const rel = "export/" + b.pathname.slice(prefix.length);
+    const r = await get(b.pathname, { access: "private", useCache: false, token });
+    if (!r?.stream) { console.error("The store returned no content for " + b.pathname + ". The export is not complete."); process.exit(1); }
+    const rel = "export/" + b.pathname.slice(prefix.length);
     mkdirSync(dirname(rel), { recursive: true }); writeFileSync(rel, Buffer.from(await new Response(r.stream).arrayBuffer())); console.log(rel);
   }
   if (!page.hasMore) break; cursor = page.cursor;
 }'
 ```
 
-The export is then in `export/`. A file you upload to the store again by hand gets the content type `binary/octet-stream`, and the Browser then downloads it without its `.ndjson` or `.txt` name ending; the restore reads the bytes by their path, so the content type does not change the restore.
+The export is then in `export/`. A file that you upload to the store again by hand gets the content type `binary/octet-stream`. The Browser then downloads it without its `.ndjson` or `.txt` name ending. Give the file its name ending again. The restore finds each file by its path and reads only the bytes. The content type does not change the restore.
 
 **What a restore brings back.** No AI provider key: an export and a backup leave the key table out, so after a restore every
 saved key reads none and its owner saves it again (section 9). A Supabase platform backup does hold the keys, those of people
@@ -507,7 +516,8 @@ A saved key is never shown again, to anyone: the screens show only that it exist
 **The key-encryption key.** Saved keys are stored encrypted on the server under a key-encryption key that is never in the
 database: it lives in Vercel (section 2 step 5) and in your configuration file (section 3): `PROVIDER_KEY_ENCRYPTION_KEY_V1`, 32 random bytes in base64 (`openssl rand -base64 32`, Type Secret), and
 `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=1`. Set them only when your organization will save AI keys; without them the application
-serves as before and every key action answers that keys are unavailable. The values are optional in the configuration file
+serves as before, and each save, each removal and each use of an AI key answers that keys are unavailable. The administrator
+can still allow or withdraw member keys. The values are optional in the configuration file
 (section 3) too: the installer checks each one's length when present, never prints it and leaves it out of every report. Keep
 the value in your password manager; never paste it into a ticket, a chat or a pull request.
 
