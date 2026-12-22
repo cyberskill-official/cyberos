@@ -239,7 +239,8 @@ const cleanFailures = new WeakSet<Error>();
 const clean = (e: unknown) => { if (e instanceof Error) cleanFailures.add(e); return e; };
 /** An inner run may have marked the error clean; a reset that then failed leaves the connection dirty (N2 review L-3). */
 const dirty = (e: unknown) => { if (e instanceof Error) cleanFailures.delete(e); return e; };
-/** Whether `e` left its connection reset (for the pin's release; tests/api/connector_worker.test.ts). */
+/** Whether `e` left its connection reset. pin() then gives the connection back to the pool to use again, and destroys it otherwise
+ *  (aiport01-pin-reconnect). Exported for tests/db_pin_release.test.ts (review L-10 of N2). */
 export const leftClean = (e: unknown) => e instanceof Error && cleanFailures.has(e);
 
 /** A connection of its own, for races: it holds its own transaction while another session waits on its locks. */

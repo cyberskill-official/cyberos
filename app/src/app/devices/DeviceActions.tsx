@@ -12,8 +12,6 @@ import { PRIMARY } from "@/ui/primary";
 
 export type CurrentAttestation = { id: string; runtime: Runtime; config_sha256: string; attested_at: string; expires_at: string | null };
 
-/** The attributes of a screen's primary action (REQ-UI-03 (3)): the marker and the design system's primary button. */
-
 /** The time at which the screen hides a code issued after `sentAt` (REC-AUDIT-006 UI-6). The server counts the validity of the code
  *  from the issue, which comes after the click. So this time is never later than the server's time, and the screen never shows a
  *  code that the server already refuses. */

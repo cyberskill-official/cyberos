@@ -163,6 +163,13 @@ export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
   return send;
 }
 
+/** Run `f` with the area marked pending until it settles, a refusal or a throw included (DEC-248 clause 5). */
+export async function guarded<T>(setPending: (on: boolean) => void, f: () => Promise<T>): Promise<T> {
+  setPending(true); try { return await f(); } finally { setPending(false); }
+}
+/** An area is busy while its request is in flight, while the page it refreshes is read, and while a success leaves the screen. */
+export const busyOf = (a: { pending: boolean; refreshing: boolean; leaving: boolean }) => a.pending || a.refreshing || a.leaving;
+
 /** One action area's requests (DEC-248 clause 5; REC-AUDIT-005 db-delivery-2#5). `busy` is true from the click until the result and
  *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
  *  click no longer records twice. `run(call, ok)` sends one request: a call given as `{ url, body }` gets one request id per intent
@@ -175,13 +182,6 @@ export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
  *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). With
  *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). Each call's
  *  intent has a default version: the count of the area's successes, and for a `stateful` call also the page's read id. */
-/** Run `f` with the area marked pending until it settles, a refusal or a throw included (DEC-248 clause 5). */
-export async function guarded<T>(setPending: (on: boolean) => void, f: () => Promise<T>): Promise<T> {
-  setPending(true); try { return await f(); } finally { setPending(false); }
-}
-/** An area is busy while its request is in flight, while the page it refreshes is read, and while a success leaves the screen. */
-export const busyOf = (a: { pending: boolean; refreshing: boolean; leaving: boolean }) => a.pending || a.refreshing || a.leaving;
-
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const sendIntent = useIntentSend();

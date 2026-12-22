@@ -10,8 +10,6 @@ import type { PairingRequest } from "@/domain/pairing";
 import type { IntentCall } from "@/ui/outcomes";
 import { PRIMARY } from "@/ui/primary";
 
-/** The attributes of a screen's primary action (REQ-UI-03 (3)): the marker and the design system's primary button. */
-
 /** When an approval ends its intent (spec REQ-UI-03 (7), AC-93). A success ends it. A 409 ends it too.
  *  /connect/authorize has no same-id replay. It answers 409 in two cases.
  *  The first case: a retry of the same id after a committed approval. The earlier pairing holds another code.
