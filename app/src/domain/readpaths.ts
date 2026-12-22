@@ -24,7 +24,7 @@ const CREDENTIAL_SIGN = /eyJ|sb_|https?[^\w\s]|:\\*\/\\*\/|%(?:25)*(?:3A|2F)|tok
 /** Whole messages of the store that have a sign and no value. */
 const SAFE_MESSAGES = /^(?:invalid key|the specified key does not exist|invalid api key|invalid signature|signature verification failed|no token returned by api)\.?$/i;
 
-/** A message for the server log: one line of at most 200 characters, or one fixed sentence when the message has a sign of a
+/** A message for the server log: one line, cut after 200 characters, or one fixed sentence when the message has a sign of a
  *  credential or an address. A credential with none of these signs stays in the message. */
 export function loggableMessage(text: string): string {
   const line = text.replace(/[\s\p{Cc}]+/gu, " ").trim();

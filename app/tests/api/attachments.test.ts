@@ -91,7 +91,7 @@ describe("stage → upload → bind → submit → retrieve", () => {
     ];
     for (const [i, f] of forms.entries()) for (const text of [f, `x ${f} y`, `${"x ".repeat(300)}${f}`]) expect(loggableMessage(text), `form ${i}`).toBe("message left out: it can contain a credential");
   });
-  it("an ordinary storage message stays readable, on one line and at most 200 characters (review 3 of N2b)", () => {
+  it("an ordinary storage message stays readable: one line, cut after 200 characters (review 3 of N2b)", () => {
     for (const plain of ["The resource was not found", "Object not found", "Bucket not found", "fetch failed", "HTTP 502 error", "Bad Gateway", "The resource already exists", "The object exceeded the maximum allowed size",
       "new row violates row-level security policy", "jwt expired", "Invalid Compact JWS", "This operation was aborted", "connect ECONNREFUSED 127.0.0.1:54321",
       "Invalid key", "The specified key does not exist.", "Invalid API key", "Invalid Signature", "signature verification failed", "No token returned by API"]) expect(loggableMessage(plain)).toBe(plain);
