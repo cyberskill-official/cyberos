@@ -5,6 +5,7 @@ import { useActionStatus, useIntentSend } from "@/ui/announce";
 
 import { refusal } from "@/ui/refusal";
 import type { UncountedProofReason } from "@/domain/team";
+import { PRIMARY } from "@/ui/primary";
 /** A run this version names (delivery_view named_runs, 0107): its proof by the evidence reviewer of that time, and whether the
  *  signed-in member is offered the proof control (the current evidence reviewer, not the run's creator, while there is no such proof). */
 export type NamedRun = { id: string; kind: string; output_commit: string | null; recorded_by: string;
@@ -38,7 +39,7 @@ export function ProofActions({ run, generatedUnits, primary = false }: { run: Na
       <input aria-label={`Proof notes for run ${short}`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="notes" className="app-w-md" />{" "}
       {generatedUnits.length > 0 && <select multiple aria-label={`Generated units the proof of run ${short} covers`} value={units}
         onChange={(e) => setUnits(Array.from(e.target.selectedOptions, (o) => o.value))}>{generatedUnits.map((u) => <option key={u} value={u}>{u}</option>)}</select>}{" "}
-      <button aria-label={`Record proof for run ${short}`} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy || s.refreshing} onClick={() => void record()}>Record proof</button>
+      <button aria-label={`Record proof for run ${short}`} {...(primary ? PRIMARY : {})} disabled={busy || s.refreshing} onClick={() => void record()}>Record proof</button>
       {s.region}
     </div>
   );

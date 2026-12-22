@@ -21,6 +21,7 @@ import type { IndependentReview } from "@/domain/independentReviews";
 import type { TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { verdictText } from "@/ui/verdict";
+import { PRIMARY } from "@/ui/primary";
 
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
@@ -107,8 +108,6 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // a draft the approver contributed to with no review by another member needs the readiness condition and the review overridden,
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
-
-  const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
   // Approve is primary only where the verdict can be recorded: decidable, not two overrides, and no own-contribution review missing
   const approveIsPrimary = decides && decidable && !twoOverrides && (!needsReview || reviewOverride !== null);

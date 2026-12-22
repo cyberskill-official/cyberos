@@ -12,6 +12,7 @@ import { useAction } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
 import { selectedDraft } from "@/ui/outcomes";
+import { PRIMARY } from "@/ui/primary";
 
 type Rest = Record<string, unknown>;   // a predecessor's keys the form does not edit, written back as they were
 type Criterion = { id: string; text: string; check: string; rest?: Rest };
@@ -148,7 +149,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
       <details><summary>Other fields (advanced)</summary>
         <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} className="app-w-full app-mono" /></label>
       </details>
-      <p><button disabled={busy} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void create()}>Create revision</button></p>
+      <p><button disabled={busy} {...(primary ? PRIMARY : {})} onClick={() => void create()}>Create revision</button></p>
       {region}
     </Panel>
   );

@@ -14,7 +14,7 @@ import { useAction } from "@/ui/announce";
 import { applyDisabled, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
-const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
+import { PRIMARY } from "@/ui/primary";
 
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
 const call = (url: string): Promise<Resp> => api(url);

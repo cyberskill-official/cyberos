@@ -13,6 +13,7 @@ import { arrange } from "@/ui/roles";
 import { More } from "@/ui/More";
 import { TurnCount } from "@/ui/TurnCount";
 import { PART_OPERATIONS, offeredIn } from "@/domain/modules";
+import { PRIMARY } from "./primary";
 /** Sign-out is a same-origin POST through the shared action hook: a link, a prefetch or a cross-site navigation cannot end the
  *  session (REC-AUDIT-004 F-039; ui/SignOut.tsx). */
 export { SignOut };
@@ -111,10 +112,10 @@ const SignInPrompt = () => {
   try { name = organizationName(); } catch (e) {
     if (!(e instanceof InstallationConfigError)) throw e;
     return <><p data-purpose>Sign in to continue.</p><p role="note">No organization is named here because the organization name is not configured: {e.variable} is {e.reason === "missing" ? "not set" : "malformed"}.</p>
-      <p><a href="/auth/signin" className="cs-button" data-variant="primary" data-primary-action>Sign in with your Google work account</a></p></>;
+      <p><a href="/auth/signin" {...PRIMARY}>Sign in with your Google work account</a></p></>;
   }
   return <><p data-purpose>Sign in to continue.</p>
-    <p><a href="/auth/signin" className="cs-button" data-variant="primary" data-primary-action>Sign in with your {name} Google account</a></p></>;
+    <p><a href="/auth/signin" {...PRIMARY}>Sign in with your {name} Google account</a></p></>;
 };
 export const Panel = ({ title, children, id }: { title: string; children: ReactNode; id?: string }) => (
   <section className="cs-card app-flat app-panel" id={id}><h2>{title}</h2>{children}</section>

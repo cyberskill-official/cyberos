@@ -3,6 +3,7 @@ import { useState } from "react";
 import { PROGRESS_STATUSES } from "@/domain/packages";
 import { useAction } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
+import { PRIMARY } from "@/ui/primary";
 // The package screen's actions (T-UX01-06; plan §16): reporting progress and pausing or resuming external work on the Work tab,
 // recording a lesson on the History tab. The complete project archive moved to the project's Records tab (T-UX01-05), with the same
 // request. Each area is busy while a request is in flight (REC-AUDIT-005 db-delivery-2#5); the requests are as before (REQ-UI-06).
@@ -21,7 +22,7 @@ export function ProgressReport({ packageId, currentApproved }: { packageId: stri
 export function ExternalWork({ packageId, authorization, primary = false }: { packageId: string; authorization: string; primary?: boolean }) {
   const [reason, setReason] = useState("");
   const { run, busy, region } = useAction({ lead: "Not done: " });
-  const look = primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const : {};
+  const look = primary ? PRIMARY : {};
   return (
     <Panel title="External work" id="work">
       <p>Only the project approver pauses or resumes it. Pausing stops handoffs; progress and drafting continue.</p>

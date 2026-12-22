@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
 import { sha } from "@/ui/Shell";
+import { PRIMARY } from "@/ui/primary";
 type Opt = { id: string; label: string };
 const LEAD = { lead: "Not recorded: " };
 
@@ -18,7 +19,7 @@ export function ReconcileForm({ projectId, capabilityId, stateSha, candidates, p
       {candidates.length > 0 ? <>current accepted capability: <select aria-label="Current accepted capability" value={pick} onChange={(e) => setPick(e.target.value)}>{candidates.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>{" "}</>
         : <small>nothing accepted yet — record how the intents relate. </small>}
       <input aria-label="How these changes relate" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="how these changes relate (required)" className="app-w-md" />{" "}
-      <button disabled={busy || !rationale.trim()} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void submit()}>Record reconciliation</button>
+      <button disabled={busy || !rationale.trim()} {...(primary ? PRIMARY : {})} onClick={() => void submit()}>Record reconciliation</button>
       {region}</div>
   );
 }
@@ -40,7 +41,7 @@ export function ReleaseForm({ projectId, accepted, primary = false }: { projectI
       {accepted.length > 0 && <fieldset><legend>Accepted deliveries included</legend>{accepted.map((a) => <label key={a.id} className="app-block">
         <input type="checkbox" checked={sel.includes(a.id)} onChange={(e) => setSel(e.target.checked ? [...sel, a.id] : sel.filter((x) => x !== a.id))} /> {a.label}</label>)}</fieldset>}
       <p><input aria-label="Note (optional)" value={f.note} onChange={set("note")} placeholder="note (optional)" className="app-w-md" />{" "}
-        <button disabled={busy || !f.versionLabel.trim() || !f.deployedRef.trim() || !f.schemaVersion.trim() || !/^[0-9a-f]{64}$/.test(f.configSha256)} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void submit()}>Record release</button></p>
+        <button disabled={busy || !f.versionLabel.trim() || !f.deployedRef.trim() || !f.schemaVersion.trim() || !/^[0-9a-f]{64}$/.test(f.configSha256)} {...(primary ? PRIMARY : {})} onClick={() => void submit()}>Record release</button></p>
       {region}
     </div>
   );

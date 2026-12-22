@@ -11,6 +11,7 @@ import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
 import type { DirectionTokenView } from "@/domain/godActs";
 import { IDENTITY_PURPOSES, type IdentityPurpose } from "@/domain/agents";
+import { PRIMARY } from "@/ui/primary";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -26,7 +27,7 @@ export function AdmissionList({ pending, primary = false }: { pending: Array<{ u
   return (
     <div>
       <ul>{pending.map((u, i) => <li key={u.user_id}>{u.email} <small>{u.ended ? `admission ended ${u.ended}` : `signed in ${u.signedIn}`}</small>{" "}
-        <button aria-label={u.ended ? `Admit ${u.email} again` : `Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run({ url: "/api/v1/admin/users", stateful: true, body: { userId: u.user_id, email: u.email } }, `${u.email} admitted.`)}>{u.ended ? "Admit this person again" : "Admit this person"}</button></li>)}</ul>
+        <button aria-label={u.ended ? `Admit ${u.email} again` : `Admit ${u.email}`} {...(primary && i === 0 ? PRIMARY : {})} disabled={busy} onClick={() => void run({ url: "/api/v1/admin/users", stateful: true, body: { userId: u.user_id, email: u.email } }, `${u.email} admitted.`)}>{u.ended ? "Admit this person again" : "Admit this person"}</button></li>)}</ul>
       {region}
     </div>
   );

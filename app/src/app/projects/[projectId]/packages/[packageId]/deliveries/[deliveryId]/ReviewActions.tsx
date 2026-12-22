@@ -10,6 +10,7 @@ import { StaleDecision } from "@/ui/StaleDecision";
 import { findingLabel, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 import { overrideProposed } from "../../revisions/[revisionId]/RevisionActions";
+import { PRIMARY } from "@/ui/primary";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migrations 0026 and 0079). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
@@ -106,7 +107,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
       {needsReview && (
         <p><strong>Review (you are not the approver)</strong>{" "}
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="what you examined in this exact version" className="app-w-md" />{" "}
-          <button disabled={busy || !examined.trim()} {...(reviewPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/reviews`, body: { submissionSha256: submissionSha, examined } }, "Review recorded.", () => setExamined(""))}>Record review</button></p>
+          <button disabled={busy || !examined.trim()} {...(reviewPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/reviews`, body: { submissionSha256: submissionSha, examined } }, "Review recorded.", () => setExamined(""))}>Record review</button></p>
       )}
       {isGod && (
         <div><strong><Term offered={OWN_MODULE_SCREEN}>Rule override</Term></strong> <small>This control offers the gate rules: the readiness condition, the review by another member and evidence sufficiency. Set aside another rule by an override act. The application records an override, and then shows it, only after the act's approver approves the statement of the risks of the act, never silently.</small>{" "}
@@ -139,7 +140,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
               onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
               {runName(r)}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
           <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
-          <button disabled={busy || !acceptable} {...(blockers.length === 0 && (!reviewRequired || reviewOverride) && attributed ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
+          <button disabled={busy || !acceptable} {...(blockers.length === 0 && (!reviewRequired || reviewOverride) && attributed ? PRIMARY : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
             onClick={() => void accept(() => act.send({ url: `/api/v1/submissions/${submissionId}/accept`, body: { submissionSha256: submissionSha, overrideId: cite?.id ?? null, rationale: gateRationale,
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,

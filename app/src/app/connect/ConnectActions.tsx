@@ -8,9 +8,9 @@ import { useActionStatus, useIntentSend } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
 import type { PairingRequest } from "@/domain/pairing";
 import type { IntentCall } from "@/ui/outcomes";
+import { PRIMARY } from "@/ui/primary";
 
 /** The attributes of a screen's primary action (REQ-UI-03 (3)): the marker and the design system's primary button. */
-const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
 
 /** When an approval ends its intent (spec REQ-UI-03 (7), AC-93). A success ends it. A 409 ends it too.
  *  /connect/authorize has no same-id replay. It answers 409 in two cases.

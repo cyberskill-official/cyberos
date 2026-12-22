@@ -9,6 +9,7 @@ import { refusal } from "@/ui/refusal";
 import { normCommit, putStored, sameCommit } from "@/ui/outcomes";
 import { parseResultFile, type ResultFill } from "@/handoff/result";
 import { ZONE, badTimeRefusal, fromZoneInput, when } from "@/ui/ItemList";
+import { PRIMARY } from "@/ui/primary";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
@@ -163,7 +164,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       <Panel title="5. Note and submit">
         <textarea aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} className="app-w-full" />
         <p>Submitting records the delivery; it does not accept it.</p>
-        <p><button onClick={() => void submit()} disabled={busy || Object.keys(uploading).length > 0 || !outputRef.trim() || (!delivery && !title.trim())} className="cs-button" data-variant="primary" data-primary-action>Submit the delivery</button></p>
+        <p><button onClick={() => void submit()} disabled={busy || Object.keys(uploading).length > 0 || !outputRef.trim() || (!delivery && !title.trim())} {...PRIMARY}>Submit the delivery</button></p>
       </Panel>
       {s.region}
     </>

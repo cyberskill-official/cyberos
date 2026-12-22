@@ -15,6 +15,7 @@ import { TeamLabel } from "@/ui/TeamLabel";
 import { FirstRun, type FirstRunProject, type SetupView } from "@/ui/FirstRun";
 import { NoticeSetting } from "@/ui/NoticeSetting";
 import { HELP_PART_WORDS, helpShows, listWords } from "@/ui/help";
+import { PRIMARY } from "@/ui/primary";
 
 type Resume = { projects: Array<Omit<FirstRunProject, "recent"> & { is_approver: boolean; waiting: Item[]; in_progress?: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
 // a last action in plain words, never the operation name the records keep (REQ-UI-05, AC-70); an operation not listed reads as a recorded action
@@ -92,7 +93,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const list = (items: GroupedItem[], primary = false) => <ul className="app-queue">{items.filter((w) => { const h = w.href ?? ADMIN_HREF[w.kind]; return !h || ok(h); }).map((w, i) => { const href = w.href ?? ADMIN_HREF[w.kind];
     // a decide or accept item shows the case its gate will apply, in the label's words (REQ-TEAM-06)
     return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />{w.building ? <> <small>{w.building}</small></> : null}
-      {primary && i === 0 && href ? <> <Link href={href} className="cs-button" data-variant="primary" data-primary-action>{w.act}</Link></> : null}</li>; })}</ul>;
+      {primary && i === 0 && href ? <> <Link href={href} {...PRIMARY}>{w.act}</Link></> : null}</li>; })}</ul>;
   // a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1)
   return (<PageRead id={crypto.randomUUID()}>{frame}
     <main>

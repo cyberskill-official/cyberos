@@ -23,6 +23,7 @@ import { offScreen } from "@/ui/ModuleOff";
 import type { GodEntry, GodProjectEntries } from "@/ops/godRecord";
 import { GodBadges } from "@/app/god/GodEntries";
 import { verdictText } from "@/ui/verdict";
+import { PRIMARY } from "@/ui/primary";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -190,7 +191,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
       <p><strong>Who may assess:</strong> {v.team_case === "one" ? <>the project approver{v.is_approver ? " (you)" : ""}: on a one-person project the approver records the assessments and the regeneration proofs, with no evidence reviewer.</>
         : v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — {v.team_case === "two" ? "on a two-person project also for what they contributed to, submitted or ran; never the approver." : "never a declared contributor, the submitter or the approver."}</>
         : <em>no evidence reviewer is designated — nobody can record assessments until the organization owner designates one, so delivery acceptance (Gate 2) stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
-      <p>Submitted results are records, not acceptance. Acceptance is the project approver's delivery acceptance (Gate 2) of one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Submit a new version</Link>
+      <p>Submitted results are records, not acceptance. Acceptance is the project approver's delivery acceptance (Gate 2) of one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? PRIMARY : {})}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>
       {/* the latest version open, earlier versions folded with everything they hold (REQ-UI-04) */}
       {latest && <Panel title={`Version ${latest.version}`}><p><strong>{title(latest, true)}</strong></p>{version(latest)}</Panel>}

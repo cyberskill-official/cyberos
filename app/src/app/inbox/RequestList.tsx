@@ -13,6 +13,7 @@ import type { ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
 import type { ApprovalRequest } from "@/app/api/v1/requests/_inbox";
 import { isActKind, kindWords, stateWords } from "./words";
+import { PRIMARY } from "@/ui/primary";
 
 /** The screen where the person makes the act of an act kind, or null when the request does not name one. */
 export function actScreen(r: Pick<ApprovalRequest, "kind" | "project_id" | "subject" | "package_id" | "delivery_id">): string | null {
@@ -42,7 +43,7 @@ export function RequestList({ requests, list }: { requests: ApprovalRequest[]; l
   if (requests.length === 0) return <p>{list === "inbox" ? "No request waits for you." : "You raised no request."}</p>;
   // the inbox's primary action is the way in of the first waiting request: the grant control, or the link to the act's screen
   const first = list === "inbox" ? requests.find((r) => r.state === "pending")?.id : undefined;
-  const primary = (id: string) => (id === first ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {});
+  const primary = (id: string) => (id === first ? PRIMARY : {});
   return (
     <div>
       <ul data-requests={list}>{requests.map((r) => {

@@ -6,6 +6,7 @@
 import { useAction } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
 import { codeOf } from "@/ui/refusal";
+import { PRIMARY } from "@/ui/primary";
 
 /** The approval's result in words, from the state the server answered. */
 export function approvedText(r: Pick<ApiResult, "data">): string {
@@ -27,7 +28,7 @@ export function StatementActions({ actId, digest, canApprove, canCancel }: { act
   return (
     <div data-statement-actions>
       {/* the screen's one primary action when the act waits for this person's approval (PRIMARY_ACTIONS "statement") */}
-      {canApprove && <button className="cs-button" data-variant="primary" data-primary-action disabled={busy} onClick={() => void run({ url: `/api/v1/god/acts/${actId}/approval`, body: { statementSha256: digest } },
+      {canApprove && <button {...PRIMARY} disabled={busy} onClick={() => void run({ url: `/api/v1/god/acts/${actId}/approval`, body: { statementSha256: digest } },
         approvedText, { refreshAfter: actStateMoved })}>Approve this statement and run the act</button>}{" "}
       {canCancel && <button disabled={busy} onClick={() => void run({ url: `/api/v1/god/acts/${actId}/cancellation`, body: {} },
         cancelledText, { refreshAfter: actStateMoved })}>Cancel the act</button>}
