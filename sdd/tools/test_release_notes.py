@@ -8,10 +8,9 @@ import hashlib, json, os, subprocess, sys, tempfile, shutil, unittest
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent / "release_notes.py"
-# The release-name tests (test_release_names.py) run on every pull request through this file, which precheck.sh and the
-# gate already run on both Python versions; the release workflows also name that file (EV1-02 of the SDD-VER-01 review).
+# The release-name tests (test_release_names.py) are named in precheck.sh and in the gate's tool-test lists themselves, so
+# this file no longer imports them, and a run that names both files runs each test once (kitfollow-review-lows L-4).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_release_names import Cli as ReleaseNameCli, Names as ReleaseNames, OperatorLine as ReleaseOperatorLine, Shells as ReleaseShells  # noqa: E402,F401
 PRG_HEAD = "| ID | Time | Task / subject | Status | Reporter | Evidence and notes |\n|---|---|---|---|---|---|\n"
 DEC_HEAD = "| ID | Time | Decision or event | Actor | Exact subject / evidence |\n|---|---|---|---|---|\n"
 TASKS = """# Tasks

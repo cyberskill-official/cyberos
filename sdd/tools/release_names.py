@@ -8,11 +8,7 @@ One check for every module's release tools: the SDD application (tags sdd-v*), t
       NAME is YEAR.MONTH.BUILD or YEAR.MONTH.BUILD-candidate.N (without the tag's prefix); FILE lists the module's
       published releases, one tag name per line (a release whose release workflow run succeeded); --message is the
       annotated tag's message, whose first line must begin "Operator action:"; --at is the build's clock (default now).
-      The published list, as the workflows read it (repository and workflow file of the module: sdd-release.yml,
-      kit-release.yml):
-        gh api --paginate "repos/OWNER/REPO/actions/workflows/sdd-release.yml/runs?event=push&status=success" \\
-          --jq '.workflow_runs[].head_branch' > published.txt
-      Exit 0 with no problem, 1 with one line per problem.
+{published_list}      Exit 0 with no problem, 1 with one line per problem.
   python3 sdd/tools/release_names.py shell-tag < TAGS
       of the apps-v* tags on the commit checked out (stdin, one per line), the one a shell build takes: the highest
       candidate number of the newest build, so a candidate retried on the same commit takes the retry (T-VER01-04)
@@ -39,6 +35,15 @@ next candidate number of the same build. Standard library only (Python 3.10+).
 """
 import argparse, textwrap, re, sys
 from datetime import datetime, timezone
+
+# How the workflows read the published list (repository and workflow file of the module): the docstring and the help of
+# `check` print this one text (kitfollow-review-lows: the help no longer slices the docstring)
+PUBLISHED_LIST = """      The published list, as the workflows read it (repository and workflow file of the module: sdd-release.yml,
+      kit-release.yml):
+        gh api --paginate "repos/OWNER/REPO/actions/workflows/sdd-release.yml/runs?event=push&status=success" \\
+          --jq '.workflow_runs[].head_branch' > published.txt
+"""
+__doc__ = __doc__.replace("{published_list}", PUBLISHED_LIST)
 from pathlib import Path
 
 PREFIX = {"sdd": "sdd-v", "kit": "kit-v", "apps": "apps-v"}
@@ -133,8 +138,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Check a release name YEAR.MONTH.BUILD and its tag message.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     # the help names the command that makes --published, as the docstring above gives it (EV1-06 of the SDD-VER-01 review)
-    c = sub.add_parser("check", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=textwrap.dedent(
-        __doc__[__doc__.index("      The published list"):__doc__.index("published.txt") + len("published.txt")]))
+    c = sub.add_parser("check", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=textwrap.dedent(PUBLISHED_LIST))
     c.add_argument("--module", required=True, choices=sorted(PREFIX))
     for k in ("--name", "--published", "--message"): c.add_argument(k, required=True)
     c.add_argument("--at", help="the build's clock, ISO 8601 with an offset (default: now)")

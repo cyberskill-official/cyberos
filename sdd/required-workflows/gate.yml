@@ -412,7 +412,7 @@ jobs:
             shard_a: "4,11,17/24"
             tests_a: sdd/tools/test_archive_evidence.py sdd/tools/test_status.py
             shard_b: "1,12,16/24"
-            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
+            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_names.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
           - part: 3
             shard_a: "2,8,10,22,23/24"
             tests_a: sdd/tools/test_status.py
@@ -503,7 +503,7 @@ jobs:
             shard_a: "4,11,17/24"
             tests_a: sdd/tools/test_archive_evidence.py sdd/tools/test_status.py
             shard_b: "1,12,16/24"
-            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
+            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_names.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
           - part: 3
             shard_a: "2,8,10,22,23/24"
             tests_a: sdd/tools/test_status.py

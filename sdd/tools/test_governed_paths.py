@@ -42,7 +42,7 @@ GOVERNED = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md"]
 
 # The gate split of 2026-10-19: the jobs gate must require, and the tool tests each Python job runs
 MANDATORY = ("governed-paths", "secret-preflight", "app", "records", "tool-tests", "tools-py310", "semgrep")
-MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "audit_exception", "kit", "release_notes",
+MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "audit_exception", "kit", "release_notes", "release_names",
                                                      "kit_install", "kit_release", "sdd_release", "governed_paths"))
 STATUS = "sdd/tools/test_status.py"
 # CI speed (2026-12-06): each tool-test job runs its tests on four runners, two processes on each, from a matrix of four
