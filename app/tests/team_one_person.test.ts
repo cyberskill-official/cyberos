@@ -126,6 +126,12 @@ describe("Assessments and proofs, one person (AC-TEAM-01, REQ-TEAM-04)", () => {
     await t.independentReview(project, sub, A, "Reviewer Bot 2.1", "delivery");
     const a = await t.accept(sub, A, { contract: k.contract_id, run: named });
     expect(a).toMatchObject({ status: "accepted", override_id: null, generated_scope: { condition: "proof", proof_id: p.proof_id } });
+    // counted-proof-decided (0220): a later fail of the run does not replace the proof that the decided version's decision counted
+    await new Promise((r) => setTimeout(r, 2));
+    const later = await t.prove(named, A, "fail");
+    expect(later.status).toBe("fail");
+    expect(await t.counted(named, sub)).toBe(p.proof_id);
+    expect(await view()).toMatchObject({ proof: { verdict: "pass" } });
   });
 });
 
