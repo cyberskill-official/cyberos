@@ -139,14 +139,14 @@ The fix work is tracked by open item lows-fix-batches (owner analyst, due before
 
 ## S1 answers (DEC-540)
 
-Stephen answered the 18 S1 questions on 2026-12-17, between about 16:35 and 16:45 +07, by AskUserQuestion in the coordinator session. He chose the recommended option on each. The questions were in Vietnamese and in business language. This section replaces the S1 entries of the batch plan and of the item rows above. Where a part goes now:
+Stephen answered the 18 S1 questions on 2026-12-17, between about 16:35 and 16:47 +07, by AskUserQuestion in the coordinator session. He chose the recommended option on each. The questions were in Vietnamese and in business language; the text that he saw, with each option and his answers, is in sdd/records/evidence/s1-questions-2026-12-17.md. This section replaces the S1 entries of the batch plan and of the item rows above. Where a part goes now:
 
 | Q | item and part | answer | goes to |
 |---|---|---|---|
-| Q1 | pr348-review-lows L-1, pr351-review-lows L-2 | a journal break is settled by a new anchor tied to an incident record | D1 (one migration, Stephen pushes); the settle step in R1 if the approved text names none, and in runbook section 3 (N1) |
+| Q1 | pr348-review-lows L-1, pr351-review-lows L-2 | a journal break is settled by a new anchor tied to an incident record | D1 (one migration, Stephen pushes); R1 (the settle step); runbook section 3 (N1) |
 | Q2 | pr363-review-lows #4 | S's operator-confirmed origin counts as trusted provenance, stated in text | R1 (REQ-EXP-04 wording) |
 | Q3 | pr367-review-lows postal and mail addresses | the deny list also holds the known postal and mail addresses of CyberSkill | D1: sdd_release.py is a tool (`tool_path`), so the change is dangerous; it is not an N1 change |
-| Q4 | pr500-review-lows L-2, ver01-review-lows L-6 | new and changed refusals carry a code | N1 for the installer (preflight.mjs:208-209, cli.mjs:103); D1 for sdd_release.py:567-570; pr500-review-lows changes from defer to fix |
+| Q4 | pr500-review-lows L-2, ver01-review-lows L-6 | new and changed refusals carry a code | pr500 L-2 (lines at cef50d3e5): N1 for the installer refusals, the candidate_number refusals of verifyRelease (preflight.mjs:213 to 221) and the --target refusal of main (cli.mjs:273); D1 for the sdd_release.py refusals in members (:538, :568) and verify (:617 to 621), a tool. ver01 L-6: D1 for sdd/tools/release_names.py, a tool; N1 for check_build.sh (fail, :29), if L-6 touches it. pr500-review-lows changes from defer to fix |
 | Q5 | kitfollow-review-lows L-3 | each deletion of a refused release tag (DEC-325) is one progress row with the tag, the commit, the refusal and the time | closed by DEC-540 |
 | Q6 | dist01-run3-guide-fixes-lows d part | the stop before any write on a transient Auth error is accepted | closed by DEC-540 |
 | Q7 | day01-review-lows L-4 | the mail values stay in the configuration file with the separate `notices verify` command | R1 (REQ-DIST-05 item 2 follows ADR-012 point 5) |
@@ -157,13 +157,15 @@ Stephen answered the 18 S1 questions on 2026-12-17, between about 16:35 and 16:4
 | Q12 | pr357-review-lows L-4 | the agent checks the blob store, read-only | closed with the check of 2026-12-17 16:55 +07 (below) |
 | Q13 | staging-leftover-objects, pr350-review-lows d part | the agent deletes the six evidence objects and the e2e-pending users on staging now, with the staging service-role key that Stephen gives for one use | the agent's act: s1-staging-cleanup |
 | Q14 | pr364-review-lows R2 L1 | Stephen runs a prepared read-only query on main | Stephen's act: s1-main-alias-query |
-| Q15 | pr364-review-lows R2 N7 | the agent drops the old first_owner(uuid, uuid) on staging and preview by hand, stated in the records | the agent's act: s1-old-overload-drop |
+| Q15 | pr364-review-lows R2 N7 | the agent drops the old first_owner(uuid, uuid) on staging and preview by hand, outside a migration, stated in the records | the agent's act: s1-old-overload-drop. A service-role API key cannot run DROP FUNCTION, so the drop needs a database connection for staging and one for preview that Stephen gives for one use, or Stephen runs the prepared statement s1-q15-drop-old-overload.sql (coordinator scratchpad) himself; it does not use the key of s1-staging-cleanup |
 | Q16 | dotgithub26-l2, dotgithub-readme-codeowners | Stephen makes the one prepared commit in cyberskill-official/.github | Stephen's act; the two open items stay as they are (owner analyst prepares, Stephen commits) |
 | Q17 | dist01-ev7-01 | Stephen pushes the sdd-v1.0.0 tag himself after its five gating items close | Stephen's act; the owner of dist01-ev7-01 changes to Stephen |
-| Q18 | sm-batch-b-review-lows, h2-loaded-rows-check | the H2 check runs at the main cut-over | Stephen's act at the main cut-over; h2-loaded-rows-check stays as it is |
+| Q18 | sm-batch-b-review-lows, h2-loaded-rows-check | the H2 check runs at the main cut-over | the H2 check runs at the main cut-over, just before 0102 goes to main; h2-loaded-rows-check stays as it is |
 
-Reading of DEC-513 for Q13 and Q15: DEC-513 stops the staging and production deploy of the entitlement work until entitlement-issuer closes. Deleting test data and dropping an unused function on staging are not that deploy, so they can go now.
+Reading of DEC-513 for Q13 and Q15: DEC-513 stops the staging and production deploy of the entitlement work until entitlement-issuer closes. Deleting test data and dropping an unused function on staging are not that deploy, so they can go now. This reading is narrower than the question of DEC-537, which said that DEC-513 blocks every staging deploy. It does not open a migration push to staging: from 0174 on, the push includes 0175_entitlement.sql, so run01-staging stays blocked.
 
 Q12 evidence (read-only, Vercel CLI signed in by Stephen on the CyberSkill team, about 16:55 +07, as the coordinator reports it): `vercel blob list-stores` shows one store, cyberos-blob, active, region sin1, private, 0 files, connected to no project; `vercel project ls` shows cyberos-preview as the only cyberos project; `vercel env ls` on cyberos-preview shows no variable with BLOB in its name. So the store is not on Preview, which is what pr357 L-4 asked. Observation, not a finding: the store is also connected to no Production project and holds no files, so no backup has written to it yet. The Blob wiring is part of plan02-operator-wiring (owner Stephen).
 
 Items closed by DEC-540: dotgithub-unattributed-approval. The other items above stay open until their last part closes. Items opened: s1-staging-cleanup, s1-old-overload-drop, s1-main-alias-query.
+
+Counts after DEC-540 (they replace the counts line near the top): pr500-review-lows, ux01-walk-lows and installer-release-version change from defer to fix, and dotgithub-unattributed-approval (a defer) closes. So close-now 6, fix 80, defer 5, closed by DEC-540 1 (92 items). The 5 defers are dist01-ev7-01, dotgithub-readme-codeowners, dotgithub26-l2, sm-batch-b-review-lows and staging-leftover-objects.
