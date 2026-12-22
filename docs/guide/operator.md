@@ -33,7 +33,7 @@ npm install -g supabase@2.119.0 vercel@58.5.1
 ```
 
 **The release**: two files you receive through the private channel your licence grant names: the archive `sdd-YEAR.MONTH.BUILD.tar.gz`
-and its signature `sdd-YEAR.MONTH.BUILD.tar.gz.sig`. The installer checks the signature against the signer key it carries before it
+and its signature `sdd-YEAR.MONTH.BUILD.tar.gz.sig` (for a release candidate, `sdd-YEAR.MONTH.BUILD-candidate.N.tar.gz` and its `.sig`). The installer checks the signature against the signer key it carries before it
 opens any connection; a changed byte anywhere refuses the release. Because that key travels inside the archive, check it
 yourself first, against the signer's fingerprint given to you with your grant (section 4).
 
@@ -307,7 +307,7 @@ email. It grants nothing else: the people who may record rule overrides keep tha
 Upgrades are forward-only and happen only when you run them: nothing updates itself. Read the new release's notes first:
 their first line says whether you must act before upgrading, after upgrading or not at all, and why; the rest lists the
 migrations, configuration changes and security fixes. The person who runs it is the organization's administrator, named by
-email (admin@example.org below shows the form only), and names the target version, which must be the release given (a release candidate, for CyberSkill's own and
+email (admin@example.org below shows the form only: use the address of an administrator of your installation), and names the target version, which must be the release given (a release candidate, for CyberSkill's own and
 test installations only, is named with its number, `YEAR.MONTH.BUILD-candidate.N`, as its tag and the preflight line name it):
 
 ```bash
@@ -639,7 +639,7 @@ The installer verifies the file's signature before it connects. Then the databas
 node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator admin@example.org --target YEAR.MONTH.BUILD --backup backups/before-YEAR.MONTH.BUILD --config install.env --installation-id 0b6f2c1e-6a1d-4c3e-9f7a-2d5b8e4c1a90 --entitlement entitlement.json
 ```
 
-Replace the example id with the id that the first run printed, in lower case. The installer verifies the file before the backup, and refuses a file that names another id. The upgrade stores the id and installs the file after the migrations. To go on with only the core, give `--entitlement core` in place of the file, and install a file later with the `entitlement` command above. `--installation-id` and `--entitlement` go together, and only for this one upgrade. For a later upgrade, use the `entitlement` command. While this release holds no entitlement key, use `--entitlement core`.
+Use the address of an administrator of your installation in place of admin@example.org. Replace the example id with the id that the first run printed, in lower case. The installer verifies the file before the backup, and refuses a file that names another id. The upgrade stores the id and installs the file after the migrations. To go on with only the core, give `--entitlement core` in place of the file, and install a file later with the `entitlement` command above. `--installation-id` and `--entitlement` go together, and only for this one upgrade. For a later upgrade, use the `entitlement` command. While this release holds no entitlement key, use `--entitlement core`.
 
 **A restore into a new project.** A restore (section 7) onto a new Supabase project is a new installation: it gets a new installation id of its own. The restore report shows it in the step `installation id`. The entitlement files in the backup name the old id, so they do not verify on the new project, and only the core is on after the restore. Ask the entitlement issuer for a file for the new id, then install it with the `entitlement` command.
 
