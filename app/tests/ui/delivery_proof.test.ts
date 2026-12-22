@@ -29,7 +29,7 @@ let pkg: string; let delivery: string; let named: string; let unnamed: string;
 const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: delivery }) }));
 // the one named run, by its place and name, never its id (review M-4 of N2); the unnamed run never has a control
 const NAMED = "1. clean-regeneration run recorded by ";
-const control = (_run: string) => `aria-label="Proof verdict for ${NAMED}`;
+const CONTROL = `aria-label="Proof verdict for ${NAMED}`;
 const proofItems = async (actor: string) => ((await q("resume_view", [actor])) as unknown as { projects: Array<{ project_id: string; waiting: Array<{ kind: string; label: string; href: string }> }> })
   .projects.find((p) => p.project_id === state.project)!.waiting.filter((w) => w.kind === "proof");
 const post = (run: string, verdict: string, notes: string, units: string[]) => {
@@ -70,7 +70,7 @@ describe("a regeneration proof is recorded on the delivery page (AC-61)", () => 
     expect(who).not.toBe("");
     const name = `${NAMED}${who}`;
     expect(html).toContain(`${name} <details class="app-inline-block"><summary>run id</summary><code>${named}</code></details>, for commit p1`);
-    expect(html).toContain(control(named));
+    expect(html).toContain(CONTROL);
     expect(html).toContain(`<button aria-label="Record proof for ${name}">Record proof</button>`);   // names its run (review round 1)
     expect(html).toContain(`aria-label="Proof notes for ${name}"`);
     expect(html).toMatch(new RegExp(`aria-label="Generated units the proof of ${name.replace(/[.]/g, "\\.")} covers"[^>]*>.*<option value="${UNIT}">`));
@@ -84,7 +84,7 @@ describe("a regeneration proof is recorded on the delivery page (AC-61)", () => 
     const item = html.slice(html.lastIndexOf(`${name} <details`));
     expect(item.slice(0, item.indexOf("</li>"))).not.toMatch(/\b(C|DEC|AC|REQ)-\d/);   // plain words on screen (REQ-UI-02)
     for (const who of [U.demo, U.stephen]) {          // the run's creator; a member who is not the evidence reviewer
-      as(who); expect(await page()).not.toContain(control(named));
+      as(who); expect(await page()).not.toContain(CONTROL);
     }
   });
 
@@ -101,7 +101,7 @@ describe("a regeneration proof is recorded on the delivery page (AC-61)", () => 
     expect(stored).toEqual({ run_manifest_id: named, assessed_by: R, verdict: "pass", notes: "regenerated cleanly" });
     expect((await state.db!.query<{ n: number }>(`select count(*)::int as n from coverage_units where unit = $1 and last_proof_id = $2`, [UNIT, r.body.proof_id])).rows[0].n).toBe(1);
     const html = await page();
-    expect(html).not.toContain(control(named));
+    expect(html).not.toContain(CONTROL);
     expect(html).toContain("proof <strong>pass</strong> by the evidence reviewer reviewer@example.test");
     expect(await proofItems(R)).toEqual([]);
   });

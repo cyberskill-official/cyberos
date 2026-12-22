@@ -15,8 +15,6 @@ type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migrations 0026 and 0079). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
   runs: ScopeRun[] };
-// run names are shared with the server page, so they live in @/ui/outcomes (a server page cannot call a client module's function)
-export { placedRun, runName, runOption } from "@/ui/outcomes";
 // Raise a finding (any member), resolve or reopen one (the approver or
 // the raiser; the page passes only the findings the caller may resolve) (T-GUI04-02, T-EVID01-05). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):

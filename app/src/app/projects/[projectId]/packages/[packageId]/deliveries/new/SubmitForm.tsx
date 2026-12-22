@@ -6,12 +6,11 @@ import { useRef, useState, type ReactNode } from "react";
 import { useActionStatus, useIntentSend, useLeaving } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
-import { normCommit, putStored, runPlaces, sameCommit } from "@/ui/outcomes";
+import { normCommit, placedRun, putStored, runPlaces, sameCommit } from "@/ui/outcomes";
 import { RunId } from "@/ui/RunId";
 import { parseResultFile, type ResultFill } from "@/handoff/result";
 import { ZONE, badTimeRefusal, fromZoneInput, when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
-import { placedRun } from "@/ui/outcomes";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };

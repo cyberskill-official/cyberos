@@ -1,8 +1,7 @@
 // ux01-04-review-lows: the delivery screen named a run by a cut identifier ("run 1a2b3c4d"). A run in a sentence or an option is
 // named by its kind and who recorded it, never by its identifier (REQ-UI-05 (4)).
 import { describe, it, expect } from "vitest";
-import { runName, runOption } from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ReviewActions";
-import { placedRun, runPlaces } from "@/ui/outcomes";
+import { placedRun, runName, runOption, runPlaces } from "@/ui/outcomes";
 
 const run = { id: "1".repeat(8) + "-0000-0000-0000-000000000000", kind: "clean-regeneration", recorded_by: "demo@example.test", output_commit: "a".repeat(40), assessment: null };
 

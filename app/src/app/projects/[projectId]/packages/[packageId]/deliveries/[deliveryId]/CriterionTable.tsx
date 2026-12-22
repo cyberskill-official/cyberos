@@ -20,7 +20,7 @@ function AssessControl({ projectId, submissionId, submissionSha, criterion, atta
   return (
     <div className="app-fields">
       <select aria-label={`Verdict on ${criterion}`} value={verdict} onChange={(e) => setVerdict(e.target.value)}><option value="satisfied">satisfied</option><option value="not_satisfied">not satisfied</option></select>{" "}
-      <input aria-label={`Rationale for ${criterion}`} value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" className="app-w-fill" />{" "}
+      <input aria-label={`Rationale for ${criterion}`} value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" className="app-w-full" />{" "}
       <button {...(primary ? PRIMARY : {})} disabled={busy || !rationale.trim()}
         onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/assessments`, body: { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale } }, "Assessment recorded.", { onOk: () => setRationale("") })}>Record the assessment of {criterion}</button>
       {attachments.length > 0 && <div><small>{attachments.length === 1 ? "Attachment: " : "Attachments: "}</small>{attachments.map((sha) => <EvidenceLink key={sha} projectId={projectId} sha={sha} criterion={criterion} />)}</div>}

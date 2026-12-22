@@ -130,5 +130,4 @@ p > :is(input, select, textarea, button) { margin-block: var(--space-1); }
 /* Field widths: short (an id, a name), medium (a sentence), full (a paragraph or code) */
 .app-w-sm { max-width: 100%; width: 16rem; }
 .app-w-md { max-width: 100%; width: 32rem; }
-.app-w-fill { width: 100%; }
 .app-w-full { width: 100%; }
