@@ -53,7 +53,8 @@ describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
     for (const r of ROLES.filter((x) => x.id !== "rule-override")) expect(r.does, r.id).toMatch(/^On [A-Z]/);
     for (const s of Object.values(STAGES)) if (s.action) expect(ROLES.map((r) => r.does).join(" ")).toContain(s.action);
     expect(acts("member")).toMatch(/On Package: Write the first revision; Open the revision; Submit a delivery; Submit a new version\./);
-    for (const r of ROLES) expect(r.does, r.id).not.toMatch(/STAGES|The stage's action/);
+    for (const r of ROLES) expect(r.does, r.id).not.toMatch(/The next step of the stage/);   // the row's words point to the list; a role names the acts
+    expect(PRIMARY_ACTIONS.filter((r) => /STAGES|\([A-Z]+\)/.test(r.action ?? ""))).toEqual([]);   // help shows the row to a person
   });
   it("each control of the other acts is on a screen of the app (review of N2b, L-5)", () => {
     const src = ["app/admin/AdminActions.tsx", "app/projects/[projectId]/packages/[packageId]/PackageActions.tsx"].map((f) => readFileSync(join(__dirname, "../../src", f), "utf8")).join("\n");

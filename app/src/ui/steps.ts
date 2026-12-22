@@ -223,7 +223,7 @@ export const PRIMARY_ACTIONS: PrimaryRow[] = [
   { screen: "discovery", viewer: "member", when: "a question is open", action: "Record answer" },
   // ponytail: a question and a proposal open at once share the screen, so the queue's proposal item lands behind the answer
   { screen: "discovery", viewer: "member", when: "no question is open, a proposal waits", action: "Apply to draft, else load the newest AI proposal, else discard the first" },
-  { screen: "package", viewer: "member", when: "the stage's actor", action: "The stage's action (STAGES)" },
+  { screen: "package", viewer: "member", when: "the stage's actor", action: "The next step of the stage, as the list of stages says" },
   { screen: "package", viewer: "member", when: "another person takes the next step", action: null },
   { screen: "revision", viewer: "member", when: "draft", action: "Mark ready for plan approval" },
   { screen: "revision", viewer: "member", when: "draft, no contribution declared", action: "Declare the contribution" },
