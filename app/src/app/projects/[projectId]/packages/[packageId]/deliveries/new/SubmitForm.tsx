@@ -77,7 +77,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       }
       if (!current()) return;
       setE(i, { object_sha256: sha256 });
-      say(<>bound {sha(sha256)} ({file.size} bytes)</>);
+      say(<>bound {sha(sha256, "file fingerprint")} ({file.size} bytes)</>);
     } catch (e) { say(`Not attached: ${e instanceof Error ? e.message : "network error"}`); }
     finally { if (current()) setUploading((u) => { const n = { ...u }; delete n[i]; return n; }); }
   }
@@ -150,7 +150,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
               <td>
                 <input type="file" aria-label={`attachment for ${e.criterion_id}`} onChange={(x) => void attach(i, x.target.files?.[0])} />
                 <br /><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} aria-label={`attachment SHA-256 for ${e.criterion_id}`} placeholder="or the SHA-256 of an attachment already bound" className="app-mono" />
-                {fileAtts[e.criterion_id] && <><br /><small>The result file names: {fileAtts[e.criterion_id].map((a, k) => <span key={k}>{k > 0 ? ", " : ""}{a.path} {sha(a.sha256)}</span>)}; attach it here.</small></>}
+                {fileAtts[e.criterion_id] && <><br /><small>The result file names: {fileAtts[e.criterion_id].map((a, k) => <span key={k}>{k > 0 ? ", " : ""}{a.path} {sha(a.sha256, `${a.path} fingerprint`)}</span>)}; attach it here.</small></>}
                 <small role="status">{att[i] && <><br />{att[i]}</>}</small>
               </td>
               <td>

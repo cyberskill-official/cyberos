@@ -51,6 +51,13 @@ describe("delivery and submit screens (PGlite)", () => {
     expect(html).toMatch(/data-stage="delivery-review"><strong><a href="\/help\?stage=delivery-review#stage-delivery-review">Delivery in review<\/a>\.<\/strong>/);
   });
 
+  // ux01-07 review: each fingerprint's summary names what it is, so a screen reader does not hear "fingerprint" many times
+  it("no fingerprint summary is a bare 'fingerprint'; the revision fingerprint is named", async () => {
+    as(R);
+    const html = await page();
+    expect(html).not.toContain("<summary>fingerprint</summary>");
+    expect(html).toContain("<summary>revision fingerprint</summary>");
+  });
   it("the evidence reviewer's primary action is the next criterion to assess, and moves on as each is assessed", async () => {
     as(R);
     const latest = (await q("delivery_view", [delivery, R])).submissions.find((s: { is_latest: boolean }) => s.is_latest);
