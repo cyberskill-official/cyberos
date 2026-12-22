@@ -82,12 +82,14 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await page.getByLabel("Task 1 criteria covered").fill(ids.join(", "));
   await page.getByLabel("Policy version").fill("CONST-SDD-001 v0.4");
   await page.getByRole("button", { name: "Create revision", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — draft/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Revision #1", exact: true })).toBeVisible();   // which revision
+  await expect(page.locator("h1 + p.app-stage")).toHaveText("Status: draft");   // its status, the line under the heading
   at.rev = idOf("revisions"); await stageAcross("drafting");
   await page.getByRole("button", { name: "Declare" }).click();
   await expect(page.getByText("All readiness checks pass.")).toBeVisible();
   await page.getByRole("button", { name: "Mark ready for plan approval (Gate 1)" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — ready/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Revision #1", exact: true })).toBeVisible();   // which revision
+  await expect(page.locator("h1 + p.app-stage")).toHaveText("Status: ready for plan approval");   // its status, the line under the heading
   await observe(page, "developer", "revision-ready", true);   // ready, no review on this content: Record review
   await stageAcross("plan-approval");
   await harness.shot(page, "revision-ready");

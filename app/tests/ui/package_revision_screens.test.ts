@@ -48,6 +48,9 @@ describe("package and revision screens (PGlite)", () => {
 
   it("a draft revision: the same stage statement, five sections at most, Mark ready primary once it can be marked", async () => {
     let html = await revisionPage();
+    // the heading names the revision only; its status is the line under it, in the words of revisionStatusText (review of N2)
+    const heading = (status: string) => `<h1>Revision #1</h1><p class="app-stage">Status: <strong class="app-upper">${status}</strong></p>`;
+    expect(html).toContain(heading("draft"));
     expect(stageOf(html)).toEqual(stageOf(await packagePage()));
     expect(h2(html)).toEqual(["Content", "Before approval", "Plan approval", "Exports", "More"]);   // the toolkit export is offered on a draft too
     expect(primaries(html)).toEqual(["Declare the contribution"]);   // the readiness blocker left is the missing contribution: declaring it is the act (F-UX-01)
@@ -63,6 +66,7 @@ describe("package and revision screens (PGlite)", () => {
     await q("mark_ready", [rev.revision_id, rev.content_sha256, U.demo, rid()]);
     as(U.stephen);
     let html = await revisionPage();
+    expect(html).toContain(`<h1>Revision #1</h1><p class="app-stage">Status: <strong class="app-upper">ready for plan approval</strong></p>`);
     expect(stageOf(html)?.[0]).toBe("plan-approval");
     expect(primaries(html)).toEqual([expect.stringMatching(/^Approve this plan .* \(Gate 1\)$/)]);
     as(U.demo);

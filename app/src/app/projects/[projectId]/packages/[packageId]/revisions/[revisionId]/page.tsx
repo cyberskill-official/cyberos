@@ -36,7 +36,10 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: `/projects/${projectId}/packages/${packageId}`, label: names.pkg },
       { href: `/projects/${projectId}/packages/${packageId}/revisions/${revisionId}`, label: `Revision #${v.revision.rev}` }]}>
-      <h1>Revision #{v.revision.rev} — <span className="app-upper">{revisionStatusText(v.revision.status)}</span></h1>
+      {/* the status under the heading, in the stage line of the package and delivery pages: the heading keeps five words or fewer,
+          and a screen reader reads the status next, at the start of the page (sm-audit-lows status words; review of N2) */}
+      <h1>Revision #{v.revision.rev}</h1>
+      <p className="app-stage">Status: <strong className="app-upper">{revisionStatusText(v.revision.status)}</strong></p>
       {(v.revision.id === v.current_approved_revision || v.revision.out_of_date) && <p><strong>{v.revision.id === v.current_approved_revision ? "The current approved revision." : ""}{v.revision.out_of_date ? " Out of date (superseded scope: its predecessor is no longer the current approved revision)." : ""}</strong></p>}
       <p data-purpose>One exact revision of the plan, read and approved at <Term offered={OWN_MODULE_SCREEN}>Plan approval (Gate 1)</Term>.</p>
       <details className="app-inline-block"><summary>Subject fingerprint</summary><code>{v.revision.content_sha256}</code></details>
