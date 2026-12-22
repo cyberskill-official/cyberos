@@ -11917,7 +11917,8 @@ AS $function$
 declare v text;
 begin
   if to_regclass('supabase_migrations.schema_migrations') is null then return null; end if;
-  execute 'select max(version) from supabase_migrations.schema_migrations' into v;
+  -- a static read, planned only when the table exists (plpgsql resolves a table when the statement first runs), so no dynamic SQL
+  select max(version) into v from supabase_migrations.schema_migrations;
   return v;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.ops_schema_migration() TO service_role;
