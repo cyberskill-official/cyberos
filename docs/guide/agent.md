@@ -59,5 +59,5 @@ The stop points of item 1 of "How agents work" below are a working rule (DEC-328
 
 - The session that starts a helper sets the helper's model and effort from this table; the definitions under `.claude/agents/` carry the same values.
 - An implementer or analyst session is started on its row's model (`/model`); a session cannot change its own.
-- Work that fails twice, or that a review marks high, is redone one step up. The table saves effort on routine work; it does not replace the independent review (C-37).
+- Work that fails twice, or that a review marks high, is redone one step up. When the same fix fails two times, stop, name the assumption that can be wrong, and test it before the next edit. The table saves effort on routine work; it does not replace the independent review (C-37).
 - Model names change. When one does, change this table and the definitions in the same commit.
