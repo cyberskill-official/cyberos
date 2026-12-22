@@ -1,7 +1,7 @@
 ---
 id: REC-GATE2-FORMAT
 title: Bootstrap record format, completed — evidence review, Gate 2 verdict, handover verification
-version: 0.1 (2026-10-04)
+version: 0.2 (2026-12-23; the deviations line of section 1 and the deviation rulings of section 4)
 derives_from: T-BOOT-05 (bootstrap record format, drafted in sdd/records/gate1-package-and-review.md) completed by T-EVID01-04; constitution C-10, C-11, C-12, C-15, C-32, C-34, C-35, C-36, C-40; spec §6 "Gate 2 accept" row, REQ-ACC-07, REQ-J05-02…04, AC-16, AC-17, AC-19, AC-41, AC-42; tasks §15 "First Gate 2" and "Gate 2 record format"; ADR-007 §8; DEC-013, DEC-051, DEC-061, DEC-067, DEC-068, DEC-070, DEC-072, DEC-073
 audience: Demo (evidence reviewer and second reviewer), Stephen Cheng (approver), the analyst session that records the entries
 ---
@@ -33,6 +33,7 @@ staging reports:    one line per run: <commit> · report-sha256:<64-hex> · <cou
 migrations:         <files> · staging <PRG id> · main <main-schema row | not pushed>
 generated scope:    changed units · coverage-inventory version checked · proof (contract, run manifest, assessment) or "not applicable"
 GOD overrides:      none | <override id, rule, subject digest>
+deviations:         none | (1) <what differs from the approved text or this format, its rows, and the ruling it needs, if any> (2) <…>
 <!-- END DELIVERY MANIFEST -->
 ```
 
