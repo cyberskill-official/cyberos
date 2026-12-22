@@ -75,6 +75,12 @@ export function formToContent(f: RevisionFormState): Record<string, unknown> {
     ...(nonGoals.length ? { non_goals: nonGoals } : {}) };
 }
 
+/** The address without the arrival's fromDraft parameter (ux01-05 review: a reload filled the form again over the edits). */
+export function withoutFromDraft(href: string): string {
+  const u = new URL(href); u.searchParams.delete("fromDraft");
+  return u.pathname + u.search + u.hash;
+}
+
 export function RevisionForm({ projectId, packageId, currentApproved, revisions, drafts, initial, fillFrom = null, primary = false }: {
   projectId: string; packageId: string; currentApproved: string | null; revisions: Array<{ id: string; rev: number; status: string; content: unknown }>;
   drafts: Array<{ draft_id: string; title: string }>; initial?: RevisionFormState;
@@ -97,6 +103,9 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
     const r = await api(`/api/v1/projects/${projectId}/drafts/${draft}`);
     if (!r.ok) { s.fail(refusal(r, "Not filled: ")); return; }
     setForm((f) => draftToForm({ title: r.data.title, ...obj(r.data.current?.content) }, f));
+    // the address loses fromDraft, so a reload keeps the person's edits and does not fill again (ux01-05 review); the history API
+    // changes only the address, never the page's props, so the open form stays open
+    window.history.replaceState(window.history.state, "", withoutFromDraft(window.location.href));
     s.say("Filled from the draft's latest version; review it, then create the revision.");
   });
   // arriving from the draft's screen: fill once from that draft, as the "Fill the form from draft" button does
