@@ -844,8 +844,11 @@ def main(argv=None):
             files, links = members(a.version, head, a.app_build, generated_catalog(), generated_notes(a.notes_from, head, operator), a.candidate, since)
             data = archive_bytes(files, links)
             out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-            (out / f"sdd-{a.version}.tar.gz").write_bytes(data)
-            print(f"sdd-{a.version}.tar.gz sha256 {hashlib.sha256(data).hexdigest()}")
+            # one archive name for each tag (candidate-numbering-lows): sdd-X.Y.Z.tar.gz for a release and
+            # sdd-X.Y.Z-candidate.N.tar.gz for candidate N, as the workflow's archive job names it
+            name = f"sdd-{a.version}" + (f"-candidate.{a.candidate}" if a.candidate is not False else "") + ".tar.gz"
+            (out / name).write_bytes(data)
+            print(f"{name} sha256 {hashlib.sha256(data).hexdigest()}")
         elif a.cmd == "unpack-app":
             print(f"unpacked {unpack_app(a.tar, a.project)} members of the application build into {a.project}")
         else:

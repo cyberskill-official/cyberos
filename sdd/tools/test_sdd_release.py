@@ -557,25 +557,28 @@ class Signing(unittest.TestCase):
             finally: sys.stdout = old
         finally: sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes, sdd_release.now = real
         self.assertEqual(rc, 0)
-        data = (out / "sdd-2027.1.1.tar.gz").read_bytes()
+        # candidate-numbering-lows: one archive name for each tag; a candidate's names its number, as the workflow's archive job does
+        self.assertEqual(sorted(p.name for p in out.iterdir()), ["sdd-2027.1.1-candidate.12.tar.gz"])
+        data = (out / "sdd-2027.1.1-candidate.12.tar.gz").read_bytes()
+        self.assertIn("sdd-2027.1.1-candidate.12.tar.gz sha256 ", buf.getvalue())
         with tarfile.open(fileobj=io.BytesIO(data)) as t:   # T-VER01-03: the notes begin with the tag's operator-action line
             self.assertTrue(t.extractfile("release-notes.md").read().startswith(b"Operator action: none; no migration.\n\n"))
         self.assertIn(hashlib.sha256(data).hexdigest(), buf.getvalue())
         sig = self.d / "a.sig"; sig.write_bytes(sign(self.d, self.key, data, sdd_release.NAMESPACE))
         pub = self.d / "signer.pub"; pub.write_text("# the pinned signer, commented as app/installer/signer.pub is\n" + self.signer + "\n")
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1-candidate.12.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("verified sdd 2027.1.1-candidate.12 release candidate", r.stdout)
         pub.write_text(self.signer + "\n" + self.other_signer + "\n")   # two key lines: which one is meant is not guessed
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1-candidate.12.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1); self.assertIn("exactly one key line", r.stderr)
         pub.write_text("\ufeff# saved with a byte-order mark, as some editors do\n" + self.signer + "\n", encoding="utf-8")
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1-candidate.12.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         pub.write_text("# only comments\n")
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1-candidate.12.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1); self.assertIn("no key line", r.stderr)
 
@@ -728,6 +731,9 @@ class Workflow(unittest.TestCase):
         self.assertIn("tags=$(git tag -l 'sdd-v*' --merged \"$GITHUB_SHA^\" --sort=-v:refname)\n", n)   # its own assignment: a failure fails
         self.assertNotIn("|| echo ef1722a7", n); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", n); self.assertNotIn("head -n", n)
         self.assertIn('flag=; if [ -n "$CANDIDATE" ]; then flag="--candidate $CANDIDATE"; fi', a)
+        # candidate-numbering-lows: the job names the archive as sdd_release.py main writes it
+        self.assertIn('file="sdd-$VERSION.tar.gz"; if [ -n "$CANDIDATE" ]; then file="sdd-$VERSION-candidate.$CANDIDATE.tar.gz"; fi', a)
+        self.assertIn('sha256sum "$RUNNER_TEMP/release/$file"', a); self.assertIn("file: ${{ steps.archive.outputs.file }}", a)
 
     def test_the_archive_job_runs_no_application_code_before_the_catalog(self):   # review round 2 of the catalog, M-2
         """vercel build runs the application's source, an ordinary change. It runs in build, which passes only a tar of
