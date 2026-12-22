@@ -2805,7 +2805,7 @@ g2 = [v for v in verdicts if v[1] == "2"]
 print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")
 
 h("Rules for this session")
-for r in ("Status is what the logs say; there is no handoff file. Append, never edit, merged DEC-/PRG- rows; on a branch not yet merged, a row may be corrected before its first merge, with the correction stated in a row of that branch (DEC-178); a literal '|' in a cell is written \\|.",
+for r in ("Status is what the logs say; there is no handoff file. Append DEC-/PRG- rows; never edit a merged row. You can correct a row in place before its first merge; a row of the same branch then states the correction (DEC-178). A literal '|' in a cell is written \\|.",
           "Approved subject paths are immutable; propose changes as a new revision for a new Gate 1.",
           "Decisions the log resolves are not re-asked; the standing register says what is in force. When a decision is needed, ask it with options, trade-offs and a recommendation.",
           "Every new DEC row is reflected in sdd/records/standing.md in the same session (this tool fails otherwise).",

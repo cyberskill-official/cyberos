@@ -326,16 +326,19 @@ def workflow_jobs(text):
 
 def gate_prelude(text):
     """(top-level settings, the governed-paths job, how gate requires it, the secret-preflight job, the records job) of a workflow text,
-    each None when absent: the units whose change is an enforcement change (review 6138206684 M1). Top-level: every key
-    but jobs (env, defaults, permissions, on). The governed-paths job: the whole job, its keys and every step, since the
-    check runs there alone and nothing else shares its runner. The secret-preflight job: the whole job too, since every
-    job that runs the repository's code waits for it (its own keys alone would let the scan be emptied). The records job:
-    the whole job, since its steps are the records check and the refusal of the kit's off setting, and a pull request that
-    drops or weakens one of them changes what gate enforces (kitoff04-l4). How gate
-    requires it: gate's own keys (if, needs, env and the rest) and its steps up to and including the first that reads
-    needs.governed-paths (all of them when none does), so moving, weakening or removing that requirement, or putting a
-    step before it, is seen. Comment and blank lines are dropped. This reads the
-    YAML by indentation; it cannot stop a pull request's own workflow, which is what runs (the module docstring)."""
+    each None when absent: the units whose change is an enforcement change (review 6138206684 M1).
+    - Top-level: every key but jobs (env, defaults, permissions, on).
+    - The governed-paths job: the whole job, its keys and every step. The check runs there alone, and nothing else shares
+      its runner.
+    - The secret-preflight job: the whole job. Every job that runs the repository's code waits for it. Its keys alone would
+      not show a scan that a pull request made empty.
+    - The records job: the whole job (kitoff04-l4). Its steps are the records check and the refusal of the kit's off
+      setting. A pull request that drops or weakens one of them changes what gate enforces.
+    - How gate requires the governed-paths job: gate's own keys (if, needs, env and the rest), and its steps up to and
+      including the first that reads needs.governed-paths (all of them when none does). So the function sees a requirement
+      that is moved, weakened or removed, and a step that is put before it.
+    Comment and blank lines are dropped. This reads the YAML by indentation. It cannot stop a pull request's own workflow,
+    which is what runs (the module docstring)."""
     lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
     top, section = [], None
     for l in lines:
