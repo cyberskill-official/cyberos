@@ -20,6 +20,7 @@ import { createServer } from "node:http";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { installTestEntitlement } from "../../tests/test-entitlement.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixed = JSON.parse(readFileSync(join(here, "local.json"), "utf8"));   // shared with e2e/support/env.ts
@@ -44,7 +45,18 @@ async function openDb() {
   }
   await db.exec(`grant select on all tables in schema public to authenticated;`);   // as app/tests/db.ts
   await db.exec(`insert into org_policy (id) values (1) on conflict (id) do nothing;`).catch(() => undefined);
+  await entitleLocal(db);
   return db;
+}
+
+/** The harness entitlement of the vitest suite (tests/test-entitlement.mjs), so SDD is on in the local walks as in the suite
+ *  (since migration 0175 a database with no entitlement file has every module off). Only on the database this process made: an
+ *  in-memory PGlite, never a database with a data folder or a connection to a server. It writes through install_entitlement,
+ *  as the installer does; the application's checks of the entitlement do not change. */
+export async function entitleLocal(db) {
+  if (!(db instanceof PGlite) || db.dataDir !== undefined)
+    throw new Error("local stand-in: the test entitlement is installed only on the in-memory database of this stand-in");
+  await installTestEntitlement(db);
 }
 
 let chain = Promise.resolve();
