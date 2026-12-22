@@ -1,18 +1,18 @@
 ---
 id: REV-SDD-037
-title: Revision v0.37 - change manifest (texts that do not agree with the code, and three small rule choices)
+title: Revision v0.37 - change manifest (texts that do not agree with the code, and four small rule choices)
 date: 2026-12-23
 status: draft, candidate 0. No package commit and no Gate 1 subject yet. The texts of revision v0.36 (spec v0.45, plan v0.50, tasks v0.50; DEC-547) govern. This draft starts from the head of pull request #726 (1dc991d4e) and merges that branch again after its rows get their new numbers.
-derives_from: PRG-4255 (key-action-term, branch impl/lows-n1-2026-12-17); PRG-4260 (ui04-blocked-revision, branch impl/v036-build-2026-12-23); REC-AUDIT-006 DB2-11 (sdd/plan/ops/audit-2026-12-06-state-machines.md:358); owner01-review-lows R1#3 (PRG-1969); pr364-review-lows N8 (PRG-3346); governed-paths-gitmodules (lows batch D1, commits dbac72aa4 and 5d738072b); the open items team12-latest-version (PRG-2540), adr013-holder-id-migration (PRG-3841) and agt01-inbox-setaside (PRG-3162)
+derives_from: PRG-4255 (key-action-term, branch impl/lows-n1-2026-12-17); PRG-4260 (ui04-blocked-revision, branch impl/v036-build-2026-12-23); REC-AUDIT-006 DB2-11 (sdd/plan/ops/audit-2026-12-06-state-machines.md:358); owner01-review-lows R1#3 (PRG-1969); pr364-review-lows N8 (PRG-3346); governed-paths-gitmodules (lows batch D1, commits dbac72aa4 and 5d738072b); the open items team12-latest-version (PRG-2540), adr013-holder-id-migration (PRG-3841) and agt01-inbox-setaside (PRG-3162); lows batch D2 (branch impl/lows-d2-2026-12-23): the review of migration 0221 (settle), answer 3 and low L-2, and the design replay-args-hash
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v037-2026-12-23
 ---
 
-# Revision v0.37 - texts that do not agree with the code, and three small rule choices
+# Revision v0.37 - texts that do not agree with the code, and four small rule choices
 
 ## 0. Id, versions and what governs until Gate 1
 
-Id REV-SDD-037. Proposed versions: spec v0.46, plan v0.51, tasks v0.51. Proposed scope for the Gate 1 verdict: SDD-KEY-01, SDD-UI-01, SDD-GOD-02, SDD-OWNER-01 and SDD-TEAM-01 (only the parts that section 2 names). Until a Gate 1 verdict names this revision, the texts of revision v0.36 govern, and no build work of this revision starts.
+Id REV-SDD-037. Proposed versions: spec v0.46, plan v0.51, tasks v0.51. Proposed scope for the Gate 1 verdict: SDD-KEY-01, SDD-UI-01, SDD-GOD-02, SDD-OWNER-01, SDD-TEAM-01 and SDD-PLAN-02 (only the parts that section 2 names). Until a Gate 1 verdict names this revision, the texts of revision v0.36 govern, and no build work of this revision starts.
 
 The PRG and DEC numbers of this revision are provisional. Pull request #726 gets new row numbers after N1 (#727), N2b and N2 merge. This branch then merges the new head of #726 and takes the next free numbers.
 
@@ -28,6 +28,8 @@ Each item was checked again against its source and against the code of the branc
 | R4 | One lock order for the owner's acts (owner01 R1#3) | Correction of the text, and a rule choice for the code | Yes (Q2) |
 | R5 | Which run awaits a proof in full separation (team12-latest-version) | Correction toward the code | No |
 | R6 | The migration number of `holder_id` in ADR-013 (adr013-holder-id-migration) | Correction | No |
+| R7 | What a settle of the decision journal stops checking, and who may settle (D2, 0221) | Rule choice | Yes (Q3, Q4) |
+| R8 | A request id used again with other inputs (replay-args-hash) | Correction (the text is silent) | No |
 
 ## 2. The change
 
@@ -103,6 +105,39 @@ Problem. ADR-013 line 17 says that format v4 of the decision journal adds `holde
 Text:
 - ADR-013-team-size-review-rules.md:17. Old: "v4 adds `holder_id`, migration 0183)" New: "v4 adds `holder_id`, migration 0185)" Source: PRG-3841; app/supabase/migrations/0185_holder_acts_of_owner.sql:22.
 
+### R7. What a settle of the decision journal stops checking, and who may settle (D2, migration 0221)
+
+Problem, part 1 (what is checked). Revision v0.35 (DEC-540 Q1) lets an operator settle a break of the decision journal's chain with a new anchor. The approved text says that the nightly check "verifies the chain from the newest anchor" (plan.md:99). The code does this (branch impl/lows-d2-2026-12-23: 0221_journal_settle_anchor.sql; app/src/ops/journal.ts:24-28). So after a settle, no entry before the anchor is checked again: not the entries before the break (`from_seq`), and not the entries between the break and the anchor. The function also does not ask if a break exists. The reviewer of D2 settled a clean journal with `from_seq` 0, then changed two old decisions, and the check stayed ok (scratchpad review of D2, answer 3; low L-3). This is the approved rule, so a change needs this revision.
+
+Options for part 1.
+- (a) The check still compares each entry before the anchor with its decision, and lists each difference as a warning every night. It also still verifies the chain from the genesis hash up to `from_seq`, because the break is after that entry. Benefit: a change of an old decision is always seen, also after a settle. A restore from a logical export gives no warning, because it brings back the same decisions. Harm: if the incident itself left a decision different from its entry, that warning shows every night; it names the entries, so it is known and can be read. One change in the nightly check.
+- (b) The function refuses when the journal has no break, and the check keeps the chain before `from_seq`. Benefit: nobody settles a healthy journal by mistake. Harm: the database must compute the same hashes as the nightly check, which is a second copy of the hash rule that must stay equal to the first; the entries between the break and the anchor are still not compared.
+- (c) Both (a) and (b). Benefit: the most protection. Harm: the costs of both.
+- (d) No change; the texts state the risk. Benefit: no work. Harm: after any settle, a later change of an old decision is not seen.
+
+Recommendation for part 1: (a). It keeps every decision under check at low cost, and it makes (b) unnecessary: a settle of a healthy journal then hides nothing.
+
+Problem, part 2 (who may settle). The approved text grants the function to service_role (plan.md:99). The application's server also uses the service_role key. So whoever has that key can write an anchor, by the function or by a plain insert into `journal` (D2 review, low L-2). The operator is the only person the runbook names for a settle.
+
+Options for part 2.
+- (a) Only the database owner role writes an anchor, as for the restore (ADR-014 point 4): the function is not granted to service_role, and a trigger on `journal` refuses an anchor that any other role writes. Benefit: a leaked or misused application key cannot hide a break. Harm: the operator needs the database password for a settle, as for a restore; one migration.
+- (b) No change: service_role, as approved. Benefit: no work. Harm: the application's key can settle a break, and so can stop the alert that would show a change of the records.
+
+Recommendation for part 2: (a).
+
+Text of (a) and (a):
+- plan.md:99. Old: "Only one function writes it; that function is granted to service_role, and an operator runs it under the runbook. The nightly check verifies the chain from the newest anchor and lists every anchor." New: "Only one function writes it. Only the database owner role can run that function, and a trigger on the journal refuses an anchor that another role writes, so the application's server key cannot write an anchor; an operator runs it under the runbook with the database password, as for a restore (revision v0.37). The nightly check verifies the chain from the genesis hash up to the entry from which the newest anchor starts again, and from the newest anchor to the last entry, and lists every anchor. It still compares each entry before the newest anchor with its decision, and lists each difference as a warning on each run, so a change of a settled decision stays visible (revision v0.37)." Source: D2 review, answer 3 and low L-2; 0221_journal_settle_anchor.sql:15-60 on impl/lows-d2-2026-12-23.
+- The task text: tasks.md, a new row in section 31 for T-PLAN02-08's settle step (its id taken in the package). New: "Migration: `settle_journal_break` is not granted to service_role, and a trigger on `journal` refuses an anchor that a role other than the database owner writes; the nightly check (`journal.ts`) verifies the chain up to the anchor's `from_seq`, compares each entry before the newest anchor with its decision and lists each difference as a warning; the runbook's settle step uses the database password. Tests: a settle by service_role is refused; a changed old decision after a settle gives a warning that names its entry."
+
+### R8. A request id used again with other inputs (replay-args-hash)
+
+Problem. REQ-UI-03 (7) says: "A retry of the same intent sends the same id, so the server gives its first answer again." No approved text says what a request gets when it uses an id again with other inputs. Today `replay` refuses the id only when the operation or the actor is different (schema.snapshot.sql:14479-14493); with the same operation and actor and other inputs, it gives the first answer and does nothing with the new inputs. A screen sends one id for each intent, so a correct screen never does this. But an API client that uses an id again by mistake gets a success for an act that was not done. Batch D2's design (replay-args-hash) refuses this with the conflict refusal that exists today.
+
+Recommendation: one sentence, as a correction. The other reading (the first answer for other inputs) tells a person that an act was done when it was not.
+
+Text:
+- spec.md:325 (REQ-UI-03 (7)). Old: "A retry of the same intent sends the same id, so the server gives its first answer again." New: "A retry of the same intent sends the same id, so the server gives its first answer again. A request that uses an id again with another operation, another actor or other inputs is refused as a conflict (`core:invariant`) and changes nothing (revision v0.37)." Source: replay-args-hash (D2); schema.snapshot.sql:14479-14493.
+
 ### V. Versions and headers
 
 Spec 0.45 to 0.46, plan 0.50 to 0.51, tasks 0.50 to 0.51, with one changelog line each in candidate 1.
@@ -111,18 +146,18 @@ Spec 0.45 to 0.46, plan 0.50 to 0.51, tasks 0.50 to 0.51, with one changelog lin
 
 | File | Items |
 |---|---|
-| sdd/specs/sdd-first-gui/spec.md | R1, R2, R5, V |
+| sdd/specs/sdd-first-gui/spec.md | R1, R2, R5, R8, V |
 | sdd/plan/adr/ADR-010-provider-keys.md | R1 |
 | sdd/plan/adr/ADR-013-team-size-review-rules.md | R5, R6 |
 | sdd/plan/adr/ADR-014-module-declaration-and-switch.md | R3 |
 | sdd/plan/adr/ADR-015-module-publication-stream.md | R4 |
 | sdd/plan/adr/ADR-016-god-record.md | R4 |
-| sdd/plan/plan.md | V |
-| sdd/tasks/tasks.md | R3, R4 (part 2), V |
+| sdd/plan/plan.md | R7, V |
+| sdd/tasks/tasks.md | R3, R4 (part 2), R7, V |
 
 Code: none in the package. The build work is in section 8.
 
-Proposed rows (numbers provisional): one progress row for this draft, one for each candidate, and one decision row for Stephen's answers to Q1 and Q2. They are written when the numbers are free.
+Proposed rows (numbers provisional): one progress row for this draft, one for each candidate, and one decision row for Stephen's answers to Q1 to Q4. They are written when the numbers are free.
 
 ## 4. Readings
 
@@ -133,6 +168,9 @@ Proposed rows (numbers provisional): one progress row for this draft, one for ea
 
 - Q1 (R3). When S retires an agent account, its waiting AI jobs can never run. Today they stay for up to 10 minutes and hold part of the shared AI budget. Options: (a) end them at once on retirement (recommended; benefit: budget free at once; harm: one small ordinary change); (b) end them also when S takes back a GOD holding (benefit: one rule for both; harm: a new refusal reason that people see, and a change that needs your approval and your push); (c) no change (benefit: no work; harm: up to 10 minutes of held budget and a wrong queue).
 - Q2 (R4). The owner's acts (admit a person, grant or take back GOD, appoint an approver, create a project, approve a GOD act) do not wait for a handover of the owner role at the same moment. So the former owner can finish one act just after the handover. Options: (a) these acts wait for a handover in progress (recommended; benefit: the rule is exact and the same in every function; harm: one change that needs your approval and your push of its migration); (b) no change, and the texts say that the window is accepted (benefit: no work; harm: in that rare case the act counts as an act of the owner).
+
+- Q3 (R7, part 1). After an operator settles a break in the decision journal, the nightly check stops checking every decision recorded before the settle. So a later change of an old decision is not seen, also when the journal had no break. Options: (a) the check still compares those old decisions and warns about each difference every night (recommended; benefit: a change of an old decision is always seen; harm: if the incident itself left a difference, that warning repeats every night, with the entries named); (b) the settle is refused when the journal has no break (benefit: no settle by mistake; harm: a second copy of the hash rule in the database that must stay equal, and part of the old decisions is still not checked); (c) both (benefit: the most protection; harm: both costs); (d) no change, and the risk is written down (benefit: no work; harm: changes of old decisions after a settle go unseen).
+- Q4 (R7, part 2). Today the application's server key can settle a break, so whoever has that key can stop the alert that shows a change of the records. Options: (a) only the operator, with the database password, can settle, as for a restore (recommended; benefit: a leaked application key cannot hide a change; harm: the operator needs the database password for a settle, and one change to the database); (b) no change (benefit: no work; harm: the application's key can hide a break).
 
 ## 6. What text cannot settle, and the analyst's choices
 
@@ -149,12 +187,13 @@ Proposed rows (numbers provisional): one progress row for this draft, one for ea
 
 ## 8. Path to governing and the build work (ordered, no dates; DEC-359)
 
-1. Stephen answers Q1 and Q2.
+1. Stephen answers Q1 to Q4.
 2. Pull request #726 gets its new numbers and merges; this branch merges its new head and takes the next free row numbers.
 3. Candidate 1: the package commit with the texts of section 2, then an independent review to 0 high, 0 medium and 0 low.
 4. Gate 1 question to Stephen, naming the package commit.
-5. Build, after Gate 1: R3 (a) in one ordinary pull request (one migration, a test); R4 (a) in one dangerous pull request (one migration that names `org_admins`; Stephen approves its head and pushes the migration under DEC-066). R1, R2, R5 and R6 need no code.
+5. Build, after Gate 1: R3 (a) in one ordinary pull request (one migration, a test); R4 (a) in one dangerous pull request (one migration that names `org_admins`; Stephen approves its head and pushes the migration under DEC-066). R7 (a) and (a) ride with batch D2 or follow it in one pull request (one migration, the nightly check, the runbook). R8 is built by D2's replay-args-hash. R1, R2, R5 and R6 need no code.
 
 ## 9. Review history
 
-- Candidate 0 (this draft): written from the sources in the header; no review yet.
+- Candidate 0 (cb73d2571): items R1 to R6, from the sources in the header; no review yet.
+- Candidate 0, update (this commit): items R7 and R8 added at the coordinator's request, from batch D2's review and design; no review yet.
