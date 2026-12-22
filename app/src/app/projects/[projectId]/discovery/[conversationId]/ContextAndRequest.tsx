@@ -105,7 +105,6 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
   // the shared action hook (DEC-248 clause 5; REC-AUDIT-006 UI-1): busy until settled, one request id per intent through send
   const { guard, send, busy, s } = useAction();
-  useEffect(() => { if (unread) s.note(UNREAD_SELECTIONS); }, [unread]);   // eslint-disable-line react-hooks/exhaustive-deps -- once per unread state
   const open = openJob === "unread" ? null : openJob;
   const [job, setJob] = useState<JobView | null>(open?.view ?? null);
   // the job followed: the one this screen queued, else the one in flight when the page was read; the server's job is the only
@@ -176,8 +175,9 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     <section aria-labelledby="c-title">
       <h2 id="c-title">Selected context</h2>
       <p>This, and nothing else, is sent to AI.</p>
-      {/* a failed read of the selections is said through the area's region after the first render, so it is announced (sm-batch-a
-          review: a sentence present from the first render is not spoken); s.note keeps any action's focus return */}
+      {/* a failed read of the selections, from the state unread: the status container is always on the page and holds the sentence
+          only while unread is true, so no action's result removes it and it never stays when the read succeeds (review M-3 of N2) */}
+      <div role="status" data-unread-selections="">{unread && <p>{UNREAD_SELECTIONS}</p>}</div>
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
