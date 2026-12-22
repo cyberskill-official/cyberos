@@ -19,6 +19,13 @@ export const storageUnavailable = (e: { name?: string; status?: unknown; statusC
   return !absent;
 };
 
+/** The storage's failure for the server log: its name, status and message. A refusal to the person never holds them. An address or
+ *  a token in the message is left out, because a signed address gives access. */
+export function logStorageError(what: string, e: { name?: string; status?: unknown; message?: string } | null): void {
+  const message = (e?.message ?? "no data").replace(/https?:\/\/\S+/gi, "[address]").replace(/\b(token|signature|apikey)=\S+/gi, "$1=[left out]");
+  console.error(`storage failed: ${what}: ${e?.name ?? "no error name"}, status ${String(e?.status ?? "none")}: ${message}`);
+}
+
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
   if (error) throw fromPostgres(error);
@@ -41,7 +48,10 @@ export async function objectAccess(db: SupabaseClient, a: { sha: string; project
   // signed as a download (Content-Disposition: attachment), so the bytes are never rendered inline on the storage origin
   const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUrl(d.storage_path, ACCESS_URL_SECONDS, { download: true });
   // the storage failed, not the request (REC-AUDIT-005 domain-1#1)
-  if (error || !data) throw serviceRefusal("core:storage_unavailable", "It gave no download address; try again later.");
+  if (error || !data) {
+    logStorageError("signed download address", error);
+    throw serviceRefusal("core:storage_unavailable", "It gave no download address; try again later.");
+  }
   return { url: data.signedUrl, expires_in_seconds: ACCESS_URL_SECONDS, mime: d.mime, size_bytes: d.size_bytes };
 }
 

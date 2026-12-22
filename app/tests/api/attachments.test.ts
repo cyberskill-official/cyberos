@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import NewDeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/new/page";
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
+import { logStorageError } from "@/domain/readpaths";
 import { POST as stagePost } from "@/app/api/v1/projects/[projectId]/attachments/route";
 import { POST as bindPost } from "@/app/api/v1/attachments/[uploadId]/bind/route";
 import { POST as deliveriesPost } from "@/app/api/v1/packages/[packageId]/deliveries/route";
@@ -61,6 +62,22 @@ describe("stage → upload → bind → submit → retrieve", () => {
     expect(await down(() => bind(s.upload_id))).toMatchObject(refused);
     expect((await bind(s.upload_id)).status).toBe(200);   // the upload is kept: the same bind passes when the storage answers
     expect(await down(() => res(accessPost(req("POST", { projectId: state.project }), ctx({ sha }))))).toMatchObject(refused);
+  });
+  it("the server log gets the storage's error name, status and message at each of the three calls, and never an address or a token (review of N2b, L-2)", async () => {
+    as(U.demo); const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const bytes = new TextEncoder().encode("logged\n"); const sha = createHash("sha256").update(bytes).digest("hex");
+      const s = (await stage({ sha256: sha, size: bytes.byteLength })).body;
+      state.blobs.set(`evidence/${s.storage_path}`, bytes); state.blobTypes.set(`evidence/${s.storage_path}`, "text/plain");
+      state.storageDown = true;
+      await stage(); await bind(s.upload_id); state.storageDown = false; await bind(s.upload_id); state.storageDown = true;
+      await res(accessPost(req("POST", { projectId: state.project }), ctx({ sha })));
+      const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("storage failed: "));
+      expect(lines).toEqual(["signed upload address", "read of an uploaded file", "signed download address"].map((w) => `storage failed: ${w}: StorageUnknownError, status none: fetch failed`));
+      log.mockClear();
+      logStorageError("test", { name: "StorageApiError", status: 500, message: "failed https://s.test/o/x?token=abc and token=def" });
+      expect(log.mock.calls).toEqual([["storage failed: test: StorageApiError, status 500: failed [address] and token=[left out]"]]);
+    } finally { state.storageDown = false; log.mockRestore(); }
   });
 
   it("bind: 422 before the bytes are stored and when they differ; 200 once the stored bytes match; then the sha is submittable and retrievable", async () => {

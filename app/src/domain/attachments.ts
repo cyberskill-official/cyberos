@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres, serviceRefusal } from "./errors";
 import { requireUuid } from "./membership";
-import { EVIDENCE_BUCKET, requireSha256, storageUnavailable } from "./readpaths";
+import { EVIDENCE_BUCKET, logStorageError, requireSha256, storageUnavailable } from "./readpaths";
 
 export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 
@@ -45,7 +45,10 @@ export async function stageAttachment(db: SupabaseClient, a: { projectId: string
   // upsert false stated (agent review 6130228167 medium 3): the token outlives the intent, so it must never replace bound bytes.
   const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUploadUrl(s.storage_path, { upsert: false });
   // the storage failed, not the request (REC-AUDIT-005 domain-1#1)
-  if (error || !data) throw serviceRefusal("core:storage_unavailable", "It gave no upload address; try again later.");
+  if (error || !data) {
+    logStorageError("signed upload address", error);
+    throw serviceRefusal("core:storage_unavailable", "It gave no upload address; try again later.");
+  }
   return { ...s, upload_url: data.signedUrl, upload_token: data.token };
 }
 
@@ -64,7 +67,10 @@ export function parseMediaType(contentType: string | null | undefined): string |
  *  answer is not "nothing stored": it is refused 503, so the person keeps the upload and binds again (REC-AUDIT-005 db-storage-ops-1#1). */
 export async function measureStored(db: SupabaseClient, path: string): Promise<{ size: number; sha256: string; mime: string | null; contentType: string } | null> {
   const { data, error } = await db.storage.from(EVIDENCE_BUCKET).download(path);
-  if (storageUnavailable(error)) throw serviceRefusal("core:storage_unavailable", "Nothing was changed; try again later.");
+  if (storageUnavailable(error)) {
+    logStorageError("read of an uploaded file", error);
+    throw serviceRefusal("core:storage_unavailable", "Nothing was changed; try again later.");
+  }
   if (error || !data) return null;
   const h = createHash("sha256"); let size = 0;
   const reader = data.stream().getReader();
