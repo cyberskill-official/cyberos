@@ -14,7 +14,7 @@
 // Security-sensitive (key handling and access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -289,9 +289,10 @@ process.exit(plan.exit ?? 0);
 let agentScript: string;
 
 // ---------- the review session's test double (R2) ----------
-// It reads its first line {review}, and its answer from the file that its argument names: {high, medium, low, calls?}, {exit: n} or
-// {none: true} (no result line). It writes the files that it sees into `seen` of that file's folder.
+// It reads its first line {review}, and its answer from the file that its argument names: {high, medium, low, calls?, sha256?}, {exit: n}
+// or {none: true} (no result line). It gives the SHA-256 of the diff_file that it reads; sha256 takes its place, and null gives none. It writes the files that it sees into `seen` of that file's folder.
 const REVIEW_JS = `
+import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -325,7 +326,8 @@ for (const usd of a.calls ?? []) {
   say({ event: "model_call", phase: "after", usd }); if (!(await next()).ok) process.exit(3);
 }
 if (a.exit !== undefined) process.exit(a.exit);
-if (!a.none) say({ event: "result", review: { high: a.high, medium: a.medium, low: a.low }, summary: "The review session's findings." });
+if (!a.none) say({ event: "result", review: { high: a.high, medium: a.medium, low: a.low,
+  diff_sha256: "sha256" in a ? a.sha256 ?? undefined : createHash("sha256").update(readFileSync(review.diff_file)).digest("hex") }, summary: "The review session's findings." });
 process.exit(0);
 `;
 let reviewScript: string; let signingKey: string; let signingPub: string;
@@ -2912,6 +2914,31 @@ describe("runner-review-folder-attributes: the review session sees each file of 
     }
   });
 
+  it("runner-review-diff-read: when the diff is cut, a result with no SHA-256 of diff_file, or a wrong one, gives review_failed; the first line does not hold the value", async () => {
+    const long = { repeats: { "app/long.ts": ["// a line of the diff\n", 12_000] as [string, number] } };
+    const wrong = createHash("sha256").update("other bytes").digest("hex");
+    for (const [sha256, why] of [[null, /no diff_sha256/], [wrong, /wrong diff_sha256/], [7, /wrong diff_sha256/]] as const) {
+      const s = await setup();
+      s.answer({ high: 0, medium: 0, low: 0, sha256 });
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, ...long });
+      expect((await runnerTick(s.r)).outcome?.step).toBe("review_failed");
+      const { review, whole } = reviewed(s);
+      expect(review.files_not_in_diff).toHaveLength(1);
+      const right = createHash("sha256").update(Buffer.from(whole!.base64, "base64")).digest("hex");
+      expect(JSON.stringify(review)).not.toContain(right);
+      const { progress } = await itemOf(id);
+      expect(progress).toMatch(why);
+      expect(progress).not.toContain(right);
+      expect(s.h.st.comments).toEqual([]);
+      expect(s.h.log).not.toContain("auto-merge");
+    }
+    // the first line shows the whole diff, so the result needs no value
+    const t = await setup();
+    t.answer({ high: 0, medium: 0, low: 0, sha256: null });
+    await workItem(t.a, t.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(t.r)).outcome?.step).toBe("waiting_checks");
+  });
+
   it("runner-review-folder-lows-2: the file of the diff closes after a failed write, and only a whole file gets the mode 0644", () => {
     const dir = mkdtempSync(join(tmpdir(), "cyberos-diff-file-"));
     const open = () => readdirSync("/dev/fd").length;
@@ -2919,13 +2946,13 @@ describe("runner-review-folder-attributes: the review session sees each file of 
     for (let i = 0; i < 40; i += 1) {
       const f = newReadOnlyFile(join(dir, `failed-${i}`));
       expect(f.write({ length: 5 } as unknown as Buffer)).toBe(false);   // not bytes, so the write fails
-      expect(f.end(true)).toMatch(/not writable/);
+      expect(f.end(true).error).toMatch(/not writable/);
     }
     expect(open() - before).toBeLessThan(20);
     for (const [whole, mode] of [[true, 0o644], [false, 0o600]] as const) {
       const p = join(dir, `whole-${whole}`), f = newReadOnlyFile(p);
       expect(f.write(Buffer.from("ab"))).toBe(true);
-      expect(f.end(whole)).toBeNull();
+      expect(f.end(whole)).toEqual({ error: null, sha256: createHash("sha256").update("ab").digest("hex") });
       expect(statSync(p).mode & 0o777).toBe(mode);
     }
   });

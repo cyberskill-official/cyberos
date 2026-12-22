@@ -60,13 +60,15 @@
 //   nothing in it. The file is beside the folder, the review session can read it and cannot change it, and the runner deletes it
 //   together with the folder.
 // - files_not_in_diff names each changed file that `diff` does not show in full. When this list is not empty, the program must read
-//   diff_file: only that file shows the removed lines and the deleted files. When the program cannot read it, the program must exit
-//   with a code other than 0. The runner then does not merge.
+//   diff_file: only that file shows the removed lines and the deleted files. Its result must then give diff_sha256: the SHA-256, in
+//   lower-case hexadecimal digits, of the bytes that it read from diff_file. The runner compares it with its own value. When
+//   diff_sha256 is missing or different, or when the program exits with a code other than 0, the review fails and the runner does
+//   not merge. The first line never holds this value.
 // - files_not_in_folder names each entry of the head commit that the runner did not write as a file (exportTree).
-// Its result line is {"event": "result", "review": {"high": n, "medium": n, "low": n}, "summary": "..."}.
+// Its result line is {"event": "result", "review": {"high": n, "medium": n, "low": n, "diff_sha256": "<hex>"}, "summary": "..."}.
 // Standard library only, Node 22 or later. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
@@ -602,15 +604,17 @@ const DIFF_PART = "diff --git ";
  *  - `write` gives false after an error.
  *  - `end` always closes the file. `whole` says that each byte came. Only then `end` compares the size of the file with the bytes
  *    that came, and gives the file its mode 0644. In each other case the mode stays 0600.
- *  - `end` gives why the runner cannot write the file, else null. */
+ *  - `end` gives {error, sha256}: why the runner cannot write the file (else null), and the SHA-256 of the bytes that came. */
 export function newReadOnlyFile(path) {
   let fd = null, size = 0, error = null;
+  const hash = createHash("sha256");
   const at = (f) => { if (error === null) try { f(); } catch (e) { error = `${path} is not writable: ${e?.code ?? e}`; } return error === null; };
   at(() => { fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600); });
   return {
     write: (b) => at(() => {
       for (let n = 0; n < b.length;) { const w = writeSync(fd, b, n); if (w <= 0) throw new Error("no byte was written"); n += w; }
       size += b.length;
+      hash.update(b);
     }),
     end(whole) {
       if (whole) {
@@ -620,7 +624,7 @@ export function newReadOnlyFile(path) {
       // not in at(): the file closes after an error too, else a deleted file keeps its disk space until the runner stops
       if (fd !== null) try { closeSync(fd); } catch (e) { error ??= `${path} is not writable: ${e?.code ?? e}`; }
       fd = null;
-      return error;
+      return { error, sha256: hash.digest("hex") };
     },
   };
 }
@@ -643,7 +647,8 @@ function lineCounter(mark) {
  *  - `diff` is the first REVIEW_DIFF_MAX characters.
  *  - `missing` names each changed file with no part in `diff`, and the file whose part the limit cuts: {path, status}, with the
  *    status letter of git (A, M, D or T).
- *  Gives {failed, diff, truncated, missing}. `failed` says why the session cannot get the whole change, else it is null: a limit
+ *  - `sha256` is the SHA-256 of the file. Only the runner knows it: the session gets the path of the file and not this value.
+ *  Gives {failed, diff, truncated, missing, sha256}. `failed` says why the session cannot get the whole change, else it is null: a limit
  *  of REVIEW_LIMITS, or a file that the runner cannot write in full. A git command that fails throws. */
 async function reviewDiff(r, h, base, head, file) {
   const git = (args, onStdout) => gitSafe(r.run, h.store, [...REVIEW_DIFF_ARGS, ...args, `${base}...${head}`, "--"], agentEnv(r.env), { onStdout });
@@ -679,20 +684,20 @@ async function reviewDiff(r, h, base, head, file) {
       return true;
     });
   } catch (e) { out.end(false); throw e; }   // git did not run: the file closes here too
-  const failed = out.end(d.code === 0 && size <= bytesMax);
+  const { error: failed, sha256 } = out.end(d.code === 0 && size <= bytesMax);
   if (size > bytesMax) return { failed: `the diff is over the limit of ${bytesMax} bytes` };
   if (failed) return { failed };
   // git gives a file whose type changed (T) in two parts: the old file deleted, then the new file added
   const partsOf = (c) => (c.status === "T" ? 2 : 1);
   if (d.code !== 0 || parted.count() !== changed.reduce((n, c) => n + partsOf(c), 0)) throw bad(d);
   const truncated = diff.length > REVIEW_DIFF_MAX;
-  if (!truncated) return { failed: null, diff, truncated, missing: [] };
+  if (!truncated) return { failed: null, diff, truncated, missing: [], sha256 };
   diff = diff.slice(0, REVIEW_DIFF_MAX);
   kept.push(Buffer.from(diff));
   let whole = kept.count() - 1;   // the limit cuts the last part
   let first = 0;
   while (first < changed.length && whole >= partsOf(changed[first])) { whole -= partsOf(changed[first]); first += 1; }
-  return { failed: null, diff, truncated, missing: changed.slice(first) };
+  return { failed: null, diff, truncated, missing: changed.slice(first), sha256 };
 }
 
 /** The review session of a head commit (R2).
@@ -809,6 +814,10 @@ async function runReview(r, h, head) {
     const count = (n) => Number.isSafeInteger(n) && n >= 0;
     if (ran.refusal || ran.code !== 0 || !c || !count(c.high) || !count(c.medium) || !count(c.low)) {
       return { failed: ran.refusal ?? (ran.code !== 0 ? `the review session exited with code ${ran.code}` : "the review session gave no result") };
+    }
+    // the counts are for the whole change only when the program read the whole diff (REQ-MERGE-03)
+    if (d.missing.length && c.diff_sha256 !== d.sha256) {
+      return { failed: `the review session's result ${c.diff_sha256 === undefined ? "has no diff_sha256" : "has a wrong diff_sha256"}, so nothing shows that it read the whole diff in diff_file` };
     }
     const summary = typeof ran.result.summary === "string" ? ran.result.summary.slice(0, 60_000) : "";
     return { counts: { high: c.high, medium: c.medium, low: c.low }, summary };
