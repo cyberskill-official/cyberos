@@ -17,7 +17,8 @@ hand-edited JSON file.
 - A Supabase Cloud project, new and empty, used for nothing else.
 - A Vercel project, new, used for nothing else, with a Blob store connected to it (for the automatic exports, section 7), on a
   Vercel plan that runs scheduled jobs more often than once a day and functions for up to 800 seconds (Pro or higher): the
-  export runs every 30 minutes and the health check every 15 minutes.
+  AI requests run every minute (`/api/v1/cron/inference`, in every installation), the export every 30 minutes and the health
+  check every 15 minutes.
 
 **A machine to run the installer on** (macOS or Linux), with:
 
@@ -123,7 +124,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM` | optional, all five or none: your mail provider for email notices (section 13); `NOTICE_SMTP_PASSWORD` Type Secret |
    | `ENTITLEMENT_ENDPOINT` | optional, no default: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15); without it the fetch sends nothing |
 
-   The application refuses to start a page with a missing or malformed value and names it; it has no defaults.
+   The application refuses to start a page with a missing or malformed value and names it; it has no defaults. The optional key-encryption values are the exception: when they are absent or malformed, AI keys are unavailable, the log names the variable, and nothing else changes.
 
 ## 3. The configuration file
 

@@ -135,6 +135,20 @@ describe("isolation (REQ-KEY-01, REQ-KEY-06; AC-KEY-04)", () => {
     await sendNow(r.body.job_id);
     expect(sentKeys()).toEqual([ORG]);
   });
+  it("member A and member B both have a key: each request is sent with its own member's key (keys01-delivery-lows EV1-09)", async () => {
+    const p = await cloud(); await allow(p);
+    await save(p, ORG, U.stephen, "organization"); await save(p, DEMO, U.demo, "member"); await save(p, OTHER, MEMBER2, "member");
+    stub.scenario = "success";
+    for (const [who, key] of [[MEMBER2, OTHER], [U.demo, DEMO]] as const) {
+      const r = await ask(who, p);
+      expect(r).toMatchObject({ status: 202, body: { key_source: "member" } });
+      stub.requests.length = 0;
+      expect(await sendNow(r.body.job_id)).toMatchObject({ status: "stored" });
+      expect(stub.requests).toHaveLength(1);
+      expect(sentKeys()[0] === key, `the key of ${who === MEMBER2 ? "member B" : "member A"}`).toBe(true);
+      expect(await job(r.body.job_id)).toMatchObject({ key_source: "member", key_owner: who });
+    }
+  });
   it("a request names a profile, never a key, provider, model or endpoint: extra fields are ignored; a disabled or unselected profile is refused whatever keys exist", async () => {
     const p = await cloud(); await save(p, ORG, U.stephen, "organization");
     const r = await ask(U.demo, p, { key: OTHER, provider: "other", model: "other-model", endpoint: "https://evil.example/" });
