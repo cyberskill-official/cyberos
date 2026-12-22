@@ -175,6 +175,13 @@ export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
  *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). With
  *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). Each call's
  *  intent has a default version: the count of the area's successes, and for a `stateful` call also the page's read id. */
+/** Run `f` with the area marked pending until it settles, a refusal or a throw included (DEC-248 clause 5). */
+export async function guarded<T>(setPending: (on: boolean) => void, f: () => Promise<T>): Promise<T> {
+  setPending(true); try { return await f(); } finally { setPending(false); }
+}
+/** An area is busy while its request is in flight, while the page it refreshes is read, and while a success leaves the screen. */
+export const busyOf = (a: { pending: boolean; refreshing: boolean; leaving: boolean }) => a.pending || a.refreshing || a.leaving;
+
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const sendIntent = useIntentSend();
@@ -186,7 +193,7 @@ export function useAction(o: { lead?: string } = {}) {
   const send = useCallback(({ stateful, ...c }: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(stateful ? readId : null, changed.n) }), [sendIntent, readId, changed]);
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
   const { leaving, leave } = useLeaving();
-  const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };
+  const guard = <T,>(f: () => Promise<T>): Promise<T> => guarded(setPending, f);
   const run = (c: ActionCall | Promise<ApiResult>, ok: ReactNode | ((r: ApiResult) => ReactNode),
     opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; leaves?: boolean; fail?: (r: ApiResult) => ReactNode | null; refreshAfter?: (r: ApiResult) => boolean } = {}) => guard(async (): Promise<ApiResult | null> => {
     s.begin();
@@ -199,7 +206,7 @@ export function useAction(o: { lead?: string } = {}) {
     } catch { s.fail(refusal(null, lead)); return null; }
   });
   // leave(): an action with its own handling inside guard calls it when it navigates after a success (UI-4)
-  return { run, guard, send, leave, busy: pending || s.refreshing || leaving, region: s.region, s };
+  return { run, guard, send, leave, busy: busyOf({ pending, refreshing: s.refreshing, leaving }), region: s.region, s };
 }
 
 /** The page's own result region, which outlives every action area below it (M-1): the Shell renders it above the page content. */

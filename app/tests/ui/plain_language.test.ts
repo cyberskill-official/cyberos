@@ -292,7 +292,7 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(plain("only the member who raised F-3 or the approver resolves it").text).toBe("only the member who raised finding 3 or the approver resolves it");
     expect(plain("finding F-12 is already resolved").text).toBe("finding 12 is already resolved");
     expect(plain("criterion F-1 has no deciding check; see F-8.").text).toBe("criterion F-1 has no deciding check; see F-8.");   // a package's own ids stay as written
-    expect(readFileSync("src/ui/refusal.tsx", "utf8")).not.toMatch(/\(\?<[!=]/);   // no lookbehind: it does not parse on older Safari
+    expect(readFileSync(join(SRC, "ui", "refusal.tsx"), "utf8")).not.toMatch(/\(\?<[!=]/);   // no lookbehind: it does not parse on older Safari
     expect(plain("REF-3, F-3a, F-x, AF-3 and X-F-3 stay").text).toBe("REF-3, F-3a, F-x, AF-3 and X-F-3 stay");
     expect(refusalSentence(r(422, "UNPROCESSABLE", "finding F-3 is already resolved"))).not.toMatch(/F-3/);
   });
