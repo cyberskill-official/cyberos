@@ -166,6 +166,43 @@ class Builder(unittest.TestCase):
         self.assertIsNone(sdd_release.value_refusal(b"a fictitious organization on example.org; CyberSkill names the publisher", "licence-notice.md"))
         # an escape that is not one value (\u002e followed by hex) or beyond U+10FFFF is read as written, never a crash
         self.assertIsNone(sdd_release.value_refusal(b"x \\u002eab \\u{110000} \\ud800 y"))
+        # pr367-review-lows: an HTML numeric character reference, hex or decimal, with or without its ";", hides no value
+        for data in (b"ykjpbrmk&#113;ikzgddcccir", b"ykjpbrmk&#x71;ikzgddcccir", b"ykjpbrmk&#X071ikzgddcccir", b"ykjpbrmk&#0113ikzgddcccir"):
+            with self.subTest(data=data): self.assertEqual(sdd_release.value_refusal(data, "licence-notice.md"), "ykjpbrmkqikzgddcccir")
+        self.assertIsNone(sdd_release.value_refusal(b"&#9999999; &#x110000; &#xd800; ok"))   # beyond U+10FFFF or a surrogate: read as written
+
+    def test_a_mail_address_or_a_known_postal_address_fails_in_every_document(self):   # DEC-540 Q3, pr367-review-lows
+        # fictitious postal address; the real list holds only digests (DENY_POSTAL_SHA256), never the text
+        postal = (5, sdd_release.deny_digest("postal", "12B Example Road, \u0110\u1ed1ng \u0110a"))
+        with mock.patch.object(sdd_release, "DENY_POSTAL_SHA256", (postal,)):
+            for name, data in (("postal", "at 12b example road, \u0111\u1ed1ng \u0111a ward".encode()), ("postal plain", b"12B  Example-Road Dong Da"),
+                               ("postal utf16", "12B Example Road Dong Da".encode("utf-16-le"))):
+                for doc in ("app/static/a.js", "licence-notice.md"):
+                    with self.subTest(name=name, doc=doc):
+                        why = sdd_release.value_refusal(data, doc)
+                        self.assertIn("hashed deny list", why or ""); self.assertNotIn("example", (why or "").lower())
+            for data in (b"12B Example Road", b"13B Example Road Dong Da", b"Example Road Dong Da 12B"):
+                with self.subTest(other=data): self.assertIsNone(sdd_release.value_refusal(data, "app/static/a.js"))
+        # every mail address outside the reserved example domains is refused, in every form, and only its domain is named
+        for name, data in (("plain", b"write to someone@mail-host.net today"), ("upper", b"<SOMEONE@MAIL-HOST.NET>"),
+                           ("escaped", b"someone\\u0040mail-host.net"), ("utf16", "someone@mail-host.net".encode("utf-16-le"))):
+            for doc in ("app/static/a.js", "guide/operator.md"):
+                with self.subTest(name=name, doc=doc):
+                    why = sdd_release.value_refusal(data, doc) or ""
+                    self.assertIn("a mail address at mail-host.net", why); self.assertNotIn("someone", why)
+        for data in (b"owner@example.com", b"a@sub.example.org", b"x@host.test", b"x@mail.example", b"see example@email.com in node_modules/@supabase/auth-js/dist/module/GoTrueClient.js",
+                     b"vercel@58.5.1", b"@cyberskill/design", b"user@localhost"):
+            with self.subTest(allowed=data): self.assertIsNone(sdd_release.value_refusal(data, "app/static/a.js"))
+        for data in (b"example@email.com", b"other@email.com in node_modules/@supabase/auth-js/x.js"):   # a sample needs its library
+            with self.subTest(sample=data): self.assertIn("a mail address at email.com", sdd_release.value_refusal(data, "app/static/a.js") or "")
+        # the shipped list holds digests only: a word count and 64 hex characters
+        for n, h in sdd_release.DENY_POSTAL_SHA256: self.assertGreater(n, 0); self.assertRegex(h, r"^[0-9a-f]{64}$")
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdout", out): self.assertEqual(sdd_release.main(["deny-hash", "--postal", "12B Example Road, \u0110\u1ed1ng \u0110a"]), 0)
+        self.assertIn(f'({postal[0]}, "{postal[1]}")', out.getvalue())
+        err = io.StringIO()
+        with mock.patch.object(sys, "stderr", err): self.assertEqual(sdd_release.main(["deny-hash", "--postal", "Example Road 12B"]), 1)
+        self.assertIn("[sdd-release:postal_form]", err.getvalue())
 
     def test_a_provider_key_or_a_set_key_encryption_key_fails_the_build(self):
         # T-KEYS01-07 (REQ-KEY-08, ADR-010 point 6): a seeded key in plain, escaped, UTF-16, gzip or base64 form, an Anthropic key's
@@ -377,6 +414,26 @@ class Builder(unittest.TestCase):
                     saved = fake[key]; fake[key] = value
                     with self.assertRaisesRegex(ReleaseError, why): sdd_release.clean_checkout()
                     fake[key] = saved
+        finally:
+            sdd_release.git = real
+
+    def test_a_file_that_only_a_local_exclude_rule_hides_fails_the_build(self):   # pr367-review-lows
+        real = sdd_release.git
+        try:
+            local = {"--exclude-standard": "app/.next/\napp/.vercel/\n", "--exclude-per-directory=.gitignore": "app/.next/\n"}
+            def g(*a):
+                j = " ".join(a)
+                if j == "status --porcelain --untracked-files=all": return ""
+                if j == "ls-files -v": return "H app/package.json\n"
+                if j.startswith("ls-files --others --ignored --directory "): return local[a[-1]]
+                if j.startswith("ls-files --others"): return ""
+                return real(*a)
+            sdd_release.git = g
+            self.assertRegex(sdd_release.clean_checkout(), r"^[0-9a-f]{40}$")   # the unpacked build alone: allowed
+            for hidden in ("app/src/app/extra/page.tsx", "app/src/", "app/.vercel-x/"):
+                with self.subTest(hidden=hidden):
+                    local["--exclude-standard"] = f"app/.next/\napp/.vercel/\n{hidden}\n"
+                    with self.assertRaisesRegex(ReleaseError, r"^\[sdd-release:locally_ignored\] .*" + re.escape(hidden)): sdd_release.clean_checkout()
         finally:
             sdd_release.git = real
 
