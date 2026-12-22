@@ -3,11 +3,12 @@ import { useState, type ReactNode } from "react";
 import { useAction } from "@/ui/announce";
 import { EvidenceLink } from "@/ui/EvidenceLink";
 import { Plain } from "@/ui/refusal";
+import { resultWords } from "@/handoff/result";
 // One table per version: each criterion with its claim, its attachment, its assessment and the assess control in its row (T-UX01-07;
 // plan §16 "Delivery"; REQ-UI-04). The assess control is the evidence reviewer's (REQ-ACC-07): the same request as before, naming
 // the exact submission digest; for anyone else the row says why they do not assess (assessment_refusal). The first criterion not yet
 // assessed carries the screen's primary action when the evidence reviewer's next step is an assessment.
-type Evidence = { id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null };
+type Evidence = { id: string; criterion_id: string; result: string; result_schema?: number | null; summary: string; check_ref: string | null; object_sha256: string | null };
 type Assessment = { id: string; criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; versions: number };
 
 /** The assess control, with the criterion's attachments beside it for the evidence reviewer while assessing (AC-52). */
@@ -39,7 +40,7 @@ export function CriterionTable({ projectId, submissionId, submissionSha, criteri
       <table><thead><tr><th>Criterion</th><th>Claim</th><th>Attachment</th><th>Assessment</th>{!assessmentRefusal ? <th>Assess</th> : null}</tr></thead><tbody>
         {rows.map((c) => { const ev = evidence.filter((e) => e.criterion_id === c); const a = assessments.find((x) => x.criterion_id === c);
           return <tr key={c}><td>{c}</td>
-            <td>{ev.length === 0 ? <em>no evidence</em> : ev.map((e) => <div key={e.id}>{e.result} — {e.summary}{e.check_ref ? <> · check {e.check_ref}</> : null}{provenance[e.id]}</div>)}</td>
+            <td>{ev.length === 0 ? <em>no evidence</em> : ev.map((e) => <div key={e.id}>{resultWords(e.result, e.result_schema)} — {e.summary}{e.check_ref ? <> · check {e.check_ref}</> : null}{provenance[e.id]}</div>)}</td>
             <td>{ev.filter((e) => e.object_sha256).length === 0 ? <em>no attachment</em> : ev.filter((e) => e.object_sha256).map((e) => <EvidenceLink key={e.id} projectId={projectId} sha={e.object_sha256!} criterion={c} />)}</td>
             <td>{a ? <>{a.verdict.replace("_", " ")} — {a.rationale} <small>({a.assessor}, version {a.version} of {a.versions})</small>{provenance[a.id]}</> : <em>not yet assessed</em>}</td>
             {!assessmentRefusal ? <td>{criteria.includes(c) && <AssessControl projectId={projectId} submissionId={submissionId} submissionSha={submissionSha} criterion={c} primary={c === primaryCriterion}

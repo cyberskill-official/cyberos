@@ -4,9 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { requireUuid } from "./membership";
 import { optionalRationale, requireSha } from "./packages";
+import type { StoredResult } from "@/handoff/result";
 
 export type Declaration = { human_id: string; role: "contributor" | "operator"; agent_label: string | null };
-export type Evidence = { criterion_id: string; result: "pass" | "fail" | "not_run"; summary: string; check_ref?: string | null; object_sha256?: string | null; performer?: string | null; observed_at?: string | null };
+export type Evidence = { criterion_id: string; result: StoredResult; summary: string; check_ref?: string | null; object_sha256?: string | null; performer?: string | null; observed_at?: string | null };
 export type SubmitInput = { packageId: string; deliveryId: string | null; title: string | null; revisionId: string; revisionSha256: string; outputRef: string;
   outputSha256: string | null; toolLabel: string | null; declarations: Declaration[]; evidence: Evidence[]; note: string | null; actorId: string; requestId: string;
   /** The run manifests that produced the delivered version (DEC-133); the transition checks project and output commit. */

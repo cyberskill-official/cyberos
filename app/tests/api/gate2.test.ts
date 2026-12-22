@@ -94,3 +94,19 @@ describe("T-EVID01-01 Gate 2 route: the generated-scope condition (AC-42)", () =
     expect(after).toContain("applicable — proved"); expect(after).toContain("Delivery acceptance (Gate 2)</a>: ACCEPTED");
   });
 });
+
+describe("T-PILOT01-11 Gate 2: only pass is passing evidence (C-12, DEC-546)", () => {
+  it("a criterion whose only evidence is not_run or not_applicable refuses the acceptance, also when it is assessed satisfied; the page names the value in words", async () => {
+    for (const [result, words] of [["not_run", "not run"], ["not_applicable", "not applicable"]]) {
+      const s = await q("submit_delivery", [pkg, null, `No ${words}`, rev.revision_id, rev.content_sha256, `commit ${result}`, null, null, JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+        JSON.stringify([{ criterion_id: "AC-17", result, summary: "claim" }]), null, U.demo, rid()]);
+      expect(s.status).toBe("submitted");   // the claim is accepted at submission
+      await q("record_assessment", [s.submission_id, s.content_sha256, "AC-17", "satisfied", "ok", R, rid()]);
+      as(U.stephen);
+      const r = await res(acceptPost(req("POST", { submissionSha256: s.content_sha256, requestId: rid(), generatedScope: await notApplicable() }), ctx({ submissionId: s.submission_id })));
+      expect(r.status).toBe(422); expect(r.body.message).toMatch(/criterion AC-17 has no passing evidence/);
+      const html = renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: s.delivery_id }) }));
+      expect(html).toContain(`<div>${words} — claim`);
+    }
+  });
+});

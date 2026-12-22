@@ -5,7 +5,7 @@
 import { block, inline } from "@/adapters/markdown";
 import { criteriaOf, stableJson, tasksOf } from "@/adapters/common";
 import { file, type ProjectedFile } from "@/adapters/types";
-import { RESULT_FILE, RESULT_SCHEMA, RESULT_SCHEMA_LINES, resultTemplate } from "./result";
+import { RESULTS, RESULT_FILE, RESULT_SCHEMA, RESULT_SCHEMA_LINES, resultTemplate } from "./result";
 
 export type HandoffSource = {
   revision: { id: string; rev: number; status: string; content: Record<string, unknown>; content_sha256: string; created_at: string };
@@ -41,7 +41,7 @@ export function renderHandoff(src: HandoffSource, i: HandoffInput): { checkpoint
     openFindings: src.open_findings,
     expectedReturn: { where: resultForm, fields: ["revision (this approvedSource: id and content_sha256)", "outputRef — the commit or artifact delivered", "outputSha256 (optional)",
       "toolLabel — the agent/tool used (not attribution)", "declarations — the accountable human contributor(s) and, separately, the human operator of each agent with the agent label",
-      `evidence — one entry per required check: criterion_id, result (pass|fail|not-applicable), summary, attachments by sha256 — written by the agent to ${RESULT_FILE}, which the person imports into the result form`],
+      `evidence — one entry per required check: criterion_id, result (${RESULTS.map((r) => r.file).join("|")}), summary, attachments by sha256 — written by the agent to ${RESULT_FILE}, which the person imports into the result form`],
       criteria: checks.map((x) => x.id),
       resultFile: { name: RESULT_FILE, schema: RESULT_SCHEMA, template: resultTemplate({ packageId: src.package.id, revisionId: src.revision.id, revisionSha256: src.revision.content_sha256 }, checks.map((x) => x.id)) } },
     rules: ["This package grants nothing: approvals, scope, authorization and acceptance are CyberOS records (C-15, C-19).",

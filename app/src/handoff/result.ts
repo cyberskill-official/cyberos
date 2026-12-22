@@ -1,14 +1,35 @@
-// The result file sdd-result.json, schema sdd-result/1 (T-PILOT01-05; REQ-J05-06; AC-51; DEC-154; plan section 11). The handoff
-// tells the agent to write it; a person imports it into the result form, which fills its fields and submits nothing by itself.
+// The result file sdd-result.json, schema sdd-result/2 (T-PILOT01-05, T-PILOT01-11; REQ-J05-06; AC-51; DEC-154, DEC-546; plan
+// section 11). The handoff tells the agent to write it; a person imports it into the result form, which fills its fields and submits nothing by itself.
 // The agent holds no credential; declared contributors, operators and the submission stay the person's (C-09, D-011).
-// RV9-01: the file's not-applicable is the database's not_run (evidence_items_result_check: pass, fail, not_run); the fields
-// DEC-127 requires with an attachment (performer, observed_at, output SHA-256) are left for the person to fill.
+// The fields DEC-127 requires with an attachment (performer, observed_at, output SHA-256) are left for the person to fill.
 export const RESULT_FILE = "sdd-result.json";
-export const RESULT_SCHEMA = "sdd-result/1";
+export const RESULT_SCHEMA = "sdd-result/2";
+/** The schema before DEC-546. Its not-applicable can also mean not run, so the import refuses a file of it. */
+const RETIRED_SCHEMA = "sdd-result/1";
+
+/** The four results of a check, declared once (DEC-248, DEC-546): the value in the file, the value in the database
+ *  (evidence_items_result_check), the words on the screens and the meaning that the handoff gives. */
+export const RESULTS = [
+  { file: "pass", stored: "pass", words: "pass", meaning: "the check ran and passed" },
+  { file: "fail", stored: "fail", words: "fail", meaning: "the check ran and failed" },
+  { file: "not-run", stored: "not_run", words: "not run", meaning: "nobody ran the check" },
+  { file: "not-applicable", stored: "not_applicable", words: "not applicable", meaning: "the agent states that the check does not apply to this work" },
+] as const;
+export type StoredResult = (typeof RESULTS)[number]["stored"];
+/** The names of a list of values, for a sentence: "a, b, c or d". */
+const either = (v: readonly string[]) => `${v.slice(0, -1).join(", ")} or ${v[v.length - 1]}`;
+const FILE_RESULTS = RESULTS.map((r) => r.file);
+
+/** The result of an evidence item in words. `schema` is evidence_items.result_schema: 2 on a row of today, 1 on a row stored
+ *  before migration evidence_not_applicable. In a row that is not of schema 2, not_run can mean either value. */
+export function resultWords(stored: string, schema: number | null | undefined): string {
+  if (stored === "not_run" && schema !== 2) return "not run or not applicable (recorded before revision v0.36)";
+  return RESULTS.find((r) => r.stored === stored)?.words ?? stored;
+}
 
 export type ResultIds = { packageId: string; revisionId: string; revisionSha256: string };
 export type ResultFill = { outputRef: string; outputSha256: string; tool: string; runs: string[];
-  evidence: Array<{ criterion_id: string; result: "pass" | "fail" | "not_run"; summary: string; attachments: Array<{ path: string; sha256: string }> }> };
+  evidence: Array<{ criterion_id: string; result: StoredResult; summary: string; attachments: Array<{ path: string; sha256: string }> }> };
 
 /** The schema as the handoff states it to the agent. */
 export const RESULT_SCHEMA_LINES = [
@@ -19,13 +40,18 @@ export const RESULT_SCHEMA_LINES = [
   "- `output_sha256` (optional): 64 hex characters",
   "- `tool`: the agent or tool label (never attribution)",
   "- `runs`: the run-manifest ids that produced this version (may be empty)",
-  "- `evidence`: one entry per required check: `criterion_id`, `result` (pass, fail or not-applicable), `summary`, optional `attachments` as `[{\"path\", \"sha256\"}]` the person then attaches",
+  "- `evidence`: one entry per required check: `criterion_id`, `result`, `summary`, optional `attachments` as `[{\"path\", \"sha256\"}]` the person then attaches",
+  ...RESULTS.map((r) => `  - \`result\` ${r.file}: ${r.meaning}`),
+  "The template gives no result and holds slots in angle brackets. Give each check its result and fill each slot: the import refuses an entry with no result and a slot that is not filled.",
 ];
+
+/** The slot texts of the template. The import refuses a field that still holds its slot. */
+const SLOTS = { delivered_commit: "<commit id>", tool: "<agent label>", summary: "<what was observed>" } as const;
 
 export function resultTemplate(ids: ResultIds, criteria: string[]) {
   return { schema: RESULT_SCHEMA, package_id: ids.packageId, revision_id: ids.revisionId, revision_sha256: ids.revisionSha256,
-    delivered_commit: "<commit id>", tool: "<agent label>", runs: [],
-    evidence: criteria.map((criterion_id) => ({ criterion_id, result: "pass", summary: "<what was observed>" })) };
+    delivered_commit: SLOTS.delivered_commit, tool: SLOTS.tool, runs: [],
+    evidence: criteria.map((criterion_id) => ({ criterion_id, result: "", summary: SLOTS.summary })) };
 }
 
 const HEX64 = /^[0-9a-f]{64}$/i;
@@ -41,13 +67,20 @@ function text(v: unknown, name: string, max = 4000): string {
   return v;
 }
 
-/** Validate a result file against sdd-result/1 and the form's package, revision and criteria. Never submits anything. */
+/** Text that is not the slot text of the template (DEC-546). */
+function filled(v: string, slot: string, name: string): string {
+  if (v.trim() === slot) throw new Refused(`${name} is still the template text ${slot}`);
+  return v;
+}
+
+/** Validate a result file against sdd-result/2 and the form's package, revision and criteria. Never submits anything. */
 export function parseResultFile(raw: string, form: ResultIds & { criteria: string[] }): { ok: true; fill: ResultFill } | { ok: false; reason: string } {
   try {
     let f: unknown;
     try { f = JSON.parse(raw); } catch { throw new Refused("the file is not JSON"); }
     if (!isObj(f)) throw new Refused("the file must hold one JSON object");
     fields(f, ["schema", "package_id", "revision_id", "revision_sha256", "delivered_commit", "output_sha256", "tool", "runs", "evidence"], "");
+    if (f.schema === RETIRED_SCHEMA) throw new Refused(`the schema ${RETIRED_SCHEMA} is retired; export the handoff again, or fill the form by hand`);
     if (f.schema !== RESULT_SCHEMA) throw new Refused(`schema must be "${RESULT_SCHEMA}"`);
     if (f.package_id !== form.packageId) throw new Refused("the file is for another package");
     if (f.revision_id !== form.revisionId) throw new Refused("the file is for another revision");
@@ -55,8 +88,9 @@ export function parseResultFile(raw: string, form: ResultIds & { criteria: strin
       throw new Refused("revision_sha256 does not match this revision's content");
     const commit = text(f.delivered_commit, "delivered_commit", 500);
     if (!PRINTABLE.test(commit) || !commit.trim()) throw new Refused("delivered_commit must be printable ASCII and not empty");
+    filled(commit, SLOTS.delivered_commit, "delivered_commit");
     if (f.output_sha256 !== undefined && (typeof f.output_sha256 !== "string" || !HEX64.test(f.output_sha256))) throw new Refused("output_sha256 must be 64 hex characters");
-    const tool = text(f.tool, "tool", 200);
+    const tool = filled(text(f.tool, "tool", 200), SLOTS.tool, "tool");
     if (!Array.isArray(f.runs) || f.runs.some((r) => typeof r !== "string" || !UUID.test(r))) throw new Refused("runs must be a list of run-manifest ids");
     if (!Array.isArray(f.evidence)) throw new Refused("evidence must be a list");
     const seen = new Set<string>();
@@ -66,10 +100,12 @@ export function parseResultFile(raw: string, form: ResultIds & { criteria: strin
       const id = text(e.criterion_id, `evidence[${i}].criterion_id`, 200);
       if (!form.criteria.includes(id)) throw new Refused(`evidence ${id} is not a criterion of this revision`);
       if (seen.has(id)) throw new Refused(`evidence names ${id} twice`); seen.add(id);
-      if (e.result !== "pass" && e.result !== "fail" && e.result !== "not-applicable") throw new Refused(`evidence ${id}: result must be pass, fail or not-applicable`);
+      if (e.result === undefined || e.result === null || e.result === "") throw new Refused(`evidence ${id} has no result; give ${either(FILE_RESULTS)}`);
+      const result = RESULTS.find((r) => r.file === e.result);
+      if (!result) throw new Refused(`evidence ${id}: result must be ${either(FILE_RESULTS)}`);
       const atts = e.attachments ?? [];
       if (!Array.isArray(atts)) throw new Refused(`evidence ${id}: attachments must be a list`);
-      return { criterion_id: id, result: e.result === "not-applicable" ? "not_run" : e.result, summary: text(e.summary, `evidence ${id}: summary`),
+      return { criterion_id: id, result: result.stored, summary: filled(text(e.summary, `evidence ${id}: summary`), SLOTS.summary, `evidence ${id}: summary`),
         attachments: atts.map((a, j) => {
           if (!isObj(a)) throw new Refused(`evidence ${id}: attachments[${j}] must be an object`);
           fields(a, ["path", "sha256"], ` in evidence ${id} attachments[${j}]`);

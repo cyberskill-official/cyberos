@@ -4,10 +4,12 @@ import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import type { TeamLabel as Label } from "@/domain/team";
 import { TeamLabel } from "@/ui/TeamLabel";
+import { resultWords } from "@/handoff/result";
 // Trace view (T-PILOT01-08, REQ-TRC-01, AC-54): renders trace_revision, the trace AC-29 checks, as one row per criterion and
-// submitted version, so the page cannot disagree with the trace. Nothing here is computed; every cell is a trace field.
+// submitted version, so the page cannot disagree with the trace. Nothing here is computed; every cell is a trace field,
+// and an evidence result is that field in words (resultWords).
 type Crit = { criterion_id: string; check: string | null; tasks: string[];
-  evidence: Array<{ result: string; summary: string | null; check_ref: string | null; object_sha256: string | null }>;
+  evidence: Array<{ result: string; result_schema?: number | null; summary: string | null; check_ref: string | null; object_sha256: string | null }>;
   assessment: { verdict: string; version: number; at: string } | null };
 /** An independent review the trace carries (0127, REQ-TEAM-06): its report listed by SHA-256, marked missing. */
 type IR = { id: string; reviewer_kind: string; identity: string; subject_sha256: string; report: { sha256: string; present: boolean } };
@@ -35,7 +37,7 @@ export function TraceView({ trace, projectId, names = {} }: { trace: Trace; proj
     {subs.flatMap(({ d, s }) => s.criteria.map((c) => <tr key={`${s.id}-${c.criterion_id}`} data-criterion={c.criterion_id} data-submission={s.id}>
       <td>{c.criterion_id}</td><td>{c.check || <strong>missing</strong>}</td><td>{c.tasks.join(", ") || <em>none</em>}</td>
       <td>{d.title} v{s.version}{s.is_latest ? "" : " (superseded)"}{s.stale ? " — stale" : ""}</td>
-      <td>{c.evidence.length === 0 ? <em>none</em> : <ul>{c.evidence.map((e, i) => <li key={i}>{e.result}: {e.summary}{e.check_ref ? ` (${e.check_ref})` : ""}
+      <td>{c.evidence.length === 0 ? <em>none</em> : <ul>{c.evidence.map((e, i) => <li key={i}>{resultWords(e.result, e.result_schema)}: {e.summary}{e.check_ref ? ` (${e.check_ref})` : ""}
         {e.object_sha256 && <> <EvidenceLink projectId={projectId} sha={e.object_sha256} criterion={c.criterion_id} /></>}</li>)}</ul>}</td>
       <td>{c.assessment ? `${c.assessment.verdict} (v${c.assessment.version})` : <em>not assessed</em>}</td>
       <td>{s.decision ? <>{s.decision.verdict}{s.accepted ? " — accepted" : ""}{label(s.decision.team_label, 2)}</> : <em>no decision</em>}</td>
