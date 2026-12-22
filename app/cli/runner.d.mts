@@ -1,5 +1,6 @@
 // Types for cli/runner.mjs (T-RUN01-03), so TypeScript tests can import it.
 import type { CodeHost, Conditions, Run } from "./runner_merge.mjs";
+import type { ExportLimits } from "./runner_isolation.mjs";
 export { CliError } from "./lib.mjs";
 export class RunnerError extends Error { constructor(code: string, message: string); code: string; }
 export function codeText(code: string): string;
@@ -41,7 +42,7 @@ export type Held = { item: WorkItem; store: string | null; branch: string; pr: n
   phase: string | null; ids: Record<string, string> } & Record<string, unknown>;
 export type Runner = { api: RunnerApi; host: CodeHost; config: RunnerConfig; token: string; run: Run; python: string; say: (s: string) => void;
   env: Record<string, string | undefined>; held: Map<string, Held>; restartChecked: boolean; stopsChecked: boolean; adopted: Map<string, Held>;
-  heartbeatMs: number; runnerId?: string; ids: Record<string, string>; said: Record<string, string>; login?: string };
+  heartbeatMs: number; reviewLimits: ExportLimits; runnerId?: string; ids: Record<string, string>; said: Record<string, string>; login?: string };
 export function runnerApi(o: { installation: string; credential: string | undefined; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<RunnerApi>;
 export function gitRemote(o: { run: Run; store: string; args: string[]; token: string; host: string; env?: Record<string, string | undefined> }): Promise<{ code: number; stdout: string; stderr: string }>;
 export function branchName(item: { task_ref: string }): string;

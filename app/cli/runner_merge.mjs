@@ -168,18 +168,26 @@ export const GIT_SAFE_ARGS = ["--no-replace-objects", "-c", "core.hooksPath=/dev
 /** `env` without each variable whose name starts with GIT_ (GIT_DIR, GIT_CONFIG_PARAMETERS, GIT_SSH_COMMAND and the others), with
  *  GIT_SAFE_ENV added. */
 export const gitEnv = (env = {}) => ({ ...Object.fromEntries(Object.entries(env).filter(([k]) => !k.toUpperCase().startsWith("GIT_"))), ...GIT_SAFE_ENV });
-/** git in `cwd` with GIT_SAFE_ARGS and gitEnv(env). */
-export const gitSafe = (run, cwd, args, env = {}) => run("git", [...GIT_SAFE_ARGS, "-C", cwd, ...args], { env: gitEnv(env) });
+/** git in `cwd` with GIT_SAFE_ARGS and gitEnv(env). `o` gives more options of execFile (`input`, `onStdout`). */
+export const gitSafe = (run, cwd, args, env = {}, o = {}) => run("git", [...GIT_SAFE_ARGS, "-C", cwd, ...args], { ...o, env: gitEnv(env) });
 
 /** Runs a program with no shell. Gives its exit code and output. `input` goes to its standard input. After `timeoutMs` the
- *  program gets SIGKILL, and the code is 124. */
+ *  program gets SIGKILL, and the code is 124. With `onStdout`, each chunk of the output goes to that function as bytes, and the
+ *  answer has no output, so a large output does not stay in memory. When the function gives false, the program gets SIGKILL. */
 export const execFile = (cmd, args, o = {}) => new Promise((resolve) => {
   let stdout = "", stderr = "", timer = null, timedOut = false;
   let p;
   try { p = spawn(cmd, args, { stdio: [o.input == null ? "ignore" : "pipe", "pipe", "pipe"], cwd: o.cwd, env: o.env }); }
   catch (e) { resolve({ code: 127, stdout, stderr: e instanceof Error ? e.message : String(e) }); return; }
   if (o.timeoutMs) timer = setTimeout(() => { timedOut = true; try { p.kill("SIGKILL"); } catch { /* it has ended */ } }, o.timeoutMs);
-  p.stdout.on("data", (d) => { stdout += d; }); p.stderr.on("data", (d) => { stderr += d; });
+  let stopped = false;
+  p.stdout.on("data", (d) => {
+    if (!o.onStdout) { stdout += d; return; }
+    if (stopped || o.onStdout(d) !== false) return;
+    stopped = true;
+    try { p.kill("SIGKILL"); } catch { /* it has ended */ }
+  });
+  p.stderr.on("data", (d) => { stderr += d; });
   if (o.input != null) { p.stdin.on("error", () => {}); p.stdin.end(o.input); }
   p.on("error", (e) => { clearTimeout(timer); resolve({ code: 127, stdout, stderr: e.message }); });
   p.on("close", (code) => { clearTimeout(timer); resolve({ code: timedOut ? 124 : code ?? 1, stdout, stderr }); });

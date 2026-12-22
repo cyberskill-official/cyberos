@@ -13,13 +13,16 @@
 //   `.git`. It opens each file with O_NOFOLLOW, and it keeps a symbolic link as a link. It writes the blobs and the trees into its
 //   own store, and it makes the commit there with `git commit-tree`, signed with its own key. Only the store's config applies, and
 //   the runner writes it. So no hook, filter or config of the agent runs.
+// - The review session's folder (exportTree). The runner writes the files of the head commit from the tree and the blobs. It does not
+//   use `git archive` or a checkout, because the two apply the .gitattributes of the commit, and the coding agent writes that file.
 // - The [roles] god check (R4). The runner reads `[roles] god` of sdd/sdd.toml with Python's tomllib. A missing file, or a file with
 //   no [roles] god, gives an empty list. A file that the runner cannot read or parse gives an error, and the caller refuses.
 // Standard library only. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, readlinkSync,
-  renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, readlinkSync,
+  renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { TextDecoder } from "node:util";
 import { deflateSync } from "node:zlib";
 import { execFile, gitEnv, gitSafe, sameLogin } from "./runner_merge.mjs";
 
@@ -298,6 +301,127 @@ export async function snapshotTree({ store, worktree, start, run = execFile, env
     if (e) put(rel, { mode: e.mode, id: writeObject(store, "blob", e.bytes) });
   }
   return writeNode(store, root) ?? writeObject(store, "tree", Buffer.alloc(0));
+}
+
+// ---------- the review session's folder ----------
+/** The limits of the review session's folder: the number of entries of the head commit's tree, the bytes of its files, and the
+ *  length of each list of paths that the session gets. When one is passed, the review fails, and no session starts. */
+export const REVIEW_LIMITS = { entries: 200_000, bytes: 4 * 1024 * 1024 * 1024, listed: 10_000 };
+/** The longest link text that the session gets. The runner gives a longer one as null. */
+const LINK_TEXT_MAX = 4096;
+/** The most bytes that git ls-tree may give for one entry, as a mean: the runner holds the list of entries in memory. */
+const ENTRY_BYTES_MAX = 512;
+
+/** Reads the output of `git cat-file --batch` for `wanted` ({id, size, start(), data(bytes), end()}, in the order of the
+ *  request) and gives each object's bytes to its entry as they come. An answer that is not the wanted object throws. */
+function batchReader(wanted) {
+  let at = 0, left = -1, head = Buffer.alloc(0);   // left: the bytes of the object that did not come yet; -1: its header is next
+  return {
+    done: () => at === wanted.length && left === -1 && head.length === 0,
+    push(chunk) {
+      let b = chunk;
+      while (b.length) {
+        const w = wanted[at];
+        if (left === -1) {
+          const nl = b.indexOf(10);
+          head = Buffer.concat([head, nl < 0 ? b : b.subarray(0, nl)]);
+          if (nl < 0) { if (head.length > 200) throw new Error("git cat-file gave a wrong answer"); return; }
+          if (!w || head.toString("latin1") !== `${w.id} blob ${w.size}`) throw new Error(`git cat-file did not give the object ${w?.id ?? "(none)"}`);
+          head = Buffer.alloc(0); left = w.size; b = b.subarray(nl + 1);
+          w.start();
+        } else if (left > 0) {
+          const part = b.subarray(0, left);
+          w.data(part); left -= part.length; b = b.subarray(part.length);
+        } else {
+          if (b[0] !== 10) throw new Error("git cat-file gave a wrong answer");   // the line end after the object
+          w.end(); at += 1; left = -1; b = b.subarray(1);
+        }
+      }
+    },
+  };
+}
+
+/** Writes the files of the commit or tree `rev` of the store into the new empty folder `dir`, byte for byte.
+ *  - The runner reads the tree with `git ls-tree` and the blobs with `git cat-file --batch`. The two apply no attribute, no filter
+ *    and no line-end conversion. So a .gitattributes of the commit hides no file and changes no file.
+ *  - A file gets mode 0644, or 0755 when it is executable. A folder gets 0755. The umask changes nothing.
+ *  - The runner writes no symbolic link, no submodule and no path that refused() refuses. So nothing in the folder leads out of
+ *    it. `notWritten` names each one: {path, kind, target}. The target is the text of the link, or the commit of the submodule.
+ *  - Each file is new (O_EXCL). When a file system takes two names as one name, no file hides another: the export fails.
+ *  - The bytes go to the files as they come, so the runner does not hold the files in memory.
+ *  Gives {failed, notWritten}. `failed` says why the folder is not complete (a limit, or a file that cannot be written), else it
+ *  is null. A git command that fails throws. */
+export async function exportTree({ store, rev, dir, limits = REVIEW_LIMITS, run = execFile, env = {} }) {
+  const no = (failed) => ({ failed, notWritten: [] });
+  const gitError = (what, r) => new Error(`git ${what} failed: ${String(r.stderr).trim().split("\n").pop() ?? ""}`);
+  const chunks = [];
+  let size = 0, over = false;
+  const ls = await gitSafe(run, store, ["ls-tree", "-r", "-z", "-l", "--full-tree", rev], env, { onStdout: (d) => {
+    size += d.length; chunks.push(d);
+    over = size > limits.entries * ENTRY_BYTES_MAX;
+    return !over;
+  } });
+  if (over) return no(`the tree of the head commit is over the limit of ${limits.entries} entries`);
+  if (ls.code !== 0) throw gitError("ls-tree", ls);
+  const list = Buffer.concat(chunks);
+  const notWritten = [], wanted = [], folders = new Set([""]);
+  let entries = 0, bytes = 0;
+  const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  for (let from = 0, to; from < list.length; from = to + 1) {
+    to = list.indexOf(0, from);
+    if (to < 0) throw new Error("git ls-tree gave a wrong answer");
+    const line = list.subarray(from, to), tab = line.indexOf(9);
+    const m = /^(\d{6}) (blob|commit) ([0-9a-f]{40}|[0-9a-f]{64}) +(\d+|-)$/.exec(line.subarray(0, Math.max(tab, 0)).toString("latin1"));
+    if (!m) throw new Error("git ls-tree gave a wrong answer");
+    const [, mode, type, id, length] = m, name = line.subarray(tab + 1);
+    entries += 1;
+    if (entries > limits.entries) return no(`the tree of the head commit is over the limit of ${limits.entries} entries`);
+    let path = null;
+    try { path = utf8.decode(name); } catch { /* not UTF-8 text */ }
+    const safe = path !== null && !refused(path);
+    if (!safe || type === "commit" || mode === "120000") {
+      const e = { path: path ?? name.toString("utf8"), kind: !safe ? "unsafe_path" : type === "commit" ? "submodule" : "symbolic_link",
+        target: safe && type === "commit" ? id : null };
+      notWritten.push(e);
+      if (notWritten.length > limits.listed) return no(`the head commit is over the limit of ${limits.listed} entries that the runner does not write as files`);
+      if (e.kind === "symbolic_link" && Number(length) <= LINK_TEXT_MAX) {
+        const text = [];
+        wanted.push({ id, size: Number(length), start() {}, data(b) { text.push(Buffer.from(b)); }, end() { e.target = Buffer.concat(text).toString("utf8"); } });
+      }
+      continue;
+    }
+    if (length === "-") throw new Error("git ls-tree gave a wrong answer");
+    bytes += Number(length);
+    if (bytes > limits.bytes) return no(`the files of the head commit are over the limit of ${limits.bytes} bytes`);
+    let fd = null;
+    const at = (what, f) => { try { return f(); } catch (e) { throw Object.assign(new Error(`${what} is not writable: ${e?.code ?? e}`), { exportFile: true }); } };
+    wanted.push({ id, size: Number(length),
+      start: () => at(path, () => {
+        const parts = path.split("/").slice(0, -1);
+        for (let i = 1; i <= parts.length; i += 1) {
+          const folder = parts.slice(0, i).join("/");
+          if (folders.has(folder)) continue;
+          mkdirSync(join(dir, folder)); chmodSync(join(dir, folder), 0o755);
+          folders.add(folder);
+        }
+        fd = openSync(join(dir, path), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+        fchmodSync(fd, (Number.parseInt(mode, 8) & 0o100) !== 0 ? 0o755 : 0o644);
+      }),
+      data: (b) => at(path, () => { for (let n = 0; n < b.length;) n += writeSync(fd, b, n); }),
+      end: () => at(path, () => { closeSync(fd); fd = null; }),
+      close: () => { if (fd !== null) closeSync(fd); } });
+  }
+  if (!wanted.length) return { failed: null, notWritten };
+  const reader = batchReader(wanted);
+  let error = null;
+  const cat = await gitSafe(run, store, ["cat-file", "--batch"], env, { input: wanted.map((w) => `${w.id}\n`).join(""), onStdout: (d) => {
+    try { reader.push(d); return true; } catch (e) { error = e; return false; }
+  } });
+  for (const w of wanted) w.close?.();
+  if (error?.exportFile) return no(error.message);
+  if (error) throw error;
+  if (cat.code !== 0 || !reader.done()) throw gitError("cat-file", cat);
+  return { failed: null, notWritten };
 }
 
 /** The config arguments of a signed commit with the runner's own key (R4): SSH signing with the key file, the agent account as

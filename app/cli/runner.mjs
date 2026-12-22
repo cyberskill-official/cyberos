@@ -53,7 +53,9 @@
 // refusal the agent makes no model call; the runner also ends it (SIGTERM to its process group, then SIGKILL after a grace
 // period). The agent changes files in the worktree; the runner commits the files. The runner ignores other lines.
 // The review session's protocol (R2): the same, with the program of `review` in the config, in a folder with the files of the head
-// commit. Its first line is {"review": {"work_item": {...}, "head": "<sha>", "base": "<sha>", "diff": "...", "diff_truncated": b}}.
+// commit. Its first line is {"review": {"work_item": {...}, "head": "<sha>", "base": "<sha>", "diff": "...", "diff_truncated": b,
+// "files_not_in_folder": [{"path": "...", "kind": "symbolic_link" | "submodule" | "unsafe_path", "target": "..." | null}]}}.
+// - files_not_in_folder names each entry of the head commit that the runner did not write as a file (exportTree).
 // Its result line is {"event": "result", "review": {"high": n, "medium": n, "low": n}, "summary": "..."}.
 // Standard library only, Node 22 or later. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
@@ -65,7 +67,7 @@ import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timer
 import { apiClient, CliError, refusalText } from "./lib.mjs";
 import { autoMergeOn, execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, REQUEST_STATE, reviewLine, sameLogin } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
-import { checkKillAll, checkSeparateUsers, godList, listsLogin, mergeTree, probeIsolation, reviewHomeEmpty, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
+import { checkKillAll, checkSeparateUsers, exportTree, godList, listsLogin, mergeTree, probeIsolation, REVIEW_LIMITS, reviewHomeEmpty, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
 
 /** The environment variables that hold the runner's two credentials. No program that the runner starts gets them. */
 export const RUNNER_ENV = { credential: "CYBEROS_AGENT_CREDENTIAL", token: "CYBEROS_CODE_HOST_TOKEN" };
@@ -305,7 +307,7 @@ export function newRunner({ api, host, config, token, run = execFile, python = "
   // calls of gitRemote): git and Python get the safe environment of gitSafe on top
   const safeRun = (cmd, args, o = {}) => run(cmd, args, { ...o, env: o.env ?? agentEnv(env) });
   return { api, host, config, token, run: safeRun, python, say, env: agentEnv(env), held: new Map(), restartChecked: false, stopsChecked: false,
-    adopted: new Map(), heartbeatMs: HEARTBEAT_MS, ids: {}, said: {} };
+    adopted: new Map(), heartbeatMs: HEARTBEAT_MS, reviewLimits: REVIEW_LIMITS, ids: {}, said: {} };
 }
 
 /** Runs `fn` while a timer sends the heartbeat every r.heartbeatMs (state audit M-2 of the v0.33 code): the coding agent and the
@@ -636,21 +638,20 @@ async function runReview(r, h, head) {
   const base = await storeBase(r, h);
   // mkdtemp gives a name that another user cannot guess, and mode 0700
   const dir = mkdtempSync(join(makeReviewRoot(r), `review-${h.item.id}-`));
-  let ended = false;
+  let ended = true;   // no process of the session runs yet, so a failure before the session also deletes the folder
   try {
-    // the archive is in the runner's own folder (the store's root), not in the folder that the agent can write
-    const tar = join(resolve(r.config.store), `.review-${randomUUID()}.tar`);
-    try {
-      await must(gitLocal(r, h.store, ["archive", "--format=tar", "-o", tar, head]), "git archive of the head commit");
-      await must(r.run("tar", ["-xf", tar, "-C", dir]), "tar of the head commit");
-    } finally { rmSync(tar, { force: true }); }
+    // the files come from the tree and the blobs, so no attribute of the head commit changes the folder (exportTree)
+    const files = await exportTree({ store: h.store, rev: head, dir, limits: r.reviewLimits, run: r.run, env: agentEnv(r.env) });
+    if (files.failed) return { failed: `the review folder is not complete, so no session started: ${files.failed}` };
     // the review wrapper's user reads the files; no other user can write in the folder
     chmodSync(dir, 0o755);
     const d = await gitLocal(r, h.store, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", `${base}...${head}`]);
     if (d.code !== 0) throw new RunnerError("git_failed", "git diff of the head commit failed");
     const diff = d.stdout.length > REVIEW_DIFF_MAX ? d.stdout.slice(0, REVIEW_DIFF_MAX) : d.stdout;
+    ended = false;
     const ran = await withHeartbeat(r, () => runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item,
-      env: withoutHome(agentEnv(r.env)), first: { review: { work_item: h.item, head, base, diff, diff_truncated: diff.length < d.stdout.length } },
+      env: withoutHome(agentEnv(r.env)), first: { review: { work_item: h.item, head, base, diff, diff_truncated: diff.length < d.stdout.length,
+        files_not_in_folder: files.notWritten } },
       onSpend: (_phase, usd) => spendFor(r, h, usd) }));
     await endAgentProcesses(r);
     ended = true;
