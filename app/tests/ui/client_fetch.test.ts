@@ -70,10 +70,14 @@ describe("the context list stays what is sent (REC-AUDIT-005 H4, review round 1)
   it("when the page could not read the selections, the section says so and neither selects nor composes; it never shows an empty list as if nothing were sent", () => {
     const render = (initialSelections: ContextSelection[] | null) => renderToStaticMarkup(createElement(ContextAndRequest, { conversationId: "c1", draftId: "d1", initialSelections }));
     const unread = render(null);
-    // the sentence follows the state: in its always-present status container while unread, gone when the read succeeds (review M-3)
+    // the status container is always on the page; the first render leaves it empty in both states, so the sentence comes in after
+    // the first render, from the state unread, and a screen reader speaks it (review M-3 and R-6). The effect step has no DOM test:
+    // no DOM library is installed for vitest.
     const sentence = renderToStaticMarkup(createElement("p", null, UNREAD_SELECTIONS));
     expect(sentence).toMatch(/^<p><strong>The selected context could not be loaded<\/strong>[^<]*everything else on this screen still works\.<\/p>$/);
-    expect(unread).toContain(`<div role="status" data-unread-selections="">${sentence}</div>`);
+    expect(sentence).toContain("could not be loaded");
+    expect(unread).toContain('<div role="status" data-unread-selections=""></div>');
+    expect(unread).not.toContain("could not be loaded");
     expect(unread).toMatch(/<button disabled="">Add to the context<\/button>/);   // T-UX01-09 wording
     expect(unread).toMatch(/<button disabled="">Send AI request/);
     const read = render([sel("a")]);

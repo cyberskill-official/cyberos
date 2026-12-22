@@ -101,6 +101,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const [refType, setRefType] = useState<"draft" | "object">("draft");
   const [refId, setRefId] = useState(draftId);
   const unread = initialSelections === null;
+  const [unreadSaid, setUnreadSaid] = useState(false);
+  useEffect(() => { setUnreadSaid(unread); }, [unread]);
   const [selections, setSelections] = useState<ContextSelection[]>(initialSelections ?? []);
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
   // the shared action hook (DEC-248 clause 5; REC-AUDIT-006 UI-1): busy until settled, one request id per intent through send
@@ -175,9 +177,9 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     <section aria-labelledby="c-title">
       <h2 id="c-title">Selected context</h2>
       <p>This, and nothing else, is sent to AI.</p>
-      {/* a failed read of the selections, from the state unread: the status container is always on the page and holds the sentence
-          only while unread is true, so no action's result removes it and it never stays when the read succeeds (review M-3 of N2) */}
-      <div role="status" data-unread-selections="">{unread && <p>{UNREAD_SELECTIONS}</p>}</div>
+      {/* a failed read of the selections: the status container is always on the page, and an effect puts the sentence in from the
+          state unread after the first render, so a screen reader speaks it; it goes when a read succeeds (review M-3 and R-6 of N2) */}
+      <div role="status" data-unread-selections="">{unreadSaid && <p>{UNREAD_SELECTIONS}</p>}</div>
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
