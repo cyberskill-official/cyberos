@@ -1,5 +1,6 @@
 // A fresh installation on PGlite for the installer tests (T-DIST01-05): every migration of the repository applied, recorded
 // as the Supabase CLI records them (supabase_migrations.schema_migrations), and the first owner's email set.
+import { FIXTURE_DOMAIN } from "./_world";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
@@ -8,7 +9,7 @@ import { openLocal } from "../db";
 export const APP = join(__dirname, "..", "..");
 export const RELEASE_MIGRATIONS = readdirSync(join(APP, "supabase", "migrations")).filter((f) => f.endsWith(".sql")).sort()
   .map((f) => ({ version: f.slice(0, 4), name: f.slice(5, -4) }));
-export const OWNER = "owner@example.org";
+export const OWNER = `owner@${FIXTURE_DOMAIN}`;
 
 type Q = { query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> };
 /** Every public table's rows in a fixed order (as tests/logical_export.test.ts tableRows); `except` leaves tables out. */

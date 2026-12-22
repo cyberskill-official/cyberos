@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { parseCatalog, readOnly, verifyDatabase, verifySignIn, type Check } from "../../installer/verify.mjs";
 import { APP, OWNER, RELEASE_MIGRATIONS, installed } from "./_installed";
-import { REF, jwt } from "./_world";
+import { REF, jwt, FIXTURE_DOMAIN } from "./_world";
 
 const run = (db: PGlite, catalog: readonly { grantee: string; kind: string; object: string; privilege: string }[] = PRIVILEGE_CATALOG, firstOwnerEmail = OWNER) =>
   readOnly(db, (q) => verifyDatabase(q, { migrations: RELEASE_MIGRATIONS, catalog, firstOwnerEmail }));
@@ -75,7 +75,7 @@ describe("verify fails on each seeded defect, naming it", () => {
   });
   it("no first owner, or another one than configured", async () => {
     expect(failed(await run(await installed({ owner: null })))).toEqual(["first owner"]);
-    expect(failed(await run(await installed(), PRIVILEGE_CATALOG, "other@example.org"))).toEqual(["first owner"]);
+    expect(failed(await run(await installed(), PRIVILEGE_CATALOG, `other@${FIXTURE_DOMAIN}`))).toEqual(["first owner"]);
   });
 });
 

@@ -7,13 +7,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { installationConfig } from "@/config/installation";
 import { main } from "../../installer/cli.mjs";
-import { ConfigError, FIELDS, loadConfig, parseConfigFile, readConfigFile, verifyConfig } from "../../installer/config.mjs";
+import { ConfigError, FIELDS, isReservedName, loadConfig, parseConfigFile, readConfigFile, verifyConfig } from "../../installer/config.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
-import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world } from "./_world";
+import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const REQUIRED = FIELDS.filter((f) => !f.optional);
 const NOTICE = ["NOTICE_SMTP_HOST", "NOTICE_SMTP_PORT", "NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"];
-const MAIL = { NOTICE_SMTP_HOST: "smtp.example.org", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "resend", NOTICE_SMTP_PASSWORD: "pppppppp", NOTICE_FROM: "sdd@example.org" };
+const MAIL = { NOTICE_SMTP_HOST: `smtp.${FIXTURE_DOMAIN}`, NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "resend", NOTICE_SMTP_PASSWORD: "pppppppp", NOTICE_FROM: `sdd@${FIXTURE_DOMAIN}` };
 
 async function problems(p: Promise<unknown>): Promise<string[]> {
   try { await p; } catch (e) { if (e instanceof ConfigError) return e.message.split("; "); throw e; }
@@ -52,7 +52,7 @@ describe("every value is required, with no default", () => {
   });
   it("reads from the environment, and refuses a value set differently in the file and the environment", async () => {
     expect(await problems(loadConfig({ env: values() }))).toEqual([]);
-    const p = await problems(loadConfig({ file: values(), env: { APP_ORIGIN: "https://other.example.org" } }));
+    const p = await problems(loadConfig({ file: values(), env: { APP_ORIGIN: `https://other.${FIXTURE_DOMAIN}` } }));
     expect(p).toEqual(["configuration: APP_ORIGIN is set in both the file and the environment, differently"]);
   });
 });
@@ -71,10 +71,10 @@ describe("the email-notice values (T-DAY01-06; REQ-DIST-05, ADR-012 point 5)", (
     expect(p.join("; ")).toMatch(/set together or not at all/);
   });
   it("host, port, user and sender are trimmed; the password is kept exactly as configured, and never printed in a problem", async () => {
-    const file = parseConfigFile(Object.entries({ ...values(), ...MAIL, NOTICE_SMTP_HOST: "  smtp.example.org ", NOTICE_SMTP_PORT: " 465 ", NOTICE_SMTP_PASSWORD: '"  pppppppp  "' })
+    const file = parseConfigFile(Object.entries({ ...values(), ...MAIL, NOTICE_SMTP_HOST: `  smtp.${FIXTURE_DOMAIN} `, NOTICE_SMTP_PORT: " 465 ", NOTICE_SMTP_PASSWORD: '"  pppppppp  "' })
       .map(([k, v]) => `${k}=${v}`).join("\n"));
     const got = await loadConfig({ file });
-    expect([got.NOTICE_SMTP_HOST, got.NOTICE_SMTP_PORT, got.NOTICE_SMTP_PASSWORD]).toEqual(["smtp.example.org", "465", "  pppppppp  "]);
+    expect([got.NOTICE_SMTP_HOST, got.NOTICE_SMTP_PORT, got.NOTICE_SMTP_PASSWORD]).toEqual([`smtp.${FIXTURE_DOMAIN}`, "465", "  pppppppp  "]);
     expect(await loadConfig({ env: { ...values(), ...MAIL, NOTICE_SMTP_PASSWORD: " pppppppp " } })).toMatchObject({ NOTICE_SMTP_PASSWORD: " pppppppp " });
     const bad = await problems(loadConfig({ file: { ...values(), ...MAIL, NOTICE_SMTP_PORT: "25", NOTICE_SMTP_PASSWORD: "pp\npp", NOTICE_FROM: "not-an-address" } }));
     expect(bad.map((x) => x.replace(/^configuration: /, "").split(" ")[0])).toEqual(["NOTICE_SMTP_PORT", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"]);
@@ -84,20 +84,20 @@ describe("the email-notice values (T-DAY01-06; REQ-DIST-05, ADR-012 point 5)", (
 
 describe("each malformed value is named", () => {
   const cases: [string, string][] = [
-    ["APP_ORIGIN", "http://sdd.example.org"], ["APP_ORIGIN", "https://sdd.example.org/path"], ["APP_ORIGIN", "https://u:p@sdd.example.org"],
-    ["GOOGLE_WORKSPACE_DOMAIN", "nodotdomain"], ["GOOGLE_WORKSPACE_DOMAIN", "-bad.example.org"],
+    ["APP_ORIGIN", `http://sdd.${FIXTURE_DOMAIN}`], ["APP_ORIGIN", `https://sdd.${FIXTURE_DOMAIN}/path`], ["APP_ORIGIN", `https://u:p@sdd.${FIXTURE_DOMAIN}`],
+    ["GOOGLE_WORKSPACE_DOMAIN", "nodotdomain"], ["GOOGLE_WORKSPACE_DOMAIN", `-bad.${FIXTURE_DOMAIN}`],
     ["ORGANIZATION_NAME", "Line\nbreak"], ["ORGANIZATION_NAME", "x".repeat(201)],
-    ["FIRST_OWNER_EMAIL", "owner@other.example"], ["FIRST_OWNER_EMAIL", "not-an-email"], ["FIRST_OWNER_EMAIL", ".owner@example.org"],
+    ["FIRST_OWNER_EMAIL", "owner@other.example"], ["FIRST_OWNER_EMAIL", "not-an-email"], ["FIRST_OWNER_EMAIL", `.owner@${FIXTURE_DOMAIN}`],
     ["NEXT_PUBLIC_SUPABASE_URL", "http://abcdefghijklmnopqrst.supabase.co"],
     ["NEXT_PUBLIC_SUPABASE_ANON_KEY", jwt({ role: "service_role" })], ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "sb_secret_abcdefghijkl"], ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "nonsense"],
     ["SUPABASE_SERVICE_ROLE_KEY", jwt({ role: "anon" })], ["SUPABASE_SERVICE_ROLE_KEY", "sb_publishable_abcdefghijkl"],
-    ["SDD_DATABASE_URL", `mysql://u:${DB_PASSWORD}@db.example.org/x`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@localhost:5432/postgres`],
-    ["SDD_DATABASE_URL", "postgresql://postgres@db.example.org/postgres"],
+    ["SDD_DATABASE_URL", `mysql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/x`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@localhost:5432/postgres`],
+    ["SDD_DATABASE_URL", `postgresql://postgres@db.${FIXTURE_DOMAIN}/postgres`],
     ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@127.0.0.2:5432/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@0.0.0.0:5432/postgres`],
     ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@127.1:5432/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@0x7f.1:5432/postgres`],
     ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@0x7f000001:5432/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@[::127.0.0.1]:5432/postgres`],
     ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@localhost.:5432/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@[::ffff:127.0.0.1]:5432/postgres`],
-    ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?host=127.0.0.2`], ["SDD_DATABASE_URL", `postgresql://u%zz:${DB_PASSWORD}@db.example.org/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?sslmode=` + "prefer"],
+    ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres?host=127.0.0.2`], ["SDD_DATABASE_URL", `postgresql://u%zz:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres?sslmode=` + "prefer"],
     ["SDD_DATABASE_CA_FILE", "/nonexistent/ca.pem"], ["SDD_DATABASE_CA_FILE", join(__dirname, "config.test.ts")],
     ["GOOGLE_OAUTH_CLIENT_ID", "client-id"], ["GOOGLE_OAUTH_CLIENT_SECRET", "has a space"],
   ];
@@ -112,8 +112,8 @@ describe("each malformed value is named", () => {
   // trigger the same URL is accepted (review L1 of PR #373)
   it("accepts each SDD_DATABASE_URL case above without its trigger", () => {
     const check = FIELDS.find((f) => f.name === "SDD_DATABASE_URL")!.check;
-    for (const url of [`postgresql://u:${DB_PASSWORD}@db.example.org:5432/postgres`, `postgresql://u:${DB_PASSWORD}@db.example.org/postgres`,
-      `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?host=db.example.org`, `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?sslmode=verify-full`])
+    for (const url of [`postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}:5432/postgres`, `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres`,
+      `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres?host=db.${FIXTURE_DOMAIN}`, `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres?sslmode=verify-full`])
       expect(check(url, values()), url).toBe(url);
   });
   it("refuses a database password shorter than 12 characters (the report's scan would match it by chance)", async () => {
@@ -141,16 +141,47 @@ describe("each malformed value is named", () => {
   });
 });
 
+describe("refuses the reserved example names (installer-example-values; RFC 2606, RFC 6761)", () => {
+  const reserved: [string, string][] = [
+    ["GOOGLE_WORKSPACE_DOMAIN", "example.org"], ["GOOGLE_WORKSPACE_DOMAIN", "Example.COM"], ["GOOGLE_WORKSPACE_DOMAIN", "mail.example.net"],
+    ["GOOGLE_WORKSPACE_DOMAIN", "corp.example"], ["GOOGLE_WORKSPACE_DOMAIN", "corp.test"], ["GOOGLE_WORKSPACE_DOMAIN", "corp.invalid"],
+    ["GOOGLE_WORKSPACE_DOMAIN", "corp.localhost"], ["GOOGLE_WORKSPACE_DOMAIN", "example.org."],
+    ["APP_ORIGIN", "https://sdd.example.org"], ["APP_ORIGIN", "https://sdd.test:8443"],
+    ["NEXT_PUBLIC_SUPABASE_URL", "https://abcdefghijklmnopqrst.supabase.example"],
+    ["SDD_DATABASE_URL", `postgresql://postgres:${DB_PASSWORD}@db.example.com:5432/postgres`],
+  ];
+  it.each(reserved)("%s = %j is refused with the code, the value never in the message", async (name, value) => {
+    const p = await problems(loadConfig({ file: { ...values(), [name]: value } }));
+    expect(p.some((x) => x.includes(`${name} is a reserved example name [installer:example_value]`))).toBe(true);
+    if (name === "SDD_DATABASE_URL") expect(p.join("\n")).not.toContain(DB_PASSWORD);
+  });
+  it("refuses a reserved owner address and mail values, and names each variable", async () => {
+    const domain = "example.org";
+    const p = await problems(loadConfig({ file: { ...values(), GOOGLE_WORKSPACE_DOMAIN: domain, FIRST_OWNER_EMAIL: `owner@${domain}`, ...MAIL,
+      NOTICE_SMTP_HOST: "smtp.example.com", NOTICE_FROM: "sdd@mail.test" } }));
+    for (const n of ["GOOGLE_WORKSPACE_DOMAIN", "FIRST_OWNER_EMAIL", "NOTICE_SMTP_HOST", "NOTICE_FROM"])
+      expect(p.some((x) => x.includes(`${n} is a reserved example name [installer:example_value]`))).toBe(true);
+  });
+  it("keeps the present rule for local development: localhost stays accepted where it was", async () => {
+    for (const [n, v] of [["APP_ORIGIN", "https://localhost:8443"], ["NOTICE_SMTP_HOST", "localhost"]] as const) {
+      const got = await loadConfig({ file: { ...values(), ...MAIL, [n]: v } });
+      expect(got[n]).toBe(v);
+    }
+    expect(isReservedName("app.localhost")).toBe(true); expect(isReservedName("app.localhost", { localhost: true })).toBe(false);
+    for (const h of [FIXTURE_DOMAIN, "examples.org", "example.org.real-domain.net", "notexample.com", "testing.dev"]) expect(isReservedName(h)).toBe(false);
+  });
+});
+
 describe("agrees with the application's configuration module (T-DIST01-01)", () => {
   const app = (v: Record<string, string>) => {
     try { return installationConfig({ APP_ORIGIN: v.APP_ORIGIN, GOOGLE_WORKSPACE_DOMAIN: v.GOOGLE_WORKSPACE_DOMAIN, ORGANIZATION_NAME: v.ORGANIZATION_NAME,
       FIRST_OWNER_EMAIL: v.FIRST_OWNER_EMAIL, NEXT_PUBLIC_SUPABASE_URL: v.NEXT_PUBLIC_SUPABASE_URL }); } catch { return null; }
   };
   const shared: [string, string][] = [
-    ["GOOGLE_WORKSPACE_DOMAIN", "Example.ORG"], ["GOOGLE_WORKSPACE_DOMAIN", "a.b.example.org"], ["GOOGLE_WORKSPACE_DOMAIN", "example.o"],
+    ["GOOGLE_WORKSPACE_DOMAIN", FIXTURE_DOMAIN.toUpperCase()], ["GOOGLE_WORKSPACE_DOMAIN", `a.b.${FIXTURE_DOMAIN}`], ["GOOGLE_WORKSPACE_DOMAIN", "example.o"],
     ["GOOGLE_WORKSPACE_DOMAIN", "exa_mple.org"], ["ORGANIZATION_NAME", "Ünïcode Org"], ["ORGANIZATION_NAME", "tab\there"],
-    ["FIRST_OWNER_EMAIL", "Owner@Example.org"], ["FIRST_OWNER_EMAIL", "a..b@example.org"], ["FIRST_OWNER_EMAIL", "owner@sub.example.org"],
-    ["APP_ORIGIN", "https://sdd.example.org:8443"], ["APP_ORIGIN", "https://sdd.example.org/?x"],
+    ["FIRST_OWNER_EMAIL", `Owner@${FIXTURE_DOMAIN.toUpperCase()}`], ["FIRST_OWNER_EMAIL", `a..b@${FIXTURE_DOMAIN}`], ["FIRST_OWNER_EMAIL", `owner@sub.${FIXTURE_DOMAIN}`],
+    ["APP_ORIGIN", `https://sdd.${FIXTURE_DOMAIN}:8443`], ["APP_ORIGIN", `https://sdd.${FIXTURE_DOMAIN}/?x`],
   ];
   it.each(shared)("%s = %j: both accept or both refuse, with the same normalized value", async (name, value) => {
     const v = { ...values(), [name]: value };
@@ -167,7 +198,7 @@ describe("agrees with the application's configuration module (T-DIST01-01)", () 
 
 describe("the configuration file", () => {
   it("refuses an unknown key, a repeated key and a line that is not KEY=VALUE, by name", () => {
-    expect(() => parseConfigFile("APP_ORIGN=https://x.example.org\n")).toThrow(/APP_ORIGN is not a configuration value the installer knows/);
+    expect(() => parseConfigFile(`APP_ORIGN=https://x.${FIXTURE_DOMAIN}\n`)).toThrow(/APP_ORIGN is not a configuration value the installer knows/);
     expect(() => parseConfigFile("APP_ORIGIN=a\nAPP_ORIGIN=b\n")).toThrow(/APP_ORIGIN is set twice/);
     expect(() => parseConfigFile("just text\n")).toThrow(/line 1 is not KEY=VALUE/);
     expect(parseConfigFile('# comment\n\nORGANIZATION_NAME="Quoted Org"\n')).toEqual({ ORGANIZATION_NAME: "Quoted Org" });
@@ -185,7 +216,7 @@ describe("the values are verified against the world", () => {
   it("passes when the origin answers over HTTPS, both keys are accepted and the database accepts a verified connection", async () => {
     const w = world();
     await verifyConfig(values(), { fetch: w.io.fetch!, connect: w.io.connect! });
-    expect(w.calls.fetch).toEqual(["https://sdd.example.org", `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/settings`,
+    expect(w.calls.fetch).toEqual([`https://sdd.${FIXTURE_DOMAIN}`, `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/settings`,
       `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1`,
       `https://api.vercel.com/v9/projects/${values().VERCEL_PROJECT_ID}?teamId=${values().VERCEL_ORG_ID}`]);
     expect(w.calls.headers[3]).toEqual({ Authorization: `Bearer ${values().VERCEL_TOKEN}` });
@@ -207,7 +238,7 @@ describe("the values are verified against the world", () => {
   });
   it("names an origin that does not answer over verified HTTPS, and a database that refuses the verified connection", async () => {
     const w = world({ connectError: Object.assign(new Error("self-signed certificate in certificate chain"), { code: "SELF_SIGNED_CERT_IN_CHAIN" }) });
-    const failing = (async (url: string | URL) => { if (String(url) === "https://sdd.example.org") throw new TypeError("fetch failed"); return w.io.fetch!(url); }) as typeof fetch;
+    const failing = (async (url: string | URL) => { if (String(url) === `https://sdd.${FIXTURE_DOMAIN}`) throw new TypeError("fetch failed"); return w.io.fetch!(url); }) as typeof fetch;
     const p = (await problems(verifyConfig(values(), { fetch: failing, connect: w.io.connect! }))).join("; ");
     expect(p).toMatch(/APP_ORIGIN is not reachable over HTTPS with a verified certificate/);
     expect(p).toMatch(/SDD_DATABASE_URL did not accept a connection verified against SDD_DATABASE_CA_FILE, SELF_SIGNED_CERT_IN_CHAIN/);

@@ -14,7 +14,7 @@ import { readOnly } from "../../installer/verify.mjs";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { AUTH_STAND_IN, seed } from "../db";
 import { MIGRATIONS, archiveOf, makeSigner, release } from "./_release";
-import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world } from "./_world";
+import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 import { OWNER, RELEASE_MIGRATIONS, installed } from "./_installed";
 
 const MANIFEST = { format: "x", version: "1.2.3", schema_version: RELEASE_MIGRATIONS[RELEASE_MIGRATIONS.length - 1].version, files: [] };
@@ -118,7 +118,7 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
   });
   it("carries no record content and no configured value", async () => {
     const db = await installed();
-    const u = (await db.query<{ id: string }>(`insert into users (id, email, display_name) values (gen_random_uuid(), 'person.marker@example.org', 'Person Marker') returning id`)).rows[0].id;
+    const u = (await db.query<{ id: string }>(`insert into users (id, email, display_name) values (gen_random_uuid(), 'person.marker@${FIXTURE_DOMAIN}', 'Person Marker') returning id`)).rows[0].id;
     await db.query(`insert into projects (name, created_by) values ('Project Name Marker', $1)`, [u]);
     await db.query(`insert into profiles (name, runtime, route_class, model_id, enabled) values ('profile-name-marker', 'ollama', 'local', 'model-marker', true)`);
     const d = await run(db);
@@ -132,7 +132,7 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
     const db = await installed();
     expect((await run(db)).owner_recovery).toEqual({ pending: false });
     await seed(db); await db.exec(AUTH_STAND_IN);   // start_owner_recovery reads the owner's auth account
-    const named = "recovered.marker@example.org";
+    const named = `recovered.marker@${FIXTURE_DOMAIN}`;
     const r = (await db.query<{ r: { started_at: string; expires_at: string } }>(`select start_owner_recovery($1, 'Operator Marker', 'Reason Marker', gen_random_uuid()) as r`, [named])).rows[0].r;
     const d = await run(db);
     expect(d.owner_recovery).toEqual({ pending: true, method: "owner-recovery-started", started_at: r.started_at, expires_at: r.expires_at });
@@ -227,13 +227,13 @@ describe("diagnostics name provider keys that cannot be read", () => {
 // T-DAY01-06 (ADR-012 point 5; AC-78 diagnostics part): diagnostics read the state the notice job recorded, never the configuration
 // file's mail values: not configured, verified at <time>, or changed since verification (seen <time>); never a setting or the digest.
 describe("email notices in diagnostics (T-DAY01-06)", () => {
-  const MAIL = { NOTICE_SMTP_HOST: "smtp.example.org", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "resend", NOTICE_SMTP_PASSWORD: "pppppppp", NOTICE_FROM: "sdd@example.org" };
+  const MAIL = { NOTICE_SMTP_HOST: `smtp.${FIXTURE_DOMAIN}`, NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "resend", NOTICE_SMTP_PASSWORD: "pppppppp", NOTICE_FROM: `sdd@${FIXTURE_DOMAIN}` };
   const mailRun = async (db: Awaited<ReturnType<typeof installed>>, extra: Record<string, string> = {}) =>
     readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG, values: { ...values(), FIRST_OWNER_EMAIL: OWNER, ...extra } }));
   it("not configured, verified at, changed since verification (seen), read from what the job recorded", async () => {
     const db = await installed();
     expect((await mailRun(db, MAIL)).email_notices).toBe("not configured");   // values in the file do not make it configured
-    await db.query(`select record_mail_verification('smtp.example.org', 587, 'resend', 'sdd@example.org', repeat('a', 64), repeat('b', 32), '{"N":1024,"r":8,"p":1,"keylen":32}')`);
+    await db.query(`select record_mail_verification('smtp.${FIXTURE_DOMAIN}', 587, 'resend', 'sdd@${FIXTURE_DOMAIN}', repeat('a', 64), repeat('b', 32), '{"N":1024,"r":8,"p":1,"keylen":32}')`);
     const at = (await db.query<{ t: Date }>(`select mail_verified_at as t from installation_settings`)).rows[0].t;
     expect((await mailRun(db)).email_notices).toBe(`verified at ${new Date(at).toISOString()}`);
     await db.query(`select record_mail_state('verified', '2026-11-28T10:15:00Z')`);
@@ -242,6 +242,6 @@ describe("email notices in diagnostics (T-DAY01-06)", () => {
     const d = await mailRun(db, MAIL);
     expect(d.email_notices).toBe("changed since verification (seen 2026-11-28T10:30:00.000Z)");
     const text = diagnosticsText(d, { NOTICE_SMTP_PASSWORD: MAIL.NOTICE_SMTP_PASSWORD });
-    for (const s of ["smtp.example.org", "resend", "sdd@example.org", "aaaa", "pppppppp"]) expect(text).not.toContain(s);
+    for (const s of [`smtp.${FIXTURE_DOMAIN}`, "resend", `sdd@${FIXTURE_DOMAIN}`, "aaaa", "pppppppp"]) expect(text).not.toContain(s);
   });
 });

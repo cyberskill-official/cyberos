@@ -16,3 +16,7 @@ export declare const KEK_CURRENT: string;
 export declare const KEK_VERSION: RegExp;
 export declare const kekBytes: (raw: string) => Buffer | null;
 export declare function configuredKeks(values: Record<string, string>): { current: number; keys: Map<number, Buffer> } | null;
+export declare const RESERVED_DOMAINS: string[];
+export declare const RESERVED_TOP_LEVEL: string[];
+export declare const RESERVED_REASON: string;
+export declare function isReservedName(host: string, options?: { localhost?: boolean }): boolean;

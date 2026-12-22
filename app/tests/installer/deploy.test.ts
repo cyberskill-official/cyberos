@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
 import { DeployError, PRODUCTION, buildKeySwaps, deployBuild, deployedDetail, deploymentUrl, notServing, productionState, writeBuildOutput } from "../../installer/deploy.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
-import { configFile, scanReports, tmp, values, world } from "./_world";
+import { configFile, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const SIGNER = makeSigner();
 
@@ -83,8 +83,8 @@ describe("deployBuild", () => {
     const w = world();
     const r = release();
     const d = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, ambient: { PATH: "/usr/bin", SOME_TOKEN: "unrelated-ambient-value" } });
-    expect(d).toEqual({ url: "https://sdd-example-abc123.vercel.app", domains: ["sdd.example.org", "sdd-example.vercel.app"] });
-    expect(deployedDetail(d)).toBe("deployed to production (https://sdd-example-abc123.vercel.app), served at sdd.example.org, sdd-example.vercel.app");
+    expect(d).toEqual({ url: "https://sdd-example-abc123.vercel.app", domains: [`sdd.${FIXTURE_DOMAIN}`, "sdd-example.vercel.app"] });
+    expect(deployedDetail(d)).toBe(`deployed to production (https://sdd-example-abc123.vercel.app), served at sdd.${FIXTURE_DOMAIN}, sdd-example.vercel.app`);
     const c = w.calls.vercel[0];
     expect(c.built).toBe(true);
     expect(c.args.slice(0, 4)).toEqual(["deploy", "--prebuilt", "--prod", "--yes"]);
@@ -108,11 +108,11 @@ describe("what production serves after the deploy (drill-d1)", () => {
   it("served: reads the deployment, the project's production domains and each domain's alias, the token in a header only", async () => {
     const w = world();
     const p = await productionState({ url: "https://sdd-example-abc123.vercel.app", values: values(), fetch: w.io.fetch! });
-    expect(p).toEqual({ state: PRODUCTION.SERVED, domains: ["sdd.example.org", "sdd-example.vercel.app"], other: [] });
+    expect(p).toEqual({ state: PRODUCTION.SERVED, domains: [`sdd.${FIXTURE_DOMAIN}`, "sdd-example.vercel.app"], other: [] });
     expect(w.calls.fetch).toEqual([
       "https://api.vercel.com/v13/deployments/sdd-example-abc123.vercel.app?teamId=team_abcdefghijklmnop",
       "https://api.vercel.com/v9/projects/prj_abcdefghijklmnopqrst/domains?production=true&redirects=false&limit=100&teamId=team_abcdefghijklmnop",
-      "https://api.vercel.com/v4/aliases/sdd.example.org?projectId=prj_abcdefghijklmnopqrst&teamId=team_abcdefghijklmnop",
+      `https://api.vercel.com/v4/aliases/sdd.${FIXTURE_DOMAIN}?projectId=prj_abcdefghijklmnopqrst&teamId=team_abcdefghijklmnop`,
       "https://api.vercel.com/v4/aliases/sdd-example.vercel.app?projectId=prj_abcdefghijklmnopqrst&teamId=team_abcdefghijklmnop",
     ]);
     expect(w.calls.headers.every((h) => h.Authorization === `Bearer ${values().VERCEL_TOKEN}`)).toBe(true);
@@ -131,7 +131,7 @@ describe("what production serves after the deploy (drill-d1)", () => {
     const w = world({ production: "unreadable" });
     await expect(deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch! }))
       .rejects.toThrow(/^deploy: production-unverified: the CLI deployed https:\/\/sdd-example-abc123\.vercel\.app but the deployment could not be read/);
-    const noUrl = deployBuild({ files: r.files, links: r.links, values: values(), fetch: world().io.fetch!, runVercel: async () => ({ status: 0, stdout: "Production: https://sdd.example.org [2s]" }) });
+    const noUrl = deployBuild({ files: r.files, links: r.links, values: values(), fetch: world().io.fetch!, runVercel: async () => ({ status: 0, stdout: `Production: https://sdd.${FIXTURE_DOMAIN} [2s]` }) });
     await expect(noUrl).rejects.toThrow(/^deploy: production-unverified: the CLI deployed but the CLI printed no vercel\.app deployment URL/);
     const offline = await productionState({ url: "https://sdd-example-abc123.vercel.app", values: values(), fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch });
     expect(offline.state).toBe(PRODUCTION.UNVERIFIED);
@@ -141,9 +141,9 @@ describe("what production serves after the deploy (drill-d1)", () => {
     expect(own.calls.fetch.join(" ")).not.toContain("teamId");
   });
   it("reads only verified production domains, names each one not served, and an alias it cannot read is unverified, not a rollback", async () => {
-    const domains = [{ name: "a.example.org", redirect: null, gitBranch: null, verified: true }, { name: "b.example.org", redirect: null, gitBranch: null },
-      { name: "www.example.org", redirect: "a.example.org" }, { name: "dev.example.org", gitBranch: "dev" }, { name: "qa.example.org", customEnvironmentId: "env_1" },
-      { name: "pending.example.org", verified: false }];
+    const domains = [{ name: `a.${FIXTURE_DOMAIN}`, redirect: null, gitBranch: null, verified: true }, { name: `b.${FIXTURE_DOMAIN}`, redirect: null, gitBranch: null },
+      { name: `www.${FIXTURE_DOMAIN}`, redirect: `a.${FIXTURE_DOMAIN}` }, { name: `dev.${FIXTURE_DOMAIN}`, gitBranch: "dev" }, { name: `qa.${FIXTURE_DOMAIN}`, customEnvironmentId: "env_1" },
+      { name: `pending.${FIXTURE_DOMAIN}`, verified: false }];
     const api = (alias: Record<string, number | string>) => (async (url: string | URL) => {
       const u = new URL(String(url));
       if (u.pathname.startsWith("/v13/deployments/")) return Response.json({ id: "dpl_new" });
@@ -152,12 +152,12 @@ describe("what production serves after the deploy (drill-d1)", () => {
       return typeof a === "number" ? new Response(null, { status: a }) : a ? Response.json({ deploymentId: a }) : new Response(null, { status: 500 });
     }) as typeof fetch;
     const at = { url: "https://sdd-example-abc123.vercel.app", values: values() };
-    expect(await productionState({ ...at, fetch: api({ "a.example.org": "dpl_new", "b.example.org": "dpl_old" }) }))
-      .toEqual({ state: PRODUCTION.NOT_PROMOTED, domains: ["a.example.org", "b.example.org"], other: ["b.example.org"] });
-    expect((await productionState({ ...at, fetch: api({ "a.example.org": "dpl_new", "b.example.org": 404 }) })).other).toEqual(["b.example.org"]);   // no alias: not served
+    expect(await productionState({ ...at, fetch: api({ `a.${FIXTURE_DOMAIN}`: "dpl_new", `b.${FIXTURE_DOMAIN}`: "dpl_old" }) }))
+      .toEqual({ state: PRODUCTION.NOT_PROMOTED, domains: [`a.${FIXTURE_DOMAIN}`, `b.${FIXTURE_DOMAIN}`], other: [`b.${FIXTURE_DOMAIN}`] });
+    expect((await productionState({ ...at, fetch: api({ `a.${FIXTURE_DOMAIN}`: "dpl_new", `b.${FIXTURE_DOMAIN}`: 404 }) })).other).toEqual([`b.${FIXTURE_DOMAIN}`]);   // no alias: not served
     for (const status of [403, 429, 500]) {
-      const p = await productionState({ ...at, fetch: api({ "a.example.org": "dpl_new", "b.example.org": status }) });
-      expect([status, p.state, p.why]).toEqual([status, PRODUCTION.UNVERIFIED, "what b.example.org serves could not be read"]);
+      const p = await productionState({ ...at, fetch: api({ `a.${FIXTURE_DOMAIN}`: "dpl_new", `b.${FIXTURE_DOMAIN}`: status }) });
+      expect([status, p.state, p.why]).toEqual([status, PRODUCTION.UNVERIFIED, `what b.${FIXTURE_DOMAIN} serves could not be read`]);
     }
     expect(notServing(PRODUCTION.UNVERIFIED)).toBe("deployed, serving not confirmed (production-unverified); check the production address as the deploy step says");
     expect(Object.values(PRODUCTION)).toEqual(["production-served", "production-not-promoted", "production-unverified"]);   // as deploy.d.mts types them

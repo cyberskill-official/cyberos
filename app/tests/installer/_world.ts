@@ -1,4 +1,4 @@
-// A fictitious installation for the installer tests (T-DIST01-04): a configuration on a reserved domain, and a world whose
+// A fictitious installation for the installer tests (T-DIST01-04): a configuration on FIXTURE_DOMAIN, and a world whose
 // HTTPS and database calls are recorded, so each test can assert which connections were opened and what was sent.
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -8,6 +8,10 @@ import { fileURLToPath } from "node:url";
 import type { Io } from "../../installer/cli.mjs";
 import type { Migration } from "../../installer/preflight.mjs";
 
+/** The domain of the fictitious installation (installer-example-values): the installer refuses the reserved example names
+ *  (RFC 2606, RFC 6761), so the tests use a subdomain of the company's own domain that has no DNS record. Every request and
+ *  mail of a test goes to the world below or to a local sink, never to this name. One constant: a change is one edit. */
+export const FIXTURE_DOMAIN = "installer-fixture.cyberskill.world";
 export const REF = "abcdefghijklmnopqrst";
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
 export const jwt = (claims: object) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64(claims)}.c2lnbmF0dXJl`;
@@ -20,10 +24,10 @@ export const VERCEL_TOKEN_FIXTURE = ["vercelfixture", "tokenmarker", "0123"].joi
 /** Valid values; the secrets are distinct strings a test can look for in the output. */
 export function values(): Record<string, string> {
   return {
-    APP_ORIGIN: "https://sdd.example.org",
-    GOOGLE_WORKSPACE_DOMAIN: "example.org",
+    APP_ORIGIN: `https://sdd.${FIXTURE_DOMAIN}`,
+    GOOGLE_WORKSPACE_DOMAIN: `${FIXTURE_DOMAIN}`,
     ORGANIZATION_NAME: "Example Organization",
-    FIRST_OWNER_EMAIL: "owner@example.org",
+    FIRST_OWNER_EMAIL: `owner@${FIXTURE_DOMAIN}`,
     NEXT_PUBLIC_SUPABASE_URL: `https://${REF}.supabase.co`,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: jwt({ role: "anon", ref: REF }),
     SUPABASE_SERVICE_ROLE_KEY: jwt({ role: "service_role", ref: REF, note: "service-secret-marker" }),
@@ -116,7 +120,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
       const u = new URL(String(url));
       if (u.hostname === "api.vercel.com" && u.pathname.startsWith("/v13/") && production === "unreadable") return new Response(null, { status: 403 });
       if (u.pathname === "/v13/deployments/sdd-example-abc123.vercel.app") return Response.json({ id: "dpl_new", target: "production", readyState: "READY" });
-      if (/^\/v9\/projects\/[^/]+\/domains$/.test(u.pathname)) return Response.json({ domains: [{ name: "sdd.example.org", redirect: null, gitBranch: null }, { name: "sdd-example.vercel.app", redirect: null, gitBranch: null }] });
+      if (/^\/v9\/projects\/[^/]+\/domains$/.test(u.pathname)) return Response.json({ domains: [{ name: `sdd.${FIXTURE_DOMAIN}`, redirect: null, gitBranch: null }, { name: "sdd-example.vercel.app", redirect: null, gitBranch: null }] });
       if (u.pathname.startsWith("/v4/aliases/")) return Response.json({ deploymentId: production === "served" ? "dpl_new" : "dpl_old" });
       const read = /^\/storage\/v1\/object\/authenticated\/evidence\/(.+)$/.exec(u.pathname), write = /^\/storage\/v1\/object\/evidence\/(.+)$/.exec(u.pathname);
       if (read) { const b = state.files.get(decodeURIComponent(read[1])); return b ? new Response(Buffer.from(b)) : new Response("not found", { status: 404 }); }

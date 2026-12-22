@@ -14,7 +14,7 @@ import { carryFrom, confirmPending, dirSource, main, restoreExport, RestoreRefus
 import { checkGodRecord, copyPath, installationIdentity, markerBytes, markerPath, pendingBytes, pendingName, projectRef, receiptBytes, receiptPath,
   targetIdentity } from "../../installer/god-anchor.mjs";
 import { MemoryStore } from "../mirror-fakes";
-import { tmp } from "./_world";
+import { tmp, FIXTURE_DOMAIN } from "./_world";
 
 const SRC = "1111111111111111"; const A = "aaaaaaaaaaaaaaaa"; const B = "bbbbbbbbbbbbbbbb";
 const pendingDir = () => mkdtempSync(join(tmpdir(), "god-pending-"));
@@ -125,7 +125,7 @@ describe("the restore's receipt (reading 2)", () => {
     expect(JSON.parse(text(manifestBytes)!).source_identity).toBe(SRC);
     // an installation whose URL names no project reference: the upgrade's backup records no source_identity (M2)
     const dir = join(tmp(), "backup-custom-url");
-    await takeBackup(db, { dir, migration: "x", sourceIdentity: installationIdentity("https://sdd.example.org") });
+    await takeBackup(db, { dir, migration: "x", sourceIdentity: installationIdentity(`https://sdd.${FIXTURE_DOMAIN}`) });
     expect(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"))).not.toHaveProperty("source_identity");
   });
 });
