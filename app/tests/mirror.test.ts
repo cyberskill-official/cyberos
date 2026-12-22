@@ -283,10 +283,16 @@ describe("the sweep's own deadline and per-call timeouts (below the 800 s functi
     expect((await w.db.query(`select 1 from object_mirror_log where sha256 = $1`, [w.objs[0].sha])).rows).toEqual([]);
     expect(w.mirror.files.has(mirrorPath(w.objs[0].sha))).toBe(false);
   });
-  it("a listing that does not finish before the deadline fails the sweep, with no report", async () => {
+  // pr348-review-lows L-3: a listing failure still fails the sweep (the route alerts and answers 500), and the run is recorded
+  it("a listing that does not finish before the deadline fails the sweep and records a run that checked nothing", async () => {
     const w = await world(1);
     w.mirror.stallList = true;
     await expect(sweepMirror(w.client, w.stores, { now: clock, deadlineMs: 100, callTimeoutMs: 60_000 })).rejects.toThrow(/listing did not finish within the deadline/);
-    expect((await w.db.query(`select 1 from mirror_parity_runs`)).rows).toEqual([]);
+    const runs = (await w.db.query<{ parity: boolean; unresolved: number; hash_cursor: string | null; report: ParityReport }>(`select parity, unresolved, hash_cursor, report from mirror_parity_runs`)).rows;
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ parity: false, unresolved: 0, hash_cursor: null,
+      report: { stopped: "listing", unchecked: 1, error: "mirror sweep: the listing did not finish within the deadline", counts: { unverified: 1, ok: 0 } } });
+    expect((await statusOf(w.db))[w.objs[0].sha]).toBe("pending");   // nothing judged, nothing moved
+    expect(parityAlert(runs[0].report)?.summary).toBe("the mirror parity sweep stopped because a store listing failed, with 1 object unchecked (runbook section 4)");
   });
 });

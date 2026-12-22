@@ -103,5 +103,21 @@ export async function runProbe(checks: ProbeChecks, opts: { timeoutMs?: number; 
   return { status: states.every((s) => s === "ok") ? "ok" : "fail", checks: { app: "ok", ...result }, at: (opts.now?.() ?? new Date()).toISOString() };
 }
 
+/** The public probe's memo (pr348-review-lows L-5): anyone may call /api/v1/health, and each call runs a database read and a JWKS
+ *  fetch, so a result is used again for PUBLIC_PROBE_MEMO_MS after its run, and calls that come during a run wait for that run.
+ *  The body's `at` is the time of the run, so a monitor sees how old the result is. The scheduled health check never uses it. */
+export const PUBLIC_PROBE_MEMO_MS = 15_000;
+let memo: { at: number; result: Promise<ProbeResult> } | null = null;
+export function publicProbe(run: () => Promise<ProbeResult>, clockMs: () => number = () => performance.now()): Promise<ProbeResult> {
+  const t = clockMs();
+  if (memo && t - memo.at < PUBLIC_PROBE_MEMO_MS) return memo.result;
+  const mine = { at: t, result: run() };
+  memo = mine;
+  mine.result.then((r) => { if (memo === mine) memo = { at: clockMs(), result: Promise.resolve(r) }; }, () => { if (memo === mine) memo = null; });
+  return mine.result;
+}
+/** Forget the memo: for tests, which change a check's state between calls. */
+export function forgetPublicProbe() { memo = null; }
+
 /** The failed check names, for the alert. */
 export const failedChecks = (r: ProbeResult) => Object.entries(r.checks).filter(([, s]) => s === "fail").map(([n]) => n);

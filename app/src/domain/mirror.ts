@@ -37,8 +37,9 @@ export type ParityReport = {
   schema: "mirror-parity/1"; started_at: string; finished_at: string; store: string;
   source: { prefix: string; listed: number }; mirror: { prefix: string; listed: number };
   objects: number; parity: boolean; unresolved: number; hash_cursor: string | null;
-  /** Set when the sweep stopped at its deadline: `unchecked` objects were not reached (counted in `unverified`). */
-  stopped?: "deadline"; unchecked?: number;
+  /** Set when the sweep stopped at its deadline, or because a store's listing failed: `unchecked` objects were not reached
+   *  (counted in `unverified`). A listing stop also has `error`, and the sweep then throws after it records the report. */
+  stopped?: "deadline" | "listing"; unchecked?: number; error?: string;
   counts: { ok: number; hash_verified: number; unverified: number; repaired: number; repair_failed: number;
             missing_in_mirror: number; mirror_mismatch: number; mirror_unreadable: number;
             missing_in_source: number; source_mismatch: number; source_unreadable: number; orphans_in_mirror: number };
@@ -146,10 +147,11 @@ export function parityAlert(r: ParityReport): Alert | null {
   const open = r.mismatches.filter((m) => !m.repaired);
   const findings = `${r.unresolved} unresolved finding${r.unresolved === 1 ? "" : "s"}`;
   return { source: "mirror-sweeper", severity: "critical", at: r.finished_at,
-    summary: r.stopped ? `the mirror parity sweep stopped at its deadline with ${r.unchecked} object${r.unchecked === 1 ? "" : "s"} unchecked; ${findings} (runbook section 4)`
+    summary: r.stopped === "listing" ? `the mirror parity sweep stopped because a store listing failed, with ${r.unchecked} object${r.unchecked === 1 ? "" : "s"} unchecked (runbook section 4)`
+      : r.stopped ? `the mirror parity sweep stopped at its deadline with ${r.unchecked} object${r.unchecked === 1 ? "" : "s"} unchecked; ${findings} (runbook section 4)`
       : `${findings} in the mirror parity sweep (runbook section 4)`,
     details: { started_at: r.started_at, ...(r.started_by ? { started_by: r.started_by } : {}), unresolved: r.unresolved, counts: r.counts, mismatches: open.slice(0, LISTED), orphans: r.orphans.slice(0, LISTED),
-      ...(r.stopped ? { stopped: r.stopped, unchecked: r.unchecked } : {}),
+      ...(r.stopped ? { stopped: r.stopped, unchecked: r.unchecked, ...(r.error ? { error: r.error } : {}) } : {}),
       ...(open.length > LISTED || r.orphans.length > LISTED ? { more: "see mirror_parity_runs" } : {}) } };
 }
 /** The operators' alert for a sweep that could not run (a store or the database failing). */
@@ -173,7 +175,23 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
   const last = await call<{ hash_cursor: string | null } | null>(db, "mirror_parity_last", {});
   let sourceList: Map<string, number>; let mirrorList: Map<string, number>;
   try { [sourceList, mirrorList] = await Promise.all([listAll(stores.source, SOURCE_PREFIX), listAll(stores.mirror, MIRROR_PREFIX)]); }
-  catch (e) { throw e instanceof DeadlineReached ? new Error("mirror sweep: the listing did not finish within the deadline") : e; }
+  catch (e) {
+    const err = e instanceof DeadlineReached ? new Error("mirror sweep: the listing did not finish within the deadline") : e;
+    // the run is recorded all the same (pr348-review-lows L-3): no object was checked, and the next run resumes the hash rotation
+    // where the last one left it. The error still goes to the caller, which alerts and answers 500
+    const message = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
+    const report: ParityReport = {
+      schema: "mirror-parity/1", started_at: started, finished_at: now().toISOString(), store: MIRROR_STORE,
+      source: { prefix: SOURCE_PREFIX, listed: 0 }, mirror: { prefix: MIRROR_PREFIX, listed: 0 },
+      objects: rows.length, parity: false, unresolved: 0, hash_cursor: last?.hash_cursor ?? null,
+      stopped: "listing", unchecked: rows.length, error: message,
+      counts: { ok: 0, hash_verified: 0, unverified: rows.length, repaired: 0, repair_failed: 0, missing_in_mirror: 0, mirror_mismatch: 0,
+                mirror_unreadable: 0, missing_in_source: 0, source_mismatch: 0, source_unreadable: 0, orphans_in_mirror: 0 },
+      mismatches: [], orphans: [], ...(opts.startedBy ? { started_by: opts.startedBy } : {}),
+    };
+    try { await call(db, "record_mirror_parity", { p_report: report }); } catch (r) { console.error(r); }   // the listing error is the one to report
+    throw err;
+  }
 
   const mismatches: Mismatch[] = [];
   const add = (row: ObjectRow, side: Mismatch["side"], kind: Mismatch["kind"], detail: string) => {
