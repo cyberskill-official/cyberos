@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-546)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-547)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 351 quy tắc, 3 bảo mật, 149 ghi nhận, 43 kỹ thuật nội bộ. 222 mục còn hiệu lực, 198 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 351 quy tắc, 3 bảo mật, 150 ghi nhận, 43 kỹ thuật nội bộ. 222 mục còn hiệu lực, 199 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3545,6 +3545,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Tệp kết quả có một giá trị riêng cho kiểm tra chưa ai chạy. Bản sửa đổi v0.36 nói rõ phiên bản định dạng tệp, cách xử lý tệp cũ và dữ liệu đã lưu, và nghĩa của từng giá trị khi nộp và ở Gate 2: kiểm tra chưa chạy không bao giờ được tính là đạt. Lỗi mẫu kết quả và form nộp điền sẵn "đạt" được sửa riêng, dù bạn chọn gì.
 - Rủi ro: phải đổi định dạng tệp kết quả và cơ sở dữ liệu; các dòng đã lưu từ trước không phân biệt được "không áp dụng" với "chưa chạy".
 - Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của v0.36. Lợi: không đổi cơ sở dữ liệu. Hại: người duyệt dễ bỏ sót kiểm tra chưa chạy.
+- Nên xem lại: không
+
+### DEC-547 - Gate 1 duyệt bản sửa đổi v0.36
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.36 đưa vào văn bản ba câu trả lời của bạn ngày 23/12: ba quy tắc làm việc trong gói bàn giao (DEC-543), công cụ chẩn đoán trích báo cáo nâng cấp (DEC-544), và giá trị "chưa chạy" cùng việc bỏ điền sẵn "đạt" (DEC-546). Review độc lập chạy qua bảy bản, đến khi không còn lỗi. Câu hỏi Gate 1 nêu sáu điều người dùng sẽ thấy và hai điểm khác với lựa chọn trước của bạn: màn hình và mail không đổi; công cụ chẩn đoán chỉ nói theo báo cáo nâng cấp lúc đó, không khẳng định ứng dụng nào đang chạy. Câu hỏi không kể riêng từng lựa chọn của người phân tích trong mục 6 của bản kê; các lựa chọn đó nằm trong gói bạn duyệt.
+- Đã quyết: Ngày 23/12 lúc 03:16, bạn duyệt Gate 1 trên commit 5e97c0f73 (chế độ một người), nên spec v0.45, plan v0.50 và tasks v0.50 có hiệu lực. Bạn chấp nhận cả hai điểm khác nêu trên. Còn ba việc xây trong đợt D1: T-PILOT01-11 (có migration, PR cần bạn approve, lệnh đẩy lên production cần bạn cho phép riêng), T-PILOT01-12 và T-DIST01-13.
+- Rủi ro: agent đang giữ gói bàn giao cũ phải xuất lại gói; người nộp phải tự chọn từng kết quả; chưa đẩy được lên staging cho đến khi việc entitlement-issuer xong (DEC-513).
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
