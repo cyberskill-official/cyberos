@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-540)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-541)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 347 quy tắc, 3 bảo mật, 148 ghi nhận, 42 kỹ thuật nội bộ. 217 mục còn hiệu lực, 197 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 348 quy tắc, 3 bảo mật, 148 ghi nhận, 42 kỹ thuật nội bộ. 218 mục còn hiệu lực, 197 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3491,6 +3491,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Khi sổ nhật ký bị đứt, một mốc mới gắn với bản ghi sự cố cho sổ chạy tiếp (một migration bạn đẩy lên). Lời khai nguồn gốc của S được coi là đủ tin cậy và văn bản ghi rõ điều đó. Bản phát hành chặn thêm các địa chỉ đã biết của CyberSkill. Mỗi lần từ chối mới hoặc được sửa có mã. Mỗi lần xóa thẻ phát hành bị từ chối được ghi thành một dòng hồ sơ. Trình cài đặt dừng khi dịch vụ đăng nhập lỗi tạm thời. Giá trị mail vẫn nằm trong tệp cấu hình, với lệnh gửi thư thử riêng. Ô phiên bản chính sách để trống và bắt buộc. Khóa khi đăng nhập và cài đặt duyệt thêm trên GitHub được giữ. ADR-009 được sửa theo mã. Việc cần làm: agent đã kiểm tra kho Blob (không gắn với Preview); agent dọn dữ liệu thử trên staging và gỡ hàm cũ trên staging và preview; bạn chạy truy vấn chỉ đọc trên main, làm commit trong kho .github, gắn thẻ sdd-v1.0.0 và chạy kiểm tra H2 lúc chuyển main.
 - Rủi ro: việc xóa trên staging không hoàn tác được, dù chỉ là dữ liệu thử; cách đọc DEC-513 ở đây hẹp hơn cách nói trước đó rằng staging bị chặn; một lời khai sai của S vẫn vào hồ sơ nhập; một địa chỉ mới chưa có trong danh sách vẫn lọt; khóa đăng nhập có thể chậm khi nhiều người đăng nhập cùng lúc. Kho Blob chưa gắn với môi trường Production nào và chưa có tệp, nên chưa có bản sao lưu nào được ghi vào đó.
 - Nếu muốn đổi: Ghi một DEC mới cho câu bạn muốn đổi, trước khi phần việc của câu đó được làm. Lợi: đổi đúng một câu. Hại: phần việc đó chờ thêm; việc xóa trên staging thì không đổi lại được sau khi đã làm.
+- Nên xem lại: không
+
+### DEC-541 - Việc tạm dừng hiện ở "Đến lượt bạn"; việc AI lỗi giữ hạn 10 phút
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản trong bản sửa đổi v0.35, chờ Gate 1)
+- Chuyện gì: Bản sửa đổi v0.35 có hai câu hỏi. Ngày 22/12, khoảng 23:58, bạn chọn phương án đề xuất ở cả hai câu.
+- Đã quyết: Khi một gói bị tạm dừng, người duyệt dự án thấy nó ở "Đến lượt bạn", vì họ là người cho gói chạy lại. Khi một việc bị chặn, người nêu vấn đề và người duyệt dự án thấy nó ở "Đến lượt bạn". Màn hình sẽ được sửa trong đợt N2. Một việc AI liên tục báo lỗi vẫn được thử lại cho đến khi hết hạn, tối đa 10 phút, không có giới hạn số lần thử. Văn bản hiện có đã nói việc hết hạn thì kết thúc, nên không cần sửa văn bản cho câu này.
+- Rủi ro: số việc chờ trên khung màn hình và trong mail thông báo của người phải xử lý sẽ tăng thêm các việc tạm dừng hoặc bị chặn; một việc AI hỏng có thể chạy lại khoảng 10 lần trước khi hết hạn và tốn lượt gọi AI.
+- Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của bản sửa đổi v0.35. Lợi: đổi trước khi văn bản có hiệu lực. Hại: thêm một vòng review văn bản.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
