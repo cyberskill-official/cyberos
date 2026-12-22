@@ -41,7 +41,8 @@ function read(env: Env, key: keyof typeof ENV): string {
 export const runtimeEnv = (name: string, env: Env = process.env): string | undefined => env[name];
 const bad = (key: keyof typeof ENV) => new InstallationConfigError(ENV[key], "malformed", EXPECT[key]);
 
-const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
+// a *.localhost name is local too, as isLocalHost (security/headers.ts) has it (pr361-review-lows nit 2)
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+localhost)$/;
 /** A bare origin: https (http only for a local host), no credentials, path, query or fragment. */
 function origin(key: "appOrigin" | "supabaseUrl", raw: string): string {
   let u: URL;
@@ -54,7 +55,8 @@ function origin(key: "appOrigin" | "supabaseUrl", raw: string): string {
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 function isDomain(d: string): boolean {
   const labels = d.split(".");
-  return d.length <= 253 && labels.length >= 2 && labels.every((l) => LABEL.test(l)) && /^[a-z]{2,63}$/.test(labels[labels.length - 1]);
+  // the top-level label: letters, or an internationalized one in punycode (xn--...; pr361-review-lows nit 1)
+  return d.length <= 253 && labels.length >= 2 && labels.every((l) => LABEL.test(l)) && /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(labels[labels.length - 1]);
 }
 
 /** APP_ORIGIN — required. */
@@ -86,7 +88,9 @@ export function firstOwnerEmail(env: Env = process.env): string {
   if (!m || m[1].startsWith(".") || m[1].endsWith(".") || m[1].includes("..") || m[2] !== domain) throw bad("firstOwnerEmail");
   return e;
 }
-/** NEXT_PUBLIC_SUPABASE_URL as an origin — required; the only origin besides the application the browser may connect to. */
+/** NEXT_PUBLIC_SUPABASE_URL as an origin — required; the only origin besides the application the browser may connect to. The one
+ *  read of it: the server's Supabase clients, the CSP, the health probe and every store identity take it from here, so they cannot
+ *  disagree about what is configured (pr361-review-lows L5). */
 export function supabaseOrigin(env: Env = process.env): string {
   return origin("supabaseUrl", read(env, "supabaseUrl"));
 }
@@ -102,8 +106,8 @@ export function installationConfig(env: Env = process.env): InstallationConfig {
 
 // Provider key-encryption keys (T-KEYS01-01; ADR-010 point 2; REQ-KEY-08). Optional, server-only: PROVIDER_KEY_ENCRYPTION_KEY_V<n>
 // holds 32 random bytes in base64 for each version still in use, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=<n> names the one new saves
-// use. Never NEXT_PUBLIC_, never in the database. Without CURRENT the application serves as before and every key action answers
-// core:key_unavailable (app/src/domain/keys.ts). A malformed value is refused by its name only, never echoed.
+// use. Never NEXT_PUBLIC_, never in the database. Without CURRENT the application serves as before. A save and a removal of a key then
+// answer core:key_unavailable, and a request that would use a key is refused (app/src/domain/keys.ts configuredKeks). A malformed value is refused by its name only, never echoed.
 export const PROVIDER_KEK_CURRENT = "PROVIDER_KEY_ENCRYPTION_KEY_CURRENT";
 export const PROVIDER_KEK_VERSION = /^PROVIDER_KEY_ENCRYPTION_KEY_V([1-9][0-9]{0,3})$/;
 export const providerKekName = (version: number) => `PROVIDER_KEY_ENCRYPTION_KEY_V${version}`;

@@ -10,7 +10,7 @@ import { useState } from "react";
 import { api } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
-import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
+import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Panel";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
 import { Plain, refusal, ruleName } from "@/ui/refusal";

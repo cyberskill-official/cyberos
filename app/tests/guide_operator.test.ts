@@ -3,13 +3,14 @@
 // values the installer asks for (installer/config.mjs FIELDS) and the application's hosting variables (app/.env.example).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseArgs } from "../installer/cli.mjs";
 import { parseKeysArgs } from "../installer/keys.mjs";
 import { parseNoticesArgs } from "../installer/notices.mjs";
 import { parseEntitlementArgs } from "../installer/entitlement.mjs";
 import { FIELDS } from "../installer/config.mjs";
 import { NODE_MAJOR_MIN, TOOLS } from "../installer/preflight.mjs";
+import { configuredKeks } from "@/domain/keys";
 
 const APP = join(__dirname, "..");
 const guide = readFileSync(join(APP, "..", "docs", "guide", "operator.md"), "utf8");
@@ -66,6 +67,9 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
     expect(crons.find((c) => c.path === "/api/v1/cron/export")?.schedule).toBe("*/30 * * * *");
     expect(crons.find((c) => c.path === "/api/v1/ops/health-check")?.schedule).toBe("*/15 * * * *");
     expect(guide).toMatch(/every 30 minutes/);
+    // the per-minute sweep runs in every installation (keys01-delivery-lows EV1-13)
+    expect(crons.find((c) => c.path === "/api/v1/cron/inference")?.schedule).toBe("* * * * *");
+    expect(guide).toMatch(/every minute \(`\/api\/v1\/cron\/inference`/);
     expect(guide).toMatch(/every 15 minutes/);
   });
   it("every setting it names is a configuration value or a hosting variable, and every configuration value is in it", () => {
@@ -96,6 +100,15 @@ describe("the guides' AI keys parts name what exists (T-KEYS01-08)", () => {
   it("the operator guide covers the configuration value, rotation, a lost key or a restore, cloud profiles and member keys", () => {
     for (const s of ["`PROVIDER_KEY_ENCRYPTION_KEY_V1`", "`PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=1`", "node installer/cli.mjs keys rotate", "keys reset --cause kek_unavailable",
       "keys reset --cause restored", "Organization → AI → AI keys", "Anthropic's Messages API", "the organization does not check the training and"]) expect(guide).toContain(s);
+  });
+  it("the operator guide says that a page is refused for each value but the optional key-encryption values, as the application does (EV1-12)", () => {
+    expect(guide).toMatch(/refuses to start a page with a missing or malformed value and names it; it has no defaults\. The optional key-encryption values are the exception/);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(configuredKeks({})).toBeNull();
+      expect(configuredKeks({ PROVIDER_KEY_ENCRYPTION_KEY_V1: "malformed", PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" })).toBeNull();
+      expect(log.mock.calls.flat().join(" ")).toBe("provider keys unavailable: PROVIDER_KEY_ENCRYPTION_KEY_V1 malformed");
+    } finally { log.mockRestore(); }
   });
   it("each control the organization owner's guide names for keys and admission is on the administration screen", () => {
     const g = docs("org-admin.md"), admin = code("admin/AdminActions.tsx") + code("admin/page.tsx");

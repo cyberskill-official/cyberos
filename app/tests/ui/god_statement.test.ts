@@ -102,6 +102,8 @@ describe("the statement screen (PGlite)", () => {
     // the project's name, then the line's own ": " outside any name, then the members: in the statement's order
     expect(part4).toContain(`the current members of the project ${span(hebrewProject)}: `);
     expect(at[0]).toBeLessThan(Math.min(at[1], at[2]));
+    // the members in the stored line's order, relative to each other too (review round 13, L-c)
+    expect(at[1] < at[2]).toBe(names.indexOf(hebrewMember) < names.indexOf(lookalike));
     // the lookalike name whole inside one span: its comma and its quote-like characters never split it
     expect(part4.match(/<span data-statement-name="true">/g)!.length).toBe(names.length);
     expect(html).not.toContain("This statement lacks");
@@ -131,6 +133,8 @@ describe("the statement screen (PGlite)", () => {
         const html = unescape(await page(act.act_id));
         for (const n of inside) expect(html).toContain(span(n));
         expect(html).toContain(`Holder: ${span(names.holder)}</li>`);
+        // the approver of a person's own act is the holder: the second name of "Who acts", in its own span (review round 13, L-b)
+        expect(html).toContain(`Approver: ${span(names.holder)}</li>`);
         const text = html.replace(/<[^>]+>/g, "");
         for (const l of stored(act.statement)) expect(text).toContain(l);
         expect(html).not.toContain("This statement lacks");

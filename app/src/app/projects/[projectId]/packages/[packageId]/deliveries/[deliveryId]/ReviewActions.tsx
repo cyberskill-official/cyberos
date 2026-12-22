@@ -4,7 +4,7 @@ import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { useState, type ReactNode } from "react";
 import { api, type ApiResult } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
-import { type Override } from "@/ui/Shell";
+import { type Override } from "@/ui/Panel";
 import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, placedRun, runOption, runPlaces, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { findingLabel, ruleName } from "@/ui/refusal";

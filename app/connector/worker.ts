@@ -63,6 +63,13 @@ export function claimMaterial(job: Pick<Claimed, "material" | "material_text" | 
   try { return JSON.parse(job.material_text); } catch { throw new JobRefused("invalid_request", "the material text is not JSON"); }
 }
 
+/** A count of seconds of the server's answer, or the default when the answer has none (REC-AUDIT-005 connector-1#4): setInterval runs a
+ *  NaN delay each millisecond, and a NaN time limit ends the job at once. */
+const secondsOr = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : fallback);
+/** The lease of a claim and the time to its expiry when the claim names none: the values that the server gives a job. */
+const LEASE_SECONDS = 60;
+const EXPIRES_SECONDS = 600;
+
 export type ExecuteInput = { request: unknown; material: unknown; assurance?: unknown };
 export type ExecuteOptions = {
   fetchFn: typeof fetch; runtime: RuntimeConfig; runtimeToken?: string | null; probe?: ExposureProbe; signal: AbortSignal;
@@ -79,6 +86,8 @@ export async function execute(input: ExecuteInput, o: ExecuteOptions): Promise<C
   const adapter = adapterFor(o.runtime.kind);
   // Route checks before any content is sent (plan §4.6): present and local, required capabilities, assurance tier.
   const det = await adapter.detect({ fetchFn: o.fetchFn, rt: o.runtime, token: o.runtimeToken ?? null, signal: o.signal });
+  // with no token the runtime tells nothing about the model, so the missing token is the reason (REC-AUDIT-005 connector-1#10)
+  if (det.auth === "token_missing") throw new JobRefused("runtime_error", "the runtime enforces an API token and none is stored: run `connector runtime-token`");
   if (!det.model_present || !det.model_local) throw new JobRefused("route_not_local", `${o.runtime.model}: ${det.local_basis}`);
   const missing = req.required_capabilities.filter((c) => !(det.capabilities as Record<string, boolean>)[c]);
   if (missing.length) throw new JobRefused("capability_missing", `required capabilities not detected: ${missing.join(", ")}`);
@@ -124,13 +133,13 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
     renewing = true;
     withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = e ?? new Error("lease lost"); lease.abort(); })
       .finally(() => { renewing = false; });
-  }, d.renewEveryMs ?? Math.max(1000, (job.lease_seconds * 1000) / 3));
+  }, d.renewEveryMs ?? Math.max(1000, (secondsOr(job.lease_seconds, LEASE_SECONDS) * 1000) / 3));
   // the job's material, held in memory for this job only: never written to disk, dropped at its result, failure or lost lease
   const held: { material: unknown } = { material: null };
   try {
     let outcome;
     try {
-      const budgetMs = Math.max(1, Math.min(Number((job.request as { timeout_seconds?: number })?.timeout_seconds) || 600, job.expires_in_seconds)) * 1000;
+      const budgetMs = Math.max(1, Math.min(Number((job.request as { timeout_seconds?: number })?.timeout_seconds) || 600, secondsOr(job.expires_in_seconds, EXPIRES_SECONDS))) * 1000;
       held.material = claimMaterial(job);
       outcome = await execute({ request: job.request, material: held.material, assurance: job.assurance },
         { fetchFn: d.fetchFn, runtime: d.runtime, runtimeToken: d.runtimeToken, probe: d.probe, signal: AbortSignal.any([lease.signal, AbortSignal.timeout(budgetMs)]) });
@@ -155,8 +164,9 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       if (endsJob(e)) return ended(job.job_id, e);
       // connector_result refused the output itself (its shape rule, its result checks and the result's assurance, 0031/0033/0034):
       // end the job failed instead of rethrowing, so the job does not wait for its lease. The same key is reused: that refusal
-      // rolled back and stored nothing. Any other error is rethrown (a database error the API does not name answers 500 since
-      // errors.ts maps it to INTERNAL; another 422 is not one of these refusals): the lease lapses and the job is claimed again.
+      // rolled back and stored nothing. Any other error is rethrown. This includes a 500 (a database error that the API
+      // does not name) and another 422 (for example core:input_shape, a value that the database cannot read). The lease then lapses
+      // and the job is claimed again.
       const reason = e instanceof ServerError && e.status === 422 ? resultRefusal(e.serverMessage) : null;
       if (!reason) throw e;
       const detail = refusalWords((e as ServerError).serverMessage);   // the former words: the stored detail is as before 0156

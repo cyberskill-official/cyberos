@@ -7,9 +7,11 @@ import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { RevisionActions, type RevisionView } from "./RevisionActions";
 import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 import { TraceView, type Trace } from "@/ui/TraceView";
+import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { offScreen } from "@/ui/ModuleOff";
 import { SpecFields, valueText } from "@/ui/SpecFields";
+import { revisionStatusText } from "@/ui/revisionStatus";
 export const dynamic = "force-dynamic";
 type RevisionContent = { policy_version?: string; adr_refs?: string[]; spec_set?: unknown; criteria?: Array<{ id: string; text: string; check?: string }>; plan?: unknown; tasks?: unknown; open_inputs?: unknown[] };
 export default async function RevisionPage({ params }: { params: Promise<{ projectId: string; packageId: string; revisionId: string }> }) {
@@ -23,19 +25,24 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   const tr = await loadView<Trace>("trace_revision", { p_revision: revisionId });
   const trNames = await loadView<Record<string, string>>("trace_label_names", { p_revision: revisionId });
   const prov = await loadProvenance(projectId, "package_revisions", revisionId);
-  const decisionProv = (await Promise.all(v.decisions.map(async (d) => ({ id: d.id, gate: d.gate, p: await loadProvenance(projectId, "decisions", d.id) })))).filter((x) => x.p);
+  // where each loaded record of the revision came from (AC-19): its decisions, its declared contributions and its reviews
+  const recordProv = (await Promise.all([
+    ...v.decisions.map((d) => ["decisions", d.id, `${d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} decision`] as const),
+    ...v.contributions.map((x) => ["contributions", x.id, `Contribution declared by ${x.email}`] as const),
+    ...v.reviews.map((x) => ["reviews", x.id, `Review of ${when(x.at)}`] as const),
+  ].map(async ([table, id, label]) => ({ id, label, p: await loadProvenance(projectId, table, id) })))).filter((x) => x.p);
   const names = await trailNames(projectId, packageId);
   const st = await loadPackageStage(packageId);   // the package's stage, the same statement as on the package screen (REQ-UI-03 (5))
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: `/projects/${projectId}/packages/${packageId}`, label: names.pkg },
       { href: `/projects/${projectId}/packages/${packageId}/revisions/${revisionId}`, label: `Revision #${v.revision.rev}` }]}>
-      <h1>Revision #{v.revision.rev} — <span className="app-upper">{v.revision.status}</span></h1>
+      <h1>Revision #{v.revision.rev} — <span className="app-upper">{revisionStatusText(v.revision.status)}</span></h1>
       {(v.revision.id === v.current_approved_revision || v.revision.out_of_date) && <p><strong>{v.revision.id === v.current_approved_revision ? "The current approved revision." : ""}{v.revision.out_of_date ? " Out of date (superseded scope: its predecessor is no longer the current approved revision)." : ""}</strong></p>}
       <p data-purpose>One exact revision of the plan, read and approved at <Term offered={OWN_MODULE_SCREEN}>Plan approval (Gate 1)</Term>.</p>
       <details className="app-inline-block"><summary>Subject fingerprint</summary><code>{v.revision.content_sha256}</code></details>
       <div className="app-spaced">Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</div>
       <Provenance p={prov} />
-      {decisionProv.map((x) => <div key={x.id}><small>{x.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} decision: </small><Provenance p={x.p} /></div>)}
+      {recordProv.map((x) => <div key={x.id}><small>{x.label}: </small><Provenance p={x.p} /></div>)}
       {st && <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Panel title="Content">
         <p>This revision is fixed: an edit is a new revision.</p>

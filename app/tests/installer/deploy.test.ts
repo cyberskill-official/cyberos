@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
-import { DeployError, PRODUCTION, buildKeySwaps, deployBuild, deployedDetail, deploymentUrl, notServing, productionState, writeBuildOutput } from "../../installer/deploy.mjs";
+import { DOMAIN_PAGES, DeployError, PRODUCTION, REREAD_MS, buildKeySwaps, deployBuild, deployedDetail, deploymentUrl, notServing, productionState, writeBuildOutput } from "../../installer/deploy.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
 import { configFile, scanReports, tmp, values, world } from "./_world";
 
@@ -75,6 +75,11 @@ describe("the build output", () => {
   it("reads the production URL from the CLI's output", () => {
     expect(deploymentUrl("Inspect: https://vercel.com/a/b\nProduction: https://sdd-x-1.vercel.app [2s]")).toBe("https://sdd-x-1.vercel.app");
     expect(deploymentUrl("Error: nothing")).toBeNull();
+    // drill-d1-lows L1: an alias line, also after the deployment's own line, is not read; without a Production line the first URL
+    expect(deploymentUrl("Production: https://sdd-x-1.vercel.app [2s]\nAliased: https://sdd-x.vercel.app [3s]")).toBe("https://sdd-x-1.vercel.app");
+    expect(deploymentUrl("https://sdd-x-1.vercel.app\nAliased: https://sdd-x.vercel.app")).toBe("https://sdd-x-1.vercel.app");
+    expect(deploymentUrl("Aliased: https://sdd-x.vercel.app")).toBeNull();
+    expect(deploymentUrl("Preview: https://sdd-x-0.vercel.app\nProduction: https://sdd-x-1.vercel.app")).toBe("https://sdd-x-1.vercel.app");
   });
 });
 
@@ -84,7 +89,7 @@ describe("deployBuild", () => {
     const r = release();
     const d = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, ambient: { PATH: "/usr/bin", SOME_TOKEN: "unrelated-ambient-value" } });
     expect(d).toEqual({ url: "https://sdd-example-abc123.vercel.app", domains: ["sdd.example.org", "sdd-example.vercel.app"] });
-    expect(deployedDetail(d)).toBe("deployed to production (https://sdd-example-abc123.vercel.app), served at sdd.example.org, sdd-example.vercel.app");
+    expect(deployedDetail(d)).toBe("deployed to production (https://sdd-example-abc123.vercel.app), production-served: served at sdd.example.org, sdd-example.vercel.app");
     const c = w.calls.vercel[0];
     expect(c.built).toBe(true);
     expect(c.args.slice(0, 4)).toEqual(["deploy", "--prebuilt", "--prod", "--yes"]);
@@ -120,7 +125,7 @@ describe("what production serves after the deploy (drill-d1)", () => {
   it("not promoted: the deploy fails with the state's code and names the deployment to promote", async () => {
     const w = world({ production: "other" });
     const r = release();
-    const e = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch! }).catch((x) => x);
+    const e = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, wait: w.io.wait }).catch((x) => x);
     expect(e).toBeInstanceOf(DeployError);
     expect(e.message).toMatch(/^deploy: production-not-promoted: sdd\.example\.org, sdd-example\.vercel\.app still serve another deployment, so the project's automatic promotion is off \(an Instant Rollback turns it off\); promote https:\/\/sdd-example-abc123\.vercel\.app /);
     expect(e.message).toContain("`vercel promote https://sdd-example-abc123.vercel.app`");
@@ -129,7 +134,7 @@ describe("what production serves after the deploy (drill-d1)", () => {
   it("unverified: an API that does not answer, or a CLI that printed no deployment URL, fails the deploy too", async () => {
     const r = release();
     const w = world({ production: "unreadable" });
-    await expect(deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch! }))
+    await expect(deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, wait: w.io.wait }))
       .rejects.toThrow(/^deploy: production-unverified: the CLI deployed https:\/\/sdd-example-abc123\.vercel\.app but the deployment could not be read/);
     const noUrl = deployBuild({ files: r.files, links: r.links, values: values(), fetch: world().io.fetch!, runVercel: async () => ({ status: 0, stdout: "Production: https://sdd.example.org [2s]" }) });
     await expect(noUrl).rejects.toThrow(/^deploy: production-unverified: the CLI deployed but the CLI printed no vercel\.app deployment URL/);
@@ -161,6 +166,60 @@ describe("what production serves after the deploy (drill-d1)", () => {
     }
     expect(notServing(PRODUCTION.UNVERIFIED)).toBe("deployed, serving not confirmed (production-unverified); check the production address as the deploy step says");
     expect(Object.values(PRODUCTION)).toEqual(["production-served", "production-not-promoted", "production-unverified"]);   // as deploy.d.mts types them
+  });
+  // drill-d1-lows L3: the list of production domains is read page by page, as long as an answer names a next page
+  it("reads every page of the production domains, and a project with more pages than it reads is unverified", async () => {
+    const seen: string[] = [];
+    const paged = (pages: number) => (async (url: string | URL) => {
+      const u = new URL(String(url));
+      if (u.pathname.startsWith("/v13/deployments/")) return Response.json({ id: "dpl_new" });
+      if (u.pathname.endsWith("/domains")) {
+        seen.push(u.searchParams.get("until") ?? "first");
+        const n = u.searchParams.has("until") ? Number(u.searchParams.get("until")) : 0;
+        return Response.json({ domains: [{ name: `d${n}.example.org` }], pagination: { next: n + 1 < pages ? n + 1 : null } });
+      }
+      return Response.json({ deploymentId: "dpl_new", projectId: values().VERCEL_PROJECT_ID });
+    }) as typeof fetch;
+    const at = { url: "https://sdd-example-abc123.vercel.app", values: values() };
+    expect(await productionState({ ...at, fetch: paged(3) })).toEqual({ state: PRODUCTION.SERVED, domains: ["d0.example.org", "d1.example.org", "d2.example.org"], other: [] });
+    expect(seen).toEqual(["first", "1", "2"]);
+    expect(await productionState({ ...at, fetch: paged(DOMAIN_PAGES + 1) })).toMatchObject({ state: PRODUCTION.UNVERIFIED, why: `the project has more than ${DOMAIN_PAGES * 100} production domains` });
+  });
+  // drill-d1-lows L5: a domain whose alias another Vercel project holds is not this project's to promote
+  it("a production domain that another project serves is unverified, not a rollback to promote", async () => {
+    const api = (async (url: string | URL) => {
+      const u = new URL(String(url));
+      if (u.pathname.startsWith("/v13/deployments/")) return Response.json({ id: "dpl_new" });
+      if (u.pathname.endsWith("/domains")) return Response.json({ domains: [{ name: "a.example.org" }, { name: "b.example.org" }] });
+      return u.pathname.endsWith("/a.example.org") ? Response.json({ deploymentId: "dpl_new", projectId: values().VERCEL_PROJECT_ID })
+        : Response.json({ deploymentId: "dpl_elsewhere", projectId: "prj_someoneelsesproject" });
+    }) as typeof fetch;
+    expect(await productionState({ url: "https://sdd-example-abc123.vercel.app", values: values(), fetch: api }))
+      .toEqual({ state: PRODUCTION.UNVERIFIED, domains: [], other: [], why: "b.example.org is assigned to another Vercel project" });
+  });
+  // drill-d1-lows L2: Vercel can assign the production domains a few seconds after the CLI ends, so the deploy reads them again
+  it("reads production again after each wait before it refuses, and succeeds when a later read shows the deployment served", async () => {
+    const r = release();
+    let reads = 0;
+    const late = world();
+    const base = late.io.fetch!;
+    const fetchLate = (async (url: string | URL, init?: RequestInit) => {
+      const u = new URL(String(url));
+      if (u.pathname.startsWith("/v4/aliases/")) return Response.json({ deploymentId: reads >= 2 ? "dpl_new" : "dpl_old" });
+      if (u.pathname.startsWith("/v13/deployments/")) reads++;
+      return base(url, init);
+    }) as typeof fetch;
+    const waits: number[] = [], logged: string[] = [];
+    const wait = async (ms: number) => { waits.push(ms); };
+    const d = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: late.io.runVercel!, fetch: fetchLate, wait, log: (l) => logged.push(l) });
+    expect(d.url).toBe("https://sdd-example-abc123.vercel.app");
+    expect([reads, waits]).toEqual([2, [REREAD_MS[0]]]);
+    expect(logged).toContain("  production: production-not-promoted; read again in 5 s");
+    const never = world({ production: "other" }), neverWaits: number[] = [];
+    await expect(deployBuild({ files: r.files, links: r.links, values: values(), runVercel: never.io.runVercel!, fetch: never.io.fetch!, wait: async (ms) => { neverWaits.push(ms); } }))
+      .rejects.toThrow(/^deploy: production-not-promoted: /);
+    expect(neverWaits).toEqual([...REREAD_MS]);
+    expect(never.calls.fetch.filter((u) => u.includes("/v13/deployments/"))).toHaveLength(REREAD_MS.length + 1);
   });
 });
 
@@ -197,6 +256,11 @@ describe("install with sign-up off (dist01-run3 S4)", () => {
     expect(w.output()).toContain("refused: sign-in: \"Allow new users to sign up\" is off");
     expect(w.calls.cli).toEqual([]);
     expect(w.calls.vercel).toEqual([]);
+    // the refusal comes before apply (dist01-run3-guide-fixes-lows): the database is only read, the first owner is not set and no
+    // report is written, so the operator fixes the setting and runs install again on the same project
+    expect(w.calls.queries.filter((q) => !/^\s*select\b/i.test(q))).toEqual([]);
+    expect(w.state.firstOwner).toBeNull();
+    expect(existsSync(join(dir, "r.json"))).toBe(false);
   });
 });
 

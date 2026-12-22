@@ -51,6 +51,10 @@ describe("the example at every stage (AC-DAY-06)", () => {
     expect(await page({ stage: "plan-approval", role: "project-approver" })).toContain("your main action at this stage is “Open the revision to decide”.");
     expect(await page({ stage: "plan-approval", role: "member" })).toContain("nothing is yours to do at this stage; the project approver takes the next step.");
     expect(await page({ stage: "delivery-review", role: "evidence-reviewer" })).toContain("“Open the delivery”");
+    // the delivery's parts in the role's own order, as on the delivery screen (review of PR #593, L-7)
+    const order = async (role: string) => [...(await page({ stage: "delivery-review", role })).matchAll(/data-example-part="(\w+)"/g)].map((m) => m[1]);
+    expect(await order("evidence-reviewer")).toEqual(["Assessments", "Delivery"]);
+    expect(await order("member")).toEqual(["Delivery", "Assessments"]);
     expect(await page({ stage: "new-version", role: "member" })).toContain("“Submit a new version”");
     expect(await page({ stage: "accepted", role: "member" })).toContain("nothing is yours to do at this stage.");
     for (const r of ROLES) for (const id of Object.keys(STAGES)) expect(await page({ stage: id, role: r.id })).toContain("data-example-action");

@@ -32,7 +32,11 @@ vi.mock("@/ops/alerts", async (orig) => {
 import { cronAuthorized, CRON_SECRET_SERVICE_PREFIX } from "@/ops/alerts";
 import { POST as register } from "@/app/api/v1/admin/identities/route";
 import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
-import { GET as health } from "@/app/api/v1/health/route";
+import { GET as healthRoute } from "@/app/api/v1/health/route";
+import { forgetPublicProbe } from "@/ops/health";
+// the public probe keeps a result for 15 s (pr348-review-lows L-5); these tests change a check's state between calls, so each
+// call starts with no kept result
+const health = (r: Request) => { forgetPublicProbe(); return healthRoute(r); };
 
 const APP = join(__dirname, "../..");
 const API = join(APP, "src/app/api");

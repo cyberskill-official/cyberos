@@ -11,7 +11,7 @@ import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
 import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, refusalPausedReason, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
-import { sha } from "@/ui/Shell";
+import { sha } from "@/ui/Panel";
 
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
 const call = (url: string): Promise<Resp> => api(url);   // the reads; every write goes through the hook's send
@@ -218,7 +218,7 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
             : job.state === "running" ? <>{mine ? "Your workstation" : "The workstation of the member who sent it"} is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
             : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""}.</>
-            : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
+            : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}{job.state === "failed" && job.failure?.detail ? ` (${job.failure.detail})` : ""}.</>}
           {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
           {" "}Manual editing stays fully available.
         </p>

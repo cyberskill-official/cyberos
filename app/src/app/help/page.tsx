@@ -5,9 +5,9 @@ import { HELP_PART_WORDS, helpShows, listWords } from "@/ui/help";
 import { frameData, hiddenWhy, moduleStatesNow } from "@/ui/load";
 import { Gate, Shell } from "@/ui/Shell";
 import { explainOf, termId } from "@/ui/terms";
-import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, STAGES, type Screen } from "@/ui/steps";
+import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, SCREEN_WORDS, STAGES } from "@/ui/steps";
 // a role's sentence is its glossary term's (roleSentence; tests/ui/roles holds every role's term in the glossary)
-import { layoutOf, roleDoes, roleSentence, type LayoutScreen } from "@/ui/roles";
+import { LAYOUT_WORDS, layoutOf, roleDoes, roleSentence, type LayoutScreen } from "@/ui/roles";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
@@ -20,16 +20,6 @@ export const dynamic = "force-dynamic";
 // that is on, read from the module declaration (T-MOD01-01; REQ-MOD-02, AC-MOD-01): every term is SDD's, so while SDD is off it
 // lists none. The page's frame and its roles part are the core's (REQ-MOD-02), so the organization owner's role stays described.
 
-/** Each screen of the primary-action table in words (a screen added to `Screen` must be named here: the type says so). */
-const SCREEN: Record<Screen, string> = {
-  "sign-in": "Sign in", "my-work": "My work", project: "Project", draft: "Draft", discovery: "Discovery", package: "Package",
-  revision: "Revision", submit: "Submit a delivery", delivery: "Delivery", capabilities: "Capabilities and releases", coverage: "Coverage",
-  "my-workstation": "My workstation", "my-ai-keys": "My AI keys", organization: "Organization", statement: "Statement of the risks",
-  "my-account": "My account",
-};
-const LAYOUT: Record<LayoutScreen, string> = {
-  frame: "The frame", project: "Project", draft: "Draft", package: "Package", delivery: "Delivery", organization: "Organization",
-};
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default async function Help({ searchParams }: { searchParams?: Promise<{ stage?: string | string[]; signin?: string | string[] }> }) {
@@ -84,7 +74,7 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
         <h3>Main action per screen</h3>
         <table>
           <thead><tr><th scope="col">Screen</th><th scope="col">Who</th><th scope="col">When</th><th scope="col">Main action</th></tr></thead>
-          <tbody>{PRIMARY_ACTIONS.map((r, i) => <tr key={i}><td>{SCREEN[r.screen]}</td><td>{cap(r.viewer)}</td><td>{cap(r.when)}</td><td>{r.action ?? "None in this state"}</td></tr>)}</tbody>
+          <tbody>{PRIMARY_ACTIONS.map((r, i) => <tr key={i}><td>{SCREEN_WORDS[r.screen]}</td><td>{cap(r.viewer)}</td><td>{cap(r.when)}</td><td>{r.action ?? "None in this state"}</td></tr>)}</tbody>
         </table>
         </>}
       </section>
@@ -95,7 +85,7 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
         <dl>{roles.map((r) => { const up = Object.entries(layoutOf(r, offer)) as Array<[LayoutScreen, string[]]>;
           return <div key={r.id} id={`role-${r.id}`}><dt><strong>{r.words}</strong></dt><dd>
             <p>{roleSentence(r, offer)} {roleDoes(r, offer)}</p>
-            <p>{up.length ? `Shown first: ${up.map(([s, e]) => `${LAYOUT[s] ?? s}: ${e.join(", ")}`).join("; ")}. The rest is behind More on the same screen.`
+            <p>{up.length ? `Shown first: ${up.map(([s, e]) => `${LAYOUT_WORDS[s] ?? s}: ${e.join(", ")}`).join("; ")}. The rest is behind More on the same screen.`
               : "Shows what the person's other roles show."}</p>
           </dd></div>; })}</dl>
       </section>

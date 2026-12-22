@@ -19,6 +19,8 @@ const ORIGIN = "https://sdd.example.test";
 let db: Db;
 type Identity = { id: string; email: string; verified: boolean; anonymous?: boolean };
 let next: Identity;
+/** An rpc whose call the database runs but whose answer the network loses (502): a lost response (pr364-review-lows N10). */
+let loseAnswerOf: string | null = null;
 
 /** Fake Auth (harness) with its PKCE exchange answering `next`, plus PostgREST for the callback's users upsert and rpc. */
 function stubNetwork() {
@@ -49,6 +51,7 @@ function stubNetwork() {
       const keys = Object.keys(body);
       try {
         const r = await asRole(db, "service_role", () => db.query<{ r: unknown }>(`select ${rpc[1]}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`, keys.map((k) => body[k])));
+        if (rpc[1] === loseAnswerOf) return new Response("bad gateway", { status: 502 });
         return json(r.rows[0].r);
       } catch (e) { return json({ code: "P0001", message: (e as Error).message, details: null, hint: null }, 400); }
     }
@@ -143,6 +146,27 @@ describe("AC-DIST-08 through the sign-in callback", () => {
     } finally { errors.mockRestore(); await restoreOwner(); }
   });
 
+  // pr364-review-lows L4: a FIRST_OWNER_EMAIL that disagrees with the stored address, through the callback (configuredFirstOwner)
+  it("a configured FIRST_OWNER_EMAIL that disagrees with the stored one is refused through the callback, logged, nothing recorded", async () => {
+    const before = await recorded();
+    const saved = process.env.FIRST_OWNER_EMAIL;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const configured = await identity(await ownerEmail("oWNer@first-owner.example.test"));   // a casing no other case signs in with
+      process.env.FIRST_OWNER_EMAIL = "someone.else@first-owner.example.test";
+      expect(await signIn(configured)).toBe(`${ORIGIN}/`);
+      const logged = errors.mock.calls.flat().join("\n");
+      expect(logged).toMatch(/first-owner step refused: core:owner_email_misconfigured/);
+      expect(logged).not.toMatch(/first-owner\.example\.test/);
+    } finally {
+      errors.mockRestore();
+      Reflect.deleteProperty(process.env, "FIRST_OWNER_EMAIL");
+      if (saved !== undefined) process.env.FIRST_OWNER_EMAIL = saved;
+      await restoreOwner();
+    }
+    expect(await recorded()).toEqual(before);
+  });
+
   it("a failing first-owner step (recovery in progress) leaves the sign-in working and records nothing", async () => {
     const before = await recorded();
     const configured = await identity(await ownerEmail("OWNER@first-owner.example.test"));   // configured before the window: the setter is a write too
@@ -183,6 +207,17 @@ describe("AC-DIST-08 through the sign-in callback", () => {
       expect((await db.query<{ ok: boolean }>(`select is_org_admin($1) as ok`, [twin.id])).rows[0].ok).toBe(false);
     }
     expect(await recorded()).toEqual(before);
+  });
+
+  // pr364-review-lows N10: the step ran but its answer was lost; the callback reads the role once more, and S lands on the admin page
+  it("a first-owner answer lost on the way back: S lands on the admin page all the same; anyone else on /", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    loseAnswerOf = "first_owner";
+    try {
+      expect(await signIn(owner)).toBe(`${ORIGIN}/admin`);
+      expect(await signIn(await identity("not.owner@first-owner.example.test"))).toBe(`${ORIGIN}/`);
+      expect(errors.mock.calls.flat().join(" ")).toMatch(/first-owner step failed/);
+    } finally { loseAnswerOf = null; errors.mockRestore(); }
   });
 
 });
