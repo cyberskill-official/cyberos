@@ -4,6 +4,7 @@ import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import type { TeamLabel as Label } from "@/domain/team";
 import { TeamLabel } from "@/ui/TeamLabel";
+import { verdictText } from "@/ui/verdict";
 // Trace view (T-PILOT01-08, REQ-TRC-01, AC-54): renders trace_revision, the trace AC-29 checks, as one row per criterion and
 // submitted version, so the page cannot disagree with the trace. Nothing here is computed; every cell is a trace field.
 type Crit = { criterion_id: string; check: string | null; tasks: string[];
@@ -27,7 +28,7 @@ export function TraceView({ trace, projectId, names = {} }: { trace: Trace; proj
   const label = (l: Label | null | undefined, gate: number) => l ? <TeamLabel view={{ label: l, gate, reviewer: irs.find((x) => x.id === l.independent_review_id)?.identity ?? null, names }} /> : null;
   const tc = trace.team_size_verdicts;
   return <>{tc && <p data-team-size-verdicts>One-person verdicts: {tc.one}; two-person verdicts: {tc.two}.</p>}
-    {(trace.decisions ?? []).filter((d) => d.gate === 1).map((d) => <p key={d.id}><Term offered={OWN_MODULE_SCREEN}>Plan approval (Gate 1)</Term>: {d.verdict}{label(d.team_label, 1)}</p>)}
+    {(trace.decisions ?? []).filter((d) => d.gate === 1).map((d) => <p key={d.id}><Term offered={OWN_MODULE_SCREEN}>Plan approval (Gate 1)</Term>: {verdictText(d.verdict)}{label(d.team_label, 1)}</p>)}
     {irs.length > 0 && <ul>{irs.map((x) => <li key={x.id} data-independent-review={x.id}>Independent review by {x.identity} ({x.reviewer_kind}) of {sha(x.subject_sha256, "subject fingerprint")}: report {sha(x.report.sha256, "report fingerprint")}{x.report.present ? "" : " (listed, not included)"}</li>)}</ul>}
     <table><thead><tr><th>Criterion</th><th>Check</th><th>Tasks</th><th>Delivery</th><th>Evidence</th><th>Assessment</th><th>Verdict at delivery acceptance (Gate 2)</th></tr></thead><tbody>
     {subs.length === 0 && trace.criteria.map((c) => <tr key={c.id} data-criterion={c.id}><td>{c.id}</td><td>{c.check || <strong>missing</strong>}</td>
@@ -38,7 +39,7 @@ export function TraceView({ trace, projectId, names = {} }: { trace: Trace; proj
       <td>{c.evidence.length === 0 ? <em>none</em> : <ul>{c.evidence.map((e, i) => <li key={i}>{e.result}: {e.summary}{e.check_ref ? ` (${e.check_ref})` : ""}
         {e.object_sha256 && <> <EvidenceLink projectId={projectId} sha={e.object_sha256} criterion={c.criterion_id} /></>}</li>)}</ul>}</td>
       <td>{c.assessment ? `${c.assessment.verdict} (v${c.assessment.version})` : <em>not assessed</em>}</td>
-      <td>{s.decision ? <>{s.decision.verdict}{s.accepted ? " — accepted" : ""}{label(s.decision.team_label, 2)}</> : <em>no decision</em>}</td>
+      <td>{s.decision ? <>{verdictText(s.decision.verdict)}{label(s.decision.team_label, 2)}</> : <em>no decision</em>}</td>
     </tr>))}
   </tbody></table></>;
 }

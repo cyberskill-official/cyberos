@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAction } from "@/ui/announce";
+import { PRIMARY } from "@/ui/primary";
 // The project's creation controls (T-UX01-05; REQ-UI-03 (3) and (6)): "Start a draft" is the Work tab's primary action and opens the
 // new draft; a package can still be started without a draft, as before, from the secondary control. Discovery starts on the draft's
 // own screen (its Discover tab) and a package from a draft on the draft's screen. Each result is announced (T-QUAL01-06); the area is
@@ -12,7 +13,7 @@ export function StartDraft({ projectId }: { projectId: string }) {
   return (
     <div>
       <p><label>Title of the new draft <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New draft title" /></label>{" "}
-        <button className="cs-button" data-variant="primary" data-primary-action onClick={() => void run({ url: `/api/v1/projects/${projectId}/drafts`, body: { title } }, `Draft "${title}" created.`,
+        <button {...PRIMARY} onClick={() => void run({ url: `/api/v1/projects/${projectId}/drafts`, body: { title } }, `Draft "${title}" created.`,
           { refresh: false, leaves: true, onOk: (r) => router.push(`/projects/${projectId}/drafts/${r.data.draft_id as string}`) })} disabled={busy || !title.trim()}>Start a draft</button></p>
       {region}
     </div>

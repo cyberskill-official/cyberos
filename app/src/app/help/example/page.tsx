@@ -6,7 +6,7 @@ import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { termUses } from "@/ui/terms";
 import { STAGES, primaryAction, stageOf, type Stage } from "@/ui/steps";
-import { ROLES, type RoleId } from "@/ui/roles";
+import { ROLES, arrange, type RoleId } from "@/ui/roles";
 import { EXAMPLE, EXAMPLE_ACTORS, EXAMPLE_MARK } from "@/ui/example";
 import { ExampleDelivery, ExamplePackage, ExampleRevision, ExampleStage, exampleWords } from "@/ui/ExampleView";
 import { offScreen } from "@/ui/ModuleOff";
@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 // The example (T-DAY01-08; REQ-DAY-09, AC-DAY-06, AC-77 example part; plan §19 "Help and example"): `/help/example?stage=&role=`
 // shows the fixed sample of @/ui/example at one stage as one role sees it, through the read-only parts of @/ui/ExampleView, each
 // marked "Example, not a record", and states the role's primary action there as text (PRIMARY_ACTIONS: on the package, the stage's
-// action for the viewer who is the stage's actor, none for another). For every signed-in person, admitted or not; signed out, the
+// action for the viewer who is the stage's actor, none for another). The delivery's parts are in the role's order (arrange), as on
+// the delivery screen: the assessments first for the evidence reviewer. For every signed-in person, admitted or not; signed out, the
 // sign-in screen. No form, no request route, no hook: the only links are to other stages and roles of the example and to help.
 
 export default async function Example({ searchParams }: { searchParams?: Promise<{ stage?: string | string[]; role?: string | string[]; signin?: string | string[] }> }) {
@@ -45,7 +46,7 @@ export default async function Example({ searchParams }: { searchParams?: Promise
       <ExampleStage stage={stage} />
       <ExamplePackage at={EXAMPLE[stage]} />
       <ExampleRevision at={EXAMPLE[stage]} />
-      <ExampleDelivery at={EXAMPLE[stage]} />
+      <ExampleDelivery at={EXAMPLE[stage]} order={arrange("delivery", [role.id]).upFront} />
     </Shell>
   );
 }

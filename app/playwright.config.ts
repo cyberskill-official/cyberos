@@ -6,7 +6,8 @@
 //   E2E_MODE=staging npm run test:e2e     the app, already built and started by the operator against the STAGING branch,
 //                                         at E2E_BASE_URL; the harness creates synthetic users and their sessions through
 //                                         E2E_SUPABASE_URL (must be the staging branch) with E2E_SUPABASE_ANON_KEY and
-//                                         E2E_SUPABASE_SERVICE_ROLE_KEY, and E2E_ORGANIZATION_NAME = the app's ORGANIZATION_NAME.
+//                                         E2E_SUPABASE_SERVICE_ROLE_KEY, E2E_ORGANIZATION_NAME = the app's ORGANIZATION_NAME and
+//                                         E2E_SIGN_IN_DOMAIN = the app's GOOGLE_WORKSPACE_DOMAIN.
 //                                         Never main: the harness refuses any other project.
 //
 // Evidence: screenshots go to sdd/records/evidence/e2e/<commit>/<journey>/ with SHA256SUMS and run.json, and a row in

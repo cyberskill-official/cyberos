@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { TextDecoder } from "node:util";
 import { gunzipSync } from "node:zlib";
+import { refusal } from "./refusals.mjs";
 import { verifySshsig } from "./signature.mjs";
 
 export const FORMAT = "cyberos/sdd-release/v1";
@@ -151,12 +152,14 @@ const octal = (h, from, len) => {
   return parseInt(s, 8);
 };
 
-/** {files: Map<name, Buffer>, links: Map<name, target>} of a release archive, refusing what verify refuses. */
-export function readArchive(archive) {
+/** {files: Map<name, Buffer>, links: Map<name, target>} of a release archive, refusing what verify refuses. The bounds are
+ *  MAX_MEMBER and MAX_ARCHIVE; the tests give smaller ones (pr369-review-lows L-3), so that each bound is tested without
+ *  gigabytes of data. The gunzip output may pass the archive bound by 64 MiB, for the tar headers and padding. */
+export function readArchive(archive, { maxMember = MAX_MEMBER, maxArchive = MAX_ARCHIVE } = {}) {
   let tar;
-  try { tar = gunzipSync(archive, { maxOutputLength: MAX_ARCHIVE + 64 * 1024 * 1024 }); }
+  try { tar = gunzipSync(archive, { maxOutputLength: maxArchive + 64 * 1024 * 1024 }); }
   catch (e) {
-    if (e instanceof RangeError || e?.code === "ERR_BUFFER_TOO_LARGE") throw new PreflightError("the archive exceeds its size bound");
+    if (e instanceof RangeError || e?.code === "ERR_BUFFER_TOO_LARGE") throw new PreflightError(refusal("archive_too_large"));
     throw new PreflightError("the archive is not a gzip tar");
   }
   const files = new Map(), links = new Map(), lower = new Set();
@@ -179,7 +182,7 @@ export function readArchive(archive) {
     if (lower.has(name.toLowerCase())) throw new PreflightError(`${name}: listed twice (in any case)`);
     lower.add(name.toLowerCase());
     if (type === "2") { links.set(name, field(h, 157, 100)); continue; }
-    if (size > MAX_MEMBER || total + size > MAX_ARCHIVE) throw new PreflightError(`${name}: the archive exceeds its size bound`);
+    if (size > maxMember || total + size > maxArchive) throw new PreflightError(refusal("archive_too_large", name));
     if (pos + size > tar.length) throw new PreflightError(`${name}: the archive ends inside this member`);
     total += size;
     files.set(name, Buffer.from(tar.subarray(pos, pos + size)));
@@ -210,15 +213,15 @@ export function verifyRelease(archive, signature, signer) {
     // A wrong value shows as JSON.stringify gives it. A value that is too large shows as Infinity, as in Python. Python's
     // json.dumps can show other wrong values in a different text form, for example 0.0 or {"a": 1}. A good value in a wrong
     // text form shows as the text writes it. (review round 3 L-1, review round 4 F-2, review round 5 L-4, L-5)
-    if (!("candidate_number" in manifest)) throw new PreflightError("release.json marks a candidate without its candidate_number");
+    if (!("candidate_number" in manifest)) throw new PreflightError(refusal("no_candidate_number"));
     const n = manifest.candidate_number;
     if (!Number.isInteger(n) || n < 1 || n > 999999)
-      throw new PreflightError(`release.json writes candidate_number as ${typeof n === "number" && !Number.isFinite(n) ? String(n) : JSON.stringify(n)}; write it as an integer from 1 to 999999`);
+      throw new PreflightError(refusal("bad_candidate_number", `the file writes ${typeof n === "number" && !Number.isFinite(n) ? String(n) : JSON.stringify(n)}`));
     const written = [...manifestText.matchAll(/"candidate_number"\s*:\s*([^,}\s]*)/g)].map((m) => m[1]);
-    if (!written.length) throw new PreflightError("release.json writes the candidate_number key in an escaped form; write the key as plain text");
+    if (!written.length) throw new PreflightError(refusal("escaped_candidate_number"));
     const bad = written.find((w) => !/^[1-9][0-9]{0,5}$/.test(w));
-    if (bad !== undefined) throw new PreflightError(`release.json writes candidate_number as ${bad}; write it as an integer from 1 to 999999`);
-  } else if (manifest.candidate !== false || "candidate_number" in manifest) throw new PreflightError("release.json is neither a release nor a numbered candidate");
+    if (bad !== undefined) throw new PreflightError(refusal("bad_candidate_number", `the file writes ${bad}`));
+  } else if (manifest.candidate !== false || "candidate_number" in manifest) throw new PreflightError(refusal("not_release_or_candidate"));
   const entries = manifest.files;
   if (!Array.isArray(entries) || entries.some((f) => !f || typeof f !== "object" || typeof f.path !== "string")) throw new PreflightError("release.json lists no files");
   const listed = new Map();

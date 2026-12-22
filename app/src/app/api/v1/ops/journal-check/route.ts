@@ -4,7 +4,7 @@
 // seq. Scheduled nightly at 19:00 UTC (02:00 Saigon) on Vercel Cron by app/vercel.json (DEC-179). Scheduler only
 // (Authorization: Bearer CRON_SECRET), else 401. A break answers 500 so the scheduler's log marks the run failed as well.
 import { NextResponse } from "next/server";
-import { runtimeEnv } from "@/config/installation";
+import { supabaseOrigin } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { mirrorConfigured, vercelBlobMirror } from "@/db/mirrorStores";
 import { namingStarter, notifierFromEnv } from "@/ops/alerts";
@@ -20,7 +20,7 @@ export const GET = (req: Request) => handle(req, async () => {
   const db = transitionClient();
   const startedBy = await takeJobAct(req, db, "/api/v1/ops/journal-check");   // the act used once, after the job's 503 checks (T-GOD02-04a)
   // without the token: heartbeat only (runbook section 1); the heads are kept per database (the Supabase project)
-  const heads = mirrorConfigured() ? blobHeadStore(vercelBlobMirror(), headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL"))) : null;
+  const heads = mirrorConfigured() ? blobHeadStore(vercelBlobMirror(), headIdentity(supabaseOrigin())) : null;
   const r = await runJournalCheck(supabaseJournalStore(db), namingStarter(notifierFromEnv(), startedBy), undefined, heads);
   return NextResponse.json(r, { status: r.ok ? 200 : 500, headers: { "cache-control": "no-store" } });
 });

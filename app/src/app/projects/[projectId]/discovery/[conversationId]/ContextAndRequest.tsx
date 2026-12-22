@@ -6,12 +6,14 @@
 // plain words when a pause or a profile change ended it (REQ-AI-13); it can be cancelled; manual editing stays available throughout.
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
+import type { AvailabilityEvent, InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
+import type { FailureReason } from "@/domain/connector";
+import type { CloudFailureReason } from "@/domain/providers";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
 import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, refusalPausedReason, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
-import { sha } from "@/ui/Shell";
+import { sha } from "@/ui/Panel";
 
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
 const call = (url: string): Promise<Resp> => api(url);   // the reads; every write goes through the hook's send
@@ -28,17 +30,55 @@ export const asCancelled = (cur: JobView | null): JobView | null => (cur ? { ...
  *  applied here and tested through the updaters themselves (review L-12). */
 type SetJob = (u: (cur: JobView | null) => JobView | null) => void;
 
+/** The section's sentence when the page could not read the selections. */
+export const UNREAD_SELECTIONS = <><strong>The selected context could not be loaded</strong>, so it is not shown here and no AI request can be composed. Reload the page to try again; everything else on this screen still works.</>;
+
 /** Why a followed request ended refused, in plain words (REQ-AI-13, REQ-UI-02: no code on screen). A request is refused after it
  *  was sent when AI is paused or its profile is disabled or deselected; nothing is proposed and a new request is needed. */
 const REFUSED: Record<RefusalReason, string> = {
   paused: "AI assistance was paused for this project, so nothing was proposed; send a new request once it is resumed",
   profile_unavailable: "its AI profile is no longer enabled or selected for this project, so nothing was proposed; send a new request when a profile is available",
-  cap: "the shared allowance cap would be exceeded, so nothing was proposed",
-  requester_not_member: "you are no longer an admitted member of this project, so nothing was proposed",
+  cap: "the shared allowance cap would be exceeded, so nothing was proposed; wait for the next period, or ask the organization owner for a larger allowance",
+  requester_not_member: "you are no longer an admitted member of this project, so nothing was proposed; the approver of the project can add you again",
   key_unavailable: "no usable AI key is saved for its profile (none was saved, or it was removed or replaced), so nothing was proposed; manual work continues, and a new request uses the key saved now",
   key_invalid: "the AI provider did not accept the key saved for its profile, so nothing was proposed; its owner replaces or removes it, and manual work continues",
 };
 export const refusedText = (reason: string | null): string => REFUSED[reason as RefusalReason] ?? "it was refused, so nothing was proposed";
+
+/** Why a followed request ended failed, in plain words (REQ-UI-02, REQ-UI-05 (4): no code and no tier on screen; review M-1 of N2b).
+ *  A connector raises the codes of FAILURE_REASONS: the connector of a workstation or of a service identity (connector_fail). The
+ *  server raises the codes of CLOUD_FAILURE_REASONS when it sends a cloud request (cloud_fail). Three codes come from both, so their
+ *  words are true for both. The two key codes use their words in REFUSED. Each sentence says what failed and what the person can do;
+ *  the code and the text that the connector or the provider gave stay in the "reason given" detail. */
+const FAILED: Record<Exclude<FailureReason | CloudFailureReason, keyof typeof REFUSED>, string> = {
+  tool_call_output: "the AI answered with a tool call, which is not permitted, so nothing was proposed; send a new request",
+  invalid_request: "the request could not be sent in the form it had, so nothing was proposed; send a new request, and if it fails again, the person who set up the AI profile or the connector checks it",
+  invalid_output: "the AI answer did not have the form of a proposal, so nothing was proposed; send a new request",
+  endpoint_refused: "the connector stopped the request, because the AI runtime tried to send it to an address that is not permitted; the person who set up the connector checks the runtime, then a new request can be sent",
+  runtime_error: "the AI runtime or the connector that took the request reported an error, so nothing was proposed; the person who set up the connector checks the runtime and its access token, then a new request can be sent",
+  runtime_unavailable: "the AI runtime did not answer or could not do the work, so nothing was proposed; the person who set up the connector checks that the runtime and the model are started, then a new request can be sent",
+  route_not_local: "the AI model is not on the machine of the connector, or it runs on another machine, so the request was not sent to it; the person who set up the connector installs the model there, then a new request can be sent",
+  capability_missing: "the AI runtime of the connector does not show a capability that this request needs, so nothing was proposed; the person who set up the connector sets a model that has it, then a new request can be sent",
+  assurance_unmet: "the connector does not have the assurance level that this request needs, so nothing was proposed; the person who set up the connector corrects its checks or its attestation, then a new request can be sent",
+  provider_forbidden: "the AI provider did not permit the request, so nothing was proposed; the owner of the key checks what the key permits",
+  provider_rate_limited: "the AI provider asked for fewer requests, so nothing was proposed; wait a short time, then send a new request",
+  provider_unavailable: "the AI provider was not available, so nothing was proposed; send a new request later",
+  provider_error: "the AI provider answered with an error, so nothing was proposed; send a new request",
+  provider_timeout: "the AI provider did not answer in time, so nothing was proposed; send a new request",
+  provider_unreachable: "the request to the AI provider ended without an answer, so nothing was proposed; send a new request",
+  provider_not_reached: "the AI provider could not be reached, so nothing was sent; send a new request later, and if it fails again, the organization owner checks the address of the AI profile",
+};
+/** The interruptions of a followed request, in plain words (REQ-UI-02: no code on screen; the events of AVAILABILITY_EVENTS). Only
+ *  expire_jobs writes them, for a job held by a workstation, a service identity or the server, so no sentence names the holder. */
+const INTERRUPTION: Record<AvailabilityEvent, string> = {
+  lease_lapsed: "the work on the request stopped without a result, and the request went back to the queue",
+  lease_lapsed_used_act: "the work on the request stopped without a result, and the request ended, because its permission can be used only once",
+  expired_waiting: "the request expired before the work on it started",
+  expired_running: "the request expired before the work on it was complete",
+};
+export const interruptionText = (event: string): string => INTERRUPTION[event as AvailabilityEvent] ?? "the request was interrupted";
+export const failedText = (reason: string | null): string =>
+  FAILED[reason as keyof typeof FAILED] ?? REFUSED[reason as RefusalReason] ?? "the request could not be completed, so nothing was proposed; send a new request";
 
 /** One poll of a followed job: the read goes through nextJob; true while it should be polled again (the read was not final).
  *  A refusal of the read (the session ended, the membership ended: 4xx) is final: the job is no longer shown and `lost` says why.
@@ -98,6 +138,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const [refType, setRefType] = useState<"draft" | "object">("draft");
   const [refId, setRefId] = useState(draftId);
   const unread = initialSelections === null;
+  const [unreadSaid, setUnreadSaid] = useState(false);
+  useEffect(() => { setUnreadSaid(unread); }, [unread]);
   const [selections, setSelections] = useState<ContextSelection[]>(initialSelections ?? []);
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
   // the shared action hook (DEC-248 clause 5; REC-AUDIT-006 UI-1): busy until settled, one request id per intent through send
@@ -172,8 +214,9 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     <section aria-labelledby="c-title">
       <h2 id="c-title">Selected context</h2>
       <p>This, and nothing else, is sent to AI.</p>
-      {/* A state of the page at load, not the result of an action: the region is always rendered and only its content is conditional (REQ-UI-01; tests/ui/a11y_review_fixes L-2), as the AI banner above is. */}
-      <div role="status">{unread && <p><strong>The selected context could not be loaded</strong>, so it is not shown here and no AI request can be composed. Reload the page to try again; everything else on this screen still works.</p>}</div>
+      {/* a failed read of the selections: the status container is always on the page, and an effect puts the sentence in from the
+          state unread after the first render, so a screen reader speaks it; it goes when a read succeeds (review M-3 and R-6 of N2) */}
+      <div role="status" data-unread-selections="">{unreadSaid && <p>{UNREAD_SELECTIONS}</p>}</div>
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
@@ -201,24 +244,33 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
 
 /** The followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2). */
 export function FollowedJob({ job, mine = true, note = null }: { job: JobView | null; mine?: boolean; note?: ReactNode }) {
-  const whose = mine ? "your workstation" : "the workstation of the member who sent it";
-  return (
+  // who takes or holds the job (JOB_CLAIMANTS): a workstation, a service identity's connector, or the server for a cloud request
+  const name = job?.identity?.name ? ` ${job.identity.name}` : "";
+  const station = mine ? "your workstation" : "the workstation of the member who sent it";
+  const whose = job?.waiting_for === "server" ? "the server, which sends it to the AI provider" : job?.waiting_for === "identity" ? `the service identity${name}` : station;
+  const holder = job?.held_by === "server" ? "The server is sending it to the AI provider" : job?.held_by === "identity" ? `The service identity${name} is working on it`
+    : `${station.charAt(0).toUpperCase()}${station.slice(1)} is working on it`;
+  const failure = job?.state === "failed" ? job.failure ?? (job.reason ? { reason: job.reason, detail: "" } : null) : null;
+  // the region holds one full sentence; the reason the workstation or provider gave is in a detail after it, outside the region
+  return (<>
     <div role="status">
       {job && (
         <p>
           {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}. Missing step: {mine
-              ? <>start the connector on your workstation (<Link href="/devices">My workstation</Link> shows its connection), yours as the member who sent it.</> : <>the member who sent it starts the connector on their workstation.</>}</>
+              ? <>pair a workstation and start its connector (<Link href="/devices">My workstation</Link> shows both), yours as the member who sent it.</> : <>the member who sent it pairs a workstation and starts its connector.</>}</>
             : job.state === "waiting" ? <>Waiting for {whose}.</>
-            : job.state === "running" ? <>{mine ? "Your workstation" : "The workstation of the member who sent it"} is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
+            : job.state === "running" ? <>{holder}{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
             : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""}.</>
+            : job.state === "failed" ? <><strong>No AI result</strong> — {failedText(job.reason)}.</>
             : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
-          {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
+          {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => interruptionText(e.event)).join("; ")}.</small>}
           {" "}Manual editing stays fully available.
         </p>
       )}
       {job?.state === "completed" && <details className="app-inline-block"><summary>assurance level</summary>{job.assurance_tier ?? "—"}</details>}
       {note && <div>{note}</div>}
     </div>
-  );
+    {failure && <details className="app-inline-block"><summary>reason given</summary><span data-shown-value="reason given"><code>{failure.reason}</code>{failure.detail ? <> {failure.detail}</> : null}</span></details>}
+  </>);
 }

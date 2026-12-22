@@ -64,3 +64,10 @@ test("wording on a page: detail, a marked value and hidden text are left out; th
   expect(wordingProblems(await pageWording(page))).toEqual(['heading with a parenthesis: "Revisions (immutable)"', 'button named by one word: "Declare"',
     `fingerprint outside detail: "${FP}"`, 'first use of "Fingerprint" is not a link to its help entry']);   // the term rule (T-DAY01-07)
 });
+
+// ux01-evidence-nb2 NB-6: an open details shows its body, so a fingerprint in it counts as shown
+test("wording on a page: the body of an open details is on screen", async ({ page }) => {
+  const FP = "3f2a9c81d0e4b7aa";
+  await seed(page, { body: PRIMARY + `<h2>Pairing</h2><details open><summary>Fingerprint</summary>${FP}</details><button>Save the code</button>` });
+  expect(wordingProblems(await pageWording(page))).toContain(`fingerprint outside detail: "${FP}"`);
+});

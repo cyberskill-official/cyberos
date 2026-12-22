@@ -10,7 +10,7 @@
 // scheduler's secret, else 401; a service identity 403 `[job:scheduler_only]` (the way past it, a usable run_job act, is the gate's,
 // T-GOD02-04a). A break, a warning, an unreadable store or a check that could not run answers 500 so the scheduler's log marks the run.
 import { NextResponse } from "next/server";
-import { runtimeEnv } from "@/config/installation";
+import { supabaseOrigin } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
 import { namingStarter, notifierFromEnv } from "@/ops/alerts";
@@ -29,7 +29,7 @@ export const GET = (req: Request) => handle(req, async () => {
   const startedBy = await takeJobAct(req, db, "/api/v1/ops/god-check");   // the act used once, after the job's 503 checks (T-GOD02-04a)
   const configured = mirrorConfigured();
   const r = await runGodCheck(db, namingStarter(notifierFromEnv(), startedBy), {
-    store: configured ? vercelBlobExportStore() : null, identity: configured ? installationIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null });
+    store: configured ? vercelBlobExportStore() : null, identity: configured ? installationIdentity(supabaseOrigin()) : null });
   // a break, a warning or a check that could not run answers 500 so the scheduler's log marks the run for an operator
   return NextResponse.json(r, { status: r.ok && !("warnings" in r) && !("store_unreadable" in r) ? 200 : 500, headers: { "cache-control": "no-store" } });
 });

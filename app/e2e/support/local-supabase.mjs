@@ -20,6 +20,7 @@ import { createServer } from "node:http";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { installTestEntitlement } from "../../tests/test-entitlement.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixed = JSON.parse(readFileSync(join(here, "local.json"), "utf8"));   // shared with e2e/support/env.ts
@@ -44,7 +45,18 @@ async function openDb() {
   }
   await db.exec(`grant select on all tables in schema public to authenticated;`);   // as app/tests/db.ts
   await db.exec(`insert into org_policy (id) values (1) on conflict (id) do nothing;`).catch(() => undefined);
+  await entitleLocal(db);
   return db;
+}
+
+/** The harness entitlement of the vitest suite (tests/test-entitlement.mjs), so SDD is on in the local walks as in the suite
+ *  (since migration 0175 a database with no entitlement file has every module off). Only on the database this process made: an
+ *  in-memory PGlite, never a database with a data folder or a connection to a server. It writes through install_entitlement,
+ *  as the installer does; the application's checks of the entitlement do not change. */
+export async function entitleLocal(db) {
+  if (!(db instanceof PGlite) || db.dataDir !== undefined)
+    throw new Error("local stand-in: the test entitlement is installed only on the in-memory database of this stand-in");
+  await installTestEntitlement(db);
 }
 
 let chain = Promise.resolve();
@@ -145,6 +157,7 @@ function splitTop(s) {
   if (cur.trim()) out.push(cur.trim());
   return out;
 }
+const CASTS = new Set(["text", "int", "integer", "bigint", "numeric", "boolean", "json", "jsonb"]);
 async function selectSql(db, table, select, alias = "t0", depth = 0) {
   const cols = [];
   for (const item of splitTop(select || "*")) {
@@ -169,9 +182,12 @@ async function selectSql(db, table, select, alias = "t0", depth = 0) {
       continue;
     }
     if (item === "*") { cols.push(`${alias}.*`); continue; }
-    const c = item.match(/^(?:([a-z_][a-z0-9_]*):)?([a-z_][a-z0-9_]*)$/i);
-    if (!c) throw httpError(400, "PGRST100", `unsupported select item ${item}`);
-    cols.push(`${alias}.${ident(c[2])}${c[1] ? ` as ${ident(c[1])}` : ""}`);
+    // a column, with an alias and a cast as PostgREST takes them (`alias:col::type`); the result keeps the column's name, as
+    // PostgREST names it (installer/god-anchor.mjs GOD_RECORD_SELECT casts every column to text)
+    const c = item.match(/^(?:([a-z_][a-z0-9_]*):)?([a-z_][a-z0-9_]*)(?:::([a-z]+))?$/i);
+    if (!c || (c[3] && !CASTS.has(c[3].toLowerCase()))) throw httpError(400, "PGRST100", `unsupported select item ${item}`);
+    const col = `${alias}.${ident(c[2])}`;
+    cols.push(c[3] ? `cast(${col} as ${c[3].toLowerCase()}) as ${ident(c[1] ?? c[2])}` : `${col}${c[1] ? ` as ${ident(c[1])}` : ""}`);
   }
   return cols.join(", ");
 }

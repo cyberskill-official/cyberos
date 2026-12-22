@@ -258,6 +258,20 @@ describe("negative route tests (plan §4.6)", () => {
     expect(o.kind).toBe("stored"); expect(renews).toBeGreaterThan(1);
     expect((await jobRow(job)).status).toBe("completed");
   });
+  // aiport01-pin-reconnect: a renewal slower than the renewal interval is not joined by a second one; one is in flight at a time
+  it("a slow renewal: the next ticks send nothing until it settles, and the result is stored", async () => {
+    const job = await queueJob(); const c = await claimed();
+    const base = serverFetch(); let inFlight = 0, most = 0, renews = 0;
+    const slow = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!new URL(String(input)).pathname.endsWith("/renew")) return base(input, init);
+      renews++; inFlight++; most = Math.max(most, inFlight);
+      try { await new Promise((r) => setTimeout(r, RENEW_MS * 4)); return await base(input, init); } finally { inFlight--; }
+    }) as typeof fetch);
+    const rt = runtime(answer(JSON.stringify({ proposal: { intent: "kept" } })), { delayMs: REMOTE ? 6000 : 600 });
+    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: slow, runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: RENEW_MS, sleep: async () => {} });
+    expect(o.kind).toBe("stored"); expect(renews).toBeGreaterThan(0); expect(most).toBe(1);
+    expect((await jobRow(job)).status).toBe("completed");
+  });
   // REC-AUDIT-005 db-discovery-ai-3#4: a 403 about one held job (connector_held_job refuses a membership that ended with
   // ERR_FORBIDDEN) ended `connector run` as "device refused"; it ends that job, and the device goes on claiming
   // REC-AUDIT-006 L-2: that job's outcome is device_refused, not lease_lost, so an operator can tell the two apart

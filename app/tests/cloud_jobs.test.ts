@@ -175,20 +175,29 @@ describe("lease, failure and REQ-AI-13", () => {
 });
 
 describe("the sending routes", () => {
-  it("the request route schedules the send after its answer for a cloud job only; with no key-encryption key the job ends refused key_unavailable", async () => {
+  it("the request route schedules the send after its answer for a cloud job only; with no key-encryption key it answers the refusal key_unavailable and schedules nothing", async () => {
     deferred.length = 0; as(U.demo);
     const conv = (await rpc("start_conversation", [project, draft, "c", U.demo, randomUUID()])).conversation_id;
     const r = await res(requestRoute(req("POST", { conversationId: conv, profileId: localProfile, requestId: randomUUID() })));
     expect(r.status).toBe(202); expect(deferred).toHaveLength(0);
     await rpc("cancel_inference_job", [r.body.job_id, U.demo, randomUUID()]);
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const rc = await res(requestRoute(req("POST", { conversationId: conv, profileId: cloudProfile, requestId: randomUUID() })));
-    expect(rc.status).toBe(202); expect(deferred).toHaveLength(1);
-    expect((await job(rc.body.job_id)).status).toBe("queued");   // the answer comes first
-    await deferred[0]();
-    expect(fetchSpy).not.toHaveBeenCalled(); fetchSpy.mockRestore();   // no key: nothing leaves the server
-    expect((await job(rc.body.job_id))).toMatchObject({ status: "refused", refusal_reason: "key_unavailable", device_id: null, failure: null });
-    expect(await reservation(rc.body.job_id)).toBe("released");
+    const rn = await res(requestRoute(req("POST", { conversationId: conv, profileId: cloudProfile, requestId: randomUUID() })));
+    expect(rn.status).toBe(423); expect(rn.body.reason).toBe("sdd:key_unavailable"); expect(deferred).toHaveLength(0);
+    expect((await job(rn.body.job_id))).toMatchObject({ status: "refused", refusal_reason: "key_unavailable", device_id: null, failure: null });
+    expect(await reservation(rn.body.job_id)).toBe("released");
+    // with a key-encryption key the answer comes first and the send after it; the slot's ciphertext here is not a real one, so the
+    // send ends refused key_unavailable too, and nothing leaves the server
+    vi.stubEnv("PROVIDER_KEY_ENCRYPTION_KEY_V1", Buffer.alloc(32, 5).toString("base64")); vi.stubEnv("PROVIDER_KEY_ENCRYPTION_KEY_CURRENT", "1");
+    try {
+      const rc = await res(requestRoute(req("POST", { conversationId: conv, profileId: cloudProfile, requestId: randomUUID() })));
+      expect(rc.status).toBe(202); expect(deferred).toHaveLength(1);
+      expect((await job(rc.body.job_id)).status).toBe("queued");
+      await deferred[0]();
+      expect((await job(rc.body.job_id))).toMatchObject({ status: "refused", refusal_reason: "key_unavailable", device_id: null, failure: null });
+      expect(await reservation(rc.body.job_id)).toBe("released");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); fetchSpy.mockRestore(); }
   });
 
   it("the sweep sends queued cloud jobs oldest first, claiming each just before sending, and stops claiming at its deadline", async () => {

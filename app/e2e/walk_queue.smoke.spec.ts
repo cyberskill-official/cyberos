@@ -38,7 +38,8 @@ async function lands(page: Page, harness: Harness, who: Person, kind: YourTurn, 
   expect(PRIMARY_ACTIONS.find((r) => r.screen === screen && r.viewer === viewer && r.when === when)?.action, `${kind}: a declared act`).toEqual(expect.any(String));
   await harness.signInAs(who);
   await page.goto("/");
-  const item = page.locator(`ul.app-queue a[href="${href}"]:not([data-primary-action])`).filter({ hasText: new RegExp(`^${esc(QUEUE_KINDS[kind].act)}: `) }).first();
+  // the item's link: its sentence, or for the first item of your turn its primary button (ux01-04 review: one link per item)
+  const item = page.locator("ul.app-queue li").filter({ hasText: new RegExp(`^${esc(QUEUE_KINDS[kind].act)}: `) }).locator(`a[href="${href}"]`).first();
   await item.click();
   await expect(page).toHaveURL(new RegExp(`${esc(href)}$`));
   const primary = page.locator("[data-primary-action]:visible");
@@ -64,7 +65,7 @@ test("walk-queue: My work groups, sentences, primary item, in progress", async (
   await harness.signInAs("approver");
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 2, name: "Your turn" })).toBeVisible();
-  const item = page.getByRole("link", { name: /^Decide on the plan: Queue package — revision #1 in Queue walk .*, since / });
+  const item = page.locator("ul.app-queue li").filter({ hasText: /^Decide on the plan: Queue package — revision #1 in Queue walk .*, since / });
   await expect(item).toBeVisible();
   await expect(page.locator("[data-primary-action]")).toHaveCount(1);
   expect(structureProblems(await pageStructure(page), true, { trail: false })).toEqual([]);

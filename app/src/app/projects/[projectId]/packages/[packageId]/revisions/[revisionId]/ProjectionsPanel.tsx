@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
-import { Panel, sha } from "@/ui/Shell";
+import { Panel, sha } from "@/ui/Panel";
 import { downloadZip } from "@/ui/zip";
 import { refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
