@@ -29,6 +29,8 @@ class Archive(unittest.TestCase):
         shutil.copytree(REPO / "sdd/records/evidence", self.root / "sdd/records/evidence")   # the real manifest format and files
         self.manifest = self.root / "sdd/records/evidence/ci/MANIFEST.md"
         shutil.copy2(REPO / "sdd/sdd.toml", self.root / "sdd/sdd.toml")   # the project values (no tool default holds them)
+        # the tool-test runners have no gitleaks: the scan is stubbed here and tested on its own (SecretScan)
+        scan = unittest.mock.patch.object(ae, "secret_scan", lambda report, root=None: None); scan.start(); self.addCleanup(scan.stop)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -196,3 +198,43 @@ class RealLedger(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecretScan(unittest.TestCase):   # pr369-review-lows, PR #371 review L2: a report is scanned before it is stored
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-scan-")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.report = self.tmp / "vitest.json"; self.report.write_bytes(report())
+
+    def fake(self, code):
+        exe = self.tmp / f"gitleaks-{code}"
+        exe.write_text(f"#!/bin/sh\ncat > /dev/null\nexit {code}\n"); exe.chmod(0o755)
+        return str(exe)
+
+    def test_a_finding_or_a_scanner_that_did_not_run_refuses(self):
+        ae.secret_scan(self.report, self.tmp, self.fake(0))   # clean: no refusal
+        for code, want in ((1, "secret_found"), (2, "scan_failed"), (126, "scan_failed")):
+            with self.subTest(code=code), self.assertRaisesRegex(SystemExit, rf"^\[archive-evidence:{want}\] "):
+                ae.secret_scan(self.report, self.tmp, self.fake(code))
+        with self.assertRaisesRegex(SystemExit, r"^\[archive-evidence:scan_failed\] "):
+            ae.secret_scan(self.report, self.tmp, str(self.tmp / "absent"))
+        (self.tmp / "empty").mkdir()
+        with unittest.mock.patch.dict(os.environ, {"PATH": str(self.tmp / "empty")}):
+            os.environ.pop("GITLEAKS", None)   # patch.dict puts it back
+            with self.assertRaisesRegex(SystemExit, r"^\[archive-evidence:no_scanner\] "): ae.secret_scan(self.report, self.tmp)
+
+    def test_a_refused_report_is_not_stored(self):
+        root = self.tmp / "repo"
+        shutil.copytree(REPO / "sdd/records/evidence", root / "sdd/records/evidence")
+        shutil.copy2(REPO / "sdd/sdd.toml", root / "sdd/sdd.toml")
+        manifest = (root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8")
+        with unittest.mock.patch.dict(os.environ, {"GITLEAKS": self.fake(1)}), self.assertRaisesRegex(SystemExit, "secret_found"):
+            ae.archive("ci", C1, self.report, root=root)
+        self.assertFalse((root / "sdd/records/evidence/ci" / C1).exists())
+        self.assertEqual((root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"), manifest)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks is not installed here")
+    def test_the_real_scanner_finds_a_key_in_a_failure_message(self):
+        key = "gh" + "p_" + hashlib.sha256(b"archive-evidence scan test").hexdigest()[:36]   # made here, so no file holds one
+        self.report.write_text(json.dumps({"numTotalTests": 1, "testResults": [{"message": f"expected token {key}"}]}))
+        with self.assertRaisesRegex(SystemExit, "secret_found"): ae.secret_scan(self.report, REPO)
+        self.report.write_bytes(report()); ae.secret_scan(self.report, REPO)
