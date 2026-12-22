@@ -116,8 +116,14 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   const requestId = randomUUID();                     // one key per job: result or failure, retried with the same key
   const lease = new AbortController(); let leaseLost: unknown = null;
   // a renewal is retried on a transport error, a timeout or a 5xx like result and fail; a 412 or a refusal ends the lease at once
+  // one renewal in flight at a time (aiport01-pin-reconnect): a tick while a renewal and its retries still run sends nothing, so
+  // slow answers never stack renewals of one claim
+  let renewing = false;
   const renewer = setInterval(() => {
-    withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = e ?? new Error("lease lost"); lease.abort(); });
+    if (renewing) return;
+    renewing = true;
+    withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = e ?? new Error("lease lost"); lease.abort(); })
+      .finally(() => { renewing = false; });
   }, d.renewEveryMs ?? Math.max(1000, (job.lease_seconds * 1000) / 3));
   // the job's material, held in memory for this job only: never written to disk, dropped at its result, failure or lost lease
   const held: { material: unknown } = { material: null };

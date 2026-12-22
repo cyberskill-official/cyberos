@@ -46,7 +46,9 @@ async function openRemote(url: string): Promise<Db> {
       const client = pinned = await pool.connect();
       let failure: Error | undefined;
       try { await fn(); } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); throw e; }
-      finally { pinned = null; client.release(failure); }
+      // a refusal after which asRole or withRollback reset the connection is clean: the client goes back to the pool, so each
+      // refused rpc does not open a new connection (aiport01-pin-reconnect)
+      finally { pinned = null; client.release(failure && !cleanFailures.has(failure) ? failure : undefined); }
     },
     session: () => pool.connect(),   // withSessions: a dedicated connection per racing transaction
     close: () => pool.end(),
@@ -222,8 +224,8 @@ export async function asRole<T>(db: Db, role: DbRole, fn: () => Promise<T>, opts
     let failed = false, error: unknown;
     try { out = await fn(); } catch (e) { failed = true; error = e; }
     try { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
-    catch (e) { if (!failed) throw e; }   // an aborted transaction refuses the reset; keep fn's error
-    if (failed) throw error;
+    catch (e) { if (!failed) throw e; throw error; }   // an aborted transaction refuses the reset; keep fn's error
+    if (failed) throw clean(error);
   };
   const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
   inRole.add(db);
@@ -244,14 +246,19 @@ export async function withRollback(db: Db, fn: () => Promise<void>) {
     await db.exec("begin");
     let failed = false, error: unknown;
     try { await fn(); } catch (e) { failed = true; error = e; }
-    try { await db.exec("rollback"); } catch (e) { if (!failed) throw e; }
-    if (failed) throw error;
+    try { await db.exec("rollback"); } catch (e) { if (!failed) throw e; throw error; }
+    if (failed) throw clean(error);
   };
   const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
   inTx.add(db);
   try { if (pin) await pin(run); else await run(); } finally { inTx.delete(db); }
 }
 const inTx = new WeakSet<Db>();
+/** Errors of a run whose connection was reset after the failure (role and claim reset, or the transaction rolled back). */
+const cleanFailures = new WeakSet<Error>();
+const clean = (e: unknown) => { if (e instanceof Error) cleanFailures.add(e); return e; };
+/** Whether `e` left its connection reset (for the pin's release; tests/api/connector_worker.test.ts). */
+export const leftClean = (e: unknown) => e instanceof Error && cleanFailures.has(e);
 
 /** A connection of its own, for races: it holds its own transaction while another session waits on its locks. */
 export type Session = { pid: number; query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> };
