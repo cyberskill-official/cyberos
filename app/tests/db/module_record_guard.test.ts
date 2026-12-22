@@ -292,12 +292,15 @@ describe("only the declared writers set the mark, and only the acceptance and th
     expect(allowed).toMatch(/kind = 'owner session'\)\s+and pg_has_role\(v_role, \(select relowner from pg_class where oid = p_table\), 'MEMBER'\)/);
     expect(allowed).toMatch(/name = v_writer and kind = 'function'/);
   });
-  it("the functions that set the mark are the declared function writers, each with its own name as a literal, nothing else", () => {
+  it("the functions that set the mark are the declared function writers, each with its own name as a literal or '' to clear it, nothing else", () => {
     const setters = functionPairs.filter(([, b]) => b.includes(FLAG) && !b.includes(`current_setting('${FLAG}'`));
     expect(setters.map(([n]) => n).sort()).toEqual((CORE.coreWriters ?? []).filter((w) => w.by === "function").map((w) => w.name).sort());
     for (const [name, body] of setters) {
       const uses = body.split(FLAG).length - 1;
-      expect([...body.matchAll(/set_config\('cyberos\.core_write', '([a-z_]+)', true\)/g)].map((m) => m[1]), name).toEqual(Array(uses).fill(name));
+      // each use sets the writer's own name or clears the mark to '' after the write it is for (agt01-r2-l1, 0214; sm2-god-batch DB2-12, 0215)
+      const values = [...body.matchAll(/set_config\('cyberos\.core_write', '([a-z_]*)', true\)/g)].map((m) => m[1]);
+      expect(values.length, name).toBe(uses);
+      expect(values.filter((v) => v !== ""), name).toEqual(values.filter((v) => v !== "").map(() => name));
     }
   });
   it("every function of the snapshot is read as one (name, header, body), overloads included (review round 9, L1)", () => {
