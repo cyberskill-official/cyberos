@@ -47,3 +47,16 @@ describe("sm-audit-lows class 4 (migration 0211)", () => {
   });
 });
 
+describe("keys01-review-lows L4: ending an admission rewrites no attribution (migration 0213)", () => {
+  it("end_admission keeps admitted_by; a new admission records its own admitter", async () => {
+    const p = randomUUID();
+    await rpc("admit_user", [p, `l4.${p.slice(0, 8)}@example.test`, U.stephen, rid()]);
+    const by = async () => (await db.query<{ a: string | null; t: string | null }>(`select admitted_by a, admitted_at t from users where id = $1`, [p])).rows[0];
+    expect((await by()).a).toBe(U.stephen);
+    expect((await rpc("end_admission", [p, "left the team", U.stephen, rid()])).status).toBe("ended");
+    expect(await by()).toEqual({ a: U.stephen, t: null });
+    await rpc("admit_user", [p, `l4.${p.slice(0, 8)}@example.test`, U.stephen, rid()]);
+    const again = await by(); expect(again.a).toBe(U.stephen); expect(again.t).not.toBeNull();
+  });
+});
+
