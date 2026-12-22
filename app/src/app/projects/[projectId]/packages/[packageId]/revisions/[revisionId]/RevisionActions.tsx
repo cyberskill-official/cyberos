@@ -153,7 +153,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />{" "}
           <br /><label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
           <br /><label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label><br />
-          <button {...(!reviewedOnSubject ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: lines(blockingText).length } }, "Review recorded.",
+          <button {...(!reviewedOnSubject ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
             () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></p>}
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
