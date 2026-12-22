@@ -224,7 +224,7 @@ export async function asRole<T>(db: Db, role: DbRole, fn: () => Promise<T>, opts
     let failed = false, error: unknown;
     try { out = await fn(); } catch (e) { failed = true; error = e; }
     try { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
-    catch (e) { if (!failed) throw e; throw error; }   // an aborted transaction refuses the reset; keep fn's error
+    catch (e) { if (!failed) throw e; throw dirty(error); }   // an aborted transaction refuses the reset; keep fn's error, not clean
     if (failed) throw clean(error);
   };
   const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
@@ -246,7 +246,7 @@ export async function withRollback(db: Db, fn: () => Promise<void>) {
     await db.exec("begin");
     let failed = false, error: unknown;
     try { await fn(); } catch (e) { failed = true; error = e; }
-    try { await db.exec("rollback"); } catch (e) { if (!failed) throw e; throw error; }
+    try { await db.exec("rollback"); } catch (e) { if (!failed) throw e; throw dirty(error); }
     if (failed) throw clean(error);
   };
   const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
@@ -257,6 +257,8 @@ const inTx = new WeakSet<Db>();
 /** Errors of a run whose connection was reset after the failure (role and claim reset, or the transaction rolled back). */
 const cleanFailures = new WeakSet<Error>();
 const clean = (e: unknown) => { if (e instanceof Error) cleanFailures.add(e); return e; };
+/** An inner run may have marked the error clean; a reset that then failed leaves the connection dirty (N2 review L-3). */
+const dirty = (e: unknown) => { if (e instanceof Error) cleanFailures.delete(e); return e; };
 /** Whether `e` left its connection reset (for the pin's release; tests/api/connector_worker.test.ts). */
 export const leftClean = (e: unknown) => e instanceof Error && cleanFailures.has(e);
 

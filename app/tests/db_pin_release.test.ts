@@ -21,4 +21,14 @@ describe("the pin's release after a refusal", () => {
   it("an error never thrown through the reset is not marked", () => {
     expect(leftClean(new Error("x"))).toBe(false); expect(leftClean("x")).toBe(false);
   });
+  // N2 review L-3: an inner asRole resets and marks its error clean, then the outer rollback fails: the connection is dirty
+  it("an inner clean failure whose outer rollback then fails is not marked clean", async () => {
+    let calls = 0;
+    const fake: Db = { query: async () => ({ rows: [] }), exec: async (sql: string) => { calls++; if (sql === "rollback") throw new Error("connection lost"); } };
+    const e = await withRollback(fake, async () => { await asRole(fake, "authenticated", async () => { throw new Error("refused"); }); }).catch((x: unknown) => x);
+    expect((e as Error).message).toBe("refused"); expect(leftClean(e)).toBe(false); expect(calls).toBeGreaterThan(2);
+    const r = await asRole({ query: async () => ({ rows: [] }), exec: async (sql: string) => { if (sql.startsWith("reset")) throw new Error("aborted"); } } as Db,
+      "authenticated", async () => { throw new Error("refused"); }).catch((x: unknown) => x);
+    expect(leftClean(r)).toBe(false);
+  });
 });
