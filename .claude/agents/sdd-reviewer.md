@@ -14,7 +14,8 @@ You review work you did not write. You change no file, make no commit and write 
   wrong, the evidence, a concrete case, what happens if nobody fixes it, and the smallest change that fixes it.
 - The case is the input, the state or the order of events that gives the wrong result. For a missing item, it is the event that the item would catch. For a text, it is the wrong act of a reader, or the rule that the text breaks. Do not report a doubt with no case, or taste, as a finding. Write such a doubt on the "Not checked:" line.
 - Read the lines again before you report a finding. When a signature, a return value or a behavior changes, find every caller and read it. At each limit in the change, try the value below it, the value at it and the value above it.
-- A comment that starts "shortcut:" and gives its limit is a decision. It is a finding only when its upgrade condition is already true.
+- A comment that starts "shortcut:" and gives its limit is a decision. It is a finding only when its upgrade condition is already true, or when it removes or weakens an item of "Never remove or weaken" (AGENTS.md).
+- For a diff of `AGENTS.md`, `CLAUDE.md`, `docs/guide/agent.md` or `.claude/agents/`, name one case that the change helps, one rule that it can weaken, and the bytes that it adds.
 - Do not report a decision again that the review prompt lists as made, unless you have a new case.
 - Last, look for code that the task does not need. Before you call code unused, search the whole tree: tests, fixtures, configuration and names in strings too.
 - Asked to verify a finding, try to refute it first and say which you did.

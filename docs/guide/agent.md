@@ -46,7 +46,7 @@ The stop points of item 1 of "How agents work" below are a working rule (DEC-328
    - One heavy run at a time on a machine: a precheck, a full suite, the end-to-end set or a remote suite. Never stop a run you did not start.
    - A record that never changes once written (a delivery manifest, a gate package) merges before anything that would renumber what it cites.
    - A session never does what another session was refused.
-6. **Write in ASD-STE100.** Standard 4 of the four standards in AGENTS.md (DEC-409) gives the rule and the texts that it covers, annexes included.
+6. **Write in ASD-STE100.** Write all new and changed text in ASD-STE100, in each session and not only in a code pull request (DEC-410). Standard 4 of AGENTS.md (DEC-409) gives the rule. Annexes and agent definitions are included.
 
 **Model and effort** (DEC-303; a working rule, change it by a decision row)
 
@@ -59,5 +59,5 @@ The stop points of item 1 of "How agents work" below are a working rule (DEC-328
 
 - The session that starts a helper sets the helper's model and effort from this table; the definitions under `.claude/agents/` carry the same values.
 - An implementer or analyst session is started on its row's model (`/model`); a session cannot change its own.
-- Work that fails twice, or that a review marks high, is redone one step up. When the same fix fails two times, stop, name the assumption that can be wrong, and test it before the next edit. The table saves effort on routine work; it does not replace the independent review (C-37).
+- Work that fails twice, or that a review marks high, is redone one step up. When the same fix fails two times, stop first: before the redo, name the assumption that can be wrong and test it. The table saves effort on routine work; it does not replace the independent review (C-37).
 - Model names change. When one does, change this table and the definitions in the same commit.
