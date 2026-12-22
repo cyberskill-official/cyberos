@@ -20,5 +20,9 @@ describe("the words of a revision's status", () => {
       expect(src, f).toContain("revisionStatusText(");
       expect(src, f).not.toMatch(/[>(]\{(?:r|v\.revision)\.status\}/);
     }
+    // the example shows the words of the real screens (review of N2b, L-6)
+    const example = readFileSync(join(app, "src/ui/ExampleView.tsx"), "utf8");
+    expect(example.match(/revisionStatusText\(r\.status\)/g)).toHaveLength(3);
+    expect(example).not.toMatch(/\{r\.status\}|=> r\.status\b/);
   });
 });

@@ -3,6 +3,7 @@
 // request route, no hook; every part carries the mark "Example, not a record".
 import type { ReactNode } from "react";
 import { EXAMPLE, EXAMPLE_CRITERIA, EXAMPLE_MARK, EXAMPLE_PACKAGE, type ExampleAt } from "@/ui/example";
+import { revisionStatusText } from "@/ui/revisionStatus";
 import { stageOf, type Stage } from "@/ui/steps";
 
 const Mark = () => <p className="cs-alert" data-tone="warning" data-example-mark>{EXAMPLE_MARK}</p>;
@@ -13,7 +14,7 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
 /** The words the parts show at a stage (the page links the glossary terms among them to help, REQ-DAY-08). */
 export function exampleWords(stage: Stage): string[] {
   const at = EXAMPLE[stage]; const s = stageOf(at.facts);
-  return [s.title, s.next, ...at.revisions.map((r) => r.status), ...EXAMPLE_CRITERIA.map((c) => c.text), ...(at.delivery ? [at.delivery.title, at.delivery.state] : [])];
+  return [s.title, s.next, ...at.revisions.map((r) => revisionStatusText(r.status)), ...EXAMPLE_CRITERIA.map((c) => c.text), ...(at.delivery ? [at.delivery.title, at.delivery.state] : [])];
 }
 
 export function ExampleStage({ stage }: { stage: Stage }) {
@@ -27,7 +28,7 @@ export function ExamplePackage({ at }: { at: ExampleAt }) {
       <p>{EXAMPLE_PACKAGE}: external work {at.facts.authorization === "paused" ? "paused" : "allowed"}.</p>
       {at.revisions.length === 0 ? <p>No revision yet.</p>
         : <table><thead><tr><th scope="col">Revision</th><th scope="col">Status</th></tr></thead>
-          <tbody>{at.revisions.map((r) => <tr key={r.id}><td>#{r.rev}</td><td>{r.status}</td></tr>)}</tbody></table>}
+          <tbody>{at.revisions.map((r) => <tr key={r.id}><td>#{r.rev}</td><td>{revisionStatusText(r.status)}</td></tr>)}</tbody></table>}
     </Part>
   );
 }
@@ -37,7 +38,7 @@ export function ExampleRevision({ at }: { at: ExampleAt }) {
   return (
     <Part title="Revision">
       {!r ? <p>No revision yet: the plan is not written.</p> : <>
-        <p>The plan&apos;s revision #{r.rev}: {r.status}.</p>
+        <p>The plan&apos;s revision #{r.rev}: {revisionStatusText(r.status)}.</p>
         <table><thead><tr><th scope="col">Criterion</th><th scope="col">Text</th><th scope="col">Deciding check</th></tr></thead>
           <tbody>{EXAMPLE_CRITERIA.map((c) => <tr key={c.id}><td>{c.id}</td><td>{c.text}</td><td>{c.check}</td></tr>)}</tbody></table></>}
     </Part>
