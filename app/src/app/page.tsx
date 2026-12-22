@@ -92,7 +92,9 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const listed = [...projects, ...resume.projects.filter((r) => !projects.some((p) => p.project_id === r.project_id))];
   const list = (items: GroupedItem[], primary = false) => <ul className="app-queue">{items.filter((w) => { const h = w.href ?? ADMIN_HREF[w.kind]; return !h || ok(h); }).map((w, i) => { const href = w.href ?? ADMIN_HREF[w.kind];
     // a decide or accept item shows the case its gate will apply, in the label's words (REQ-TEAM-06)
-    return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />{w.building ? <> <small>{w.building}</small></> : null}
+    // the primary item's sentence is plain text: its button is the one link to the place (ux01-04 review, no repeated link)
+    const lead = primary && i === 0 && href;
+    return <li key={i}>{href && !lead ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />{w.building ? <> <small>{w.building}</small></> : null}
       {primary && i === 0 && href ? <> <Link href={href} {...PRIMARY}>{w.act}</Link></> : null}</li>; })}</ul>;
   // a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1)
   return (<PageRead id={crypto.randomUUID()}>{frame}

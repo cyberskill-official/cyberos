@@ -75,7 +75,7 @@ test("walk-first-day each role's first act from My work, no guide", async ({ pag
 
   // the evidence reviewer: the first open assessment in one
   await startOnMyWork("reviewer");
-  await page.getByRole("link", { name: /^Assess the delivery: First day delivery/ }).first().click();
+  await page.locator("ul.app-queue li").filter({ hasText: /^Assess the delivery: First day delivery/ }).first().getByRole("link").first().click();
   await page.waitForURL(/\/deliveries\//);
   await expect(page.locator("[data-primary-action]").first()).toBeVisible();
   const reviewer = steps("reviewer");
@@ -83,7 +83,7 @@ test("walk-first-day each role's first act from My work, no guide", async ({ pag
 
   // the approver: a waiting decision in one
   await startOnMyWork("approver");
-  await page.getByRole("link", { name: /^Decide on the plan: First day decision/ }).first().click();
+  await page.locator("ul.app-queue li").filter({ hasText: /^Decide on the plan: First day decision/ }).first().getByRole("link").first().click();
   await page.waitForURL(/\/revisions\//);
   await expect(page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ })).toBeVisible();
   const approver = steps("approver");

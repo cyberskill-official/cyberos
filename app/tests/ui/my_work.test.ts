@@ -45,7 +45,9 @@ describe("My work", () => {
     view.current = { ...FULL, projects: FULL.projects.map((p) => ({ ...p, is_approver: true, recent: [] })) };
     const html = renderToStaticMarkup(await Home({}));
     for (const h of ["Your turn", "In progress", "For your information", "Your projects"]) expect(html).toContain(`<h2>${h}</h2>`);
-    expect(html).toContain('<a href="/admin#admission">Admit the person waiting: new@example.test in the organization, since ');
+    // the first item's sentence is plain text; its primary button is the one link to the place (ux01-04 review)
+    expect(html).toContain('<li>Admit the person waiting: new@example.test in the organization, since ');
+    expect(html.match(/href="\/admin#admission"/g)).toHaveLength(1);
     expect(html.match(/data-primary-action/g)).toHaveLength(1);
     expect(html).toContain('<a class="cs-button" data-variant="primary" data-primary-action="true" href="/admin#admission">Admit the person waiting</a>');
     expect(html).toContain('<a href="/r/deliver">Hand off or deliver the approved work: Invoices — revision #1 in Pilot, since ');
