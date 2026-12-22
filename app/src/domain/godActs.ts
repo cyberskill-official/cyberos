@@ -160,12 +160,30 @@ export async function overrideRuleCodes(db: SupabaseClient, a: { projectId: stri
   return member === true || a.rule === "C-06-membership" ? [a.rule] : [a.rule, "C-06-membership"];
 }
 
+/** The subject checks of record_override, made before the proposal (sm2-god-batch C-2; REC-AUDIT-006). A subject that is not of the
+ *  project answers 404 [sdd:record_missing], and a digest that is not the subject's content digest answers 412
+ *  [sdd:subject_changed], as record_override answers at the approval. A revision's content and a delivered version are immutable,
+ *  so such an act could never apply and would stay proposed until its holder cancels it. The check runs only for a current GOD
+ *  holder, whom record_override lets read any project's subject (C-06-membership set aside, DEC-437); for anyone else
+ *  proposeGodAct refuses with its own code, and nothing about the subject is disclosed (DEC-160). */
+async function overrideSubjectCheck(db: SupabaseClient, a: { projectId: string; subjectKind: "revision" | "delivery"; subjectId: string; subjectSha256: string; actorId: string }) {
+  if ((await call<boolean>(db, "is_current_god", { p_user: a.actorId })) !== true) return;
+  const { data, error } = await db.from(a.subjectKind === "revision" ? "package_revisions" : "submissions").select("project_id, content_sha256")
+    .eq("id", a.subjectId).maybeSingle();
+  if (error) throw fromPostgres(error);
+  if (!data || data.project_id !== a.projectId) throw new DomainError("NOT_FOUND", "[sdd:record_missing] The record named does not exist.");
+  if (data.content_sha256 !== a.subjectSha256) {
+    throw new DomainError("STALE", "[sdd:subject_changed] This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again. Detail: subject digest does not match");
+  }
+}
+
 /** An override of a process rule on one exact revision or delivered version, proposed as a GOD act (REQ-J05-04; revision v0.26.5;
  *  T-GOD02-04a review round 1, H1): the operation record_override on the project, the rule overridden as the act's rule code, the
  *  subject record, its digest and the rationale as the inputs. The answer is the proposal with the statement; the act's approver
  *  approves it naming the statement's digest (approveGodAct), and only then is the override recorded. */
 export async function proposeOverride(db: SupabaseClient, a: { projectId: string; rule: OverrideRule; subjectKind: "revision" | "delivery"; subjectId: string;
   subjectSha256: string; rationale: string; actorId: string; requestId: string }) {
+  await overrideSubjectCheck(db, a);
   const project = await godSubjectDigest(db, { kind: "projects", id: a.projectId, actorId: a.actorId });
   return proposeGodAct(db, { operation: "record_override", ruleCodes: await overrideRuleCodes(db, a), subjectKind: "projects", subjectId: a.projectId,
     subjectSha256: project.subject_sha256, actorId: a.actorId, requestId: a.requestId,

@@ -7,6 +7,8 @@
 // identity, or a person) gets an act that names C-06-membership too, so record_override's membership check is set aside (DEC-437; proposeOverride). 403 not a current GOD holder · 412 the project changed since its digest was read · 422 integrity rule or empty
 // rationale. The override is recorded when the act's approver approves the statement (POST /api/v1/god/acts/:id/approval), which
 // answers 404 for a subject not in the project, 412 for a digest that no longer matches the subject.
+// For a current GOD holder the proposal makes the same two checks first (sm2-god-batch C-2): 404 for a subject not in the project and
+// 412 for a digest that is not the subject's, and no act is proposed, since such an act could never apply.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireText, requireUuid } from "@/domain/membership";
