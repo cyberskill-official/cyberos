@@ -2,7 +2,7 @@
 id: REV-SDD-035
 title: Revision v0.35 - change manifest (the text lows of the lows triage of 2026-12-17 and the text parts of Stephen's S1 answers, DEC-540)
 date: 2026-12-22
-status: candidate 1, not reviewed. Section 2 gives the exact old and new text of each change; section 3 lists the files. Nothing changes until Stephen's Gate 1 verdict on the package commit (C-13).
+status: candidate 1 with its package 1ffd3e8e1, not reviewed. Section 2 gives the exact old and new text of each change; section 3 lists the files. Nothing changes until Stephen's Gate 1 verdict on the package commit (C-13).
 derives_from: DEC-540 (Stephen's answers of 2026-12-17 to the S1 questions, Q1, Q2, Q7 and Q10); the R1 batch of sdd/plan/ops/lows-triage-2026-12-17.md (batch 7 and the section "S1 answers (DEC-540)"); spec v0.43, plan v0.48, tasks v0.48 (governing by DEC-538); ADR-009; ADR-014; REV-SDD-034
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v035-2026-12-17
@@ -190,3 +190,5 @@ Two R1 parts need a choice that the text does not make. Each is a question for S
 ## 9. Review history
 
 Candidate 1. Self-review by the analyst: each old text occurs once in its file at 072d9fa11, at the point where its change applies (checked by script); the code citations read at 072d9fa11. No independent round has run yet.
+
+Package candidate: section 2 and section 3 of candidate 1 (3729912d5) are applied in 1ffd3e8e1587877c57e4f070558fbf37ec891bff (spec v0.44, plan v0.49, tasks v0.49, ADR-009, ADR-014), byte for byte, with no mechanical correction to the words: the changes of section 2 in their order, the versions, the derives_from lines, the Decided paragraph for SPEC v0.44, the trace row and the package row. Each old text is unique in its file at the point where its change applies. The files at the package commit: sdd/specs/sdd-first-gui/spec.md sha256 53c0fef43b3ac6c3aac33de0d0715459a4e83fb6780d436571cd375adb7c2487, sdd/plan/plan.md sha256 074787ce3f36a00c571dcfea746766630100ecacd0f9be91bd2d00ad1d4590b2, sdd/tasks/tasks.md sha256 10a1d50180f24b1772f1bd34e1f60074539d17881b539d2371100eb33a35a3d8, sdd/plan/adr/ADR-009-self-hosted-distribution.md sha256 5e9bb7b2710df4854072269b663c6e6e0268a096de54d17f4f0ee726f2ac2a15, sdd/plan/adr/ADR-014-module-declaration-and-switch.md sha256 ff68dc987c9972e4a1d9fcf7bb69638ea31bb5ffb46457b6fd860480119242f7. Until a Gate 1 verdict names 1ffd3e8e1, status.py fails on the approved content edited since the last Gate 1 (C-13), as each package candidate does. No independent review of the manifest or the package has run yet.
