@@ -54,16 +54,20 @@
 // period). The agent changes files in the worktree; the runner commits the files. The runner ignores other lines.
 // The review session's protocol (R2): the same, with the program of `review` in the config, in a folder with the files of the head
 // commit. Its first line is {"review": {"work_item": {...}, "head": "<sha>", "base": "<sha>", "diff": "...", "diff_truncated": b,
-// "files_not_in_diff": [{"path": "...", "status": "A" | "M" | "D" | "T"}],
+// "diff_file": "<absolute path>", "files_not_in_diff": [{"path": "...", "status": "A" | "M" | "D" | "T"}],
 // "files_not_in_folder": [{"path": "...", "kind": "symbolic_link" | "submodule" | "unsafe_path", "target": "..." | null}]}}.
-// - files_not_in_diff names each changed file that the diff does not show in full, because the diff is longer than the limit. The
-//   review session reads each of these files in the folder. A deleted file (D) is not in the folder.
+// - diff is the start of the diff, cut at REVIEW_DIFF_MAX characters. diff_file is a file with the whole diff: the runner cuts
+//   nothing in it. The file is beside the folder, the review session can read it and cannot change it, and the runner deletes it
+//   together with the folder.
+// - files_not_in_diff names each changed file that `diff` does not show in full. When this list is not empty, the program must read
+//   diff_file: only that file shows the removed lines and the deleted files. When the program cannot read it, the program must exit
+//   with a code other than 0. The runner then does not merge.
 // - files_not_in_folder names each entry of the head commit that the runner did not write as a file (exportTree).
 // Its result line is {"event": "result", "review": {"high": n, "medium": n, "low": n}, "summary": "..."}.
 // Standard library only, Node 22 or later. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
@@ -582,7 +586,8 @@ async function endAgentProcesses(r) {
 
 /** The environment without HOME (the review session's, M-1 of the review of d303ee0b6). */
 const withoutHome = (env) => { const out = { ...env }; delete out.HOME; return out; };
-/** The longest diff that a review session gets on its first line. The runner cuts a longer diff, and diff_truncated says so. */
+/** The longest diff that a review session gets on its first line. The runner cuts a longer diff, and diff_truncated says so. The
+ *  file diff_file has the whole diff. */
 export const REVIEW_DIFF_MAX = 200_000;
 /** The options of each diff that the review session gets. The commit under review cannot change what the diff shows:
  *  - `--text`: git shows the lines of each file, also when an attribute or a NUL byte in the content makes the file binary for git.
@@ -593,17 +598,52 @@ const REVIEW_DIFF_ARGS = ["diff", "--no-color", "--no-ext-diff", "--no-textconv"
 /** The first line of the part of one file in the diff. Each line of a file's content starts with another character. */
 const DIFF_PART = "diff --git ";
 
-/** The diff `base...head` for the review session, and the changed files that it does not show in full.
- *  - The runner keeps the first REVIEW_DIFF_MAX characters and then ends git. So a large diff does not stay in memory.
- *  - `missing` names each changed file with no part in the kept text, and the file whose part the limit cuts: {path, status}, with
- *    the status letter of git (A, M, D or T).
- *  Gives {failed, diff, truncated, missing}. `failed` says that the change has more files than the session can get as a list, else
- *  it is null. A git command that fails throws. */
-async function reviewDiff(r, h, base, head) {
+/** Writes a new file `path` in parts. The runner owns the file. Another OS user can read the complete file and cannot change it.
+ *  - `write` gives false after an error. `end` closes the file and compares its size with the bytes that came.
+ *  - `end` gives why the file is not complete, else null. The file gets its mode 0644 only when it is complete. */
+function newReadOnlyFile(path) {
+  let fd = null, size = 0, error = null;
+  const at = (f) => { if (error === null) try { f(); } catch (e) { error = `${path} is not writable: ${e?.code ?? e}`; } return error === null; };
+  at(() => { fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600); });
+  return {
+    write: (b) => at(() => {
+      for (let n = 0; n < b.length;) { const w = writeSync(fd, b, n); if (w <= 0) throw new Error("no byte was written"); n += w; }
+      size += b.length;
+    }),
+    end() {
+      at(() => { if (fstatSync(fd).size !== size) error = `${path} is not complete`; });
+      at(() => fchmodSync(fd, 0o644));
+      if (fd !== null) { const open = fd; fd = null; at(() => closeSync(open)); }
+      return error;
+    },
+  };
+}
+
+/** Counts the lines that start with `mark` in bytes that come in parts. Only "\n" ends a line here: a file can hold other
+ *  characters that end a line. */
+function lineCounter(mark) {
+  const wanted = Buffer.from(`\n${mark}`);
+  let count = 0, rest = Buffer.from("\n");   // the end of the earlier parts, shorter than `wanted`
+  return { count: () => count, push(b) {
+    const all = Buffer.concat([rest, b]);
+    for (let i = all.indexOf(wanted); i >= 0; i = all.indexOf(wanted, i + 1)) count += 1;
+    rest = all.subarray(Math.max(0, all.length - wanted.length + 1));
+  } };
+}
+
+/** The diff `base...head` for the review session, and the changed files that its short form does not show in full.
+ *  - The whole diff goes to the new file `file` as it comes from git, so a large diff does not stay in memory. The runner cuts
+ *    nothing in the file.
+ *  - `diff` is the first REVIEW_DIFF_MAX characters.
+ *  - `missing` names each changed file with no part in `diff`, and the file whose part the limit cuts: {path, status}, with the
+ *    status letter of git (A, M, D or T).
+ *  Gives {failed, diff, truncated, missing}. `failed` says why the session cannot get the whole change, else it is null: a limit
+ *  of REVIEW_LIMITS, or a file that the runner cannot write in full. A git command that fails throws. */
+async function reviewDiff(r, h, base, head, file) {
   const git = (args, onStdout) => gitSafe(r.run, h.store, [...REVIEW_DIFF_ARGS, ...args, `${base}...${head}`, "--"], agentEnv(r.env), { onStdout });
   const bad = () => new RunnerError("git_failed", "git diff of the head commit failed");
   // the changed files, in the order of the diff
-  const { listed } = r.reviewLimits;
+  const { listed, diff: bytesMax } = r.reviewLimits;
   const decoder = new TextDecoder();
   let list = "", fields = 0, over = false;
   const l = await git(["--raw", "-z", "--abbrev=40"], (d) => {
@@ -612,7 +652,7 @@ async function reviewDiff(r, h, base, head) {
     over = fields > 2 * listed || list.length > (listed + 1) * 5000;   // a path has at most 4096 bytes on the hosts of the runner
     return !over;
   });
-  if (over) return { failed: `the change is over the limit of ${listed} files` };
+  if (over) return { failed: `the change is over the limit of ${listed} changed files` };
   if (l.code !== 0) throw bad();
   const parts = list.split("\0"), changed = [];
   for (let i = 0; i + 1 < parts.length; i += 2) {
@@ -620,25 +660,27 @@ async function reviewDiff(r, h, base, head) {
     if (!m) throw bad();
     changed.push({ path: parts[i + 1], status: m[1] });
   }
+  const out = newReadOnlyFile(file), parted = lineCounter(DIFF_PART), kept = lineCounter(DIFF_PART);
   const text = new TextDecoder("utf-8", { ignoreBOM: true });
-  let diff = "", truncated = false;
+  let diff = "", size = 0;
   const d = await git([], (b) => {
-    diff += text.decode(b, { stream: true });
-    truncated = diff.length > REVIEW_DIFF_MAX;
-    return !truncated;
+    size += b.length;
+    if (size > bytesMax || !out.write(b)) return false;
+    parted.push(b);
+    if (diff.length <= REVIEW_DIFF_MAX) diff += text.decode(b, { stream: true });
+    return true;
   });
-  if (truncated) diff = diff.slice(0, REVIEW_DIFF_MAX);
-  else if (d.code !== 0) throw bad();
-  // the number of parts in the kept text. Only "\n" ends a line here: a file can hold other characters that end a line.
-  let shown = diff.startsWith(DIFF_PART) ? 1 : 0;
-  for (let at = diff.indexOf(`\n${DIFF_PART}`); at >= 0; at = diff.indexOf(`\n${DIFF_PART}`, at + 1)) shown += 1;
+  const failed = out.end();
+  if (size > bytesMax) return { failed: `the diff is over the limit of ${bytesMax} bytes` };
+  if (failed) return { failed };
   // git gives a file whose type changed (T) in two parts: the old file deleted, then the new file added
   const partsOf = (c) => (c.status === "T" ? 2 : 1);
-  if (!truncated) {
-    if (shown !== changed.reduce((n, c) => n + partsOf(c), 0)) throw bad();
-    return { failed: null, diff, truncated, missing: [] };
-  }
-  let whole = shown - 1;   // the limit cuts the last part
+  if (d.code !== 0 || parted.count() !== changed.reduce((n, c) => n + partsOf(c), 0)) throw bad();
+  const truncated = diff.length > REVIEW_DIFF_MAX;
+  if (!truncated) return { failed: null, diff, truncated, missing: [] };
+  diff = diff.slice(0, REVIEW_DIFF_MAX);
+  kept.push(Buffer.from(diff));
+  let whole = kept.count() - 1;   // the limit cuts the last part
   let first = 0;
   while (first < changed.length && whole >= partsOf(changed[first])) { whole -= partsOf(changed[first]); first += 1; }
   return { failed: null, diff, truncated, missing: changed.slice(first) };
@@ -707,8 +749,9 @@ async function runReview(r, h, head) {
     return { failed: "the review session's home folder is not empty, or the runner could not read it, so no session started" };
   }
   const base = await storeBase(r, h);
-  // mkdtemp gives a name that another user cannot guess, and mode 0700
-  const dir = mkdtempSync(join(makeReviewRoot(r), `review-${h.item.id}-`));
+  // mkdtemp gives a name that another user cannot guess, and mode 0700. With the real path, diff_file is also the wrapper's "$PWD.diff".
+  const dir = realpathSync(mkdtempSync(join(makeReviewRoot(r), `review-${h.item.id}-`)));
+  const diffFile = `${dir}.diff`;   // beside the folder, so it is not one of the files of the head commit
   let ended = true;   // no process of the session runs yet, so a failure before the session also deletes the folder
   try {
     // the files come from the tree and the blobs, so no attribute of the head commit changes the folder (exportTree)
@@ -716,12 +759,12 @@ async function runReview(r, h, head) {
     if (files.failed) return { failed: `the review folder is not complete, so no session started: ${files.failed}` };
     // the review wrapper's user reads the files; no other user can write in the folder
     chmodSync(dir, 0o755);
-    const d = await reviewDiff(r, h, base, head);
-    if (d.failed) return { failed: `the runner cannot list each changed file, so no session started: ${d.failed}` };
+    const d = await reviewDiff(r, h, base, head, diffFile);
+    if (d.failed) return { failed: `the review session cannot get the whole diff, so no session started: ${d.failed}` };
     ended = false;
     const ran = await withHeartbeat(r, () => runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item,
       env: withoutHome(agentEnv(r.env)), first: { review: { work_item: h.item, head, base, diff: d.diff, diff_truncated: d.truncated,
-        files_not_in_diff: d.missing, files_not_in_folder: files.notWritten } },
+        diff_file: diffFile, files_not_in_diff: d.missing, files_not_in_folder: files.notWritten } },
       onSpend: (_phase, usd) => spendFor(r, h, usd) }));
     await endAgentProcesses(r);
     ended = true;
@@ -734,8 +777,8 @@ async function runReview(r, h, head) {
     const summary = typeof ran.result.summary === "string" ? ran.result.summary.slice(0, 60_000) : "";
     return { counts: { high: c.high, medium: c.medium, low: c.low }, summary };
   } finally {
-    // the runner deletes the folder only when no process of the session remains
-    if (ended) rmSync(dir, { recursive: true, force: true });
+    // the runner deletes the folder and the file of the diff only when no process of the session remains
+    if (ended) for (const p of [diffFile, dir]) rmSync(p, { recursive: true, force: true });
   }
 }
 

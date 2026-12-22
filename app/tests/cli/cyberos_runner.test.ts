@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -313,7 +313,10 @@ const walk = (d) => { for (const n of readdirSync(d || ".")) {
   else tree[p] = { kind: "file", mode: st.mode & 0o777, base64: st.size < 4096 ? readFileSync(p).toString("base64") : null };
 } };
 walk("");
-writeFileSync(join(dirname(file), "review.json"), JSON.stringify({ review, tree }));
+// the whole diff, as the review session can read it: its mode, its bytes, and if it is in the folder
+const whole = review.diff_file ? { mode: statSync(review.diff_file).mode & 0o777, base64: readFileSync(review.diff_file).toString("base64"),
+  inFolder: review.diff_file.startsWith(process.cwd() + "/") } : null;
+writeFileSync(join(dirname(file), "review.json"), JSON.stringify({ review, tree, whole }));
 appendFileSync(join(dirname(file), "runs.txt"), "1");
 if (a.sleepMs) await new Promise((res) => setTimeout(res, a.sleepMs));
 for (const usd of a.calls ?? []) {
@@ -2798,9 +2801,13 @@ describe("revision v0.34 G1: a failed required check of a dangerous pull request
 
 describe("runner-review-folder-attributes: the review session sees each file of the head commit and knows what the diff leaves out (REQ-MERGE-03)", () => {
   type Entry = { kind: string; mode?: number; base64?: string | null; target?: string };
-  type FirstLine = { head: string; base: string; diff: string; diff_truncated: boolean; files_not_in_diff?: { path: string; status: string }[];
+  type FirstLine = { head: string; base: string; diff: string; diff_truncated: boolean; diff_file?: string; files_not_in_diff?: { path: string; status: string }[];
     files_not_in_folder?: { path: string; kind: string; target: string | null }[] };
-  const reviewed = (s: Setup) => JSON.parse(readFileSync(join(s.reviewFile, "..", "review.json"), "utf8")) as { review: FirstLine; tree: Record<string, Entry> };
+  const reviewed = (s: Setup) => JSON.parse(readFileSync(join(s.reviewFile, "..", "review.json"), "utf8")) as { review: FirstLine; tree: Record<string, Entry>;
+    whole: { mode: number; base64: string; inFolder: boolean } | null };
+  /** The diff of the head commit, made by the test itself: each file as text, and no rename. */
+  const diffOf = (s: Setup, r: FirstLine) => execFileSync("git", ["-C", s.fx.bare, "-c", "core.attributesFile=/dev/null", "diff", "--text", "--no-renames", `${r.base}...${r.head}`],
+    { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
   const text = (e: Entry | undefined) => (e?.base64 == null ? null : Buffer.from(e.base64, "base64").toString("utf8"));
   /** A bare repository with one tree, made from entries, so that a test can hold names that the runner's own commits never have. */
   const treeOf = (entries: { mode: string; name: string | Buffer; body?: string; id?: string }[]) => {
@@ -2870,6 +2877,66 @@ describe("runner-review-folder-attributes: the review session sees each file of 
     expect(review.diff_truncated).toBe(true);
     expect(review.diff.length).toBe(REVIEW_DIFF_MAX);
     expect(review.files_not_in_diff).toEqual([{ path: "app/c.ts", status: "A" }, { path: "app/z-old.ts", status: "D" }, { path: "app/z.ts", status: "A" }]);
+  });
+
+  it("runner-review-whole-diff: when the diff is cut, the session gets a file with the whole diff, so a removed line and a deleted file are in it", async () => {
+    // case 1: a long file comes first. Case 2: a large binary file comes first, and git shows it as text.
+    for (const first of [{ "app/a-lock.txt": ["0123456789abcdef\n", 14_200] }, { "app/a-logo.png": ["\u0089PNG\u0000\u0001\u0002\n", 40_000] }] as Record<string, [string, number]>[]) {
+      const s = await setup();
+      moveBase(s.fx, { "app/z-guard.ts": "export const guard = () => checkOwner();\n", "app/z-mod.ts": "start();\ncheckAccess();\nwrite();\n" });
+      const id = await workItem(s.a, s.fx.repo, { files: { "app/z-mod.ts": "start();\nwrite();\n" }, repeats: first, removes: ["app/z-guard.ts"] });
+      await runnerTick(s.r);
+      const { review, whole } = reviewed(s);
+      expect(review).toMatchObject({ diff_truncated: true, files_not_in_diff: [{ path: Object.keys(first)[0], status: "A" }, { path: "app/z-guard.ts", status: "D" }, { path: "app/z-mod.ts", status: "M" }] });
+      expect(review.diff).not.toContain("checkAccess");
+      const file = whole && Buffer.from(whole.base64, "base64");
+      expect(file?.equals(diffOf(s, review))).toBe(true);
+      expect(file?.toString("utf8")).toContain("\n-checkAccess();\n");
+      expect(file?.toString("utf8")).toContain("\n-export const guard = () => checkOwner();\n");
+      // the review user reads the file and cannot change it: the runner owns it, and it is not in the folder of the head
+      expect(whole).toMatchObject({ mode: 0o644, inFolder: false });
+      expect(review.diff_file && dirname(review.diff_file)).toBe(realpathSync(reviewRoot(s.r.config)));
+      expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);   // the folder and the file are deleted
+      expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\]/);
+    }
+  });
+
+  it("runner-review-whole-diff: a short diff is also in the file, and a session that fails leaves no file", async () => {
+    const s = await setup();
+    s.answer({ exit: 4 });
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("review_failed");
+    const { review, whole } = reviewed(s);
+    expect(review).toMatchObject({ diff_truncated: false, files_not_in_diff: [] });
+    expect(whole && Buffer.from(whole.base64, "base64").toString("utf8")).toBe(review.diff);
+    expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);
+  });
+
+  it("runner-review-whole-diff: when the runner cannot write the whole diff, no session starts and auto-merge stays off", async () => {
+    /** The path of the file for the review folder that the runner made. */
+    const fileOf = (s: Setup) => join(reviewRoot(s.r.config), `${readdirSync(reviewRoot(s.r.config)).find((n) => !n.endsWith(".diff"))}.diff`);
+    const cases: [string, RegExp, (s: Setup) => void][] = [
+      ["the file cannot be made", /EEXIST/, (s) => { const run = s.r.run; s.r.run = (c, a, o) => { if (a.includes("--raw")) mkdirSync(fileOf(s)); return run(c, a, o); }; }],
+      ["the file is not complete", /not complete/, (s) => { const run = s.r.run; s.r.run = async (c, a, o) => {
+        const out = await run(c, a, o);
+        if (a.includes("diff") && a.includes("--text") && !a.includes("--raw")) truncateSync(fileOf(s), 10);
+        return out;
+      }; }],
+      ["the diff is over the limit", /limit of 200 bytes/, (s) => { s.r.reviewLimits = { ...REVIEW_LIMITS, diff: 200 }; }],
+    ];
+    for (const [name, why, make] of cases) {
+      const s = await setup();
+      make(s);
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, repeats: { "app/long.ts": ["// line\n", 50] } });
+      expect([name, (await runnerTick(s.r)).outcome?.step]).toEqual([name, "review_failed"]);
+      expect(existsSync(join(s.reviewFile, "..", "review.json"))).toBe(false);
+      expect(s.h.st.comments).toEqual([]);
+      expect(s.h.log).not.toContain("auto-merge");
+      const p = (await itemOf(id)).progress;
+      expect(p).toMatch(/^\[runner:review_failed\]/);
+      expect(p).toMatch(why);
+      expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);
+    }
   });
 
   it("a limit that stops the folder or the list of changed files ends the item with review_failed: no session, no comment, no auto-merge", async () => {

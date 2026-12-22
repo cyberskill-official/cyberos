@@ -16,7 +16,7 @@ export function dotGit(segment: string): boolean;
 export function refused(path: string): boolean;
 export function snapshotTree(o: { store: string; worktree: string; start: string; run?: Run; env?: Record<string, string | undefined> }): Promise<string>;
 export type NotWritten = { path: string; kind: "symbolic_link" | "submodule" | "unsafe_path"; target: string | null };
-export type ExportLimits = { entries: number; bytes: number; listed: number };
+export type ExportLimits = { entries: number; bytes: number; listed: number; diff: number };
 export const REVIEW_LIMITS: ExportLimits;
 export function exportTree(o: { store: string; rev: string; dir: string; limits?: ExportLimits; run?: Run; env?: Record<string, string | undefined> }): Promise<{ failed: string | null; notWritten: NotWritten[] }>;
 export type Signing = { key: string; name: string; email: string };

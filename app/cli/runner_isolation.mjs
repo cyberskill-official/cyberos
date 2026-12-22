@@ -304,9 +304,12 @@ export async function snapshotTree({ store, worktree, start, run = execFile, env
 }
 
 // ---------- the review session's folder ----------
-/** The limits of the review session's folder: the number of entries of the head commit's tree, the bytes of its files, and the
- *  length of each list of paths that the session gets. When one is passed, the review fails, and no session starts. */
-export const REVIEW_LIMITS = { entries: 200_000, bytes: 4 * 1024 * 1024 * 1024, listed: 10_000 };
+/** The limits of what the review session gets. When the head commit passes a limit, the review fails and no session starts.
+ *  - entries: the number of entries of the head commit's tree.
+ *  - bytes: the bytes of the files in the folder.
+ *  - listed: the length of each list of paths.
+ *  - diff: the bytes of the file with the whole diff. */
+export const REVIEW_LIMITS = { entries: 200_000, bytes: 4 * 1024 * 1024 * 1024, listed: 10_000, diff: 1024 * 1024 * 1024 };
 /** The longest link text that the session gets. The runner gives a longer one as null. */
 const LINK_TEXT_MAX = 4096;
 /** The most bytes that git ls-tree may give for one entry, as a mean: the runner holds the list of entries in memory. */
