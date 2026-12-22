@@ -159,12 +159,14 @@ export const autoMergeOn = (p) => !!p && !p.merged && p.state === "open" && !!p.
 /** The request states that the runner compares (agents.ts REQUEST_STATES; tests/cli/cyberos_runner.test.ts ties them). */
 export const REQUEST_STATE = { pending: "pending", granted: "granted", declined: "declined", withdrawn: "withdrawn", stale: "stale" };
 
-/** The environment of each git command of the runner: no system or global config, no replace object, no prompt.
+/** The environment of each git command of the runner: no system or global config, no replace object, no prompt, no attributes
+ *  file of the runner's OS user. git reads that file ($HOME/.config/git/attributes) also when GIT_CONFIG_GLOBAL is /dev/null. The
+ *  key core.attributesFile is in the environment too, so it also holds for the git commands of the kit's tools (kitJudge).
  *  gitSafe removes each variable whose name starts with GIT_ first, and then adds these.
  *  With GIT_SAFE_ARGS, the runner's git reads only the config of the repository that it runs in. */
 export const GIT_SAFE_ENV = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_REPLACE_OBJECTS: "1", GIT_TERMINAL_PROMPT: "0",
-  GIT_ATTR_NOSYSTEM: "1" };
-export const GIT_SAFE_ARGS = ["--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+  GIT_ATTR_NOSYSTEM: "1", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.attributesFile", GIT_CONFIG_VALUE_0: "/dev/null" };
+export const GIT_SAFE_ARGS = ["--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.attributesFile=/dev/null"];
 /** `env` without each variable whose name starts with GIT_ (GIT_DIR, GIT_CONFIG_PARAMETERS, GIT_SSH_COMMAND and the others), with
  *  GIT_SAFE_ENV added. */
 export const gitEnv = (env = {}) => ({ ...Object.fromEntries(Object.entries(env).filter(([k]) => !k.toUpperCase().startsWith("GIT_"))), ...GIT_SAFE_ENV });

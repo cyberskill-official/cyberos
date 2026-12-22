@@ -40,10 +40,10 @@ import { GET as requestRoute } from "@/app/api/v1/requests/[requestId]/route";
 import { POST as withdrawalRoute } from "@/app/api/v1/requests/[requestId]/withdrawal/route";
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
 import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
-  reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
-import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, kitJudge, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
+  REVIEW_DIFF_MAX, reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
+import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, gitSafe, grantCovers, kitJudge, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
-import { checkKillAll, dotGit, exportTree, godList, KILL_CHECK_MARK, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, REVIEW_LIMITS, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
+import { checkKillAll, dotGit, exportTree, godList, KILL_CHECK_MARK, mergeTree, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, REVIEW_LIMITS, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
 import { workItemWordsOf } from "@/app/runners/words";
@@ -113,7 +113,7 @@ async function newAgent(name: string): Promise<Agent> {
 /** S (or the project's approver) makes a work item; `plan` is what the coding agent double does. */
 type Plan = { files?: Record<string, string>; calls?: number[]; summary?: string; exit?: number; evidence?: unknown; request?: unknown;
   replaceHead?: boolean; gitConfig?: string[][]; links?: Record<string, string>; after?: Record<string, string>; hardlinks?: Record<string, string>;
-  modes?: Record<string, number>; daemonPid?: string; gitFile?: string; replaceWorktree?: string; renameWorktree?: boolean; progress?: string };
+  modes?: Record<string, number>; daemonPid?: string; gitFile?: string; replaceWorktree?: string; renameWorktree?: boolean; progress?: string; removes?: string[]; repeats?: Record<string, [string, number]> };
 const workItem = async (a: Agent, repo: string, plan: Plan, task = "T-EX-01") =>
   (await rpc("create_work_item", [project, a.id, repo, "main", task, JSON.stringify(plan), false, U.stephen, rid()])).work_item.id as string;
 /** A package of `projectId`, made by its approver `by` (R7: the runner reads its project before it submits evidence). */
@@ -253,7 +253,8 @@ for (const usd of plan.calls ?? []) {
   say({ event: "model_call", phase: "before", usd: 0 }); if (!(await next()).ok) process.exit(3);
   say({ event: "model_call", phase: "after", usd }); if (!(await next()).ok) process.exit(3);
 }
-const files = Object.entries(plan.files ?? {});
+for (const p of plan.removes ?? []) rmSync(p);
+const files = [...Object.entries(plan.files ?? {}), ...Object.entries(plan.repeats ?? {}).map(([p, [c, n]]) => [p, c.repeat(n)])];
 for (const [p, c] of files) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); }
 if (files.length) {
   execFileSync("git", ["add", "-A"]);
@@ -2840,8 +2841,36 @@ describe("runner-review-folder-attributes: the review session sees each file of 
       { path: "app/sub", kind: "submodule", target: sub }, { path: "app/up", kind: "symbolic_link", target: "../../.." }]);
   });
 
-  it("a limit that stops the folder ends the item with review_failed: no session, no comment, no auto-merge", async () => {
-    for (const limit of [{ entries: 2 }, { bytes: 64 }]) {
+  it("the diff shows the lines of a file that git takes as binary, by an attribute or by its content", async () => {
+    const s = await setup();
+    await workItem(s.a, s.fx.repo, { files: { ".gitattributes": "app/attr.ts -diff\n", "app/attr.ts": "export const byAttribute = 1;\n",
+      "app/nul.ts": "export const byContent = 1; //\u0000\n" },
+      // a file that becomes a link (git gives two parts), and a change of a mode only
+      removes: ["app/a.ts"], links: { "app/a.ts": "attr.ts" }, modes: { "sdd/sdd.toml": 0o755 } });
+    await runnerTick(s.r);
+    const { review } = reviewed(s);
+    expect(review.diff).toContain("+export const byAttribute = 1;");
+    expect(review.diff).toContain("+export const byContent = 1;");
+    expect(review.diff).not.toContain("Binary files");
+    expect(review.diff).toMatch(/deleted file mode 100644[\s\S]*new file mode 120000[\s\S]*new mode 100755/);
+    expect(review).toMatchObject({ diff_truncated: false, files_not_in_diff: [] });
+  });
+
+  it("a diff over the limit names each file that it leaves out or cuts, a deleted file included", async () => {
+    const s = await setup();
+    moveBase(s.fx, { "app/z-old.ts": "export const old = 1;\n" });
+    // a line with a carriage return looks like the header of a file to a reader that ends lines there
+    const long: [string, number] = ["x\rdiff --git a/app/z.ts b/app/z.ts\n", REVIEW_DIFF_MAX / 20];
+    await workItem(s.a, s.fx.repo, { files: { "app/b.ts": "export const b = 2;\n", "app/z.ts": "export const z = 1;\n" }, repeats: { "app/c.ts": long }, removes: ["app/z-old.ts"] });
+    await runnerTick(s.r);
+    const { review } = reviewed(s);
+    expect(review.diff_truncated).toBe(true);
+    expect(review.diff.length).toBe(REVIEW_DIFF_MAX);
+    expect(review.files_not_in_diff).toEqual([{ path: "app/c.ts", status: "A" }, { path: "app/z-old.ts", status: "D" }, { path: "app/z.ts", status: "A" }]);
+  });
+
+  it("a limit that stops the folder or the list of changed files ends the item with review_failed: no session, no comment, no auto-merge", async () => {
+    for (const limit of [{ entries: 2 }, { bytes: 64 }, { listed: 0 }]) {
       const s = await setup();
       s.r.reviewLimits = { ...REVIEW_LIMITS, ...limit };
       const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
@@ -2901,6 +2930,29 @@ describe("git attributes in the worktree and in the store", () => {
     }
     git(w, "commit", "-q", "-m", "files with attributes"); git(w, "push", "-q", fx.bare, "main");
   };
+
+  it("runner-review-diff-files: the attributes file of the runner's OS user changes no diff and no merge of the runner or of the kit's tools", async () => {
+    const fx = fixture();
+    const base = git(fx.bare, "rev-parse", "refs/heads/main");
+    const commitOn = (parent: string, files: Record<string, string>) => {
+      const w = join(fx.root, `user-${randomUUID().slice(0, 6)}`);
+      execFileSync("git", ["clone", "-q", fx.bare, w]); git(w, "checkout", "-q", "--detach", parent);
+      for (const [p, c] of Object.entries(files)) writeFileSync(join(w, p), c);
+      git(w, "add", "-A"); git(w, "commit", "-q", "-m", "x"); git(w, "push", "-q", fx.bare, `HEAD:refs/heads/x-${randomUUID().slice(0, 6)}`);
+      return git(w, "rev-parse", "HEAD");
+    };
+    const one = commitOn(base, { "app/a.ts": "export const a = 2;\n" }), two = commitOn(base, { "app/a.ts": "export const a = 3;\n" });
+    const home = mkdtempSync(join(tmpdir(), "cyberos-home-"));
+    mkdirSync(join(home, ".config/git"), { recursive: true });
+    writeFileSync(join(home, ".config/git/attributes"), "*.ts -diff merge=union\n");
+    const env: Record<string, string | undefined> = { ...process.env, HOME: home };
+    delete env.XDG_CONFIG_HOME;
+    const diff = await gitSafe(execFile, fx.bare, ["diff", base, one], env);
+    expect(diff.stdout).toContain("+export const a = 2;");
+    expect(await mergeTree({ store: fx.bare, head: one, base: two, env })).toEqual({ conflict: true });
+    // the kit's function: a merge with a conflict cannot tell, so the pull request is dangerous
+    expect(await kitJudge({ store: fx.bare, baseSha: two, head: one, env })).toMatchObject({ available: true, dangerous: true, dangers: [["cannot-tell", expect.any(String)]] });
+  });
 
   it("runner-review-folder-attributes: the merge of a moved base reads no merge attribute of the two commits", async () => {
     // with merge=union git gives no conflict: it keeps the lines of the two sides
