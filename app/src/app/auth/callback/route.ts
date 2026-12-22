@@ -89,8 +89,8 @@ export async function GET(req: Request) {
     }
   } catch (e) {
     console.error("auth/callback: first-owner step failed:", (e as Error).message);
-    // the step may have committed the admission and only its answer was lost; the next sign-in would answer "closed" and land on
-    // "/", with nothing to say the person is now S. Read the role once more: S lands on the admin page (pr364-review-lows N10)
+    // The database can commit the admission although its answer is lost. The next sign-in then answers "closed" and lands on "/".
+    // Nothing tells the person that they are S. Read the role one more time. S lands on the admin page (pr364-review-lows N10).
     try { if ((await service.rpc("is_org_admin", { p_user: data.user.id })).data === true) landing = "/admin"; }
     catch { console.error("auth/callback: owner read after a failed first-owner step failed"); }
   }
