@@ -12,7 +12,7 @@ import { createElement, type ReactElement } from "react";
 import { parseResultFile, resultWords, RESULTS, RESULT_FILE, RESULT_SCHEMA } from "@/handoff/result";
 import { renderHandoff, type HandoffSource } from "@/handoff/render";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
-import { SubmitForm, missingResultRefusal } from "@/app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm";
+import { SubmitForm, incompleteEvidence } from "@/app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm";
 import { CriterionTable } from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/CriterionTable";
 import { TraceView, type Trace } from "@/ui/TraceView";
 import { openLocalAt, seed, U } from "./db";
@@ -123,15 +123,21 @@ describe("sdd-result/2 import (AC-51)", () => {
     expect([...select.matchAll(/<option value="([^"]*)"( selected="")?>([^<]*)</g)].map((m) => [m[1], !!m[2], m[3]])).toEqual([
       ["", true, "choose a result"], ["pass", false, "pass"], ["fail", false, "fail"], ["not_run", false, "not run"], ["not_applicable", false, "not applicable"]]);
   });
-  it("the form refuses to submit a criterion with a summary and no result, and names it, before it sends anything", () => {
+  it("the form refuses to submit a criterion with a summary and no result, or a result and no summary, and names each, before it sends anything", () => {
     const row = (criterion_id: string, result: "" | "pass", summary: string) => ({ criterion_id, result, summary });
-    expect(missingResultRefusal([row("AC-51", "", "seen"), row("AC-53", "pass", "seen"), row("AC-54", "", " ")])).toBe("Not submitted: choose a result for AC-51.");
-    expect(missingResultRefusal([row("AC-51", "pass", "seen"), row("AC-54", "", "")])).toBeNull();
+    expect(incompleteEvidence([row("AC-51", "", "seen"), row("AC-53", "pass", "seen"), row("AC-54", "", " ")])).toBe("choose a result for AC-51.");
+    expect(incompleteEvidence([row("AC-51", "pass", ""), row("AC-53", "pass", "seen")])).toBe("write a summary for AC-51, or clear its result.");
+    expect(incompleteEvidence([row("AC-51", "pass", " \n"), row("AC-53", "pass", "")])).toBe("write a summary for AC-51, AC-53, or clear their results.");
+    expect(incompleteEvidence([row("AC-51", "", "seen"), row("AC-53", "pass", "")])).toBe("choose a result for AC-51; write a summary for AC-53, or clear its result.");
+    expect(incompleteEvidence([row("AC-51", "pass", "seen"), row("AC-54", "", "")])).toBeNull();   // a row with neither is not submitted
     // the component runs no browser here (e2e/j05.smoke.spec.ts presses the button), so the order in submit() is read from the source
     const src = readFileSync(join(__dirname, "../src/app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx"), "utf8");
     const submit = src.slice(src.indexOf("async function submit("));
-    expect(submit).toMatch(/const noResult = missingResultRefusal\(ev\);\s*if \(noResult\) \{ s\.fail\(noResult\); return; \}/);
-    expect(submit.indexOf("missingResultRefusal(ev)")).toBeLessThan(submit.indexOf("await send("));
+    expect(submit).toMatch(/const incomplete = incompleteEvidence\(ev\);\s*if \(incomplete\) \{ s\.fail\(`Not submitted: \$\{incomplete\}`\); return; \}/);
+    expect(submit.indexOf("incompleteEvidence(ev)")).toBeLessThan(submit.indexOf("await send("));
+    // a file whose entry has no summary fills the form, and the import says in the same words what is missing
+    const filled = parse(entry({ summary: "" })); expect(filled.ok && incompleteEvidence(filled.fill.evidence)).toBe("write a summary for AC-51, or clear its result.");
+    expect(src).toMatch(/const incomplete = incompleteEvidence\(f\.evidence\);[\s\S]*?setImported\(`Filled from[^`]*\$\{incomplete \? ` Before you submit: \$\{incomplete\}`/);
   });
 });
 
