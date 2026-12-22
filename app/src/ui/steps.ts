@@ -199,9 +199,17 @@ export const turnCount = (v: QueueView): number => groupQueue(v, () => "")["your
 export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "my-ai-keys" | "organization"
   | "statement"   // the statement of the risks of an override act (/god/acts/:actId; revision v0.26.8)
   | "my-account";   // the person's own direction tokens (/account; spec section 13, SPEC v0.27; review of 7977ca3a9, M-2)
+/** Each screen of the table in words, as help names it (a screen added to `Screen` must be named here: the type says so). */
+export const SCREEN_WORDS: Record<Screen, string> = {
+  "sign-in": "Sign in", "my-work": "My work", project: "Project", draft: "Draft", discovery: "Discovery", package: "Package",
+  revision: "Revision", submit: "Submit a delivery", delivery: "Delivery", capabilities: "Capabilities and releases", coverage: "Coverage",
+  "my-workstation": "My workstation", "my-ai-keys": "My AI keys", organization: "Organization", statement: "Statement of the risks",
+  "my-account": "My account",
+};
 export type Viewer = "anyone" | "member" | "project approver" | "evidence reviewer" | "submitter" | "organization owner" | "approver of the act";
 /** Per screen, viewer and state, the one act marked primary; `null` where the viewer has none in that state. */
-export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: string; action: string | null }> = [
+export type PrimaryRow = { screen: Screen; viewer: Viewer; when: string; action: string | null };
+export const PRIMARY_ACTIONS: PrimaryRow[] = [
   { screen: "sign-in", viewer: "anyone", when: "signed out", action: "Sign in" },
   { screen: "my-work", viewer: "member", when: "an item waits in your turn", action: "Open the first item of your turn" },
   { screen: "my-work", viewer: "member", when: "nothing waits", action: null },

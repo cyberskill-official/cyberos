@@ -44,14 +44,17 @@ export function ExampleRevision({ at }: { at: ExampleAt }) {
   );
 }
 
-export function ExampleDelivery({ at }: { at: ExampleAt }) {
+/** The delivery's two parts in the order the role sees them (`arrange("delivery", ...)`, whose entries name the parts). */
+export function ExampleDelivery({ at, order }: { at: ExampleAt; order: string[] }) {
   const d = at.delivery;
-  return (
-    <Part title="Delivery">
-      {!d ? <p>No delivery yet.</p> : <>
-        <p>{d.title}, version {d.version}: {d.state}.</p>
-        <table><thead><tr><th scope="col">Criterion</th><th scope="col">Claim</th><th scope="col">Assessment</th></tr></thead>
-          <tbody>{d.evidence.map((e) => <tr key={e.criterion}><td>{e.criterion}</td><td>{e.result}</td><td>{e.assessment}</td></tr>)}</tbody></table></>}
-    </Part>
-  );
+  const parts: Record<string, ReactNode> = d ? {
+    Delivery: <section key="Delivery" data-example-part="Delivery"><h3>Delivery</h3>
+      <p>{d.title}, version {d.version}: {d.state}.</p>
+      <table><thead><tr><th scope="col">Criterion</th><th scope="col">Claim</th></tr></thead>
+        <tbody>{d.evidence.map((e) => <tr key={e.criterion}><td>{e.criterion}</td><td>{e.result}</td></tr>)}</tbody></table></section>,
+    Assessments: <section key="Assessments" data-example-part="Assessments"><h3>Assessments</h3>
+      <table><thead><tr><th scope="col">Criterion</th><th scope="col">Assessment</th></tr></thead>
+        <tbody>{d.evidence.map((e) => <tr key={e.criterion}><td>{e.criterion}</td><td>{e.assessment}</td></tr>)}</tbody></table></section>,
+  } : {};
+  return <Part title="Delivery">{d ? order.map((p) => parts[p]) : <p>No delivery yet.</p>}</Part>;
 }

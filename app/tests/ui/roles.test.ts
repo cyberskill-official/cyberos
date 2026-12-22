@@ -3,6 +3,7 @@
 // entries with the rest behind "More". The screens' comparison with this table is added with the collapse (T-DAY01-03).
 import { describe, it, expect } from "vitest";
 import { LAYOUT_ENTRIES, ROLES, ROLE_LAYOUT, arrange, layoutOf, projectRoles, roleDoes, roleSentence, type LayoutScreen } from "@/ui/roles";
+import { PRIMARY_ACTIONS, SCREEN_WORDS } from "@/ui/steps";
 import { TERMS, explainOf } from "@/ui/terms";
 
 describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
@@ -34,6 +35,18 @@ describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
     for (const t of TERMS.filter((x) => !x.alone)) expect(explainOf(t, () => false)).toBe(t.explain);
     expect(roleSentence("member", () => false)).toBe(roleSentence("member"));
     expect(layoutOf(ROLES[0], () => false)).toBe(ROLE_LAYOUT.member);
+  });
+  // REQ-DAY-07 (review of PR #593, L-5): help's words for a role are the table's acts, by screen, and nothing else
+  it("what a role does is built from the primary-action table: each act and each screen named is a row's", () => {
+    const acts = (id: string) => ROLES.find((r) => r.id === id)!.does;
+    expect(acts("project-approver")).toBe("On Revision: Approve this plan. On Delivery: Accept this delivery. On Capabilities and releases: Record the reconciliation.");
+    expect(acts("evidence-reviewer")).toBe("On Delivery: Record the next assessment or proof.");
+    expect(acts("approver-work-reviewer")).toBe("On Revision: Record the review. On Delivery: Record review.");
+    for (const [id, viewers] of [["member", ["member", "submitter"]], ["project-approver", ["project approver"]], ["evidence-reviewer", ["evidence reviewer"]], ["organization-owner", ["organization owner"]]] as const)
+      for (const r of PRIMARY_ACTIONS.filter((x) => x.action && (viewers as readonly string[]).includes(x.viewer))) {
+        expect(acts(id), r.when).toContain(r.action!.replace(" (STAGES)", "")); expect(acts(id)).toContain(`On ${SCREEN_WORDS[r.screen]}: `);
+      }
+    for (const r of ROLES.filter((x) => x.id !== "rule-override")) expect(r.does, r.id).toMatch(/^On [A-Z]/);
   });
   it("every entry the table names exists on its screen", () => {
     for (const layout of [...Object.values(ROLE_LAYOUT), ...ROLES.flatMap((r) => r.alone ? [r.alone.layout] : [])]) for (const [screen, entries] of Object.entries(layout))
