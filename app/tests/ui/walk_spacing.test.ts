@@ -15,6 +15,9 @@ describe("the spacing of the main walk's screens (ux01-walk-lows)", () => {
     expect(css).toContain(".action-status:has([data-action-message]) { margin-block: var(--space-2); }");
     expect(css).toMatch(/\.app-frame \{[^}]*padding: var\(--space-3\) 0; \}/);   // lines up with the page; the body pads both
   });
+  it("a button of several lines has vertical padding (review L-6 of N2)", () => {
+    expect(css).toMatch(/button:not\(\.cs-button\) \{[^}]*padding: var\(--space-1\) var\(--space-4\);/);
+  });
   it("the revision's review form is one stack of fields, with no line breaks between them", () => {
     const src = readFileSync(join(SRC, "app", "projects", "[projectId]", "packages", "[packageId]", "revisions", "[revisionId]", "RevisionActions.tsx"), "utf8");
     const form = src.slice(src.indexOf("{canReview && <div className=\"app-fields\">"), src.indexOf(">Record review</button></div>}"));

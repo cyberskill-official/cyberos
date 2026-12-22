@@ -37,7 +37,9 @@ button:not(.cs-button) {
      (ux-fixes review); a minimum height, not a height, so a long label wraps */
   font: 600 var(--text-ui-size) / 1.2 var(--font-sans); /* cs-button: 600 .875rem/1; 1.2 keeps a wrapped label readable */
   min-height: var(--control-md);
-  padding: 0 var(--space-4);
+  /* a little vertical padding, so a label of two or more lines does not touch the edge (review L-6 of N2); one line still has the
+     minimum height */
+  padding: var(--space-1) var(--space-4);
 }
 button:not(.cs-button):hover:not(:disabled) { background: var(--primary-soft-hover); }
 button:disabled { cursor: not-allowed; opacity: 0.6; }
