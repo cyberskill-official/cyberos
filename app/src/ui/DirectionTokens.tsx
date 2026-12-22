@@ -6,12 +6,11 @@
 // hook: busy until settled, one request id for each intent, the result announced and the page read again.
 import { useAction } from "@/ui/announce";
 import { when } from "@/ui/ItemList";
-import { DIRECTION_TOKEN_STATES, GOD_RECORD_KIND_NAMES, isDirectionTokenState } from "@/domain/god";
+import { GOD_RECORD_KIND_NAMES, tokenStateText } from "@/domain/god";
 import type { DirectionTokenView } from "@/domain/godActs";
 import { PRIMARY } from "./primary";
 
-/** A token's state in plain words; an unknown state as the server wrote it. */
-export const tokenStateText = (s: string) => (isDirectionTokenState(s) ? DIRECTION_TOKEN_STATES[s] : s);
+export { tokenStateText };
 const kindName = (k: string) => (GOD_RECORD_KIND_NAMES as Record<string, string>)[k] ?? k;
 
 /** `who`: name the identity (My account) or the token's person (the Organization screen). `cancel`: offer the owner's cancel of

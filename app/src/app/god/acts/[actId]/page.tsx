@@ -3,9 +3,9 @@ import { Gate, Panel, Shell } from "@/ui/Shell";
 import { when } from "@/ui/ItemList";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodActView } from "@/domain/godActs";
+import { tokenStateText } from "@/domain/god";
 import { ACT_APPROVAL_STATE_TEXT, ACT_STATE_TEXT, ACT_USE_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
 import { StatementActions } from "./StatementActions";
-import { tokenStateText } from "@/ui/DirectionTokens";
 export const dynamic = "force-dynamic";
 
 // The statement of the risks of one GOD act (T-GOD02-03; spec SPEC v0.18 REQ-GOD-04, REQ-GOD-11, §13 "Statement of the risks";
