@@ -3,7 +3,7 @@
 // own in-memory database.
 import { describe, it, expect } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
-import { entitleLocal, start } from "../e2e/support/local-supabase.mjs";
+import { entitleLocal, LOCAL, start } from "../e2e/support/local-supabase.mjs";
 import { TEST_SIGNER_FINGERPRINT } from "./test-entitlement.mjs";
 
 describe("the local e2e stand-in is an entitled installation", () => {
@@ -13,6 +13,13 @@ describe("the local e2e stand-in is an entitled installation", () => {
       const r = (await s.db.query<{ e: boolean; k: string; n: number }>(`select is_entitled('sdd') as e, entitlement_signer_at(clock_timestamp()) as k,
         (select count(*)::int from entitlement_files) as n`)).rows[0];
       expect(r).toEqual({ e: true, k: TEST_SIGNER_FINGERPRINT, n: 1 });
+      // a select with a cast, as the export reads the GOD record (installer/god-anchor.mjs GOD_RECORD_SELECT): the column keeps its name
+      const port = (s.server.address() as { port: number }).port;
+      const get = (select: string) => fetch(`http://127.0.0.1:${port}/rest/v1/installation?select=${select}`, { headers: { apikey: LOCAL.serviceKey, authorization: `Bearer ${LOCAL.serviceKey}` } });
+      const cast = await get("id::text");
+      expect(cast.status).toBe(200);
+      expect(await cast.json()).toEqual([{ id: expect.any(String) }]);
+      expect((await get("id::regclass")).status).toBe(400);   // a type outside the stand-in's list is refused
     } finally { await s.close(); await s.db.close(); }
   }, 120_000);
   it("refuses any database that is not its own in-memory one", async () => {
