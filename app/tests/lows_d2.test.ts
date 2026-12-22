@@ -83,3 +83,15 @@ describe("team01-audit2-lows: the home item reads the review condition from its 
   });
 });
 
+describe("db-gates-2 #2: the revision page names past reviewers and deciders by address (migration 0218)", () => {
+  it("revision_view's decisions carry actor_email and its reviews reviewer_email, read from users and not from the current members", async () => {
+    const r = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: { t: "g2" }, policy_version: "CONST-SDD-001 v0.1", criteria: [{ id: "AC-1", text: "t", check: "c" }], plan: { t: "p" }, tasks: [{ id: "T-1", criteria: ["AC-1"] }] }), U.demo, rid()]);
+    await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await rpc("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+    await rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid()]);
+    const v = await rpc("revision_view", [r.revision_id, U.stephen]);
+    expect(v.decisions).toEqual([expect.objectContaining({ actor_id: U.stephen, actor_email: "approver.synthetic@example.test" })]);
+    const src = (await db.query<{ d: string }>(`select pg_get_functiondef('revision_view(uuid, uuid, text)'::regprocedure) d`)).rows[0].d;
+    expect(src).toContain("'reviewer_email', (select email from users where id = rv.reviewer_id)");
+  });
+});
