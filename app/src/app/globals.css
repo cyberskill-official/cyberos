@@ -33,10 +33,11 @@ button:not(.cs-button) {
   border-radius: var(--radius-md);
   color: var(--primary);
   cursor: pointer;
-  font: inherit;
-  font-weight: 600; /* major 3 has no weight token */
-  line-height: 1.2;
-  padding: var(--space-2) var(--space-4);
+  /* the primary button's text and height (the design system's cs-button), so a plain button beside it is not larger
+     (ux-fixes review); a minimum height, not a height, so a long label wraps */
+  font: 600 var(--text-ui-size) / 1.2 var(--font-sans); /* cs-button: 600 .875rem/1; 1.2 keeps a wrapped label readable */
+  min-height: var(--control-md);
+  padding: 0 var(--space-4);
 }
 button:not(.cs-button):hover:not(:disabled) { background: var(--primary-soft-hover); }
 button:disabled { cursor: not-allowed; opacity: 0.6; }
