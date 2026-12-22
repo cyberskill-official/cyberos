@@ -2,7 +2,7 @@
 id: REV-SDD-036
 title: Revision v0.36 - change manifest (the CyberOS product part of the study of three outside repositories, DEC-543; the result value not run, DEC-546; the failed deploy in diagnostics, DEC-544)
 date: 2026-12-23
-status: candidate 7, draft; candidates 1 to 6 reviewed (section 9). Section 2 gives the exact old and new text of each change; section 3 lists the files and the inserted rows.
+status: approved at Gate 1 (DEC-547, package 5e97c0f73, scope as section 0, in one-person mode with the overrides of DEC-283); sections 2 and 3 of candidate 3 applied with no mechanical correction to the words, unchanged in candidates 4 to 7. Spec v0.45, plan v0.50 and tasks v0.50 govern from DEC-547; candidate 7 was reviewed to 0 high, 0 medium and 0 low at c6891d85c, as the coordinator reports it. Section 2 gives the exact old and new text of each change; section 3 lists the files and the inserted rows.
 derives_from: DEC-543, DEC-544 and DEC-546 (Stephen's answers of 2026-12-23, verbatim in sdd/records/evidence/stephen-questions-2026-12-23.md); the study of caveman, ponytail and i-have-adhd (second reading at high effort, takes T11 to T14, as the coordinator relayed it); spec v0.44, plan v0.49, tasks v0.49 (governing by DEC-542); REV-SDD-035
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v036-2026-12-23
@@ -167,4 +167,6 @@ Candidate 5 (c7124fdc3, package 5e97c0f73): independent review, 0 high, 1 medium
 
 Candidate 6 (795d7be95, package 5e97c0f73): independent review, 0 high, 1 medium, 1 low, as the coordinator reports it. The reviewer corrected its own finding on candidate 4 with a test: the pull request of T-PILOT01-11 is dangerous (grant-migration, through delivery_view). Effect (6) and the Code line of section 3 now say so, and the last sentence of effect (6) cites standing.md:313. Candidate 7 changes only this manifest and the records.
 
-Candidate 7: not reviewed.
+Candidate 7 (c6891d85c, package 5e97c0f73): independent review, 0 high, 0 medium, 0 low, as the coordinator reports it.
+
+Gate 1: Stephen approved the package at 5e97c0f73 on 2026-12-23 at 03:16 +07 (DEC-547; the question and answer verbatim in sdd/records/evidence/stephen-questions-2026-12-23.md). The question named the content, the six effects of section 0 and the two differences from his earlier choices (screens and mail do not change; the diagnostics say only what the upgrade report said); his approval covers them. It did not name the choices of section 6 separately. The verdict row closes rev036-gate1. Next: section 8 item 3, the build in batch D1.

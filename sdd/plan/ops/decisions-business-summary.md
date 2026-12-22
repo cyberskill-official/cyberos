@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-546)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-547)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 351 quy tắc, 3 bảo mật, 149 ghi nhận, 43 kỹ thuật nội bộ. 222 mục còn hiệu lực, 198 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 351 quy tắc, 3 bảo mật, 150 ghi nhận, 43 kỹ thuật nội bộ. 222 mục còn hiệu lực, 199 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3495,11 +3495,11 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-541 - Việc tạm dừng là lượt của người duyệt dự án; việc AI lỗi giữ hạn 10 phút
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (văn bản trong bản sửa đổi v0.35, chờ Gate 1)
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó từ Gate 1 của bản sửa đổi v0.35, DEC-542)
 - Chuyện gì: Bản sửa đổi v0.35 có hai câu hỏi. Ngày 22/12, lúc 23:59, bạn chọn phương án đề xuất ở cả hai câu. Nguyên văn câu hỏi và câu trả lời nằm trong sdd/records/evidence/rev035-questions-2026-12-22.md.
 - Đã quyết: Khi một gói bị tạm dừng, người duyệt dự án thấy nó ở "Đến lượt bạn", vì họ là người cho gói chạy lại. Khi một bản sửa đổi bị chặn vì còn lỗi chặn chưa xử lý, người duyệt dự án cũng thấy nó ở "Đến lượt bạn", vì họ cùng người nêu lỗi xử lý các lỗi đó. Màn hình sẽ được sửa trong đợt N2. Câu hỏi đã nói sai một điểm: nó nói người duyệt dự án hoặc người nêu vấn đề hiện đều thấy việc này. Thực tế danh sách việc chỉ đưa hai việc này cho người duyệt dự án; người nêu lỗi không thấy gì. Quyết định này chỉ áp dụng cho người duyệt dự án. Nếu muốn người nêu lỗi cũng thấy, cần một câu hỏi mới. Một việc AI liên tục báo lỗi vẫn được thử lại cho đến khi hết hạn, tối đa 10 phút, không có giới hạn số lần thử. Văn bản hiện có đã nói việc hết hạn thì kết thúc, nên không cần sửa văn bản cho câu này.
 - Rủi ro: số việc chờ trên khung màn hình và trong mail thông báo của người duyệt dự án sẽ tăng thêm các việc tạm dừng hoặc bị chặn; người nêu lỗi vẫn không thấy bản sửa đổi bị chặn; một việc AI hỏng có thể chạy lại khoảng 10 lần trước khi hết hạn và tốn lượt gọi AI.
-- Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của bản sửa đổi v0.35. Lợi: đổi trước khi văn bản có hiệu lực. Hại: thêm một vòng review văn bản.
+- Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau, với Gate 1 riêng. Lợi: đổi được văn bản đã có hiệu lực. Hại: thêm một vòng soạn, review và duyệt.
 - Nên xem lại: không
 
 ### DEC-542 - Gate 1 duyệt bản sửa đổi v0.35
@@ -3517,7 +3517,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Chuyện gì: Mình đề xuất viết lại vài quy tắc từ ba repo caveman, ponytail và i-have-adhd bằng lời của dự án, không cài repo nào: bốn quy tắc cho SDD và hai ý cho sản phẩm CyberOS. Ngày 23/12 lúc 01:00, bạn tự gõ câu trả lời: làm cả hai ngay, nhưng kiểm tra thật kỹ lại để không bỏ sót quy tắc hữu ích, dùng Fable ở mức high nếu cần. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
 - Đã quyết: Lần đọc thứ hai đã chạy bằng Fable ở mức high. Phần sản phẩm CyberOS thành bản sửa đổi v0.36, có Gate 1 riêng. Trong hai ý sản phẩm, quy tắc cho gói bàn giao nằm trong v0.36. Màn hình và mail không cần đổi: mỗi màn hình đã có một việc chính là bước kế tiếp (REQ-UI-03), và mail không chứa nội dung (REQ-DAY-06, ADR-012 điểm 4). Các quy tắc SDD đi trong một thay đổi riêng. Không cài repo bên ngoài nào.
 - Rủi ro: thêm một bản sửa đổi và một Gate 1 trước bản 1.0; mỗi quy tắc thêm chữ vào mỗi phiên và mỗi gói bàn giao, và chữ quy tắc không phải lúc nào cũng đổi được cách agent làm.
-- Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của v0.36. Lợi: bớt việc trước bản 1.0. Hại: phần sản phẩm được cải thiện muộn hơn.
+- Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau, với Gate 1 riêng, tốt nhất trước khi T-PILOT01-12 được xây. Lợi: bớt việc trước bản 1.0. Hại: thêm một vòng duyệt, và phần sản phẩm được cải thiện muộn hơn.
 - Nên xem lại: không
 
 ### DEC-544 - Nâng cấp lỗi khi đưa ứng dụng lên: báo cáo nói rõ
@@ -3540,11 +3540,20 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-546 - Kết quả bàn giao có thêm giá trị "chưa chạy"
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (văn bản trong bản sửa đổi v0.36, chờ Gate 1)
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt nêu nó từ Gate 1 của bản sửa đổi v0.36, DEC-547)
 - Chuyện gì: Khi agent bên ngoài trả kết quả về CyberOS, mỗi kiểm tra chỉ có ba giá trị: đạt, không đạt, không áp dụng. Agent không có cách nói thật là chưa chạy. Ngày 23/12 lúc 01:29, bạn chọn thêm giá trị "chưa chạy". Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
 - Đã quyết: Tệp kết quả có một giá trị riêng cho kiểm tra chưa ai chạy. Bản sửa đổi v0.36 nói rõ phiên bản định dạng tệp, cách xử lý tệp cũ và dữ liệu đã lưu, và nghĩa của từng giá trị khi nộp và ở Gate 2: kiểm tra chưa chạy không bao giờ được tính là đạt. Lỗi mẫu kết quả và form nộp điền sẵn "đạt" được sửa riêng, dù bạn chọn gì.
 - Rủi ro: phải đổi định dạng tệp kết quả và cơ sở dữ liệu; các dòng đã lưu từ trước không phân biệt được "không áp dụng" với "chưa chạy".
-- Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của v0.36. Lợi: không đổi cơ sở dữ liệu. Hại: người duyệt dễ bỏ sót kiểm tra chưa chạy.
+- Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau, với Gate 1 riêng, trước khi migration của T-PILOT01-11 được đẩy lên. Lợi: không đổi cơ sở dữ liệu. Hại: thêm một vòng duyệt, và người duyệt dễ bỏ sót kiểm tra chưa chạy.
+- Nên xem lại: không
+
+### DEC-547 - Gate 1 duyệt bản sửa đổi v0.36
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.36 đưa vào văn bản ba câu trả lời của bạn ngày 23/12: ba quy tắc làm việc trong gói bàn giao (DEC-543), công cụ chẩn đoán trích báo cáo nâng cấp (DEC-544), và giá trị "chưa chạy" cùng việc bỏ điền sẵn "đạt" (DEC-546). Review độc lập chạy qua bảy bản, đến khi không còn lỗi. Câu hỏi Gate 1 nêu sáu điều người dùng sẽ thấy và hai điểm khác với lựa chọn trước của bạn: màn hình và mail không đổi; công cụ chẩn đoán chỉ nói theo báo cáo nâng cấp lúc đó, không khẳng định ứng dụng nào đang chạy. Câu hỏi không kể riêng từng lựa chọn của người phân tích trong mục 6 của bản kê; các lựa chọn đó nằm trong gói bạn duyệt.
+- Đã quyết: Ngày 23/12 lúc 03:16, bạn duyệt Gate 1 trên commit 5e97c0f73 (chế độ một người), nên spec v0.45, plan v0.50 và tasks v0.50 có hiệu lực. Bạn chấp nhận cả hai điểm khác nêu trên. Còn ba việc xây trong đợt D1: T-PILOT01-11 (có migration, PR cần bạn approve, lệnh đẩy lên production cần bạn cho phép riêng), T-PILOT01-12 và T-DIST01-13.
+- Rủi ro: agent đang giữ gói bàn giao cũ phải xuất lại gói; người nộp phải tự chọn từng kết quả; chưa đẩy được lên staging cho đến khi việc entitlement-issuer xong (DEC-513).
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner

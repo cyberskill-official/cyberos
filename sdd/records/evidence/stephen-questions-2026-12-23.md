@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-546)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-547)
 
-This file gives four questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives five questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -51,3 +51,17 @@ Options:
 - Giữ ba giá trị: Lợi: không đổi cơ sở dữ liệu, làm xong sớm hơn. Hại: 'không áp dụng' và 'chưa chạy' tiếp tục bị gộp, người duyệt dễ bỏ sót kiểm tra chưa chạy.
 
 Answer: Thêm 'chưa chạy' (Recommended)
+
+## AskUserQuestion toolu_01MYVg9z1Pd9Fyaoe8gxKUxM: shown 02:23:57, answered 03:16:20 +07 (19:23:57 and 20:16:20 UTC)
+
+### Question (Gate 1 v0.36): DEC-547
+
+Gate 1 cho bản sửa đổi v0.36 (gói tại commit 5e97c0f73, review độc lập 0/0/0, phạm vi SDD-PILOT-01 và SDD-DIST-01). Nội dung: thêm kết quả 'chưa chạy'; bỏ điền sẵn 'đạt'; thêm ba quy tắc cho agent vào gói bàn giao; công cụ chẩn đoán trích báo cáo nâng cấp. Những điều người dùng sẽ thấy: (1) Tệp kết quả định dạng cũ bị từ chối, phải xuất lại gói bàn giao hoặc điền form bằng tay. (2) Dòng cũ ghi 'chưa chạy' hiện là 'chưa chạy hoặc không áp dụng'; dòng 'đạt' và 'không đạt' giữ nguyên. (3) Người nộp phải tự chọn từng kết quả. (4) Kiểm tra 'không áp dụng' vẫn chặn Gate 2 như hôm nay; muốn qua thì ra bản mới của gói hoặc dùng quyền GOD. (5) Mỗi gói bàn giao dài thêm ba quy tắc, tốn thêm token trên khóa của khách. (6) Có một thay đổi cơ sở dữ liệu: PR đó cần bạn approve, và lệnh đẩy lên production cần bạn cho phép riêng. Hai điểm khác với lựa chọn trước của bạn: màn hình và mail không đổi, vì màn hình đã nêu việc chính và mail không được chứa nội dung; công cụ chẩn đoán chỉ nói 'theo báo cáo nâng cấp lúc đó', không khẳng định ứng dụng nào đang chạy, vì nó không nhìn thấy điều đó. Bạn quyết định thế nào?
+
+Options:
+
+- Duyệt (Recommended): Lợi: sửa được lỗi điền sẵn 'đạt', nên kết quả nộp lên đáng tin hơn; có thể bắt đầu viết mã ngay. Hại: agent đang giữ gói bàn giao cũ phải xuất lại gói, và người nộp phải chọn tay từng kết quả.
+- Yêu cầu sửa: Lợi: bạn đổi được nội dung trước khi viết mã, ví dụ cách xử lý tệp định dạng cũ. Hại: cần thêm một vòng soạn và review; trong lúc đó mẫu kết quả vẫn điền sẵn 'đạt'.
+- Từ chối: Lợi: không có thay đổi cơ sở dữ liệu, không ai phải đổi cách làm. Hại: lỗi điền sẵn 'đạt' vẫn còn, và không phân biệt được kiểm tra chưa chạy với kiểm tra không áp dụng.
+
+Answer: Duyệt (Recommended)
