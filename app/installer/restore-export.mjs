@@ -22,8 +22,7 @@
 //      export, cut short or missing refuses the restore.
 //   2. target: the same tables with the same columns (names, types, order) as the manifest; every table empty, except the rows
 //      the migrations themselves insert (org_policy's single row; the module declaration's two tables, 0144), which the export's
-//      rows replace. The session's role may set session_replication_role (a superuser, or SET granted on it), else nothing is
-//      loaded.
+//      rows replace. The session's role can run the SET LOCAL statement of step 3, else nothing is loaded.
 //   3. load, in one transaction: session_replication_role = replica (the immutability, guard and audit triggers do not fire on
 //      rows that already passed them in the source; foreign keys are not re-checked one row at a time), marked "restore"
 //      (cyberos.core_write, transaction-scoped; the restore is a declared core writer of kind owner session, accepted by the
@@ -82,11 +81,23 @@ export const CORE_WRITER = "restore";
 const BATCH_ROWS = 500;
 const BATCH_BYTES = 4 * 1024 * 1024;
 
-/** Whether the session's role may set session_replication_role, which the load needs (step 3): a superuser, or a role granted SET
- *  on the parameter (PostgreSQL 15 and later). Read before anything is written (pr357-review-lows N-3). */
+/** The one statement that puts a transaction under replica: the load runs it (step 3), and replicaRoleAllowed tries it. */
+const setReplicaRole = (db) => db.query("set local session_replication_role = replica");
+
+/** Whether the session's role may run the statement of setReplicaRole. The check runs that statement in a transaction and rolls it
+ *  back, before anything is written (pr357-review-lows N-3). It does not read rolsuper or has_parameter_privilege: on a hosted
+ *  Supabase project the postgres role is no superuser, and the load of the 2026-11-13 drill still worked there (PRG-2015, PRG-2016).
+ *  Only 42501 (permission denied) means no. Any other error is thrown. */
 export async function replicaRoleAllowed(db) {
-  return (await db.query(`select coalesce((select rolsuper from pg_roles where rolname = current_user), false)
-    or has_parameter_privilege('session_replication_role', 'SET') as ok`)).rows[0]?.ok === true;
+  await db.query("begin");
+  let allowed = true;
+  try { await setReplicaRole(db); }
+  catch (e) {
+    if (e?.code !== "42501") { await db.query("rollback").catch(() => undefined); throw e; }
+    allowed = false;
+  }
+  await db.query("rollback");
+  return allowed;
 }
 
 /** The foreign keys of schema public that the loaded rows break: the load runs with session_replication_role = replica, so no
@@ -260,7 +271,7 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   let restoreEntry;
   await db.query("begin");
   try {
-    await db.query("set local session_replication_role = replica");
+    await setReplicaRole(db);
     // a declared core writer's transaction (0144): under replica no ordinary trigger fires, the module guard included; under any
     // trigger mode the guard accepts the load by the session's role (the owner's), not by this mark, which lasts this transaction
     await db.query("select set_config('cyberos.core_write', $1, true)", [CORE_WRITER]);

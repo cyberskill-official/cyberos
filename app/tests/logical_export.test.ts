@@ -20,7 +20,7 @@ import { MemoryExportStore, rpcClient } from "./mirror-fakes";
 import { buildExport, exportId, exportReportAlert, exportWriteTimeoutMs, idTime, planRetention, runExport, SCHEMA_MIGRATION, type Manifest, type Snapshot } from "@/domain/export";
 import { DomainError } from "@/domain/errors";
 import { dependencyOrder, dirSource, pickExport, restoreExport, verifyExport, type ExportSource } from "../scripts/restore-export.mjs";
-import { brokenForeignKeys, restoreExport as restoreExportInstaller } from "../installer/restore-export.mjs";
+import { brokenForeignKeys, replicaRoleAllowed, restoreExport as restoreExportInstaller } from "../installer/restore-export.mjs";
 import { refusal } from "../installer/refusals.mjs";
 import { restoredTableRows } from "./installer/_installed";
 import { mkdtempSync as mkdtempPending } from "node:fs";
@@ -490,12 +490,41 @@ describe("restore proof: export, restore into an empty database, compare every t
     expect(await emptyTarget(target)).toBe(true);
     expect(await brokenForeignKeys(target)).toEqual([]);
   });
-  // pr357-review-lows N-3: the load sets session_replication_role; a role that may not is refused before anything is loaded
+  // pr357-review-lows N-3: the check runs the load's own statement and rolls it back. A role that may not run it is refused before
+  // anything is loaded.
+  const REPLICA = /session_replication_role = replica/;
   it("a role that may not set session_replication_role is refused before anything is loaded", async () => {
     const target = await openRestoreTarget();
-    const db = { query: (sql: string, p?: unknown[]) => (sql.includes("has_parameter_privilege") ? Promise.resolve({ rows: [{ ok: false }] }) : target.query(sql, p)) } as unknown as Db;
+    const db = { query: (sql: string, p?: unknown[]) => (/^set local session_replication_role/.test(sql)
+      ? Promise.reject(Object.assign(new Error("permission denied to set parameter"), { code: "42501" })) : target.query(sql, p)) } as unknown as Db;
     await expect(restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db, log: () => undefined })).rejects.toThrow(`restore refused: ${refusal("replica_role_refused")}`);
     expect(await emptyTarget(target)).toBe(true);
+  });
+  it("a role that is no superuser and has no recorded privilege, but whose SET LOCAL works, restores (hosted Supabase, the 2026-11-13 drill)", async () => {
+    const target = await openRestoreTarget();
+    const ran: string[] = [];
+    const db = { query: (sql: string, p?: unknown[]) => {
+      if (/has_parameter_privilege|rolsuper/.test(sql)) return Promise.resolve({ rows: [{ ok: false }] });
+      if (REPLICA.test(sql)) ran.push(sql);
+      return target.query(sql, p);
+    } } as unknown as Db;
+    await restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db, log: () => undefined });
+    expect(await emptyTarget(target)).toBe(false);
+    expect(ran).toEqual([ran[0], ran[0]]);   // the check and the load run one statement
+  });
+  it("replicaRoleAllowed: no only on 42501, any other error is thrown, and the setting and the transaction do not stay", async () => {
+    const target = await openRestoreTarget();
+    const setting = async () => (await target.query<{ s: string }>("select current_setting('session_replication_role') as s")).rows[0].s;
+    expect(await replicaRoleAllowed(target as never)).toBe(true);
+    expect(await setting()).toBe("origin");
+    await target.query("create role n3_plain nologin"); await target.query("set role n3_plain");
+    expect(await replicaRoleAllowed(target as never)).toBe(false);   // PostgreSQL's own refusal
+    await target.query("reset role");
+    const ran: string[] = [];
+    const cut = { query: (sql: string) => { ran.push(sql); return REPLICA.test(sql) ? Promise.reject(Object.assign(new Error("cut"), { code: "57014" })) : target.query(sql); } };
+    await expect(replicaRoleAllowed(cut as never)).rejects.toMatchObject({ code: "57014" });
+    expect(ran.at(-1)).toBe("rollback");
+    expect(await setting()).toBe("origin");
   });
 
   it("dependency order: parents first, ties by name, self-references ignored", () => {
