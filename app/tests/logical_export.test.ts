@@ -517,9 +517,11 @@ describe("restore proof: export, restore into an empty database, compare every t
     const setting = async () => (await target.query<{ s: string }>("select current_setting('session_replication_role') as s")).rows[0].s;
     expect(await replicaRoleAllowed(target as never)).toBe(true);
     expect(await setting()).toBe("origin");
-    await target.query("create role n3_plain nologin"); await target.query("set role n3_plain");
-    expect(await replicaRoleAllowed(target as never)).toBe(false);   // PostgreSQL's own refusal
-    await target.query("reset role");
+    await asRole(target, "authenticated", async () => {
+      expect(await replicaRoleAllowed(target as never)).toBe(false);   // PostgreSQL's own refusal
+      expect(await setting()).toBe("origin");
+      expect((await target.query<{ r: string }>("select current_user as r")).rows[0].r).toBe("authenticated");   // the role stays for the caller
+    });
     const ran: string[] = [];
     const cut = { query: (sql: string) => { ran.push(sql); return REPLICA.test(sql) ? Promise.reject(Object.assign(new Error("cut"), { code: "57014" })) : target.query(sql); } };
     await expect(replicaRoleAllowed(cut as never)).rejects.toMatchObject({ code: "57014" });
