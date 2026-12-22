@@ -17,7 +17,8 @@ hand-edited JSON file.
 - A Supabase Cloud project, new and empty, used for nothing else.
 - A Vercel project, new, used for nothing else, with a Blob store connected to it (for the automatic exports, section 7), on a
   Vercel plan that runs scheduled jobs more often than once a day and functions for up to 800 seconds (Pro or higher): the
-  export runs every 30 minutes and the health check every 15 minutes.
+  AI requests run every minute (`/api/v1/cron/inference`, in every installation), the export every 30 minutes and the health
+  check every 15 minutes.
 
 **A machine to run the installer on** (macOS or Linux), with:
 
@@ -123,7 +124,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM` | optional, all five or none: your mail provider for email notices (section 13); `NOTICE_SMTP_PASSWORD` Type Secret |
    | `ENTITLEMENT_ENDPOINT` | optional, no default: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15); without it the fetch sends nothing |
 
-   The application refuses to start a page with a missing or malformed value and names it; it has no defaults.
+   The application refuses to start a page with a missing or malformed value and names it; it has no defaults. The optional key-encryption values are the exception: when they are absent or malformed, AI keys are unavailable, the log names the variable, and nothing else changes.
 
 ## 3. The configuration file
 
@@ -489,8 +490,8 @@ retention settings of members' own provider accounts. Requests on the organizati
 requests on a member's key are paid by that member and reserve nothing. A request never moves to another key, member or profile.
 A saved key is never shown again, to anyone: the screens show only that it exists, its provider, its state and when it was saved.
 
-**The key-encryption key.** Saved keys are stored encrypted on the server under a key-encryption key that lives only in Vercel
-(section 2 step 5): `PROVIDER_KEY_ENCRYPTION_KEY_V1`, 32 random bytes in base64 (`openssl rand -base64 32`, Type Secret), and
+**The key-encryption key.** Saved keys are stored encrypted on the server under a key-encryption key that is never in the
+database: it lives in Vercel (section 2 step 5) and in your configuration file (section 3): `PROVIDER_KEY_ENCRYPTION_KEY_V1`, 32 random bytes in base64 (`openssl rand -base64 32`, Type Secret), and
 `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=1`. Set them only when your organization will save AI keys; without them the application
 serves as before and every key action answers that keys are unavailable. The values are optional in the configuration file
 (section 3) too: the installer checks each one's length when present, never prints it and leaves it out of every report. Keep
