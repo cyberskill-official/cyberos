@@ -100,14 +100,20 @@ const PAREN = new RegExp(String.raw`\s*\(\s*${ID}(?:\s*[,;]\s*(?:and\s+)?${ID})*
 // bare ids: not AC-nn or J-nn, which a package may also use for its own criteria
 const BARE = /\b(?:C-\d{2}[a-z]?|DEC-\d{3}|D-0\d{2}|U-\d{2})\b|\bREQ-[A-Z0-9][\w-]*/g;
 
+/** The kinds of declared rule code: every prefix the migrations write and the routes' own (GOD_ROUTE_CODES). A test checks this
+ *  list against both (review L-11 of N2). */
+export const CODE_KINDS = ["team", "core", "god", "module", "entitlement", "sdd", "agent", "channel", "connector", "inference", "job"] as const;
+const CODE_MARK = new RegExp(`\\[(${CODE_KINDS.join("|")}):([a-z_]+(?::off)?)\\]\\s*`, "g");
+
 /** A server text with its rule references moved out: the plain text and the references. */
 export function plain(text: string): { text: string; refs: string[] } {
   const refs: string[] = [];
   // F-n: only the two shapes the database writes ("raised F-n", "finding F-n"); a package's own F-n ids stay; no lookbehind, which older Safari cannot parse
   // a declared rule code (`[team:<code>]` in a gate's blocker list, REQ-TEAM-09; `[core:<code>]`, `[god:<code>]` and `[module:<code>]`
   // in a refusal's message, migration 0147, review round 1; `[entitlement:<code>]`, T-ENT01-03; every other prefix the migrations
-  // declare, such as `[sdd:<code>]` in a stale decision's message, N2 e2e run) goes to the detail; its sentence and who clears it stay
-  const t = text.replace(/\[(team|core|god|module|entitlement|sdd|agent|channel|connector|inference):([a-z_]+(?::off)?)\]\s*/g, (_m, k: string, c: string) => { refs.push(`${k}:${c}`); return ""; }).replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\b([Aa]) GOD (act|record)\b/g, (_m, a: string, w: string) => `${a}n override ${w}`).replace(/\bGOD (act|record)\b/g, "override $1").replace(/\b(grants or revokes|grant of|granted|grants) GOD\b/g, "$1 the override right").replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
+  // declare, such as `[sdd:<code>]` in a stale decision's message, N2 e2e run; `[job:<code>]` of a route, review L-11) goes to the
+  // detail; its sentence and who clears it stay
+  const t = text.replace(CODE_MARK, (_m, k: string, c: string) => { refs.push(`${k}:${c}`); return ""; }).replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\b([Aa]) GOD (act|record)\b/g, (_m, a: string, w: string) => `${a}n override ${w}`).replace(/\bGOD (act|record)\b/g, "override $1").replace(/\b(grants or revokes|grant of|granted|grants) GOD\b/g, "$1 the override right").replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
     .replace(BARE, (id) => { refs.push(id); return RULES[id] ?? "a process rule"; });
   return { text: t, refs };
 }
