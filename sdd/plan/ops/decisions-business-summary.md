@@ -3505,8 +3505,8 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 ### DEC-542 - Gate 1 duyệt bản sửa đổi v0.35
 - Loại: Ghi nhận
 - Trạng thái: Đã xong (việc một lần)
-- Chuyện gì: Bản sửa đổi v0.35 chỉ sửa câu chữ. Nó ghi các quyết định bạn chọn ngày 17/12 (DEC-540) và ngày 22/12 (DEC-541), và sửa bốn chỗ văn bản chưa khớp với mã. Review độc lập chạy qua năm bản, đến khi không còn lỗi. Câu hỏi Gate 1 không kể riêng từng lựa chọn của người phân tích trong mục 6 của bản kê; các lựa chọn đó nằm trong gói bạn duyệt.
-- Đã quyết: Ngày 23/12 lúc 00:40, bạn duyệt Gate 1 trên commit bc0378e51 (chế độ một người), nên spec v0.44, plan v0.49 và tasks v0.49 có hiệu lực. Gói tạm dừng và bản sửa đổi bị chặn hiện ở "Đến lượt bạn" của người duyệt dự án; người nêu lỗi vẫn không thấy. Còn hai việc xây: migration mốc mới (đợt D1, bạn đẩy lên) và màn hình "Đến lượt bạn" (đợt N2 hoặc PR mã kế tiếp).
+- Chuyện gì: Bản sửa đổi v0.35 chỉ sửa câu chữ. Nó ghi các quyết định bạn chọn ngày 17/12 (DEC-540) và ngày 22/12 (DEC-541), và sửa bốn chỗ văn bản chưa khớp với mã. Review độc lập chạy trên bốn bản (bản 2 đến bản 5), đến khi không còn lỗi. Câu hỏi Gate 1 không kể riêng từng lựa chọn của người phân tích trong mục 6 của bản kê; các lựa chọn đó nằm trong gói bạn duyệt.
+- Đã quyết: Ngày 23/12 lúc 00:40, bạn duyệt Gate 1 trên commit bc0378e51 (chế độ một người), nên spec v0.44, plan v0.49 và tasks v0.49 có hiệu lực. Gói tạm dừng và bản sửa đổi bị chặn hiện ở "Đến lượt bạn" của người duyệt dự án; người nêu lỗi vẫn không thấy. Còn hai việc xây: migration mốc mới (đợt D1, bạn đẩy lên) và màn hình "Đến lượt bạn" (đợt N2 hoặc PR mã kế tiếp). Việc "phiên bản đã cài" chỉ xong phần cơ sở dữ liệu; phần bản ứng dụng đang chạy sau một lần nâng cấp triển khai thất bại vẫn mở.
 - Rủi ro: số việc "Đến lượt bạn" và số trong mail báo của người duyệt sẽ tăng; người nêu lỗi không thấy bản sửa đổi bị chặn; migration mốc mới cần bạn đẩy lên từng cơ sở dữ liệu.
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
