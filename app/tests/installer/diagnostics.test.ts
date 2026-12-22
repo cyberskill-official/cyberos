@@ -10,7 +10,7 @@ import { main } from "../../installer/cli.mjs";
 import { DIAGNOSTICS_FORMAT, DiagnosticsError, diagnose, diagnosticsText } from "../../installer/diagnostics.mjs";
 import { receiptBytes, receiptPath } from "../../installer/god-anchor.mjs";
 import { configDigest } from "../../installer/report.mjs";
-import { readOnly } from "../../installer/verify.mjs";
+import { readOnly, verifySignIn } from "../../installer/verify.mjs";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { AUTH_STAND_IN, seed } from "../db";
 import { MIGRATIONS, archiveOf, makeSigner, release } from "./_release";
@@ -142,6 +142,19 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
   it("refuses to print a configured secret or a credential shape", () => {
     expect(() => diagnosticsText({ format: "x", release_named: { version: "1", candidate: false }, installed_release: "", schema_version: DB_PASSWORD, configuration_digest: "", checks: [], owner_recovery: null, email_notices: null }, { password: DB_PASSWORD }))
       .toThrow(DiagnosticsError);
+  });
+});
+
+// dist01-run3-guide-fixes-lows: with sign-up off, diagnostics says so and still passes the sign-in check (an installation whose
+// members joined may close sign-up), while install requires sign-up and refuses with the setting's name
+describe("the sign-in check with sign-up off", () => {
+  it("diagnostics names it and passes; install's form of the check fails and names the setting", async () => {
+    const off = world({ signup: false });
+    expect(await verifySignIn(values(), off.io.fetch!)).toEqual({ name: "sign-in", ok: true, detail: "Google sign-in enabled; sign-up is off, so a new person cannot sign in" });
+    const install = await verifySignIn(values(), off.io.fetch!, { requireSignup: true });
+    expect(install.ok).toBe(false);
+    expect(install.detail).toMatch(/^"Allow new users to sign up" is off in the project's Auth settings; /);
+    expect(await verifySignIn(values(), world().io.fetch!)).toEqual({ name: "sign-in", ok: true, detail: "Google sign-in enabled" });
   });
 });
 

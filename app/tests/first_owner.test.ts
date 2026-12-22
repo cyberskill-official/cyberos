@@ -275,6 +275,10 @@ describe("PR #364 review: the configured email and the provider's verification",
       const before = await recorded();
       expect(await firstOwner(await person("OWner@first-owner.Example.test"))).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       expect(await recorded()).toEqual(before);
+      // pr364-review-lows round 3 nit 4: the setter is closed by the ended S as well, so a later "simplification" of either check
+      // back to a current S fails here (the review named ERR_CONFLICT; since 0151 the refusal is god:not_owner)
+      expect(await raised(() => setEmail("another@first-owner.example.test"))).toMatch(/^ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed/);   // the savepoint keeps the transaction usable
+      expect(await recorded()).toEqual(before);
     });
   });
 

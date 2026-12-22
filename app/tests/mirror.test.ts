@@ -5,13 +5,13 @@
 // runbook's by-hash rehydration), each also recorded in mirror_parity_runs (migration 0089). tests/reports/ is not committed; with
 // MIRROR_PARITY_EVIDENCE=<path> the run also writes the same report there, for a copy kept in custody under
 // sdd/records/evidence/ops/ (e.g. MIRROR_PARITY_EVIDENCE=../sdd/records/evidence/ops/mirror-parity-<date>.json npx vitest run tests/mirror.test.ts).
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { asRole, open, seed, U, type Db } from "./db";
 import { MemoryStore, rpcClient } from "./mirror-fakes";
-import { mirrorObject, mirrorPath, parityAlert, sweepMirror, type MirrorStores, type ParityReport } from "@/domain/mirror";
+import { MIRROR_DB_CALL_TIMEOUT_MS, mirrorObject, mirrorPath, parityAlert, sweepMirror, type MirrorStores, type ParityReport } from "@/domain/mirror";
 
 const FNS = ["mirror_objects(text,integer,text)", "record_object_mirror(text,text,text)", "record_mirror_parity(jsonb)", "mirror_parity_last()"];
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -283,10 +283,45 @@ describe("the sweep's own deadline and per-call timeouts (below the 800 s functi
     expect((await w.db.query(`select 1 from object_mirror_log where sha256 = $1`, [w.objs[0].sha])).rows).toEqual([]);
     expect(w.mirror.files.has(mirrorPath(w.objs[0].sha))).toBe(false);
   });
-  it("a listing that does not finish before the deadline fails the sweep, with no report", async () => {
+  // pr351-review-lows L-3: supabase-js sets no timeout on a call; a database call that does not answer ends the sweep with an error
+  // (the route alerts) in place of holding it past the route's limit
+  it("a database call that does not answer within its timeout fails the sweep", async () => {
+    const w = await world(1);
+    const client = { ...w.client, rpc: (fn: string, args: Record<string, unknown>) => (fn === "mirror_parity_last" ? new Promise(() => {}) : w.client.rpc(fn, args)) } as typeof w.client;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const run = sweepMirror(client, w.stores, { now: clock });
+      const seen = run.catch((e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(MIRROR_DB_CALL_TIMEOUT_MS);
+      expect(await seen).toBe(`mirror: the database call mirror_parity_last did not answer within ${MIRROR_DB_CALL_TIMEOUT_MS} ms`);
+    } finally { vi.useRealTimers(); }
+  });
+  // pr351-review-lows L-3: the orphan re-check is one database call per mirror copy; it stops at the deadline, and the copies not
+  // re-checked are counted unchecked, never reported as orphans
+  it("the orphan re-check stops at the deadline: the rest are unchecked, not orphans; the report is recorded", async () => {
+    const w = await world(1);
+    const extra = [1001, 1002, 1003].map((i) => mirrorPath(sha(bytesOf(i))));
+    for (const [i, p] of extra.entries()) w.mirror.files.set(p, { bytes: bytesOf(1001 + i), contentType: "text/plain" });
+    let t = 0; let rechecks = 0;
+    const client = { ...w.client, rpc: (fn: string, args: Record<string, unknown>) => {
+      if (fn === "mirror_objects" && args.p_only) { rechecks++; t = 1_000; }   // the first re-check uses up the time left
+      return w.client.rpc(fn, args);
+    } } as typeof w.client;
+    const r = await sweepMirror(client, w.stores, { now: clock, deadlineMs: 500, clockMs: () => t });
+    expect(rechecks).toBe(1);
+    expect(r).toMatchObject({ parity: false, stopped: "deadline", unchecked: 1 + 2, orphans: [extra.sort()[0]], counts: { unverified: 1 } });
+    expect((await w.db.query(`select 1 from mirror_parity_runs`)).rows).toHaveLength(1);
+  });
+  // pr348-review-lows L-3: a listing failure still fails the sweep (the route alerts and answers 500), and the run is recorded
+  it("a listing that does not finish before the deadline fails the sweep and records a run that checked nothing", async () => {
     const w = await world(1);
     w.mirror.stallList = true;
     await expect(sweepMirror(w.client, w.stores, { now: clock, deadlineMs: 100, callTimeoutMs: 60_000 })).rejects.toThrow(/listing did not finish within the deadline/);
-    expect((await w.db.query(`select 1 from mirror_parity_runs`)).rows).toEqual([]);
+    const runs = (await w.db.query<{ parity: boolean; unresolved: number; hash_cursor: string | null; report: ParityReport }>(`select parity, unresolved, hash_cursor, report from mirror_parity_runs`)).rows;
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ parity: false, unresolved: 0, hash_cursor: null,
+      report: { stopped: "listing", unchecked: 1, error: "mirror sweep: the listing did not finish within the deadline", counts: { unverified: 1, ok: 0 } } });
+    expect((await statusOf(w.db))[w.objs[0].sha]).toBe("pending");   // nothing judged, nothing moved
+    expect(parityAlert(runs[0].report)?.summary).toBe("the mirror parity sweep stopped because a store listing failed, with 1 object unchecked (runbook section 4)");
   });
 });

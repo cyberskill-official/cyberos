@@ -7,7 +7,7 @@
 // whose retention failed, or whose size nears the snapshot's limits, answers 200 and alerts. The run has its own deadline below
 // the function limit (600 s; EXPORT_DEADLINE_MS overrides it); past it no manifest is written and the run fails.
 import { NextResponse } from "next/server";
-import { runtimeEnv } from "@/config/installation";
+import { supabaseOrigin } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
 import { DomainError } from "@/domain/errors";
@@ -38,7 +38,7 @@ export const GET = (req: Request) => handle(req, async () => {
     // the exports' directory is the project's store identity (headIdentity, as the journal heads; for a https://<ref>.supabase.co URL
     // the same as this installation's identity); the manifest's source_identity is this installation's identity from its project
     // reference (installationIdentity), recorded only when it can be derived (review round 1 of v0.26.4, M2)
-    const url = runtimeEnv("NEXT_PUBLIC_SUPABASE_URL");
+    const url = supabaseOrigin();
     const identity = installationIdentity(url);
     report = await runExport(db, vercelBlobExportStore(), { identity: identity ?? headIdentity(url), sourceIdentity: identity, deadlineMs: deadlineMs(), startedBy });
   } catch (e) {
