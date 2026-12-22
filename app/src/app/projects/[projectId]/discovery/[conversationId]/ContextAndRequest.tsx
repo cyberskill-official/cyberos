@@ -52,14 +52,15 @@ export const refusedText = (reason: string | null): string => REFUSED[reason as 
  *  the code and the text that the connector or the provider gave stay in the "reason given" detail. */
 const FAILED: Record<Exclude<FailureReason | CloudFailureReason, keyof typeof REFUSED>, string> = {
   tool_call_output: "the AI answered with a tool call, which is not permitted, so nothing was proposed; send a new request",
-  invalid_request: "the request could not be sent in the form it had, so nothing was proposed; send a new request, and if it fails again, the person who set up the AI profile or the connector checks it",
+  invalid_request: "the request could not be sent in the form it had, so nothing was proposed; send a new request, and if it fails again, the organization owner checks the AI profile, or the person who set up the connector checks the connector",
   invalid_output: "the AI answer did not have the form of a proposal, so nothing was proposed; send a new request",
   endpoint_refused: "the connector stopped the request, because the AI runtime tried to send it to an address that is not permitted; the person who set up the connector checks the runtime, then a new request can be sent",
   runtime_error: "the AI runtime or the connector that took the request reported an error, so nothing was proposed; the person who set up the connector checks the runtime and its access token, then a new request can be sent",
   runtime_unavailable: "the AI runtime did not answer or could not do the work, so nothing was proposed; the person who set up the connector checks that the runtime and the model are started, then a new request can be sent",
   route_not_local: "the AI model is not on the machine of the connector, or it runs on another machine, so the request was not sent to it; the person who set up the connector installs the model there, then a new request can be sent",
   capability_missing: "the AI runtime of the connector does not show a capability that this request needs, so nothing was proposed; the person who set up the connector sets a model that has it, then a new request can be sent",
-  assurance_unmet: "the connector does not have the assurance level that this request needs, so nothing was proposed; the person who set up the connector corrects its checks or its attestation, then a new request can be sent",
+  // a workstation's words; a service identity's job takes ASSURANCE_IDENTITY (failedText), because no attestation covers an identity
+  assurance_unmet: "the connector does not have the assurance level that this request needs, so nothing was proposed; the person who set up the connector corrects its checks or confirms the workstation (attestation), then a new request can be sent",
   provider_forbidden: "the AI provider did not permit the request, so nothing was proposed; the owner of the key checks what the key permits",
   provider_rate_limited: "the AI provider asked for fewer requests, so nothing was proposed; wait a short time, then send a new request",
   provider_unavailable: "the AI provider was not available, so nothing was proposed; send a new request later",
@@ -77,8 +78,14 @@ const INTERRUPTION: Record<AvailabilityEvent, string> = {
   expired_running: "the request expired before the work on it was complete",
 };
 export const interruptionText = (event: string): string => INTERRUPTION[event as AvailabilityEvent] ?? "the request was interrupted";
-export const failedText = (reason: string | null): string =>
-  FAILED[reason as keyof typeof FAILED] ?? REFUSED[reason as RefusalReason] ?? "the request could not be completed, so nothing was proposed; send a new request";
+/** assurance_unmet for a job of a service identity: no attestation covers an identity (god.ts queueUnattested), so only a profile with a
+ *  lower level helps. The organization owner adds and enables a profile (add_catalog_profile, set_profile_enabled); the project
+ *  approver selects it for the project (select_project_profile). No act changes the level of a profile that exists. */
+const ASSURANCE_IDENTITY = "the connector of the service identity does not have the assurance level that this request needs, so nothing was proposed; no attestation covers a service identity, so its request needs an AI profile with a lower level: the organization owner adds and enables one, and the project approver selects it for this project";
+/** The sentence of a failure code; `identity`: the job belongs to a service identity (JobView.identity), which changes the next
+ *  step of assurance_unmet only. */
+export const failedText = (reason: string | null, identity = false): string =>
+  (identity && reason === "assurance_unmet" ? ASSURANCE_IDENTITY : null) ?? FAILED[reason as keyof typeof FAILED] ?? REFUSED[reason as RefusalReason] ?? "the request could not be completed, so nothing was proposed; send a new request";
 
 /** One poll of a followed job: the read goes through nextJob; true while it should be polled again (the read was not final).
  *  A refusal of the read (the session ended, the membership ended: 4xx) is final: the job is no longer shown and `lost` says why.
@@ -262,7 +269,7 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
             : job.state === "running" ? <>{holder}{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
             : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""}.</>
-            : job.state === "failed" ? <><strong>No AI result</strong> — {failedText(job.reason)}.</>
+            : job.state === "failed" ? <><strong>No AI result</strong> — {failedText(job.reason, job.identity != null)}.</>
             : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
           {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => interruptionText(e.event)).join("; ")}.</small>}
           {" "}Manual editing stays fully available.
