@@ -106,7 +106,7 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     const { db, w } = await pglite();
     const dir = tmp(); const report = join(dir, "recover-owner-report.json");
     const before = await roles(db);
-    expect(await main([...line({ email: " New.Owner@Example.org " }), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
+    expect(await main([...line({ email: ` New.Owner@${FIXTURE_DOMAIN.toUpperCase()} ` }), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
     expect(w.output()).toMatch(/owner recovery pending: the person named takes the organization owner role at their next verified sign-in, until .*; no role has changed/);
     const d = await rows(db, `select method, actor_id, operator, reason, email, decided_at from installation_decisions`);
     expect(d).toEqual([expect.objectContaining({ method: "owner-recovery-started", actor_id: null, operator: "Pat Operator", reason: REASON, email: NEW_OWNER })]);

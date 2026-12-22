@@ -277,10 +277,10 @@ people who have signed in. When an entitlement file that names SDD is installed 
 their account) do you, the operator, start an owner recovery with the same configuration file:
 
 ```bash
-node installer/cli.mjs recover-owner --email NEW_OWNER_EMAIL --operator "Your Name" --reason "The owner left on 2026-11-01; their account is closed" --config install.env
+node installer/cli.mjs recover-owner --email new.owner@example.org --operator "Your Name" --reason "The owner left on 2026-11-01; their account is closed" --config install.env
 ```
 
-`--email` is the new owner's address (in place of `NEW_OWNER_EMAIL`), inside `GOOGLE_WORKSPACE_DOMAIN`; `--operator` is your name, recorded as given; `--reason`
+`--email` is the new owner's address, inside `GOOGLE_WORKSPACE_DOMAIN` (the example.org address above shows the form only: the installer refuses it); `--operator` is your name, recorded as given; `--reason`
 says why, because the command cannot check that the owner is lost. `--report FILE` names the report (default
 `recover-owner-report.json`; never overwritten). It takes no release, so it checks no archive or signature and no tool versions;
 before it connects it checks that the installer's dependencies are installed, that no ambient variable would change the database
@@ -307,11 +307,11 @@ email. It grants nothing else: the people who may record rule overrides keep tha
 Upgrades are forward-only and happen only when you run them: nothing updates itself. Read the new release's notes first:
 their first line says whether you must act before upgrading, after upgrading or not at all, and why; the rest lists the
 migrations, configuration changes and security fixes. The person who runs it is the organization's administrator, named by
-email (in place of `ADMIN_EMAIL` below), and names the target version, which must be the release given (a release candidate, for CyberSkill's own and
+email (admin@example.org below shows the form only), and names the target version, which must be the release given (a release candidate, for CyberSkill's own and
 test installations only, is named with its number, `YEAR.MONTH.BUILD-candidate.N`, as its tag and the preflight line name it):
 
 ```bash
-node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator ADMIN_EMAIL --target YEAR.MONTH.BUILD --backup backups/before-YEAR.MONTH.BUILD --config install.env
+node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator admin@example.org --target YEAR.MONTH.BUILD --backup backups/before-YEAR.MONTH.BUILD --config install.env
 ```
 
 `--backup` names a new directory for the backup taken before anything changes; `--report FILE` names the report (default
@@ -577,10 +577,10 @@ password or key. The provider receives each recipient's address and the time of 
 
 1. Put the five values in your configuration file (section 3): `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`,
    `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM`.
-2. Send one test message to an address you can read (in place of `YOUR_EMAIL`):
+2. Send one test message to an address you can read (in place of you@example.org, which the installer refuses):
 
    ```sh
-   node installer/cli.mjs notices verify --to YOUR_EMAIL --config install.env
+   node installer/cli.mjs notices verify --to you@example.org --config install.env
    ```
 
    It checks the configuration as `install` does, then sends the test message. Only when the provider accepts it does it record
@@ -636,7 +636,7 @@ The installer verifies the file's signature before it connects. Then the databas
 **The upgrade that brings entitlement.** An installation of an earlier release has no installation id. The first upgrade to a release that brings entitlement stops before it changes anything. It prints a new installation id and the two ways to go on. Ask the entitlement issuer for a file for that id, then run the upgrade again with the id and the file:
 
 ```bash
-node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator ADMIN_EMAIL --target YEAR.MONTH.BUILD --backup backups/before-YEAR.MONTH.BUILD --config install.env --installation-id 0b6f2c1e-6a1d-4c3e-9f7a-2d5b8e4c1a90 --entitlement entitlement.json
+node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator admin@example.org --target YEAR.MONTH.BUILD --backup backups/before-YEAR.MONTH.BUILD --config install.env --installation-id 0b6f2c1e-6a1d-4c3e-9f7a-2d5b8e4c1a90 --entitlement entitlement.json
 ```
 
 Replace the example id with the id that the first run printed, in lower case. The installer verifies the file before the backup, and refuses a file that names another id. The upgrade stores the id and installs the file after the migrations. To go on with only the core, give `--entitlement core` in place of the file, and install a file later with the `entitlement` command above. `--installation-id` and `--entitlement` go together, and only for this one upgrade. For a later upgrade, use the `entitlement` command. While this release holds no entitlement key, use `--entitlement core`.

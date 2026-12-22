@@ -145,7 +145,7 @@ describe("refuses the reserved example names (installer-example-values; RFC 2606
   const reserved: [string, string][] = [
     ["GOOGLE_WORKSPACE_DOMAIN", "example.org"], ["GOOGLE_WORKSPACE_DOMAIN", "Example.COM"], ["GOOGLE_WORKSPACE_DOMAIN", "mail.example.net"],
     ["GOOGLE_WORKSPACE_DOMAIN", "corp.example"], ["GOOGLE_WORKSPACE_DOMAIN", "corp.test"], ["GOOGLE_WORKSPACE_DOMAIN", "corp.invalid"],
-    ["GOOGLE_WORKSPACE_DOMAIN", "corp.localhost"], ["GOOGLE_WORKSPACE_DOMAIN", "example.org."],
+    ["GOOGLE_WORKSPACE_DOMAIN", "corp.localhost"], ["NOTICE_SMTP_HOST", "smtp.example.org."],
     ["APP_ORIGIN", "https://sdd.example.org"], ["APP_ORIGIN", "https://sdd.test:8443"],
     ["NEXT_PUBLIC_SUPABASE_URL", "https://abcdefghijklmnopqrst.supabase.example"],
     ["SDD_DATABASE_URL", `postgresql://postgres:${DB_PASSWORD}@db.example.com:5432/postgres`],

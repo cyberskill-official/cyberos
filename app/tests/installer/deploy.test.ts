@@ -122,7 +122,7 @@ describe("what production serves after the deploy (drill-d1)", () => {
     const r = release();
     const e = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch! }).catch((x) => x);
     expect(e).toBeInstanceOf(DeployError);
-    expect(e.message).toMatch(/^deploy: production-not-promoted: sdd\.example\.org, sdd-example\.vercel\.app still serve another deployment, so the project's automatic promotion is off \(an Instant Rollback turns it off\); promote https:\/\/sdd-example-abc123\.vercel\.app /);
+    expect(e.message.replace(FIXTURE_DOMAIN, "FIXTURE")).toMatch(/^deploy: production-not-promoted: sdd\.FIXTURE, sdd-example\.vercel\.app still serve another deployment, so the project's automatic promotion is off \(an Instant Rollback turns it off\); promote https:\/\/sdd-example-abc123\.vercel\.app /);
     expect(e.message).toContain("`vercel promote https://sdd-example-abc123.vercel.app`");
     expect(e.message).not.toContain(values().VERCEL_TOKEN);
   });
@@ -152,11 +152,11 @@ describe("what production serves after the deploy (drill-d1)", () => {
       return typeof a === "number" ? new Response(null, { status: a }) : a ? Response.json({ deploymentId: a }) : new Response(null, { status: 500 });
     }) as typeof fetch;
     const at = { url: "https://sdd-example-abc123.vercel.app", values: values() };
-    expect(await productionState({ ...at, fetch: api({ `a.${FIXTURE_DOMAIN}`: "dpl_new", `b.${FIXTURE_DOMAIN}`: "dpl_old" }) }))
+    expect(await productionState({ ...at, fetch: api({ [`a.${FIXTURE_DOMAIN}`]: "dpl_new", [`b.${FIXTURE_DOMAIN}`]: "dpl_old" }) }))
       .toEqual({ state: PRODUCTION.NOT_PROMOTED, domains: [`a.${FIXTURE_DOMAIN}`, `b.${FIXTURE_DOMAIN}`], other: [`b.${FIXTURE_DOMAIN}`] });
-    expect((await productionState({ ...at, fetch: api({ `a.${FIXTURE_DOMAIN}`: "dpl_new", `b.${FIXTURE_DOMAIN}`: 404 }) })).other).toEqual([`b.${FIXTURE_DOMAIN}`]);   // no alias: not served
+    expect((await productionState({ ...at, fetch: api({ [`a.${FIXTURE_DOMAIN}`]: "dpl_new", [`b.${FIXTURE_DOMAIN}`]: 404 }) })).other).toEqual([`b.${FIXTURE_DOMAIN}`]);   // no alias: not served
     for (const status of [403, 429, 500]) {
-      const p = await productionState({ ...at, fetch: api({ `a.${FIXTURE_DOMAIN}`: "dpl_new", `b.${FIXTURE_DOMAIN}`: status }) });
+      const p = await productionState({ ...at, fetch: api({ [`a.${FIXTURE_DOMAIN}`]: "dpl_new", [`b.${FIXTURE_DOMAIN}`]: status }) });
       expect([status, p.state, p.why]).toEqual([status, PRODUCTION.UNVERIFIED, `what b.${FIXTURE_DOMAIN} serves could not be read`]);
     }
     expect(notServing(PRODUCTION.UNVERIFIED)).toBe("deployed, serving not confirmed (production-unverified); check the production address as the deploy step says");
