@@ -85,8 +85,10 @@ function Line({ title, text }: { title: StatementSection["title"] | null; text: 
   return <>{segments.map((s, i) => s.name ? <Name key={i} text={s.text} /> : s.text)}</>;
 }
 
-/** One name exactly as god_quote wrote it, each `"` in it still written twice, between its quotes in a span with a visible edge
- *  (globals.css), its text isolated in <bdi> (review round 12, M1, L1). */
+/** One name, each `"` in it still written twice as god_quote writes it, between its quotes in a span with a visible edge
+ *  (globals.css), its text isolated in <bdi> (review round 12, M1, L1). A name of the statement is god_quote's own text. A name of
+ *  "Who acts" comes from god_actor_name, which does not replace the quote lookalikes that god_quote replaces: such a character can
+ *  show there, inside the name's edge. That is an accepted residual (review round 13, L-a). */
 function Name({ text }: { text: string }) {
   return <span data-statement-name>&quot;<bdi>{text.replaceAll('"', '""')}</bdi>&quot;</span>;
 }
