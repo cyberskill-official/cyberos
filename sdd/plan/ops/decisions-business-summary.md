@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-539)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-540)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 346 quy tắc, 3 bảo mật, 148 ghi nhận, 42 kỹ thuật nội bộ. 216 mục còn hiệu lực, 197 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 347 quy tắc, 3 bảo mật, 148 ghi nhận, 42 kỹ thuật nội bộ. 217 mục còn hiệu lực, 197 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3482,6 +3482,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Gói runner được nghiệm thu theo hai ngoại lệ của DEC-537: không chạy thử trên staging trước, và chỉ lỗi nhỏ của runner phải đóng. Vì dự án chỉ có một người, review của agent thay cho người review thứ hai. Đây không phải bản phát hành, và chưa có chi tiêu nào bắt đầu.
 - Rủi ro: các migration của runner chưa chạy trên staging, nên phải chạy thử trước khi phát hành (run01-staging); runner của CyberSkill chưa có máy chạy và chưa có token, nên chưa chạy việc thật nào; khoảng 89 lỗi nhỏ ngoài runner vẫn mở cho đến khi được phân loại, hạn trước bản phát hành thử tiếp theo (lows-triage-rc).
 - Nếu muốn đổi: Ghi một DEC mới để rút lại nghiệm thu, rồi làm lại Gate 2. Lợi: chặn gói nếu bạn thấy rủi ro. Hại: thêm một vòng review và CI.
+- Nên xem lại: không
+
+### DEC-540 - Câu trả lời của bạn cho 18 câu hỏi S1 về các lỗi nhỏ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Việc phân loại lỗi nhỏ cần bạn quyết 11 điều và làm hoặc giao 7 việc. Ngày 17/12, từ khoảng 16:35 đến 16:47, bạn trả lời cả 18 câu và chọn phương án đề xuất ở mọi câu. Câu hỏi và các phương án đúng như bạn thấy nằm ở sdd/records/evidence/s1-questions-2026-12-17.md.
+- Đã quyết: Khi sổ nhật ký bị đứt, một mốc mới gắn với bản ghi sự cố cho sổ chạy tiếp (một migration bạn đẩy lên). Lời khai nguồn gốc của S được coi là đủ tin cậy và văn bản ghi rõ điều đó. Bản phát hành chặn thêm các địa chỉ đã biết của CyberSkill. Mỗi lần từ chối mới hoặc được sửa có mã. Mỗi lần xóa thẻ phát hành bị từ chối được ghi thành một dòng hồ sơ. Trình cài đặt dừng khi dịch vụ đăng nhập lỗi tạm thời. Giá trị mail vẫn nằm trong tệp cấu hình, với lệnh gửi thư thử riêng. Ô phiên bản chính sách để trống và bắt buộc. Khóa khi đăng nhập và cài đặt duyệt thêm trên GitHub được giữ. ADR-009 được sửa theo mã. Việc cần làm: agent đã kiểm tra kho Blob (không gắn với Preview); agent dọn dữ liệu thử trên staging bằng khóa staging bạn đưa cho dùng một lần; agent gỡ hàm cũ trên staging và preview, việc này cần một kết nối cơ sở dữ liệu cho staging và một cho preview do bạn đưa cho dùng một lần (khóa staging không làm được việc này), với câu lệnh soạn sẵn trong mục "S1 answers (DEC-540)" của phụ lục phân loại lỗi nhỏ; ghi chú của analyst, không thuộc câu trả lời: bạn cũng có thể tự chạy câu lệnh đó; bạn chạy truy vấn chỉ đọc trên main, làm commit trong kho .github và gắn thẻ sdd-v1.0.0; kiểm tra H2 chạy lúc chuyển main, ngay trước khi 0102 lên main.
+- Rủi ro: việc xóa trên staging không hoàn tác được, dù chỉ là dữ liệu thử; cách đọc DEC-513 ở đây hẹp hơn câu hỏi của DEC-537, vốn nói DEC-513 chặn mọi lần triển khai lên staging; cách đọc hẹp này không mở việc đẩy migration lên staging (từ 0174 trở đi có 0175_entitlement.sql, nên run01-staging vẫn bị chặn); việc gỡ hàm cũ đổi cấu trúc hai cơ sở dữ liệu ngoài migration; câu 1 thêm một migration bạn đẩy lên từng cơ sở dữ liệu; với câu 10, màn chẩn đoán không hiện số phiên bản đã cài; một lời khai sai của S vẫn vào hồ sơ nhập; một địa chỉ mới chưa có trong danh sách vẫn lọt; khóa đăng nhập có thể chậm khi nhiều người đăng nhập cùng lúc. Kho Blob chưa gắn với môi trường Production nào và chưa có tệp, nên chưa có bản sao lưu nào được ghi vào đó.
+- Nếu muốn đổi: Ghi một DEC mới cho câu bạn muốn đổi, trước khi phần việc của câu đó được làm. Lợi: đổi đúng một câu. Hại: phần việc đó chờ thêm; việc xóa trên staging thì không đổi lại được sau khi đã làm.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
