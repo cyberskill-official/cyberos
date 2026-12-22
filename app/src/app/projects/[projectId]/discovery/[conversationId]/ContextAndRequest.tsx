@@ -46,33 +46,35 @@ const REFUSED: Record<RefusalReason, string> = {
 export const refusedText = (reason: string | null): string => REFUSED[reason as RefusalReason] ?? "it was refused, so nothing was proposed";
 
 /** Why a followed request ended failed, in plain words (REQ-UI-02, REQ-UI-05 (4): no code and no tier on screen; review M-1 of N2b).
- *  The failure codes of a workstation (FAILURE_REASONS) and of a cloud provider (CLOUD_FAILURE_REASONS); the two key codes use
- *  their words in REFUSED. Each sentence says what failed and what the person can do. The code and the text of the workstation or
- *  provider stay in the "reason given" detail. */
+ *  A connector raises the codes of FAILURE_REASONS: the connector of a workstation or of a service identity (connector_fail). The
+ *  server raises the codes of CLOUD_FAILURE_REASONS when it sends a cloud request (cloud_fail). Three codes come from both, so their
+ *  words are true for both. The two key codes use their words in REFUSED. Each sentence says what failed and what the person can do;
+ *  the code and the text that the connector or the provider gave stay in the "reason given" detail. */
 const FAILED: Record<Exclude<FailureReason | CloudFailureReason, keyof typeof REFUSED>, string> = {
-  tool_call_output: "the AI answered with a tool call, which is not permitted, so nothing was proposed; send the request again",
-  invalid_request: "the request could not be sent as it was, so nothing was proposed; send a new request",
-  invalid_output: "the AI answer did not have the form of a proposal, so nothing was proposed; send the request again",
-  endpoint_refused: "the AI runtime of the workstation refused the request, so nothing was proposed; its owner checks the runtime, then a new request can be sent",
-  runtime_error: "the AI runtime of the workstation stopped with an error, so nothing was proposed; its owner checks the runtime, then a new request can be sent",
-  runtime_unavailable: "the AI runtime of the workstation could not be reached, so nothing was proposed; its owner starts the runtime, then a new request can be sent",
-  route_not_local: "the AI runtime of the workstation is not on the workstation itself, so the request was not sent to it; its owner sets a local runtime",
-  capability_missing: "the AI runtime of the workstation cannot do this kind of request, so nothing was proposed; its owner sets a runtime that can",
-  assurance_unmet: "the workstation does not have the assurance level that this request needs, so nothing was proposed; its owner raises the level, then a new request can be sent",
+  tool_call_output: "the AI answered with a tool call, which is not permitted, so nothing was proposed; send a new request",
+  invalid_request: "the request could not be sent in the form it had, so nothing was proposed; send a new request, and if it fails again, the person who set up the AI profile or the connector checks it",
+  invalid_output: "the AI answer did not have the form of a proposal, so nothing was proposed; send a new request",
+  endpoint_refused: "the connector stopped the request, because the AI runtime tried to send it to an address that is not permitted; the person who set up the connector checks the runtime, then a new request can be sent",
+  runtime_error: "the AI runtime or the connector that took the request reported an error, so nothing was proposed; the person who set up the connector checks the runtime and its access token, then a new request can be sent",
+  runtime_unavailable: "the AI runtime did not answer or could not do the work, so nothing was proposed; the person who set up the connector checks that the runtime and the model are started, then a new request can be sent",
+  route_not_local: "the AI model is not on the machine of the connector, or it runs on another machine, so the request was not sent to it; the person who set up the connector installs the model there, then a new request can be sent",
+  capability_missing: "the AI runtime of the connector does not show a capability that this request needs, so nothing was proposed; the person who set up the connector sets a model that has it, then a new request can be sent",
+  assurance_unmet: "the connector does not have the assurance level that this request needs, so nothing was proposed; the person who set up the connector corrects its checks or its attestation, then a new request can be sent",
   provider_forbidden: "the AI provider did not permit the request, so nothing was proposed; the owner of the key checks what the key permits",
   provider_rate_limited: "the AI provider asked for fewer requests, so nothing was proposed; wait a short time, then send a new request",
   provider_unavailable: "the AI provider was not available, so nothing was proposed; send a new request later",
   provider_error: "the AI provider answered with an error, so nothing was proposed; send a new request",
   provider_timeout: "the AI provider did not answer in time, so nothing was proposed; send a new request",
-  provider_unreachable: "the connection to the AI provider was lost, so nothing was proposed; send a new request",
-  provider_not_reached: "the AI provider could not be reached, so nothing was sent; send a new request later",
+  provider_unreachable: "the request to the AI provider ended without an answer, so nothing was proposed; send a new request",
+  provider_not_reached: "the AI provider could not be reached, so nothing was sent; send a new request later, and if it fails again, the organization owner checks the address of the AI profile",
 };
-/** The interruptions of a followed request, in plain words (REQ-UI-02: no code on screen; the events of AVAILABILITY_EVENTS). */
+/** The interruptions of a followed request, in plain words (REQ-UI-02: no code on screen; the events of AVAILABILITY_EVENTS). Only
+ *  expire_jobs writes them, for a job held by a workstation, a service identity or the server, so no sentence names the holder. */
 const INTERRUPTION: Record<AvailabilityEvent, string> = {
-  lease_lapsed: "a workstation stopped answering, and the request went back to the queue",
-  lease_lapsed_used_act: "a workstation stopped answering after the request used its act, so the request ended",
-  expired_waiting: "the request expired while it waited for a workstation",
-  expired_running: "the request expired while a workstation worked on it",
+  lease_lapsed: "the work on the request stopped without a result, and the request went back to the queue",
+  lease_lapsed_used_act: "the work on the request stopped without a result, and the request ended, because its permission can be used only once",
+  expired_waiting: "the request expired before the work on it started",
+  expired_running: "the request expired before the work on it was complete",
 };
 export const interruptionText = (event: string): string => INTERRUPTION[event as AvailabilityEvent] ?? "the request was interrupted";
 export const failedText = (reason: string | null): string =>
@@ -242,7 +244,12 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
 
 /** The followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2). */
 export function FollowedJob({ job, mine = true, note = null }: { job: JobView | null; mine?: boolean; note?: ReactNode }) {
-  const whose = mine ? "your workstation" : "the workstation of the member who sent it";
+  // who takes or holds the job (JOB_CLAIMANTS): a workstation, a service identity's connector, or the server for a cloud request
+  const name = job?.identity?.name ? ` ${job.identity.name}` : "";
+  const station = mine ? "your workstation" : "the workstation of the member who sent it";
+  const whose = job?.waiting_for === "server" ? "the server, which sends it to the AI provider" : job?.waiting_for === "identity" ? `the service identity${name}` : station;
+  const holder = job?.held_by === "server" ? "The server is sending it to the AI provider" : job?.held_by === "identity" ? `The service identity${name} is working on it`
+    : `${station.charAt(0).toUpperCase()}${station.slice(1)} is working on it`;
   const failure = job?.state === "failed" ? job.failure ?? (job.reason ? { reason: job.reason, detail: "" } : null) : null;
   // the region holds one full sentence; the reason the workstation or provider gave is in a detail after it, outside the region
   return (<>
@@ -252,7 +259,7 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
           {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}. Missing step: {mine
               ? <>pair a workstation and start its connector (<Link href="/devices">My workstation</Link> shows both), yours as the member who sent it.</> : <>the member who sent it pairs a workstation and starts its connector.</>}</>
             : job.state === "waiting" ? <>Waiting for {whose}.</>
-            : job.state === "running" ? <>{mine ? "Your workstation" : "The workstation of the member who sent it"} is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
+            : job.state === "running" ? <>{holder}{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
             : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""}.</>
             : job.state === "failed" ? <><strong>No AI result</strong> — {failedText(job.reason)}.</>

@@ -81,6 +81,14 @@ describe("a followed request ended by a pause or a profile change is shown with 
     expect(interrupted).toContain(`Interruptions: ${interruptionText("lease_lapsed")}.`);
     expect(interrupted).not.toContain("lease_lapsed");
     for (const e of AVAILABILITY_EVENTS) expect(wordingProblems({ headings: [], buttons: [], text: interruptionText(e) })).toEqual([]);
+    // the waiting and running sentences name who takes or holds the job: a workstation, a service identity or the server (final review of N2)
+    const stateOf = (extra: Partial<JobView>) => renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "queued", state: "waiting", reason: null, ...extra } }));
+    expect(stateOf({ waiting_for: "workstation" })).toContain("Waiting for your workstation.");
+    expect(stateOf({ waiting_for: "server" })).toContain("Waiting for the server, which sends it to the AI provider.");
+    expect(stateOf({ waiting_for: "identity", identity: { identity_id: "i1", name: "Build agent" } })).toContain("Waiting for the service identity Build agent.");
+    expect(stateOf({ status: "claimed", state: "running", held_by: "workstation" })).toContain("Your workstation is working on it.");
+    expect(stateOf({ status: "claimed", state: "running", held_by: "server" })).toContain("The server is sending it to the AI provider.");
+    expect(stateOf({ status: "claimed", state: "running", held_by: "identity", identity: { identity_id: "i1", name: "Build agent" }, attempts: 2 })).toContain("The service identity Build agent is working on it (attempt 2).");
     // every failure code of a workstation or a provider has words; none shows its code
     for (const r of [...FAILURE_REASONS, ...CLOUD_FAILURE_REASONS]) {
       expect(failedText(r)).not.toBe(failedText("not-a-code"));
