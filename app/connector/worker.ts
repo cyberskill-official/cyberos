@@ -158,8 +158,9 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       if (endsJob(e)) return ended(job.job_id, e);
       // connector_result refused the output itself (its shape rule, its result checks and the result's assurance, 0031/0033/0034):
       // end the job failed instead of rethrowing, so the job does not wait for its lease. The same key is reused: that refusal
-      // rolled back and stored nothing. Any other error is rethrown (a database error the API does not name answers 500 since
-      // errors.ts maps it to INTERNAL; another 422 is not one of these refusals): the lease lapses and the job is claimed again.
+      // rolled back and stored nothing. Any other error is rethrown. This includes a 500 (a database error that the API
+      // does not name) and another 422 (for example core:input_shape, a value that the database cannot read). The lease then lapses
+      // and the job is claimed again.
       const reason = e instanceof ServerError && e.status === 422 ? resultRefusal(e.serverMessage) : null;
       if (!reason) throw e;
       const detail = refusalWords((e as ServerError).serverMessage);   // the former words: the stored detail is as before 0156

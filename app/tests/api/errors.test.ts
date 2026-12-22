@@ -29,7 +29,9 @@ describe("untagged database errors are 500 without the raw text (audit4-F038)", 
   it("a malformed value is 422 core:input_shape with a fixed text (REC-AUDIT-005 domain-1#2)", async () => {
     const e = fromPostgres({ code: "22P02", message: 'invalid input syntax for type uuid: "secret-value"' });
     expect(e).toMatchObject({ code: "UNPROCESSABLE", status: 422, reason: "core:input_shape", message: "[core:input_shape] a value in the request is malformed" });
-    expect(fromPostgres({ code: "23505", message: "duplicate key" })).not.toBeInstanceOf(DomainError);   // another class stays a server fault
+    for (const code of ["22007", "22008", "22003", "22P05"]) expect(fromPostgres({ code, message: "x" }), code).toMatchObject({ status: 422, reason: "core:input_shape" });
+    // another data exception (a division by zero, a null in an aggregate) and another class stay a server fault
+    for (const code of ["22012", "22004", "22023", "23505"]) expect(fromPostgres({ code, message: "x" }), code).not.toBeInstanceOf(DomainError);
     as(U.stephen);
     const r = await res(revisionApprove(req("POST", { subjectSha256: "a".repeat(64), requestId: randomUUID() }), ctx({ revisionId: "abc" })));
     expect(r).toMatchObject({ status: 422, body: { error: "UNPROCESSABLE", reason: "core:input_shape" } });
