@@ -13,7 +13,7 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   await page.goto(`${pkgUrl}?tab=work`);   // handoff, progress and pause are on the package's Work tab (T-UX01-06)
   await expect(page.getByText("External work: allowed")).toBeVisible();
   await expect(page.getByText("No handoffs yet.")).toBeVisible();
-  await harness.shot(page, "package-approved-active");
+  await harness.shot(page, "external-work-allowed");
 
   await page.getByLabel(/T-1/).check();
   await page.getByPlaceholder("base (e.g. main@abc1234) — required").fill("impl/first-wave@e2e0001");
@@ -54,7 +54,7 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   await expect(page.getByText("handoffs are stopped; drafting continues")).toBeVisible();
   await expect(page.getByText("Implementation is paused: no handoff of paused work.")).toBeVisible();
   await harness.focusReturned(page, a, "pause authorization", "Paused.");
-  await harness.shot(page, "authorization-paused");
+  await harness.shot(page, "external-work-paused");
   await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: resume");
   a = await harness.act(page, page.getByRole("button", { name: "Resume external work" }));
   await expect(page.getByText("External work: allowed")).toBeVisible();
