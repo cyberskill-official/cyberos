@@ -607,8 +607,8 @@ class GovernedPaths(unittest.TestCase):
                 self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
                 code, out = self.run_tool("--base", base)
                 self.assertEqual(code, 1, out); self.assertIn(want, out)
-        self.write(".github/workflows/sdd-gate.yml", wf.replace("- name: Records check", "- name: Records check (renamed)")); self.commit("later step")
-        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # a step after the one that requires the governed-paths job
+        self.write(".github/workflows/sdd-gate.yml", wf.replace("- name: Records check on Python 3.10", "- name: Records check on Python 3.10 (renamed)")); self.commit("later step")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # a step of a worker job that is no enforcement unit
 
     # review 6131483403 medium 1: the loader and the configuration that moves the checker are enforcement too, and the
     # configuration at a revision is read from that revision's sdd/sdd.toml, never through the checkout or a loader
@@ -841,8 +841,9 @@ class GovernedPaths(unittest.TestCase):
                 self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
                 code, out = self.run_tool("--base", base)
                 self.assertEqual(code, 1, out); self.assertIn(want, out)
-        records = wf.index("      - name: Records check")   # a step of a worker job: another runner, it reaches nothing of the check
-        self.write(".github/workflows/sdd-gate.yml", wf[:records] + env_step + wf[records:]); self.commit("a worker step")
+        # a step of a worker job: another runner, it reaches nothing of the check (the records job is a unit: kitoff04-l4)
+        semgrep = wf.index("      - name:", wf.index("\n  semgrep:\n"))
+        self.write(".github/workflows/sdd-gate.yml", wf[:semgrep] + env_step + wf[semgrep:]); self.commit("a worker step")
         code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)
 
     def test_the_secret_preflight_and_what_waits_for_it_are_enforcement(self):
@@ -858,13 +859,31 @@ class GovernedPaths(unittest.TestCase):
                 ("a step before the scan", wf[:scan] + step + wf[scan:], "secret-preflight job"),
                 ("the scan weakened", wf.replace("--redact --exit-code 1", "--redact --exit-code 0", 1), "secret-preflight job"),
                 ("the preflight's needs", wf[:job] + wf[job:].replace("    needs: [governed-paths]\n", "", 1), "secret-preflight job"),
-                ("a worker that no longer waits", wf[:rec] + wf[rec:].replace("    needs: [secret-preflight]\n", "", 1), "job records keys changed"),
+                ("a worker that no longer waits", wf[:rec] + wf[rec:].replace("    needs: [secret-preflight]\n", "", 1), "records job (its keys and every step) changed"),
                 ("the job removed", wf[:job] + wf[wf.index("\n  app:\n"):], "secret-preflight job")):
             with self.subTest(change=label):
                 self.assertNotEqual(text, wf)
                 self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
                 code, out = self.run_tool("--base", base)
                 self.assertEqual(code, 1, out); self.assertIn(want, out)
+
+    def test_the_records_job_is_enforcement(self):
+        # kitoff04-l4: the records job's steps are the records check and the refusal of the kit's off setting (proposal 33);
+        # a pull request that drops or weakens one of them is an enforcement change, so it needs [gate-change]
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow")
+        base = git(self.root, "rev-parse", "HEAD")
+        rec = wf.index("\n  records:\n"); end = wf.index("\n  tool-tests:\n")
+        off = wf.index("      - name: CyberOS refuses the kit's off setting", rec); nxt = wf.index("      - name:", off + 10)
+        for label, text in (
+                ("the kit off refusal dropped", wf[:off] + wf[nxt:]),
+                ("the records check weakened", wf[:rec] + wf[rec:end].replace("      - name: Records check\n", "      - name: Records check\n        continue-on-error: true\n", 1) + wf[end:]),
+                ("the job removed", wf[:rec] + wf[end:])):
+            with self.subTest(change=label):
+                self.assertNotEqual(text, wf)
+                self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
+                code, out = self.run_tool("--base", base)
+                self.assertEqual(code, 1, out); self.assertIn("records job (its keys and every step)", out)
 
     def test_a_workflow_that_can_report_a_required_check_is_an_enforcement_change(self):
         # review 6139737039 L-1: the ruleset requires the contexts gate and review-evidence from GitHub Actions, and any

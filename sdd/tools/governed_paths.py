@@ -299,6 +299,7 @@ def indent(line):
 
 GATE_JOB, PATHS_JOB = "gate", "governed-paths"   # the required check, and the job that runs the check alone
 PREFLIGHT_JOB = "secret-preflight"   # the secret scan; every job that runs the repository's code needs it
+RECORDS_JOB = "records"   # the records check, and the step that refuses the kit's off setting in this repository (kitoff04-l4)
 REQUIRED = ("gate", "review-evidence")   # the contexts ruleset protect-impl-first-wave requires from GitHub Actions (DEC-070)
 WORKFLOWS = ".github/workflows/"
 
@@ -324,11 +325,13 @@ def workflow_jobs(text):
 
 
 def gate_prelude(text):
-    """(top-level settings, the governed-paths job, how gate requires it, the secret-preflight job) of a workflow text,
+    """(top-level settings, the governed-paths job, how gate requires it, the secret-preflight job, the records job) of a workflow text,
     each None when absent: the units whose change is an enforcement change (review 6138206684 M1). Top-level: every key
     but jobs (env, defaults, permissions, on). The governed-paths job: the whole job, its keys and every step, since the
     check runs there alone and nothing else shares its runner. The secret-preflight job: the whole job too, since every
-    job that runs the repository's code waits for it (its own keys alone would let the scan be emptied). How gate
+    job that runs the repository's code waits for it (its own keys alone would let the scan be emptied). The records job:
+    the whole job, since its steps are the records check and the refusal of the kit's off setting, and a pull request that
+    drops or weakens one of them changes what gate enforces (kitoff04-l4). How gate
     requires it: gate's own keys (if, needs, env and the rest) and its steps up to and including the first that reads
     needs.governed-paths (all of them when none does), so moving, weakening or removing that requirement, or putting a
     step before it, is seen. Comment and blank lines are dropped. This reads the
@@ -347,7 +350,8 @@ def gate_prelude(text):
         n = next((i for i, s in enumerate(steps) if any(f"needs.{PATHS_JOB}" in x for x in s)), len(steps) - 1)
         gate = unit(keys, steps[:n + 1])
     preflight = unit(*jobs[PREFLIGHT_JOB]) if PREFLIGHT_JOB in jobs else None
-    return "\n".join(top), paths, gate, preflight
+    records = unit(*jobs[RECORDS_JOB]) if RECORDS_JOB in jobs else None
+    return "\n".join(top), paths, gate, preflight, records
 
 
 def enforcement_changes(root, base, head="HEAD"):
@@ -369,7 +373,7 @@ def enforcement_changes(root, base, head="HEAD"):
     # L-1, security review of 355f9ede)
     j0 = {j: tuple(k) for j, (k, _) in workflow_jobs(wf0).items()}
     j1 = {j: tuple(k) for j, (k, _) in workflow_jobs(wf1).items()}
-    for job in sorted((set(j0) | set(j1)) - {GATE_JOB, PATHS_JOB, PREFLIGHT_JOB}):
+    for job in sorted((set(j0) | set(j1)) - {GATE_JOB, PATHS_JOB, PREFLIGHT_JOB, RECORDS_JOB}):
         if j0.get(job) != j1.get(job):
             what = "added" if job not in j0 else "removed" if job not in j1 else "keys changed"
             out.append(f"{WORKFLOW}: job {job} {what} (a job's name decides which required check it reports: {', '.join(REQUIRED)})")
@@ -383,7 +387,8 @@ def enforcement_changes(root, base, head="HEAD"):
     for i, what in enumerate(("top-level settings (env, defaults, permissions, on)",
                               f"{PATHS_JOB} job (its keys and every step)",
                               f"{GATE_JOB} job (if, needs, env and its other keys, and its steps up to the one that requires the {PATHS_JOB} job)",
-                              f"{PREFLIGHT_JOB} job (its keys and every step)")):
+                              f"{PREFLIGHT_JOB} job (its keys and every step)",
+                              f"{RECORDS_JOB} job (its keys and every step)")):
         if p0[i] != p1[i]: out.append(f"{WORKFLOW}: {what} " + ("removed" if p1[i] is None else "added" if p0[i] is None else "changed"))
     if text_at(root, base, CONFIG) != text_at(root, head, CONFIG):
         (t0, _), (t1, _) = toml_at(root, base), toml_at(root, head)
