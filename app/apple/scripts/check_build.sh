@@ -12,7 +12,8 @@
 # The three macOS entitlements must be true. With --release it also refuses get-task-allow (a debug build's) and requires the commit
 # checked out to carry a tag apps-vYEAR.MONTH.BUILD-candidate.N whose YEAR.MONTH.BUILD is the build's shown version
 # (CFBundleShortVersionString, no candidate suffix) and whose BUILD.N is its build field (CFBundleVersion) (T-VER01-04, REQ-VER-04;
-# set_version.sh prints both for xcodebuild).
+# set_version.sh prints both for xcodebuild). As set_version.sh does, it first runs the name check with every apps-v* tag in git as
+# published, so a tag that names a build already released is refused (ver01-review-lows L-5).
 #
 #   app/apple/scripts/check_build.sh <path to CyberOSSDD.app> [--release]
 #   app/apple/scripts/check_build.sh --self-test      seeds each refusal into a copy and fails if the check lets one through
@@ -80,17 +81,27 @@ check() {
   if [[ "$release" == --release ]]; then
     local tag
     tag="$(git -C "$apple" tag --points-at HEAD | python3 "$names" shell-tag)" || fail "a release build needs the commit checked out to carry a tag apps-vYEAR.MONTH.BUILD-candidate.N"
-    check_version "$plist" "$tag"
+    local published; published="$(mktemp)"
+    git -C "$apple" tag -l 'apps-v*' > "$published"
+    check_version "$plist" "$tag" "$published" || { rm -f "$published"; exit 1; }
+    rm -f "$published"
     [[ -z "$(git -C "$apple" status --porcelain -- .)" ]] || fail "app/apple has changes not in the tagged commit"
   fi
   echo "check_build: OK $platform $(basename "$app"): no App Transport Security key, entitlements [${keys//$'\n'/ }], no package"
 }
 
-# check_version <Info.plist> <tag>: the shown version is the tag's YEAR.MONTH.BUILD and the build field its BUILD.N
+# check_version <Info.plist> <tag> <published tags file> [<build clock, ISO>]: the tag passes the name check against the published
+# tags, the shown version is its YEAR.MONTH.BUILD and the build field its BUILD.N. The output of shell-version must be exactly the
+# two settings; its errors are read apart from it (ver01-review-lows N-6).
 check_version() {
-  local plist="$1" tag="$2" version build settings want_version want_build
-  settings="$(python3 "$names" shell-version --tag "$tag" 2>&1)" || fail "$settings"
-  want_version="${settings#MARKETING_VERSION=}"; want_version="${want_version%% *}"; want_build="${settings##*CURRENT_PROJECT_VERSION=}"
+  local plist="$1" tag="$2" published="$3" at="${4:-}" version build settings errors want_version want_build
+  errors="$(mktemp)"
+  settings="$(python3 "$names" shell-version --tag "$tag" --published "$published" ${at:+--at "$at"} 2>"$errors")" \
+    || { local why; why="$(cat "$errors")"; rm -f "$errors"; fail "$why"; }
+  rm -f "$errors"
+  [[ "$settings" =~ ^MARKETING_VERSION=([0-9]+\.[0-9]+\.[0-9]+)\ CURRENT_PROJECT_VERSION=([0-9]+\.[0-9]+)$ ]] \
+    || fail "release_names.py shell-version printed '$settings', not MARKETING_VERSION=Y.M.B CURRENT_PROJECT_VERSION=B.N"
+  want_version="${BASH_REMATCH[1]}"; want_build="${BASH_REMATCH[2]}"
   version="$(plutil -extract CFBundleShortVersionString raw -o - "$plist" 2>/dev/null || true)"
   build="$(plutil -extract CFBundleVersion raw -o - "$plist" 2>/dev/null || true)"
   [[ "$version" == "$want_version" ]] || fail "the build's version $version is not $want_version, the YEAR.MONTH.BUILD of tag $tag"
@@ -135,12 +146,24 @@ self_test() {
   done
   # the version and build field against the tag (T-VER01-04)
   printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>2027.1.3</string><key>CFBundleVersion</key><string>3.2</string></dict></plist>' > "$tmp/v.plist"
-  ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 ) >/dev/null 2>&1 || { echo "self-test: the version check refused a matching build" >&2; exit 1; }
+  printf 'apps-v0.1.0\napps-v2027.1.2\napps-v2027.1.3-candidate.1\napps-v2027.1.3-candidate.2\n' > "$tmp/published"
+  local at=2027-01-20T00:00:00+00:00
+  ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 "$tmp/published" "$at" ) >/dev/null 2>&1 || { echo "self-test: the version check refused a matching build" >&2; exit 1; }
   for t in apps-v2027.1.3 apps-v2027.1.3-candidate.1 apps-v2027.1.4-candidate.2 apps-v2027.01.3-candidate.2 apps-v0.1.0; do
-    if ( check_version "$tmp/v.plist" "$t" ) >/dev/null 2>&1; then echo "self-test: let through: version against $t" >&2; exit 1; fi
+    if ( check_version "$tmp/v.plist" "$t" "$tmp/published" "$at" ) >/dev/null 2>&1; then echo "self-test: let through: version against $t" >&2; exit 1; fi
   done
+  # L-5: the same tag once build 3 is released (apps-v2027.1.3 published) names a build already released
+  { cat "$tmp/published"; echo apps-v2027.1.3; } > "$tmp/published.released"
+  if ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 "$tmp/published.released" "$at" ) >/dev/null 2>&1; then echo "self-test: let through: a candidate of a released build" >&2; exit 1; fi
   plutil -replace CFBundleShortVersionString -string 2027.1.3-candidate.2 "$tmp/v.plist"
-  if ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 ) >/dev/null 2>&1; then echo "self-test: let through: a candidate suffix in the version" >&2; exit 1; fi
+  if ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 "$tmp/published" "$at" ) >/dev/null 2>&1; then echo "self-test: let through: a candidate suffix in the version" >&2; exit 1; fi
+  # N-6: output that is not exactly the two settings is refused, never cut into parts
+  local real_names="$names"
+  printf 'print("MARKETING_VERSION=2027.1.3 CURRENT_PROJECT_VERSION=3.2 EXTRA=1")\n' > "$tmp/names.py"
+  plutil -replace CFBundleShortVersionString -string 2027.1.3 "$tmp/v.plist"
+  names="$tmp/names.py"
+  if ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 "$tmp/published" "$at" ) >/dev/null 2>&1; then names="$real_names"; echo "self-test: let through: shell-version output with more than the two settings" >&2; exit 1; fi
+  names="$real_names"
   # apps01-review-lows V2: --release refuses get-task-allow (a debug build's entitlement); without --release it passes. The refusal
   # is read from the message, since a release check without a tag fails in any case
   cp "$tmp/ents" "$tmp/ents.debug"; /usr/libexec/PlistBuddy -c "Add :com.apple.security.get-task-allow bool true" "$tmp/ents.debug"
@@ -172,7 +195,7 @@ What changed.
 Operator action: none
 ' > "$tmp/msg"
   if "$here/release_notes.sh" "$tmp/notes2" --message "$tmp/msg" >/dev/null 2>&1; then echo "self-test: release_notes let through a message without the line first" >&2; exit 1; fi
-  echo "check_build: self-test OK (clean macOS and iOS pass; ATS exception, extra entitlement, missing or false sandbox, package reference, keychain call, user script, message handler, user agent, page script and a second preference fail; the version and build field match the tag; --release refuses get-task-allow; set_version and release_notes)"
+  echo "check_build: self-test OK (clean macOS and iOS pass; ATS exception, extra entitlement, missing or false sandbox, package reference, keychain call, user script, message handler, user agent, page script and a second preference fail; the version and build field match the tag, which passes the name check; --release refuses get-task-allow; set_version and release_notes)"
 }
 
 case "${1:-}" in
