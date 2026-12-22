@@ -593,7 +593,7 @@ export const REVIEW_DIFF_MAX = 200_000;
  *  - `--text`: git shows the lines of each file, also when an attribute or a NUL byte in the content makes the file binary for git.
  *  - `--no-ext-diff`, `--no-textconv`: git runs no other program for the text of a file.
  *  - `--no-renames`: each changed file has its own part, and no limit of the rename search applies.
- *  - `--ignore-submodules=none`: no .gitmodules file hides a submodule that moved. */
+ *  - `--ignore-submodules=none`: no .gitmodules file and no config key hides a submodule that moved. */
 const REVIEW_DIFF_ARGS = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--no-renames", "--ignore-submodules=none", "--submodule=short"];
 /** The first line of the part of one file in the diff. Each line of a file's content starts with another character. */
 const DIFF_PART = "diff --git ";
@@ -641,7 +641,7 @@ function lineCounter(mark) {
  *  of REVIEW_LIMITS, or a file that the runner cannot write in full. A git command that fails throws. */
 async function reviewDiff(r, h, base, head, file) {
   const git = (args, onStdout) => gitSafe(r.run, h.store, [...REVIEW_DIFF_ARGS, ...args, `${base}...${head}`, "--"], agentEnv(r.env), { onStdout });
-  const bad = () => new RunnerError("git_failed", "git diff of the head commit failed");
+  const bad = (g) => new RunnerError("git_failed", `git diff of the head commit failed: ${String(g.stderr).trim().split("\n").pop() || "its output is not correct"}`);
   // the changed files, in the order of the diff
   const { listed, diff: bytesMax } = r.reviewLimits;
   const decoder = new TextDecoder();
@@ -653,11 +653,11 @@ async function reviewDiff(r, h, base, head, file) {
     return !over;
   });
   if (over) return { failed: `the change is over the limit of ${listed} changed files` };
-  if (l.code !== 0) throw bad();
+  if (l.code !== 0) throw bad(l);
   const parts = list.split("\0"), changed = [];
   for (let i = 0; i + 1 < parts.length; i += 2) {
     const m = /^:\d{6} \d{6} [0-9a-f]+ [0-9a-f]+ ([A-Z])\d*$/.exec(parts[i]);
-    if (!m) throw bad();
+    if (!m) throw bad(l);
     changed.push({ path: parts[i + 1], status: m[1] });
   }
   const out = newReadOnlyFile(file), parted = lineCounter(DIFF_PART), kept = lineCounter(DIFF_PART);
@@ -675,7 +675,7 @@ async function reviewDiff(r, h, base, head, file) {
   if (failed) return { failed };
   // git gives a file whose type changed (T) in two parts: the old file deleted, then the new file added
   const partsOf = (c) => (c.status === "T" ? 2 : 1);
-  if (d.code !== 0 || parted.count() !== changed.reduce((n, c) => n + partsOf(c), 0)) throw bad();
+  if (d.code !== 0 || parted.count() !== changed.reduce((n, c) => n + partsOf(c), 0)) throw bad(d);
   const truncated = diff.length > REVIEW_DIFF_MAX;
   if (!truncated) return { failed: null, diff, truncated, missing: [] };
   diff = diff.slice(0, REVIEW_DIFF_MAX);
@@ -740,6 +740,17 @@ function makeReviewRoot(r) {
   return root;
 }
 
+/** Runs `f`, a git step before the review session of `head`. A failure throws, and the runner tries again at the next tick. After
+ *  DELIVER_TRIES failures for this head, it gives {failed}, so the item ends with review_failed. */
+async function beforeReview(h, head, f) {
+  try { return await f(); } catch (e) {
+    h.reviewTries = h.reviewTries ?? {};
+    h.reviewTries[head] = (h.reviewTries[head] ?? 0) + 1;
+    if (h.reviewTries[head] < DELIVER_TRIES) throw e;
+    return { failed: `git failed ${DELIVER_TRIES} times, the last time with: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
 /** Runs the review session of `head` (reviewHead). Gives {counts, summary}, {failed} or {refusal}. */
 async function runReview(r, h, head) {
   await endAgentProcesses(r);
@@ -755,11 +766,11 @@ async function runReview(r, h, head) {
   let ended = true;   // no process of the session runs yet, so a failure before the session also deletes the folder
   try {
     // the files come from the tree and the blobs, so no attribute of the head commit changes the folder (exportTree)
-    const files = await exportTree({ store: h.store, rev: head, dir, limits: r.reviewLimits, run: r.run, env: agentEnv(r.env) });
+    const files = await beforeReview(h, head, () => exportTree({ store: h.store, rev: head, dir, limits: r.reviewLimits, run: r.run, env: agentEnv(r.env) }));
     if (files.failed) return { failed: `the review folder is not complete, so no session started: ${files.failed}` };
     // the review wrapper's user reads the files; no other user can write in the folder
     chmodSync(dir, 0o755);
-    const d = await reviewDiff(r, h, base, head, diffFile);
+    const d = await beforeReview(h, head, () => reviewDiff(r, h, base, head, diffFile));
     if (d.failed) return { failed: `the review session cannot get the whole diff, so no session started: ${d.failed}` };
     ended = false;
     const ran = await withHeartbeat(r, () => runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item,

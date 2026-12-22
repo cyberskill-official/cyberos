@@ -15,10 +15,11 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { deflateSync } from "node:zlib";
 import { boot, as, ctx, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
@@ -2810,9 +2811,9 @@ describe("runner-review-folder-attributes: the review session sees each file of 
     { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
   const text = (e: Entry | undefined) => (e?.base64 == null ? null : Buffer.from(e.base64, "base64").toString("utf8"));
   /** A bare repository with one tree, made from entries, so that a test can hold names that the runner's own commits never have. */
-  const treeOf = (entries: { mode: string; name: string | Buffer; body?: string; id?: string }[]) => {
+  const treeOf = (entries: { mode: string; name: string | Buffer; body?: string; id?: string }[], format = "sha1") => {
     const store = join(mkdtempSync(join(tmpdir(), "cyberos-export-")), "s.git");
-    execFileSync("git", ["init", "-q", "--bare", store]);
+    execFileSync("git", ["init", "-q", "--bare", `--object-format=${format}`, store]);
     const put = (type: string, input: string | Buffer) => execFileSync("git", ["-C", store, "hash-object", "-t", type, "-w", "--stdin", "--literally"], { input, encoding: "utf8" }).trim();
     const id = put("tree", Buffer.concat(entries.map((e) => Buffer.concat([Buffer.from(`${e.mode} `), Buffer.from(e.name), Buffer.from([0]),
       Buffer.from(e.id ?? put("blob", e.body ?? ""), "hex")]))));
@@ -2969,12 +2970,88 @@ describe("runner-review-folder-attributes: the review session sees each file of 
     await expect(exportTree({ store: missing.store, rev: missing.id, dir: missing.dir })).rejects.toThrow(/git/);
   });
 
+  it("exportTree compares the bytes of each file and each link with the object id, in a sha1 store and in a sha256 store", async () => {
+    for (const format of ["sha1", "sha256"]) for (const mode of ["100644", "120000"]) {
+      const good = treeOf([{ mode, name: "a.ts", body: "one" }, { mode: "100644", name: "b.ts", body: "" }], format);
+      expect(await exportTree({ store: good.store, rev: good.id, dir: good.dir })).toMatchObject({ failed: null });
+      // the store gives other bytes of the same length for the object
+      const bad = treeOf([{ mode, name: "a.ts", body: "one" }], format);
+      const id = execFileSync("git", ["-C", bad.store, "rev-parse", `${bad.id}:a.ts`], { encoding: "utf8" }).trim();
+      const object = join(bad.store, "objects", id.slice(0, 2), id.slice(2));
+      chmodSync(object, 0o644);
+      writeFileSync(object, deflateSync(Buffer.from("blob 3\0two")));
+      await expect(exportTree({ store: bad.store, rev: bad.id, dir: bad.dir })).rejects.toThrow(/bytes/);
+    }
+  });
+
   it("exportTree writes large and empty files byte for byte", async () => {
     const big = randomUUID().repeat(20_000);   // more than one chunk of the pipe
     const t = treeOf([{ mode: "100644", name: "a-empty" }, { mode: "100644", name: "b-big", body: big }, { mode: "100755", name: "c-last", body: "end" }]);
     expect(await exportTree({ store: t.store, rev: t.id, dir: t.dir })).toEqual({ failed: null, notWritten: [] });
     expect([readFileSync(join(t.dir, "a-empty"), "utf8"), readFileSync(join(t.dir, "b-big"), "utf8") === big, readFileSync(join(t.dir, "c-last"), "utf8")]).toEqual(["", true, "end"]);
     expect(statSync(join(t.dir, "c-last")).mode & 0o777).toBe(0o755);
+  });
+
+  it("the diff shows a renamed file as a deleted file and an added file", async () => {
+    const s = await setup();
+    const body = "export const old = 1;\n".repeat(20);
+    moveBase(s.fx, { "app/old.ts": body });
+    await workItem(s.a, s.fx.repo, { files: { "app/renamed.ts": body }, removes: ["app/old.ts"] });
+    await runnerTick(s.r);
+    const { review } = reviewed(s);
+    expect(review.diff).toMatch(/deleted file mode 100644[\s\S]*new file mode 100644/);
+    expect(review.diff).not.toContain("rename from");
+    expect(review.diff.split("\n").filter((l) => l === "-export const old = 1;")).toHaveLength(20);
+  });
+
+  it("the diff shows a submodule that moved, also when .gitmodules and the config of the store tell git to ignore it", async () => {
+    const s = await setup();
+    const [one, two] = ["1".repeat(40), "2".repeat(40)];
+    const w = join(s.fx.root, "sub");
+    const move = (id: string, to: string) => { git(w, "update-index", "--add", "--cacheinfo", `160000,${id},app/sub`); git(w, "commit", "-q", "-m", "submodule"); git(w, "push", "-q", s.fx.bare, `HEAD:refs/heads/${to}`); };
+    execFileSync("git", ["clone", "-q", s.fx.bare, w]);
+    writeFileSync(join(w, ".gitmodules"), '[submodule "app/sub"]\n\tpath = app/sub\n\turl = https://code.example.test/x/y\n\tignore = all\n');
+    git(w, "add", ".gitmodules");
+    move(one, "main"); move(two, "runner/t-ex-01");
+    // git reads no .gitmodules file in a bare store, so the test also sets the config key that has the same effect there
+    const run = s.r.run;
+    s.r.run = async (c, a, o) => {
+      if (a.includes("--raw")) git(a[a.indexOf("-C") + 1], "config", "diff.ignoreSubmodules", "all");
+      return run(c, a, o);
+    };
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    await runnerTick(s.r);
+    const { review } = reviewed(s);
+    expect(review.diff).toContain(`-Subproject commit ${one}`);
+    expect(review.diff).toContain(`+Subproject commit ${two}`);
+  });
+
+  it("a git failure before the review session is tried again, and after DELIVER_TRIES failures the item ends with review_failed", async () => {
+    for (const option of ["--batch", "--raw"]) {
+      const s = await setup();
+      const run = s.r.run;
+      let failures = Infinity;
+      s.r.run = async (c, a, o) => (a.includes(option) && failures-- > 0 ? { code: 128, stdout: "", stderr: "fatal: unable to read the object" } : run(c, a, o));
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+      await runnerTick(s.r);
+      for (let i = 2; i < DELIVER_TRIES; i += 1) await runnerTick(s.r);
+      expect([option, (await itemOf(id)).state]).not.toEqual([option, "done"]);
+      await runnerTick(s.r);
+      expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:review_failed\].*5 times.*unable to read the object/s) });
+      expect(existsSync(join(s.reviewFile, "..", "runs.txt"))).toBe(false);
+      expect(s.h.log).not.toContain("auto-merge");
+      expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);
+
+      // a failure that ends: the next tick reviews the head
+      const t = await setup();
+      const go = t.r.run;
+      let few = DELIVER_TRIES - 1;
+      t.r.run = async (c, a, o) => (a.includes(option) && few-- > 0 ? { code: 128, stdout: "", stderr: "fatal: unable to read the object" } : go(c, a, o));
+      const tid = await workItem(t.a, t.fx.repo, { files: ORDINARY });
+      for (let i = 1; i <= DELIVER_TRIES; i += 1) await runnerTick(t.r);
+      expect(readFileSync(join(t.reviewFile, "..", "runs.txt"), "utf8")).toBe("1");
+      expect((await itemOf(tid)).progress).toMatch(/^\[runner:waiting_checks\]/);
+    }
   });
 
   it("kitJudge fails closed when attributes of the base tip take a tool out of the archive", async () => {

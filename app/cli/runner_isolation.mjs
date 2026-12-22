@@ -316,9 +316,11 @@ const LINK_TEXT_MAX = 4096;
 const ENTRY_BYTES_MAX = 512;
 
 /** Reads the output of `git cat-file --batch` for `wanted` ({id, size, start(), data(bytes), end()}, in the order of the
- *  request) and gives each object's bytes to its entry as they come. An answer that is not the wanted object throws. */
+ *  request) and gives each object's bytes to its entry as they come. An answer that is not the wanted object throws. git itself does
+ *  not compare the bytes with the object id here, so the reader does it. An id has 40 characters in a sha1 store, 64 in a sha256
+ *  store. */
 function batchReader(wanted) {
-  let at = 0, left = -1, head = Buffer.alloc(0);   // left: the bytes of the object that did not come yet; -1: its header is next
+  let at = 0, hash = null, left = -1, head = Buffer.alloc(0);   // left: the bytes of the object that did not come yet; -1: its header is next
   return {
     done: () => at === wanted.length && left === -1 && head.length === 0,
     push(chunk) {
@@ -331,12 +333,14 @@ function batchReader(wanted) {
           if (nl < 0) { if (head.length > 200) throw new Error("git cat-file gave a wrong answer"); return; }
           if (!w || head.toString("latin1") !== `${w.id} blob ${w.size}`) throw new Error(`git cat-file did not give the object ${w?.id ?? "(none)"}`);
           head = Buffer.alloc(0); left = w.size; b = b.subarray(nl + 1);
+          hash = createHash(w.id.length === 64 ? "sha256" : "sha1").update(`blob ${w.size}\0`);
           w.start();
         } else if (left > 0) {
           const part = b.subarray(0, left);
-          w.data(part); left -= part.length; b = b.subarray(part.length);
+          hash.update(part); w.data(part); left -= part.length; b = b.subarray(part.length);
         } else {
           if (b[0] !== 10) throw new Error("git cat-file gave a wrong answer");   // the line end after the object
+          if (hash.digest("hex") !== w.id) throw new Error(`git cat-file gave wrong bytes for the object ${w.id}`);
           w.end(); at += 1; left = -1; b = b.subarray(1);
         }
       }
@@ -351,7 +355,8 @@ function batchReader(wanted) {
  *  - The runner writes no symbolic link, no submodule and no path that refused() refuses. So nothing in the folder leads out of
  *    it. `notWritten` names each one: {path, kind, target}. The target is the text of the link, or the commit of the submodule.
  *  - Each file is new (O_EXCL). When a file system takes two names as one name, no file hides another: the export fails.
- *  - The bytes go to the files as they come, so the runner does not hold the files in memory.
+ *  - The bytes go to the files as they come, so the runner does not hold the files in memory. The runner compares the bytes of
+ *    each blob with its id.
  *  Gives {failed, notWritten}. `failed` says why the folder is not complete (a limit, or a file that cannot be written), else it
  *  is null. A git command that fails throws. */
 export async function exportTree({ store, rev, dir, limits = REVIEW_LIMITS, run = execFile, env = {} }) {
