@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TITLE, titleFor } from "@/ui/steps";
 import { moduleOffIn } from "@/domain/modules";
 import { entitlementIn } from "@/domain/entitlement";
@@ -46,7 +46,7 @@ export async function readTurn(): Promise<TurnRead> {
  *  while the page is visible; the answer goes to `set`. A TURN_OFF answer hides the count but does not stop the refresh: a later
  *  numeric answer shows it again. A TURN_SIGNED_OUT answer is handed on and stops the refresh. Returns the stop function. */
 export function startTurnRefresh(o: { doc: { visibilityState: string; addEventListener(t: "visibilitychange", f: () => void): void; removeEventListener(t: "visibilitychange", f: () => void): void }; read: () => Promise<TurnRead>;
-  set: (n: TurnRead) => void; interval?: number }): () => void {
+  set: (n: TurnRead) => void; interval?: number; shown?: () => TurnRead }): () => void {
   let stopped = false;
   // reads can overlap (the interval and a return to the page): only an answer to a read sent after the last one shown is shown, so
   // an older answer that arrives late never replaces a newer one (REC-AUDIT-006 L-5)
@@ -58,7 +58,9 @@ export function startTurnRefresh(o: { doc: { visibilityState: string; addEventLi
     const n = await o.read();
     if (stopped || seq < shown) return;
     shown = seq;
-    if (n === null && last === TURN_OFF) return;   // off, then a failed read: the count stays hidden until a number comes
+    // off, then a failed read: the count stays hidden until a number comes. The test is on what the screen shows (`shown`), since a
+    // new server render can show a number after an off answer; then a failed read is shown as not known (N2 review L-4)
+    if (n === null && (o.shown ? o.shown() : last) === TURN_OFF) return;
     last = n;
     o.set(n);
     if (n === TURN_SIGNED_OUT) stop();   // the session ended: no more reads until the person signs in again
@@ -80,6 +82,8 @@ export function TurnCountView({ n }: { n: TurnRead }) {
 /** `rendered`: a token that is new on each server render (Frame gives one). Left out, only a changed number replaces the shown one. */
 export function TurnCount({ initial, poll = true, rendered }: { initial: number | null; poll?: boolean; rendered?: string }) {
   const [n, setN] = useState<TurnRead>(initial);
+  const nowShown = useRef<TurnRead>(initial);
+  useEffect(() => { nowShown.current = n; }, [n]);
   // The number of a new server render (router.refresh) replaces the shown one; useState alone would keep the first.
   const render = rendered ?? String(initial);
   const [shownRender, setShownRender] = useState(render);
@@ -89,7 +93,7 @@ export function TurnCount({ initial, poll = true, rendered }: { initial: number 
   }, [n]);
   useEffect(() => {
     if (!poll) return;
-    return startTurnRefresh({ doc: document, read: () => readTurn(), set: setN });
+    return startTurnRefresh({ doc: document, read: () => readTurn(), set: setN, shown: () => nowShown.current });
   }, [poll]);
   return <TurnCountView n={n} />;
 }

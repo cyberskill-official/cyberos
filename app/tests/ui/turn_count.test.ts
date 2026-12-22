@@ -91,6 +91,22 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     expect(src).toMatch(/if \(n === TURN_OFF\) return null;/);
     expect(src).toMatch(/document\.title = n === TURN_OFF \|\| n === TURN_SIGNED_OUT \? TITLE : titleFor\(n\);/);
   });
+  // N2 review L-4: after an off answer a new server render shows a number; the next failed read then shows "not known", since the
+  // guard reads what the screen shows, not the last answer
+  it("off, then a new render shows a number: a failed read after it is handed on, not dropped", async () => {
+    vi.useFakeTimers();
+    try {
+      const doc = fakeDoc(); const answers: TurnRead[] = [TURN_OFF, null]; const read = vi.fn(async () => answers.shift()!);
+      let screen: TurnRead = 2; const seen: TurnRead[] = [];
+      const stop = startTurnRefresh({ doc, read, set: (n) => { seen.push(n); screen = n; }, shown: () => screen });
+      await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS);
+      expect(seen).toEqual([TURN_OFF]);
+      screen = 4;   // the new server render
+      await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS);
+      expect(seen).toEqual([TURN_OFF, null]);
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
   // review round 10, M1 (REQ-DAY-04): SDD switched on again while the page is open shows the count again without a reload
   it("polling continues after TURN_OFF, and a later number shows the count again", async () => {
     vi.useFakeTimers();
