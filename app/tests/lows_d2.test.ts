@@ -60,3 +60,17 @@ describe("keys01-review-lows L4: ending an admission rewrites no attribution (mi
   });
 });
 
+describe("sm2-god-batch DB2-12: the core-write mark covers the writes only (migration 0215)", () => {
+  const mark = async () => (await db.query<{ w: string }>(`select coalesce(current_setting('cyberos.core_write', true), '') as w`)).rows[0].w;
+  it("after end_admission and after a refused hand_over_org_admin, the transaction carries no mark", async () => {
+    const p = randomUUID();
+    await rpc("admit_user", [p, `db212.${p.slice(0, 8)}@example.test`, U.stephen, rid()]);
+    await withRollback(db, async () => {
+      expect((await rpc("end_admission", [p, "left the team", U.stephen, rid()])).status).toBe("ended");
+      expect(await mark()).toBe("");
+      expect((await rpc("hand_over_org_admin", [U.stephen, U.stephen, rid()])).cause).toBe("self");
+      expect(await mark()).toBe("");
+    });
+  });
+});
+

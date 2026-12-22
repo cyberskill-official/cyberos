@@ -303,6 +303,14 @@ describe("only the declared writers set the mark, and only the acceptance and th
       expect(values.filter((v) => v !== ""), name).toEqual(values.filter((v) => v !== "").map(() => name));
     }
   });
+  it("a setter clears the mark after the writes it is for: the last use in its body is the clear (agt01-r2-l1, 0214; DB2-12, 0215)", () => {
+    const setters = functionPairs.filter(([, b]) => b.includes(FLAG) && !b.includes(`current_setting('${FLAG}'`));
+    for (const [name, body] of setters) {
+      const values = [...body.matchAll(/set_config\('cyberos\.core_write', '([a-z_]*)', true\)/g)].map((m) => m[1]);
+      expect(values.at(-1), name).toBe("");
+      expect(values.filter((v) => v === name).length, name).toBeGreaterThanOrEqual(1);
+    }
+  });
   it("every function of the snapshot is read as one (name, header, body), overloads included (review round 9, L1)", () => {
     expect(functionDefs.length).toBe((snapshot.match(/^CREATE (?:OR REPLACE )?FUNCTION /gm) ?? []).length);
     // each match is one function: its header holds its own RETURNS and LANGUAGE and runs into no other definition (review round 10, L3)
