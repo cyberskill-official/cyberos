@@ -157,6 +157,10 @@ describe("wording rules self-test (seeded)", () => {
     expect(wordingProblems({ headings: ["My work", "Plan approval"], buttons: ["Save", "Approve this plan", "Accept this delivery"],
       text: "Waiting for Plan approval (Gate 1) and Delivery acceptance (Gate 2). External work: allowed. Ask the organization owner. It's Sam's turn." })).toEqual([]);
     expect(replacedTerms("Plan approval (Gate 1)")).toEqual([]);
+    // the possessive of the role letter is the role letter (ux01-02 review); a word that ends in 's is not
+    expect(replacedTerms("Ask for S's approval")).toEqual(["S"]);
+    expect(replacedTerms("Ask for S’s approval")).toEqual(["S"]);
+    expect(replacedTerms("It's Sam's turn. SS and S-1 stay.")).toEqual([]);
   });
   it("the source scan reads headings, Panel titles, buttons and prose, and skips a <details> body", () => {
     const src = `const a = <><h2>Gate 1 decision for this revision now</h2><Panel title="Authorization history (approver only)">x</Panel>
