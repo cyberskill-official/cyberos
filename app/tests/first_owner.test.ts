@@ -1589,3 +1589,12 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
         .toMatch(/god_record is not one|\[god:god_record_append_only\]/);
   });
 });
+
+// owner01-review-lows R2#2 (REQ-OWN-01, one current owner): 0110 declares the index; this reads it back from the database under test,
+// so a staging run finds a dropped, invalid or widened one, which the PGlite run cannot.
+it("the unique index on the current owner is in the database under test, valid, on every current row", async () => {
+  const { rows } = await db.query<{ indexdef: string; valid: boolean }>(`select p.indexdef, i.indisunique and i.indisvalid and i.indisready as valid from pg_indexes p
+    join pg_class c on c.relname = p.indexname and c.relnamespace = 'public'::regnamespace join pg_index i on i.indexrelid = c.oid
+    where p.schemaname = 'public' and p.tablename = 'org_admins' and p.indexname = 'org_admins_one_current'`);
+  expect(rows).toEqual([{ indexdef: "CREATE UNIQUE INDEX org_admins_one_current ON public.org_admins USING btree ((true)) WHERE (effective_to IS NULL)", valid: true }]);
+});
