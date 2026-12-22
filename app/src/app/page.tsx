@@ -28,6 +28,9 @@ const ACTIONS: Record<string, string> = {
 };
 const actionPhrase = (op: string) => ACTIONS[op] ?? "recorded an action";
 
+/** The count line of "Your turn" (pr566 review L5). */
+const waitingWords = (n: number) => (n === 1 ? "1 item waits on you." : `${n} items wait on you.`);
+
 export default async function Home({ searchParams }: { searchParams?: Promise<{ signin?: string | string[]; signout?: string | string[] }> }) {
   const moduleOff = await offScreen("/"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const actorId = await currentUserId();
@@ -108,7 +111,8 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
       {rvError ? <p>Your work queue is unavailable right now{error || projectsOff ? "" : "; your projects are listed below"}.</p>
         : !first && groups["in progress"].length === 0 ? <p>Nothing waits on you and nothing is in progress.{projectsOff ? "" : " Your projects are listed below."}</p>
         : <>
-            <Panel title="Your turn">{first ? list(groups["your turn"], true) : <p>Nothing waits on you.</p>}</Panel>
+            {/* how many items wait on the person, as the old panel title said (pr566 review L5, ux01-04 review) */}
+            <Panel title="Your turn">{first ? <><p>{waitingWords(groups["your turn"].length)}</p>{list(groups["your turn"], true)}</> : <p>Nothing waits on you.</p>}</Panel>
             <Panel title="In progress">{groups["in progress"].length ? list(groups["in progress"]) : <p>No approved work waits for a delivery.</p>}</Panel>
           </>}
       {!rvError && groups["for your information"].length > 0 && <Panel title="For your information">{list(groups["for your information"])}</Panel>}

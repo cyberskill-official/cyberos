@@ -53,6 +53,10 @@ describe("My work", () => {
     expect(html).toContain('<a class="cs-button" data-variant="primary" data-primary-action="true" href="/admin#admission">Admit the person waiting</a>');
     expect(html).toContain('<a href="/r/deliver">Hand off or deliver the approved work: Invoices — revision #1 in Pilot, since ');
     expect(html).not.toContain("old decide");
+    // the count of items that wait, as the old panel title said (pr566 review L5)
+    const n = (html.split("<h2>Your turn</h2>")[1] ?? "").split("</ul>")[0].match(/<li>/g)?.length ?? 0;
+    expect(n).toBeGreaterThan(1);
+    expect(html).toContain(`<h2>Your turn</h2><p>${n} items wait on you.</p><ul`);
   });
   it("with nothing in your turn or in progress: says nothing waits, no primary action, and lists the projects", async () => {
     view.current = { admission: [], projects: [{ project_id: "p1", name: "Pilot", is_approver: true, waiting: [item("finding", "2026-11-05T00:00:00Z", "Export — version 1", "F-1")], in_progress: [], recent: [] }] };
