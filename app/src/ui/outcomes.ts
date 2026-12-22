@@ -189,6 +189,13 @@ export type ScopeRun = { id: string; contract_id: string; contract_sha256: strin
   all_checks_passed: boolean; source_matches: boolean; named: boolean; to_acknowledge: boolean; recorded_by: string; out_of_scope_tasks: string[];
   assessment: { verdict: string; assessor: string; at: string } | null };
 
+/** A run in a sentence or an option: its kind and who recorded it, never its identifier (REQ-UI-05 (4); ux01-04-review-lows). */
+export const runName = (r: Pick<ScopeRun, "kind" | "recorded_by">) => `${r.kind} run recorded by ${r.recorded_by}`;
+/** A run in a list: its place number first, then its name (review M-4 and L-3 of N2), so runs of the same kind and recorder differ. */
+export const placedRun = (r: Pick<ScopeRun, "kind" | "recorded_by">, i: number) => `${i + 1}. ${runName(r)}`;
+/** One regeneration run offered for the proof: its place in the list, what recorded it, its output and its assessment. */
+export const runOption = (r: Pick<ScopeRun, "kind" | "recorded_by" | "output_commit" | "assessment">, i: number) =>
+  `${placedRun(r, i)} → ${r.output_commit ?? "no output commit"}${r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}`;
 /** What the generated-scope proof would refuse for the attached contract and run, so the approver sees it before deciding
  *  (release-readiness-lows: with both attached the panel treated the proof as present even when it would fail). Mirrors
  *  generated_scope_proof and gate2_accept's run checks (0026, 0079); the database decides. */

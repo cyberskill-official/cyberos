@@ -6,7 +6,7 @@ import { useActionStatus, useIntentSend } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
 import type { UncountedProofReason } from "@/domain/team";
 import { PRIMARY } from "@/ui/primary";
-import { placedRun } from "./ReviewActions";
+import { placedRun } from "@/ui/outcomes";
 /** A run this version names (delivery_view named_runs, 0107): its proof by the evidence reviewer of that time, and whether the
  *  signed-in member is offered the proof control (the current evidence reviewer, not the run's creator, while there is no such proof). */
 export type NamedRun = { id: string; kind: string; output_commit: string | null; recorded_by: string;

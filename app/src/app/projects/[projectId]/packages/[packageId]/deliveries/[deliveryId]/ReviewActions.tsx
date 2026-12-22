@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { api, type ApiResult } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
 import { type Override } from "@/ui/Shell";
-import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
+import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, placedRun, runOption, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { findingLabel, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
@@ -15,17 +15,12 @@ type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migrations 0026 and 0079). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
   runs: ScopeRun[] };
+// run names are shared with the server page, so they live in @/ui/outcomes (a server page cannot call a client module's function)
+export { placedRun, runName, runOption } from "@/ui/outcomes";
 // Raise a finding (any member), resolve or reopen one (the approver or
 // the raiser; the page passes only the findings the caller may resolve) (T-GUI04-02, T-EVID01-05). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
-/** A run in a sentence or an option: its kind and who recorded it, never its identifier (REQ-UI-05 (4); ux01-04-review-lows). */
-export const runName = (r: Pick<ScopeRun, "kind" | "recorded_by">) => `${r.kind} run recorded by ${r.recorded_by}`;
-/** A run in a list: its place number first, then its name (review M-4 and L-3 of N2), so runs of the same kind and recorder differ. */
-export const placedRun = (r: Pick<ScopeRun, "kind" | "recorded_by">, i: number) => `${i + 1}. ${runName(r)}`;
-/** One regeneration run offered for the proof: its place in the list, what recorded it, its output and its assessment. */
-export const runOption = (r: Pick<ScopeRun, "kind" | "recorded_by" | "output_commit" | "assessment">, i: number) =>
-  `${placedRun(r, i)} → ${r.output_commit ?? "no output commit"}${r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}`;
 export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, isApprover, canAccept, member = true, needsReview, reviewPrimary, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed, oneCase = false }: {
   deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean;
   /** false for a GOD holder who is no member and reads the screen only to accept for the organization owner (D-083; 0185) */
