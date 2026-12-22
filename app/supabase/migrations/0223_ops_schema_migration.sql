@@ -1,0 +1,19 @@
+-- CyberOS SDD - schema v0, part 223: the health probe compares the application's schema with the database's (drill-lows D2;
+-- sdd/plan/ops/drill-run-2026-11-13.md D2: /api/v1/health stayed 200 with an application older than the schema). The number is
+-- provisional: the merge gives it the next free number.
+--
+-- ops_schema_migration() returns text
+--          the version of the newest migration that the database records as applied (supabase_migrations.schema_migrations, as
+--          the Supabase CLI and the installer write it), or null when the database keeps no such record (a local test
+--          database). It reads no other data. Granted to service_role, as ops_freshness, the probe's other database read.
+
+create or replace function ops_schema_migration()
+returns text language plpgsql stable security definer set search_path = public as $$
+declare v text;
+begin
+  if to_regclass('supabase_migrations.schema_migrations') is null then return null; end if;
+  execute 'select max(version) from supabase_migrations.schema_migrations' into v;
+  return v;
+end $$;
+revoke execute on function ops_schema_migration() from public, anon, authenticated;
+grant execute on function ops_schema_migration() to service_role;

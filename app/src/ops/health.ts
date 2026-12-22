@@ -17,12 +17,19 @@
 // 16 characters or starts with a service credential's prefix (cronAuthorized then authorizes nothing, so every job route answers
 // 401 and no job runs), and is left out when none is set, so an installation without a scheduler stays healthy. It never names the
 // value; the public /api/v1/health shows it, so an operator sees a secret the scheduled probe itself could never report.
+// The schema (drill-lows D2; migration 0223): the `schema` check fails when the newest migration that the database records as
+// applied is not this application's SCHEMA_MIGRATION, in either direction: an application older than the schema (a rollback of
+// the application only, drill finding D2) or a migration not yet applied. It is left out when the database keeps no record of
+// applied migrations (ops_schema_migration answers null: a local test database), or when that read fails: the `database`
+// check then reports the failure, so one fault gives one failed check. The body names ok or fail only.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { schedulerSecretState, type Alert } from "./alerts";
+import { SCHEMA_MIGRATION } from "@/domain/export";
 
 export type CheckState = "ok" | "fail";
 /** A check that resolves "skip" does not apply to this deployment and is left out of the result. */
-export type ProbeChecks = { database: () => Promise<void>; auth: () => Promise<void>; export?: () => Promise<void | "skip">; scheduler_secret?: () => Promise<void | "skip"> };
+export type ProbeChecks = { database: () => Promise<void>; auth: () => Promise<void>; export?: () => Promise<void | "skip">; scheduler_secret?: () => Promise<void | "skip">;
+  schema?: () => Promise<void | "skip"> };
 export type ProbeResult = { status: CheckState; checks: { app: CheckState } & Partial<Record<keyof ProbeChecks, CheckState>>; at: string };
 export const EXPORT_MAX_AGE_MINUTES = 45;
 export const MAINTENANCE_ALERT_HOURS = 4;
@@ -67,9 +74,17 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
     if (state === "short") throw new Error("CRON_SECRET is shorter than 16 characters");
     if (state === "prefixed") throw new Error("CRON_SECRET starts with a service credential's prefix (cron_secret_service_prefix)");
   };
+  const schema = async (): Promise<void | "skip"> => {
+    let data: unknown;
+    try { const r = await client().rpc("ops_schema_migration", {}); if (r.error) return "skip"; data = r.data; }
+    catch { return "skip"; }   // the database check reports a database that does not answer
+    if (data === null || data === undefined) return "skip";
+    if (data !== SCHEMA_MIGRATION) throw new Error(`the database's newest applied migration is ${String(data)}; this application is built for ${SCHEMA_MIGRATION}`);
+  };
   return {
     export: exportCheck,
     scheduler_secret: schedulerSecret,
+    schema,
     database: async () => {
       const { error } = await client().from("projects").select("id").eq("id", NIL).maybeSingle();
       if (error) throw new Error(error.message);

@@ -1,8 +1,10 @@
 // The migrations of the lows-fix batch D2 (sdd/plan/ops/lows-triage-2026-12-17.md, D1 migrations): one describe for each item.
 // Each test states the rule that the migration adds, against the throwaway local database.
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withRollback, type Db } from "./db";
+import { probeChecks, runProbe } from "@/ops/health";
+import { SCHEMA_MIGRATION } from "@/domain/export";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb results of the functions under test; the tests read their documented fields
 type Json = Record<string, any>;
@@ -111,5 +113,30 @@ describe("review of N2b, L-4: one function adds the amounts of the shared AI bud
     }
     const grants = (await db.query<{ r: string }>(`select grantee as r from information_schema.routine_privileges where routine_name = 'allowance_sum' and grantee <> (select rolname from pg_roles r join pg_proc p on p.proowner = r.oid where p.proname = 'allowance_sum')`)).rows.map((x) => x.r);
     expect(grants).toEqual(["service_role"]);
+  });
+});
+
+describe("drill-lows D2: the health probe fails when the application and the database schema differ (migration 0223)", () => {
+  it("ops_schema_migration answers the newest applied migration, or null when the database keeps no record", async () => {
+    expect((await db.query<{ v: string | null }>(`select ops_schema_migration() as v`)).rows[0].v).toBeNull();
+    await withRollback(db, async () => {
+      await db.exec(`create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, name text);
+        insert into supabase_migrations.schema_migrations (version, name) values ('0221', 'a'), ('0222', 'b')`);
+      expect((await db.query<{ v: string | null }>(`select ops_schema_migration() as v`)).rows[0].v).toBe("0222");
+    });
+  });
+  it("the schema check: ok when equal, fail when the database is ahead or behind, left out when there is no record", async () => {
+    const probe = async (v: string | null) => {
+      const client = { rpc: async (fn: string) => (fn === "ops_schema_migration" ? { data: v, error: null } : { data: null, error: null }) } as never;
+      const c = probeChecks(() => client, {});
+      return runProbe({ database: async () => undefined, auth: async () => undefined, schema: c.schema });
+    };
+    expect(await probe(SCHEMA_MIGRATION)).toMatchObject({ status: "ok", checks: { schema: "ok" } });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await probe("9999")).toMatchObject({ status: "fail", checks: { schema: "fail" } });
+    expect(await probe("0001")).toMatchObject({ status: "fail", checks: { schema: "fail" } });
+    expect((await probe(null)).checks).not.toHaveProperty("schema");
+    const failing = { rpc: async () => ({ data: null, error: { message: "connection refused" } }) } as never;
+    expect((await runProbe({ database: async () => undefined, auth: async () => undefined, schema: probeChecks(() => failing, {}).schema })).checks).not.toHaveProperty("schema");
   });
 });
