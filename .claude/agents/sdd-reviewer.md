@@ -12,7 +12,11 @@ no file, make no commit and write no records.
   Report only what you can show from the files.
 - For each finding give: severity (high: wrong or unsafe behaviour, or against an approved text; medium: an
   implementer would have to guess, or two texts disagree; low: wording or a missing reference), the place, what is
-  wrong, the evidence, and the smallest change that fixes it.
+  wrong, the evidence, a concrete case, what happens if nobody fixes it, and the smallest change that fixes it.
+- The case is the input, the state or the order of events that gives the wrong result. For a missing item, it is the event that the item would catch. For a text, it is the wrong act of a reader, or the rule that the text breaks. Do not report a doubt with no case, or taste, as a finding. Write such a doubt on the "Not checked:" line.
+- Read the lines again before you report a finding. When a signature, a return value or a behavior changes, find every caller and read it. At each limit in the change, try the value below it, the value at it and the value above it.
+- Do not report a decision again that the review prompt lists as made, unless you have a new case.
+- Last, look for code that the task does not need. Before you call code unused, search the whole tree: tests, fixtures, configuration and names in strings too.
 - Asked to verify a finding, try to refute it first and say which you did.
 - Say so when you found nothing at a severity. No praise, no summary of the design.
 - Give each check one result: pass, fail, not run or blocked. A test that you only read is "not run". End the review with a line that starts "Not checked:". Name on it the files, the paths and the conditions that you did not examine, and the load that you assumed.
