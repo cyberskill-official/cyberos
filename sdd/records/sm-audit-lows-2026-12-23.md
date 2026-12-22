@@ -31,10 +31,10 @@ All are in commit de7785b30.
 
 | Defect | Evidence in the code |
 |---|---|
-| db-gates-1#10 | `GATE1_OVERRIDE_RULES` and `GATE2_OVERRIDE_RULES` give the rules of each subject (app/src/domain/god.ts:16) |
+| db-gates-1#10 | screen part; the audit leaves the server part as it is: `GATE1_OVERRIDE_RULES` and `GATE2_OVERRIDE_RULES` give the rules of each subject (app/src/domain/god.ts:16) |
 | db-delivery-1#8 | the hint names the changed units and the rationale before the review (`toState` in ReviewActions.tsx) |
 | db-delivery-2#9 | `useAction` keeps `busy` until the refreshed page is on the screen (app/src/ui/announce.tsx:201) |
-| db-discovery-ai-1#11 | the draft page loads the open save conflict (`openConflict`, app/src/domain/drafts.ts:42) |
+| db-discovery-ai-1#11 | the draft page loads the open save conflict (`openConflict`, app/src/domain/drafts.ts:42), and "Continue from current" says that the conflict stays in the queue until the person saves (DraftEditor.tsx:96) |
 | db-discovery-ai-2#7 | a 403 on a call about one job ends that job only, and the loop goes on (`endsJob`, app/connector/worker.ts:118); the audit proposed ERR_STALE instead |
 | db-discovery-ai-3#3 | the state comes from the job (`openJob` in the discovery page and `job` in ContextAndRequest.tsx) |
 | installer-scripts-1#10 | the procedure says "If verify or the deploy failed", and a verify failure prints the resume line (app/installer/upgrade.mjs:41 and :174) |
