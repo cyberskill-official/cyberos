@@ -2,8 +2,6 @@
 
 This file gives the two questions of section 5 of revision v0.35 candidate 1 (sdd/plan/ops/revision-v0.35.md) exactly as Stephen saw them, with each option label and description, and the option he chose. The source is the coordinator session transcript of 2026-12-22: one AskUserQuestion call (tool use toolu_0192rKK4UUDJV7wjMgeettFL), shown at 23:57:30 +07 and answered at 23:59:04 +07 (16:57:30 and 16:59:04 UTC in the transcript). The text below is verbatim; nothing is translated or shortened.
 
-One point of the first question is not true of the work queue as built: the queue gives the paused item and the blocked item only to the project approver, so a raiser does not see them under any group. DEC-541 and section 4 of the manifest state this reading.
-
 ## Question 1 (Việc tạm dừng): pr566-review-lows L3
 
 Bản sửa đổi v0.35, câu 1/2. Khi một gói bị tạm dừng hoặc một việc bị chặn, người phải xử lý (người duyệt dự án, hoặc người nêu vấn đề) hiện chỉ thấy nó ở mục 'để bạn biết', không ở mục 'Đến lượt bạn'. Vì vậy họ dễ bỏ sót việc của chính mình. Bạn muốn hiện nó ở đâu?
