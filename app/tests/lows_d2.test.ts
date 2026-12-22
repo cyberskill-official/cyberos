@@ -96,6 +96,27 @@ describe("db-gates-2 #2: the revision page names past reviewers and deciders by 
     const src = (await db.query<{ d: string }>(`select pg_get_functiondef('revision_view(uuid, uuid, text)'::regprocedure) d`)).rows[0].d;
     expect(src).toContain("'reviewer_email', (select email from users where id = rv.reviewer_id)");
   });
+  it("revision_view's unresolved_blocking_findings is the count the Gate 1 guard reads: the view and gate1_approve agree", async () => {
+    const make = async (t: string) => {
+      const pred = (await db.query<{ id: string }>(`select id from package_revisions where package_id = $1 and status = 'approved' order by rev desc limit 1`, [pkg])).rows[0]?.id ?? null;
+      const r = await rpc("create_revision", [pkg, pred, JSON.stringify({ spec_set: { t }, policy_version: "CONST-SDD-001 v0.1", criteria: [{ id: "AC-1", text: "t", check: "c" }], plan: { t: "p" }, tasks: [{ id: "T-1", criteria: ["AC-1"] }] }), U.demo, rid()]);
+      await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+      await rpc("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+      return r as { revision_id: string; content_sha256: string };
+    };
+    const blocked = await make("ubf-blocked");
+    const proj = (await db.query<{ p: string }>(`select project_id as p from package_revisions where id = $1`, [blocked.revision_id])).rows[0].p;
+    await db.query(`insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, findings, blocking_count, examined) values ($1, $2, $3, $4, $5, 1, 'all')`,
+      [blocked.revision_id, proj, U.stephen, blocked.content_sha256, JSON.stringify([{ severity: "blocking", text: "AC-1 has no negative case" }])]);
+    const vb = await rpc("revision_view", [blocked.revision_id, U.stephen]);
+    expect(vb.unresolved_blocking_findings).toBe(1);
+    await expect(rpc("gate1_approve", [blocked.revision_id, blocked.content_sha256, U.stephen, rid()])).rejects.toThrow(/\[C-10\]/);
+    const clear = await make("ubf-clear");
+    expect((await rpc("revision_view", [clear.revision_id, U.stephen])).unresolved_blocking_findings).toBe(0);
+    await rpc("gate1_approve", [clear.revision_id, clear.content_sha256, U.stephen, rid()]);
+    const src = (await db.query<{ d: string }>(`select pg_get_functiondef('revision_view(uuid, uuid, text)'::regprocedure) d`)).rows[0].d;
+    expect(src).toContain("unresolved_blocking_findings(p_revision, (select content_sha256 from package_revisions where id = p_revision))");
+  });
 });
 
 describe("review of N2b, L-4: one function adds the amounts of the shared AI budget (migration 0222)", () => {

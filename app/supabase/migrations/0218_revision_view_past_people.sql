@@ -8,6 +8,9 @@
 --                current-only: the accountable-human selector needs exactly that. Readers of the view see these addresses only
 --                where they already saw the person's id; an address of a person is shown to the project's readers as before
 --                for contributions and resolutions.
+--                It also carries unresolved_blocking_findings: the count that gate1_approve's [C-10] guard reads, from the same
+--                function unresolved_blocking_findings(revision, content digest), so the page shows "blocked" from the database's
+--                one source and does not derive it from the review items (DEC-248).
 -- Privileges: as before. The signature does not change.
 
 CREATE OR REPLACE FUNCTION public.revision_view(p_revision uuid, p_actor uuid, p_channel text DEFAULT 'session'::text)
@@ -33,6 +36,7 @@ begin
     'review_condition_met', review_condition_met('revision', p_revision, coalesce(v_owner, p_actor), team_case(v_package)->>'case')
       and holder_review_condition_met('revision', p_revision, case when v_owner is not null and v_owner <> p_actor then p_actor end),   -- 0132 (M-1): the gate's condition
     'readiness_blockers', readiness_blockers(v_content, p_revision),
+    'unresolved_blocking_findings', unresolved_blocking_findings(p_revision, (select content_sha256 from package_revisions where id = p_revision)),
     'contributions', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'human_id', c.human_id, 'email', u.email, 'kind', c.kind, 'agent_label', c.agent_label)) from contributions c join users u on u.id = c.human_id where c.revision_id = p_revision), '[]'::jsonb),
     'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', rv.id, 'reviewer_id', rv.reviewer_id, 'reviewer_email', (select email from users where id = rv.reviewer_id), 'examined', rv.examined, 'findings', rv.findings, 'blocking_count', rv.blocking_count, 'subject_sha256', rv.subject_sha256, 'at', rv.created_at,
         -- 0083 (REQ-J03-06): the review's findings, each with its resolution and whether this viewer may resolve it
