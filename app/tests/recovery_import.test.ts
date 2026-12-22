@@ -168,6 +168,7 @@ describe("integrity and completeness refusals (nothing written)", () => {
   it("accepted: a record declared missing imports as 'missing' and the import as incomplete; an attachment held here by hash is 'held'; archived bytes that match are 'bytes-verified'", async () => {
     const held = "d".repeat(64); const carried = "e".repeat(64);
     await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 3, 'text/plain', $2, $3)`, [held, `evidence/${project}/${held}`, U.stephen]);
+    await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [held, project, U.stephen]);   // held by this project (0212)
     const a = unrecorded(archiveOf(e)); const gone = e.manifest.records[0];
     delete a.files[gone.path];
     a.manifest.attachments = [{ sha256: held, path: `objects/${held}`, size: 3, present: true }, { sha256: carried, path: `objects/${carried}`, size: 3, present: true }];
@@ -178,6 +179,8 @@ describe("integrity and completeness refusals (nothing written)", () => {
     expect(out.records.missing).toBe(1);
     const c = (await db.query<Json>(`select kind, status from recovery_claims where import_id = $1 and (status in ('missing', 'bytes-verified') or kind = 'attachment') order by kind, status`, [out.import_id])).rows;
     expect(c).toEqual([{ kind: "attachment", status: "bytes-verified" }, { kind: "attachment", status: "held" }, { kind: "record", status: "missing" }]);
+    // the binding ends again, so the project's later exports list no attachment whose bytes this test never stored
+    await db.query(`update object_bindings set tombstoned_at = now() where sha256 = $1 and project_id = $2`, [held, project]);
   });
   it("an event listed twice refuses (duplicate event); an event whose request id this installation logged as another operation refuses", async () => {
     const a = archiveOf(e); a.history.push(a.history[0]);
@@ -378,5 +381,61 @@ describe("PR #363 review: no relabelled identities, one spelling per id, archive
       expect(out.provenance).toBe("recorded-export");
       expect(out.records).toMatchObject({ differs: 0, held: e.manifest.records.length });
     });
+  });
+});
+
+// pr363-review-lows parts 5, 7, 9, 11, 12, L1, L2 (PR #363 reviews 6446387074 and 6446725506; migration 0212)
+describe("the open review findings of PR #363 (0212)", () => {
+  let e: Json; let before: Json;
+  beforeAll(async () => { e = await rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]); });
+  const refuses = async (a: Json, re: RegExp, origin: string | null = "by hand") => {
+    before = await footprint();
+    await expect(importArchive(db, { archive: a, origin })).rejects.toThrow(re);
+    expect(await footprint()).toEqual(before);
+  };
+  /** An edited record file with its manifest digest made again, under an export id never recorded here. */
+  const edited = async (edit: (body: Json) => void) => {
+    const a = unrecorded(archiveOf(e)); const dec = a.manifest.records.find((r: Json) => r.type === "decision");
+    edit(a.files[dec.path]); dec.sha256 = await sha(a.files[dec.path]);
+    return a;
+  };
+  it("5: an event that this installation logged outside this project is refused, not counted present", async () => {
+    const other = rid(); await rpc("create_package", [project, "Logged elsewhere", U.stephen, other]);   // a logged request of no draft version or decision
+    const a = unrecorded(archiveOf(e));
+    a.history.push({ at: "2026-10-01T10:00:00Z", operation: "create_package", actor_id: U.stephen, request_id: other });
+    await refuses(a, /ERR_UNPROCESSABLE: .*event .* is a request of this installation outside this project/);
+  });
+  it("7: an archive larger than 32 MiB of JSON is refused before any check", async () => {
+    const a = unrecorded(archiveOf(e)); a.manifest.padding = "x".repeat(32 * 1024 * 1024);
+    await refuses(a, /ERR_UNPROCESSABLE: .*larger than 33554432 bytes of JSON/);
+  });
+  it("9: an object that only another project holds is not held here: without its bytes the attachment is refused", async () => {
+    const s = "f".repeat(64);
+    const elsewhere = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('Elsewhere', $1) returning id`, [U.stephen])).rows[0].id;
+    await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 3, 'text/plain', $2, $3)`, [s, `evidence/${elsewhere}/${s}`, U.stephen]);
+    await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [s, elsewhere, U.stephen]);
+    const a = unrecorded(archiveOf(e)); a.manifest.attachments = [{ sha256: s, path: `objects/${s}`, size: 3, present: true }];
+    await refuses(a, /attachment .* missing and not declared missing/);
+  });
+  it("11: the trace and the history keep the names the export writes; a manifest cannot exempt another file", async () => {
+    const a = unrecorded(archiveOf(e)); a.manifest.trace = "records/decisions/extra.json"; a.files["records/decisions/extra.json"] = { gate: 1 };
+    await refuses(a, /names its trace trace.json and its history history.ndjson/);
+    const b = unrecorded(archiveOf(e)); b.manifest.history = "records/decisions/other.ndjson";
+    await refuses(b, /names its trace trace.json and its history history.ndjson/);
+  });
+  it("12: an extension whose required is the string \"true\" (or any value but false) is required", async () => {
+    for (const required of ["true", 1, "yes"]) {
+      const a = archiveOf(e); a.manifest.extensions = { "x-signature": { required, value: "abc" } };
+      await refuses(a, /required extension x-signature/);
+    }
+  });
+  it("L1: a decision of this project whose file has a key its row lacks is 'differs', not a new claim", async () => {
+    const out = await importArchive(db, { archive: await edited((b) => { b.extra_key = "x"; }), origin: "by hand, an extra key" });
+    expect(out.records.claim).toBe(0); expect(out.records.differs).toBeGreaterThanOrEqual(1);
+  });
+  it("L2: a record body whose actor is not a lower-case id is refused", async () => {
+    // the seeded ids are digits only, so an upper-case spelling is written out
+    await refuses(await edited((b) => { b.actor_id = "ABCDEF00-0000-4000-8000-0000000000AA"; }), /names its actor by a value that is not a lower-case id/);
+    await refuses(await edited((b) => { b.actor_id = "someone"; }), /names its actor by a value that is not a lower-case id/);
   });
 });

@@ -1046,6 +1046,10 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "import_project_archive#34": "recovery_imports",
       "import_project_archive#35": "recovery_imports",
       "import_project_archive#36": "recovery_imports",
+      "import_project_archive#37": "recovery_imports",   // 0212 (pr363-review-lows)
+      "import_project_archive#38": "recovery_imports",   // 0212 (pr363-review-lows)
+      "import_project_archive#39": "recovery_imports",   // 0212 (pr363-review-lows)
+      "import_project_archive#40": "recovery_imports",   // 0212 (pr363-review-lows)
       "job_held#1": "inference_jobs",
       "job_held#2": "inference_jobs",
       "job_held#3": "inference_jobs",
