@@ -73,7 +73,10 @@ KIT_DEFAULTS = {
                     "readback_from_prg": 0,
                     # god_risks_from_dec (constitution v0.11 C-32, REQ-GOD-12, AC-87; T-GOD02-07), 0 = off: from this
                     # decision row on, a row with override: tokens states the risks and is never edited
-                    "god_risks_from_dec": 0},
+                    "god_risks_from_dec": 0,
+                    # shortcut_paths, [] = off: the git pathspecs in which status.py lists the shortcut marks, and
+                    # fails a mark that has no upgrade condition
+                    "shortcut_paths": []},
     # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
     # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
     "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md", ".gitignore"]},

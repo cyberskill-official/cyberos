@@ -198,7 +198,7 @@ class StatusCheck(unittest.TestCase):
                 kind = next((k for k in ("analyst", "implementer") if f"{k} session" in row[2]), "other")
                 f.write(f"| PRG-{n:03d} | {last} | session:end - {kind} session, started {row[1]}: test copy closes {marks[-1][0]}"
                         f" | reported complete | Claude{'' if kind == 'other' else f' ({kind})'} | {nxt} |\n")
-            elif live:   # ponytail: max() of "YYYY-MM-DD HH:MM +07" strings, so the lock is read only in that zone
+            elif live:   # shortcut: max() compares the times as text, so the lock is read only at +07; upgrade when a session lock can have another zone
                 f.write(f"| PRG-{n:03d} | {max(last, live[2])} | session:end - {live[1]} session, started {live[2]}: test copy closes the live session"
                         f" | reported complete | Claude{'' if live[1] == 'other' else f' ({live[1]})'} | {nxt} |\n")
         # DEC-155's opt-in keys are set by the tests of them; every other fixture writes rows in the format before the
@@ -1023,6 +1023,45 @@ class StatusCheck(unittest.TestCase):
         self.assertEqual(text.count("\n[enforcement]\n"), 1)
         for k in kv: text = re.sub(rf"(?m)^{k}\s*=.*\n", "", text)   # a key the file sets already is replaced, not repeated (review round 2, M-b)
         cfg.write_text(text.replace("\n[enforcement]\n", "\n[enforcement]\n" + "".join(f"{k} = {v}\n" for k, v in kv.items())), encoding="utf-8")
+
+    def shortcut_marks(self, text, **kv):
+        """(exit code, output) of status.py --check on the copy with a tracked file marks.txt that holds `text`."""
+        f = self.root / "docs/marks.txt"; f.write_text(text, encoding="utf-8")
+        try:
+            subprocess.run(["git", "add", "-N", "docs/marks.txt"], cwd=self.root, check=True)
+            self.set_enforcement(**{"shortcut_paths": '["docs/marks.txt"]', **kv})
+            return run(self.root)
+        finally:
+            subprocess.run(["git", "rm", "-q", "--cached", "docs/marks.txt"], cwd=self.root, check=True); f.unlink()
+
+    MARK_ = "short" + "cut:"   # in two parts, so that this file holds no mark of its own
+
+    def test_shortcut_marks_with_a_condition_are_listed_in_each_comment_style(self):
+        said = f"{self.MARK_} one zone; upgrade when a second zone is used"
+        lines = [f"# {said}", f"x = 1   # {said}", f"// {said}", f"/* {said} */", f"  {{/* {said} */}}", f" * {said} */", f"<!-- {said} -->", f"-- {said}",
+                 f"Prose that names `{self.MARK_} <limit>` is no mark.", f"a {self.MARK_} b", f"{self.MARK_} at the start of a line with no comment"]
+        code, out = self.shortcut_marks("\n".join(lines) + "\n")
+        self.assertEqual(code, 0, out[-3000:])
+        for n in range(1, 9):   # the end of the comment is no part of the condition
+            self.assertRegex(out, rf"(?m)^  docs/marks\.txt:{n}: one zone; upgrade when a second zone is used$")
+        self.assertIn("8 mark(s), 0 without a limit or a condition", out)
+
+    def test_a_shortcut_mark_with_no_limit_or_no_condition_fails(self):
+        bad = ["one zone", "one zone; use a setting later", "one zone; upgrade when", "one zone; upgrade when */", "; upgrade when a second zone is used", ""]
+        code, out = self.shortcut_marks("".join(f"/* {self.MARK_} {b}\n" for b in bad) + f"// {self.MARK_} one zone; upgrade when used\n")
+        self.assertEqual(code, 1, out[-3000:])
+        for n in range(1, len(bad) + 1): self.assertIn(f"FAIL: docs/marks.txt:{n}: a shortcut mark gives its limit", out)
+        self.assertNotIn(f"FAIL: docs/marks.txt:{len(bad) + 1}:", out)
+        self.assertIn(f"{len(bad) + 1} mark(s), {len(bad)} without a limit or a condition", out)
+
+    def test_shortcut_marks_off_an_excluded_path_and_a_bad_pathspec(self):
+        bad = f"# {self.MARK_} one zone\n"
+        code, out = self.shortcut_marks(bad, shortcut_paths="[]")
+        self.assertEqual(code, 0, out[-3000:]); self.assertNotIn("== Shortcut marks ==", out)
+        code, out = self.shortcut_marks(bad, shortcut_paths='["docs", ":(exclude)docs/marks.txt", ":(exclude)docs/visual/cyberos-sdd.html"]')
+        self.assertEqual(code, 0, out[-3000:]); self.assertIn("0 mark(s), 0 without a limit or a condition", out)
+        code, out = self.shortcut_marks(bad, shortcut_paths='[":(nosuch)docs"]')   # never read as "no mark"
+        self.assertEqual(code, 1, out[-3000:]); self.assertIn("the shortcut marks cannot be listed", out)
 
     def archive_records(self, progress=True, standing=False):
         """Move records into sdd/records/archive with records_archive.py, as DEC-155 (a) and (d) do: the progress rows of
