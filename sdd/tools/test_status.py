@@ -3643,12 +3643,19 @@ class StatusCheck(unittest.TestCase):
                         g("checkout", "-q", "-f", "feat/god-row-fixture")
                 none = r"FAIL — the kit is off \(\[kit\] off = true in sdd/sdd\.toml\) at the base [0-9a-f]{12} .*no commit of its first-parent line has it on \("
                 with self.subTest("no commit with the kit on: the line begins at B1"):
-                    g("replace", "--graft", b1)   # stands in for a root commit, so the run reads replace refs: the gate's job sets
-                    try:                          # GIT_NO_REPLACE_OBJECTS, which hid the graft when these tests ran there (PR #650)
-                        self.assertFailsIn(none + rf"the kit is off at {b1[:12]}, where its first-parent line begins",
-                                           {**self.gate("push", before=b2), "GIT_NO_REPLACE_OBJECTS": None})
+                    # the trees of B1, B2 and C as a history of their own. No replace ref can stand in for the root commit,
+                    # because sdd_config.git_env() turns replace refs off for each git command
+                    line = []
+                    for rev in (b1, b2, c):
+                        line.append(g("-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", rev + "^{tree}",
+                                      *(["-p", line[-1]] if line else []), "-m", "fixture"))
+                    g("checkout", "-q", "--detach", line[-1])
+                    try:
+                        with self.working_branch_at(g, line[-1]):
+                            self.assertFailsIn(none + rf"the kit is off at {line[0][:12]}, where its first-parent line begins",
+                                               self.gate("push", before=line[1]))
                     finally:
-                        g("replace", "-d", b1)
+                        g("checkout", "-q", "-f", "feat/god-row-fixture")
                 with self.subTest("no commit with the kit on: a shallow boundary at B1"):
                     shallow = self.root / ".git/shallow"
                     was = shallow.read_text(encoding="utf-8") if shallow.exists() else None
