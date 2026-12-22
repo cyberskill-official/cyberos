@@ -65,7 +65,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
         <Panel title="Revisions">
           <p>Each revision is fixed: every edit is a new revision.</p>
           <table><thead><tr><th>rev</th><th>status</th><th>fingerprint</th><th>predecessor</th><th>rule overrides</th></tr></thead><tbody>
-            {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{revisionStatusText(r.status)}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision={r.status} o={r.decision_override} /><TeamLabel view={r.team_label} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
+            {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{revisionStatusText(r.status)}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision="approved" o={r.decision_override} /><TeamLabel view={r.team_label} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
           </tbody></table>
         </Panel>
         {/* a failed optional read is said, never shown as an empty list (REC-AUDIT-005 ui-server-1#4) */}
