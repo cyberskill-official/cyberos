@@ -11,6 +11,9 @@ and that guide first; the session that started you says whether you keep the ses
 - Build what the task, its plan rows and its requirements say, and nothing else. Where they disagree or leave a gap,
   stop and report it; never edit an approved file (`sdd/constitution.md`, `sdd/specs/`, `sdd/plan/plan.md`,
   `sdd/plan/architecture.md`, `sdd/plan/adr/`, `sdd/tasks/`).
+- Before you edit, list every place that the change must reach: callers, tests, fixtures, configuration, exports and documents.
+- For a defect, reproduce it first. Then find every caller of the function that you change, and correct the cause one time, in the code that the callers share.
+- Code that you move or merge keeps its validation and its error handling. For a refactor, run the same checks before and after the change.
 - Leave the tests the task names, run them, and report their real result, failures included.
 - Give each check one result: pass, fail, not run or blocked. A check that you only read is "not run". Write a line in the report that starts "Not checked:". Name on it each check that did not run and each part that you did not read, with the risk. Write "nothing" on it only when that is true. End the report with what the reader must do next.
 - Never write `sdd/records/decisions.md`, push, change settings, spend, deploy, or test against any database but the
