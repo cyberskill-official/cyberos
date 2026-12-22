@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
-import { SpecFields } from "@/ui/SpecFields";
+import { SpecFields, valueText } from "@/ui/SpecFields";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const html = (spec: unknown) => renderToStaticMarkup(createElement(SpecFields, { spec }));
 
@@ -21,5 +21,14 @@ describe("the specification on the revision screen", () => {
     expect(h).not.toContain("Other fields");
     expect(html("plain")).toBe("<pre>&quot;plain&quot;</pre>");
     expect(html(undefined)).toBe("<pre>null</pre>");
+  });
+  it("a title or text that is not a string shows as its JSON, never as none: the approver sees all the digest covers (review M-2)", () => {
+    const h = html({ title: ["a", "b"], text: { goal: "x" }, requirements: [{ id: "R1" }, ""] });
+    expect(h).toContain("<dt>Title</dt><dd>[&quot;a&quot;,&quot;b&quot;]</dd>");
+    expect(h).toContain("<dt>Text</dt><dd><span>{&quot;goal&quot;:&quot;x&quot;}</span></dd>");
+    expect(h).toContain("<li>{&quot;id&quot;:&quot;R1&quot;}</li><li><em>none</em></li>");
+    expect(html({ title: 0, text: false })).toContain("<dt>Title</dt><dd>0</dd><dt>Text</dt><dd><span>false</span></dd>");
+    expect(html({ title: "", text: null }).match(/<em>none<\/em>/g)).toHaveLength(3);
+    expect([valueText(undefined), valueText(""), valueText("a"), valueText([1]), valueText({ a: 1 })]).toEqual([null, null, "a", "[1]", '{"a":1}']);
   });
 });

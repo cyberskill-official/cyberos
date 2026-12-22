@@ -9,7 +9,7 @@ import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 import { TraceView, type Trace } from "@/ui/TraceView";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { offScreen } from "@/ui/ModuleOff";
-import { SpecFields } from "@/ui/SpecFields";
+import { SpecFields, valueText } from "@/ui/SpecFields";
 export const dynamic = "force-dynamic";
 type RevisionContent = { policy_version?: string; adr_refs?: string[]; spec_set?: unknown; criteria?: Array<{ id: string; text: string; check?: string }>; plan?: unknown; tasks?: unknown; open_inputs?: unknown[] };
 export default async function RevisionPage({ params }: { params: Promise<{ projectId: string; packageId: string; revisionId: string }> }) {
@@ -41,7 +41,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
         <p>This revision is fixed: an edit is a new revision.</p>
         <details open><summary>Specification</summary><SpecFields spec={c.spec_set} /></details>
         <details open><summary>Criteria → deciding checks</summary><table><thead><tr><th>id</th><th>criterion</th><th>check</th></tr></thead><tbody>
-          {(c.criteria ?? []).map((x) => <tr key={x.id}><td>{x.id}</td><td>{x.text}</td><td>{x.check || <strong>missing</strong>}</td></tr>)}</tbody></table></details>
+          {(c.criteria ?? []).map((x) => <tr key={x.id}><td>{x.id}</td><td>{valueText(x.text) ?? <em>none</em>}</td><td>{valueText(x.check) ?? <strong>missing</strong>}</td></tr>)}</tbody></table></details>
         <details><summary>Plan</summary><pre>{JSON.stringify(c.plan, null, 2)}</pre></details>
         <details><summary>Tasks</summary><pre>{JSON.stringify(c.tasks, null, 2)}</pre></details>
         {(c.open_inputs ?? []).length > 0 && <details><summary>Open inputs</summary><pre>{JSON.stringify(c.open_inputs, null, 2)}</pre></details>}
