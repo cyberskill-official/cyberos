@@ -81,7 +81,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <p data-purpose>What is recorded for the whole project: its rule overrides and its complete archive.</p>
         <p>Rule overrides recorded: <strong>{v.override_count}</strong>{v.is_god ? " · you may record rule overrides" : ""}</p>
         <OverrideList overrides={v.overrides} title="Rule overrides in this project" />
-        {ge && "data" in ge && <GodEntryList entries={ge.data.entries} title="Override record entries in this project" empty="No override act has touched this project." />}
+        {ge && "data" in ge && <GodEntryList entries={ge.data.entries} title="Override record entries" empty="No override act has touched this project." />}
         {v.is_approver && <Panel title="Complete project archive"><ArchiveExport projectId={projectId} /></Panel>}
       </div>
     </Shell>
