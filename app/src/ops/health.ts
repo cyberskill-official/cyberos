@@ -18,6 +18,7 @@
 // 401 and no job runs), and is left out when none is set, so an installation without a scheduler stays healthy. It never names the
 // value; the public /api/v1/health shows it, so an operator sees a secret the scheduled probe itself could never report.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabaseOrigin } from "@/config/installation";
 import { schedulerSecretState, type Alert } from "./alerts";
 
 export type CheckState = "ok" | "fail";
@@ -75,8 +76,7 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
       if (error) throw new Error(error.message);
     },
     auth: async () => {
-      const base = env.NEXT_PUBLIC_SUPABASE_URL;
-      if (!base) throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set");
+      const base = supabaseOrigin(env);   // the one read of it (pr361-review-lows L5): a missing or malformed value fails the check
       const r = await fetch(new URL("/auth/v1/.well-known/jwks.json", base), { headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "" }, signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`JWKS answered ${r.status}`);
     },
