@@ -177,7 +177,8 @@ describe("the statement screen (PGlite)", () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     // the five parts are the screen's only sections (h2): who acts is part of the statement's head (structure rule, N2 e2e run)
     expect([...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1])).toEqual([...GOD_STATEMENT_PARTS]);
-    expect(html).toContain('<p id="who-acts"><strong>Who acts</strong></p>');
+    expect(html).toContain('<p id="who-acts"><strong>Who acts</strong></p><ul aria-labelledby="who-acts">');
+    expect(html).not.toMatch(/<section[^>]*who-acts/);   // plain lines of the head, no box (review L-5)
     for (const p of statementSections(act.statement).parts) for (const l of p.lines) expect(html.replace(/<[^>]+>/g, "")).toContain(l.replace(/^- /, ""));
     expect(html).toContain(`<code data-shown-value="subject to approve" data-statement-digest="true">${act.statement_sha256}</code>`);
     expect(html).toContain(`data-act-state="proposed"`);
