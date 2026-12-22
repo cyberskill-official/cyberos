@@ -17,7 +17,8 @@ import { buildChatBody, containsToolOutput, isObj, JobRefused, parseProposal, PR
 import { refusalWords, resultRefusal } from "../../../connector/refusal.ts";
 import { DomainError, fromPostgres } from "../errors";
 import { adapterOf, cloudEndpointIssue, type CloudAdapter } from "./registry";
-import { decryptForSend } from "../keys";
+import { configuredKeks, decryptForSend } from "../keys";
+import { INFERENCE_REFUSAL_CODES, type InferenceRequestResult, type RefusalReason } from "../inference";
 
 export * from "./registry";
 
@@ -219,6 +220,19 @@ async function dispatch(c: ClaimedCloudJob, adapter: CloudAdapter, url: string, 
   } catch (e) {
     return { reason: (e as Error)?.name === "TimeoutError" ? "provider_timeout" : notSent(e) ? "provider_not_reached" : "provider_unreachable" };   // the error itself is dropped
   }
+}
+
+/** The answer to a request that the database queued on a cloud profile while the server has no key-encryption key: the server can
+ *  never send it, so it is claimed and ended now, before any key is read, and the answer is the job's refusal (REQ-KEY-07; ADR-010
+ *  point 2; keys01-review-lows L3). The database keeps every check of the request and records the refused job as any other; the
+ *  end releases the reservation. Any other request is answered as the database answered it. */
+export async function answerWithoutKeks(db: SupabaseClient, r: InferenceRequestResult): Promise<InferenceRequestResult> {
+  if (r.status !== "queued" || (r.request.profile as { route_class?: unknown } | null)?.route_class !== "cloud" || configuredKeks()) return r;
+  await sendCloudJob(db, r.job_id, { resolveKey: async () => ({ ok: false, code: "key_unavailable" }) });
+  const { data, error } = await db.from("inference_jobs").select("status, refusal_reason").eq("id", r.job_id).maybeSingle();
+  if (error) throw fromPostgres(error);
+  if (data?.status !== "refused") return r;   // taken by the sweep or ended otherwise: the job's own state says how
+  return { ...r, status: "refused", reason: INFERENCE_REFUSAL_CODES[data.refusal_reason as RefusalReason] ?? null, allowance: await call(db, "allowance_status", {}) };
 }
 
 export type SweepReport = { attempted: number; outcomes: Record<string, number>; stopped_at_deadline: boolean; errors: number };

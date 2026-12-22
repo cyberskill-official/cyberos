@@ -56,13 +56,15 @@ export class MemoryExportStore extends MemoryStore implements ExportStore {
  *  record's read (src/ops/godRecord.ts readGodRecordRows). `cap`: the most rows one request answers, as a PostgREST server's max-rows. */
 export function plainRead(db: Db, opt: { cap?: number } = {}) {
   return (table: string) => {
-    let cols = "*"; const order: string[] = []; let window = ""; const where: Array<[string, unknown]> = [];
+    let cols = "*"; const order: string[] = []; let window = ""; const where: Array<[string, unknown, ">" | "="]> = [];
     const capped = (n: number) => (opt.cap !== undefined ? Math.min(n, opt.cap) : n);
     const b = {
       select: (c: string) => ((cols = c), b),
       // the table's column, as PostgREST orders it, never a `col::text` alias of the same name (which would order as text)
       order: (c: string, o?: { ascending?: boolean }) => (order.push(`"${table}"."${c}"${o?.ascending === false ? " desc" : ""}`), b),
-      gt: (c: string, v: unknown) => (where.push([c, v]), b),
+      gt: (c: string, v: unknown) => (where.push([c, v, ">"]), b),
+      eq: (c: string, v: unknown) => (where.push([c, v, "="]), b),
+      maybeSingle: async () => { const r = await b; return { data: r.data?.[0] ?? null, error: r.error }; },
       limit: (n: number) => ((window = ` limit ${capped(n)}`), b),
       range: (from: number, to: number) => ((window = ` limit ${capped(to - from + 1)} offset ${from}`), b),
       then: <T,>(ok: (v: { data: unknown[] | null; error: { message: string } | null }) => T, bad?: (e: unknown) => T) => {
@@ -70,7 +72,7 @@ export function plainRead(db: Db, opt: { cap?: number } = {}) {
           const m = /^(\w+)::(\w+)$/.exec(c);
           return c === "*" ? c : m ? `"${m[1]}"::${m[2]} as "${m[1]}"` : `"${c}"`;
         });
-        const cond = where.length ? ` where ${where.map(([c], i) => `"${c}" > $${i + 1}`).join(" and ")}` : "";
+        const cond = where.length ? ` where ${where.map(([c, , op], i) => `"${c}" ${op} $${i + 1}`).join(" and ")}` : "";
         const lim = window || (opt.cap !== undefined ? ` limit ${opt.cap}` : "");
         const sql = `select ${list.join(", ")} from public."${table}"${cond}${order.length ? ` order by ${order.join(", ")}` : ""}${lim}`;
         return db.query<Record<string, unknown>>(sql, where.map(([, v]) => v)).then((r) => ok({ data: r.rows, error: null }), (e) => ok({ data: null, error: { message: (e as Error).message } })).catch(bad);

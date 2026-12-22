@@ -74,6 +74,18 @@ describe("the organization's key: S only (REQ-KEY-04, AC-74)", () => {
     expect(JSON.stringify(bad.body)).not.toContain("short key");
     expect(await n(`provider_keys where profile_id = $1`, [p])).toBe(0);
   });
+  it("a key that is not of the profile's provider is refused 422 with the rule, never the value, and nothing is stored (ADR-010 point 3)", async () => {
+    as(U.stephen); const p = await cloud(); const wrong = "not-a-provider-key-" + "w".repeat(30);
+    await q(`update profiles set adapter = 'anthropic', endpoint = 'https://api.anthropic.com/v1/messages', paid = true, est_cost_usd = 0.05 where id = $1`, [p]);
+    const r = await orgKey(p, { key: wrong, requestId: randomUUID() });
+    expect(r).toMatchObject({ status: 422, body: { error: "UNPROCESSABLE", reason: "core:input_shape", message: expect.stringMatching(/a key of this profile's provider: it starts with sk-/) } });
+    expect(JSON.stringify(r.body).includes(wrong)).toBe(false);
+    as(U.pending);   // the authority's refusal stays the answer to a person who is not admitted
+    expect(await orgKey(p, { key: wrong, requestId: randomUUID() })).toMatchObject({ status: 403, body: { reason: "core:not_admitted" } });
+    expect(await n(`provider_keys where profile_id = $1`, [p])).toBe(0);
+    as(U.stephen);
+    expect((await orgKey(p, { key: KEY, requestId: randomUUID() })).status).toBe(200);
+  });
   it("without a key-encryption key S's save and removal answer core:key_unavailable (503) and store nothing; the rest serves", async () => {
     as(U.stephen); const p = await cloud();
     for (const k of Object.keys(KEK)) delete process.env[k];

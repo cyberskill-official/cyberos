@@ -12,6 +12,7 @@ export const anthropic: CloudAdapter = {
   label: "Anthropic Messages API",
   host: "api.anthropic.com",
   defaultEndpoint: "https://api.anthropic.com/v1/messages",
+  keyShape: { pattern: /^sk-/, words: "it starts with sk-" },
   headers: (key) => ({ "x-api-key": key, "anthropic-version": ANTHROPIC_VERSION }),
   buildBody: ({ model, system, user, maxTokens }) => ({
     model, system, messages: [{ role: "user", content: user }], max_tokens: maxTokens, temperature: 0,

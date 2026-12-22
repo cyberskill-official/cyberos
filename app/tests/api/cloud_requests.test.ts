@@ -103,6 +103,27 @@ describe("the source and the cap (REQ-KEY-01, REQ-KEY-05; AC-KEY-02)", () => {
   });
 });
 
+describe("no key-encryption key (REQ-KEY-07; keys01-review-lows L3)", () => {
+  it("a request on a cloud profile is refused sdd:key_unavailable in the answer: nothing is sent, the reservation is released, a repeat answers the same", async () => {
+    const p = await cloud(); await save(p, ORG, U.stephen, "organization"); await capRoom(1000);
+    for (const k of Object.keys(KEK)) delete process.env[k];
+    try {
+      stub.requests.length = 0; const requestId = randomUUID();
+      const r = await ask(MEMBER2, p, { requestId });
+      expect(r).toMatchObject({ status: 423, body: { status: "refused", reason: "sdd:key_unavailable" } });
+      expect(deferred).toHaveLength(0);
+      expect(stub.requests).toHaveLength(0);
+      expect(await job(r.body.job_id)).toMatchObject({ status: "refused", refusal_reason: "key_unavailable" });
+      expect((await reservations(r.body.job_id)).map((x) => x.status)).toEqual(["released"]);
+      const again = await res(requestRoute(req("POST", { conversationId: r.body.request.conversation_id, profileId: p, requestId })));
+      expect(again).toMatchObject({ status: 423, body: { status: "refused", reason: "sdd:key_unavailable", job_id: r.body.job_id } });
+      expect((await q(`select 1 from provider_keys where profile_id = $1 and state = 'saved'`, [p])).rows).toHaveLength(1);   // the saved key stays
+      as(U.pending);   // the database's own checks come first: a person who is not a member learns nothing
+      expect((await res(requestRoute(req("POST", { conversationId: r.body.request.conversation_id, profileId: p, requestId: randomUUID() })))).status).toBe(404);
+    } finally { Object.assign(process.env, KEK); }
+  });
+});
+
 describe("isolation (REQ-KEY-01, REQ-KEY-06; AC-KEY-04)", () => {
   it("member B never uses member A's key: B has none and the organization has none, so B is refused; with the organization's, B uses that", async () => {
     const p = await cloud(); await allow(p);
