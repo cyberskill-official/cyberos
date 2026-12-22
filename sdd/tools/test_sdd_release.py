@@ -723,7 +723,8 @@ class Workflow(unittest.TestCase):
         for job in (n, b, self.archive): self.assertIn("persist-credentials: false", job)
         # the full ref, so a tag named origin/<branch> cannot shadow the branch; the branch is the repository's default
         # branch, and the tagged commit's sdd.toml lists it (DEC-453)
-        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"', n)
+        # pr493-review-lows L-1: the commit is on the branch's first-parent line, so a commit merged in from another branch is refused
+        self.assertIn('git rev-list --first-parent "refs/remotes/origin/$DEFAULT_BRANCH" | grep -Fx -- "$GITHUB_SHA" >/dev/null', n)
         self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", n)
         self.assertIn('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c', n)
         self.assertNotIn("sdd/tools/sdd_config.py", n)
@@ -784,20 +785,43 @@ class Workflow(unittest.TestCase):
 
     def test_the_notes_start_at_the_newest_release_tag_never_a_candidate_or_stray_tag(self):
         b = self.names
-        script = b[b.index("tags=$(git tag -l"):b.index('          { echo "version=$v"')]
+        script = b[b.index("tags=$(git tag -l"):b.index('          echo "notes_from=$from"')]
         repo = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, repo)
+        temp = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, temp)
         g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True).stdout.strip()
         g("init", "-q"); g("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "--allow-empty", "-m", "a")
-        def start(*tags):
+        def run(published, cwd):
+            (temp / "published.txt").write_text("".join(f"{t}\n" for t in published))
+            env = {**os.environ, "GITHUB_SHA": g("rev-parse", "HEAD"), "RUNNER_TEMP": str(temp)}
+            return subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$from"'], cwd=cwd, env=env, capture_output=True, text=True)
+        def start(*tags, published=None):
             for t in tags: g("tag", "-f", t)
             g("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "--allow-empty", "-m", "b")
-            env = {**os.environ, "GITHUB_SHA": g("rev-parse", "HEAD")}
-            r = subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$from"'], cwd=repo, env=env, capture_output=True, text=True)
+            r = run(tags if published is None else published, repo)
             self.assertEqual(r.returncode, 0, r.stderr); return r.stdout.strip()
         self.assertEqual(start(), "ef1722a7d2c1215abf018820ae602317807ddab4")   # no release yet
         self.assertEqual(start("sdd-v1.0.0-candidate.1", "sdd-v1.0.0-candidate", "sdd-v1.0.0-rc1", "sdd-v1.0"), "ef1722a7d2c1215abf018820ae602317807ddab4")
         self.assertEqual(start("sdd-v1.0.0"), "sdd-v1.0.0")
-        self.assertEqual(start("sdd-v1.0.10", "sdd-v1.0.9", "sdd-v1.1.0-candidate.2"), "sdd-v1.0.10")
+        self.assertEqual(start("sdd-v1.0.10", "sdd-v1.0.9", "sdd-v1.1.0-candidate.2", published=("sdd-v1.0.0", "sdd-v1.0.10", "sdd-v1.0.9")), "sdd-v1.0.10")
+        # candidate-numbering-lows, ver01-review-lows L-3: a stray or refused tag with a higher number (no successful run)
+        # never starts the notes; the newest published release does
+        self.assertEqual(start("sdd-v1.0.99", published=("sdd-v1.0.0", "sdd-v1.0.10", "sdd-v1.0.9")), "sdd-v1.0.10")
+        # a failed tag listing fails the step (its own assignment): never the Gate 1 subject fallback
+        r = run(("sdd-v1.0.10",), temp)   # not a git repository: git tag -l exits 128
+        self.assertNotEqual(r.returncode, 0); self.assertNotIn("ef1722a7d2c1215abf018820ae602317807ddab4", r.stdout)
+
+    def test_the_verify_job_reads_the_signer_line_as_the_installer_does(self):   # pr493-review-lows N-1
+        v = self.verify
+        script = v[v.index("n=$(/usr/bin/grep -c -v"):v.index('allowed="$RUNNER_TEMP/allowed_signers"')] + 'printf "%s|" "$keys"\n'
+        d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, d); (d / "app/installer").mkdir(parents=True)
+        def keys(text):
+            (d / "app/installer/signer.pub").write_text(text)
+            r = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=d, capture_output=True, text=True)
+            return r.stdout if r.returncode == 0 else None
+        self.assertEqual(keys("# the pinned signer\n  ssh-ed25519 AAAA key  \n"), "ssh-ed25519 AAAA key|")
+        self.assertEqual(keys("   # an indented comment\n\n\tssh-ed25519 AAAA key\t\n"), "ssh-ed25519 AAAA key|")
+        for text in ("# only comments\n", "ssh-ed25519 A one\nssh-ed25519 B two\n", ""):
+            with self.subTest(text=text): self.assertIsNone(keys(text))
 
     def test_the_tag_names_a_release_or_a_numbered_candidate(self):
         # DEC-247: sdd-vX.Y.Z or sdd-vX.Y.Z-candidate.N (N 1 to 999999, no leading zero); the step's own parsing, run
