@@ -102,6 +102,8 @@ describe("the organization's key: S only (REQ-KEY-04, AC-74)", () => {
       as(U.pending); expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { reason: "core:not_admitted" } });
       as(U.stephen);
       expect((await memberKeys(p, { allowed: true, statementSha256: await statementSha(), requestId: randomUUID() })).status).toBe(200);
+      // the member-key permission needs no key-encryption key: S allows and withdraws member keys (review of N2b, M-2)
+      expect((await memberKeys(p, { allowed: false, requestId: randomUUID() })).status).toBe(200);
     } finally { Object.assign(process.env, KEK); }
   });
 });

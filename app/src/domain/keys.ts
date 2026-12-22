@@ -75,7 +75,9 @@ export function unseal(sealed: Sealed, s: SlotIdentity, kek: Buffer): string | n
 /** The configured key-encryption keys, or null: none configured, or a malformed value (reported by its name only, never its value).
  *  Null makes a save and a removal of a key answer core:key_unavailable while the application serves (REQ-KEY-07); they check the
  *  authority first (sm2 C-8, DEC-416). A request that would use a key is refused sdd:key_unavailable (providers/index.ts
- *  answerWithoutKeks). S's member-key permission reads and writes no key, so it does not need one. */
+ *  answerWithoutKeks). S's member-key permission encrypts and decrypts no key, so it does not need one: S can
+ *  allow member keys and withdraw them, which removes the stored member keys (tests/api/keys_authority). REQ-KEY-07 and ADR-010 point 2
+ *  say "every key action"; that clause is open for the next revision of the approved text (review of N2b, M-2). */
 export function configuredKeks(env: Record<string, string | undefined> = process.env): ProviderKeks | null {
   try { return providerKeyEncryptionKeys(env); }
   catch (e) {
@@ -90,8 +92,9 @@ export function requireKeyShape(v: unknown): string {
   if (typeof v !== "string" || !/^[\x21-\x7e]{20,512}$/.test(v)) throw new DomainError("UNPROCESSABLE", "[core:input_shape] key must be one line of 20 to 512 printable characters without spaces");
   return v;
 }
-/** The shape that the profile's adapter asks of a key (ADR-010 point 3; keys01-review-lows L9), so that a password or another
- *  provider's key is refused here, before it is stored and sent to the provider. The error names the rule, never the value. An
+/** The shape that the profile's adapter asks of a key (ADR-010 point 3; keys01-review-lows L9), so that a password or a key
+ *  of a clearly different form is refused here, before it is stored and sent to the provider. The rule is a loose one: a key of
+ *  another provider that has the same first characters passes, and the provider then refuses it. The error names the rule, never the value. An
  *  unknown profile, a profile without a known adapter and an actor who is not admitted go on to save_provider_key, which refuses
  *  them: only an admitted person learns the rule of the profile's provider. */
 async function requireAdapterShape(db: SupabaseClient, a: { profileId: string; key: string; actorId: string }): Promise<void> {
@@ -141,7 +144,7 @@ async function admitted(db: SupabaseClient, actorId: string): Promise<boolean> {
 }
 export type RemoveKeyResult = { status: "removed"; state: "removed"; removed_at: string } | { status: "none"; state: "none" } | KeyRefused;
 /** Removes a slot's key: by its owner (removed_by_owner) or, for one member's key, by S (removed_by_s). With no key-encryption key
- *  every key action is unavailable (REQ-KEY-07; ADR-010 point 2), so the removal answers core:key_unavailable. But the authority comes
+ *  the removal is unavailable, as a save is (REQ-KEY-07; ADR-010 point 2), and it answers core:key_unavailable. But the authority comes
  *  first (DEC-416): the application checks it in the order of remove_provider_key, and a person without the authority gets the 403. */
 export async function removeKey(db: SupabaseClient, a: { profileId: string; ownerKind: OwnerKind; ownerUser: string | null; cause: "removed_by_owner" | "removed_by_s"; actorId: string; requestId: string },
                                 keks: ProviderKeks | null = configuredKeks()): Promise<RemoveKeyResult> {
