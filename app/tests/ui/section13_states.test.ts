@@ -24,7 +24,9 @@ import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/delive
 import CapabilitiesPage from "@/app/projects/[projectId]/capabilities/page";
 import RootLayout from "@/app/layout";
 import AdminPage from "@/app/admin/page";
-import { RecoveryConfirm } from "@/app/admin/AdminActions";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { RecoveryConfirm, recoveryStep } from "@/app/admin/AdminActions";
 import { POST as maintenancePost } from "@/app/api/v1/admin/maintenance/route";
 import { POST as packagesPost } from "@/app/api/v1/projects/[projectId]/packages/route";
 import { overrideByAct } from "../god-override-step";
@@ -197,8 +199,20 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(admin0).toMatch(/<button aria-expanded="false" aria-controls="recovery-confirm" disabled=""[^>]*>Start recovery \(read-only\)<\/button>/);
     expect(admin0).not.toContain("Confirm: start recovery");
     const confirm = renderToStaticMarkup(createElement(RecoveryConfirm, { reason: "restoring", busy: false, onConfirm: () => {}, onCancel: () => {} }));
-    expect(confirm).toContain('<p id="recovery-confirm-text">Recovery makes the system read-only for every person: each write is refused until you end it. Every page shows this reason: restoring</p>');
+    expect(confirm).toContain('<p id="recovery-confirm-text">Recovery makes the system read-only for every person. The system refuses each write until you end recovery. Every page shows your reason: restoring</p>');
     expect(confirm).toMatch(/<button aria-describedby="recovery-confirm-text">Confirm: start recovery<\/button> <button>Cancel<\/button>/);
+    // only Confirm sends (N2 review L-2): Start opens or closes the step; Cancel, a changed reason, or Confirm with no step open send nothing
+    expect(recoveryStep(false, "start")).toEqual({ asking: true, send: false });
+    expect(recoveryStep(true, "start")).toEqual({ asking: false, send: false });
+    expect(recoveryStep(true, "confirm")).toEqual({ asking: false, send: true });
+    expect(recoveryStep(false, "confirm")).toEqual({ asking: false, send: false });
+    for (const e of ["cancel", "edit"] as const) expect(recoveryStep(true, e)).toEqual({ asking: false, send: false });
+    // and the control goes through the rule: the one send(true) is the rule's send, and Start calls the rule
+    const all = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
+    const at = all.indexOf("export function MaintenanceControl"); const src = all.slice(at, all.indexOf("\nexport function", at + 1));
+    expect(src.match(/send\(true\)/g)).toHaveLength(1);
+    expect(src).toContain("if (n.send) send(true);");
+    expect(src).toContain('onClick={() => step("start")}>Start recovery');
     const on = await res(maintenancePost(req("POST", { active: true, reason: "restoring after a bad migration", requestId: rid() })));
     expect(on.status).toBe(200); expect(on.body.status).toBe("set");
     as(U.demo);

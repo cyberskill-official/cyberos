@@ -38,7 +38,7 @@ describe("organization administration screens (audit4-F053)", () => {
   it("S sees the seed load panel; before the handover load it says not loaded (AC-19, 0098)", async () => {
     as(U.stephen);
     const html = await admin();
-    expect(html).toContain("<p>This product&#x27;s own records, loaded once.</p>");   // not the heading again (ux01-08-review-lows)
+    expect(html).toContain("<p>The seed holds the records of this product. The organization owner loads it once.</p>");   // not the heading again (ux01-08-review-lows)
     expect(html).not.toContain("(T-SETUP01-02)");
     expect(html).toContain("Not loaded. The seed is loaded once, by the organization owner, with the load script at handover");   // T-DAY01-09 (DEC-314, Q5)
   });
