@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { openLocalAt, seed, U } from "../db";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { main } from "../../installer/cli.mjs";
+import { refusal } from "../../installer/refusals.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
@@ -329,8 +330,8 @@ describe("a fault after apply, and the restore procedure", () => {
     db = await installationAt("0093");
     const own = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, during(true));
     expect(own.code).toBe(1);
-    expect(own.report.outcome).toBe("upgraded and deployed; the open recovery window is not this upgrade's (S's or another run's); left open");
-    expect(own.out).toMatch(/FAIL recovery flag off: the open recovery window is not this upgrade's \(S's or another run's\); left open/);
+    expect(own.report.outcome).toBe(`upgraded and deployed; ${refusal("window_not_own")}`);
+    expect(own.out).toContain("FAIL recovery flag off: [installer:window_not_own] The open recovery window is not this upgrade's: the organization owner or another run opened it, so the upgrade leaves it open.");
     expect((await db.query<{ reason: string }>(`select reason from maintenance_windows where ended_at is null`)).rows.map((x) => x.reason)).toEqual(["S incident"]);
   });
   it("a push that fails after it started keeps the flag on and prints the procedure", async () => {
@@ -419,6 +420,26 @@ describe("the upgrade stops before apply, the flag cleared and nothing changed",
     expect(await openWindows(db)).toBe(0);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.filter((n) => n <= "0093_~").length);
     expect(w.state.deployed).toBe(false);
+  });
+  // dist01-06-review-lows: the clear reads the open window and ends it in one transaction under the lock set_maintenance takes, so
+  // the organization owner cannot end the upgrade's window and open their own between the read and the clear
+  it("clears its own window in one transaction that holds the window table's lock from the read to the clear", async () => {
+    const db = await installationAt("0093");
+    const seen: string[] = [];
+    const r = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, (x) => {
+      const connect = x.io.connect!;
+      x.io.connect = (url, o) => {
+        const c = connect(url, o) as { query: (s: string, p?: unknown[]) => Promise<unknown> };
+        const q = c.query;
+        c.query = async (sql: string, params?: unknown[]) => { seen.push(sql.includes("set_maintenance") ? `set_maintenance ${params?.[0]}` : sql); return q(sql, params); };
+        return c as never;
+      };
+    });
+    expect(r.code).toBe(0);
+    const at = seen.lastIndexOf("set_maintenance false");
+    expect(seen.slice(at - 3, at + 2)).toEqual(["begin", "lock table maintenance_windows in exclusive mode",
+      "select reason from maintenance_windows where ended_at is null", "set_maintenance false", "commit"]);
+    expect(await openWindows(db)).toBe(0);
   });
   it("when S opens a recovery window while the backup is taken: the upgrade does not adopt it, nor clear it", async () => {
     const db = await installationAt("0093");
