@@ -255,6 +255,15 @@ export const PRIMARY_ACTIONS: PrimaryRow[] = [
   { screen: "my-account", viewer: "member", when: "one of your direction tokens is valid", action: "Revoke the first valid token" },
   { screen: "my-account", viewer: "member", when: "none of your direction tokens is valid", action: null },
 ];
+/** Acts of a role that no screen marks primary, and that help must name with the role (REQ-DAY-07; review of N2b, L-5): the screen,
+ *  the viewer, the act in words, and the words of each control of the act. tests/ui/roles compares the controls with the screens. */
+export type OtherAct = { screen: Screen; viewer: Viewer; action: string; controls: string[] };
+export const OTHER_ACTS: OtherAct[] = [
+  { screen: "organization", viewer: "organization owner", action: "Create a project and choose its approver", controls: ["Create project", "Appoint approver"] },
+  { screen: "organization", viewer: "organization owner", action: "Designate the evidence reviewer", controls: ["Designate evidence reviewer"] },
+  { screen: "project", viewer: "project approver", action: "Add or remove members and pause AI assistance", controls: ["Add member", "Remove from project", "Pause AI"] },
+  { screen: "package", viewer: "project approver", action: "Pause external work", controls: ["Pause external work"] },
+];
 /** The declared act for this screen, viewer and state, or null; throws when the table declares no such row. */
 export function primaryAction(screen: Screen, viewer: Viewer, when: string): string | null {
   const row = PRIMARY_ACTIONS.find((r) => r.screen === screen && r.viewer === viewer && r.when === when);

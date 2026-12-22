@@ -1,7 +1,7 @@
 // The roles and what each sees up front (spec REQ-DAY-01, REQ-DAY-02; plan §19 "Declared once"; DEC-248: declared once, beside the
 // glossary). The first-run panel, help's roles part, the example and the collapse by role read this file only; tests/ui/roles
 // compares each screen's up-front tabs with ROLE_LAYOUT. Nothing here reads or writes a record.
-import { PRIMARY_ACTIONS, SCREEN_WORDS, type PrimaryRow, type Screen } from "@/ui/steps";
+import { OTHER_ACTS, PRIMARY_ACTIONS, SCREEN_WORDS, STAGES, type OtherAct, type PrimaryRow, type Screen } from "@/ui/steps";
 import { NOTHING_OFFERED, TERMS, explainOf } from "@/ui/terms";
 
 export type RoleId = "member" | "project-approver" | "evidence-reviewer" | "approver-work-reviewer" | "organization-owner" | "rule-override";
@@ -19,8 +19,8 @@ export type Role = {
   words: string;
   /** The glossary term whose sentence explains the role (REQ-DAY-01: one sentence taken from the glossary). */
   term: string;
-  /** What the role does and on which screens, for help's roles part (REQ-DAY-07): built from the rows of the primary-action table
-   *  for the role (actsOf), so help cannot say what the screens do not. The rule-override right has no row: its words are the ones
+  /** What the role does and on which screens, for help's roles part (REQ-DAY-07): built from the rows of the primary-action table,
+   *  of the stages and of the other acts (steps.ts) for the role (actsOf), so help cannot say what the screens do not. The rule-override right has no row: its words are the ones
    *  that My work's first-run panel shows (ui/FirstRun.tsx). */
   does: string;
   /** The role while what `does` names is not offered (review round 2, L1): `does` and the up-front layout of ROLE_LAYOUT hold while
@@ -28,21 +28,26 @@ export type Role = {
   alone?: { does: string; layout: Partial<Record<LayoutScreen, string[]>>; unless: string };
 };
 
-/** The main acts of the rows, by screen, in the table's order: "On Revision: Approve this plan. On Delivery: ...". */
-function actsOf(rows: (r: PrimaryRow) => boolean): string {
+/** The acts of the viewers, by screen: the main acts in the table's order, then the other acts. The package's row only names the
+ *  stages, so its acts are the ones of the stages whose actor is a viewer. "On Revision: Approve this plan. On Delivery: ...". */
+const actsOf = (...viewers: string[]) => actsIn((r) => viewers.includes(r.viewer), (a) => viewers.includes(a.viewer),
+  Object.values(STAGES).flatMap((s) => (s.action && s.actor && viewers.includes(s.actor) ? [s.action] : [])));
+function actsIn(rows: (r: PrimaryRow) => boolean, others: (a: OtherAct) => boolean = () => false, stageActs: string[] = []): string {
   const by = new Map<Screen, string[]>();
-  // the package's row names the declaration of its act in brackets, which is not a reader's word
-  for (const r of PRIMARY_ACTIONS) if (r.action && rows(r)) by.set(r.screen, [...(by.get(r.screen) ?? []), r.action.replace(/ \([A-Z]+\)$/, "")]);
+  const add = (s: Screen, ...acts: string[]) => { if (acts.length) by.set(s, [...(by.get(s) ?? []), ...acts]); };
+  for (const r of PRIMARY_ACTIONS) if (r.action && r.screen !== "package" && rows(r)) add(r.screen, r.action);
+  add("package", ...stageActs);
+  for (const a of OTHER_ACTS) if (others(a)) add(a.screen, a.action);
   return [...by].map(([s, acts]) => `On ${SCREEN_WORDS[s]}: ${acts.join("; ")}.`).join(" ");
 }
 
 export const ROLES: Role[] = [
-  { id: "member", words: "Member", term: "Member", does: actsOf((r) => r.viewer === "member" || r.viewer === "submitter") },
-  { id: "project-approver", words: "Project approver", term: "Project approver", does: actsOf((r) => r.viewer === "project approver") },
-  { id: "evidence-reviewer", words: "Evidence reviewer", term: "Evidence reviewer", does: actsOf((r) => r.viewer === "evidence reviewer") },
+  { id: "member", words: "Member", term: "Member", does: actsOf("member", "submitter") },
+  { id: "project-approver", words: "Project approver", term: "Project approver", does: actsOf("project approver") },
+  { id: "evidence-reviewer", words: "Evidence reviewer", term: "Evidence reviewer", does: actsOf("evidence reviewer") },
   { id: "approver-work-reviewer", words: "Reviewer of the approver's work", term: "Reviewer of the approver's work",
-    does: actsOf((r) => r.viewer === "member" && /review recorded|member reviewed/.test(r.when)) },
-  { id: "organization-owner", words: "Organization owner", term: "Organization owner", does: actsOf((r) => r.viewer === "organization owner"),
+    does: actsIn((r) => r.viewer === "member" && /review recorded|member reviewed/.test(r.when)) },
+  { id: "organization-owner", words: "Organization owner", term: "Organization owner", does: actsOf("organization owner"),
     // the core-only form, while the Projects tab (SDD's) is not offered (T-MOD01-03, review round 2, L1)
     alone: { does: "Admits people and ends their admission, keeps the AI and maintenance settings, and switches modules on or off, on Organization.",
       layout: { frame: ["My work"], organization: ["People", "Modules"] }, unless: "/admin?tab=projects" } },
