@@ -276,8 +276,9 @@ export default async function AdminPage(props?: AdminProps) {
         </Panel>
       </section>}
       {sl && "data" in sl && <Panel title="Seed load">
-        {/* the sentence says what the seed is, not the heading again; the task id stays out of the screen (ux01-08-review-lows) */}
-        <p>The seed holds the records of this product. The organization owner loads it once.</p>
+        {/* the sentence says what the seed is, not the heading again; who loads it is said once, below (review L-7 of N2); the task id
+            stays out of the screen (ux01-08-review-lows) */}
+        <p>The seed holds the records of this product.</p>
         {sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>
           : <p>Not loaded. The seed is loaded once, by the organization owner, with the load script at handover; this page then shows it.</p>}
       </Panel>}
