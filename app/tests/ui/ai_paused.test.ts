@@ -77,7 +77,7 @@ describe("a followed request ended by a pause or a profile change is shown with 
       expect(wordingProblems({ headings: [], buttons: [], text: visible(html) })).toEqual([]);
     }
     // an interruption is said in words, never by its event code
-    const interrupted = renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "waiting", state: "waiting", reason: null, availability: [{ at: "t", event: "lease_lapsed", detail: "" }] } }));
+    const interrupted = renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "queued", state: "waiting", reason: null, availability: [{ at: "t", event: "lease_lapsed", detail: "" }] } }));
     expect(interrupted).toContain(`Interruptions: ${interruptionText("lease_lapsed")}.`);
     expect(interrupted).not.toContain("lease_lapsed");
     for (const e of AVAILABILITY_EVENTS) expect(wordingProblems({ headings: [], buttons: [], text: interruptionText(e) })).toEqual([]);
