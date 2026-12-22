@@ -34,7 +34,10 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
       {ACT_APPROVAL_STATE_TEXT[a.approval_state] && <p data-act-approval-state={a.approval_state}>{ACT_APPROVAL_STATE_TEXT[a.approval_state]}</p>}
       {/* The server gives the use state of an applied act that a later request uses (state audit of T-GOD02-08, M-1). */}
       {ACT_USE_STATE_TEXT[a.use_state] && <p data-act-use-state={a.use_state}>{ACT_USE_STATE_TEXT[a.use_state]}{a.used_at ? ` (${when(a.used_at)})` : ""}</p>}
-      <Panel title="Who acts">
+      {/* who acts belongs to the statement's head, so the five parts of REQ-GOD-04 are the screen's five sections (structure rule:
+          at most five; found by the local e2e run of N2) */}
+      <section className="cs-card app-flat app-panel" aria-labelledby="who-acts">
+        <p id="who-acts"><strong>Who acts</strong></p>
         <ul>
           {/* each name in the same bounded span as the statement's, so a name cannot pass as the fallback or the agent wording (review round 12, L4) */}
           <li>Holder: <Name text={a.holder} />{a.holder_kind === "service" ? ", an agent" : ""}</li>
@@ -47,7 +50,7 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
         </ul>
         {headLines.shown.map((l, i) => <p key={i}><Line title={null} text={l} /></p>)}
         <Detail title={null} lines={headLines.detail} />
-      </Panel>
+      </section>
       {parts.map((p) => {
         const l = shownLines(p.title, p.lines);
         return (
