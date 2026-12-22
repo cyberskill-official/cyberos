@@ -141,7 +141,8 @@ describe("full separation: the proof control follows the proof that counts (plan
     const run = await t.run(k, rev, D);
     const sub = await t.submit(pkg, rev, B, { declared: [D], runs: [run] });
     await t.prove(run, B);                                               // the submitter's proof: it does not count
-    const control = `<button aria-label="Record proof for run ${run.slice(0, 8)}"`;
+    const control = `<button aria-label="Record proof for 1. `;   // the run by its place and name, never its id (review M-4 of N2)
+    void run;
     as(B);
     let html = await deliveryPage(project, pkg, sub.delivery);
     expect(html).toContain(`${UNCOUNTED_PROOF_TEXT.lead}: ${UNCOUNTED_PROOF_TEXT.reasons.submitter}.`);

@@ -26,7 +26,9 @@ const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: ne
 const UNIT = "app/src/generated.ts";
 let pkg: string; let delivery: string; let named: string; let unnamed: string;
 const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: delivery }) }));
-const control = (run: string) => `aria-label="Proof verdict for run ${run.slice(0, 8)}"`;
+// the one named run, by its place and name, never its id (review M-4 of N2); the unnamed run never has a control
+const NAMED = "1. clean-regeneration run recorded by ";
+const control = (_run: string) => `aria-label="Proof verdict for ${NAMED}`;
 const proofItems = async (actor: string) => ((await q("resume_view", [actor])) as unknown as { projects: Array<{ project_id: string; waiting: Array<{ kind: string; label: string; href: string }> }> })
   .projects.find((p) => p.project_id === state.project)!.waiting.filter((w) => w.kind === "proof");
 const post = (run: string, verdict: string, notes: string, units: string[]) => {
@@ -63,14 +65,19 @@ describe("a regeneration proof is recorded on the delivery page (AC-61)", () => 
   it("lists the run the version names and offers the proof control to the evidence reviewer only, never to the run's creator", async () => {
     as(R);
     const html = await page();
-    expect(html).toContain(`run ${named.slice(0, 8)} (clean-regeneration) for commit p1`);
+    const who = html.match(/Proof verdict for 1\. clean-regeneration run recorded by ([^"]+)"/)?.[1] ?? "";
+    expect(who).not.toBe("");
+    const name = `${NAMED}${who}`;
+    expect(html).toContain(`${name}, for commit p1`);
     expect(html).toContain(control(named));
-    expect(html).toContain(`<button aria-label="Record proof for run ${named.slice(0, 8)}">Record proof</button>`);   // names its run (review round 1)
-    expect(html).toContain(`aria-label="Proof notes for run ${named.slice(0, 8)}"`);
-    expect(html).toMatch(new RegExp(`aria-label="Generated units the proof of run ${named.slice(0, 8)} covers"[^>]*>.*<option value="${UNIT}">`));
-    const item = html.slice(html.indexOf(`run ${named.slice(0, 8)} (`));
+    expect(html).toContain(`<button aria-label="Record proof for ${name}">Record proof</button>`);   // names its run (review round 1)
+    expect(html).toContain(`aria-label="Proof notes for ${name}"`);
+    expect(html).toMatch(new RegExp(`aria-label="Generated units the proof of ${name.replace(/[.]/g, "\\.")} covers"[^>]*>.*<option value="${UNIT}">`));
+    expect(html).not.toContain(named.slice(0, 8));     // no run identifier on the screen (REQ-UI-05 (4))
+    expect(html).not.toContain(unnamed.slice(0, 8));
+    expect(html.match(/Proof verdict for /g)).toHaveLength(1);
+    const item = html.slice(html.indexOf(`${name}, for `));
     expect(item.slice(0, item.indexOf("</li>"))).not.toMatch(/\b(C|DEC|AC|REQ)-\d/);   // plain words on screen (REQ-UI-02)
-    expect(html).not.toContain(control(unnamed));      // a run the version does not name has no control here
     for (const who of [U.demo, U.stephen]) {          // the run's creator; a member who is not the evidence reviewer
       as(who); expect(await page()).not.toContain(control(named));
     }

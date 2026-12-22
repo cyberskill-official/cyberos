@@ -7,7 +7,7 @@ import { StageLine } from "@/ui/StageLine";
 import { loadPackageStage } from "@/ui/stage";
 import { CriterionTable } from "./CriterionTable";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
-import { ReviewActions, type GeneratedScopeContext } from "./ReviewActions";
+import { ReviewActions, placedRun, type GeneratedScopeContext } from "./ReviewActions";
 import { ProofActions, type NamedRun } from "./ProofActions";
 import type { GeneratedScope } from "@/domain/deliveries";
 import type { EvidenceReviewer } from "@/domain/membership";
@@ -66,7 +66,7 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
       {!decided && gs.generated_units.length > 0 && noNamedRun(gs.runs) && <p>Blocker if generated scope applies: <strong>no regeneration run this version names is recorded for output {outputRef}</strong>
         {gs.runs.length > 0 && <> (the runs below match it but are not named; delivery acceptance (Gate 2) cites only a named run, and a new version can name one)</>}.</p>}
       {/* each run of this output: whether this version names it (DEC-133: only a named run is cited), who recorded it and its scope (AC-29) */}
-      {gs.runs.length > 0 && <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}, recorded by {r.recorded_by}:{" "}
+      {gs.runs.length > 0 && <ul>{gs.runs.map((r, i) => <li key={r.id}>{placedRun(r, i)}, for {r.output_commit}:{" "}
             {runStanding(r, decided?.run_manifest_id) === "named" ? "named by this version" : runStanding(r, decided?.run_manifest_id) === "cited" ? "cited by the decision"
               : <em>not named by this version (counted only if its submitter or a declared human recorded it before the submission)</em>};{" "}
             {r.to_acknowledge && <><strong>not counted, and the approver acknowledges it before accepting</strong>;{" "}</>}
@@ -153,12 +153,12 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               <ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>}
           <GeneratedScopeInfo gs={s.generated_scope} decided={s.decision?.generated_scope ?? null} outputRef={s.output_ref} />
           {/* REQ-J05-08 (AC-61): the runs this version names; beside each without a proof by the evidence reviewer, the proof control for that reviewer */}
-          {s.named_runs.length > 0 && <><h3>Runs and proofs</h3><ul>{s.named_runs.map((r) => (
-            <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}){r.output_commit ? ` for ${r.output_commit}` : ""}, recorded by {r.recorded_by}:{" "}
+          {s.named_runs.length > 0 && <><h3>Runs and proofs</h3><ul>{s.named_runs.map((r, i) => (
+            <li key={r.id}>{placedRun(r, i)}{r.output_commit ? `, for ${r.output_commit}` : ""}:{" "}
               {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by {prover} {r.proof.assessor} ({when(r.proof.at)})</>
                 : r.uncounted_proof ? <>proof <strong>{r.uncounted_proof.verdict}</strong> by {prover} {r.uncounted_proof.assessor} ({when(r.uncounted_proof.at)}) <em>{UNCOUNTED_PROOF_TEXT.lead}{r.uncounted_proof.reason ? `: ${UNCOUNTED_PROOF_TEXT.reasons[r.uncounted_proof.reason]}` : ""}.</em></>
                 : <em>no proof by {prover} yet</em>}
-              {r.can_prove && <ProofActions run={r} generatedUnits={s.generated_scope.generated_units} primary={primaryProof(s) === r.id} />}</li>))}</ul></>}
+              {r.can_prove && <ProofActions run={r} place={i} generatedUnits={s.generated_scope.generated_units} primary={primaryProof(s) === r.id} />}</li>))}</ul></>}
           {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}
           {/* one person (REQ-TEAM-03): the independent review of this exact version stands in for the other member's review */}

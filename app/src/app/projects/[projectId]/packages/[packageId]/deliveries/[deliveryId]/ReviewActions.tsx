@@ -21,9 +21,11 @@ export type GeneratedScopeContext = { coverage_version: string; generated_units:
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
 /** A run in a sentence or an option: its kind and who recorded it, never its identifier (REQ-UI-05 (4); ux01-04-review-lows). */
 export const runName = (r: Pick<ScopeRun, "kind" | "recorded_by">) => `${r.kind} run recorded by ${r.recorded_by}`;
+/** A run in a list: its place number first, then its name (review M-4 and L-3 of N2), so runs of the same kind and recorder differ. */
+export const placedRun = (r: Pick<ScopeRun, "kind" | "recorded_by">, i: number) => `${i + 1}. ${runName(r)}`;
 /** One regeneration run offered for the proof: its place in the list, what recorded it, its output and its assessment. */
 export const runOption = (r: Pick<ScopeRun, "kind" | "recorded_by" | "output_commit" | "assessment">, i: number) =>
-  `${i + 1}. ${runName(r)} → ${r.output_commit ?? "no output commit"}${r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}`;
+  `${placedRun(r, i)} → ${r.output_commit ?? "no output commit"}${r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}`;
 export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, isApprover, canAccept, member = true, needsReview, reviewPrimary, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed, oneCase = false }: {
   deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean;
   /** false for a GOD holder who is no member and reads the screen only to accept for the organization owner (D-083; 0185) */
@@ -136,9 +138,9 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
                 {gsBlockers.length > 0 && <><br /><small>The proof would be refused: {gsBlockers.join("; ")}.{evidenceOverride ? "" : " Only a recorded override of evidence sufficiency stands in for it."}</small></>}</span>}<br />
           {toAcknowledge.length > 0 && <><small>Runs of this output that delivery acceptance (Gate 2) does not count (neither named nor recorded by the submitter or a declared human)
             worked on tasks outside the approved revision. They do not block, but you acknowledge each before accepting; this is not an override and does not count them:</small>
-            {toAcknowledge.map((r) => <span key={r.id}><br /><label><input type="checkbox" checked={acked.includes(r.id)}
+            {toAcknowledge.map((r, i) => <span key={r.id}><br /><label><input type="checkbox" checked={acked.includes(r.id)}
               onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
-              {runName(r)}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
+              {placedRun(r, i)}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
           <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
           <button disabled={busy || !acceptable} {...(blockers.length === 0 && (!reviewRequired || reviewOverride) && attributed ? PRIMARY : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
             onClick={() => void accept(() => act.send({ url: `/api/v1/submissions/${submissionId}/accept`, body: { submissionSha256: submissionSha, overrideId: cite?.id ?? null, rationale: gateRationale,
