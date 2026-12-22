@@ -4943,7 +4943,7 @@ class Precheck(unittest.TestCase):
         out = verdict("yes", '"semgrep"')
         self.assertIn("partial: semgrep,app typecheck and tests (--skip-app) not run here", out)
         out = verdict("no")   # the app step stubbed out: nothing skipped is the full pass
-        self.assertIn("STEP app: typecheck + tests (PGlite)", out); self.assertIn("precheck passed — the sdd gate should pass on GitHub too.", out)
+        self.assertIn("STEP app: typecheck + tests (PGlite)", out); self.assertIn("precheck passed - every step of the gate that runs here passed. The gate on GitHub can still fail on what it alone reads (no local session lock, the base branch).", out); self.assertNotIn("should pass on GitHub too", out)
         # governed paths (review round 1 L-11): run precheck.sh's own lines with no merge base. git finds none, and an
         # echo stub stands in for python3. The notice comes first, then governed_paths runs with the empty base.
         lines = pre[pre.index('names="$('):pre.index('python3 sdd/tools/governed_paths.py --base "$base"')]

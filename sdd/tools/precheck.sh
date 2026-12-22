@@ -156,5 +156,7 @@ if [ "${#skipped[@]}" -gt 0 ]; then
   # the gate runs the app checks only when the change touches the app, so this line does not promise that it runs them
   printf '\nprecheck passed (partial: %s not run here) - this is not a full rehearsal of the gate.\n' "$(IFS=,; echo "${skipped[*]}")"
 else
-  printf '\nprecheck passed — the sdd gate should pass on GitHub too.\n'
+  # sm-audit-lows (precheck wording): a pass here is no promise for the gate. CI has no session lock, and it reads the base
+  # branch, which a clone without origin/<branch> cannot do (audit-2026-11-10 state machines, local precheck run)
+  printf '\n%s\n' 'precheck passed - every step of the gate that runs here passed. The gate on GitHub can still fail on what it alone reads (no local session lock, the base branch).'
 fi
