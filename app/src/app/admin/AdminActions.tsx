@@ -307,15 +307,17 @@ export function removalText(member: string, project: string, isReviewer: boolean
  *  side. A removal is stated and confirmed too. Each trigger stays where it is (aria-expanded), focus moves into the form when it
  *  opens and back to the trigger on Cancel (DEC-146). Every request goes through the shared action hook with the { url, body }
  *  form, so one request id per intent (DEC-248 clause 5). */
-export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members, team, viewerId = "" }: {
+export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members, team, viewerId = "", initialOpen = null }: {
   projectId: string; name: string; approverId: string; reviewerId: string; users: AdminUser[]; members: Array<{ user_id: string; email: string }>;
   /** the server's statement of who counts (project_team_case, 0129): read, never derived here (DEC-248 clause 2) */
   team?: { counted: number; case: string; full_separation_required: boolean; packages: unknown[] };
   /** who is looking: only the project's approver adds members on its page, so only they get the link there */
   viewerId?: string;
+  /** the form open at the first render (a test renders the removal step this way: w1f1 review L3); else none */
+  initialOpen?: null | "approver" | "reviewer" | { remove: string };
 }) {
   const { run, region, busy } = useAdminAction();
-  const [open, setOpen] = useState<null | "approver" | "reviewer" | { remove: string }>(null);
+  const [open, setOpen] = useState<null | "approver" | "reviewer" | { remove: string }>(initialOpen);
   const [pick, setPick] = useState("");
   const triggers = useRef<Record<string, HTMLButtonElement | null>>({});
   const emailOf = (id: string) => users.find((u) => u.user_id === id)?.email ?? members.find((m) => m.user_id === id)?.email ?? null;
