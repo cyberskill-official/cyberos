@@ -2,8 +2,8 @@
 id: REV-SDD-035
 title: Revision v0.35 - change manifest (the text lows of the lows triage of 2026-12-17 and the text parts of Stephen's S1 answers, DEC-540)
 date: 2026-12-22
-status: candidate 1 with its package 1ffd3e8e1, not reviewed. Section 2 gives the exact old and new text of each change; section 3 lists the files. Nothing changes until Stephen's Gate 1 verdict on the package commit (C-13).
-derives_from: DEC-540 (Stephen's answers of 2026-12-17 to the S1 questions, Q1, Q2, Q7 and Q10); the R1 batch of sdd/plan/ops/lows-triage-2026-12-17.md (batch 7 and the section "S1 answers (DEC-540)"); spec v0.43, plan v0.48, tasks v0.48 (governing by DEC-538); ADR-009; ADR-014; REV-SDD-034
+status: candidate 2, not reviewed; its package commit follows this commit and replaces 1ffd3e8e1 as the subject. Section 2 gives the exact old and new text of each change; section 3 lists the files. Nothing changes until Stephen's Gate 1 verdict on the package commit (C-13).
+derives_from: DEC-541 (Stephen's answers of 2026-12-22 to the two questions of candidate 1); DEC-540 (Stephen's answers of 2026-12-17 to the S1 questions, Q1, Q2, Q7 and Q10); the R1 batch of sdd/plan/ops/lows-triage-2026-12-17.md (batch 7 and the section "S1 answers (DEC-540)"); spec v0.43, plan v0.48, tasks v0.48 (governing by DEC-538); ADR-009; ADR-014; REV-SDD-034
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v035-2026-12-17
 ---
@@ -14,9 +14,9 @@ This branch is made from 072d9fa11 (analyst/s1-decisions-2026-12-17, which holds
 
 ## 0. Id, versions and what governs until Gate 1
 
-The id is REV-SDD-035 and the version is v0.35. This revision states four answers of Stephen (DEC-540 Q1, Q2, Q7 and Q10) and the text lows of the lows triage of 2026-12-17. It adds no baseline decision, no task and no code rule beyond those answers. It does not change the constitution or the architecture. It changes ADR-009 and ADR-014. The texts it would make are spec v0.44, plan v0.49 and tasks v0.49.
+The id is REV-SDD-035 and the version is v0.35. This revision states four answers of Stephen (DEC-540 Q1, Q2, Q7 and Q10), his answers to the two questions of candidate 1 (DEC-541) and the text lows of the lows triage of 2026-12-17. It adds no baseline decision, no task and no code rule beyond those answers. It does not change the constitution or the architecture. It changes ADR-009 and ADR-014. The texts it would make are spec v0.44, plan v0.49 and tasks v0.49.
 
-Until Stephen approves the package of this revision at Gate 1, nothing changes. Scope of the Gate 1: SDD-PLAN-02 (T-PLAN02-08), SDD-PORT-01 (T-PORT01-03), SDD-DIST-01, SDD-KEYS-01, SDD-MOD-01 and SDD-SEC-01 (T-SEC01-03), for their text only. The code of Q1 is the D1 migration of the lows triage, which waits for this Gate 1.
+Until Stephen approves the package of this revision at Gate 1, nothing changes. Scope of the Gate 1: SDD-PLAN-02 (T-PLAN02-08), SDD-PORT-01 (T-PORT01-03), SDD-DIST-01, SDD-KEYS-01, SDD-MOD-01, SDD-SEC-01 (T-SEC01-03) and SDD-UX-01 (REQ-J01-06), for their text only. The code of Q1 is the D1 migration of the lows triage, which waits for this Gate 1.
 
 ## 1. The items
 
@@ -30,9 +30,10 @@ Until Stephen approves the package of this revision at Gate 1, nothing changes. 
 | Q2. S's provenance statement | pr363-review-lows #4 | spec REQ-EXP-04; T-PORT01-03 | DEC-540 Q2 | S's operator-confirmed origin counts as trusted provenance and is kept as S's claim |
 | Q7. The installer and the mail values | day01-review-lows L-4 | spec REQ-DIST-05 item 2 | DEC-540 Q7 | read from the file or the environment, verified by `notices verify` |
 | Q10. No release version in the database | installer-release-version | ADR-009 point 2 preflight bullet; plan DIST-05 row | DEC-540 Q10 | the preflight compares the migration list; no release version is recorded |
+| L3. Paused and blocked work in the work queue | pr566-review-lows L3 | spec REQ-J01-06 | review issuecomment-7025261388 L3; DEC-541 Q1 | the project approver's *your turn* items, not items for information |
 | V. Versions | - | spec, plan, tasks headers; ADR-009 and ADR-014 status | the package form of v0.34 | spec v0.44, plan v0.49, tasks v0.49 |
 
-Two R1 parts are not in this package, because the text cannot settle them (section 5): pr566-review-lows L3 and sm-batch-a-review-lows H1. One R1 part needs no text change (section 6): v07-review-lows.
+Stephen answered the two questions of candidate 1 (DEC-541, section 5). pr566-review-lows L3 is item L3. Two R1 parts need no text change (section 6): sm-batch-a-review-lows H1 and v07-review-lows.
 
 ## 2. The change
 
@@ -125,14 +126,26 @@ Proposed text.
 - ADR-009:24. Old: "the release's version against the version recorded in the target database, read only after the other checks pass (a database newer than the release, or holding migrations not a prefix of the release's list, is refused before anything is written)." New: "the target database's applied migrations against the release's migration list, read only after the other checks pass (a database newer than the release, which holds a migration the release does not list, or holding migrations not a prefix of the release's list, is refused before anything is written); the installation records no release version of its own, so diagnostics name the release and the schema version (revision v0.35, DEC-540)." Source: DEC-540 Q10; installer-release-version (PRG-1316); app/installer/diagnostics.mjs:117 (installed_release: not recorded).
 - plan.md:297. Old: "and a release older than the database's recorded version are each refused;" New: "and a release older than the database (the database holds a migration that the release does not list; revision v0.35) are each refused;" Source: DEC-540 Q10; installer-release-version (PRG-1316); app/installer/diagnostics.mjs:117 (installed_release: not recorded).
 
+### L3. The paused and blocked items of the work queue (pr566-review-lows L3, DEC-541)
+
+The problem. REQ-J01-06 puts paused and blocked work under *for your information* (spec.md:114), and the work queue follows it (app/src/ui/steps.ts:132-133). But the work queue gives these two items only to the project approver, who must act on them: a paused package waits on the project approver to resume its external work (STAGES.paused, steps.ts:55), and a revision whose unresolved blocking findings stop its Gate 1 decision waits on the raisers or the approver to resolve each (the `blocked` item of the work queue's view, migration 0159). So the approver's own next step shows outside *your turn*, and the count of waiting items (REQ-DAY-04) leaves it out.
+
+Decision (DEC-541 Q1, "Den luot ban", the recommended option). The two items are *your turn* items of the project approver. Nobody else gets a new item. Other approved texts do not state the list: AC-66 names no group for these kinds, and plan row 83, T-UX01-04 and ADR-012 name the groups without their members, so only REQ-J01-06 changes.
+
+Proposed text.
+- spec.md:114. Old: "*your turn* (an act that waits on this person: a decision, a review, an assessment, a proof, an answer, a conflict to reconcile, an admission), *in progress* (work any current member of the project may take up next) and *for your information* (what others recorded on this person's work, and paused or blocked work)." New: "*your turn* (an act that waits on this person: a decision, a review, an assessment, a proof, an answer, a conflict to reconcile, an admission; and, for the project approver (revision v0.35, DEC-541), a package whose external work is paused, to resume, and a revision whose unresolved blocking findings stop its Gate 1 decision, to resolve with their raisers), *in progress* (work any current member of the project may take up next) and *for your information* (what others recorded on this person's work)." Source: DEC-541 Q1; pr566-review-lows L3 (review issuecomment-7025261388 L3).
+- spec.md:114. Old: "[DEC-281; REQ-J01-04, REQ-J01-05; added by SPEC v0.12; AC-66, AC-98]" New: "[DEC-281; DEC-541; REQ-J01-04, REQ-J01-05; added by SPEC v0.12; AC-66, AC-98]" Source: DEC-541 Q1.
+
+The screen change: the kinds `paused` and `blocked` of QUEUE_KINDS (app/src/ui/steps.ts:132-133) move to the group *your turn*, with their tests (section 3, Code).
+
 ### V. Versions and headers
 
 Proposed text.
 - spec.md:4. Old: "version: 0.43" New: "version: 0.44" Source: the package form of revision v0.34.
 - plan.md:4. Old: "version: 0.48" New: "version: 0.49" Source: the package form of revision v0.34.
-- plan.md:6. Old: "derives_from: SPEC-SDD-001 v0.43 (revision v0.34, DEC-537);" New: "derives_from: SPEC-SDD-001 v0.44 (revision v0.35, DEC-540);" Source: the package form of revision v0.34.
+- plan.md:6. Old: "derives_from: SPEC-SDD-001 v0.43 (revision v0.34, DEC-537);" New: "derives_from: SPEC-SDD-001 v0.44 (revision v0.35, DEC-540 and DEC-541);" Source: the package form of revision v0.34.
 - tasks.md:4. Old: "version: 0.48" New: "version: 0.49" Source: the package form of revision v0.34.
-- tasks.md:6. Old: "derives_from: SPEC-SDD-001 v0.43; PLAN-SDD-001 v0.48 (revision v0.34, DEC-537);" New: "derives_from: SPEC-SDD-001 v0.44; PLAN-SDD-001 v0.49 (revision v0.35, DEC-540);" Source: the package form of revision v0.34.
+- tasks.md:6. Old: "derives_from: SPEC-SDD-001 v0.43; PLAN-SDD-001 v0.48 (revision v0.34, DEC-537);" New: "derives_from: SPEC-SDD-001 v0.44; PLAN-SDD-001 v0.49 (revision v0.35, DEC-540 and DEC-541);" Source: the package form of revision v0.34.
 - ADR-009:4. Old: "revision v0.28.1, DEC-477, changes the catalog path)" New: "revision v0.28.1, DEC-477, changes the catalog path; revision v0.35, DEC-540, restates the derives_from citations, point 2 and its preflight bullet)" Source: the status form of ADR-014 and ADR-019.
 - ADR-014:4. Old: "points 1 and 4 qualified by revision v0.30)" New: "points 1 and 4 qualified by revision v0.30; point 2 restated by revision v0.35)" Source: the status form of ADR-014.
 
@@ -140,34 +153,35 @@ Proposed text.
 
 | File | Change | Items |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.44. REQ-EXP-04, REQ-AI-13, AC-57, REQ-DIST-05 item 2 and the citations of section 2. One "Decided for SPEC v0.44" paragraph after the paragraph that starts "Decided for SPEC v0.43", and one trace row after the row "\| DEC-537 and revision v0.34 G2 and G3 (SPEC v0.43) \|" | P2, P3, Q2, Q7 |
-| `sdd/plan/plan.md` | version 0.49; derives_from "SPEC-SDD-001 v0.44 (revision v0.35, DEC-540)" in place of "SPEC-SDD-001 v0.43 (revision v0.34, DEC-537)". The detection row, row DIST-05, section 22 clause 2 | P4, Q1, Q10 |
-| `sdd/tasks/tasks.md` | version 0.49; derives_from "SPEC-SDD-001 v0.44; PLAN-SDD-001 v0.49 (revision v0.35, DEC-540)" in place of "SPEC-SDD-001 v0.43; PLAN-SDD-001 v0.48 (revision v0.34, DEC-537)". Section 1 citation and the package row of v0.35 after the package row of v0.34; T-PLAN02-08, T-PORT01-03, T-SEC01-03, T-DIST01-05, T-MOD01-02 | P1, P2, P4, Q1, Q2 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.44. REQ-J01-06, REQ-EXP-04, REQ-AI-13, AC-57, REQ-DIST-05 item 2 and the citations of section 2. One "Decided for SPEC v0.44" paragraph after the paragraph that starts "Decided for SPEC v0.43", and one trace row after the row "\| DEC-537 and revision v0.34 G2 and G3 (SPEC v0.43) \|" | L3, P2, P3, Q2, Q7 |
+| `sdd/plan/plan.md` | version 0.49; derives_from "SPEC-SDD-001 v0.44 (revision v0.35, DEC-540 and DEC-541)" in place of "SPEC-SDD-001 v0.43 (revision v0.34, DEC-537)". The detection row, row DIST-05, section 22 clause 2 | P4, Q1, Q10 |
+| `sdd/tasks/tasks.md` | version 0.49; derives_from "SPEC-SDD-001 v0.44; PLAN-SDD-001 v0.49 (revision v0.35, DEC-540 and DEC-541)" in place of "SPEC-SDD-001 v0.43; PLAN-SDD-001 v0.48 (revision v0.34, DEC-537)". Section 1 citation and the package row of v0.35 after the package row of v0.34; T-PLAN02-08, T-PORT01-03, T-SEC01-03, T-DIST01-05, T-MOD01-02 | P1, P2, P4, Q1, Q2 |
 | `sdd/plan/adr/ADR-009-self-hosted-distribution.md` | status and derives_from; point 2 and its preflight bullet | P1, P2, Q10 |
 | `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | status; point 2 | P4 |
 
-The proposed paragraph for spec "Decided for SPEC v0.44": "Decided for SPEC v0.44 (revision v0.35, manifest sdd/plan/ops/revision-v0.35.md; DEC-540, Stephen's answers of 2026-12-17 to the S1 questions of the lows triage, as the coordinator reported them, and the text lows of that triage; no baseline delta): an operator-confirmed origin of a recovery archive is the statement of S, kept as S's claim (REQ-EXP-04); the server's own failure report for a request it sent on the organization's key ends it refused with the same reason when the request no longer meets the conditions (REQ-AI-13, AC-57); the installer reads the mail values from the configuration file or the environment and verifies them with its separate command (REQ-DIST-05); the citations of baseline v0.3 name the sections of the accepted baseline v0.3 (RV12-01)."
+The proposed paragraph for spec "Decided for SPEC v0.44": "Decided for SPEC v0.44 (revision v0.35, manifest sdd/plan/ops/revision-v0.35.md; DEC-540, Stephen's answers of 2026-12-17 to the S1 questions of the lows triage, as the coordinator reported them; DEC-541, his answers of 2026-12-22 to the two questions of this revision; and the text lows of that triage; no baseline delta): an operator-confirmed origin of a recovery archive is the statement of S, kept as S's claim (REQ-EXP-04); the server's own failure report for a request it sent on the organization's key ends it refused with the same reason when the request no longer meets the conditions (REQ-AI-13, AC-57); the installer reads the mail values from the configuration file or the environment and verifies them with its separate command (REQ-DIST-05); a package whose external work is paused and a revision whose unresolved blocking findings stop its Gate 1 decision are *your turn* items of the project approver (REQ-J01-06); the citations of baseline v0.3 name the sections of the accepted baseline v0.3 (RV12-01)."
 
-The proposed trace row: "| DEC-540 and revision v0.35 (SPEC v0.44) | REQ-EXP-04; REQ-AI-13; REQ-DIST-05; AC-57 |".
+The proposed trace row: "| DEC-540, DEC-541 and revision v0.35 (SPEC v0.44) | REQ-J01-06; REQ-EXP-04; REQ-AI-13; REQ-DIST-05; AC-57 |".
 
-The proposed package row of tasks section 1: "| v0.35 package: the text lows of the lows triage of 2026-12-17 and the text parts of Stephen's S1 answers (DEC-540): the settle step of a journal break (T-PLAN02-08), S's provenance statement (T-PORT01-03), the helper's path (T-SEC01-03, T-DIST01-05) and the one reader of the module switch (T-MOD01-02); no new task | manifest sdd/plan/ops/revision-v0.35.md | tasks v0.49 section 1 and the rows named |".
+The proposed package row of tasks section 1: "| v0.35 package: the text lows of the lows triage of 2026-12-17 and the text parts of Stephen's S1 answers (DEC-540) and of his answers to its two questions (DEC-541): the settle step of a journal break (T-PLAN02-08), S's provenance statement (T-PORT01-03), the helper's path (T-SEC01-03, T-DIST01-05) and the one reader of the module switch (T-MOD01-02); the paused and blocked items of the work queue are the project approver's *your turn* items (REQ-J01-06; the screen in batch N2 of the lows triage); no new task | manifest sdd/plan/ops/revision-v0.35.md | tasks v0.49 section 1 and the rows named |".
 
-Code: none for P1 to P4, Q2, Q7 and Q10; the texts follow the code. Q1: one migration and its test in batch D1 of the lows triage (dangerous; Stephen approves its head and pushes the migration), with runbook section 3 in batch N1. That code merges only after this Gate 1 (C-10).
+Code: none for P1 to P4, Q2, Q7 and Q10; the texts follow the code. L3: the kinds `paused` and `blocked` of QUEUE_KINDS (app/src/ui/steps.ts:132-133) move to the group *your turn*, with the tests of the groups and of the count of REQ-DAY-04, in batch N2 of the lows triage (ordinary); that part merges only after this Gate 1 (C-10). If N2 is ready before this Gate 1, N2 leaves the part out, and it goes in the next code pull request after this Gate 1. Q1: one migration and its test in batch D1 of the lows triage (dangerous; Stephen approves its head and pushes the migration), with runbook section 3 in batch N1. That code merges only after this Gate 1 (C-10).
 
 ## 4. Readings
 
-None. No change adds a write, a permission or a record kind beyond the Q1 anchor, which DEC-540 Q1 decided.
+None. No change adds a write, a permission or a record kind beyond the Q1 anchor, which DEC-540 Q1 decided. L3 changes the group of two items, not who receives them.
 
-## 5. Questions for Stephen (not in this package)
+## 5. Questions for Stephen (answered)
 
-Two R1 parts need a choice that the text does not make. Each is a question for Stephen; its answer goes into a later candidate of this revision, or closes the part with a reason.
+Stephen answered the two questions of candidate 1 by AskUserQuestion in the coordinator session, on 2026-12-22 at about 23:58 +07, as the coordinator reports it (DEC-541). He chose the recommended option on each.
 
-- pr566-review-lows L3 (review issuecomment-7025261388 L3; spec REQ-J01-06, spec.md:114; app/src/ui/steps.ts:97-98). REQ-J01-06 puts paused and blocked work under "for your information", but a paused package waits on its project approver to resume it, and a blocked item on the raiser or the approver to resolve it. So the person's own next step shows outside "Your turn". Options: A, the person who must act sees a paused or blocked item under "Your turn" (spec REQ-J01-06 and the work queue change, batch N2); B, keep the text and close the low with a reason.
-- sm-batch-a-review-lows H1 (review of PR #501, "a job that keeps throwing has no attempt bound"; app/connector/worker.ts). After a throw the job's lease lapses and the same workstation claims it again about every 60 seconds until the job's expiry, at most 10 minutes. Options: A, keep the expiry as the bound and close the low with a reason; B, add an attempt bound (for example three attempts), which adds a job outcome to the spec and a migration.
+- pr566-review-lows L3 (header "Viec tam dung"). Answer: "Den luot ban (Recommended)": a paused package or a blocked item shows under *your turn* for the person who must act. In this package as item L3; the screen change goes to batch N2 (section 3, Code).
+- sm-batch-a-review-lows H1 (header "Gioi han thu"). Answer: "Giu han 10 phut (Recommended)": no attempt limit; the job's expiry, at most 10 minutes, stays the bound. The question said, as a harm, that a broken job can run again about 10 times and can cost AI calls. No text change (section 6).
 
 ## 6. What text cannot settle, and the analyst's choices
 
 - Baseline deltas: none.
+- sm-batch-a-review-lows H1 (review of PR #501): no text change. The approved text is not silent on the bound: REQ-AI-09 (B) requires bounded jobs, timeouts and expiry; the request lifecycle of REQ-AI-02 and REQ-AI-13 ends a request expired (spec.md:756); ADR-003 makes job expiry a deciding test. The 10-minute value is a build value, as the lease is, and DEC-541 keeps it with no attempt limit. The analyst closes H1 with this answer as the reason at the Gate 1 of this revision.
 - v07-review-lows (round 8 LA of baseline v0.7): the order of one list in the revision note of the accepted baseline (docs/product/baseline-v0.11.md line 50). The baseline is not part of this package, the order changes no meaning, and an accepted baseline changes only by a baseline revision. The analyst closes the item with this reason at the Gate 1 of this revision.
 - P1: the files of the done tasks T-SEC01-03 and T-DIST01-05 keep the old path with a note, since the path still exists and re-exports the helper.
 - P2: each draft number maps by its heading; the citation in the paragraph "Still open for SPEC v0.8" (spec.md:629) changes too, since it is a citation, not a decision.
@@ -183,12 +197,13 @@ Two R1 parts need a choice that the text does not make. Each is a question for S
 ## 8. Path to governing and the build work (ordered, no dates; DEC-359)
 
 1. Independent text review rounds of this manifest and the package commit until none is open at any severity (DEC-408).
-2. Stephen answers the two questions of section 5, or they stay out of this revision.
-3. The Gate 1 question names the package commit and the scope of section 0, in one-person mode with the overrides of DEC-283. Stephen's verdict row closes rev035-gate1, rv12-01 and v07-review-lows, and the text parts of pr375-review-lows, keys01-delivery-lows, mod01-audit-monthly, pr363-review-lows #4, day01-review-lows L-4 and installer-release-version.
-4. Build: the Q1 migration in batch D1, after this Gate 1.
+2. The Gate 1 question names the package commit and the scope of section 0, in one-person mode with the overrides of DEC-283. Stephen's verdict row closes rev035-gate1, rv12-01 and v07-review-lows, sm-batch-a-review-lows H1 with the reason of section 6, and the text parts of pr566-review-lows L3, pr375-review-lows, keys01-delivery-lows, mod01-audit-monthly, pr363-review-lows #4, day01-review-lows L-4 and installer-release-version.
+3. Build: the Q1 migration in batch D1 and the L3 screen change in batch N2, after this Gate 1.
 
 ## 9. Review history
 
 Candidate 1. Self-review by the analyst: each old text occurs once in its file at 072d9fa11, at the point where its change applies (checked by script); the code citations read at 072d9fa11. No independent round has run yet.
+
+Candidate 2 (after DEC-541). Section 5 holds Stephen's two answers; item L3 is added to sections 1, 2 and 3; the versions of section 2 V, the Decided paragraph, the trace row and the package row name DEC-541; section 6 closes sm-batch-a-review-lows H1. Self-review by the analyst: the old texts of L3 occur once in spec.md at 072d9fa11 and at 1ffd3e8e1, and the other old texts are unchanged from candidate 1; the code citations read at 072d9fa11. No independent round has run yet.
 
 Package candidate: section 2 and section 3 of candidate 1 (3729912d5) are applied in 1ffd3e8e1587877c57e4f070558fbf37ec891bff (spec v0.44, plan v0.49, tasks v0.49, ADR-009, ADR-014), byte for byte, with no mechanical correction to the words: the changes of section 2 in their order, the versions, the derives_from lines, the Decided paragraph for SPEC v0.44, the trace row and the package row. Each old text is unique in its file at the point where its change applies. The files at the package commit: sdd/specs/sdd-first-gui/spec.md sha256 53c0fef43b3ac6c3aac33de0d0715459a4e83fb6780d436571cd375adb7c2487, sdd/plan/plan.md sha256 074787ce3f36a00c571dcfea746766630100ecacd0f9be91bd2d00ad1d4590b2, sdd/tasks/tasks.md sha256 10a1d50180f24b1772f1bd34e1f60074539d17881b539d2371100eb33a35a3d8, sdd/plan/adr/ADR-009-self-hosted-distribution.md sha256 5e9bb7b2710df4854072269b663c6e6e0268a096de54d17f4f0ee726f2ac2a15, sdd/plan/adr/ADR-014-module-declaration-and-switch.md sha256 ff68dc987c9972e4a1d9fcf7bb69638ea31bb5ffb46457b6fd860480119242f7. Until a Gate 1 verdict names 1ffd3e8e1, status.py fails on the approved content edited since the last Gate 1 (C-13), as each package candidate does. No independent review of the manifest or the package has run yet.
