@@ -3524,7 +3524,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (phần xây trong đợt D1)
 - Chuyện gì: Khi nâng cấp đã sửa cơ sở dữ liệu nhưng đưa ứng dụng mới lên bị lỗi, ứng dụng cũ vẫn chạy ở chế độ chỉ đọc, và công cụ chẩn đoán không nói ứng dụng nào đang chạy. Ngày 23/12 lúc 01:00, bạn chọn phương án đề xuất. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
-- Đã quyết: Báo cáo nâng cấp và công cụ chẩn đoán nói rõ "ứng dụng cũ đang chạy, cơ sở dữ liệu đã ở bản mới". Cơ sở dữ liệu vẫn không ghi số phiên bản (giữ DEC-540 câu 10). Bản sửa đổi v0.36 nói văn bản có cần sửa không. Phần xây nằm trong đợt D1; việc "phiên bản đã cài" còn mở đến khi phần đó xong.
+- Đã quyết: Báo cáo nâng cấp nói rõ "ứng dụng cũ đang chạy, cơ sở dữ liệu đã ở bản mới". Công cụ chẩn đoán in lại nguyên văn và thời điểm của báo cáo đó, và nói rằng nó không thấy ứng dụng nào đang chạy lúc này (bản sửa đổi v0.36, mục R4). Như vậy hẹp hơn phương án bạn chọn. Cơ sở dữ liệu vẫn không ghi số phiên bản (giữ DEC-540 câu 10). Bản sửa đổi v0.36 nói văn bản có cần sửa không. Phần xây nằm trong đợt D1; việc "phiên bản đã cài" còn mở đến khi phần đó xong.
 - Rủi ro: chỉ đúng khi người vận hành còn giữ tệp báo cáo của lần nâng cấp đó.
 - Nếu muốn đổi: Ghi một DEC mới trước khi đợt D1 xây phần này. Lợi: chọn ghi vào cơ sở dữ liệu nếu bạn muốn chắc hơn. Hại: thêm một thay đổi cơ sở dữ liệu và một Gate 1.
 - Nên xem lại: không
