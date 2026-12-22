@@ -101,6 +101,10 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(html).toContain(`You cited <code data-shown-value="stale subject">${"a".repeat(12)}…</code>; the current subject is <code data-shown-value="stale subject">${"b".repeat(12)}…</code>. Nothing was substituted.`);
     expect(html).toMatch(/<button>Reload the current subject<\/button>/);
     expect(renderToStaticMarkup(createElement(StaleDecision, { message: "m", cited, current: null, onReload: () => undefined }))).toContain("<em>unknown (reload to see it)</em>");
+    // the database's code of the refusal goes to the detail, never into the sentence (N2 e2e run, UI-STATES 3)
+    const coded = renderToStaticMarkup(createElement(StaleDecision, { message: "[sdd:revision_superseded] This is refused because a newer approved revision exists.", cited, current, onReload: () => undefined }));
+    expect(coded).toContain("your view is out of date.</strong> This is refused because a newer approved revision exists. <details");
+    expect(coded).toContain("<summary>Rules</summary>sdd:revision_superseded</details>");
   });
 
   it("§13 missing attribution: the gate action is blocked with the unresolved declaration identified, at Gate 1 and at Gate 2", async () => {
