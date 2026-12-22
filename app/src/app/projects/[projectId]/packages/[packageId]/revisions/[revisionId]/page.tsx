@@ -7,6 +7,7 @@ import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { RevisionActions, type RevisionView } from "./RevisionActions";
 import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 import { TraceView, type Trace } from "@/ui/TraceView";
+import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { offScreen } from "@/ui/ModuleOff";
 import { revisionStatusText } from "@/ui/revisionStatus";
@@ -23,7 +24,12 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   const tr = await loadView<Trace>("trace_revision", { p_revision: revisionId });
   const trNames = await loadView<Record<string, string>>("trace_label_names", { p_revision: revisionId });
   const prov = await loadProvenance(projectId, "package_revisions", revisionId);
-  const decisionProv = (await Promise.all(v.decisions.map(async (d) => ({ id: d.id, gate: d.gate, p: await loadProvenance(projectId, "decisions", d.id) })))).filter((x) => x.p);
+  // where each loaded record of the revision came from (AC-19): its decisions, its declared contributions and its reviews
+  const recordProv = (await Promise.all([
+    ...v.decisions.map((d) => ["decisions", d.id, `${d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} decision`] as const),
+    ...v.contributions.map((x) => ["contributions", x.id, `Contribution declared by ${x.email}`] as const),
+    ...v.reviews.map((x) => ["reviews", x.id, `Review of ${when(x.at)}`] as const),
+  ].map(async ([table, id, label]) => ({ id, label, p: await loadProvenance(projectId, table, id) })))).filter((x) => x.p);
   const names = await trailNames(projectId, packageId);
   const st = await loadPackageStage(packageId);   // the package's stage, the same statement as on the package screen (REQ-UI-03 (5))
   return (
@@ -35,7 +41,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
       <details className="app-inline-block"><summary>Subject fingerprint</summary><code>{v.revision.content_sha256}</code></details>
       <div className="app-spaced">Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</div>
       <Provenance p={prov} />
-      {decisionProv.map((x) => <div key={x.id}><small>{x.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} decision: </small><Provenance p={x.p} /></div>)}
+      {recordProv.map((x) => <div key={x.id}><small>{x.label}: </small><Provenance p={x.p} /></div>)}
       {st && <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Panel title="Content">
         <p>This revision is fixed: an edit is a new revision.</p>
