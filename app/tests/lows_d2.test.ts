@@ -74,3 +74,12 @@ describe("sm2-god-batch DB2-12: the core-write mark covers the writes only (migr
   });
 });
 
+describe("team01-audit2-lows: the home item reads the review condition from its one function (migration 0216)", () => {
+  it("resume_view's Gate 2 item calls review_condition_met and keeps no copy of the condition", async () => {
+    const src = (await db.query<{ d: string }>(`select pg_get_functiondef('resume_view(uuid)'::regprocedure) d`)).rows[0].d;
+    expect(src).toContain("review_condition_met('delivery', s.id, p_actor, tc.c)");
+    expect(src).not.toContain("independent_review_ok('delivery', s.id, s.content_sha256)");
+    expect(src).not.toMatch(/not approver_contributed_to\(s\.id\) or own_review_present\(s\.id\)/);
+  });
+});
+
