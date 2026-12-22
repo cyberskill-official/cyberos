@@ -97,7 +97,7 @@ export const MERGE_STEPS = {
   required_check_failed: { done: true, waits: false, stops: true, via: "phase", extra: "error", text: "A required check of the head commit failed." },
   waiting_review: { done: false, waits: false, text: "The runner waits for a review comment of its own login on the head commit." },
   review_findings: { done: true, waits: false, text: "The review session of the head commit found findings, so the runner does not merge. A new work item of the same task continues the branch." },
-  review_failed: { done: true, waits: false, text: "The review session of the head commit gave no result, so the runner does not merge. A person merges the pull request or makes a new work item." },
+  review_failed: { done: true, waits: false, text: "The review session of the head commit gave no result that the runner can use, so the runner does not merge. A person merges the pull request or makes a new work item." },
   head_moved: { done: false, waits: false, text: "The head commit moved after the runner judged it. The runner judges it again and writes nothing on the code host." },
   base_changed: { done: true, waits: false, text: "The base branch of the pull request is not the work item's base branch, so the runner does not merge it." },
   records_failed: { done: false, waits: false, text: "The records check did not pass on the head commit, so auto-merge stays off." },

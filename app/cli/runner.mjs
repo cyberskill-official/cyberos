@@ -61,7 +61,8 @@
 //   together with the folder.
 // - files_not_in_diff names each changed file that `diff` does not show in full. When this list is not empty, the program must read
 //   diff_file: only that file shows the removed lines and the deleted files. Its result must then give diff_sha256: the SHA-256, in
-//   lower-case hexadecimal digits, of the bytes that it read from diff_file. The runner compares it with its own value. When
+//   lower-case hexadecimal digits, of the bytes of diff_file. Calculate it in the program, inside the wrapper, from the bytes of the
+//   file as the program reads them, before it changes them to text. The runner compares it with its own value. When
 //   diff_sha256 is missing or different, or when the program exits with a code other than 0, the review fails and the runner does
 //   not merge. The first line never holds this value.
 // - files_not_in_folder names each entry of the head commit that the runner did not write as a file (exportTree).
