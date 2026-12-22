@@ -181,11 +181,17 @@ class Builder(unittest.TestCase):
                     with self.subTest(name=name, doc=doc):
                         why = sdd_release.value_refusal(data, doc)
                         self.assertIn("hashed deny list", why or ""); self.assertNotIn("example", (why or "").lower())
+            # the Vietnamese form: a street-type word between the house number and the street name
+            for data in ("12B \u0111\u01b0\u1eddng Example Road, \u0110\u1ed1ng \u0110a", "12B \u0110. Example Road Dong Da", "12B ph\u1ed1 Example Road Dong Da"):
+                with self.subTest(form=data): self.assertIn("[sdd-release:postal_address]", sdd_release.value_refusal(data.encode(), "app/static/a.js") or "")
             for data in (b"12B Example Road", b"13B Example Road Dong Da", b"Example Road Dong Da 12B"):
                 with self.subTest(other=data): self.assertIsNone(sdd_release.value_refusal(data, "app/static/a.js"))
         # every mail address outside the reserved example domains is refused, in every form, and only its domain is named
         for name, data in (("plain", b"write to someone@mail-host.net today"), ("upper", b"<SOMEONE@MAIL-HOST.NET>"),
-                           ("escaped", b"someone\\u0040mail-host.net"), ("utf16", "someone@mail-host.net".encode("utf-16-le"))):
+                           ("escaped", b"someone\\u0040mail-host.net"), ("utf16", "someone@mail-host.net".encode("utf-16-le")),
+                           ("entities", b"someone&commat;mail-host&period;net"), ("base64", base64.b64encode(b"write to someone@mail-host.net")),
+                           ("a data URL", b"url(data:text/plain;base64," + base64.b64encode(b"write to someone@mail-host.net") + b")"),
+                           ("text in a binary file", b"\xff\x00 write to someone@mail-host.net \x00")):
             for doc in ("app/static/a.js", "guide/operator.md"):
                 with self.subTest(name=name, doc=doc):
                     why = sdd_release.value_refusal(data, doc) or ""
@@ -195,7 +201,25 @@ class Builder(unittest.TestCase):
             with self.subTest(allowed=data): self.assertIsNone(sdd_release.value_refusal(data, "app/static/a.js"))
         for data in (b"example@email.com", b"other@email.com in node_modules/@supabase/auth-js/x.js"):   # a sample needs its library
             with self.subTest(sample=data): self.assertIn("a mail address at email.com", sdd_release.value_refusal(data, "app/static/a.js") or "")
-        # the shipped list holds digests only: a word count and 64 hex characters
+        # random bytes that look like an address do not stop a release: only a run of printable text is read in a binary file
+        for data in (b"\xff\xfe\x00a@b.cd\x00\xff", b"wOF2\x00\xc3k~x@q.gv\x01\x9f"):
+            with self.subTest(binary=data): self.assertIsNone(sdd_release.value_refusal(data, "app/static/media/a.woff2"))
+        # a file of a third-party package: only a known address is refused, in each form, a binary file included
+        lib = "app-files/node_modules/next/dist/compiled/next-server/server.runtime.prod.js"
+        self.assertTrue(sdd_release.third_party(lib)); self.assertFalse(sdd_release.third_party("app/static/node_modules.js"))
+        self.assertIsNone(sdd_release.value_refusal(b"dotenv://:key_1234@dotenv.org/vault author@library.io", lib))
+        with mock.patch.object(sdd_release, "DENY_MAIL_SHA256", (sdd_release.deny_digest("mail", " Private.Person@Mail-Host.net "),)):
+            text = b"by private.person@mail-host.NET"
+            for name, data in (("plain", text), ("base64", base64.b64encode(text)), ("binary", b"\xff\x00private.person@mail-host.net\x00")):
+                for doc in (lib, "app/static/a.js", "release-notes.md"):
+                    with self.subTest(known=name, doc=doc):
+                        why = sdd_release.value_refusal(data, doc) or ""
+                        self.assertIn("a known private mail address at mail-host.net", why); self.assertNotIn("person", why.lower())
+        # the refusal of a file starts with the code and names the file, not a CyberSkill value (DEC-540 Q4)
+        with self.assertRaises(sdd_release.ReleaseError) as e: sdd_release.check({"app/static/a.js": (b"someone@mail-host.net", False)})
+        self.assertRegex(str(e.exception), r"^\[sdd-release:mail_address\] app/static/a\.js carries a mail address at mail-host\.net \(")
+        # the shipped lists hold digests only
+        for h in sdd_release.DENY_MAIL_SHA256: self.assertRegex(h, r"^[0-9a-f]{64}$")
         for n, h in sdd_release.DENY_POSTAL_SHA256: self.assertGreater(n, 0); self.assertRegex(h, r"^[0-9a-f]{64}$")
         out = io.StringIO()
         with mock.patch.object(sys, "stdout", out): self.assertEqual(sdd_release.main(["deny-hash", "--postal", "12B Example Road, \u0110\u1ed1ng \u0110a"]), 0)
@@ -203,6 +227,11 @@ class Builder(unittest.TestCase):
         err = io.StringIO()
         with mock.patch.object(sys, "stderr", err): self.assertEqual(sdd_release.main(["deny-hash", "--postal", "Example Road 12B"]), 1)
         self.assertIn("[sdd-release:postal_form]", err.getvalue())
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "stdout", out): self.assertEqual(sdd_release.main(["deny-hash", "--mail", "Someone@mail-host.net"]), 0)
+        self.assertIn(sdd_release.deny_digest("mail", "someone@mail-host.net"), out.getvalue())
+        with mock.patch.object(sys, "stderr", err): self.assertEqual(sdd_release.main(["deny-hash", "--mail", "someone"]), 1)
+        self.assertIn("[sdd-release:mail_form]", err.getvalue())
 
     def test_a_provider_key_or_a_set_key_encryption_key_fails_the_build(self):
         # T-KEYS01-07 (REQ-KEY-08, ADR-010 point 6): a seeded key in plain, escaped, UTF-16, gzip or base64 form, an Anthropic key's

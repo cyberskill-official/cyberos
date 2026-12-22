@@ -4,7 +4,8 @@ CyberOS only: an installation never runs this.
 
   python3 sdd/tools/sdd_release.py build --version X.Y.Z --app-build DIR --notes-from REV --published FILE --tag-message FILE
                                           [--candidate N] [--at ISO] [--out DIR]
-      write DIR/sdd-X.Y.Z.tar.gz (default DIR: .sdd-release) from HEAD and print its SHA-256. X.Y.Z is YEAR.MONTH.BUILD
+      write DIR/sdd-X.Y.Z.tar.gz, or DIR/sdd-X.Y.Z-candidate.N.tar.gz for a candidate, from HEAD (default DIR:
+      .sdd-release) and print its SHA-256. X.Y.Z is YEAR.MONTH.BUILD
       (spec §22): before anything else, release_names.name_problems checks it, with the candidate suffix, against the
       published sdd-v* releases FILE lists (one tag name per line, as release_names.py says) and this build's clock in
       UTC, and refuses it with every problem named (T-VER01-01); the tag's annotated message (--tag-message) must begin
@@ -47,11 +48,15 @@ The archive (ADR-009 Decision 1):
 The build refuses: a path outside the allow-list; anything from sdd/records/, an approved-subject file, an .env file, a
 .git or .vercel directory, wherever it sits and in any case; a special file, symlink or hard link in the application
 output; a CyberSkill value from the deny-list in any file, also UTF-16, escaped, gzip-compressed or base64-encoded (a
-Supabase key's payload included), and any Supabase service-role key; a missing installer or operator guide, unless
+Supabase key's payload included), and any Supabase service-role key; a known private mail or postal address in any file,
+and any other mail address in one of our own files (address_refusal); a file of the checkout that only a local exclude rule
+hides (clean_checkout); a missing installer or operator guide, unless
 --candidate N (release candidate N of the version, DEC-247: release.json says candidate true and candidate_number N; for
 CyberSkill's own and test installations only, DEC-245). Signing
 is the workflow's step, by the kit's procedure: ssh-keygen -Y sign -n sdd-release with a key held in a protected
 environment. Standard library only.
+The value checks do not find a value that is encoded two times, a value in UTF-32, or a mail address on a domain with
+letters outside ASCII.
 """
 import argparse, base64, gzip, hashlib, io, json, os, posixpath, re, subprocess, sys, tarfile, unicodedata, zlib
 from datetime import datetime, timezone
@@ -106,18 +111,24 @@ DENY = (b"cyberskill", b"cyberskill.world", b"ykjpbrmkqikzgddcccir", b"prkbpllel
 
 
 NAMED = ("licence-notice.md", "release-notes.md", "guide/operator.md")
-# The known postal addresses of CyberSkill (DEC-540 Q3, pr367-review-lows), refused in every document, NAMED ones included.
-# The repository is public, so each is held as a salted SHA-256 only, never as text; `deny-hash` prints the entry for an
-# address. It is matched as its first WORDS words (deny_words: no accents, lower case, letters and digits only), starting at
-# a word with a digit (the house number). A salted hash of a short value can be confirmed by a person who guesses the
-# value: this is accepted for a business address only, so no personal address goes on the list.
+# The private addresses that no release may carry (DEC-540 Q3, pr367-review-lows), in every file, NAMED ones included. The
+# repository is public, so each is held only as a salted SHA-256 (deny_digest). `deny-hash` prints the entry for an address.
+# A person who guesses an address can confirm it with the hash. This risk is accepted, because the lists are short.
 DENY_SALT = b"sdd-release deny v1\0"
-DENY_POSTAL_SHA256 = (    # (WORDS, hex digest): the house number and the street of each address, so the street's type word and the
-    (4, "50873972021ed17db39215de18e8bbccd8a9c3479abaae49711b503540fe900e"),   # rest may vary; the office (DEC-540 Q3)
+# Each entry is (WORDS, digest): the house number and the street name, as WORDS words (deny_words). The comparison starts at
+# a word with a digit. A Vietnamese street-type word (STREET_TYPES) directly after the house number is left out, and the
+# words after the street name are not compared. So one entry finds the English and the Vietnamese form.
+DENY_POSTAL_SHA256 = (
+    (4, "50873972021ed17db39215de18e8bbccd8a9c3479abaae49711b503540fe900e"),   # the office
 )
-# Mail addresses need no list (DEC-540 Q3): every mail address in a release is refused, except one on a reserved example
-# domain (RFC 2606, RFC 6761) and a sample address of a bundled library (MAIL_SAMPLES). A
-# refusal names the domain only, never the whole address, since the build log is public.
+STREET_TYPES = ("duong", "d", "pho")
+# The known mail addresses of CyberSkill that DENY does not find by their domain, each as the digest of the address in lower case.
+DENY_MAIL_SHA256 = ("0afe22b165ab977107e5f070a42257a73bdc52e6cdbeea17bfccb3fc3e19b5a1",)
+# In our own files, an unknown mail address is refused too, because it can be a private one that no list has. Two cases are
+# accepted: an address on a reserved example domain (RFC 2606, RFC 6761), and a sample address of a bundled library
+# (MAIL_SAMPLES). In a file of a third-party package (third_party) only the known addresses are refused. DEC-540 Q3 says that
+# the author addresses of open-source libraries must not stop a release. A refusal names the domain only, never the whole
+# address, because the build log is public.
 MAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@((?:[A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63})\b")
 MAIL_EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")
 MAIL_EXAMPLE_SUFFIXES = (".example", ".test", ".invalid", ".localhost")
@@ -130,10 +141,17 @@ MAIL_SAMPLES = {
     "user@email.com": "@supabase/auth-js/",
     "new@email.com": "@supabase/auth-js/",
 }
+# In a binary file, random bytes can look like an unknown mail address. So the check reads only its runs of printable text.
+PRINTABLE = re.compile(rb"[\t\n\r\x20-\x7e]{16,}")
+
+
+def third_party(name):
+    """True for a file of a third-party package: a path under a node_modules directory, a traced file included."""
+    return "node_modules" in name.split("/")
 
 
 def mail_refusal(text):
-    """The domain of the first mail address in `text` that a release may not carry, or None."""
+    """The domain of the first unknown mail address in `text` that one of our own files may not carry, or None."""
     for m in MAIL.finditer(text):
         address, domain = m.group(0).lower(), m.group(1).lower()
         if domain.endswith(MAIL_EXAMPLE_SUFFIXES): continue
@@ -149,26 +167,40 @@ def deny_words(text):
     return re.findall(r"[a-z0-9]+", "".join(c for c in text if not unicodedata.combining(c)).lower())
 
 
+def postal_words(words):
+    """The words from a house number on, with the street-type word after the number left out."""
+    return words[:1] + words[2:] if words[1:2] and words[1] in STREET_TYPES else words
+
+
 def deny_digest(kind, text):
-    """The deny-list digest of the words of a postal address (kind `postal`)."""
-    return hashlib.sha256(DENY_SALT + kind.encode() + b"\0" + " ".join(deny_words(text)).encode()).hexdigest()
+    """The deny-list digest of an address: of the words of a postal address (kind `postal`), or of a mail address in lower
+    case (kind `mail`)."""
+    value = " ".join(postal_words(deny_words(text))) if kind == "postal" else text.strip().lower()
+    return hashlib.sha256(DENY_SALT + kind.encode() + b"\0" + value.encode()).hexdigest()
 
 
-def address_refusal(data, postal=None):
-    """Which address the text `data` carries that a release may not (a mail address, by mail_refusal; a known postal
-    address, by DENY_POSTAL_SHA256), or None; never the whole address."""
-    postal = DENY_POSTAL_SHA256 if postal is None else postal
+def address_refusal(data, own=True):
+    """The refusal, with its code, of the first address in the text `data` that a release may not carry, or None: a known
+    mail or postal address, and in one of our own files (`own`) an unknown mail address too. Never the whole address."""
     text = data.decode("utf-8", "ignore")
-    domain = mail_refusal(text)
-    if domain: return f"a mail address at {domain} (only reserved example domains may appear)"
-    if postal:
-        words, sizes, want = deny_words(text), {n for n, _ in postal}, {h for _, h in postal}
-        for i, w in enumerate(words):
-            if any(c.isdigit() for c in w):
-                for n in sizes:
-                    if i + n <= len(words) and hashlib.sha256(DENY_SALT + b"postal\0" + " ".join(words[i:i + n]).encode()).hexdigest() in want:
-                        return "a known CyberSkill postal address (hashed deny list)"
+    known = next((m.group(1).lower() for m in MAIL.finditer(text) if deny_digest("mail", m.group(0)) in DENY_MAIL_SHA256), None)
+    if known: return f"[sdd-release:mail_address] a known private mail address at {known} (hashed deny list)"
+    if own:
+        try: data.decode("utf-8")
+        except UnicodeDecodeError: runs = b"\0".join(PRINTABLE.findall(data)).decode("ascii")
+        else: runs = text
+        domain = mail_refusal(runs)
+        if domain: return f"[sdd-release:mail_address] a mail address at {domain} (use an address on a reserved example domain, such as example.org)"
+    words, sizes, want = deny_words(text) if DENY_POSTAL_SHA256 else [], {n for n, _ in DENY_POSTAL_SHA256}, {h for _, h in DENY_POSTAL_SHA256}
+    for i, w in enumerate(words):
+        if any(c.isdigit() for c in w):
+            at = postal_words(words[i:i + max(sizes) + 1])
+            for n in sizes:
+                if n <= len(at) and hashlib.sha256(DENY_SALT + b"postal\0" + " ".join(at[:n]).encode()).hexdigest() in want:
+                    return "[sdd-release:postal_address] a known CyberSkill postal address (hashed deny list)"
     return None
+
+
 # Provider keys no release may carry (T-KEYS01-07; REQ-KEY-08, ADR-010 point 6), apart from DENY, which stays in step with the source
 # check: a key-encryption key's configuration name with a value set (an empty one, as in app/.env.example, is allowed), an Anthropic
 # API key's shape, and the seeded key pattern of the scan test (app/tests/keys_scan.test.ts). Matched in every form DENY is.
@@ -203,12 +235,14 @@ def path_refusal(path):
 
 
 # the escapes a value can hide behind: \\u{...}, \\uXXXX, \\xXX, %XX, and an HTML numeric character reference in hex
-# (&#x2e;) or in decimal (&#46;, the last group), with or without its ";" (pr367-review-lows)
-_ESC = re.compile(rb"\\u\{0*([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})|&#[xX]0*([0-9a-fA-F]{1,6});?|&#0*([0-9]{1,7});?")
+# (&#x2e;) or in decimal (&#46;), with or without its ";" (pr367-review-lows), and the named references of the two
+# characters that a mail address needs (&commat; and &period;, the last group)
+_ESC = re.compile(rb"\\u\{0*([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})|&#[xX]0*([0-9a-fA-F]{1,6});?|&#0*([0-9]{1,7});?|&(commat|period);")
 
 
 def _unescape(m):
     g = m.groups()
+    if g[6] is not None: return b"@" if g[6] == b"commat" else b"."
     cp = int(g[5], 10) if g[5] is not None else int(next(x for x in g[:5] if x is not None), 16)
     return chr(cp).encode("utf-8", "ignore") if cp <= 0x10FFFF and not 0xD800 <= cp <= 0xDFFF else b""
 _B64 = re.compile(rb"[A-Za-z0-9+/_-]{16,}={0,2}")
@@ -246,9 +280,11 @@ def _texts(data, depth=0):
 
 
 def value_refusal(data, name=""):
-    """The deny-listed value `data` carries in any of its forms, or a Supabase service-role key, or None. In a document
-    that names the publisher (NAMED) the bare name is allowed and every other value still refused."""
+    """The deny-listed value that `data` carries in any of its forms, or a Supabase service-role key, or the refusal of an
+    address with its code (address_refusal), or None. In a document that names the publisher (NAMED) the bare name is
+    allowed and every other value is still refused."""
     deny = tuple(v for v in DENY if not (name in NAMED and v == b"cyberskill"))
+    own = not third_party(name)
     for t in _texts(data):
         t = ALLOWED_NAME.sub(b"", t)
         low = t.lower()
@@ -268,7 +304,11 @@ def value_refusal(data, name=""):
             if v: return f"{v} (base64)"
             k = next((why for rx, why in KEY_PATTERNS if rx.search(raw)), None)
             if k: return f"{k} (base64)"
-        h = address_refusal(t)
+            try: raw.decode("utf-8")   # bytes that are not UTF-8 are no text, so the address check does not read them
+            except UnicodeDecodeError: continue
+            h = address_refusal(raw, own)
+            if h: return f"{h} (base64)"
+        h = address_refusal(t, own)
         if h: return h
     return None
 
@@ -284,6 +324,9 @@ def check(files, links=None):
         seen[name.lower()] = name
     for name in sorted(files):
         v = value_refusal(files[name][0], name)
+        if v and v.startswith("[sdd-release:"):   # an address (address_refusal): the code first, then the file
+            code, what = v.split(" ", 1)
+            raise ReleaseError(f"{code} {name} carries {what}")
         if v: raise ReleaseError(f"{name} carries the CyberSkill value {v!r} (deny-list)")
     for name, target in sorted(links.items()):
         why = link_refusal(name, target, set(files) | set(links), links, set(files))
@@ -830,11 +873,16 @@ def main(argv=None):
     for k in ("--tar", "--project"): u.add_argument(k, required=True)
     v = sub.add_parser("verify")
     for k in ("--archive", "--signature", "--signer"): v.add_argument(k, required=True)
-    h = sub.add_parser("deny-hash", help="print the deny-list entry of a known postal address (the address itself is never stored)")
-    h.add_argument("--postal", required=True)
+    h = sub.add_parser("deny-hash", help="print the deny-list entry of a known address (the address itself is never stored)")
+    one = h.add_mutually_exclusive_group(required=True); one.add_argument("--postal"); one.add_argument("--mail")
     a = ap.parse_args(argv)
+    if a.cmd == "deny-hash" and a.mail is not None:
+        if not MAIL.fullmatch(a.mail.strip()):
+            print("sdd_release: [sdd-release:mail_form] this is not one mail address", file=sys.stderr); return 1
+        print(f'"{deny_digest("mail", a.mail)}",   # add to DENY_MAIL_SHA256')
+        return 0
     if a.cmd == "deny-hash":
-        words = deny_words(a.postal)
+        words = postal_words(deny_words(a.postal))
         if not words or not any(c.isdigit() for c in words[0]):
             print("sdd_release: [sdd-release:postal_form] a postal address starts with its house number (a word with a digit)", file=sys.stderr); return 1
         print(f'({len(words)}, "{deny_digest("postal", a.postal)}"),   # add to DENY_POSTAL_SHA256')
