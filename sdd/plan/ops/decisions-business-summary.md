@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-540)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-542)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 347 quy tắc, 3 bảo mật, 148 ghi nhận, 42 kỹ thuật nội bộ. 217 mục còn hiệu lực, 197 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 348 quy tắc, 3 bảo mật, 149 ghi nhận, 42 kỹ thuật nội bộ. 218 mục còn hiệu lực, 198 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3491,6 +3491,24 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Khi sổ nhật ký bị đứt, một mốc mới gắn với bản ghi sự cố cho sổ chạy tiếp (một migration bạn đẩy lên). Lời khai nguồn gốc của S được coi là đủ tin cậy và văn bản ghi rõ điều đó. Bản phát hành chặn thêm các địa chỉ đã biết của CyberSkill. Mỗi lần từ chối mới hoặc được sửa có mã. Mỗi lần xóa thẻ phát hành bị từ chối được ghi thành một dòng hồ sơ. Trình cài đặt dừng khi dịch vụ đăng nhập lỗi tạm thời. Giá trị mail vẫn nằm trong tệp cấu hình, với lệnh gửi thư thử riêng. Ô phiên bản chính sách để trống và bắt buộc. Khóa khi đăng nhập và cài đặt duyệt thêm trên GitHub được giữ. ADR-009 được sửa theo mã. Việc cần làm: agent đã kiểm tra kho Blob (không gắn với Preview); agent dọn dữ liệu thử trên staging bằng khóa staging bạn đưa cho dùng một lần; agent gỡ hàm cũ trên staging và preview, việc này cần một kết nối cơ sở dữ liệu cho staging và một cho preview do bạn đưa cho dùng một lần (khóa staging không làm được việc này), với câu lệnh soạn sẵn trong mục "S1 answers (DEC-540)" của phụ lục phân loại lỗi nhỏ; ghi chú của analyst, không thuộc câu trả lời: bạn cũng có thể tự chạy câu lệnh đó; bạn chạy truy vấn chỉ đọc trên main, làm commit trong kho .github và gắn thẻ sdd-v1.0.0; kiểm tra H2 chạy lúc chuyển main, ngay trước khi 0102 lên main.
 - Rủi ro: việc xóa trên staging không hoàn tác được, dù chỉ là dữ liệu thử; cách đọc DEC-513 ở đây hẹp hơn câu hỏi của DEC-537, vốn nói DEC-513 chặn mọi lần triển khai lên staging; cách đọc hẹp này không mở việc đẩy migration lên staging (từ 0174 trở đi có 0175_entitlement.sql, nên run01-staging vẫn bị chặn); việc gỡ hàm cũ đổi cấu trúc hai cơ sở dữ liệu ngoài migration; câu 1 thêm một migration bạn đẩy lên từng cơ sở dữ liệu; với câu 10, màn chẩn đoán không hiện số phiên bản đã cài; một lời khai sai của S vẫn vào hồ sơ nhập; một địa chỉ mới chưa có trong danh sách vẫn lọt; khóa đăng nhập có thể chậm khi nhiều người đăng nhập cùng lúc. Kho Blob chưa gắn với môi trường Production nào và chưa có tệp, nên chưa có bản sao lưu nào được ghi vào đó.
 - Nếu muốn đổi: Ghi một DEC mới cho câu bạn muốn đổi, trước khi phần việc của câu đó được làm. Lợi: đổi đúng một câu. Hại: phần việc đó chờ thêm; việc xóa trên staging thì không đổi lại được sau khi đã làm.
+- Nên xem lại: không
+
+### DEC-541 - Việc tạm dừng là lượt của người duyệt dự án; việc AI lỗi giữ hạn 10 phút
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản trong bản sửa đổi v0.35, chờ Gate 1)
+- Chuyện gì: Bản sửa đổi v0.35 có hai câu hỏi. Ngày 22/12, lúc 23:59, bạn chọn phương án đề xuất ở cả hai câu. Nguyên văn câu hỏi và câu trả lời nằm trong sdd/records/evidence/rev035-questions-2026-12-22.md.
+- Đã quyết: Khi một gói bị tạm dừng, người duyệt dự án thấy nó ở "Đến lượt bạn", vì họ là người cho gói chạy lại. Khi một bản sửa đổi bị chặn vì còn lỗi chặn chưa xử lý, người duyệt dự án cũng thấy nó ở "Đến lượt bạn", vì họ cùng người nêu lỗi xử lý các lỗi đó. Màn hình sẽ được sửa trong đợt N2. Câu hỏi đã nói sai một điểm: nó nói người duyệt dự án hoặc người nêu vấn đề hiện đều thấy việc này. Thực tế danh sách việc chỉ đưa hai việc này cho người duyệt dự án; người nêu lỗi không thấy gì. Quyết định này chỉ áp dụng cho người duyệt dự án. Nếu muốn người nêu lỗi cũng thấy, cần một câu hỏi mới. Một việc AI liên tục báo lỗi vẫn được thử lại cho đến khi hết hạn, tối đa 10 phút, không có giới hạn số lần thử. Văn bản hiện có đã nói việc hết hạn thì kết thúc, nên không cần sửa văn bản cho câu này.
+- Rủi ro: số việc chờ trên khung màn hình và trong mail thông báo của người duyệt dự án sẽ tăng thêm các việc tạm dừng hoặc bị chặn; người nêu lỗi vẫn không thấy bản sửa đổi bị chặn; một việc AI hỏng có thể chạy lại khoảng 10 lần trước khi hết hạn và tốn lượt gọi AI.
+- Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của bản sửa đổi v0.35. Lợi: đổi trước khi văn bản có hiệu lực. Hại: thêm một vòng review văn bản.
+- Nên xem lại: không
+
+### DEC-542 - Gate 1 duyệt bản sửa đổi v0.35
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.35 chỉ sửa câu chữ. Nó ghi các quyết định bạn chọn ngày 17/12 (DEC-540) và ngày 22/12 (DEC-541), và sửa bốn chỗ văn bản chưa khớp với mã. Review độc lập chạy trên bốn bản (bản 2 đến bản 5), đến khi không còn lỗi. Câu hỏi Gate 1 không kể riêng từng lựa chọn của người phân tích trong mục 6 của bản kê; các lựa chọn đó nằm trong gói bạn duyệt.
+- Đã quyết: Ngày 23/12 lúc 00:40, bạn duyệt Gate 1 trên commit bc0378e51 (chế độ một người), nên spec v0.44, plan v0.49 và tasks v0.49 có hiệu lực. Gói tạm dừng và bản sửa đổi bị chặn hiện ở "Đến lượt bạn" của người duyệt dự án; người nêu lỗi vẫn không thấy. Còn hai việc xây: migration mốc mới (đợt D1, bạn đẩy lên) và màn hình "Đến lượt bạn" (đợt N2 hoặc PR mã kế tiếp). Việc "phiên bản đã cài" chỉ xong phần cơ sở dữ liệu; phần bản ứng dụng đang chạy sau một lần nâng cấp triển khai thất bại vẫn mở.
+- Rủi ro: số việc "Đến lượt bạn" và số trong mail báo của người duyệt sẽ tăng; người nêu lỗi không thấy bản sửa đổi bị chặn; migration mốc mới cần bạn đẩy lên từng cơ sở dữ liệu.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
