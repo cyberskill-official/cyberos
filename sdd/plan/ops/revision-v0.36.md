@@ -2,7 +2,7 @@
 id: REV-SDD-036
 title: Revision v0.36 - change manifest (the CyberOS product part of the study of three outside repositories, DEC-543; the result value not run, DEC-546; the failed deploy in diagnostics, DEC-544)
 date: 2026-12-23
-status: candidate 3, draft; candidates 1 and 2 reviewed (section 9). Section 2 gives the exact old and new text of each change; section 3 lists the files and the inserted rows.
+status: candidate 4, draft; candidates 1 to 3 reviewed (section 9). Section 2 gives the exact old and new text of each change; section 3 lists the files and the inserted rows.
 derives_from: DEC-543, DEC-544 and DEC-546 (Stephen's answers of 2026-12-23, verbatim in sdd/records/evidence/stephen-questions-2026-12-23.md); the study of caveman, ponytail and i-have-adhd (second reading at high effort, takes T11 to T14, as the coordinator relayed it); spec v0.44, plan v0.49, tasks v0.49 (governing by DEC-542); REV-SDD-035
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v036-2026-12-23
@@ -19,6 +19,8 @@ The id is REV-SDD-036 and the version is v0.36. This revision states three answe
 Stephen's question of DEC-543 named two product points. The handoff point is item R3. The other point, screens and mail that lead with the next action, needs no change: each screen already has one primary action, the next step of its stage (REQ-UI-03), and mail carries no content (REQ-DAY-06, ADR-012 point 4); section 7 gives the detail.
 
 Stephen's option of DEC-544 said that the diagnostics state that the old application serves. Item R4 states less: the diagnostics print the words and the time of the operator's upgrade report and state that they cannot see which application serves now, because a promotion or rollback by hand in the hosting leaves no trace (section 4). The Gate 1 question names this difference.
+
+What a person notices: (1) a result file in the old format (`sdd-result/1`) is refused with the reason; the person exports the handoff again or fills the form by hand. (2) Evidence rows stored before the migration show "not run or not applicable (recorded before revision v0.36)". (3) The template and the form no longer start at pass; the person chooses each result, and a template with an unfilled result is refused. (4) A check that does not apply blocks Gate 2 in the same way as a check that did not run; the way out is a new revision of the package or a GOD override of C-12. This is the behaviour of today, not a new one: Gate 2 needs a passing result for each criterion (submission_blockers, app/supabase/migrations/0151_god_core_guards.sql:272), the import maps not-applicable to not_run (app/src/handoff/result.ts:72), and a C-12 override can set that blocker aside (app/src/ui/outcomes.ts:150). (5) Each handoff carries three more rules, which cost tokens on the customer's key. (6) T-PILOT01-11 has a migration, so its pull request is dangerous and Stephen approves its head.
 
 Until Stephen approves the package of this revision at Gate 1, nothing changes. Scope of the Gate 1: SDD-PILOT-01 (REQ-HND-03, plan section 11 and row 51; T-PILOT01-11 and T-PILOT01-12) and SDD-DIST-01 (REQ-DIST-08, plan row DIST-04; T-DIST01-13).
 
@@ -146,7 +148,7 @@ None open. The three answers of 2026-12-23 settle the choices (DEC-543, DEC-544,
 ## 8. Path to governing and the build work (ordered, no dates; DEC-359)
 
 1. Independent text review rounds of this manifest and the package commit until none is open at any severity (DEC-408).
-2. The Gate 1 question names the package commit, the scope of section 0 and that R4 states less than the option of DEC-544, in one-person mode with the overrides of DEC-283. Stephen's verdict row closes rev036-gate1.
+2. The Gate 1 question names the package commit, the scope of section 0, that R4 states less than the option of DEC-544 and the six effects of "What a person notices" in section 0, in one-person mode with the overrides of DEC-283. Stephen's verdict row closes rev036-gate1.
 3. Build in batch D1, after this Gate 1: T-PILOT01-11 (with its migration), T-PILOT01-12 and T-DIST01-13. installer-release-version closes when T-DIST01-13 lands. installer-example-values goes with them.
 
 ## 9. Review history
@@ -155,6 +157,8 @@ Candidate 1 (0c944295f, package 62f0df44f): independent review, 1 high, 4 medium
 
 Candidate 2 (18038a7f5, package c4d705bd2): independent review, 0 high, 1 medium, 2 low, as the coordinator reports it. M-1: the worktree checkout applies the attributes of the start commit, which can be the runner's branch (section 7, PRG-4234 edited in place). L-1: the delivery page passes the evidence to its table, so T-PILOT01-11 names it; the lists of T-PILOT01-12 and T-DIST01-13 were followed from the function to the output and need no other file (TraceView declares its own type; the pages that pass the trace do not change; tests/guide_operator.test.ts reads the options from cli.mjs). L-2: section 0, DEC-544, its standing line and its summary entry say that R4 states less than the option chosen.
 
-Package candidate: candidate 1 (0c944295f) was applied in 62f0df44f and candidate 2 (18038a7f5) in c4d705bd225ec31d1f3747cc108cb630f962de69; both stay in the history. Candidate 3 is applied in the package commit that follows the commit of this text. The files at that commit are those that the script makes from affae97bf and sections 2 and 3 of candidate 3, byte for byte, with no mechanical correction to the words: sdd/specs/sdd-first-gui/spec.md sha256 2407095b90de600ad83d1171b8337438714d1b1af485649ac8743f058ae61e80 (unchanged since c4d705bd2), sdd/plan/plan.md sha256 f42f3c2ea575aa9696d8b63fb3d8930cafea123939ee4a8d934122b4eeaaff3b (unchanged since c4d705bd2), sdd/tasks/tasks.md sha256 a83f2e7e640743436c6aeb73d2a77056e0ffd0bdb007f5933a5dd17abe84f2fd. Until a Gate 1 verdict names the package commit, status.py fails on the approved content edited since the last Gate 1 (C-13), as each package candidate does.
+Package candidate: candidate 1 (0c944295f) was applied in 62f0df44f and candidate 2 (18038a7f5) in c4d705bd225ec31d1f3747cc108cb630f962de69; both stay in the history. Candidate 3 is applied in 5e97c0f73c71ff93117831eba2543f1d09730aa3; candidate 4 changes no file of the package, so that commit stays the package commit. The files at that commit are those that the script makes from affae97bf and sections 2 and 3 of candidate 3 (the same in candidate 4), byte for byte, with no mechanical correction to the words: sdd/specs/sdd-first-gui/spec.md sha256 2407095b90de600ad83d1171b8337438714d1b1af485649ac8743f058ae61e80 (unchanged since c4d705bd2), sdd/plan/plan.md sha256 f42f3c2ea575aa9696d8b63fb3d8930cafea123939ee4a8d934122b4eeaaff3b (unchanged since c4d705bd2), sdd/tasks/tasks.md sha256 a83f2e7e640743436c6aeb73d2a77056e0ffd0bdb007f5933a5dd17abe84f2fd. Until a Gate 1 verdict names 5e97c0f73, status.py fails on the approved content edited since the last Gate 1 (C-13), as each package candidate does.
 
-Candidate 3: not reviewed.
+Candidate 3 (baee63a9d, package 5e97c0f73): independent review, 0 high, 0 medium, 3 low, as the coordinator reports it. L-1: section 0 names what a person notices, and section 8 item 2 names it in the Gate 1 question. L-2: DEC-544 and its summary entry say which texts v0.36 changes (DEC-178). L-3: PRG-4234 wording. Candidate 4 changes only this manifest and the records, so 5e97c0f73 stays the package commit and the subject of the Gate 1 question.
+
+Candidate 4: not reviewed.
