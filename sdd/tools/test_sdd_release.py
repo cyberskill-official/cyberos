@@ -65,7 +65,7 @@ class Builder(unittest.TestCase):
             self.assertIsNotNone(sdd_release.path_refusal(bad), bad)
         with mock.patch.dict(os.environ, clear=False) as env:
             env.pop("GITHUB_ACTIONS", None)
-            with self.assertRaisesRegex(ReleaseError, "built on CI"): self.build(candidate=False)
+            with self.assertRaisesRegex(ReleaseError, r"^\[sdd-release:not_on_ci\] .*built on CI"): self.build(candidate=False)
 
     def test_the_archive_list_equals_the_allow_list_and_release_json(self):
         files, data = self.build()
@@ -441,8 +441,11 @@ class Signing(unittest.TestCase):
                 files["release.json"] = json.dumps(manifest).encode()
                 forged = rebuild(files, {"app/functions/b.func": "a.func"})
                 sig = sign(self.d, self.key, forged, sdd_release.NAMESPACE)
-                expected = {"None": "without its candidate_number", "0": "writes candidate_number as 0; write it as an integer from 1 to 999999",
-                            "'1'": 'writes candidate_number as "1"; write it as an integer'}.get(repr(edit.get("candidate_number", "-")), "candidate")
+                # DEC-540 Q4: each refusal begins with its code
+                expected = {"None": r"^\[sdd-release:no_candidate_number\] .*without its candidate_number",
+                            "0": r"^\[sdd-release:bad_candidate_number\] .*writes candidate_number as 0; write it as an integer from 1 to 999999",
+                            "'1'": r'^\[sdd-release:bad_candidate_number\] .*writes candidate_number as "1"; write it as an integer'}.get(
+                    repr(edit.get("candidate_number", "-")), r"^\[sdd-release:[a-z_]+\] .*candidate")
                 with self.assertRaisesRegex(ReleaseError, expected): sdd_release.verify(forged, sig, self.signer)
 
     def test_a_changed_byte_another_key_or_the_kit_namespace_is_refused(self):
