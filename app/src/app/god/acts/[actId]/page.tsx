@@ -57,6 +57,7 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
           </Panel>
         );
       })}
+      {a.stale_reason !== null && a.state === "proposed" && <p data-act-stale>Something this act depends on changed since it was proposed, so approving it would only mark it out of date. Cancel the act and propose it again.</p>}
       {missing.length > 0 && <p data-statement-incomplete>This statement lacks: {missing.join(", ")}. Do not approve it; cancel the act and propose it again.</p>}
       <p>Statement fingerprint: <code data-shown-value="subject to approve" data-statement-digest>{a.statement_sha256}</code></p>
       {(a.can_approve || a.can_cancel) && missing.length === 0 && (

@@ -34,6 +34,9 @@ export type GodActView = {
   statement: string; statement_sha256: string; holder_id: string; holder: string; holder_kind: "person" | "service";
   approver_id: string | null; approver: string | null; directed: boolean; session_id: string | null; unattended: boolean; approved_by: string | null;
   created_at: string; decided_at: string | null; entry_seq: number | null; can_approve: boolean; can_cancel: boolean;
+  /** Why approval would make the act stale now, from god_act_stale_reason() (0217, sm2-god-batch DB2-1): null when it is current or
+   *  when the act does not wait for this reader. When it is not null, can_approve is false. */
+  stale_reason: "statement_stale" | null;
   /** The direction token's state from direction_token_state(), null for an act that carries none (revision v0.26.8). */
   direction_token_state: DirectionTokenState | null;
   /** When a later request used the act, and its use state from god_act_use_state() (state audit of T-GOD02-08, M-1). */

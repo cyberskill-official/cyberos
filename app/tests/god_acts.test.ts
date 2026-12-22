@@ -95,7 +95,10 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
     const awaits = (await q<{ d: string }>(`select pg_get_functiondef('god_act_awaits(god_acts,uuid)'::regprocedure) as d`))[0].d;
     expect(awaits).toContain("god_act_approval_state(a, p_actor) = 'waits'");
     const approveDef = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid,uuid,text)'::regprocedure) as d`))[0].d;
-    expect(approveDef).toContain("if god_act_approval_state(a, p_actor) <> 'waits' or v_sha is null");
+    // the condition is in god_act_stale_reason, which approve_god_act and god_act_view call (0217, sm2-god-batch DB2-1)
+    const staleDef = (await q<{ d: string }>(`select pg_get_functiondef('god_act_stale_reason(god_acts,uuid)'::regprocedure) as d`))[0].d;
+    expect(staleDef).toContain("if god_act_approval_state(a, p_actor) <> 'waits' or v_sha is null");
+    expect(approveDef).toContain("if god_act_stale_reason(a, p_actor) is not null then");
   });
   it("the rule codes an act names, with their sentence and undo note, are god.ts's godRuleCodes()", async () => {
     const rows = await q<{ code: string; sentence: string; undo: string }>(`select code, sentence, undo from god_rule_texts() order by code`);
@@ -594,7 +597,10 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('god:record', 0))");
     const act = def.indexOf("from god_acts where id = p_act for update");
     const subject = def.indexOf("perform god_act_subject_lock(op.fn, op.change, ");
-    const read = def.indexOf("god_act_subject_sha256(a.operation, a.subject_kind, a.subject_id, v_input)");
+    // the subject's digest is read by god_act_stale_reason, which approve_god_act calls after the subject's lock (0217, DB2-1)
+    const read = def.indexOf("if god_act_stale_reason(a, p_actor) is not null then");
+    const stale = (await q<{ d: string }>(`select pg_get_functiondef('god_act_stale_reason(god_acts, uuid)'::regprocedure) as d`))[0].d;
+    expect(stale).toContain("god_act_subject_sha256(a.operation, a.subject_kind, a.subject_id, v_input)");
     // FOR NO KEY UPDATE on the subject for any operation but a delete: FOR UPDATE would conflict with the FOR KEY SHARE an ordinary
     // gate2_accept on the same submission takes by inserting its decision after locking the package, against the act's order
     // (the submission, then the package): a deadlock between two transactions. A transaction never conflicts with its own locks
@@ -695,10 +701,13 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
       await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 8, 'text/plain', 'attachments/eight', $2)`, [gone, member]);
       const b = (await q<{ id: string }>(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3) returning id`, [gone, project, member]))[0].id;
       const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: b, actor: holder });
+      expect(await rpc("god_act_view", [d.act_id, holder])).toMatchObject({ state: "proposed", can_approve: true, stale_reason: null });
       // gone by a path no guard sees (replica mode skips the ordinary triggers), as a restore or an operator might leave it
       await q(`select set_config('session_replication_role', 'replica', true)`);
       await q(`delete from object_bindings where id = $1`, [b]);
       await q(`select set_config('session_replication_role', 'origin', true)`);
+      // sm2-god-batch DB2-1 (0217): the page does not offer Approve on an act that approval would make stale; the act stays proposed
+      expect(await rpc("god_act_view", [d.act_id, holder])).toMatchObject({ state: "proposed", can_approve: false, stale_reason: "statement_stale", can_cancel: true });
       const before = await head();
       expect(await approve(d.act_id, d.statement_sha256, holder)).toMatchObject({ status: "stale", state: "stale", reason: "statement_stale" });
       expect(await actRow(d.act_id)).toMatchObject({ state: "stale", applying_txid: null, approved_by: null });
