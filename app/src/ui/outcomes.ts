@@ -193,6 +193,13 @@ export type ScopeRun = { id: string; contract_id: string; contract_sha256: strin
 export const runName = (r: Pick<ScopeRun, "kind" | "recorded_by">) => `${r.kind} run recorded by ${r.recorded_by}`;
 /** A run in a list: its place number first, then its name (review M-4 and L-3 of N2), so runs of the same kind and recorder differ. */
 export const placedRun = (r: Pick<ScopeRun, "kind" | "recorded_by">, i: number) => `${i + 1}. ${runName(r)}`;
+/** One number for each run of a version (review R-2 of N2): its place in the first list (generated_scope.runs), then the runs of the
+ *  later lists that are not in it. Every list and sentence of the version uses this number, so a run has the same one everywhere. */
+export function runPlaces(...lists: Array<Array<{ id: string }>>): (id: string) => number {
+  const m = new Map<string, number>();
+  for (const l of lists) for (const r of l) if (!m.has(r.id)) m.set(r.id, m.size);
+  return (id) => m.get(id) ?? m.size;
+}
 /** One regeneration run offered for the proof: its place in the list, what recorded it, its output and its assessment. */
 export const runOption = (r: Pick<ScopeRun, "kind" | "recorded_by" | "output_commit" | "assessment">, i: number) =>
   `${placedRun(r, i)} → ${r.output_commit ?? "no output commit"}${r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}`;

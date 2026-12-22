@@ -6,7 +6,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { useActionStatus, useIntentSend, useLeaving } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
-import { normCommit, putStored, sameCommit } from "@/ui/outcomes";
+import { normCommit, putStored, runPlaces, sameCommit } from "@/ui/outcomes";
+import { RunId } from "@/ui/RunId";
 import { parseResultFile, type ResultFill } from "@/handoff/result";
 import { ZONE, badTimeRefusal, fromZoneInput, when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
@@ -40,6 +41,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const forOutput = runs.filter((x) => normCommit(outputRef) !== "" && normCommit(x.output_commit) === normCommit(outputRef));
   // runs that match only as a short or full hex id (DEC-135): they count when you or a declared human recorded them, but cannot be named
   const byPrefix = runs.filter((x) => normCommit(outputRef) !== "" && !forOutput.includes(x) && sameCommit(x.output_commit, outputRef));
+  const place = runPlaces(forOutput, byPrefix);
   const extraIds = extra.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
   // REQ-J05-06 / AC-51: an sdd-result.json from the agent fills the fields below; it submits nothing (the person submits).
   const [imported, setImported] = useState(""); const [fileAtts, setFileAtts] = useState<Record<string, ResultFill["evidence"][number]["attachments"]>>({});
@@ -116,13 +118,15 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       <Panel title="2. Runs behind this version">
         {forOutput.length === 0 ? <p><small>{outputRef.trim() ? `No run manifest of this project records exactly output ${outputRef.trim()}.` : "Enter the delivered version to list its runs."}{" "}
           <Term offered={OWN_MODULE_SCREEN}>Delivery acceptance (Gate 2)</Term> can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
-          : forOutput.map((x, i) => (
-            <p key={x.id}><label><input type="checkbox" checked={named.includes(x.id)} onChange={(e) => toggleRun(x.id, e.target.checked)} />{" "}
-              {placedRun(x, i)} on {when(x.created_at)}
-              {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")} (blocks acceptance)</strong>}</label></p>))}
+          // one number for each run on this form, in both lists (review R-2); the id folded outside the label and the paragraph (R-1)
+          : forOutput.map((x) => (
+            <div key={x.id}><p><label><input type="checkbox" checked={named.includes(x.id)} onChange={(e) => toggleRun(x.id, e.target.checked)} />{" "}
+              {placedRun(x, place(x.id))} on {when(x.created_at)}
+              {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")} (blocks acceptance)</strong>}</label></p>
+              <RunId id={x.id} /></div>))}
         {byPrefix.length > 0 && <><p><small>These runs record the same commit by a short or full id. They cannot be named (a named run records exactly the delivered
           version), but they count in delivery acceptance (Gate 2)&apos;s scope check when you or a declared contributor or operator recorded them before submitting:</small></p>
-          <ul>{byPrefix.map((x, i) => <li key={x.id}>{placedRun(x, i)}, for {x.output_commit}
+          <ul>{byPrefix.map((x) => <li key={x.id}>{placedRun(x, place(x.id))} <RunId id={x.id} />, for {x.output_commit}
             {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")}</strong>}</li>)}</ul></>}
         <p><label>Other run manifest ids (an older run not listed above) <input value={extra} onChange={(e) => setExtra(e.target.value)} className="app-w-md app-mono" /></label></p>
         <p><small>A named run counts in delivery acceptance (Gate 2)&apos;s scope check whoever recorded it; runs you or your declared contributors and operators recorded before submitting count too.</small></p>

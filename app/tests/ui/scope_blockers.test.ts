@@ -59,6 +59,7 @@ describe("the panel shows what the generated-scope proof would refuse (release-r
     const src = panel();
     expect(src).toMatch(/const named = generatedScope\.runs\.filter\(\(r\) => r\.named\);/);
     expect(src).toMatch(/const gsUnproved = gsBlockers\.length > 0;/);
-    expect(src).toMatch(/\{named\.map\(\(r, i\) => <option key=\{r\.id\}/);   // with its place number (ux01-04)
+    // with its place number in the version's run list, the same number as in the other lists (ux01-04; review R-2 of N2)
+    expect(src).toMatch(/\{named\.map\(\(r\) => <option key=\{r\.id\} value=\{r\.id\}>\{runOption\(r, place\(r\.id\)\)\}/);
   });
 });

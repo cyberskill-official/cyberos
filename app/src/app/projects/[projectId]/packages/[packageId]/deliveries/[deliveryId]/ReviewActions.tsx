@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { api, type ApiResult } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
 import { type Override } from "@/ui/Shell";
-import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, placedRun, runOption, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
+import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, placedRun, runOption, runPlaces, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { findingLabel, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
@@ -56,6 +56,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const [changed, setChanged] = useState(""); const [contractId, setContractId] = useState(generatedScope.contracts[0]?.id ?? "");
   // an acceptance cites only a run this version names (DEC-133, 0079)
   const named = generatedScope.runs.filter((r) => r.named);
+  const place = runPlaces(generatedScope.runs);   // one number for each run of the version (review R-2)
   const [runId, setRunId] = useState(named[0]?.id ?? "");
   // DEC-136: runs of this output Gate 2 does not count that worked out of scope never block, but the approver acknowledges each
   const toAcknowledge = generatedScope.runs.filter((r) => r.to_acknowledge);
@@ -129,13 +130,13 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
                 <select aria-label="Generation manifest" value={contractId} onChange={(e) => setContractId(e.target.value)}><option value="">(no generation manifest)</option>
                   {generatedScope.contracts.map((k) => <option key={k.id} value={k.id}>{k.name} v{k.version}</option>)}</select>{" "}
                 <select aria-label="Regeneration run" value={runId} onChange={(e) => setRunId(e.target.value)}><option value="">(no regeneration run)</option>
-                  {named.map((r, i) => <option key={r.id} value={r.id}>{runOption(r, i)}</option>)}</select>
+                  {named.map((r) => <option key={r.id} value={r.id}>{runOption(r, place(r.id))}</option>)}</select>
                 {gsBlockers.length > 0 && <><br /><small>The proof would be refused: {gsBlockers.join("; ")}.{evidenceOverride ? "" : " Only a recorded override of evidence sufficiency stands in for it."}</small></>}</span>}<br />
           {toAcknowledge.length > 0 && <><small>Runs of this output that delivery acceptance (Gate 2) does not count (neither named nor recorded by the submitter or a declared human)
             worked on tasks outside the approved revision. They do not block, but you acknowledge each before accepting; this is not an override and does not count them:</small>
-            {toAcknowledge.map((r, i) => <span key={r.id}><br /><label><input type="checkbox" checked={acked.includes(r.id)}
+            {toAcknowledge.map((r) => <span key={r.id}><br /><label><input type="checkbox" checked={acked.includes(r.id)}
               onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
-              {placedRun(r, i)}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
+              {placedRun(r, place(r.id))}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
           <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
           <button disabled={busy || !acceptable} {...(blockers.length === 0 && (!reviewRequired || reviewOverride) && attributed ? PRIMARY : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
             onClick={() => void accept(() => act.send({ url: `/api/v1/submissions/${submissionId}/accept`, body: { submissionSha256: submissionSha, overrideId: cite?.id ?? null, rationale: gateRationale,

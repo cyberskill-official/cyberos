@@ -69,16 +69,19 @@ describe("a regeneration proof is recorded on the delivery page (AC-61)", () => 
     const who = html.match(/Proof verdict for 1\. clean-regeneration run recorded by ([^"]+)"/)?.[1] ?? "";
     expect(who).not.toBe("");
     const name = `${NAMED}${who}`;
-    expect(html).toContain(`${name}, for commit p1`);
+    expect(html).toContain(`${name} <details class="app-inline-block"><summary>run id</summary><code>${named}</code></details>, for commit p1`);
     expect(html).toContain(control(named));
     expect(html).toContain(`<button aria-label="Record proof for ${name}">Record proof</button>`);   // names its run (review round 1)
     expect(html).toContain(`aria-label="Proof notes for ${name}"`);
     expect(html).toMatch(new RegExp(`aria-label="Generated units the proof of ${name.replace(/[.]/g, "\\.")} covers"[^>]*>.*<option value="${UNIT}">`));
-    expect(html).not.toContain(named.slice(0, 8));     // no run identifier on the screen (REQ-UI-05 (4))
-    expect(html).not.toContain(unnamed.slice(0, 8));
+    // a run's id only in its folded detail, where a blocker that names the full id can be matched (REQ-UI-05 (4); review R-1 of N2)
+    expect(html).toContain(`<details class="app-inline-block"><summary>run id</summary><code>${named}</code></details>`);
+    const outsideDetail = html.replace(/<details[^>]*>[\s\S]*?<\/details>/g, "");
+    expect(outsideDetail).not.toContain(named.slice(0, 8));
+    expect(outsideDetail).not.toContain(unnamed.slice(0, 8));
     expect(html.match(/Proof verdict for /g)).toHaveLength(1);
     expect(html).toContain(`output <details class="app-inline-block"><summary>output fingerprint</summary><code title="${OUT}">${OUT.slice(0, 12)}…</code></details>`);
-    const item = html.slice(html.indexOf(`${name}, for `));
+    const item = html.slice(html.lastIndexOf(`${name} <details`));
     expect(item.slice(0, item.indexOf("</li>"))).not.toMatch(/\b(C|DEC|AC|REQ)-\d/);   // plain words on screen (REQ-UI-02)
     for (const who of [U.demo, U.stephen]) {          // the run's creator; a member who is not the evidence reviewer
       as(who); expect(await page()).not.toContain(control(named));
