@@ -229,7 +229,7 @@ The config is one JSON file. The runner reads it with `cyberos runner --config <
 
 - `installation`: the address of the CyberOS installation.
 - `store`: an absolute path. The runner keeps one bare repository for each repository there. Each git call with the token runs there, and the runner makes each commit there.
-- `worktrees`: an absolute path, for the worktree of each work item. `store`, `worktrees` and the review folder (`store` with `-review` at the end) must not be in each other.
+- `worktrees`: an absolute path, for the worktree of each work item. The files of a worktree have the bytes of the commit. The runner writes `.git/info/attributes` there, so no `.gitattributes` file of the repository converts line ends, `$Id$` or an encoding, or runs a filter. `store`, `worktrees` and the review folder (`store` with `-review` at the end) must not be in each other.
 - `repositories`: each repository as `owner/name`. The runner works only on a work item whose repository is in this list (else the step `no_repository`).
 - `agent` and `review`: the programs of the coding agent and of the review session. The header of `app/cli/runner.mjs` gives their protocol: JSON lines on standard input and standard output, with a `model_call` line before and after each model call. The first line for the review session holds the diff, cut at 200,000 characters. `files_not_in_diff` names each changed file that the diff does not show in full, and `files_not_in_folder` names each entry of the head commit that is not in the folder as a file. Make your review program tell the AI both lists: the AI must read each file of `files_not_in_diff` in the folder before it reports its findings.
 - `isolation`: section 4.

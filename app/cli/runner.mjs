@@ -63,7 +63,7 @@
 // Standard library only, Node 22 or later. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
@@ -229,6 +229,13 @@ async function fetchRemote(r, h, { branch }) {
   await must(one(h.item.base_branch, refs.base), "git fetch of the base branch");
   return branch ? (await one(h.branch, refs.branch)).code === 0 : false;
 }
+
+/** The attributes of each path in the worktree of a work item. git reads the file .git/info/attributes before each .gitattributes
+ *  file of the tree. So the attributes of the start commit (the base tip, or the runner's branch with the agent's earlier commits)
+ *  change no byte: no line-end conversion, no $Id$, no filter and no other encoding. The checkout writes the bytes of the commit,
+ *  and the runner commits the bytes of the worktree (snapshotTree). The coding agent's own git reads the same file, so it shows a
+ *  file as changed only when its bytes changed. */
+export const WORKTREE_ATTRIBUTES = "* -text !eol -ident !filter !working-tree-encoding\n";
 
 // ---------- the coding agent ----------
 /** The names of other variables that no program of the runner gets (R1: the coding agent's environment holds no credential,
@@ -875,6 +882,8 @@ async function workOn(r, h) {
     const made = lstatSync(h.worktree);
     h.worktreeId = { dev: made.dev, ino: made.ino };
     await must(r.run("git", ["init", "-q", h.worktree], { env: gitEnv(agentEnv(r.env)) }), "git init of the worktree");
+    mkdirSync(join(h.worktree, ".git", "info"), { recursive: true });
+    writeFileSync(join(h.worktree, ".git", "info", "attributes"), WORKTREE_ATTRIBUTES);
     await must(gitLocal(r, h.worktree, ["fetch", "-q", "--no-tags", "--no-write-fetch-head", h.store, `+${hasBranch ? refs.branch : refs.base}:refs/heads/${h.branch}`]), "git fetch into the worktree");
     await must(gitLocal(r, h.worktree, ["checkout", "-q", h.branch]), "git checkout");
     if (await reportStep(r, h, "working")) { h.phase = "not_started"; return { step: "may_not_write" }; }

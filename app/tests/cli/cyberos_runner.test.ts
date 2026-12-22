@@ -113,7 +113,8 @@ async function newAgent(name: string): Promise<Agent> {
 /** S (or the project's approver) makes a work item; `plan` is what the coding agent double does. */
 type Plan = { files?: Record<string, string>; calls?: number[]; summary?: string; exit?: number; evidence?: unknown; request?: unknown;
   replaceHead?: boolean; gitConfig?: string[][]; links?: Record<string, string>; after?: Record<string, string>; hardlinks?: Record<string, string>;
-  modes?: Record<string, number>; daemonPid?: string; gitFile?: string; replaceWorktree?: string; renameWorktree?: boolean; progress?: string; removes?: string[]; repeats?: Record<string, [string, number]> };
+  modes?: Record<string, number>; daemonPid?: string; gitFile?: string; replaceWorktree?: string; renameWorktree?: boolean; progress?: string; removes?: string[]; repeats?: Record<string, [string, number]>;
+  statusTo?: string };
 const workItem = async (a: Agent, repo: string, plan: Plan, task = "T-EX-01") =>
   (await rpc("create_work_item", [project, a.id, repo, "main", task, JSON.stringify(plan), false, U.stephen, rid()])).work_item.id as string;
 /** A package of `projectId`, made by its approver `by` (R7: the runner reads its project before it submits evidence). */
@@ -277,6 +278,8 @@ for (const [p, c] of Object.entries(plan.after ?? {})) { mkdirSync(dirname(p), {
 if (plan.replaceWorktree) { const wt = process.cwd(); process.chdir(".."); renameSync(wt, wt + ".old"); symlinkSync(plan.replaceWorktree, wt); }
 // a hostile agent: another real folder in place of the worktree (dev and inode differ)
 if (plan.renameWorktree) { const wt = process.cwd(); process.chdir(".."); renameSync(wt, wt + ".old"); mkdirSync(wt); writeFileSync(wt + "/x.ts", "x"); }
+// what the agent's own git says about its worktree
+if (plan.statusTo) writeFileSync(plan.statusTo, execFileSync("git", ["status", "--porcelain"]));
 const secrets = ${JSON.stringify(["CYBEROS_AGENT_CREDENTIAL", "CYBEROS_CODE_HOST_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CYBEROS_RUNNER_GIT_HOST",
   "SSH_AUTH_SOCK", "EXAMPLE_API_KEY"])}.filter((k) => k in process.env);
 say({ event: "result", summary: plan.summary ?? "work", evidence: plan.evidence, request: plan.request, secrets });
@@ -2930,6 +2933,43 @@ describe("git attributes in the worktree and in the store", () => {
     }
     git(w, "commit", "-q", "-m", "files with attributes"); git(w, "push", "-q", fx.bare, "main");
   };
+  const ATTRIBUTED = {
+    ".gitattributes": "* text=auto\n*.id ident\n*.crlf text eol=crlf\n*.old crlf\n*.u16 text working-tree-encoding=UTF-16LE\n*.lf text eol=lf\n",
+    "app/a.id": "// $Id$\n", "app/b.crlf": "a\nb\n", "app/c.auto": "a\nb\n", "app/d.u16": "text\n", "app/e.lf": "a\r\nb\r\n", "app/f.old": "a\nb\n" };
+
+  it("runner-checkout-attributes: a worktree that the agent did not touch gives the tree of its base", async () => {
+    const s = await setup();
+    baseBytes(s.fx, ATTRIBUTED);
+    await workItem(s.a, s.fx.repo, {});
+    expect((await runnerTick(s.r)).outcome?.step).toBe("no_change");
+    expect(s.h.log).not.toContain("push");
+  });
+
+  it("runner-checkout-attributes: the runner's commit holds only the agent's change, and the agent's git shows a clean worktree", async () => {
+    const s = await setup();
+    baseBytes(s.fx, ATTRIBUTED);
+    const statusTo = join(s.fx.root, "status.txt");
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, statusTo });
+    await runnerTick(s.r);
+    expect(git(s.fx.bare, "diff", "--name-only", "main", headOf(s))).toBe("app/b.ts");
+    expect(readFileSync(statusTo, "utf8")).toBe("");
+  });
+
+  it("runner-checkout-attributes: the same when the worktree starts from the runner's branch, whose earlier commit added the attributes", async () => {
+    const s = await setup();
+    s.answer({ high: 0, medium: 0, low: 1 });   // the first item ends with review_findings, and the branch stays
+    await workItem(s.a, s.fx.repo, { after: ATTRIBUTED });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("review_findings");
+    const first = headOf(s);
+    // the first commit holds the bytes that the agent wrote
+    for (const [p, c] of Object.entries(ATTRIBUTED)) expect([p, execFileSync("git", ["-C", s.fx.bare, "cat-file", "blob", `${first}:${p}`], { encoding: "utf8" })]).toEqual([p, c]);
+    const statusTo = join(s.fx.root, "status.txt");
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, statusTo });
+    await runnerTick(s.r);
+    expect(git(s.fx.bare, "log", "-1", "--format=%P", headOf(s))).toBe(first);
+    expect(git(s.fx.bare, "diff", "--name-only", first, headOf(s))).toBe("app/b.ts");
+    expect(readFileSync(statusTo, "utf8")).toBe("");
+  });
 
   it("runner-review-diff-files: the attributes file of the runner's OS user changes no diff and no merge of the runner or of the kit's tools", async () => {
     const fx = fixture();
