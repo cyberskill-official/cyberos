@@ -155,17 +155,30 @@ Stephen answered the 18 S1 questions on 2026-12-17, between about 16:35 and 16:4
 | Q10 | installer-release-version | ADR-009 Decision 2 (preflight) follows the code, which compares the migration list | R1; the item changes from defer to fix |
 | Q11 | dotgithub-unattributed-approval | the setting stays on ruleset 29248426 | closed by DEC-540 (the whole item) |
 | Q12 | pr357-review-lows L-4 | the agent checks the blob store, read-only | closed with the check of 2026-12-17 16:55 +07 (below) |
-| Q13 | staging-leftover-objects, pr350-review-lows d part | the agent deletes the six evidence objects and the e2e-pending users on staging now, with the staging service-role key that Stephen gives for one use | the agent's act: s1-staging-cleanup |
+| Q13 | staging-leftover-objects, pr350-review-lows d part | the agent deletes the six evidence objects and the e2e-pending users on staging now, with the staging service-role key that Stephen gives for one use | the agent's act: s1-staging-cleanup; staging-leftover-objects changes from defer to fix |
 | Q14 | pr364-review-lows R2 L1 | Stephen runs a prepared read-only query on main | Stephen's act: s1-main-alias-query |
-| Q15 | pr364-review-lows R2 N7 | the agent drops the old first_owner(uuid, uuid) on staging and preview by hand, outside a migration, stated in the records | the agent's act: s1-old-overload-drop. A service-role API key cannot run DROP FUNCTION, so the drop needs a database connection for staging and one for preview that Stephen gives for one use, or Stephen runs the prepared statement s1-q15-drop-old-overload.sql (coordinator scratchpad) himself; it does not use the key of s1-staging-cleanup |
+| Q15 | pr364-review-lows R2 N7 | the agent drops the old first_owner(uuid, uuid) on staging and preview by hand, outside a migration, stated in the records | the agent's act: s1-old-overload-drop, with the Q15 statement below. A service-role API key cannot run DROP FUNCTION, so the drop needs a database connection for staging and one for preview that Stephen gives for one use; it does not use the key of s1-staging-cleanup. Analyst's note, not part of the answer: if Stephen prefers, he can run the Q15 statement himself |
 | Q16 | dotgithub26-l2, dotgithub-readme-codeowners | Stephen makes the one prepared commit in cyberskill-official/.github | Stephen's act; the two open items stay as they are (owner analyst prepares, Stephen commits) |
 | Q17 | dist01-ev7-01 | Stephen pushes the sdd-v1.0.0 tag himself after its five gating items close | Stephen's act; the owner of dist01-ev7-01 changes to Stephen |
 | Q18 | sm-batch-b-review-lows, h2-loaded-rows-check | the H2 check runs at the main cut-over | the H2 check runs at the main cut-over, just before 0102 goes to main; h2-loaded-rows-check stays as it is |
 
 Reading of DEC-513 for Q13 and Q15: DEC-513 stops the staging and production deploy of the entitlement work until entitlement-issuer closes. Deleting test data and dropping an unused function on staging are not that deploy, so they can go now. This reading is narrower than the question of DEC-537, which said that DEC-513 blocks every staging deploy. It does not open a migration push to staging: from 0174 on, the push includes 0175_entitlement.sql, so run01-staging stays blocked.
 
+Q15 statement (prepared by the analyst; read, drop, read back; on staging and preview only):
+
+```sql
+-- S1 Q15 (pr364-review-lows R2 N7; DEC-540). The agent runs it by hand on staging and on preview only, never on main.
+-- The old two-argument first_owner(uuid, uuid) came from the 85e657e9 version of migration 0094 (review of PR #364, round 2, N7).
+-- Step 1, read: list every first_owner signature.
+select p.oid::regprocedure as signature from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.proname = 'first_owner';
+-- Step 2, only if step 1 shows first_owner(uuid,uuid):
+drop function if exists public.first_owner(uuid, uuid);
+-- Step 3, read back: step 1 again must show only first_owner(uuid,uuid,text).
+```
+
 Q12 evidence (read-only, Vercel CLI signed in by Stephen on the CyberSkill team, about 16:55 +07, as the coordinator reports it): `vercel blob list-stores` shows one store, cyberos-blob, active, region sin1, private, 0 files, connected to no project; `vercel project ls` shows cyberos-preview as the only cyberos project; `vercel env ls` on cyberos-preview shows no variable with BLOB in its name. So the store is not on Preview, which is what pr357 L-4 asked. Observation, not a finding: the store is also connected to no Production project and holds no files, so no backup has written to it yet. The Blob wiring is part of plan02-operator-wiring (owner Stephen).
 
 Items closed by DEC-540: dotgithub-unattributed-approval. The other items above stay open until their last part closes. Items opened: s1-staging-cleanup, s1-old-overload-drop, s1-main-alias-query.
 
-Counts after DEC-540 (they replace the counts line near the top): pr500-review-lows, ux01-walk-lows and installer-release-version change from defer to fix, and dotgithub-unattributed-approval (a defer) closes. So close-now 6, fix 80, defer 5, closed by DEC-540 1 (92 items). The 5 defers are dist01-ev7-01, dotgithub-readme-codeowners, dotgithub26-l2, sm-batch-b-review-lows and staging-leftover-objects.
+Counts after DEC-540 (they replace the counts line near the top): pr500-review-lows, ux01-walk-lows, installer-release-version and staging-leftover-objects change from defer to fix (staging-leftover-objects because Q13 makes its cleanup the agent's act, s1-staging-cleanup), and dotgithub-unattributed-approval (a defer) closes. So close-now 6, fix 81, defer 4, closed by DEC-540 1 (92 items). The 4 defers are dist01-ev7-01, dotgithub-readme-codeowners, dotgithub26-l2 and sm-batch-b-review-lows.
