@@ -19,10 +19,24 @@ export const storageUnavailable = (e: { name?: string; status?: unknown; statusC
   return !absent;
 };
 
-/** The storage's failure for the server log: its name, status and message. A refusal to the person never holds them. An address or
- *  a token in the message is left out, because a signed address gives access. */
+/** A text for the server log without the values that give access. In this order it masks:
+ *  - a JWT and a Supabase key (sb_...), by their own form, in any place;
+ *  - an address, also one that is URL-encoded or has escaped slashes;
+ *  - the value after Bearer or Basic;
+ *  - the value after a name that ends in token, signature, secret, password or api key, with = or :, in quotes or not.
+ *  A value of another form that has no such name before it stays in the text, for example "bad signature 4f2a". */
+export function maskSecrets(text: string): string {
+  return text
+    .replace(/(?<![A-Za-z0-9])(?:eyJ[\w-]{8,}(?:\.[\w-]*)*|sb_[a-z]+_[\w-]+)/g, "[key]")
+    .replace(/https?(?::|%(?:25)*3A)(?:\\?\/|%(?:25)*2F){2}[^\s"'<>]+/gi, "[address]")
+    .replace(/\b(Bearer|Basic)(?:\s|%20|\+)+[^\s"',;}]+/gi, "$1 [left out]")
+    .replace(/((?:token|signature|secret|password|api[-_]?key)\\?["']?(?:\s*[:=]\s*|%(?:25)*3D))(?:\\?"[^"]*"|'[^']*'|[^\s"'&,;}]+)/gi, "$1[left out]");
+}
+
+/** The storage's failure for the server log: its name, status and message. A refusal to the person never holds them. The message
+ *  goes through maskSecrets, because a signed address or a key gives access. */
 export function logStorageError(what: string, e: { name?: string; status?: unknown; message?: string } | null): void {
-  const message = (e?.message ?? "no data").replace(/https?:\/\/\S+/gi, "[address]").replace(/\b(token|signature|apikey)=\S+/gi, "$1=[left out]");
+  const message = maskSecrets(e?.message ?? "no data");
   console.error(`storage failed: ${what}: ${e?.name ?? "no error name"}, status ${String(e?.status ?? "none")}: ${message}`);
 }
 

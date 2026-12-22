@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import NewDeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/new/page";
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
-import { logStorageError } from "@/domain/readpaths";
+import { logStorageError, maskSecrets } from "@/domain/readpaths";
 import { POST as stagePost } from "@/app/api/v1/projects/[projectId]/attachments/route";
 import { POST as bindPost } from "@/app/api/v1/attachments/[uploadId]/bind/route";
 import { POST as deliveriesPost } from "@/app/api/v1/packages/[packageId]/deliveries/route";
@@ -78,6 +78,22 @@ describe("stage → upload → bind → submit → retrieve", () => {
       logStorageError("test", { name: "StorageApiError", status: 500, message: "failed https://s.test/o/x?token=abc and token=def" });
       expect(log.mock.calls).toEqual([["storage failed: test: StorageApiError, status 500: failed [address] and token=[left out]"]]);
     } finally { state.storageDown = false; log.mockRestore(); }
+  });
+  it("maskSecrets takes out each form of a value that gives access, and keeps the words around it (review 2 of N2b, L-2)", () => {
+    const v = "v4lue-of-the-t0ken"; const part = Buffer.from('{"alg":"HS256"}').toString("base64url"); const jwt = [part, part, "c2lnbmF0dXJl"].join(".");
+    const forms: Array<[string, string]> = [
+      [`x access_token=${v}&a=1 y`, "x access_token=[left out]&a=1 y"], [`x upload_token=${v} y`, "x upload_token=[left out] y"],
+      [`x {"token":"${v}","a":1} y`, 'x {"token":[left out],"a":1} y'], [`x {\\"token\\":\\"${v}\\"} y`, 'x {\\"token\\":[left out]} y'],
+      [`x {'token': '${v}'} y`, "x {'token': [left out]} y"], [`x token: ${v} y`, "x token: [left out] y"], [`x token%3D${v} y`, "x token%3D[left out] y"],
+      [`x apikey=${v} y`, "x apikey=[left out] y"], [`x X-Amz-Signature=${v} y`, "x X-Amz-Signature=[left out] y"], [`x client_secret=${v} y`, "x client_secret=[left out] y"],
+      [`x Bearer ${v} y`, "x Bearer [left out] y"], [`x Basic ${v} y`, "x Basic [left out] y"],
+      [`x ${jwt} y`, "x [key] y"], [`x ${part}. y`, "x [key] y"], [`x ${"sb_" + "secret_"}${v} y`, "x [key] y"], [`x ${"sb_" + "publishable_"}${v} y`, "x [key] y"],
+      [`x https://s.test/o?token=${v} y`, "x [address] y"], [`x ${encodeURIComponent(`https://s.test/o?token=${v}`)} y`, "x [address] y"],
+      [`x ${encodeURIComponent(encodeURIComponent(`https://s.test/o?token=${v}`))} y`, "x [address] y"], [`x "https:\\/\\/s.test\\/o?t=${v}" y`, 'x "[address]" y'],
+    ];
+    for (const [text, want] of forms) expect(maskSecrets(text), want).toBe(want);
+    for (const plain of ["Bucket not found", "fetch failed", "The object exceeded the maximum allowed size", "Invalid Compact JWS"]) expect(maskSecrets(plain)).toBe(plain);
+    expect(maskSecrets("bad signature 4f2a")).toBe("bad signature 4f2a");   // the limit that the comment names
   });
 
   it("bind: 422 before the bytes are stored and when they differ; 200 once the stored bytes match; then the sha is submittable and retrievable", async () => {
