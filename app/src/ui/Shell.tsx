@@ -5,7 +5,6 @@ import { PageRead, PageStatus } from "@/ui/announce";
 import { SignOut } from "@/ui/SignOut";
 import { signOutNotice } from "@/ui/signOutText";
 import { InstallationConfigError, organizationName } from "@/config/installation";
-import { when } from "@/ui/ItemList";
 import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
 import { arrange } from "@/ui/roles";
 import { More } from "@/ui/More";
