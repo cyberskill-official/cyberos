@@ -10,7 +10,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
-import { RevisionForm, draftToForm, contentToForm, formToContent, EMPTY_FORM, POLICY_MISSING } from "@/app/projects/[projectId]/packages/[packageId]/RevisionForm";
+import { RevisionForm, draftToForm, contentToForm, formToContent, EMPTY_FORM, POLICY_MISSING, formRefusal } from "@/app/projects/[projectId]/packages/[packageId]/RevisionForm";
 import { refusalDetail, refusalSentence } from "@/ui/refusal";
 import { POST as revisionsPost } from "@/app/api/v1/packages/[packageId]/revisions/route";
 
@@ -115,5 +115,10 @@ describe("package from a draft (T-PILOT01-01, AC-49)", () => {
     expect(html).toMatch(/Policy version \(required\) <input required="" value=""/);
     expect(refusalSentence(POLICY_MISSING)).toBe("Policy version missing; name the policy version.");
     expect(refusalDetail(POLICY_MISSING)).toBe("UNPROCESSABLE (422): policy version missing; name the policy version");
+    // the form's own check before it sends (N2 review L-1): an empty or blank policy version is refused, a named one is not
+    expect(formRefusal({ policy: "" })).toBe(POLICY_MISSING);
+    expect(formRefusal({ policy: "   " })).toBe(POLICY_MISSING);
+    expect(formRefusal({ policy: "CONST-SDD-001 v0.7" })).toBeNull();
+    expect(formRefusal(EMPTY_FORM)).toBe(POLICY_MISSING);
   });
 });

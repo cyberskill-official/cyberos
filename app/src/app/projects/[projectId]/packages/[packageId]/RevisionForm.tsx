@@ -38,6 +38,8 @@ const keep = (orig: unknown, edited: string[]): unknown => {
 };
 /** The refusal of a revision with no policy version: the code UNPROCESSABLE and the message of the readiness check ("policy version missing"). */
 export const POLICY_MISSING = { ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "policy version missing; name the policy version" } } as const;
+/** The refusal the form gives before it sends, or null when the form may be sent: a policy version that is empty or only spaces. */
+export const formRefusal = (f: Pick<RevisionFormState, "policy">) => (f.policy.trim() ? null : POLICY_MISSING);
 const num = (p: string, i: number) => `${p}-${String(i + 1).padStart(2, "0")}`;
 
 /** A draft's fields (connector/runtime.ts DISCOVERY_FIELDS) onto the revision form; policy and other fields stay as they were. */
@@ -103,7 +105,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   const create = () => guard(async () => {
     s.begin();
     // a required field, refused before the request with the code and the words of the readiness check (DEC-248 clause 4)
-    if (!form.policy.trim()) { s.fail(refusal(POLICY_MISSING, "Not created: ")); return; }
+    const refused = formRefusal(form); if (refused) { s.fail(refusal(refused, "Not created: ")); return; }
     let content; try { content = formToContent(form); } catch (e) { s.fail((e as Error).message); return; }
     const r = await send({ url: `/api/v1/packages/${packageId}/revisions`, body: { predecessorId: pred || null, content } });
     if (!r.ok) { s.fail(refusal(r, "Not created: ")); return; }
