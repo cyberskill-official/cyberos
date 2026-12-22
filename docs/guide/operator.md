@@ -361,9 +361,23 @@ domain if the URL uses one), in lower case:
 printf 'supabase:%s' "<host of NEXT_PUBLIC_SUPABASE_URL>" | shasum -a 256 | cut -c1-16
 ```
 
-In the folder of the project you are restoring, open the export (named by its start time; take the newest complete one before
-the incident: it has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and
-every table file in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place.
+In the folder of the project you are restoring, open the export (named by its start time; take the newest complete one before the incident: it has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and every table file in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place. The Browser downloads one file at a time, and an export has one file per table (75 in the 2026-11-13 drill). To download all of them at once, run this in an empty directory, with `BLOB_READ_WRITE_TOKEN` set to the store's read-write token and the export's folder in place of `<folder>/<export>` (it installs Vercel's `@vercel/blob` package there):
+
+```bash
+npm install @vercel/blob && node --input-type=module -e '
+import { list, get } from "@vercel/blob"; import { mkdirSync, writeFileSync } from "node:fs"; import { dirname } from "node:path";
+const prefix = "exports/<folder>/<export>/", token = process.env.BLOB_READ_WRITE_TOKEN;
+for (let cursor; ;) {
+  const page = await list({ prefix, cursor, limit: 1000, token });
+  for (const b of page.blobs) {
+    const r = await get(b.pathname, { access: "private", useCache: false, token }); const rel = "export/" + b.pathname.slice(prefix.length);
+    mkdirSync(dirname(rel), { recursive: true }); writeFileSync(rel, Buffer.from(await new Response(r.stream).arrayBuffer())); console.log(rel);
+  }
+  if (!page.hasMore) break; cursor = page.cursor;
+}'
+```
+
+The export is then in `export/`. A file you upload to the store again by hand gets the content type `binary/octet-stream`, and the Browser then downloads it without its `.ndjson` or `.txt` name ending; the restore reads the bytes by their path, so the content type does not change the restore.
 
 **What a restore brings back.** No AI provider key: an export and a backup leave the key table out, so after a restore every
 saved key reads none and its owner saves it again (section 9). A Supabase platform backup does hold the keys, those of people
@@ -374,8 +388,8 @@ node installer/cli.mjs keys reset --cause restored --config restore.env
 ```
 
 The database's tables; each person's sign-in account, re-created with the same identity and
-email, which their next Google sign-in with that email is expected to reach (not yet proven on a live project: rehearse it in
-a drill before you rely on it); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
+email, which their next Google sign-in with that email reaches (shown on a live project in the 2026-11-13 recovery drill, check
+6.1: two members signed in to the restored project with clean data); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
 restore uses them by itself; a file storage could not give back intact is named in the stored files step's line and in the backup's
 `objects-unreadable.txt`, and you supply it with `--objects` as for an export. For an export, download the Blob store's `objects/` folder (the attachment mirror: one file per attachment,
 named by its SHA-256) into a local directory and name it with `--objects DIR`. Before it writes anything, the restore checks
