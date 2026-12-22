@@ -3515,7 +3515,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Mình đề xuất viết lại vài quy tắc từ ba repo caveman, ponytail và i-have-adhd bằng lời của dự án, không cài repo nào: bốn quy tắc cho SDD và hai ý cho sản phẩm CyberOS. Ngày 23/12 lúc 01:00, bạn tự gõ câu trả lời: làm cả hai ngay, nhưng kiểm tra thật kỹ lại để không bỏ sót quy tắc hữu ích, dùng Fable ở mức high nếu cần. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
-- Đã quyết: Lần đọc thứ hai đã chạy bằng Fable ở mức high. Phần sản phẩm CyberOS thành bản sửa đổi v0.36, có Gate 1 riêng. Các quy tắc SDD đi trong một thay đổi riêng. Không cài repo bên ngoài nào.
+- Đã quyết: Lần đọc thứ hai đã chạy bằng Fable ở mức high. Phần sản phẩm CyberOS thành bản sửa đổi v0.36, có Gate 1 riêng. Trong hai ý sản phẩm, quy tắc cho gói bàn giao nằm trong v0.36. Màn hình và mail không cần đổi: mỗi màn hình đã có một việc chính là bước kế tiếp (REQ-UI-03), và mail không chứa nội dung (REQ-DAY-06, ADR-012 điểm 4). Các quy tắc SDD đi trong một thay đổi riêng. Không cài repo bên ngoài nào.
 - Rủi ro: thêm một bản sửa đổi và một Gate 1 trước bản 1.0; mỗi quy tắc thêm chữ vào mỗi phiên và mỗi gói bàn giao, và chữ quy tắc không phải lúc nào cũng đổi được cách agent làm.
 - Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của v0.36. Lợi: bớt việc trước bản 1.0. Hại: phần sản phẩm được cải thiện muộn hơn.
 - Nên xem lại: không
