@@ -19,24 +19,23 @@ export const storageUnavailable = (e: { name?: string; status?: unknown; statusC
   return !absent;
 };
 
-/** A text for the server log without the values that give access. In this order it masks:
- *  - a JWT and a Supabase key (sb_...), by their own form, in any place;
- *  - an address, also one that is URL-encoded or has escaped slashes;
- *  - the value after Bearer or Basic;
- *  - the value after a name that ends in token, signature, secret, password or api key, with = or :, in quotes or not.
- *  A value of another form that has no such name before it stays in the text, for example "bad signature 4f2a". */
-export function maskSecrets(text: string): string {
-  return text
-    .replace(/(?<![A-Za-z0-9])(?:eyJ[\w-]{8,}(?:\.[\w-]*)*|sb_[a-z]+_[\w-]+)/g, "[key]")
-    .replace(/https?(?::|%(?:25)*3A)(?:\\?\/|%(?:25)*2F){2}[^\s"'<>]+/gi, "[address]")
-    .replace(/\b(Bearer|Basic)(?:\s|%20|\+)+[^\s"',;}]+/gi, "$1 [left out]")
-    .replace(/((?:token|signature|secret|password|api[-_]?key)\\?["']?(?:\s*[:=]\s*|%(?:25)*3D))(?:\\?"[^"]*"|'[^']*'|[^\s"'&,;}]+)/gi, "$1[left out]");
+const LEFT_OUT = "message left out: it can contain a credential";
+const CREDENTIAL_SIGN = /eyJ|sb_|https?[^\w\s]|:\\*\/\\*\/|%(?:25)*(?:3A|2F)|token|bearer|basic|authorization|signature|secret|password|key|credential/i;
+/** Whole messages of the store that have a sign and no value. */
+const SAFE_MESSAGES = /^(?:invalid key|the specified key does not exist|invalid api key|invalid signature|signature verification failed|no token returned by api)\.?$/i;
+
+/** A message for the server log: one line of at most 200 characters, or one fixed sentence when the message has a sign of a
+ *  credential or an address. A credential with none of these signs stays in the message. */
+export function loggableMessage(text: string): string {
+  const line = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  if (CREDENTIAL_SIGN.test(line) && !SAFE_MESSAGES.test(line)) return LEFT_OUT;
+  return line.length > 200 ? `${line.slice(0, 200)}...` : line;
 }
 
-/** The storage's failure for the server log: its name, status and message. A refusal to the person never holds them. The message
- *  goes through maskSecrets, because a signed address or a key gives access. */
+/** The storage's failure for the server log: the act, the error's name and status, and its message as loggableMessage gives it.
+ *  A refusal to the person never holds them. */
 export function logStorageError(what: string, e: { name?: string; status?: unknown; message?: string } | null): void {
-  const message = maskSecrets(e?.message ?? "no data");
+  const message = loggableMessage(e?.message ?? "no data");
   console.error(`storage failed: ${what}: ${e?.name ?? "no error name"}, status ${String(e?.status ?? "none")}: ${message}`);
 }
 
