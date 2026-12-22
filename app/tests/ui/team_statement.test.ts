@@ -88,7 +88,7 @@ describe("each team refusal shows its rule and who clears it (REQ-TEAM-09, REQ-U
     expect(refusalSentence(r)).not.toContain("team:");
     expect(refusalDetail(r)).toContain(`[team:${code}]`);
     const h = renderToStaticMarkup(h_("div", null, refusal(r, "Not accepted: ")));
-    expect(h).toMatch(new RegExp(`^<div>Not accepted: ${esc(TEAM_CODES[code].sentence).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^<]*<details><summary>Details</summary><code>[^<]*\\[team:${code}\\]`));
+    expect(h).toMatch(new RegExp(`^<div>Not accepted: ${esc(TEAM_CODES[code].sentence).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^<]*<details data-refusal=""><summary>Details</summary><code>[^<]*\\[team:${code}\\]`));
   });
   it("a gate's blocker or refusal listing a team rule shows its words, the code moved to the detail", () => {
     const b = "[team:no_evidence_reviewer] No evidence reviewer is designated for this project. The organization owner designates a current member other than the approver as the evidence reviewer.";

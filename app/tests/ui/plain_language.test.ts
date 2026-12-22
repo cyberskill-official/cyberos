@@ -206,7 +206,7 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     const html = renderToStaticMarkup(refusal(r(409, "CONFLICT", "review required — the approver contributed to this subject (C-11)"), "Not done: ") as ReactElement);
     expect(onScreen(html)).toContain("Not done: Review required — the approver contributed to this subject");
     expect(onScreen(html)).not.toContain("CONFLICT"); expect(visibleIds(html)).toEqual([]);
-    expect(html).toMatch(/<details>[\s\S]*CONFLICT \(409\): review required[\s\S]*\(C-11\)[\s\S]*<\/details>/);
+    expect(html).toMatch(/<details data-refusal="">[\s\S]*CONFLICT \(409\): review required[\s\S]*\(C-11\)[\s\S]*<\/details>/);
   });
 
   it("a declared rule code in a message ([core:], [god:], [module:], [team:]) goes to the detail, never the sentence (review round 1)", () => {

@@ -65,6 +65,9 @@ export function refusalSentence(r: Resp): string {
   return `${said[0].toUpperCase()}${said.slice(1)}${REMEDY.test(said) ? "" : `; ${AFTER_MESSAGE[key] ?? todo}`}.`;
 }
 
+/** The attribute that marks a refusal's folded detail. */
+export const REFUSAL_ATTR = "data-refusal";
+
 /** The code, the HTTP status and the server's message, for the detail. */
 export function refusalDetail(r: Resp): string | null {
   if (!r || r.status === 0) return null;
@@ -76,7 +79,8 @@ export function refusalDetail(r: Resp): string | null {
  *  <span> container, never in a <p> (a <details> cannot sit in a paragraph). */
 export function refusal(r: Resp, lead = "", tail = ""): ReactNode {
   const d = refusalDetail(r);
-  return <>{lead}{refusalSentence(r)}{tail}{d && <> <details><summary>Details</summary><code>{d}</code></details></>}</>;
+  // the detail carries REFUSAL_ATTR, so a check (e2e/a11y.ts) finds a refusal by its mark, not by its wording (PR #350 review N-7)
+  return <>{lead}{refusalSentence(r)}{tail}{d && <> <details {...{ [REFUSAL_ATTR]: "" }}><summary>Details</summary><code>{d}</code></details></>}</>;
 }
 
 // ---------- rule references in text written by the database (blockers, refusals shown as states) ----------

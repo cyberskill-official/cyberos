@@ -105,7 +105,8 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
   /** A refusal or error: announced assertively, never followed by a refresh. */
   const fail = useCallback((message: ReactNode) => say(message, { tone: "alert" }), [say]);
   /** A message of the screen's own, not an action's result (a failed load): announced, focus untouched, an action's return kept. */
-  const note = useCallback((message: ReactNode, tone: Tone = "alert") => { st.arming.take("note"); show(message, tone); }, [st, show]);
+  // the page's region gives way to it, as it does to an action that begins (PR #350 review N-8): no older page message stays beside it
+  const note = useCallback((message: ReactNode, tone: Tone = "alert") => { st.arming.take("note"); page?.clear(); show(message, tone); }, [st, show, page]);
   /** A result handed over by an area that left the page (PageStatus only): announced here, focus placed here if it was lost. */
   const adopt = useCallback((message: ReactNode, tone: Tone) => { st.due = true; st.trigger = null; show(message, tone); }, [st, show]);
   const clear = useCallback(() => { if (st.shown.message) show("", "status"); }, [st, show]);
