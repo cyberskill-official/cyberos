@@ -23,3 +23,24 @@ Options:
 - Giới hạn số lần thử: Ví dụ dừng sau 3 lần. Lợi: dừng sớm hơn, đỡ tốn máy và lượt gọi AI. Hại: thêm một kết quả mới vào đặc tả và một migration bạn đẩy lên từng cơ sở dữ liệu.
 
 Answer: Giữ hạn 10 phút (Recommended)
+
+## Gate 1 of revision v0.35: shown 2026-12-23 00:38:41, answered 00:40:24 +07
+
+The source is the same coordinator session transcript: one AskUserQuestion call (tool use toolu_012UKCcmsZYLeMSCymNt3o4J), shown at 00:38:41 +07 and answered at 00:40:24 +07 on 2026-12-23 (17:38:41 and 17:40:24 UTC on 2026-12-22 in the transcript). The text below is verbatim. The verdict is DEC-542.
+
+### Question (Gate 1 v0.35)
+
+Gate 1 cho bản sửa đổi v0.35 (gói tại commit bc0378e51, đã review độc lập 0/0/0, chế độ một người như các lần Gate 1 trước). Bản này chỉ sửa câu chữ:
+
+1. Ghi các quyết định bạn đã chọn: mốc mới để đóng sự cố sổ nhật ký; nguồn gốc kho nhập lại là lời khai của S; giá trị mail đọc từ tệp cấu hình hoặc môi trường; không ghi số phiên bản đã cài.
+2. Gói tạm dừng và việc bị chặn hiện ở 'Đến lượt bạn' của người duyệt dự án. Người nêu vấn đề vẫn không thấy hai loại việc này (câu hỏi trước của mình đã nói sai là họ đang thấy).
+3. Sửa bốn chỗ văn bản chưa khớp với mã đang chạy: đường dẫn tệp của trình cài đặt, số mục trích dẫn, cách kết thúc yêu cầu AI khi báo lỗi hoặc khóa có vấn đề, nơi đọc trạng thái bật/tắt module.
+
+Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: văn bản đúng với mã và với quyết định của bạn; được làm tiếp migration mốc mới và màn hình 'Đến lượt bạn'. Hại: số việc 'Đến lượt bạn' và số trong mail báo của người duyệt sẽ tăng; migration mốc mới sau này cần bạn đẩy lên từng cơ sở dữ liệu.
+- Chưa duyệt: Lợi: văn bản hiện hành giữ nguyên để bạn xem kỹ hơn. Hại: văn bản vẫn lệch với mã; migration mốc mới và màn hình 'Đến lượt bạn' phải chờ.
+
+Answer: Duyệt (Recommended)
