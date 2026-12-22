@@ -30,11 +30,12 @@ neither makes a request for these commands.
 Exit 0: written, or the preview passed. Exit 1: refused; the first line names the refusal code ([note:<code>]).
 Standard library only, Python 3.10+.
 """
-import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.parse
+import argparse, datetime, hashlib, os, re, sys, urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import archive_evidence   # its scan_bytes is the one secret scan
 import sdd_config
 
 NOTES_DIR = "sdd/records/notes"
@@ -50,18 +51,9 @@ ORIGINS = {"sdd": "https://github.com/cyberskill-official/cyberos",
 OWN_FILES = {"sdd": ((".sdd/kit/", None), ("sdd/kit.py", None), ("sdd/tools/", "sdd/tools/sdd_note.py"),
                      ("docs/guide/kit.md", "sdd/tools/kit_release.py"))}
 SKIP_DIRS = (".git", "node_modules", "__pycache__")   # also every directory that holds its own .git (review N3)
-RULES = HERE.parents[1] / ".github/gitleaks.toml"   # the kit repository's root, or .sdd/kit in an installed project. In a vendored copy (the kit in
-# sdd/tools/), send reads the rules file at the project's .github/gitleaks.toml.
-# The SHA-256 of the gate's rules file. The scan uses RULES only when its bytes have this digest, so a project's own
-# .github/gitleaks.toml (in a vendored copy, RULES is the project's file) never decides the scan (review N1).
-# test_notes.py checks it against .github/gitleaks.toml; change both together.
-RULES_SHA256 = "76bcc9ab1e4dfd5319f3d596eb539f0659914860b08c6f33f4133f2d7394a79e"
 MIN_LINE = 20            # shorter lines (blank lines, headings, a closing brace) are too common to show a copy
 FILE_MAX = 2 << 20       # a larger file is not read for the rule (a dump or a binary)
 ADDRESS_MAX = 8000       # a longer prefilled-issue address is cut by browsers and hosts: use --export instead
-# The gitleaks version the kit pins (the gate's GITLEAKS_VERSION; test_notes.py checks that they agree). The rules are
-# RULES: no other configuration file, no allow comment and no ignore file changes them here.
-GITLEAKS_VERSION = "8.30.1"
 FIELDS = ("module", "version", "place", "written_by", "written_at")
 SECTIONS = ("Problem", "Proposal", "Evidence")
 MODULE_RE = re.compile(r"[a-z][a-z0-9_]*")
@@ -246,49 +238,11 @@ def content_digests(root, module):
     return project, own, skipped
 
 
-def gitleaks_cache():
-    """The one cache path the lookup checks: the default cache of setup_scanners.sh. SDD_TOOLS_CACHE is not read."""
-    return Path.home() / ".cache/sdd" / f"gitleaks-{GITLEAKS_VERSION}/gitleaks"
-
-
-def gitleaks_binary():
-    """The path of gitleaks at the pinned version, or None. It checks gitleaks_cache() first, then gitleaks on PATH.
-    HOME and PATH choose the program. The only check on the program is its version: it must be the pinned one."""
-    for cand in (str(gitleaks_cache()), shutil.which("gitleaks")):
-        if not cand or not os.access(cand, os.X_OK): continue
-        try: r = subprocess.run([cand, "version"], capture_output=True, text=True, timeout=30)
-        except (OSError, subprocess.SubprocessError): continue
-        if r.returncode == 0 and r.stdout.strip().lstrip("v") == GITLEAKS_VERSION: return cand
-    return None
-
-
 def secret_flags(text):
-    """[(first line, last line, rule id)] that gitleaks finds in text, with the rules of RULES only. Refused when it
-    cannot run, or when RULES is missing or is not the pinned file."""
-    exe = gitleaks_binary()
-    if not exe: raise Refused("scan-unavailable", f"gitleaks {GITLEAKS_VERSION} is not at {gitleaks_cache()} or on PATH")
-    try: rules = RULES.read_bytes() if not RULES.is_symlink() else None
-    except OSError: rules = None
-    if rules is None: raise Refused("scan-unavailable", f"no rules file at {RULES}")
-    if hashlib.sha256(rules).hexdigest() != RULES_SHA256:
-        raise Refused("scan-unavailable", f"{RULES} is not the rules file this kit pins (SHA-256 {RULES_SHA256[:12]}...)")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GITLEAKS_")}   # no configuration from the environment
-    with tempfile.TemporaryDirectory(prefix="sdd-note-scan-") as t:
-        src = Path(t, "src"); src.mkdir()
-        (src / "note.txt").write_text(text, encoding="utf-8")
-        cfg = Path(t, "rules.toml"); cfg.write_bytes(rules)   # the bytes checked above, not the path read again
-        report = Path(t, "report.json")
-        r = subprocess.run([exe, "dir", str(src), "--config", str(cfg), "--no-banner", "--redact", "--exit-code", "0", "--ignore-gitleaks-allow",
-                            "--gitleaks-ignore-path", str(src), "--report-format", "json", "--report-path", str(report)],
-                           cwd=t, env=env, capture_output=True, text=True, timeout=120)
-        try: found = json.loads(report.read_text(encoding="utf-8")) if r.returncode == 0 else None
-        except (OSError, ValueError): found = None
-        if found is None: raise Refused("scan-unavailable", f"gitleaks exited {r.returncode}: {(r.stderr or r.stdout).strip()[-200:]}")
-    out = set()
-    for f in found:
-        start = int(f.get("StartLine") or 0)
-        out.add((start, max(start, int(f.get("EndLine") or 0)), str(f.get("RuleID") or "secret")))
-    return sorted(out)
+    """[(first line, last line, rule id)] that the secret scan finds in text (archive_evidence.scan_bytes). Refused when
+    the scan cannot run."""
+    try: return archive_evidence.scan_bytes(text.encode("utf-8"))
+    except archive_evidence.ScanUnavailable as e: raise Refused("scan-unavailable", str(e)) from None
 
 
 def preview(root, paths):

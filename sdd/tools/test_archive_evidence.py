@@ -29,8 +29,8 @@ class Archive(unittest.TestCase):
         shutil.copytree(REPO / "sdd/records/evidence", self.root / "sdd/records/evidence")   # the real manifest format and files
         self.manifest = self.root / "sdd/records/evidence/ci/MANIFEST.md"
         shutil.copy2(REPO / "sdd/sdd.toml", self.root / "sdd/sdd.toml")   # the project values (no tool default holds them)
-        # the tool-test runners have no gitleaks: the scan is stubbed here and tested on its own (SecretScan)
-        scan = unittest.mock.patch.object(ae, "secret_scan", lambda report, root=None: None); scan.start(); self.addCleanup(scan.stop)
+        # these tests are about the store: the scan is stubbed here and tested on its own (SecretScan)
+        scan = unittest.mock.patch.object(ae, "secret_scan", lambda report: None); scan.start(); self.addCleanup(scan.stop)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -196,45 +196,66 @@ class RealLedger(unittest.TestCase):
         self.assertEqual(problems, []); self.assertGreater(n, 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
+HAVE_GITLEAKS = ae.gitleaks_binary() is not None   # the gate's tool-test jobs put the pinned version on PATH
 
 
 class SecretScan(unittest.TestCase):   # pr369-review-lows, PR #371 review L2: a report is scanned before it is stored
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sdd-scan-")); self.addCleanup(shutil.rmtree, self.tmp, True)
         self.report = self.tmp / "vitest.json"; self.report.write_bytes(report())
+        self.key = "gh" + "p_" + hashlib.sha256(b"archive-evidence scan test").hexdigest()[:36]   # made here, so no file holds one
 
-    def fake(self, code):
-        exe = self.tmp / f"gitleaks-{code}"
-        exe.write_text(f"#!/bin/sh\ncat > /dev/null\nexit {code}\n"); exe.chmod(0o755)
-        return str(exe)
+    def fake(self, body, version=ae.GITLEAKS_VERSION):
+        """A program that answers as gitleaks does: `version`, and else the shell lines `body` ($report is the report file)."""
+        exe = self.tmp / "gitleaks"
+        exe.write_text(f'#!/bin/sh\n[ "$1" = version ] && {{ echo {version}; exit 0; }}\nfor report; do :; done\n{body}\n'); exe.chmod(0o755)
+        return unittest.mock.patch.dict(os.environ, {"PATH": f"{self.tmp}:/usr/bin:/bin", "HOME": str(self.tmp)})
 
     def test_a_finding_or_a_scanner_that_did_not_run_refuses(self):
-        ae.secret_scan(self.report, self.tmp, self.fake(0))   # clean: no refusal
-        for code, want in ((1, "secret_found"), (2, "scan_failed"), (126, "scan_failed")):
-            with self.subTest(code=code), self.assertRaisesRegex(SystemExit, rf"^\[archive-evidence:{want}\] "):
-                ae.secret_scan(self.report, self.tmp, self.fake(code))
-        with self.assertRaisesRegex(SystemExit, r"^\[archive-evidence:scan_failed\] "):
-            ae.secret_scan(self.report, self.tmp, str(self.tmp / "absent"))
-        (self.tmp / "empty").mkdir()
-        with unittest.mock.patch.dict(os.environ, {"PATH": str(self.tmp / "empty")}):
-            os.environ.pop("GITLEAKS", None)   # patch.dict puts it back
-            with self.assertRaisesRegex(SystemExit, r"^\[archive-evidence:no_scanner\] "): ae.secret_scan(self.report, self.tmp)
+        with self.fake('echo "[]" > "$report"'): ae.secret_scan(self.report)   # clean: no refusal
+        for name, body, want in (("a finding", """echo '[{"StartLine": 1, "RuleID": "x"}]' > "$report\"""", "secret_found"),
+                                 ("an error exit", 'echo "[]" > "$report"; exit 2', "scan_failed"), ("no report", "exit 0", "scan_failed"),
+                                 ("a report that is no list", 'echo null > "$report"', "scan_failed")):
+            with self.subTest(name), self.fake(body), self.assertRaisesRegex(SystemExit, rf"^\[archive-evidence:{want}\] "):
+                ae.secret_scan(self.report)
+        with self.fake('echo "[]" > "$report"', version="0.0.1"), self.assertRaisesRegex(SystemExit, r"^\[archive-evidence:no_scanner\] "):
+            ae.secret_scan(self.report)   # another version is not the pinned scanner
+        with self.fake('echo "[]" > "$report"'), unittest.mock.patch.object(ae, "RULES", self.tmp / "none.toml"), \
+                self.assertRaisesRegex(SystemExit, r"^\[archive-evidence:scan_failed\] no rules file"):
+            ae.secret_scan(self.report)
+
+    def test_the_cache_of_setup_scanners_is_read_before_path(self):
+        with self.fake("exit 0"):
+            cached = ae.gitleaks_cache(); cached.parent.mkdir(parents=True); shutil.copy2(self.tmp / "gitleaks", cached)
+            self.assertEqual(ae.gitleaks_binary(), str(cached))
 
     def test_a_refused_report_is_not_stored(self):
         root = self.tmp / "repo"
         shutil.copytree(REPO / "sdd/records/evidence", root / "sdd/records/evidence")
         shutil.copy2(REPO / "sdd/sdd.toml", root / "sdd/sdd.toml")
         manifest = (root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8")
-        with unittest.mock.patch.dict(os.environ, {"GITLEAKS": self.fake(1)}), self.assertRaisesRegex(SystemExit, "secret_found"):
+        with unittest.mock.patch.object(ae, "scan_bytes", lambda data: [(1, 1, "x")]), self.assertRaisesRegex(SystemExit, "secret_found"):
             ae.archive("ci", C1, self.report, root=root)
         self.assertFalse((root / "sdd/records/evidence/ci" / C1).exists())
         self.assertEqual((root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"), manifest)
 
-    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks is not installed here")
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {ae.GITLEAKS_VERSION} is not available")
     def test_the_real_scanner_finds_a_key_in_a_failure_message(self):
-        key = "gh" + "p_" + hashlib.sha256(b"archive-evidence scan test").hexdigest()[:36]   # made here, so no file holds one
-        self.report.write_text(json.dumps({"numTotalTests": 1, "testResults": [{"message": f"expected token {key}"}]}))
-        with self.assertRaisesRegex(SystemExit, "secret_found"): ae.secret_scan(self.report, REPO)
-        self.report.write_bytes(report()); ae.secret_scan(self.report, REPO)
+        ae.secret_scan(self.report)
+        for name, message in (("plain", f"expected token {self.key}"), ("an allow comment", f"expected token {self.key} gitleaks:allow")):
+            self.report.write_text(json.dumps({"numTotalTests": 1, "testResults": [{"message": message}]}))
+            with self.subTest(name), self.assertRaises(SystemExit) as e: ae.secret_scan(self.report)
+            self.assertIn("secret_found", str(e.exception)); self.assertNotIn(self.key, str(e.exception))
+            with self.subTest(name, env="a configuration that allows all"), self.assertRaisesRegex(SystemExit, "secret_found"), \
+                    unittest.mock.patch.dict(os.environ, {"GITLEAKS_CONFIG_TOML": 'title = "x"\n[allowlist]\nregexes = [".*"]\n'}):
+                ae.secret_scan(self.report)
+
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {ae.GITLEAKS_VERSION} is not available")
+    def test_a_key_is_found_at_each_place_of_a_long_line(self):   # gitleaks reads a file in blocks of about 100 kB
+        for at in (ae.PIECE - 20, ae.PIECE - ae.PIECE_OVERLAP - 20, 99_980, 124_980, 200_000):
+            with self.subTest(at=at): self.assertTrue(ae.scan_bytes(b"x " * (at // 2) + self.key.encode() + b" " + b"y " * 60_000))
+        self.assertEqual({l for l, _, _ in ae.scan_bytes(b"line\n" * 30_000 + self.key.encode() + b"\n")}, {30_001})   # the line of the whole text
+
+
+if __name__ == "__main__":
+    unittest.main()

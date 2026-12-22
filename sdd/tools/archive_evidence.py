@@ -20,9 +20,8 @@ when a task of a package listed in [evidence] packages (sdd/sdd.toml) is reporte
         re-verifies every manifest digest against the stored bytes; every stored file must have a manifest row
 
 Before a report is stored, gitleaks scans its bytes (pr369-review-lows, PR #371 review L2: a failure message can carry a
-fixture or a secret). A finding refuses the report, and so does a scanner that is missing or that cannot run: the store
-is in the repository, so it fails closed. GITLEAKS names the binary (default: gitleaks on PATH); the repository's
-.github/gitleaks.toml is its configuration when it exists.
+fixture or a secret). A finding refuses the report. A scanner or a rules file that is missing or is not the pinned one
+refuses it too, because the store is in the repository (scan_bytes, which sdd_note.py uses too).
 
 Archived files are never edited: archiving the same commit again with identical bytes is a no-op when the manifest
 lists the file under that digest (otherwise it adds the missing row, creating the manifest if needed: the repair of a
@@ -140,20 +139,87 @@ def insert_row(manifest, kind, row):
     manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def secret_scan(report, root=None, gitleaks=None):
-    """Refuse (SystemExit) unless gitleaks finds no secret in the bytes of `report`. A missing scanner, or one that exits
-    with another code than 0 (clean) or 1 (a finding), refuses too: the scan did not run."""
-    root = Path(root) if root else sdd_config.ROOT
-    exe = gitleaks or os.environ.get("GITLEAKS") or shutil.which("gitleaks")
-    if not exe: raise SystemExit("[archive-evidence:no_scanner] gitleaks is not installed, so the report is not scanned for secrets and is not stored; run sdd/tools/setup_scanners.sh, or set GITLEAKS")
-    cmd = [exe, "stdin", "--no-banner", "--redact", "--exit-code", "1"]
-    config = root / ".github" / "gitleaks.toml"
-    if config.is_file(): cmd += ["--config", str(config)]
-    try: r = subprocess.run(cmd, input=Path(report).read_bytes(), capture_output=True, timeout=300)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise SystemExit(f"[archive-evidence:scan_failed] gitleaks did not run ({type(e).__name__}), so the report is not stored") from None
-    if r.returncode == 1: raise SystemExit(f"[archive-evidence:secret_found] gitleaks finds a secret in {report} (the value is redacted); the report is not stored")
-    if r.returncode != 0: raise SystemExit(f"[archive-evidence:scan_failed] gitleaks exited {r.returncode}, so the report is not stored")
+# --- the secret scan, declared once: a stored report (secret_scan) and a note that a person sends (sdd_note.py) ---------
+# The gate's rules file: the kit repository's own, or .sdd/kit/.github/ in an installed project, where the release puts it. A
+# project that holds the tools in its own sdd/tools/ needs a copy of the kit's file at its own .github/gitleaks.toml.
+RULES = Path(__file__).resolve().parents[2] / ".github/gitleaks.toml"
+# The SHA-256 of that file. The scan uses RULES only when its bytes have this digest, so a project's own
+# .github/gitleaks.toml never decides the scan (review N1). test_notes.py checks it; change both together.
+RULES_SHA256 = "76bcc9ab1e4dfd5319f3d596eb539f0659914860b08c6f33f4133f2d7394a79e"
+# The gitleaks version that the kit pins (the gate's GITLEAKS_VERSION; test_notes.py checks that they agree)
+GITLEAKS_VERSION = "8.30.1"
+# gitleaks reads a file in blocks of about 100 kB and can miss a secret that lies across two blocks of one long line. A
+# Vitest report is one line. So the scan gives it pieces that are smaller than a block. Each piece repeats the last
+# PIECE_OVERLAP bytes of the one before it, so a secret of that length or less is whole in one piece.
+PIECE, PIECE_OVERLAP = 64 << 10, 8 << 10
+
+
+class ScanUnavailable(Exception):
+    """The secret scan did not run, so nobody knows whether the text holds a secret. `code` is no_scanner or scan_failed."""
+    def __init__(self, code, detail):
+        self.code = code
+        super().__init__(detail)
+
+
+def gitleaks_cache():
+    """The one cache path that the lookup checks: the default cache of setup_scanners.sh. SDD_TOOLS_CACHE is not read."""
+    return Path.home() / ".cache/sdd" / f"gitleaks-{GITLEAKS_VERSION}/gitleaks"
+
+
+def gitleaks_binary():
+    """The path of gitleaks at the pinned version, or None. It checks gitleaks_cache() first, then gitleaks on PATH.
+    HOME and PATH choose the program. The only check on the program is its version: it must be the pinned one."""
+    for cand in (str(gitleaks_cache()), shutil.which("gitleaks")):
+        if not cand or not os.access(cand, os.X_OK): continue
+        try: r = subprocess.run([cand, "version"], capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError): continue
+        if r.returncode == 0 and r.stdout.strip().lstrip("v") == GITLEAKS_VERSION: return cand
+    return None
+
+
+def scan_bytes(data):
+    """[(first line, last line, rule id)]: what gitleaks finds in the bytes `data` with the rules of RULES only. No allow
+    comment in the text, no ignore file and no GITLEAKS_ variable changes the result. Raises ScanUnavailable when gitleaks
+    or the pinned rules file is missing, or when gitleaks does not give a report."""
+    exe = gitleaks_binary()
+    if not exe: raise ScanUnavailable("no_scanner", f"gitleaks {GITLEAKS_VERSION} is not at {gitleaks_cache()} or on PATH")
+    try: rules = RULES.read_bytes() if not RULES.is_symlink() else None
+    except OSError: rules = None
+    if rules is None: raise ScanUnavailable("scan_failed", f"no rules file at {RULES}")
+    if hashlib.sha256(rules).hexdigest() != RULES_SHA256:
+        raise ScanUnavailable("scan_failed", f"{RULES} is not the rules file this kit pins (SHA-256 {RULES_SHA256[:12]}...)")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GITLEAKS_")}   # no configuration from the environment
+    with tempfile.TemporaryDirectory(prefix="sdd-scan-") as t:
+        src = Path(t, "src"); src.mkdir()
+        before = {}   # a piece's file name -> the count of the lines before the piece
+        for n, at in enumerate(range(0, max(len(data) - PIECE_OVERLAP, 1), PIECE - PIECE_OVERLAP)):
+            name = f"piece-{n}.txt"; (src / name).write_bytes(data[at:at + PIECE]); before[name] = data.count(b"\n", 0, at)
+        cfg = Path(t, "rules.toml"); cfg.write_bytes(rules)   # the bytes checked above, not the path read again
+        report = Path(t, "report.json")
+        try:
+            r = subprocess.run([exe, "dir", str(src), "--config", str(cfg), "--no-banner", "--redact", "--exit-code", "0", "--ignore-gitleaks-allow",
+                                "--gitleaks-ignore-path", str(src), "--report-format", "json", "--report-path", str(report)],
+                               cwd=t, env=env, capture_output=True, text=True, errors="replace", timeout=300)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise ScanUnavailable("scan_failed", f"gitleaks did not run ({type(e).__name__})") from None
+        try: found = json.loads(report.read_text(encoding="utf-8")) if r.returncode == 0 else None
+        except (OSError, ValueError): found = None
+        if not isinstance(found, list): raise ScanUnavailable("scan_failed", f"gitleaks exited {r.returncode} with no report: {(r.stderr or r.stdout).strip()[-200:]}")
+    out = set()
+    for f in found:
+        base = before.get(Path(str(f.get("File") or "")).name, 0)
+        start = base + int(f.get("StartLine") or 0)
+        out.add((start, max(start, base + int(f.get("EndLine") or 0)), str(f.get("RuleID") or "secret")))
+    return sorted(out)
+
+
+def secret_scan(report):
+    """Refuse (SystemExit) unless the secret scan (scan_bytes) ran and finds nothing in the bytes of `report`."""
+    try: found = scan_bytes(Path(report).read_bytes())
+    except ScanUnavailable as e:
+        more = f"; install gitleaks {GITLEAKS_VERSION} on PATH, or run setup_scanners.sh in the kit's own repository" if e.code == "no_scanner" else ""
+        raise SystemExit(f"[archive-evidence:{e.code}] {e}, so the report is not scanned for secrets and is not stored{more}") from None
+    if found: raise SystemExit(f"[archive-evidence:secret_found] gitleaks finds a secret in {report} ({', '.join(sorted({c for _, _, c in found}))}; the value is not shown); the report is not stored")
 
 
 def archive(kind, commit, report, *, root=None, run_id="", artifact_id="", run_created="", head_matches="yes", run="", progress=""):
@@ -183,7 +249,7 @@ def archive(kind, commit, report, *, root=None, run_id="", artifact_id="", run_c
             raise SystemExit(f"{dest}: a manifest row names this file under another digest — custody is broken; "
                              "fix the record by hand before archiving again")
     tests, passed, failed, success = counts(report)
-    secret_scan(report, root)   # before the copy and the row: a report with a secret is never stored
+    secret_scan(report)   # before the copy and the row: a report with a secret is never stored
     if not stored:
         dest.parent.mkdir(parents=True, exist_ok=True)
         try: shutil.copyfile(report, dest)
