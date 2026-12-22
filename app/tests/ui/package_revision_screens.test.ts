@@ -11,6 +11,7 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
+import { STAGES } from "@/ui/steps";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function
@@ -65,6 +66,38 @@ describe("package and revision screens (PGlite)", () => {
     as(U.demo);
     html = await revisionPage();
     expect(primaries(html)).toEqual(["Record review"]);
+  });
+
+  it("a ready revision with open blocking findings: the approver's primary action resolves the first one, then Approve (revision v0.35, AC-66)", async () => {
+    const findings = JSON.stringify([{ severity: "non_blocking", text: "a typo" }, { severity: "blocking", text: "no tests" }, { severity: "blocking", text: "no plan" }]);
+    const rv = await q("record_review", [rev.revision_id, rev.content_sha256, "read it", findings, 2, U.demo, rid()]);
+    // the control marked primary is the one beside this finding
+    const marked = (html: string) => /<li>(\d+)\. \[blocking\] (?:(?!<li>).)*data-primary-action="true"/.exec(html)?.[1];
+    as(U.stephen);
+    let html = await revisionPage();
+    expect(primaries(html)).toEqual(["Resolve the finding"]);
+    expect(marked(html)).toBe("2");
+    expect(html).toMatch(/Approve this plan .* \(Gate 1\)<\/button>/);   // still on the screen, not primary: the gate refuses it now
+    await q("resolve_review_finding", [rv.review_id, 2, "tests added", U.stephen, rid()]);
+    html = await revisionPage();
+    expect(primaries(html)).toEqual(["Resolve the finding"]);
+    expect(marked(html)).toBe("3");
+    await q("resolve_review_finding", [rv.review_id, 3, "plan added", U.stephen, rid()]);
+    expect(primaries(await revisionPage())).toEqual([expect.stringMatching(/^Approve this plan .* \(Gate 1\)$/)]);   // the open non-blocking one stops nothing
+  });
+
+  it("a paused package with no delivery: the approver's primary action resumes external work on both tabs (revision v0.35, AC-66)", async () => {
+    const other = (await q("create_package", [state.project, "Paused package", U.demo, rid()])).package_id as string;
+    const r = await q("create_revision", [other, null, content, U.demo, rid()]);
+    await q("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await q("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+    await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), null]);
+    await q("set_authorization", [other, "paused", "quiet", U.stephen, rid()]);
+    as(U.stephen);
+    for (const tab of [undefined, "work"]) {
+      const html = renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: other }), searchParams: Promise.resolve({ tab }) }));
+      expect(primaries(html)).toEqual([STAGES.paused.action]);
+    }
   });
 
   it("an approved revision: the stage moves on everywhere, and exporting the handoff is the member's primary action", async () => {

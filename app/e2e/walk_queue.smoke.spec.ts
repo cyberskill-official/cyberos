@@ -4,7 +4,7 @@
 // e2e/support/structure.ts reads each state of My work. Every "your turn" kind of src/ui/steps.ts QUEUE_KINDS is seeded, opened
 // from My work by the person it waits on, in one click, and lands on a screen with exactly one primary action: the act
 // PRIMARY_ACTIONS declares for that screen, viewer and state (F-UX-01). Every kind is reachable here; tests/home_queue_values.test.ts
-// checks the values of all seventeen kinds.
+// checks the values of every kind.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { test, expect, content, PEOPLE, type Harness, type Person } from "./fixtures";
@@ -26,6 +26,9 @@ const LANDS: Record<YourTurn, { row: [Screen, Viewer, string]; control: RegExp }
   proposal: { row: ["discovery", "member", "no question is open, a proposal waits"], control: /^Discard this proposal$/ },
   blockers: { row: ["revision", "member", "draft, no contribution declared"], control: /^Declare the contribution$/ },
   admission: { row: ["organization", "organization owner", "a person waits for admission"], control: /^Admit this person$/ },   // T-DAY01-09 (DEC-314, Q5)
+  // revision v0.35 (DEC-541): the project approver resumes the paused work, and resolves the finding that stops the gate
+  paused: { row: ["package", "member", "the stage's actor"], control: /^Resume external work$/ },
+  blocked: { row: ["revision", "project approver", "ready, a blocking finding is open"], control: /^Resolve the finding$/ },
   // an override act that waits for its approver's approval lands on its statement (revision v0.26.8, T-GOD02-09)
   god_act: { row: ["statement", "approver of the act", "the act waits for your approval"], control: /^Approve this statement and run the act$/ },
 };
@@ -124,6 +127,18 @@ test("walk-queue: My work groups, sentences, primary item, in progress", async (
     p_declarations: [{ human_id: dev, role: "contributor" }, { human_id: s, role: "contributor" }],
     p_evidence: [{ criterion_id: "AC-1", result: "pass", summary: "ok" }, { criterion_id: "AC-2", result: "pass", summary: "ok" }], p_note: null, p_actor: dev, p_request_id: rid() });
   await lands(page, harness, "reviewer", "delivery_review_needed", `/projects/${other}/packages/${ok.packageId}/deliveries/${dr.delivery_id}`);
+
+  // the approver: a package whose external work is paused, and a ready revision that an open blocking finding stops (revision v0.35)
+  const held = await harness.approvedRevision(other, "developer", content("Queue paused"));
+  await harness.rpc("set_authorization", { p_package: held.packageId, p_state: "paused", p_reason: "queue walk", p_actor: s, p_request_id: rid() });
+  await lands(page, harness, "approver", "paused", `/projects/${other}/packages/${held.packageId}`);
+  const fpkg = await harness.rpc<{ package_id: string }>("create_package", { p_project: other, p_title: "Finding package", p_actor: s, p_request_id: rid() });
+  const frev = await harness.rpc<{ revision_id: string; content_sha256: string }>("create_revision", { p_package: fpkg.package_id, p_predecessor: null, p_content: content("Queue finding"), p_actor: dev, p_request_id: rid() });
+  await harness.rpc("declare_contribution", { p_revision: frev.revision_id, p_human: dev, p_kind: "authored", p_agent_label: null, p_actor: dev, p_request_id: rid() });
+  await harness.rpc("mark_ready", { p_revision: frev.revision_id, p_subject_sha256: frev.content_sha256, p_actor: dev, p_request_id: rid() });
+  await harness.rpc("record_review", { p_revision: frev.revision_id, p_subject_sha256: frev.content_sha256, p_examined: "all of it",
+    p_findings: [{ severity: "blocking", text: "no test for AC-2" }], p_blocking: 1, p_actor: r, p_request_id: rid() });
+  await lands(page, harness, "approver", "blocked", `/projects/${other}/packages/${fpkg.package_id}/revisions/${frev.revision_id}`);
 
   // the developer's own work: an open question, an unapplied proposal, a save conflict, a draft revision with readiness blockers
   const draft = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "Queue draft", p_actor: dev, p_request_id: rid() });

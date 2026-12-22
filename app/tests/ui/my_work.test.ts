@@ -38,6 +38,17 @@ describe("the three groups (REQ-J01-06)", () => {
     expect(g["for your information"][1].sentence).toBe("An assessment was recorded: Export — version 1 (AC-1: satisfied — fine) in Pilot, since 2026-11-05.");
     expect(Object.keys(QUEUE_KINDS)).toContain("deliver");
   });
+  it("items that wait since the same time: admission, paused, blocked, then the override act (revision v0.35, DEC-541; AC-83)", () => {
+    const at = "2026-11-03T00:00:00Z";
+    const g = groupQueue({ admission: [item("admission", at, "a@example.test")], god_acts: [item("god_act", at, "add member on P")],
+      projects: [{ project_id: "p1", name: "Pilot", waiting: [item("blocked", at, "Billing — revision #2", "1 unresolved blocking finding; the raiser or you resolve each"), item("paused", at, "Export")] }] }, since);
+    expect(g["your turn"].map((x) => x.sentence)).toEqual([
+      "Admit the person waiting: a@example.test in the organization, since 2026-11-03.",
+      "Resume external work: Export in Pilot, since 2026-11-03.",
+      "Resolve the blocking findings: Billing — revision #2 (1 unresolved blocking finding; the raiser or you resolve each) in Pilot, since 2026-11-03.",
+      "Approve or cancel the override act: add member on P, since 2026-11-03."]);
+    expect(g["for your information"]).toEqual([]);
+  });
 });
 
 describe("My work", () => {

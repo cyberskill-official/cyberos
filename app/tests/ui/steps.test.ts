@@ -94,6 +94,14 @@ describe("work-queue kinds (REQ-J01-06)", () => {
     expect([...new Set(Object.values(QUEUE_KINDS).map((k) => k.group))].sort()).toEqual([...QUEUE_GROUPS].sort());
     expect(QUEUE_KINDS.deliver.group).toBe("in progress");
   });
+  it("paused and blocked are acts of the project approver's turn, after the admission and before the override act (revision v0.35, DEC-541)", () => {
+    const turn = Object.entries(QUEUE_KINDS).filter(([, k]) => k.group === "your turn").map(([kind]) => kind);
+    expect(turn.slice(-4)).toEqual(["admission", "paused", "blocked", "god_act"]);
+    // each sentence starts with the act that the screen behind the item marks as primary (REQ-J01-06, AC-66)
+    expect(QUEUE_KINDS.paused.act).toBe(STAGES.paused.action);
+    expect(QUEUE_KINDS.blocked.act).toBe("Resolve the blocking findings");
+    expect(primaryAction("revision", "project approver", "ready, a blocking finding is open")).toBe("Resolve the finding");
+  });
   it("one sentence: the act first, then the subject, the project and since when", () => {
     expect(queueSentence("decide", { subject: "revision 2 of Billing", project: "Pilot", since: "19 Nov 2026, 18:00 GMT+7" }))
       .toBe("Decide on the plan: revision 2 of Billing in Pilot, since 19 Nov 2026, 18:00 GMT+7.");

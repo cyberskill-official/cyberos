@@ -107,8 +107,12 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
 
   const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
-  // Approve is primary only where the verdict can be recorded: decidable, not two overrides, and no own-contribution review missing
-  const approveIsPrimary = decides && decidable && !twoOverrides && (!needsReview || reviewOverride !== null);
+  // the first open blocking finding stops Gate 1 (REQ-J03-06), so to resolve it is the approver's primary act (REQ-J01-06, AC-66)
+  const firstOpen = decides && decidable && rev.status === "ready"
+    ? v.reviews.filter((r) => r.subject_sha256 === subject).flatMap((r) => r.items.filter((f) => f.severity === "blocking" && !f.resolution && f.can_resolve).map((f) => `${r.id}:${f.seq}`))[0] : undefined;
+  // Approve is primary only where the verdict can be recorded: decidable, no open blocking finding, not two overrides, and no
+  // own-contribution review missing
+  const approveIsPrimary = decides && decidable && !firstOpen && !twoOverrides && (!needsReview || reviewOverride !== null);
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
   const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary;
@@ -144,7 +148,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
             {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
-              <button disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
+              <button {...(key === firstOpen ? PRIMARY : {})} disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
                 () => setResolutions((cur) => ({ ...cur, [key]: "" })))}>Resolve the finding</button></>}</li>; })}</ul>}</li>; })}</ul>
         {canReview && <p>
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />{" "}

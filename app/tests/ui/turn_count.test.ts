@@ -37,6 +37,12 @@ describe("the frame's number and the title (AC-DAY-03)", () => {
     expect(turnCount(v)).toBe(groupQueue(v, () => "")["your turn"].length);
     expect(turnCount(v)).toBe(2);
   });
+  it("a paused package and a revision with an open blocking finding count as items of the approver's turn (revision v0.35, DEC-541)", () => {
+    const item = (kind: string) => ({ kind, label: kind, at: "2026-11-02T00:00:00Z", subject: "s" });
+    const v: QueueView = { admission: [], projects: [{ project_id: "p", name: "P", waiting: [item("blocked"), item("paused"), item("finding")] }] };
+    expect(turnCount(v)).toBe(2);
+    expect(groupQueue(v, () => "")["your turn"].map((x) => x.kind)).toEqual(["paused", "blocked"]);
+  });
 });
 
 describe("the refresh every 60 seconds while visible (plan row DAY-03, fake clock)", () => {

@@ -123,14 +123,15 @@ export const QUEUE_KINDS = {
   proposal: { group: "your turn", act: "Apply or discard the proposal" },
   blockers: { group: "your turn", act: "Clear the readiness blockers" },
   admission: { group: "your turn", act: "Admit the person waiting" },
+  // revision v0.35 (DEC-541, REQ-J01-06): the project approver resumes the work, or resolves what stops the plan approval
+  paused: { group: "your turn", act: "Resume external work" },
+  blocked: { group: "your turn", act: "Resolve the blocking findings" },
   // revision v0.26.8 (REQ-GOD-09, REQ-J01-06): an override act that waits for this person's approval; it names no project
   god_act: { group: "your turn", act: "Approve or cancel the override act" },
   deliver: { group: "in progress", act: "Hand off or deliver the approved work" },
   review_recorded: { group: "for your information", act: "A review was recorded" },
   assessment: { group: "for your information", act: "An assessment was recorded" },
   finding: { group: "for your information", act: "A finding was raised" },
-  paused: { group: "for your information", act: "External work was paused" },
-  blocked: { group: "for your information", act: "Work is blocked" },
 } as const satisfies Record<string, { group: QueueGroup; act: string }>;
 export type QueueKind = keyof typeof QUEUE_KINDS;
 /** The detail of an admission item whose person's admission ended (DB1-9; markEndedAdmissions in @/domain/membership sets it). */
@@ -222,6 +223,7 @@ export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: stri
   { screen: "revision", viewer: "member", when: "draft, content missing", action: "Write a new revision" },
   { screen: "revision", viewer: "member", when: "ready, no review recorded on this content", action: "Record the review" },
   { screen: "revision", viewer: "project approver", when: "ready", action: "Approve this plan" },
+  { screen: "revision", viewer: "project approver", when: "ready, a blocking finding is open", action: "Resolve the finding" },
   // Gate 1 refuses while the approver's own contribution has no review by another member: the screen says so and marks nothing
   { screen: "revision", viewer: "project approver", when: "ready, you contributed and no other member reviewed it", action: null },
   { screen: "revision", viewer: "member", when: "approved (the project approver included)", action: "Export the handoff" },
