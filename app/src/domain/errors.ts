@@ -6,6 +6,17 @@ import { carriesTokenState, declaredCodeSentence, isDirectionTokenState, isGodCo
 import { isChannelCode } from "./channels";
 import { isAgentCode, WORK_ITEM_STATES, type WorkItemState } from "./agents";
 import { ENTITLEMENT_CODE, ENTITLEMENT_RULE_CODE, entitlementIn, entitlementMessage, isEntitlementInstallCode, type EntitlementReason } from "./entitlement";
+/** The codes of refusals that the application gives by itself, declared once with their sentences. The service did not finish the
+ *  request, so each is answered UNAVAILABLE. No rule refuses here, so a GOD act names none of them and the database holds none. */
+export const SERVICE_CODES = {
+  "core:storage_unavailable": "The file storage did not answer.",
+  "core:request_in_progress": "This request is still being processed; try again to get its result.",
+} as const;
+export type ServiceCode = keyof typeof SERVICE_CODES;
+const isServiceCode = (c: string): c is ServiceCode => Object.hasOwn(SERVICE_CODES, c);
+/** The refusal of a service code: 503 with `[<code>] <sentence>`, then the words of the caller, which say what to do. */
+export const serviceRefusal = (c: ServiceCode, more = "") => new DomainError("UNAVAILABLE", `[${c}] ${SERVICE_CODES[c]}${more ? ` ${more}` : ""}`);
+
 export class DomainError extends Error {
   /** The declared code of the refusal, with the qualifier of its declaration (spec REQ-UI-02, AC-92; revision v0.26.8, R1). The
    *  route layer sends it as `reason`. Each code is read against its declaration:
@@ -13,7 +24,7 @@ export class DomainError extends Error {
    *  - `[module:<code>]` gives `module:<code>` (modules.ts MODULE_CODES; REQ-MOD-03).
    *  - `[module:<id>:off]` gives `module:module_off` (REQ-MOD-04).
    *  - `[god:<code>]` gives `god:<code>` (god.ts GOD_CODES; REQ-GOD-11).
-   *  - `[core:<code>]` and `[sdd:<code>]` keep their qualifier (god.ts declarations; migration 0147, T-GOD02-04c).
+   *  - `[core:<code>]` and `[sdd:<code>]` keep their qualifier (god.ts declarations; migration 0147, T-GOD02-04c; SERVICE_CODES above).
    *  - An override rule (`[C-06-membership]`) gives its bare rule id. That is its qualified form: the override list was declared
    *    before v0.26.5, so its codes keep their form (REQ-GOD-11; ADR-016).
    *  - `[connector:<code>]`, `[job:<code>]` and `[inference:<code>]` keep their qualifier (god.ts GOD_ROUTE_CODES; v0.26.2).
@@ -80,7 +91,7 @@ export class DomainError extends Error {
         if (isDirectionTokenState(t)) this.tokenState = t;
       }
     }
-    else if (core) { if (declaredCodeSentence(core[1]) !== null) reason = core[1]; }
+    else if (core) { if (isServiceCode(core[1]) || declaredCodeSentence(core[1]) !== null) reason = core[1]; }
     else if (route) { if (isGodRouteCode(route[1])) reason = route[1]; }
     else if (tagged) {
       const [kind, c] = [tagged[0].slice(1, tagged[0].indexOf(":")), tagged[1]];
@@ -110,8 +121,18 @@ export function leadingErrTag(message: string | undefined | null): { tag: ErrTag
   return tagged && tag ? { tag, text: m.slice(tagged[0].length) } : null;
 }
 
+/** The two untagged database errors that say something about the request, each with a fixed text and never the database's text:
+ *  - a data exception (SQLSTATE class 22, for example a path id that is no UUID or a malformed time) is a malformed value: 422
+ *    `core:input_shape` (REC-AUDIT-005 domain-1#2);
+ *  - a second insert of one request id (request_log_pkey) means that the first call with that id still runs. The second call wrote
+ *    nothing. A retry gets the stored answer: 503 `core:request_in_progress` (REC-AUDIT-005 db-discovery-ai-4#2). */
+function untaggedRefusal(message: string, code: string | undefined): DomainError | null {
+  if (/^22[0-9A-Z]{3}$/.test(code ?? "")) return new DomainError("UNPROCESSABLE", "[core:input_shape] a value in the request is malformed");
+  return message.includes("request_log_pkey") ? serviceRefusal("core:request_in_progress") : null;
+}
+
 /** Map Postgres raise-exception messages from the transition functions to domain errors. Only ERR_-tagged messages are client
- *  errors; anything else (a constraint, a cast, a missing relation, a server fault) is returned as a plain Error, which the route
+ *  errors, with the two exceptions of untaggedRefusal; anything else (a constraint, a missing relation, a server fault) is returned as a plain Error, which the route
  *  layer answers with 500 {error: INTERNAL} and logs server-side, so database text never reaches the client (REC-AUDIT-004 F-038).
  *  Only the tag at the start of the message decides the error; a tag later in the message is text. ERR_MAINTENANCE (recovery in
  *  progress, DEC-126, migrations 0060 and 0061) is answered 503 with its message, which names the time the window started (since
@@ -119,11 +140,11 @@ export function leadingErrTag(message: string | undefined | null): { tag: ErrTag
  *  A FORBIDDEN keeps its reason, a fixed role rule (a bare tag keeps the code as its message); a NOT_FOUND never does, so a
  *  reason cannot confirm to a non-member that a record exists (DEC-160). A message starting `[team:<code>]` keeps that code as the
  *  error's `reason` (DomainError), which the route layer answers beside the message, qualified as `team:<code>` (spec REQ-TEAM-10, REQ-UI-02). */
-export function fromPostgres(err: { message?: string } | null): DomainError | Error {
+export function fromPostgres(err: { message?: string; code?: string } | null): DomainError | Error {
   const m = err?.message ?? "";
   const tagged = leadingErrTag(m);
   // an untagged message, or one whose tag is not at the start, is not a client error
-  if (!tagged) return new Error(`database error: ${m || "unknown"}`);
+  if (!tagged) return untaggedRefusal(m, err?.code) ?? new Error(`database error: ${m || "unknown"}`);
   const { tag, text } = tagged;
   if (tag === "MAINTENANCE") return new DomainError("UNAVAILABLE", text);
   if (tag === "FORBIDDEN") return new DomainError("FORBIDDEN", text || undefined);

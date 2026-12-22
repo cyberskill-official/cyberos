@@ -212,7 +212,7 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
             : job.state === "running" ? <>{mine ? "Your workstation" : "The workstation of the member who sent it"} is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
             : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""}.</>
-            : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
+            : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}{job.state === "failed" && job.failure?.detail ? ` (${job.failure.detail})` : ""}.</>}
           {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
           {" "}Manual editing stays fully available.
         </p>

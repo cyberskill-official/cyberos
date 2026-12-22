@@ -51,6 +51,18 @@ describe("delivery and submit screens (PGlite)", () => {
     expect(html).toMatch(/data-stage="delivery-review"><strong><a href="\/help\?stage=delivery-review#stage-delivery-review">Delivery in review<\/a>\.<\/strong>/);
   });
 
+  it("the submit form of another package does not find this delivery (REC-AUDIT-005 ui-server-1#6)", async () => {
+    as(U.demo);
+    const other = (await q("create_package", [state.project, "Another package", U.demo, rid()])).package_id;
+    const r2 = await q("create_revision", [other, null, content, U.demo, rid()]);
+    await q("declare_contribution", [r2.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await q("mark_ready", [r2.revision_id, r2.content_sha256, U.demo, rid()]);
+    await q("gate1_approve", [r2.revision_id, r2.content_sha256, U.stephen, rid(), null]);
+    const form = async (packageId: string) => { try { return renderToStaticMarkup(await NewDelivery({ params: Promise.resolve({ projectId: state.project, packageId }), searchParams: Promise.resolve({ delivery }) })); } catch (e) { return (e as { digest?: string }).digest ?? String(e); } };
+    expect(await form(pkg)).toContain("New version of");
+    expect(await form(other)).not.toContain("New version of");
+  });
+
   it("the evidence reviewer's primary action is the next criterion to assess, and moves on as each is assessed", async () => {
     as(R);
     const latest = (await q("delivery_view", [delivery, R])).submissions.find((s: { is_latest: boolean }) => s.is_latest);

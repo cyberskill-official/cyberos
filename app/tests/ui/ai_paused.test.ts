@@ -61,6 +61,9 @@ describe("a followed request ended by a pause or a profile change is shown with 
     const html = renderToStaticMarkup(createElement(FollowedJob, { job }));
     expect(html).toBe(`<div role="status"><p><strong>AI request ended</strong> — ${refusedText("paused")}. Manual editing stays fully available.</p></div>`);
     expect(html).not.toContain("paused:");   // no code on screen
+    // a failed request also says what went wrong, not only the code of the reason (REC-AUDIT-005 db-discovery-ai-2#8)
+    const failed = renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "failed", state: "failed", reason: "runtime_error", failure: { reason: "runtime_error", detail: "no API token is stored" } } }));
+    expect(failed).toContain("failed: runtime_error (no API token is stored).");
     expect(renderToStaticMarkup(createElement(FollowedJob, { job: null }))).toBe(`<div role="status"></div>`);   // the region is there before a state
   });
 });

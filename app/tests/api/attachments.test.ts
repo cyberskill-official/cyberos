@@ -50,6 +50,19 @@ describe("stage → upload → bind → submit → retrieve", () => {
     as(null); expect((await stage()).status).toBe(401);
   });
 
+  it("a storage that does not answer is 503 core:storage_unavailable, not a fault of the request; nothing is bound (REC-AUDIT-005 domain-1#1, db-storage-ops-1#1)", async () => {
+    as(U.demo);
+    const down = async <T,>(f: () => Promise<T>) => { state.storageDown = true; try { return await f(); } finally { state.storageDown = false; } };
+    const refused = { status: 503, body: { error: "UNAVAILABLE", reason: "core:storage_unavailable" } };
+    expect(await down(() => stage())).toMatchObject(refused);
+    const bytes = new TextEncoder().encode("outage\n"); const sha = createHash("sha256").update(bytes).digest("hex");
+    const s = (await stage({ sha256: sha, size: bytes.byteLength })).body;
+    state.blobs.set(`evidence/${s.storage_path}`, bytes); state.blobTypes.set(`evidence/${s.storage_path}`, "text/plain");
+    expect(await down(() => bind(s.upload_id))).toMatchObject(refused);
+    expect((await bind(s.upload_id)).status).toBe(200);   // the upload is kept: the same bind passes when the storage answers
+    expect(await down(() => res(accessPost(req("POST", { projectId: state.project }), ctx({ sha }))))).toMatchObject(refused);
+  });
+
   it("bind: 422 before the bytes are stored and when they differ; 200 once the stored bytes match; then the sha is submittable and retrievable", async () => {
     as(U.demo);
     const s = (await stage()).body;

@@ -23,7 +23,9 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
   let existing: Del | null = null;
   const runs = await loadView<RunCandidate[]>("run_candidates", { p_package: packageId });   // the runs a version may name (DEC-133)
   if ("error" in runs || !runs.actorId) return <Gate state={"error" in runs ? runs.error : "ERROR"} />;
-  if (delivery) { const d = await loadView<Del>("delivery_view", { p_delivery: delivery }); if ("error" in d || !d.actorId) return <Gate state={"error" in d ? d.error : "ERROR"} />; existing = d.data; }
+  if (delivery) { const d = await loadView<Del>("delivery_view", { p_delivery: delivery }); if ("error" in d || !d.actorId) return <Gate state={"error" in d ? d.error : "ERROR"} />; existing = d.data;
+    // a delivery of another package is not found here; submit_delivery refuses it too (REC-AUDIT-005 ui-server-1#6)
+    if (existing.delivery.package_id !== packageId) return <Gate state="NOT_FOUND" />; }
   // DEC-137: only the delivery's owners add a version; anyone else is told so here, not only when the server refuses the submission
   if (existing && !existing.can_add_version) return (
     <Shell frame={frame} trail={crumbs}><Panel title={`New version of “${existing.delivery.title}”`}>

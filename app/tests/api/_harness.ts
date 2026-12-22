@@ -7,7 +7,9 @@ import { asRole, open, seed, U, type Db } from "../db";
 import { withChannel } from "../../src/db/channel";
 
 export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>>;
-  signedUploads: Map<string, { upsert?: boolean } | undefined>; blobTypes: Map<string, string> } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map() };
+  signedUploads: Map<string, { upsert?: boolean } | undefined>; blobTypes: Map<string, string>;
+  /** The storage gives no answer to any call (an outage), as storage-js reports it. */ storageDown: boolean } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map(), storageDown: false };
+const NO_ANSWER = { data: null, error: { name: "StorageUnknownError", message: "fetch failed" } };
 
 /** The browser's PUT to a signed upload URL (key bucket/path), modelled on storage-api: a path that was never signed is
  *  refused; an existing object is replaced only when the URL was signed with upsert true or, when the server stated no
@@ -99,15 +101,16 @@ function fakeClient(rls = false) {
       const sql = `select ${call} as r`;
       const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
       try { const r = await asCaller(() => state.db!.query<{ r: unknown }>(sql, vals)); return { data: r.rows[0]?.r ?? null, error: null }; }
-      catch (e) { return { data: null, error: { message: (e as Error).message } }; }
+      catch (e) { return { data: null, error: { message: (e as Error).message, code: (e as { code?: string }).code } }; }   // PostgREST answers the SQLSTATE as `code`
     },
     storage: { from: (bucket: string) => ({
-      createSignedUrl: async (path: string, ttl: number, opts?: { download?: boolean | string }) => ({ data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}${opts?.download ? `&download=${opts.download === true ? "" : encodeURIComponent(opts.download)}` : ""}` }, error: null }),
+      createSignedUrl: async (path: string, ttl: number, opts?: { download?: boolean | string }) => (state.storageDown ? NO_ANSWER : { data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}${opts?.download ? `&download=${opts.download === true ? "" : encodeURIComponent(opts.download)}` : ""}` }, error: null }),
       // stage and bind (F-052): signed upload URLs and the stored bytes the bind route reads back (state.blobs, keyed bucket/path)
-      createSignedUploadUrl: async (path: string, opts?: { upsert?: boolean }) => (state.signedUploads.set(`${bucket}/${path}`, opts), { data: { signedUrl: `https://storage.test/upload/sign/${bucket}/${path}?token=t-${path.length}`, token: `t-${path.length}`, path }, error: null }),
+      createSignedUploadUrl: async (path: string, opts?: { upsert?: boolean }) => state.storageDown ? NO_ANSWER : (state.signedUploads.set(`${bucket}/${path}`, opts), { data: { signedUrl: `https://storage.test/upload/sign/${bucket}/${path}?token=t-${path.length}`, token: `t-${path.length}`, path }, error: null }),
       download: async (path: string) => {
+        if (state.storageDown) return NO_ANSWER;
         const b = state.blobs.get(`${bucket}/${path}`);
-        return b ? { data: new Blob([b], { type: state.blobTypes.get(`${bucket}/${path}`) ?? "" }), error: null } : { data: null, error: { message: "Object not found" } };
+        return b ? { data: new Blob([b], { type: state.blobTypes.get(`${bucket}/${path}`) ?? "" }), error: null } : { data: null, error: { name: "StorageApiError", status: 400, statusCode: "404", message: "Object not found" } };   // as storage-js answers it
       },
     }) },
   };

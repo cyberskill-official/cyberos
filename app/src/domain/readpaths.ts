@@ -1,6 +1,6 @@
 // Project-scoped reads and per-retrieval attachment access (architecture §4; spec §7 rule 4; REQ-J01-01; AC-02).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DomainError, fromPostgres } from "./errors";
+import { DomainError, fromPostgres, serviceRefusal } from "./errors";
 
 export const EVIDENCE_BUCKET = process.env.SUPABASE_EVIDENCE_BUCKET ?? "evidence";
 export const ACCESS_URL_SECONDS = 60;
@@ -40,7 +40,8 @@ export async function objectAccess(db: SupabaseClient, a: { sha: string; project
   if (!d.allowed) throw new DomainError("NOT_FOUND");   // a non-member and an unbound sha alike: no existence probe (DEC-160)
   // signed as a download (Content-Disposition: attachment), so the bytes are never rendered inline on the storage origin
   const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUrl(d.storage_path, ACCESS_URL_SECONDS, { download: true });
-  if (error || !data) throw new DomainError("UNPROCESSABLE", `could not sign URL: ${error?.message ?? "unknown"}`);
+  // the storage failed, not the request (REC-AUDIT-005 domain-1#1)
+  if (error || !data) throw serviceRefusal("core:storage_unavailable", "It gave no download address; try again later.");
   return { url: data.signedUrl, expires_in_seconds: ACCESS_URL_SECONDS, mime: d.mime, size_bytes: d.size_bytes };
 }
 
