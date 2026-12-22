@@ -3,7 +3,8 @@
 // ` Detail: <what was read>` when there is more to say. The code names the state that refused. The sentences say what stays as
 // it was and what to do. A refusal made before this answer keeps its words until a change touches it.
 export const INSTALLER_REFUSALS = Object.freeze({
-  // the archive and the command line (preflight.mjs, cli.mjs); the first three have the same code names in sdd_release.py
+  // the archive and the command line (preflight.mjs, cli.mjs); sdd_release.py gets the same code names
+  // for the first three in batch D1 (DEC-540 Q4)
   no_candidate_number: "The release.json file marks a candidate but gives no candidate_number.",
   bad_candidate_number: "The candidate_number in release.json is not an integer from 1 to 999999.",
   not_release_or_candidate: "The release.json file is neither a release nor a numbered candidate.",

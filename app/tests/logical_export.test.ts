@@ -512,7 +512,7 @@ describe("restore proof: export, restore into an empty database, compare every t
     expect(await emptyTarget(target)).toBe(false);
     expect(ran).toEqual([ran[0], ran[0]]);   // the check and the load run one statement
   });
-  it("replicaRoleAllowed: no only on 42501, any other error is thrown, and the setting and the transaction do not stay", async () => {
+  it("replicaRoleAllowed says no only on 42501. It throws any other error. The setting and the transaction do not stay", async () => {
     const target = await openRestoreTarget();
     const setting = async () => (await target.query<{ s: string }>("select current_setting('session_replication_role') as s")).rows[0].s;
     expect(await replicaRoleAllowed(target as never)).toBe(true);

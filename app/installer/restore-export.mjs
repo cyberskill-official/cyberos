@@ -84,10 +84,10 @@ const BATCH_BYTES = 4 * 1024 * 1024;
 /** The one statement that puts a transaction under replica: the load runs it (step 3), and replicaRoleAllowed tries it. */
 const setReplicaRole = (db) => db.query("set local session_replication_role = replica");
 
-/** Whether the session's role may run the statement of setReplicaRole. The check runs that statement in a transaction and rolls it
- *  back, before anything is written (pr357-review-lows N-3). It does not read rolsuper or has_parameter_privilege: on a hosted
- *  Supabase project the postgres role is no superuser, and the load of the 2026-11-13 drill still worked there (PRG-2015, PRG-2016).
- *  Only 42501 (permission denied) means no. Any other error is thrown. */
+/** Whether the session's role may run the statement of setReplicaRole. The check comes before anything is written. It runs that
+ *  statement in a transaction, then rolls the transaction back (pr357-review-lows N-3). It does not read rolsuper or
+ *  has_parameter_privilege. On a hosted Supabase project, the postgres role is no superuser. The load of the 2026-11-13 drill still
+ *  worked there (PRG-2015, PRG-2016). Only 42501 (permission denied) means no. Any other error is thrown. */
 export async function replicaRoleAllowed(db) {
   await db.query("begin");
   let allowed = true;
