@@ -403,11 +403,20 @@ export function recoveryStep(asking: boolean, e: RecoveryEvent): { asking: boole
   if (e === "confirm") return { asking: false, send: asking };
   return { asking: false, send: false };
 }
+/** Where focus goes after a control of the step (review L-1 of N2): to the statement when the step opens, back to Start when Cancel
+ *  closes it; elsewhere it stays (Confirm moves it to the result through the action region). */
+export function recoveryFocus(asking: boolean, e: RecoveryEvent): "statement" | "start" | null {
+  const n = recoveryStep(asking, e);
+  return n.asking && !asking ? "statement" : e === "cancel" && asking ? "start" : null;
+}
 
 /** The step before recovery starts (dist01-ev7-02): what starting it does, then Confirm or Cancel. */
 export function RecoveryConfirm({ reason, busy, onConfirm, onCancel }: { reason: string; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  // the statement takes focus when the step opens, so a keyboard or screen reader user reads it first (review L-1 of N2)
+  const text = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { text.current?.focus(); }, []);
   return <div role="group" aria-label="Confirm the start of recovery" id="recovery-confirm">
-    <p id="recovery-confirm-text">Recovery makes the system read-only for every person. The system refuses each write until you end recovery. Every page shows your reason: {reason}</p>
+    <p id="recovery-confirm-text" tabIndex={-1} ref={text}>Recovery makes the system read-only for every person. The system refuses each write until you end recovery. Every page shows your reason: {reason}</p>
     <button aria-describedby="recovery-confirm-text" disabled={busy} onClick={onConfirm}>Confirm: start recovery</button>{" "}
     <button disabled={busy} onClick={onCancel}>Cancel</button>
   </div>;
@@ -418,7 +427,11 @@ export function RecoveryConfirm({ reason, busy, onConfirm, onCancel }: { reason:
  *  confirmation step (dist01-ev7-02). */
 export function MaintenanceControl({ active }: { active: boolean }) {
   const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState(""); const [asking, setAsking] = useState(false);
-  const step = (e: RecoveryEvent) => { const n = recoveryStep(asking, e); setAsking(n.asking); if (n.send) send(true); };
+  const start = useRef<HTMLButtonElement>(null);
+  const step = (e: RecoveryEvent) => {
+    const n = recoveryStep(asking, e); setAsking(n.asking); if (n.send) send(true);
+    if (recoveryFocus(asking, e) === "start") start.current?.focus();   // Cancel gives focus back to Start (the statement focuses itself)
+  };
   const send = (on: boolean) => void run({ url: "/api/v1/admin/maintenance", stateful: true, body: { active: on, reason: reason.trim() || null } }, on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) { setReason(""); setAsking(false); } });
   return (
     <div>
@@ -426,7 +439,7 @@ export function MaintenanceControl({ active }: { active: boolean }) {
         placeholder={active ? "note (optional, kept in the history)" : "reason (shown to every user)"} />{" "}
       {active
         ? <button disabled={busy} onClick={() => send(false)}>End recovery</button>
-        : <button aria-expanded={asking} aria-controls="recovery-confirm" disabled={busy || !reason.trim()} onClick={() => step("start")}>Start recovery (read-only)</button>}
+        : <button ref={start} aria-expanded={asking} aria-controls="recovery-confirm" disabled={busy || !reason.trim()} onClick={() => step("start")}>Start recovery (read-only)</button>}
       {!active && asking && reason.trim() && <RecoveryConfirm reason={reason.trim()} busy={busy} onConfirm={() => step("confirm")} onCancel={() => step("cancel")} />}
       {region}
     </div>

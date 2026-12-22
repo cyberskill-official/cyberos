@@ -26,7 +26,7 @@ import RootLayout from "@/app/layout";
 import AdminPage from "@/app/admin/page";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { RecoveryConfirm, recoveryStep } from "@/app/admin/AdminActions";
+import { RecoveryConfirm, recoveryFocus, recoveryStep } from "@/app/admin/AdminActions";
 import { POST as maintenancePost } from "@/app/api/v1/admin/maintenance/route";
 import { POST as packagesPost } from "@/app/api/v1/projects/[projectId]/packages/route";
 import { overrideByAct } from "../god-override-step";
@@ -203,7 +203,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(admin0).toMatch(/<button aria-expanded="false" aria-controls="recovery-confirm" disabled=""[^>]*>Start recovery \(read-only\)<\/button>/);
     expect(admin0).not.toContain("Confirm: start recovery");
     const confirm = renderToStaticMarkup(createElement(RecoveryConfirm, { reason: "restoring", busy: false, onConfirm: () => {}, onCancel: () => {} }));
-    expect(confirm).toContain('<p id="recovery-confirm-text">Recovery makes the system read-only for every person. The system refuses each write until you end recovery. Every page shows your reason: restoring</p>');
+    expect(confirm).toContain('<p id="recovery-confirm-text" tabindex="-1">Recovery makes the system read-only for every person. The system refuses each write until you end recovery. Every page shows your reason: restoring</p>');
     expect(confirm).toMatch(/<button aria-describedby="recovery-confirm-text">Confirm: start recovery<\/button> <button>Cancel<\/button>/);
     // only Confirm sends (N2 review L-2): Start opens or closes the step; Cancel, a changed reason, or Confirm with no step open send nothing
     expect(recoveryStep(false, "start")).toEqual({ asking: true, send: false });
@@ -211,6 +211,11 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(recoveryStep(true, "confirm")).toEqual({ asking: false, send: true });
     expect(recoveryStep(false, "confirm")).toEqual({ asking: false, send: false });
     for (const e of ["cancel", "edit"] as const) expect(recoveryStep(true, e)).toEqual({ asking: false, send: false });
+    // focus (review L-1 of N2): to the statement when the step opens, back to Start on Cancel, nowhere else
+    expect(recoveryFocus(false, "start")).toBe("statement");
+    expect(recoveryFocus(true, "cancel")).toBe("start");
+    expect([recoveryFocus(true, "start"), recoveryFocus(true, "confirm"), recoveryFocus(true, "edit"), recoveryFocus(false, "cancel")]).toEqual([null, null, null, null]);
+    expect(confirm).toContain('<p id="recovery-confirm-text" tabindex="-1">');
     // and the control goes through the rule: the one send(true) is the rule's send, and Start calls the rule
     const all = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
     const at = all.indexOf("export function MaintenanceControl"); const src = all.slice(at, all.indexOf("\nexport function", at + 1));
