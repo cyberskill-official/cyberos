@@ -141,6 +141,12 @@ self_test() {
   done
   plutil -replace CFBundleShortVersionString -string 2027.1.3-candidate.2 "$tmp/v.plist"
   if ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 ) >/dev/null 2>&1; then echo "self-test: let through: a candidate suffix in the version" >&2; exit 1; fi
+  # apps01-review-lows V2: --release refuses get-task-allow (a debug build's entitlement); without --release it passes. The refusal
+  # is read from the message, since a release check without a tag fails in any case
+  cp "$tmp/ents" "$tmp/ents.debug"; /usr/libexec/PlistBuddy -c "Add :com.apple.security.get-task-allow bool true" "$tmp/ents.debug"
+  expect_ok "$tmp/mac.app" "$tmp/project.pbxproj" "$tmp/ents.debug" "$tmp/src"
+  local why; why="$( ( check "$tmp/mac.app" "$tmp/project.pbxproj" "$tmp/ents.debug" "$tmp/src" --release ) 2>&1 >/dev/null || true)"
+  [[ "$why" == *"a release build carries get-task-allow = true"* ]] || { echo "self-test: --release let through get-task-allow: $why" >&2; exit 1; }
   # set_version.sh: both settings from the tag, its name checked; release_notes.sh: the operator-action line first
   local got
   got="$("$here/set_version.sh" --tag apps-v2027.1.3-candidate.2 --tags <(printf 'apps-v0.1.0
@@ -166,7 +172,7 @@ What changed.
 Operator action: none
 ' > "$tmp/msg"
   if "$here/release_notes.sh" "$tmp/notes2" --message "$tmp/msg" >/dev/null 2>&1; then echo "self-test: release_notes let through a message without the line first" >&2; exit 1; fi
-  echo "check_build: self-test OK (clean macOS and iOS pass; ATS exception, extra entitlement, missing or false sandbox, package reference, keychain call, user script, message handler, user agent, page script and a second preference fail; the version and build field match the tag; set_version and release_notes)"
+  echo "check_build: self-test OK (clean macOS and iOS pass; ATS exception, extra entitlement, missing or false sandbox, package reference, keychain call, user script, message handler, user agent, page script and a second preference fail; the version and build field match the tag; --release refuses get-task-allow; set_version and release_notes)"
 }
 
 case "${1:-}" in
