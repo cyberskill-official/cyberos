@@ -4,7 +4,7 @@ import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { useActionStatus, useIntentSend, useLeaving } from "@/ui/announce";
-import { Panel, sha } from "@/ui/Shell";
+import { Panel, sha } from "@/ui/Panel";
 import { refusal } from "@/ui/refusal";
 import { normCommit, putStored, sameCommit } from "@/ui/outcomes";
 import { parseResultFile, type ResultFill } from "@/handoff/result";

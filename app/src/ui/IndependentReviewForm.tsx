@@ -5,7 +5,7 @@
 // and their refusals are record_independent_review's; the screen shows the declared sentence of a team refusal (refusal.tsx).
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
-import { sha } from "@/ui/Shell";
+import { sha } from "@/ui/Panel";
 import { when } from "@/ui/ItemList";
 import { refusal } from "@/ui/refusal";
 import { downloadZip } from "@/ui/zip";

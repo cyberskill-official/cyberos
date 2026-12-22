@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { PROGRESS_STATUSES } from "@/domain/packages";
 import { useAction } from "@/ui/announce";
-import { Panel } from "@/ui/Shell";
+import { Panel } from "@/ui/Panel";
 // The package screen's actions (T-UX01-06; plan §16): reporting progress and pausing or resuming external work on the Work tab,
 // recording a lesson on the History tab. The complete project archive moved to the project's Records tab (T-UX01-05), with the same
 // request. Each area is busy while a request is in flight (REC-AUDIT-005 db-delivery-2#5); the requests are as before (REQ-UI-06).

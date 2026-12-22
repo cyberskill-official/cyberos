@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import { CLASSES } from "@/domain/source";
 import { useAction } from "@/ui/announce";
-import { Panel } from "@/ui/Shell";
+import { Panel } from "@/ui/Panel";
 type Current = { unit: string; classification: string; eligibility: string };
 /** The version a re-record starts from: the unit's current classification and eligibility, so a member editing a generated unit's
  *  rationale keeps it generated instead of taking it out of generated scope, which only the approver may (REQ-SRC-08). */

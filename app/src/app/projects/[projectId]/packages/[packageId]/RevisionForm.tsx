@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
-import { Panel } from "@/ui/Shell";
+import { Panel } from "@/ui/Panel";
 import { refusal } from "@/ui/refusal";
 import { revisionStatusText } from "@/ui/revisionStatus";
 import { selectedDraft } from "@/ui/outcomes";

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
-import { sha } from "@/ui/Shell";
+import { sha } from "@/ui/Panel";
 type Opt = { id: string; label: string };
 const LEAD = { lead: "Not recorded: " };
 
