@@ -1,4 +1,4 @@
-# Revision v0.35 questions as shown to Stephen, 2026-12-22 (evidence for DEC-541)
+# Revision v0.35 questions as shown to Stephen, 2026-12-22 (evidence for DEC-541 and DEC-542)
 
 This file gives the two questions of section 5 of revision v0.35 candidate 1 (sdd/plan/ops/revision-v0.35.md) exactly as Stephen saw them, with each option label and description, and the option he chose. The source is the coordinator session transcript of 2026-12-22: one AskUserQuestion call (tool use toolu_0192rKK4UUDJV7wjMgeettFL), shown at 23:57:30 +07 and answered at 23:59:04 +07 (16:57:30 and 16:59:04 UTC in the transcript). The text below is verbatim; nothing is translated or shortened.
 

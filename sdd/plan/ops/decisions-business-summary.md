@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-541)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-542)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 348 quy tắc, 3 bảo mật, 148 ghi nhận, 42 kỹ thuật nội bộ. 218 mục còn hiệu lực, 197 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 348 quy tắc, 3 bảo mật, 149 ghi nhận, 42 kỹ thuật nội bộ. 218 mục còn hiệu lực, 198 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3500,6 +3500,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Khi một gói bị tạm dừng, người duyệt dự án thấy nó ở "Đến lượt bạn", vì họ là người cho gói chạy lại. Khi một bản sửa đổi bị chặn vì còn lỗi chặn chưa xử lý, người duyệt dự án cũng thấy nó ở "Đến lượt bạn", vì họ cùng người nêu lỗi xử lý các lỗi đó. Màn hình sẽ được sửa trong đợt N2. Câu hỏi đã nói sai một điểm: nó nói người duyệt dự án hoặc người nêu vấn đề hiện đều thấy việc này. Thực tế danh sách việc chỉ đưa hai việc này cho người duyệt dự án; người nêu lỗi không thấy gì. Quyết định này chỉ áp dụng cho người duyệt dự án. Nếu muốn người nêu lỗi cũng thấy, cần một câu hỏi mới. Một việc AI liên tục báo lỗi vẫn được thử lại cho đến khi hết hạn, tối đa 10 phút, không có giới hạn số lần thử. Văn bản hiện có đã nói việc hết hạn thì kết thúc, nên không cần sửa văn bản cho câu này.
 - Rủi ro: số việc chờ trên khung màn hình và trong mail thông báo của người duyệt dự án sẽ tăng thêm các việc tạm dừng hoặc bị chặn; người nêu lỗi vẫn không thấy bản sửa đổi bị chặn; một việc AI hỏng có thể chạy lại khoảng 10 lần trước khi hết hạn và tốn lượt gọi AI.
 - Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của bản sửa đổi v0.35. Lợi: đổi trước khi văn bản có hiệu lực. Hại: thêm một vòng review văn bản.
+- Nên xem lại: không
+
+### DEC-542 - Gate 1 duyệt bản sửa đổi v0.35
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.35 chỉ sửa câu chữ. Nó ghi các quyết định bạn chọn ngày 17/12 (DEC-540) và ngày 22/12 (DEC-541), và sửa bốn chỗ văn bản chưa khớp với mã. Review độc lập chạy qua năm bản, đến khi không còn lỗi. Câu hỏi Gate 1 không kể riêng từng lựa chọn của người phân tích trong mục 6 của bản kê; các lựa chọn đó nằm trong gói bạn duyệt.
+- Đã quyết: Ngày 23/12 lúc 00:40, bạn duyệt Gate 1 trên commit bc0378e51 (chế độ một người), nên spec v0.44, plan v0.49 và tasks v0.49 có hiệu lực. Gói tạm dừng và bản sửa đổi bị chặn hiện ở "Đến lượt bạn" của người duyệt dự án; người nêu lỗi vẫn không thấy. Còn hai việc xây: migration mốc mới (đợt D1, bạn đẩy lên) và màn hình "Đến lượt bạn" (đợt N2 hoặc PR mã kế tiếp).
+- Rủi ro: số việc "Đến lượt bạn" và số trong mail báo của người duyệt sẽ tăng; người nêu lỗi không thấy bản sửa đổi bị chặn; migration mốc mới cần bạn đẩy lên từng cơ sở dữ liệu.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
