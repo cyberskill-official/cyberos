@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 import type { JobView } from "@/domain/inference";
 import { aiRefusalText, discoveryAiState, refusalPausedReason } from "@/ui/outcomes";
-import { REFUSAL_REASONS } from "@/domain/inference";
-import { FollowedJob, failedText, refusedText } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
+import { AVAILABILITY_EVENTS, REFUSAL_REASONS } from "@/domain/inference";
+import { FollowedJob, failedText, interruptionText, refusedText } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import { FAILURE_REASONS } from "@/domain/connector";
 import { CLOUD_FAILURE_REASONS } from "@/domain/providers";
 import { wordingProblems } from "../../e2e/support/wording";
@@ -76,6 +76,11 @@ describe("a followed request ended by a pause or a profile change is shown with 
       expect(visible(html)).not.toContain(detail);
       expect(wordingProblems({ headings: [], buttons: [], text: visible(html) })).toEqual([]);
     }
+    // an interruption is said in words, never by its event code
+    const interrupted = renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "waiting", state: "waiting", reason: null, availability: [{ at: "t", event: "lease_lapsed", detail: "" }] } }));
+    expect(interrupted).toContain(`Interruptions: ${interruptionText("lease_lapsed")}.`);
+    expect(interrupted).not.toContain("lease_lapsed");
+    for (const e of AVAILABILITY_EVENTS) expect(wordingProblems({ headings: [], buttons: [], text: interruptionText(e) })).toEqual([]);
     // every failure code of a workstation or a provider has words; none shows its code
     for (const r of [...FAILURE_REASONS, ...CLOUD_FAILURE_REASONS]) {
       expect(failedText(r)).not.toBe(failedText("not-a-code"));

@@ -6,7 +6,7 @@
 // plain words when a pause or a profile change ended it (REQ-AI-13); it can be cancelled; manual editing stays available throughout.
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
+import type { AvailabilityEvent, InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import type { FailureReason } from "@/domain/connector";
 import type { CloudFailureReason } from "@/domain/providers";
 import { api } from "@/ui/api";
@@ -67,6 +67,14 @@ const FAILED: Record<Exclude<FailureReason | CloudFailureReason, keyof typeof RE
   provider_unreachable: "the connection to the AI provider was lost, so nothing was proposed; send a new request",
   provider_not_reached: "the AI provider could not be reached, so nothing was sent; send a new request later",
 };
+/** The interruptions of a followed request, in plain words (REQ-UI-02: no code on screen; the events of AVAILABILITY_EVENTS). */
+const INTERRUPTION: Record<AvailabilityEvent, string> = {
+  lease_lapsed: "a workstation stopped answering, and the request went back to the queue",
+  lease_lapsed_used_act: "a workstation stopped answering after the request used its act, so the request ended",
+  expired_waiting: "the request expired while it waited for a workstation",
+  expired_running: "the request expired while a workstation worked on it",
+};
+export const interruptionText = (event: string): string => INTERRUPTION[event as AvailabilityEvent] ?? "the request was interrupted";
 export const failedText = (reason: string | null): string =>
   FAILED[reason as keyof typeof FAILED] ?? REFUSED[reason as RefusalReason] ?? "the request could not be completed, so nothing was proposed; send a new request";
 
@@ -249,7 +257,7 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
             : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""}.</>
             : job.state === "failed" ? <><strong>No AI result</strong> — {failedText(job.reason)}.</>
             : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
-          {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
+          {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => interruptionText(e.event)).join("; ")}.</small>}
           {" "}Manual editing stays fully available.
         </p>
       )}
