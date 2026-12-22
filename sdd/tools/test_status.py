@@ -198,7 +198,7 @@ class StatusCheck(unittest.TestCase):
                 kind = next((k for k in ("analyst", "implementer") if f"{k} session" in row[2]), "other")
                 f.write(f"| PRG-{n:03d} | {last} | session:end - {kind} session, started {row[1]}: test copy closes {marks[-1][0]}"
                         f" | reported complete | Claude{'' if kind == 'other' else f' ({kind})'} | {nxt} |\n")
-            elif live:   # shortcut: max() compares the times as text, so the lock is read only at +07; upgrade when a session lock can have another zone
+            elif live:   # shortcut: max() compares the times as text, so the lock is read only at +07; upgrade when the lock can have another zone
                 f.write(f"| PRG-{n:03d} | {max(last, live[2])} | session:end - {live[1]} session, started {live[2]}: test copy closes the live session"
                         f" | reported complete | Claude{'' if live[1] == 'other' else f' ({live[1]})'} | {nxt} |\n")
         # DEC-155's opt-in keys are set by the tests of them; every other fixture writes rows in the format before the
