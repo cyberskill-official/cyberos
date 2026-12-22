@@ -13,7 +13,7 @@ export type AiReason = "profile_unavailable" | "cap" | "paused" | null;
 export function aiRefusalText(reason: AiReason | string, pausedReason: string | null): string | null {
   reason = reason === "sdd:ai_paused" ? "paused" : reason === "sdd:allowance_cap" ? "cap" : reason === "sdd:profile_unavailable" ? "profile_unavailable" : reason;
   if (reason === "paused") return `AI assistance is paused by the project's approver${pausedReason ? `: ${pausedReason}` : " (no reason given)"}`;
-  if (reason === "cap") return "the shared allowance cap would be exceeded; wait for the next period, or ask the owner for a larger allowance";
+  if (reason === "cap") return "the shared allowance cap would be exceeded; wait for the next period, or ask the organization owner for a larger allowance";
   if (reason === "profile_unavailable") return "no enabled profile is eligible for this project";
   return null;
 }

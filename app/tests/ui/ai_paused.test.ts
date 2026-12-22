@@ -15,7 +15,7 @@ describe("AI paused state is shown with its reason (audit4-F055)", () => {
   it("a 'paused' refusal names the pause and the approver's reason", () => {
     expect(aiRefusalText("paused", "budget review")).toBe("AI assistance is paused by the project's approver: budget review");
     expect(aiRefusalText("paused", null)).toBe("AI assistance is paused by the project's approver (no reason given)");
-    expect(aiRefusalText("cap", null)).toBe("the shared allowance cap would be exceeded; wait for the next period, or ask the owner for a larger allowance");
+    expect(aiRefusalText("cap", null)).toBe("the shared allowance cap would be exceeded; wait for the next period, or ask the organization owner for a larger allowance");
     expect(aiRefusalText("profile_unavailable", null)).toBe("no enabled profile is eligible for this project");
   });
   // REC-AUDIT-005 db-gates-2#5: the reason is the one the refusal carries (0109), not the settings the page read at load; only a
@@ -72,7 +72,7 @@ describe("a followed request ended by a pause or a profile change is shown with 
     const mine = renderToStaticMarkup(createElement(FollowedJob, { job }));
     expect(mine).toMatch(/Missing step: pair a workstation and start its connector/);
     expect(renderToStaticMarkup(createElement(FollowedJob, { job, mine: false }))).toMatch(/the member who sent it pairs a workstation and starts its connector/);
-    expect(refusedText("cap")).toMatch(/ask the owner for a larger allowance$/);
+    expect(refusedText("cap")).toMatch(/ask the organization owner for a larger allowance$/);
     expect(refusedText("requester_not_member")).toMatch(/the approver of the project can add you again$/);
   });
 });
