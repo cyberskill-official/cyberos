@@ -11,6 +11,8 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
+import { REVISION_STATUSES, revisionStatusText, type RevisionStatus } from "@/ui/revisionStatus";
+import { wordingProblems } from "../../e2e/support/wording";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function
@@ -22,6 +24,9 @@ const primaries = (html: string) => [...html.matchAll(/<(?:button|a)[^>]*data-pr
 // the stage's title links to its stage in help's journey (T-DAY01-07): read without the link
 const stageOf = (html: string) => /data-stage="([^"]+)"><strong>([^<]+)<\/strong> ([^<]+)/.exec(html.replace(/<a href="\/help\?stage=[^"]*">([^<]*)<\/a>/g, "$1"))?.slice(1, 4).map((x) => x.trim());
 // the top-level sections, as the structure check counts them: headings folded in a <details> do not count
+// the heading names the revision only; its status is the line under it, in the words of revisionStatusText (merge of N2b into N2)
+const heading = (status: RevisionStatus, n = 1) => `<h1>Revision #${n}</h1><p class="app-stage">Status: <strong class="app-upper">${revisionStatusText(status)}</strong></p>`;
+const h1Words = (html: string) => wordingProblems({ headings: [...html.matchAll(/<h1>([^<]*)<\/h1>/g)].map((m) => m[1]), buttons: [], text: "" });
 const h2 = (html: string) => [...html.replace(/<details[\s\S]*?<\/details>/g, "").matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
 
 describe("package and revision screens (PGlite)", () => {
@@ -48,8 +53,6 @@ describe("package and revision screens (PGlite)", () => {
 
   it("a draft revision: the same stage statement, five sections at most, Mark ready primary once it can be marked", async () => {
     let html = await revisionPage();
-    // the heading names the revision only; its status is the line under it, in the words of revisionStatusText (review of N2)
-    const heading = (status: string) => `<h1>Revision #1</h1><p class="app-stage">Status: <strong class="app-upper">${status}</strong></p>`;
     expect(html).toContain(heading("draft"));
     expect(stageOf(html)).toEqual(stageOf(await packagePage()));
     expect(h2(html)).toEqual(["Content", "Before approval", "Plan approval", "Exports", "More"]);   // the toolkit export is offered on a draft too
@@ -66,7 +69,7 @@ describe("package and revision screens (PGlite)", () => {
     await q("mark_ready", [rev.revision_id, rev.content_sha256, U.demo, rid()]);
     as(U.stephen);
     let html = await revisionPage();
-    expect(html).toContain(`<h1>Revision #1</h1><p class="app-stage">Status: <strong class="app-upper">ready for plan approval</strong></p>`);
+    expect(html).toContain(heading("ready"));
     expect(stageOf(html)?.[0]).toBe("plan-approval");
     expect(primaries(html)).toEqual([expect.stringMatching(/^Approve this plan .* \(Gate 1\)$/)]);
     as(U.demo);
@@ -81,6 +84,7 @@ describe("package and revision screens (PGlite)", () => {
     expect(stageOf(html)).toEqual(["work", "Approved, being built.", "A member hands the work off and submits a delivery. No handoff was exported yet. No progress report yet."]);   // T-DAY01-09 (REQ-DAY-03)
     expect(h2(html)).toEqual(["Content", "Before approval", "Plan approval", "Exports", "More"]);
     expect(primaries(html)).toEqual(["Export the handoff"]);
+    expect(html).toContain(heading("approved"));
     const pkgHtml = await packagePage();
     expect(stageOf(pkgHtml)).toEqual(stageOf(html));
     expect(primaries(pkgHtml)).toEqual(["Submit a delivery"]);
@@ -96,5 +100,23 @@ describe("package and revision screens (PGlite)", () => {
     const form = renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: pkg }), searchParams: Promise.resolve({ revise: "1" }) }));
     expect(primaries(form)).toEqual(["Create revision"]);
     expect(form).toMatch(/<details class="app-reveal" open="">\s*<summary>Write a new revision<\/summary>/);
+  });
+
+  it("each of the four statuses is the line under a heading of five words or fewer; superseded too (merge of N2b into N2)", async () => {
+    as(U.demo);
+    const pageOf = async (revisionId: string) => renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, revisionId }) }));
+    const next = await q("create_revision", [pkg, rev.revision_id, content, U.demo, rid()]);
+    await q("declare_contribution", [next.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    const seen: Record<string, string> = { draft: await pageOf(next.revision_id) };
+    await q("mark_ready", [next.revision_id, next.content_sha256, U.demo, rid()]);
+    seen.ready = await pageOf(next.revision_id);
+    await q("gate1_approve", [next.revision_id, next.content_sha256, U.stephen, rid(), null]);
+    seen.approved = await pageOf(next.revision_id);
+    seen.superseded = await pageOf(rev.revision_id);   // the first revision, replaced by the newer approved one
+    const n = (await state.db!.query<{ rev: number }>("select rev from package_revisions where id = $1", [next.revision_id])).rows[0].rev;
+    for (const status of REVISION_STATUSES) {
+      expect(seen[status], status).toContain(heading(status, status === "superseded" ? 1 : n));
+      expect(h1Words(seen[status]), status).toEqual([]);
+    }
   });
 });
