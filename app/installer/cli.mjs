@@ -11,7 +11,8 @@
 // Decision 3's order (installer/upgrade.mjs: backup, recovery flag, apply, verify, deploy, flag off). restore loads an
 // upgrade's backup onto a new, empty project. Each writes its report, secret-scanned first (installer/report.mjs; default
 // ./<mode>-report.json, never overwritten). diagnostics (T-DIST01-07) changes nothing and writes no report: after (4) it
-// prints the support diagnostics (installer/diagnostics.mjs) and exits 0 when every check passed.
+// prints the support diagnostics (installer/diagnostics.mjs) and exits 0 when every check passed. --upgrade-report names an upgrade's
+// report, which it reads in (1); a report never changes the exit code (T-DIST01-13).
 // recover-owner (T-OWNER01-02; REQ-DIST-15, AC-65) takes no release: (1) its preflight is the installer's dependency, the ambient
 // environment and the report path, with no connection; (2) the configuration as above, then the email checked against
 // GOOGLE_WORKSPACE_DOMAIN (the database does not know the domain) and the operator and reason checked to carry no configured
@@ -36,7 +37,7 @@ import { KEYS_USAGE, keysMain } from "./keys.mjs";
 import { NOTICES_USAGE, noticesMain } from "./notices.mjs";
 import { ENTITLEMENT_USAGE, EntitlementFileError, entitlementMain, entitlementSigner, installationIdOf, readEntitlementPath, verifyEntitlementFile } from "./entitlement.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
-import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
+import { DiagnosticsError, diagnose, diagnosticsText, parseUpgradeReport } from "./diagnostics.mjs";
 import { blobStore, installationIdentity } from "./god-anchor.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
 import { PreflightError, RELEASE_NAME, ambientRefusals, compareMigrations, preflight, releaseName } from "./preflight.mjs";
@@ -49,7 +50,7 @@ export { readAppliedMigrations };
 const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
               "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z[-candidate.N] --backup NEW-DIR [--resume RUN-ID] [--installation-id ID --entitlement FILE|core] [--config FILE] [--report FILE]\n" +
               "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--objects DIR] [--accept-missing N] [--config FILE] [--report FILE]\n" +
-              "       cli.mjs diagnostics --archive FILE --signature FILE [--config FILE]\n" +
+              "       cli.mjs diagnostics --archive FILE --signature FILE [--upgrade-report FILE] [--config FILE]\n" +
               "       cli.mjs recover-owner --email ADDRESS --operator NAME --reason TEXT [--config FILE] [--report FILE]\n" +
               KEYS_USAGE.replace("usage: ", "       ") + "\n" + NOTICES_USAGE.replace("usage: ", "       ") + "\n" + ENTITLEMENT_USAGE.replace("usage: ", "       ");
 
@@ -96,9 +97,10 @@ function terminalAsk() {
 
 const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config": "config", "--operator": "operator", "--report": "report",
   "--target": "target", "--backup": "backup", "--manifest-sha256": "manifestSha256", "--resume": "resume", "--objects": "objects", "--accept-missing": "acceptMissing",
-  "--email": "email", "--reason": "reason", "--entitlement": "entitlement", "--installation-id": "installationId" };
+  "--email": "email", "--reason": "reason", "--entitlement": "entitlement", "--installation-id": "installationId",
+  "--upgrade-report": "upgradeReport" };
 // options a mode may take but does not require
-const MODE_OPTIONAL = { install: [], upgrade: ["resume", "entitlement", "installationId"], restore: ["objects", "acceptMissing"], diagnostics: [], "recover-owner": [] };
+const MODE_OPTIONAL = { install: [], upgrade: ["resume", "entitlement", "installationId"], restore: ["objects", "acceptMissing"], diagnostics: ["upgradeReport"], "recover-owner": [] };
 // the options each mode takes beyond --archive, --signature, --config and --report, all required
 const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"], diagnostics: [], "recover-owner": ["email", "operator", "reason"] };
 export function parseArgs(argv) {
@@ -268,6 +270,12 @@ export async function main(argv, io = {}) {
     let catalog;
     try { catalog = parseCatalog(release.files.get("privilege-catalog.json") ?? Buffer.alloc(0)); } catch (e) { throw new PreflightError(e.message); }
     if (opts.mode !== "diagnostics") checkReportPath(reportPath);
+    let upgradeReport = null;   // diagnostics only (parseArgs)
+    if (opts.upgradeReport) {
+      let text;
+      try { text = readFileSync(opts.upgradeReport, "utf8"); } catch { throw new PreflightError("the file of --upgrade-report cannot be read"); }
+      upgradeReport = parseUpgradeReport(text);
+    }
     if (opts.mode === "upgrade") {   // authorization names the target; the backup goes to a new directory
       // the exact build: a candidate is named with its number, and no candidate stands for its release (DEC-247)
       if (opts.target !== releaseName(release.manifest)) throw new PreflightError(`--target ${opts.target} is not this release (sdd ${releaseName(release.manifest)}); name the release you mean to install`);
@@ -307,7 +315,7 @@ export async function main(argv, io = {}) {
       // this installation's identity from its project reference, as every reader derives it (installationIdentity; null when the URL
       // names none: the check then says so and reports no backup, restore or receipt rule)
       const godIdentity = godStore ? installationIdentity(values.NEXT_PUBLIC_SUPABASE_URL) : null;
-      const diag = await withClient((c) => readOnly(c, (db) => diagnose(db, { manifest: release.manifest, migrations: release.migrations, catalog, values, signIn, godStore, godIdentity })));
+      const diag = await withClient((c) => readOnly(c, (db) => diagnose(db, { manifest: release.manifest, migrations: release.migrations, catalog, values, signIn, godStore, godIdentity, upgradeReport })));
       out(diagnosticsText(diag, { ...namedSecrets(values), BLOB_READ_WRITE_TOKEN: env.BLOB_READ_WRITE_TOKEN }));
       return diag.checks.every((c) => c.ok) ? 0 : 1;
     }

@@ -7,9 +7,10 @@ import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
-import { DIAGNOSTICS_FORMAT, DiagnosticsError, diagnose, diagnosticsText } from "../../installer/diagnostics.mjs";
+import { DIAGNOSTICS_FORMAT, DiagnosticsError, SERVING_APPLICATION, diagnose, diagnosticsText, parseUpgradeReport } from "../../installer/diagnostics.mjs";
 import { receiptBytes, receiptPath } from "../../installer/god-anchor.mjs";
-import { configDigest } from "../../installer/report.mjs";
+import { PRODUCTION, notServing } from "../../installer/deploy.mjs";
+import { REPORT_FORMAT, buildReport, configDigest } from "../../installer/report.mjs";
 import { readOnly } from "../../installer/verify.mjs";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { AUTH_STAND_IN, seed } from "../db";
@@ -140,7 +141,7 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
     for (const s of [named, "recovered.marker", "Operator Marker", "Reason Marker"]) expect(text).not.toContain(s);
   });
   it("refuses to print a configured secret or a credential shape", () => {
-    expect(() => diagnosticsText({ format: "x", release_named: { version: "1", candidate: false }, installed_release: "", schema_version: DB_PASSWORD, configuration_digest: "", checks: [], owner_recovery: null, email_notices: null }, { password: DB_PASSWORD }))
+    expect(() => diagnosticsText({ format: "x", release_named: { version: "1", candidate: false }, installed_release: "", schema_version: DB_PASSWORD, configuration_digest: "", serving_application: "", upgrade_report: null, checks: [], owner_recovery: null, email_notices: null }, { password: DB_PASSWORD }))
       .toThrow(DiagnosticsError);
   });
 });
@@ -243,5 +244,110 @@ describe("email notices in diagnostics (T-DAY01-06)", () => {
     expect(d.email_notices).toBe("changed since verification (seen 2026-11-28T10:30:00.000Z)");
     const text = diagnosticsText(d, { NOTICE_SMTP_PASSWORD: MAIL.NOTICE_SMTP_PASSWORD });
     for (const s of ["smtp.example.org", "resend", "sdd@example.org", "aaaa", "pppppppp"]) expect(text).not.toContain(s);
+  });
+});
+
+// T-DIST01-13 (revision v0.36, DEC-544; REQ-DIST-08; plan section 6 DIST-04): the diagnostics print the words and the time of the
+// operator's upgrade report, say whether it is still the last known change, and never say which application serves.
+describe("diagnostics with the operator's upgrade report (T-DIST01-13)", () => {
+  const VALUES = { ...values(), FIRST_OWNER_EMAIL: OWNER };
+  const FINISHED = "2027-01-02T03:04:05.000Z"; const LAST = MANIFEST.schema_version;
+  const FAILED_DEPLOY = "upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only";
+  // the report as the installer builds it, so that a field that changes its name fails here
+  const report = (over: Record<string, unknown> = {}, outcome = FAILED_DEPLOY) => ({ ...JSON.parse(JSON.stringify(buildReport({ mode: "upgrade", outcome, operator: "Op", startedAt: FINISHED, finishedAt: FINISHED,
+    manifest: { ...MANIFEST, candidate: false, commit: "c" }, archiveSha256: "a", schemaVersion: LAST, values: VALUES, steps: [], checks: [] }))), recovery_flag_on: false, ...over });
+  const diagWith = async (db: Awaited<ReturnType<typeof installed>>, r: Record<string, unknown> | null, manifest: typeof MANIFEST & { candidate?: boolean; candidate_number?: number } = MANIFEST) =>
+    readOnly(db, (q) => diagnose(q, { manifest, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG, values: VALUES, upgradeReport: r && parseUpgradeReport(JSON.stringify(r)) }));
+  const LAST_KNOWN = "this report is still the last known change of the installation";
+  const NOT_LAST = "this report is not the last known change of the installation: ";
+
+  it("prints each outcome of the upgrade and of its deploy step word for word, with its finished_at, and never says what serves", async () => {
+    const db = await installed();
+    const outcomes = ["upgraded", FAILED_DEPLOY, "upgrade failed before apply; nothing was changed", "resume refused; nothing was changed by this run",
+      "resume refused; nothing was changed by this run; run 0a1b2c3d's recovery window stays open", "upgrade failed after the push started; the database may have been changed",
+      "upgrade failed verify after apply; the new application was not deployed", "upgrade stopped by an unexpected error after apply; the database may have been changed",
+      ...[PRODUCTION.NOT_PROMOTED, PRODUCTION.UNVERIFIED].map((s) => `upgrade ${notServing(s)}; the database is upgraded, the recovery flag stays on until --resume`),
+      "upgraded and deployed; the recovery flag is still on (S clears it in the GUI)", "upgraded and deployed; another recovery window is open; S ends it first",
+      "upgraded and deployed; the entitlement file was not installed, so only the core is on: run cli.mjs entitlement FILE"];
+    for (const outcome of outcomes) {
+      const d = await diagWith(db, report({}, outcome));
+      expect(d.upgrade_report).toEqual({ outcome, finished_at: FINISHED, last_known_change: true, statement: LAST_KNOWN });
+      expect(d.serving_application).toBe(SERVING_APPLICATION);
+    }
+  });
+  it("with no report it says that it cannot see which application serves", async () => {
+    const d = await diagWith(await installed(), null);
+    expect(d.upgrade_report).toBeNull();
+    expect(d.serving_application).toBe("not known: diagnostics cannot see which application the hosting serves now");
+  });
+  it("names each condition that fails, alone and together; a report that is out of date is not refused", async () => {
+    const db = await installed();
+    const said = async (over: Record<string, unknown>) => { const u = (await diagWith(db, report(over))).upgrade_report!; expect(u.last_known_change).toBe(false); expect(u.outcome).toBe(FAILED_DEPLOY); return u.statement; };
+    const RELEASE = "the release of the report is not the release named (1.2.3)"; const SCHEMA = `the last migration of the database (${LAST}) is not the schema version of the report`;
+    const CONFIG = "the configuration digest is not the digest of the report"; const FLAG = "the recovery flag is off, not as the report left it";
+    expect(await said({ release: { version: "1.2.2", candidate: false } })).toBe(NOT_LAST + RELEASE);
+    expect(await said({ release: { version: "1.2.3", candidate: true, candidate_number: 4 } })).toBe(NOT_LAST + RELEASE);
+    expect(await said({ schema_version: "0001" })).toBe(NOT_LAST + SCHEMA);
+    expect(await said({ configuration_digest: "0".repeat(64) })).toBe(NOT_LAST + CONFIG);
+    expect(await said({ recovery_flag_on: true })).toBe(NOT_LAST + FLAG);
+    // a report of an older installer that lacks a field fails the condition that reads it
+    const old = { release: undefined, schema_version: undefined, configuration_digest: undefined, recovery_flag_on: undefined };
+    expect(await said(old)).toBe(NOT_LAST + [RELEASE, SCHEMA, CONFIG, FLAG].join("; "));
+    // another candidate of the same release is another release
+    const candidate = await diagWith(db, report({ release: { version: "1.2.3", candidate: true, candidate_number: 4 } }), { ...MANIFEST, candidate: true, candidate_number: 5 });
+    expect(candidate.upgrade_report!.statement).toBe(`${NOT_LAST}the release of the report is not the release named (1.2.3-candidate.5)`);
+  });
+  it("reads the recovery flag from the database: on as the report left it, then cleared by S", async () => {
+    const db = await installed(); await seed(db);
+    const s = (await db.query<{ id: string }>(`select id from users where is_org_admin(id) limit 1`)).rows[0].id;
+    await db.query(`select set_maintenance(true, 'upgrade', $1, gen_random_uuid())`, [s]);
+    expect((await diagWith(db, report({ recovery_flag_on: true }))).upgrade_report!.statement).toBe(LAST_KNOWN);
+    expect((await diagWith(db, report({ recovery_flag_on: false }))).upgrade_report!.statement).toBe(`${NOT_LAST}the recovery flag is on, not as the report left it`);
+    await db.query(`select set_maintenance(false, null, $1, gen_random_uuid())`, [s]);
+    expect((await diagWith(db, report({ recovery_flag_on: true }))).upgrade_report!.statement).toBe(`${NOT_LAST}the recovery flag is off, not as the report left it`);
+  });
+  it("refuses a file that is not an upgrade report of this installer, with the reason", () => {
+    const why = (v: unknown) => { try { parseUpgradeReport(typeof v === "string" ? v : JSON.stringify(v)); } catch (e) { expect(e).toBeInstanceOf(DiagnosticsError); return (e as Error).message; } return "accepted"; };
+    const lead = "diagnostics: --upgrade-report is not an upgrade report of this installer: ";
+    expect(why("{no")).toBe(`${lead}the file is not JSON`);
+    for (const v of [[], null, 1]) expect(why(v)).toBe(`${lead}the file does not hold one JSON object`);
+    expect(why(report({ format: "cyberos/other/v1" }))).toBe(`${lead}its format is not ${REPORT_FORMAT}`);
+    expect(why(report({ mode: "install" }))).toBe(`${lead}its mode is not upgrade`);
+    expect(why(report({ outcome: undefined }))).toBe(`${lead}it has no outcome`);
+    expect(why(report({ finished_at: null }))).toBe(`${lead}it has no finished_at`);
+    expect(why(report())).toBe("accepted");
+  });
+  it("the text stays secret-scanned: an outcome that carries a secret is not printed", async () => {
+    const d = await diagWith(await installed(), report({}, `x ${DB_PASSWORD}`));
+    expect(() => diagnosticsText(d, { password: DB_PASSWORD })).toThrow(DiagnosticsError);
+  });
+  it("cli.mjs diagnostics --upgrade-report prints it, changes no exit code and writes nothing; a refused or absent file opens no connection", async () => {
+    const signer = makeSigner(); const dir = tmp(); const a = join(dir, "sdd.tar.gz"); const archive = archiveOf(release());
+    writeFileSync(a, archive);
+    const { sshsig } = await import("./_release");
+    writeFileSync(`${a}.sig`, sshsig(archive, signer));
+    const cli = async (extra: string[]) => {
+      const w = world({ applied: MIGRATIONS.map((m) => ({ version: m.slice(0, 4), name: m.slice(5) })) }); w.io.signer = signer.line;
+      let stdout = ""; w.io.stdout = { write: (t: string) => { stdout += t; } };
+      const code = await main(["diagnostics", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), ...extra], w.io);
+      return { code, stdout, err: w.output(), queries: w.calls.queries };
+    };
+    const file = join(dir, "upgrade-report.json"); writeFileSync(file, JSON.stringify(report()));
+    const plain = await cli([]); const given = await cli(["--upgrade-report", file]);
+    expect(given.code).toBe(plain.code);
+    expect(JSON.parse(plain.stdout)).toMatchObject({ serving_application: SERVING_APPLICATION, upgrade_report: null });
+    expect(JSON.parse(given.stdout)).toMatchObject({ serving_application: SERVING_APPLICATION, upgrade_report: { outcome: FAILED_DEPLOY, finished_at: FINISHED, last_known_change: false } });
+    expect(given.queries.filter((q) => /^\s*(insert|update|delete|truncate)\b|set_maintenance/i.test(q))).toEqual([]);
+    const other = join(dir, "other.json"); writeFileSync(other, JSON.stringify(report({ mode: "restore" })));
+    const refused = await cli(["--upgrade-report", other]);
+    expect([refused.code, refused.stdout, refused.queries]).toEqual([1, "", []]);
+    expect(refused.err).toContain("failed: diagnostics: --upgrade-report is not an upgrade report of this installer: its mode is not upgrade");
+    const absent = await cli(["--upgrade-report", join(dir, "absent.json")]);
+    expect([absent.code, absent.stdout, absent.queries]).toEqual([1, "", []]);
+    expect(absent.err).toContain("refused: the file of --upgrade-report cannot be read");
+  });
+  it("only diagnostics take --upgrade-report", async () => {
+    const w = world();
+    expect(await main(["install", "--archive", "a", "--signature", "s", "--operator", "Op", "--upgrade-report", "r.json"], w.io)).toBe(2);
   });
 });
