@@ -38,7 +38,7 @@ export type ParityReport = {
   source: { prefix: string; listed: number }; mirror: { prefix: string; listed: number };
   objects: number; parity: boolean; unresolved: number; hash_cursor: string | null;
   /** Set when the sweep stopped at its deadline, or because a store's listing failed: `unchecked` objects were not reached
-   *  (counted in `unverified`). A listing stop also has `error`, and the sweep then throws after it records the report. */
+   *  (counted in `unverified`), with the mirror copies not yet re-checked as orphans (not counted in `unverified`). A listing stop also has `error`, and the sweep then throws after it records the report. */
   stopped?: "deadline" | "listing"; unchecked?: number; error?: string;
   counts: { ok: number; hash_verified: number; unverified: number; repaired: number; repair_failed: number;
             missing_in_mirror: number; mirror_mismatch: number; mirror_unreadable: number;
@@ -49,10 +49,20 @@ export type ParityReport = {
   started_by?: string;
 };
 
-async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = await db.rpc(fn, args);
-  if (error) throw fromPostgres(error);
-  return data as T;
+/** The longest one database call of the mirror (an RPC) may take (pr351-review-lows L-3): supabase-js sets no timeout, so a call
+ *  that does not answer would hold the sweep past its deadline and the route's limit, with no report and no alert. */
+export const MIRROR_DB_CALL_TIMEOUT_MS = 30_000;
+async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>, timeoutMs = MIRROR_DB_CALL_TIMEOUT_MS): Promise<T> {
+  const q = db.rpc(fn, args) as unknown as PromiseLike<{ data: unknown; error: Parameters<typeof fromPostgres>[0] | null }> & { abortSignal?: (s: AbortSignal) => unknown };
+  // the real client aborts the request; the timer also ends the wait when a client has no abortSignal
+  const pending = (typeof q.abortSignal === "function" ? q.abortSignal(AbortSignal.timeout(timeoutMs)) : q) as typeof q;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`mirror: the database call ${fn} did not answer within ${timeoutMs} ms`)), timeoutMs); });
+  try {
+    const { data, error } = await Promise.race([pending, limit]);
+    if (error) throw fromPostgres(error);
+    return data as T;
+  } finally { clearTimeout(timer); }
 }
 const sha256Of = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const PAGE = 500;
@@ -215,7 +225,11 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
   }
   const known = new Set(rows.map((r) => mirrorPath(r.sha256)));
   const orphans: string[] = [];
-  for (const p of [...mirrorList.keys()].filter((x) => !known.has(x)).sort()) {
+  const candidates = [...mirrorList.keys()].filter((x) => !known.has(x)).sort();
+  let orphansUnchecked = 0;
+  for (const [i, p] of candidates.entries()) {
+    // the re-check is one database call each: at the deadline the rest are counted unchecked, never reported as orphans (L-3)
+    if (clockMs() >= deadlineAt) { orphansUnchecked = candidates.length - i; break; }
     // an object bound (and copied) after the rows were read is not an orphan: ask the database again for that one hash
     const sha = p.slice(MIRROR_PREFIX.length);
     if (/^[0-9a-f]{64}$/.test(sha) && (await call<ObjectRow[]>(db, "mirror_objects", { p_after: null, p_limit: 1, p_only: sha })).length > 0) continue;
@@ -245,6 +259,7 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
       break;
     }
   }
+  unchecked += orphansUnchecked;
   async function checkOne(row: ObjectRow) {
     const l = listed.get(row.sha256)!;
     let source: Uint8Array | null | undefined; let mirrorGood = false; let mirrorBad = !l.mirror;
