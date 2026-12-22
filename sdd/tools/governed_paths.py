@@ -98,8 +98,10 @@ KIT_COPY = ".sdd/kit/"
 GATE_TOOLS = ("governed_paths.py", "sdd_config.py", "records_grammar.py", "review_evidence.py", "kit.py", "status.py",
               "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py")
 TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
-# the files outside a tools directory that a tool runs (DEC-477). The release checks read the privilege catalog, so a change
-# to it changes what a required check judges. sdd_release.py runs app/scripts/privilege-catalog-json.mjs. That script loads
+# the files outside a tools directory that a tool runs (DEC-477; the reason is the one of revision v0.28.1 Q6). C-37 does not
+# require them: no required check runs sdd_release.py with the catalog, and gate runs the catalog only in its tests, as it runs
+# every test file. They are dangerous because sdd_release.py, a tool, runs them in the release workflow before the release key
+# signs the archive (plan section 31, ADR-008 point 5). sdd_release.py runs app/scripts/privilege-catalog-json.mjs. That script loads
 # app/scripts/privilege-catalog.mjs, and that script runs the catalog app/supabase/privilege-catalog.ts. This occurs before
 # the release key signs the archive. The comparison is casefolded. TOOL_RUN_SCRIPTS holds the folder and the start and the end
 # of the file's name, so a new app/scripts/privilege-catalog-x.mjs counts too. The application's source that `vercel build`
@@ -411,7 +413,7 @@ DANGER_KINDS = {
     "approved-text": "an approved text, by [approved] paths of the base branch",
     "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
-    "gate-input": "a file that decides what the gate job runs. A tracked file under a node_modules folder is such a file. A package or lock file in the root, app/ or app/scripts/ is such a file too. So is each file under sdd/required-workflows/",
+    "gate-input": "a file that decides what the gate job runs. A tracked file under a node_modules folder is such a file. In the root, app/ or app/scripts/, a package or lock file, a Yarn settings file (.yarnrc, .yarnrc.yml), a Yarn Plug'n'Play file (.pnp.cjs, .pnp.loader.mjs) and pnpm-workspace.yaml are such files too. So is each file under sdd/required-workflows/",
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API; or a "

@@ -1297,6 +1297,14 @@ class DangerousChanges(unittest.TestCase):
         found = sorted(p for p in scripts.iterdir() if p.name.startswith("privilege-catalog") and p.name.endswith(".mjs"))
         self.assertGreaterEqual(len(found), 2)
         for p in found:
+    def test_gate_input_message_names_each_resolution_kind(self):   # governed-paths-catalog-wording (v0.28.1 round 4, L1)
+        message = gp.DANGER_KINDS["gate-input"]
+        for name in gp.RESOLUTION_NAMES:
+            if name.endswith(("package.json", "lock.json", "shrinkwrap.json", "lock.yaml", ".lock")):
+                continue   # "a package or lock file" names these
+            with self.subTest(name):
+                self.assertIn(name, message)
+
             self.assertTrue(gp.tool_path(f"app/scripts/{p.name}"), p.name)
             text = p.read_text(encoding="utf-8")   # a from import, a side-effect import and a dynamic import (round 2, L-c)
             for rel in re.findall(r"""(?:\bfrom\s+|\bimport\s*\(?\s*)["'](\.{1,2}/[^"']+)["']""", text):
