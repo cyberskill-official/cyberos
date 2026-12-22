@@ -28,6 +28,12 @@ export type ListedProposal = { id: string; source: Source; status: OpenProposalS
 export const applyCall = (aiId: string | null, content: Record<string, unknown>) =>
   aiId ? { propose: false, proposalId: aiId, body: { content } } : { propose: true, proposalId: null, body: {} };
 
+/** The AI proposal that "Apply to draft" sends by id: the one loaded into the box, while the page still lists it; else none, and the
+ *  text is filed as a manual proposal (sm-h3 review). */
+export const loadedToApply = (loaded: string | null, listed: Array<{ id: string }>) => (loaded && listed.some((x) => x.id === loaded) ? loaded : null);
+/** Whether the loaded id stays after an apply: only when the apply got no answer, so the retry replays the same apply (round 3, H-1). */
+export const keepsLoaded = (answer: { status: number } | null | undefined) => !answer || answer.status === 0;
+
 export function Discovery({ conversationId, draftId, draftVersion, aiState, missing = null, pausedReason = null, selections = [], proposals = [], openJob = null }: {
   conversationId: string; draftId: string; draftVersion: number;
   aiState: { available: false; reason: string } | { available: true }; missing?: MissingStep | null; pausedReason?: string | null;
@@ -121,7 +127,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     try { await proposeAndApply(content, base); } finally { setApplying(false); }
   });
   async function proposeAndApply(content: Record<string, unknown>, base = version) {
-    const c = applyCall(aiLoaded && aiProposals.some((x) => x.id === aiLoaded) ? aiLoaded : null, content);
+    const c = applyCall(loadedToApply(aiLoaded, aiProposals), content);
     let id = c.proposalId;
     if (c.propose) {
       const p = await send({ url: `/api/v1/conversations/${conversationId}/proposals`, body: { baseVersion: base, content, source: "manual" },
@@ -132,7 +138,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     const a = await send({ url: `/api/v1/proposals/${id}/apply`, body: c.body, settled: (x) => x.ok || x.status === 409 });
     // an apply the server answered has ended an AI proposal whatever the answer (applied, conflicted or refused): the id is dropped
     // and the page reads the list again; an apply that got no answer keeps it, so the retry replays the same apply
-    if (a && a.status !== 0) setAiLoaded(null);
+    if (!keepsLoaded(a)) setAiLoaded(null);
     if (a?.ok || a?.status === 409) decided.current += 1;
     if (a?.status === 409) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); s.fail("Not applied: someone saved a newer draft version (both are shown below)."); if (!c.propose) router.refresh(); return; }
     // only an answer refreshes the page: no answer keeps the page's read, so a retry sends the same id (round 3, H-1)
