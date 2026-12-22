@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,7 +40,7 @@ import { POST as declineRoute } from "@/app/api/v1/requests/[requestId]/decline/
 import { GET as requestRoute } from "@/app/api/v1/requests/[requestId]/route";
 import { POST as withdrawalRoute } from "@/app/api/v1/requests/[requestId]/withdrawal/route";
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
-import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
+import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, newReadOnlyFile, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
   REVIEW_DIFF_MAX, reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
 import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, gitSafe, grantCovers, kitJudge, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
@@ -1436,8 +1436,18 @@ describe("re-review of d303ee0b6: the review wrapper at start, the kill check, .
     const r = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: runFor("REVIEW=1"), env: process.env, config: s.r.config });
     await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_not_isolated\] .*Through isolation\.reviewWrapper: .*read_file/);
     const ok = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: runFor("none"), env: process.env, config: s.r.config });
+    // what an earlier process left: a folder, a file of a diff, and a link. Another entry of the folder stays
+    const root = reviewRoot(s.r.config), outside = mkdtempSync(join(tmpdir(), "cyberos-outside-"));
+    writeFileSync(join(outside, "kept.txt"), "x");
+    mkdirSync(join(root, "review-old", "app"), { recursive: true });
+    writeFileSync(join(root, "review-old.diff"), "x");
+    symlinkSync(outside, join(root, "review-link"));
+    symlinkSync(outside, join(root, "review-old", "app", "link"));
+    writeFileSync(join(root, "other"), "x");
     await expect(startRunner(ok)).resolves.toBeUndefined();
-    expect(statSync(reviewRoot(s.r.config)).mode & 0o777).toBe(0o711);
+    expect(statSync(root).mode & 0o777).toBe(0o711);
+    expect(readdirSync(root)).toEqual(["other"]);
+    expect(readFileSync(join(outside, "kept.txt"), "utf8")).toBe("x");
   });
 
   it("L-2: a killAll that does not end a detached sleeper refuses the start with runner_not_isolated", async () => {
@@ -2900,6 +2910,36 @@ describe("runner-review-folder-attributes: the review session sees each file of 
       expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);   // the folder and the file are deleted
       expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\]/);
     }
+  });
+
+  it("runner-review-folder-lows-2: the file of the diff closes after a failed write, and only a whole file gets the mode 0644", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cyberos-diff-file-"));
+    const open = () => readdirSync("/dev/fd").length;
+    const before = open();
+    for (let i = 0; i < 40; i += 1) {
+      const f = newReadOnlyFile(join(dir, `failed-${i}`));
+      expect(f.write({ length: 5 } as unknown as Buffer)).toBe(false);   // not bytes, so the write fails
+      expect(f.end(true)).toMatch(/not writable/);
+    }
+    expect(open() - before).toBeLessThan(20);
+    for (const [whole, mode] of [[true, 0o644], [false, 0o600]] as const) {
+      const p = join(dir, `whole-${whole}`), f = newReadOnlyFile(p);
+      expect(f.write(Buffer.from("ab"))).toBe(true);
+      expect(f.end(whole)).toBeNull();
+      expect(statSync(p).mode & 0o777).toBe(mode);
+    }
+  });
+
+  it("runner-review-folder-lows-2: a review folder that the runner cannot make is tried again, and then the item ends with review_failed and the reason", async () => {
+    const s = await setup();
+    writeFileSync(reviewRoot(s.r.config), "not a folder");
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    for (let i = 1; i < DELIVER_TRIES; i += 1) await runnerTick(s.r);
+    expect((await itemOf(id)).state).not.toBe("done");
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:review_failed\].*failed 5 times.*EEXIST/s) });
+    expect(existsSync(join(s.reviewFile, "..", "runs.txt"))).toBe(false);
+    expect(s.h.log).not.toContain("auto-merge");
   });
 
   it("runner-review-whole-diff: a short diff is also in the file, and a session that fails leaves no file", async () => {

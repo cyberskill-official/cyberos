@@ -11,6 +11,7 @@ export const REVIEW_DIFF_MAX: number;
 export const WORKTREE_ATTRIBUTES: string;
 export const KILL_ALL_TIMEOUT_MS: number;
 export function reviewRoot(config: { store: string }): string;
+export function newReadOnlyFile(path: string): { write(b: Buffer): boolean; end(whole: boolean): string | null };
 export const AGENT_CREDENTIAL_RE: RegExp;
 export const HEARTBEAT_MS: number;
 export const AGENT_KILL_GRACE_MS: number;

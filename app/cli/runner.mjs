@@ -67,7 +67,7 @@
 // Standard library only, Node 22 or later. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
@@ -599,9 +599,11 @@ const REVIEW_DIFF_ARGS = ["diff", "--no-color", "--no-ext-diff", "--no-textconv"
 const DIFF_PART = "diff --git ";
 
 /** Writes a new file `path` in parts. The runner owns the file. Another OS user can read the complete file and cannot change it.
- *  - `write` gives false after an error. `end` closes the file and compares its size with the bytes that came.
- *  - `end` gives why the file is not complete, else null. The file gets its mode 0644 only when it is complete. */
-function newReadOnlyFile(path) {
+ *  - `write` gives false after an error.
+ *  - `end` always closes the file. `whole` says that each byte came. Only then `end` compares the size of the file with the bytes
+ *    that came, and gives the file its mode 0644. In each other case the mode stays 0600.
+ *  - `end` gives why the runner cannot write the file, else null. */
+export function newReadOnlyFile(path) {
   let fd = null, size = 0, error = null;
   const at = (f) => { if (error === null) try { f(); } catch (e) { error = `${path} is not writable: ${e?.code ?? e}`; } return error === null; };
   at(() => { fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600); });
@@ -610,10 +612,14 @@ function newReadOnlyFile(path) {
       for (let n = 0; n < b.length;) { const w = writeSync(fd, b, n); if (w <= 0) throw new Error("no byte was written"); n += w; }
       size += b.length;
     }),
-    end() {
-      at(() => { if (fstatSync(fd).size !== size) error = `${path} is not complete`; });
-      at(() => fchmodSync(fd, 0o644));
-      if (fd !== null) { const open = fd; fd = null; at(() => closeSync(open)); }
+    end(whole) {
+      if (whole) {
+        at(() => { if (fstatSync(fd).size !== size) error = `${path} is not complete`; });
+        at(() => fchmodSync(fd, 0o644));
+      }
+      // not in at(): the file closes after an error too, else a deleted file keeps its disk space until the runner stops
+      if (fd !== null) try { closeSync(fd); } catch (e) { error ??= `${path} is not writable: ${e?.code ?? e}`; }
+      fd = null;
       return error;
     },
   };
@@ -663,14 +669,17 @@ async function reviewDiff(r, h, base, head, file) {
   const out = newReadOnlyFile(file), parted = lineCounter(DIFF_PART), kept = lineCounter(DIFF_PART);
   const text = new TextDecoder("utf-8", { ignoreBOM: true });
   let diff = "", size = 0;
-  const d = await git([], (b) => {
-    size += b.length;
-    if (size > bytesMax || !out.write(b)) return false;
-    parted.push(b);
-    if (diff.length <= REVIEW_DIFF_MAX) diff += text.decode(b, { stream: true });
-    return true;
-  });
-  const failed = out.end();
+  let d;
+  try {
+    d = await git([], (b) => {
+      size += b.length;
+      if (size > bytesMax || !out.write(b)) return false;
+      parted.push(b);
+      if (diff.length <= REVIEW_DIFF_MAX) diff += text.decode(b, { stream: true });
+      return true;
+    });
+  } catch (e) { out.end(false); throw e; }   // git did not run: the file closes here too
+  const failed = out.end(d.code === 0 && size <= bytesMax);
   if (size > bytesMax) return { failed: `the diff is over the limit of ${bytesMax} bytes` };
   if (failed) return { failed };
   // git gives a file whose type changed (T) in two parts: the old file deleted, then the new file added
@@ -740,14 +749,25 @@ function makeReviewRoot(r) {
   return root;
 }
 
-/** Runs `f`, a git step before the review session of `head`. A failure throws, and the runner tries again at the next tick. After
- *  DELIVER_TRIES failures for this head, it gives {failed}, so the item ends with review_failed. */
+/** Deletes each review folder and each file of a diff that an earlier process of the runner left in reviewRoot(). startRunner calls
+ *  it after isolation.killAll ended each process of an earlier review session. rmSync deletes a link and does not follow it. */
+function clearReviewRoot(root) {
+  for (const n of readdirSync(root)) if (n.startsWith("review-")) {
+    try { rmSync(join(root, n), { recursive: true, force: true }); } catch (e) {
+      throw new RunnerError("bad_config", `The runner cannot delete ${join(root, n)}, which an earlier review session left (${e?.code ?? e}).`);
+    }
+  }
+}
+
+/** Runs `f`, a step before the review session of `head`: a git command, or work on the review folder. A failure throws, and the
+ *  runner tries again at the next tick. After DELIVER_TRIES failures for this head, it gives {failed}, so the item ends with
+ *  review_failed. */
 async function beforeReview(h, head, f) {
   try { return await f(); } catch (e) {
     h.reviewTries = h.reviewTries ?? {};
     h.reviewTries[head] = (h.reviewTries[head] ?? 0) + 1;
     if (h.reviewTries[head] < DELIVER_TRIES) throw e;
-    return { failed: `git failed ${DELIVER_TRIES} times, the last time with: ${e instanceof Error ? e.message : String(e)}` };
+    return { failed: `the steps before the review session failed ${DELIVER_TRIES} times, the last time with: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
 
@@ -759,17 +779,22 @@ async function runReview(r, h, head) {
     env: withoutHome(agentEnv(r.env)) }))) {
     return { failed: "the review session's home folder is not empty, or the runner could not read it, so no session started" };
   }
-  const base = await storeBase(r, h);
   // mkdtemp gives a name that another user cannot guess, and mode 0700. With the real path, diff_file is also the wrapper's "$PWD.diff".
-  const dir = realpathSync(mkdtempSync(join(makeReviewRoot(r), `review-${h.item.id}-`)));
+  const start = await beforeReview(h, head, async () => ({ base: await storeBase(r, h),
+    dir: mkdtempSync(join(realpathSync(makeReviewRoot(r)), `review-${h.item.id}-`)) }));
+  if (start.failed) return { failed: `no session started: ${start.failed}` };
+  const { base, dir } = start;
   const diffFile = `${dir}.diff`;   // beside the folder, so it is not one of the files of the head commit
   let ended = true;   // no process of the session runs yet, so a failure before the session also deletes the folder
   try {
     // the files come from the tree and the blobs, so no attribute of the head commit changes the folder (exportTree)
-    const files = await beforeReview(h, head, () => exportTree({ store: h.store, rev: head, dir, limits: r.reviewLimits, run: r.run, env: agentEnv(r.env) }));
+    const files = await beforeReview(h, head, async () => {
+      const out = await exportTree({ store: h.store, rev: head, dir, limits: r.reviewLimits, run: r.run, env: agentEnv(r.env) });
+      // the review wrapper's user reads the files; no other user can write in the folder
+      if (!out.failed) chmodSync(dir, 0o755);
+      return out;
+    });
     if (files.failed) return { failed: `the review folder is not complete, so no session started: ${files.failed}` };
-    // the review wrapper's user reads the files; no other user can write in the folder
-    chmodSync(dir, 0o755);
     const d = await beforeReview(h, head, () => reviewDiff(r, h, base, head, diffFile));
     if (d.failed) return { failed: `the review session cannot get the whole diff, so no session started: ${d.failed}` };
     ended = false;
@@ -1272,7 +1297,7 @@ export async function startRunner(r) {
   const sep = await checkSeparateUsers({ wrapper: iso.wrapper, reviewWrapper: iso.reviewWrapper, node: iso.node ?? "node", run: r.run, env: agentEnv(r.env),
     reviewEnv: withoutHome(agentEnv(r.env)) });
   if (!sep.ok) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} ${sep.why}.`);
-  makeReviewRoot(r);
+  clearReviewRoot(makeReviewRoot(r));
   if (!existsSync(r.config.signing.key)) throw new RunnerError("bad_config", "The signing key file of the config does not exist.");
   const login = await loginOf(r);
   if (!login) throw new RunnerError("no_login", "The runner cannot read its code-host login.");
