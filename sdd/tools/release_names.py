@@ -31,10 +31,10 @@ published candidate (the kit builds no candidates: its release build is its firs
 name of that build's first published candidate, so every candidate and the release of a build share its name. Tags of
 the old form (X.Y.Z with X below FIRST_YEAR) are read and ignored for the counter; nothing is renamed. Because the
 counter reads published releases only, a refused tag uses up no BUILD number, and a refused candidate is retried as the
-next candidate number of the same build. Standard library only (Python 3.10+).
+next candidate number of the same build. Each refusal begins with its code, [release:<code>], before its sentence (DEC-540
+Q4; ver01-review-lows L-6). Standard library only (Python 3.10+).
 """
 import argparse, textwrap, re, sys
-from datetime import datetime, timezone
 
 # How the workflows read the published list (repository and workflow file of the module): the docstring and the help of
 # `check` print this one text (kitfollow-review-lows: the help no longer slices the docstring)
@@ -44,6 +44,7 @@ PUBLISHED_LIST = """      The published list, as the workflows read it (reposito
           --jq '.workflow_runs[].head_branch' > published.txt
 """
 __doc__ = __doc__.replace("{published_list}", PUBLISHED_LIST)
+from datetime import datetime, timezone
 from pathlib import Path
 
 PREFIX = {"sdd": "sdd-v", "kit": "kit-v", "apps": "apps-v"}
@@ -64,15 +65,15 @@ def name_problems(module, name, tags, built_at):
     """The reasons `name` may not be built now by `module`, [] when it may. `tags` are the module's published releases
     (tag names with or without the module's prefix; other modules' and the old form's are ignored, and so is `name`
     itself, so a re-run reads the same list); `built_at` is the build's clock (an aware datetime, read in UTC)."""
-    if module not in PREFIX: return [f"unknown module {module!r} (sdd, kit or apps)"]
+    if module not in PREFIX: return [f"[release:unknown_module] unknown module {module!r} (sdd, kit or apps)"]
     m = NAME_RE.fullmatch(name or "")
-    if not m: return [f"{name!r} is not YEAR.MONTH.BUILD or YEAR.MONTH.BUILD-candidate.N (whole numbers, no leading zero)"]
+    if not m: return [f"[release:bad_form] {name!r} is not YEAR.MONTH.BUILD or YEAR.MONTH.BUILD-candidate.N (whole numbers, no leading zero)"]
     year, month, build = int(m.group(1)), int(m.group(2)), int(m.group(3))
     cand = int(m.group(4)) if m.group(4) else None
     out = []
-    if year < FIRST_YEAR: out.append(f"{name}: YEAR {year} is before {FIRST_YEAR}; that is the old X.Y.Z form, which no release takes any more")
-    if not 1 <= month <= 12: out.append(f"{name}: the month {month} is not 1 to 12")
-    if cand is not None and not CANDIDATES[module]: out.append(f"{name}: the {module} builds no candidates; its release build is its first candidate")
+    if year < FIRST_YEAR: out.append(f"[release:old_form] {name}: YEAR {year} is before {FIRST_YEAR}; that is the old X.Y.Z form, which no release takes any more")
+    if not 1 <= month <= 12: out.append(f"[release:bad_month] {name}: the month {month} is not 1 to 12")
+    if cand is not None and not CANDIDATES[module]: out.append(f"[release:no_candidates] {name}: the {module} builds no candidates; its release build is its first candidate")
     prefix, seen = PREFIX[module], []
     for t in tags:
         t = t.strip()
@@ -81,17 +82,17 @@ def name_problems(module, name, tags, built_at):
         if p and t != name: seen.append(p)
     newest = max((b for _, _, b, c in seen if c is None), default=0)
     if build != newest + 1:
-        out.append(f"{name}: BUILD must be {newest + 1}, one above the newest published {module} release in this form" +
+        out.append(f"[release:wrong_build] {name}: BUILD must be {newest + 1}, one above the newest published {module} release in this form" +
                    (f" (build {newest})" if newest else " (none yet)"))
     firsts = sorted((c, y, mo) for y, mo, b, c in seen if b == build and c is not None)
     if firsts:
         _, y, mo = firsts[0]
         if (year, month) != (y, mo):
-            out.append(f"{name}: build {build}'s first published candidate is named {y}.{mo}.{build}; its candidates and release keep that name")
+            out.append(f"[release:wrong_name] {name}: build {build}'s first published candidate is named {y}.{mo}.{build}; its candidates and release keep that name")
     else:
         utc = built_at.astimezone(timezone.utc)
         if (year, month) != (utc.year, utc.month):
-            out.append(f"{name}: YEAR.MONTH must be the build's month in UTC, {utc.year}.{utc.month}, for the first candidate of a build"
+            out.append(f"[release:wrong_month] {name}: YEAR.MONTH must be the build's month in UTC, {utc.year}.{utc.month}, for the first candidate of a build"
                        + (" (the kit's release build is its first candidate)" if module == "kit" else ""))
     return out
 
@@ -101,7 +102,7 @@ def operator_line(message):
     say more (REQ-VER-02). Raises ValueError otherwise."""
     first = (message or "").lstrip("﻿").split("\n", 1)[0].strip()
     if not first.startswith(OPERATOR) or not first[len(OPERATOR):].strip():
-        raise ValueError(f"the tag's message must begin with a line \"{OPERATOR} …\" saying whether the operator acts before "
+        raise ValueError(f"[release:no_operator_line] the tag's message must begin with a line \"{OPERATOR} …\" saying whether the operator acts before "
                          f"upgrading, after it or not at all, and why (REQ-VER-02); its first line is {first[:80]!r}")
     return first
 
@@ -109,8 +110,9 @@ def operator_line(message):
 def parse_at(text):
     """The build's clock from ISO 8601 with an offset ("Z" too, which Python 3.10's fromisoformat does not read), else now."""
     if not text: return datetime.now(timezone.utc)
-    at = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
-    if at.tzinfo is None: raise ValueError(f"--at {text} needs an offset (Z or +07:00)")
+    try: at = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+    except ValueError: raise ValueError(f"[release:bad_at] --at {text} is not an ISO 8601 time") from None
+    if at.tzinfo is None: raise ValueError(f"[release:bad_at] --at {text} needs an offset (Z or +07:00)")
     return at
 
 
@@ -118,15 +120,15 @@ def shell_tag(tags):
     """Of the apps-v* tags on one commit, the candidate a shell build takes: the newest build's highest candidate number."""
     got = [(p[2], p[3], t) for t in (x.strip() for x in tags) if t.startswith(PREFIX["apps"])
            for p in [parse(t[len(PREFIX["apps"]):])] if p and p[3] is not None]
-    if not got: raise ValueError("the commit checked out carries no tag apps-vYEAR.MONTH.BUILD-candidate.N")
+    if not got: raise ValueError("[release:no_shell_tag] the commit checked out carries no tag apps-vYEAR.MONTH.BUILD-candidate.N")
     return max(got)[2]
 
 
 def shell_version(tag):
     """(shown version YEAR.MONTH.BUILD, build field BUILD.N) of an apps-v*-candidate.N tag (REQ-VER-04)."""
     p = parse(tag[len(PREFIX["apps"]):]) if tag.startswith(PREFIX["apps"]) else None
-    if not p: raise ValueError(f"{tag} is not apps-vYEAR.MONTH.BUILD-candidate.N")
-    if p[3] is None: raise ValueError(f"{tag} names no candidate number; the build field BUILD.N needs one (REQ-VER-04)")
+    if not p: raise ValueError(f"[release:bad_form] {tag} is not apps-vYEAR.MONTH.BUILD-candidate.N")
+    if p[3] is None: raise ValueError(f"[release:no_candidate] {tag} names no candidate number; the build field BUILD.N needs one (REQ-VER-04)")
     return f"{p[0]}.{p[1]}.{p[2]}", f"{p[2]}.{p[3]}"
 
 
@@ -150,7 +152,8 @@ def main(argv=None):
             if a.cmd == "shell-tag": print(shell_tag(sys.stdin.read().splitlines())); return 0
             version, build = shell_version(a.tag)
             problems = name_problems("apps", a.tag[len(PREFIX["apps"]):], read_lines(a.published), parse_at(a.at)) if a.published else []
-        except (OSError, ValueError) as e: problems = [str(e)]
+        except OSError as e: problems = [f"[release:unreadable] {e}"]
+        except ValueError as e: problems = [str(e)]
         for p in problems: print(f"release_names: {p}", file=sys.stderr)
         if problems: return 1
         print(f"MARKETING_VERSION={version} CURRENT_PROJECT_VERSION={build}"); return 0
@@ -159,7 +162,9 @@ def main(argv=None):
         problems = name_problems(a.module, a.name, read_lines(a.published), at)
         try: operator_line(Path(a.message).read_text(encoding="utf-8"))
         except ValueError as e: problems.append(str(e))
-    except (OSError, ValueError) as e:
+    except OSError as e:
+        problems = [f"[release:unreadable] {e}"]
+    except ValueError as e:
         problems = [str(e)]
     for p in problems: print(f"release_names: {p}", file=sys.stderr)
     if not problems: print(f"release_names: {PREFIX[a.module]}{a.name} may be tagged")

@@ -603,6 +603,12 @@ class Signing(unittest.TestCase):
                     self.assertEqual(rc, 1); self.assertIn(why, err.getvalue())
             with self.assertRaisesRegex(ReleaseError, "--published"): sdd_release.name_refusal("2027.2.2", False, str(self.d / "none"))
             sdd_release.name_refusal("2027.2.2", 1, str(published))   # the next build, in the build's month: no refusal
+            # ver01-review-lows N-1: --at, the clock the workflow read once for the name check, replaces now()
+            sdd_release.name_refusal("2027.1.2", 1, str(published), "2027-01-31T23:59:59Z")
+            with self.assertRaisesRegex(ReleaseError, re.escape("[release:wrong_month]")):
+                sdd_release.name_refusal("2027.2.2", 1, str(published), "2027-01-31T23:59:59Z")
+            with self.assertRaisesRegex(ReleaseError, re.escape("[release:bad_at]")):
+                sdd_release.name_refusal("2027.2.2", 1, str(published), "2027-02-01")
         finally: sdd_release.clean_checkout, sdd_release.now = real
 
     def test_candidate_number_takes_no_leading_zero(self):   # pr500-review-lows
@@ -751,7 +757,10 @@ class Workflow(unittest.TestCase):
         self.assertLess(n.index("release_names.py check"), n.index("id: inputs"))
         for out in ("version", "candidate", "notes_from", "inputs_sha256"): self.assertIn(f"      {out}: ${{{{ steps.", n)
         self.assertIn("INPUTS: ${{ needs.names.outputs.inputs_sha256 }}", a)
-        for key in ("VERSION", "CANDIDATE", "NOTES_FROM"): self.assertIn(f"{key}: ${{{{ needs.names.outputs.", a)
+        for key in ("VERSION", "CANDIDATE", "NOTES_FROM", "AT"): self.assertIn(f"{key}: ${{{{ needs.names.outputs.", a)
+        # ver01-review-lows N-1: one clock, read once in names, for the name check and the build
+        self.assertEqual(self.rel.count("date -u"), 1); self.assertIn("      at: ${{ steps.tag.outputs.at }}", n)
+        self.assertIn('--message "$RUNNER_TEMP/tag-message.txt" --at "$AT"', n); self.assertIn('--at "$AT"', a)
         # build checks that vercel build left the checkout clean (review of f49a6da75, M-2)
         self.assertLess(b.index("vercel@58.5.1 build"), b.index("git status --porcelain --untracked-files=all"))
         self.assertLess(b.index("git ls-files --others --ignored --exclude-standard"), b.index("app-build.tar"))
@@ -820,7 +829,9 @@ class Workflow(unittest.TestCase):
         self.assertIn('--published "$RUNNER_TEMP/inputs/published.txt"', self.archive[self.archive.index("sdd_release.py build"):])
         self.assertIn("GH_TOKEN: ${{ github.token }}", b); self.assertNotIn("github.token", self.sign)
         step = b[b.rindex("      - name:", 0, b.index(check)):b.index(check)]   # L-9: the step running the tagged commit's code has no token
-        self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
+        self.assertNotIn("GH_TOKEN", step)   # its env holds the clock of the run (AT) only, no token or secret
+        self.assertNotIn("github.token", step); self.assertNotIn("secrets.", step)
+        if "env:" in step: self.assertEqual(re.findall(r"^ {10}([A-Z_]+):", step, re.M), ["AT"])
 
     def test_the_tag_message_is_read_from_the_annotated_tag_and_passed_to_the_notes(self):   # T-VER01-03
         b = self.names

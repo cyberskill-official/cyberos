@@ -3,7 +3,7 @@
 CyberOS only: an installation never runs this.
 
   python3 sdd/tools/sdd_release.py build --version X.Y.Z --app-build DIR --notes-from REV --published FILE --tag-message FILE
-                                          [--candidate N] [--out DIR]
+                                          [--candidate N] [--at ISO] [--out DIR]
       write DIR/sdd-X.Y.Z.tar.gz (default DIR: .sdd-release) from HEAD and print its SHA-256. X.Y.Z is YEAR.MONTH.BUILD
       (spec §22): before anything else, release_names.name_problems checks it, with the candidate suffix, against the
       published sdd-v* releases FILE lists (one tag name per line, as release_names.py says) and this build's clock in
@@ -591,12 +591,14 @@ def now():
     return datetime.now(timezone.utc)
 
 
-def name_refusal(version, candidate, published):
+def name_refusal(version, candidate, published, at=None):
     """Refuse a release name that is not the next sdd build (release_names.name_problems), before anything is built."""
     name = version + (f"-candidate.{candidate}" if candidate is not False else "")
     try: tags = release_names.read_lines(published)
     except (OSError, UnicodeDecodeError) as e: raise ReleaseError(f"--published {published}: {e}") from None
-    problems = release_names.name_problems("sdd", name, tags, now())
+    try: built_at = release_names.parse_at(at) if at else now()
+    except ValueError as e: raise ReleaseError(str(e)) from None
+    problems = release_names.name_problems("sdd", name, tags, built_at)
     if problems: raise ReleaseError("; ".join(problems))
 
 
@@ -822,6 +824,7 @@ def main(argv=None):
     b = sub.add_parser("build")
     for k in ("--version", "--app-build", "--notes-from", "--published", "--tag-message"): b.add_argument(k, required=True)
     b.add_argument("--candidate", type=candidate_number, default=False, metavar="N"); b.add_argument("--out", default=".sdd-release")
+    b.add_argument("--at", help="the build's clock, ISO 8601 with an offset, as the workflow read it once for the name check too (default: now)")
     u = sub.add_parser("unpack-app")
     for k in ("--tar", "--project"): u.add_argument(k, required=True)
     v = sub.add_parser("verify")
@@ -837,7 +840,7 @@ def main(argv=None):
         return 0
     try:
         if a.cmd == "build":
-            name_refusal(a.version, a.candidate, a.published)
+            name_refusal(a.version, a.candidate, a.published, a.at)
             operator = operator_line(a.tag_message)
             head = clean_checkout()
             since = int(git("show", "-s", "--format=%ct", head).strip())

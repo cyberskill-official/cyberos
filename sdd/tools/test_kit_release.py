@@ -115,6 +115,13 @@ class Release(unittest.TestCase):
                                  ("2027.2.2-candidate.1", "builds no candidates"), ("0.3.0", "old X.Y.Z form")):
                 with self.subTest(version=version), self.assertRaisesRegex(SystemExit, re.escape(why)):
                     kit_release.name_refusal(version, str(pub))
+            # ver01-review-lows N-1: --at, the clock the workflow read once for the name check, replaces now()
+            kit_release.name_refusal("2027.1.2", str(pub), "2027-01-31T23:59:59Z")
+            with self.assertRaisesRegex(SystemExit, re.escape("[release:wrong_month]")):
+                kit_release.name_refusal("2027.2.2", str(pub), "2027-01-31T23:59:59Z")
+            for bad in ("2027-02-01T02:00:00", "not a time"):
+                with self.subTest(at=bad), self.assertRaisesRegex(SystemExit, re.escape("[release:bad_at]")):
+                    kit_release.name_refusal("2027.2.2", str(pub), bad)
         finally: kit_release.now = real
 
     def test_the_kit_release_carries_notes_beginning_with_the_operator_action_line(self):   # T-VER01-02, -03; plan §6 VER-02
@@ -431,14 +438,18 @@ class Release(unittest.TestCase):
         self.assertIn("      actions: read", build)
         self.assertIn('actions/workflows/kit-release.yml/runs?event=push&status=success"', build)
         check = ('python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt"'
-                 ' --message "$RUNNER_TEMP/tag-message.txt"')
+                 ' --message "$RUNNER_TEMP/tag-message.txt" --at "$AT"')
         self.assertIn(check, build); self.assertLess(build.index(check), build.index("kit_release.py build"))   # the name before the build
         step = build[build.rindex("      - name:", 0, build.index(check)):build.index(check)]   # L-9: no token beside the tagged commit's code
-        self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
+        for absent in ("GH_TOKEN", "github.token", "secrets."): self.assertNotIn(absent, step)
+        self.assertIn("        env:\n          AT: ${{ steps.tag.outputs.at }}\n        run: |", step)   # the clock only
+        # ver01-review-lows N-1: one clock, read once in the tag step, for the name check and the build
+        self.assertEqual(build.count("date -u"), 1); self.assertIn('at=$(date -u +%Y-%m-%dT%H:%M:%SZ)', build)
+        self.assertIn("AT: ${{ steps.tag.outputs.at }}", build[build.index("id: build"):])
         self.assertIn('git/ref/tags/$GITHUB_REF_NAME', build); self.assertIn("is not an annotated tag", build)
         self.assertIn('if [ "$target" != "commit $GITHUB_SHA" ]', build)
         cmd = build[build.index("kit_release.py build"):]
-        for arg in ('--published "$RUNNER_TEMP/published.txt"', '--tag-message "$RUNNER_TEMP/tag-message.txt"', '--notes-from "$NOTES_FROM"'):
+        for arg in ('--published "$RUNNER_TEMP/published.txt"', '--tag-message "$RUNNER_TEMP/tag-message.txt"', '--notes-from "$NOTES_FROM"', '--at "$AT"'):
             self.assertIn(arg, cmd)
         self.assertNotIn("github.token", jobs[jobs.index("\n  sign:\n"):jobs.index("\n  publish:\n")])
         # the notes start at the newest kit-vX.Y.Z tag of either form on this history, run as the step runs it

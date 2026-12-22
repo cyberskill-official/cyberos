@@ -3,7 +3,7 @@
 
   python3 -m unittest sdd/tools/test_release_names.py
 """
-import subprocess, sys, tempfile, unittest
+import re, subprocess, sys, tempfile, unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -21,6 +21,22 @@ class Names(unittest.TestCase):
     def bad(self, module, name, tags, why, at=JAN):
         p = name_problems(module, name, tags, at)
         self.assertTrue(any(why in x for x in p), p)
+
+    def test_each_refusal_begins_with_its_code(self):   # DEC-540 Q4, ver01-review-lows L-6
+        cases = (("sdd", "2027.01.1", [], "bad_form"), ("sdd", "2025.1.1", [], "old_form"), ("sdd", "2027.13.1", [], "bad_month"),
+                 ("kit", "2027.1.1-candidate.1", [], "no_candidates"), ("sdd", "2027.1.2", [], "wrong_build"),
+                 ("sdd", "2027.2.1-candidate.2", ["sdd-v2027.1.1-candidate.1"], "wrong_name"), ("sdd", "2027.2.1", [], "wrong_month"),
+                 ("web", "2027.1.1", [], "unknown_module"))
+        for module, name, tags, code in cases:
+            with self.subTest(name=name, code=code):
+                p = name_problems(module, name, tags, JAN)
+                self.assertTrue(p and all(re.match(r"\[release:[a-z_]+\] ", x) for x in p), p)
+                self.assertIn(f"[release:{code}] ", "\n".join(p))
+        for bad, code in (("", "no_operator_line"), ("Operator action:", "no_operator_line")):
+            with self.assertRaisesRegex(ValueError, re.escape(f"[release:{code}] ")): operator_line(bad)
+        for tag, code in (("apps-v2027.1.1", "no_candidate"), ("apps-vx", "bad_form")):
+            with self.assertRaisesRegex(ValueError, re.escape(f"[release:{code}] ")): shell_version(tag)
+        with self.assertRaisesRegex(ValueError, re.escape("[release:no_shell_tag] ")): shell_tag([])
 
     def test_the_first_build_of_each_module_is_1_and_old_tags_are_ignored(self):
         self.ok("sdd", "2027.1.1-candidate.1", OLD)
