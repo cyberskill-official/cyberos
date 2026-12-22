@@ -78,6 +78,17 @@ describe("sdd-result/2 import (AC-51)", () => {
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.fill.evidence.map((e) => [e.criterion_id, e.result])).toEqual([["AC-51", "not_run"], ["AC-53", "not_run"]]);
   });
+  it("HANDOFF.md and handoff.json carry the three working rules of REQ-HND-03 after the five rules of the record (T-PILOT01-12)", () => {
+    const { files } = handoff();
+    const rules = JSON.parse(files.find((f) => f.path === "handoff.json")!.content).rules as string[];
+    expect(rules[0]).toMatch(/^This package grants nothing/);
+    expect(rules.slice(5)).toEqual([
+      "Make the smallest change that completes the tasks in scope, and use what the repository has before you add new code.",
+      "Do not remove or weaken validation, authorization, security, protection against data loss, error handling or accessibility.",
+      "In the result file give pass only for a check that you ran and saw pass, give not-run for a check that you did not run, and say in the summary what you ran and what you saw."]);
+    const md = files.find((f) => f.path === "HANDOFF.md")!.content;
+    expect(/^## Rules\n\n((?:- .*\n)+)/m.exec(md)![1].trimEnd().split("\n")).toEqual(rules.map((r) => `- ${r}`));
+  });
   it("each of the four values imports as its stored value", () => {
     const stored = RESULTS.map((x) => { const r = parse(entry({ result: x.file })); return r.ok ? r.fill.evidence[0].result : r.reason; });
     expect(stored).toEqual(["pass", "fail", "not_run", "not_applicable"]);

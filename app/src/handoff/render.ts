@@ -48,7 +48,11 @@ export function renderHandoff(src: HandoffSource, i: HandoffInput): { checkpoint
       "Work only within boundedScope; anything else is a proposal for a new revision (C-13).",
       "Verify the current authorization before continuing; a changed approved revision or a pause means stop and reconcile.",
       "Return results through the result form against the same stable ids; checking boxes or a green tool status accepts nothing.",
-      "Proprietary chats, hidden reasoning, caches and hosted state are not part of this handoff and are never authoritative."],
+      "Proprietary chats, hidden reasoning, caches and hosted state are not part of this handoff and are never authoritative.",
+      // the three working rules of REQ-HND-03 (T-PILOT01-12; DEC-543, DEC-546)
+      "Make the smallest change that completes the tasks in scope, and use what the repository has before you add new code.",
+      "Do not remove or weaken validation, authorization, security, protection against data loss, error handling or accessibility.",
+      "In the result file give pass only for a check that you ran and saw pass, give not-run for a check that you did not run, and say in the summary what you ran and what you saw."],
   };
   const lines = [
     `# Handoff — ${inline(src.package.title)} (revision #${src.revision.rev})`, "",
