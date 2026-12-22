@@ -1510,10 +1510,73 @@ class DangerousChanges(unittest.TestCase):
         real = subprocess.run
         def old_git(args, *a, **k):
             if "merge-tree" in args:
-                return subprocess.CompletedProcess(args, 128, "", "fatal: unknown rev --write-tree\n")
+                return subprocess.CompletedProcess(args, 128, b"", b"fatal: unknown rev --write-tree\n")
             return real(args, *a, **k)
         with unittest.mock.patch.object(gp.subprocess, "run", old_git):
             self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"discipline"})
+
+    def write_bytes(self, rel, data):
+        p = self.root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
+
+    def test_a_line_of_a_migration_ends_only_at_a_line_feed(self):   # governed-paths-bare-cr
+        rel = "app/supabase/migrations/0002_b.sql"
+        name = gp.GRANT_NAMES[0].encode()
+        for label, data in (("a bare CR", b"select 1;\rselect " + name + b"();\n"),
+                            ("a bare CR at the start of a hunk", b"\rselect " + name + b"();\n"),
+                            ("a bare CR at the end of a hunk", b"select 1;\n" + name + b"\r"),
+                            ("CRLF", b"select 1;\r\nselect " + name + b"();\r\n"),
+                            ("U+2028", "select 1;\u2028select ".encode() + name + b"();\n"),
+                            ("a byte that is not UTF-8", b"-- \xff\rselect " + name + b"();\n")):
+            with self.subTest(label):
+                git(self.root, "checkout", "-q", "-B", "cr", self.base)
+                self.write_bytes(rel, data); self.commit(label)
+                head = git(self.root, "rev-parse", "HEAD"); git(self.root, "checkout", "-q", "main")
+                _, added = gp.diff_lines(self.root, "main", head, rel)
+                self.assertEqual(added, data.decode("utf-8", "surrogateescape").removesuffix("\n").split("\n"))
+                self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"grant-migration"})
+
+    def test_a_records_row_after_a_carriage_return_is_judged(self):   # governed-paths-bare-cr
+        rel = "sdd/records/decisions.md"
+        row = "| DEC-900 | 2026-10-01 | x | y | Stephen |"
+        before = self.append(rel, "").encode()
+        git(self.root, "checkout", "-q", "-B", "cr", self.base)
+        self.write_bytes(rel, before + b"text\r" + row.encode() + b"\n"); self.commit("cr")
+        head = git(self.root, "rev-parse", "HEAD"); git(self.root, "checkout", "-q", "main")
+        _, added = gp.diff_lines(self.root, "main", head, rel)
+        self.assertEqual(added, ["text\r" + row])   # one line for git, so one line here
+        self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"records"})   # Markdown shows a row
+
+    def test_a_workflow_line_after_a_carriage_return_is_judged(self):   # governed-paths-bare-cr: YAML ends a line there
+        wf = "on: push\njobs:\n  gate:\n    # a note\n    steps:\n      - run: x\n"
+        self.assertNotEqual(gp.gate_prelude(wf), gp.gate_prelude(wf.replace("# a note", "# a note\r    if: false")))
+
+    def test_a_submodule_change_is_always_seen(self):   # governed-paths-gitmodules
+        def pin(sha):
+            git(self.root, "update-index", "--add", "--cacheinfo", f"160000,{sha},sdd/tools/ext")
+            git(self.root, "commit", "-q", "-m", "pin"); return git(self.root, "rev-parse", "HEAD")
+        self.write(".gitmodules", '[submodule "e"]\n\tpath = sdd/tools/ext\n\turl = https://example.invalid/e\n\tignore = all\n')
+        git(self.root, "add", ".gitmodules")
+        old, new = pin("1" * 40), pin("2" * 40)
+        git(self.root, "config", "diff.ignoreSubmodules", "all"); git(self.root, "config", "diff.submodule", "log")
+        # the control: with these settings a plain git diff does not list the change
+        self.assertEqual(git(self.root, "diff", "--name-only", old, new), "")
+        self.assertEqual(gp.changed(self.root, old), ["sdd/tools/ext"])
+        self.assertIn(("tool", "sdd/tools/ext"), gp.dangerous_changes(self.root, old, new))
+        self.assertEqual(gp.diff_lines(self.root, old, new)[1], ["Subproject commit " + "2" * 40])
+
+    def test_the_diff_does_not_depend_on_a_users_settings(self):   # governed-paths-hunk-context
+        self.write("app/long.ts", "".join(f"{n}\n" for n in range(12))); self.commit("long"); old = git(self.root, "rev-parse", "HEAD")
+        self.write("app/long.ts", "".join(f"{'x' if n in (2, 6) else n}\n" for n in range(12))); self.commit("two edits")
+        new = git(self.root, "rev-parse", "HEAD")
+        want = (["2", "6"], ["x", "x"])
+        for key, value in (("diff.interHunkContext", "9"), ("diff.context", "5"), ("color.ui", "always"), ("diff.external", "false")):
+            with self.subTest(key):
+                git(self.root, "config", key, value)
+                self.assertEqual(gp.diff_lines(self.root, old, new), want)
+                git(self.root, "config", "--unset", key)
+        for key, value in (("GIT_DIFF_OPTS", "--unified=5"), ("GIT_EXTERNAL_DIFF", "false"), ("GIT_LITERAL_PATHSPECS", "1")):
+            with self.subTest(key), unittest.mock.patch.dict(os.environ, {key: value}):
+                self.assertEqual(gp.diff_lines(self.root, old, new, ":(glob)**/*.ts"), want)
 
     def test_cannot_tell_fails_closed(self):
         head = self.branch("pr", {"app/b.ts": "export {}\n"})
@@ -1526,7 +1589,7 @@ class DangerousChanges(unittest.TestCase):
         # any other failure of merge-tree
         real = subprocess.run
         def broken(args, *x, **k):
-            if "merge-tree" in args: return subprocess.CompletedProcess(args, 128, "", "fatal: something else\n")
+            if "merge-tree" in args: return subprocess.CompletedProcess(args, 128, b"", b"fatal: something else\n")
             return real(args, *x, **k)
         with unittest.mock.patch.object(gp.subprocess, "run", broken), self.assertRaises(SystemExit):
             gp.dangerous_changes(self.root, "main", head)

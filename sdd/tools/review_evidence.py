@@ -428,6 +428,11 @@ def kit_guarded(path):
 OFF_SINCE = re.compile(r"off since ([0-9a-f]{40}|[0-9a-f]{64})")
 
 
+def _run_git(root, *args):
+    import sdd_config
+    return sdd_config.run_git(root, *args, timeout=120)
+
+
 def _git(root, *args):
     """stdout of one git command in `root`, or None when it fails."""
     out = _git_bytes(root, *args)
@@ -436,7 +441,7 @@ def _git(root, *args):
 
 def _git_bytes(root, *args):
     try:
-        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120)
+        r = _run_git(root, *args)
     except (OSError, subprocess.SubprocessError):
         return None
     return r.stdout if r.returncode == 0 else None
@@ -568,7 +573,7 @@ def only_off_changed(before, after):
 def _git_rc(root, *args):
     """(exit code, stdout, stderr) of one git command in `root`; (None, "", "") when it cannot run."""
     try:
-        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120)
+        r = _run_git(root, *args)
     except (OSError, subprocess.SubprocessError):
         return None, "", ""
     return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
@@ -745,7 +750,7 @@ def _guarded_changes(base, head, root):
         if not tree or names is None:
             return None
         return sorted(_guarded_in(root, {n for n in names.split("\0") if n}, tip, tree))
-    last = ([l.strip() for l in (err or "").splitlines() if l.strip()] or [""])[-1]
+    last = ([l.strip() for l in (err or "").split("\n") if l.strip()] or [""])[-1]
     if rc != 128 or last != "fatal: unknown rev --write-tree":
         # a conflict (1), no git (None) or any other failure (a 128 with another message, such as a failed lazy
         # fetch, included): the rule applies; only a git before 2.38, which reads --write-tree as a revision and
@@ -824,7 +829,7 @@ def fetch_commits(repo, pr):
     """The pull request's commits, every page, as the API lists them (oldest first)."""
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/commits?per_page=100", "--jq", ".[]"],
                          capture_output=True, text=True, check=True, timeout=120).stdout
-    return [json.loads(line) for line in out.splitlines() if line.strip()]
+    return [json.loads(line) for line in out.split("\n") if line.strip()]
 
 
 def event_commits():
@@ -843,13 +848,13 @@ def fetch_comments(repo, pr):
     comment of a holder is an issue comment, not a review (REQ-MERGE-05)."""
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/issues/{pr}/comments?per_page=100", "--jq", ".[]"],
                          capture_output=True, text=True, check=True, timeout=120).stdout
-    return [json.loads(line) for line in out.splitlines() if line.strip()]
+    return [json.loads(line) for line in out.split("\n") if line.strip()]
 
 
 def fetch_reviews(repo, pr):
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/reviews", "--jq", ".[]"],
                          capture_output=True, text=True, check=True).stdout
-    return [json.loads(line) for line in out.splitlines() if line.strip()]
+    return [json.loads(line) for line in out.split("\n") if line.strip()]
 
 
 def main(argv=None):

@@ -119,11 +119,10 @@ SECTIONS = ("repository", "implementation", "kit", "roles", "review", "enforceme
 
 
 def git(root, *args):
-    """stdout of a git command in `root`, or None when it fails. Bytes that are not UTF-8 come back as surrogates, which
-    sdd_config.repo_path refuses, so a name is never decoded into something it is not."""
-    r = subprocess.run(["git", "--no-replace-objects", "-C", str(root), *args], capture_output=True,
-                       encoding="utf-8", errors="surrogateescape")
-    return r.stdout if r.returncode == 0 else None
+    """stdout of a git command in `root`, or None when it fails (sdd_config.run_git and git_text: safe options, no line
+    end changed, and a byte that is not UTF-8 as a surrogate, which sdd_config.repo_path refuses)."""
+    r = sdd_config.run_git(root, *args)
+    return sdd_config.git_text(r.stdout) if r.returncode == 0 else None
 
 
 def must(root, *args):
@@ -288,8 +287,9 @@ def changed(root, base):
 
 
 def gate_step(text):
-    """The governed-paths step of a workflow text, from its `- name:` line to the next step; None when absent."""
-    m = re.search(r"(?m)^( *)- name: Governed paths\b.*\n(?:\1  .*\n|[ \t]*\n)*", text or "")
+    """The governed-paths step of a workflow text, from its `- name:` line to the next step; None when absent. YAML ends
+    a line at a "\\r" too, so this function and the two below read the lines as YAML does, not as git does."""
+    m = re.search(r"(?m)^( *)- name: Governed paths\b.*\n(?:\1  .*\n|[ \t]*\n)*", re.sub(r"\r\n?", "\n", text or ""))
     return m.group(0).rstrip() if m else None
 
 
@@ -486,15 +486,14 @@ def merge_pairs(root, base, head):
     tip = must(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").strip()
     one = must(root, "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}").strip()
     try:
-        r = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "merge-tree", "--write-tree", tip, one],
-                           capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=300)
+        r = sdd_config.run_git(root, "merge-tree", "--write-tree", tip, one, timeout=300)
     except (OSError, subprocess.SubprocessError) as e:
         raise SystemExit(f"governed paths: git merge-tree failed ({e}); failing closed")
     if r.returncode == 0:
-        tree = r.stdout.split("\n", 1)[0].strip()
+        tree = sdd_config.git_text(r.stdout).split("\n", 1)[0].strip()
         must(root, "cat-file", "-e", f"{tree}^{{tree}}")
         return tip, [(tip, tree)]
-    if r.returncode == 128 and r.stderr.strip().startswith("fatal: unknown rev --write-tree"):
+    if r.returncode == 128 and sdd_config.git_text(r.stderr).strip().startswith("fatal: unknown rev --write-tree"):
         bases = must(root, "merge-base", "--all", tip, one).split()
         if not bases: raise SystemExit("governed paths: no merge base of the base and the head; failing closed")
         return tip, [(mb, one) for mb in bases]
@@ -504,9 +503,9 @@ def merge_pairs(root, base, head):
 def diff_lines(root, old, new, *pathspec):
     """(removed, added): the lines that old..new removes and adds, in the files of `pathspec` (every file when none).
     Read from `git diff -U0 --text` by the line counts of each hunk header, so a content line that looks like a header
-    is still content; --text, so a .gitattributes line cannot hide a file's lines as binary."""
-    out = must(root, "diff", "-U0", "--text", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", old, new,
-               "--", *pathspec)
+    is still content; --text, so a .gitattributes line cannot hide a file's lines as binary. Only "\n" ends a line, so a
+    line that holds a "\r" stays whole and each part of it is judged."""
+    out = must(root, "diff", "-U0", "--text", "--no-renames", old, new, "--", *pathspec)
     removed, added, left = [], [], (0, 0)
     for line in out.split("\n"):
         if left != (0, 0):
@@ -518,6 +517,12 @@ def diff_lines(root, old, new, *pathspec):
         if m: left = (int(m.group(1) or "1"), int(m.group(2) or "1"))
     if left != (0, 0): raise SystemExit("governed paths: git diff ended inside a hunk; failing closed")
     return removed, added
+
+
+def line_parts(lines):
+    """Each line of `lines`, and each part of a line that holds another line end ("\\r", U+2028 and the rest of
+    str.splitlines()). Markdown shows such a part as a line of its own, so a row in it is judged too."""
+    return [x for line in lines for x in ([line] if len(line.splitlines()) < 2 else [line, *line.splitlines()])]
 
 
 def _table(data, name):
@@ -662,7 +667,7 @@ def _decision_rows(root, rev, rel):
     def lookup(dec_id):
         if "text" not in rows:
             rows["text"] = text_at(root, rev, rel) or ""
-        return [l for l in rows["text"].splitlines() if l.lstrip().startswith("|") and sdd_config.raw_cells(l)[0] == dec_id]
+        return [l for l in line_parts(rows["text"].split("\n")) if l.lstrip().startswith("|") and sdd_config.raw_cells(l)[0] == dec_id]
     return lookup
 
 
@@ -694,7 +699,7 @@ def dangerous_changes(root, base, head):
             if rel not in names: continue
             removed, added = diff_lines(root, old, new, rel)
             for sign, lines in (("-", removed), ("+", added)):
-                for line in lines:
+                for line in line_parts(lines):
                     act = records_act(key, line, people, approver, holders, decision)
                     if not act: continue
                     why, kept = act

@@ -64,6 +64,7 @@ import kit
 from kit_release import tracked
 import release_notes
 import release_names
+import sdd_config
 
 NAMESPACE = "sdd-release"
 FORMAT = "cyberos/sdd-release/v1"
@@ -522,9 +523,9 @@ def catalog_json(data):
 
 
 def git(*args):
-    r = subprocess.run(["git", "--no-replace-objects", "-C", str(ROOT), *args], capture_output=True, text=True)
-    if r.returncode: raise ReleaseError(f"git {' '.join(args)}: {r.stderr.strip() or 'failed'}")
-    return r.stdout
+    r = sdd_config.run_git(ROOT, *args)
+    if r.returncode: raise ReleaseError(f"git {' '.join(args)}: {sdd_config.git_text(r.stderr, 'replace').strip() or 'failed'}")
+    return sdd_config.git_text(r.stdout, "replace")   # "replace": a refusal prints the names
 
 
 def clean_checkout():
@@ -534,15 +535,15 @@ def clean_checkout():
     changed = git("status", "--porcelain", "--untracked-files=all")
     if changed.strip():
         raise ReleaseError("the checkout has changes or untracked files; a release is built from a clean checkout of the commit it names:\n" + changed[:500])
-    hidden = [l[2:] for l in git("ls-files", "-v").splitlines() if l[:1].islower() or l[:1] == "S"]
+    hidden = [l[2:] for l in sdd_config.git_lines(git("ls-files", "-v")) if l[:1].islower() or l[:1] == "S"]
     if hidden: raise ReleaseError(f"files are marked assume-unchanged or skip-worktree: {', '.join(hidden[:5])}")
-    envs = [l for l in git("ls-files", "--others", "--ignored", "--exclude-standard").splitlines()
+    envs = [l for l in sdd_config.git_lines(git("ls-files", "--others", "--ignored", "--exclude-standard"))
             if "node_modules" not in l.split("/") and any(x.lower().startswith(".env") for x in l.split("/"))]
     if envs: raise ReleaseError(f"the checkout holds ignored .env files the build would read: {', '.join(envs[:5])}")
     # a file that only a local rule ignores (.git/info/exclude or core.excludesFile, which no commit holds) is not shown
     # by the status above, and the build can read it. Only the unpacked application build (app/.vercel/, which the
     # archive job excludes this way and app_output checks on its own) may be ignored by a local rule alone (pr367-review-lows)
-    ignored = lambda rule: set(git("ls-files", "--others", "--ignored", "--directory", rule).splitlines())
+    ignored = lambda rule: set(sdd_config.git_lines(git("ls-files", "--others", "--ignored", "--directory", rule)))
     local = sorted(p for p in ignored("--exclude-standard") - ignored("--exclude-per-directory=.gitignore")
                    if p.rstrip("/") != "app/.vercel" and not p.startswith("app/.vercel/"))
     if local: raise ReleaseError(f"[sdd-release:locally_ignored] the checkout holds files that only a local exclude rule (.git/info/exclude or core.excludesFile) hides: {', '.join(local[:5])}")

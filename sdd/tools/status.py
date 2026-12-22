@@ -86,7 +86,7 @@ APPROVED_PATHS = CFG["approved"]["paths"]
 LIVING_PATHS = CFG["living"]["paths"]
 IMPL_DIR, MIGRATIONS = CFG["implementation"]["dir"].strip("/"), CFG["implementation"]["migrations"].strip("/")
 PKG = sdd_config.package_re()   # group 1 = key segments, group 2 = number (SDD-AI-PORT-01, SDD-GATE2-01)
-ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}  # never write the index from a status run
+ENV = sdd_config.git_env()   # never write the index from a status run
 ARGS = set(sys.argv[1:]); CHECK = "--check" in ARGS; ALL = "--all" in ARGS
 FAILS, WARNS = [], []
 LIVE_SESSION_HOURS = CFG["enforcement"]["live_session_hours"]
@@ -101,10 +101,9 @@ TID = r"T-[A-Z]+\d*-\d+[a-z]?"
 
 def git(*args, raw=False, stdin=None):
     try:
-        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, timeout=30, env=ENV,
-                           input=None if stdin is None else stdin.encode())
+        r = sdd_config.run_git(ROOT, *args, timeout=30, input=None if stdin is None else stdin.encode())
         if r.returncode != 0: return None
-        return r.stdout if raw else r.stdout.decode("utf-8", "replace").strip()
+        return r.stdout if raw else sdd_config.git_text(r.stdout, "replace").strip()   # "replace": much of it is printed
     except Exception:
         return None
 
@@ -119,7 +118,7 @@ def prefetch(specs):
     try:
         r = subprocess.run(["git", "cat-file", "--batch-check"], cwd=ROOT, capture_output=True, timeout=30, env=ENV,
                            input="".join(s + "\n" for s in new).encode())
-        out = r.stdout.decode("utf-8", "replace").splitlines() if r.returncode == 0 else []
+        out = sdd_config.git_lines(sdd_config.git_text(r.stdout, "replace")) if r.returncode == 0 else []
     except Exception:
         out = []
     if len(out) == len(new):
@@ -459,7 +458,7 @@ else:
     else:
         changed = git("diff", "--name-status", pkg, "--", *APPROVED_PATHS)
         if changed:   # C-13
-            fail(f"approved content EDITED since Gate 1 ({pkg[:8]}):\n" + "\n".join("   " + l for l in changed.splitlines())
+            fail(f"approved content EDITED since Gate 1 ({pkg[:8]}):\n" + "\n".join("   " + l for l in sdd_config.git_lines(changed))
                  + f"\n  → a NEW REVISION: it needs renewed Gate 1 before it governs work. Living records/annexes ({', '.join(p.removeprefix('sdd/') + '/' for p in LIVING_PATHS)}) may change freely.")
         else: print(f"  unchanged since Gate 1 ({pkg[:8]}) across: {', '.join(APPROVED_PATHS)}")
         print("  note: approved files keep the frontmatter they had when hashed (they may still say 'draft'); approval state is the gate rows above, not the file header")
@@ -1238,8 +1237,8 @@ def text_log(path, *revs):
     """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
     first-parent diff; binary attributes and textconv ignored (--text). `revs` lists the commits: ("--first-parent",
     base) for the base's own line, a range otherwise. None when git cannot read it."""
-    return git("log", "--reverse", "--topo-order", "--diff-merges=first-parent", "--text", "--no-ext-diff", "--no-color",
-               "--no-textconv", "--unified=0", "--format=commit %H", "-p", *revs, "--", path)
+    return git("log", "--reverse", "--topo-order", "--diff-merges=first-parent", "--text",
+               "--unified=0", "--format=commit %H", "-p", *revs, "--", path)
 _tracked = {}
 def norm_path(rel_):
     """A cited path as git names it: repeated slashes collapsed, ./ and inner .. resolved (review round 4, L-1)."""
@@ -2177,7 +2176,7 @@ hand_names = list(dict.fromkeys([*WKS, *((branch_at(hand_base) or []) if hand_ba
 if last_end >= 0 and branch and hand_names and branch not in ("HEAD", *hand_names) and git("remote"):
     end_id, _, end_line = prg[last_end]
     base = hand_base
-    added = git("diff", "--no-ext-diff", "--no-color", "--no-textconv", "--unified=0", base, "--", PROGRESS.relative_to(ROOT).as_posix()) if base else None
+    added = git("diff", "--unified=0", base, "--", PROGRESS.relative_to(ROOT).as_posix()) if base else None
     mine = added is None or re.search(rf"(?m)^\+\|\s*{re.escape(end_id)}\s*\|", added) is not None   # base unknown: checked
     nxt = re.search(r"next:(.*)$", end_line)
     named = nxt and (re.search(rf"(?<![\w./-]){re.escape(branch)}(?![\w/-]|\.\w)", nxt.group(1))
@@ -2195,7 +2194,7 @@ here = {line for _, _, line in prg}
 rel = PROGRESS.relative_to(ROOT).as_posix()
 cutoff = NOW.timestamp() - LIVE_SESSION_HOURS * 3600
 recent = []
-for ref_line in (git("for-each-ref", "--format=%(refname) %(committerdate:unix)", "refs/remotes/origin") or "").splitlines():
+for ref_line in sdd_config.git_lines(git("for-each-ref", "--format=%(refname) %(committerdate:unix)", "refs/remotes/origin")):
     ref, _, ts = ref_line.rpartition(" ")   # fully qualified for git, shown without refs/remotes/ (review round 4, H-2)
     if ts.isdigit() and int(ts) >= cutoff and not ref.endswith("/HEAD") and ref != UP_REF: recent.append(ref)
 blobs = {}   # one blob per distinct progress file, read once however many branches carry it (nit 3, review 6051592185)
@@ -2203,7 +2202,7 @@ if recent:
     try:
         r = subprocess.run(["git", "cat-file", "--batch-check=%(objectname) %(objecttype)"], cwd=ROOT, env=ENV, timeout=30,
                            input="".join(f"{ref}:{rel}\n" for ref in recent).encode(), capture_output=True)
-        for ref, out in zip(recent, r.stdout.decode().splitlines()):
+        for ref, out in zip(recent, sdd_config.git_lines(r.stdout.decode())):
             oid, _, kind = out.partition(" ")
             if kind == "blob": blobs.setdefault(oid, []).append(ref)
     except Exception:
@@ -2211,7 +2210,7 @@ if recent:
 live = {}   # open session row, or the rows after a branch's last session row (review 6236401287 M2) -> branches
 for oid, refs in blobs.items():
     open_s, rest = None, []
-    for row in (git("cat-file", "blob", oid) or "").splitlines():
+    for row in sdd_config.git_lines(git("cat-file", "blob", oid)):
         c_ = sdd_config.cells(row) if row.startswith("| PRG-") else None
         k = mark(c_) if c_ else None
         if k == "start" and not after_cut(c_[0]): open_s = row   # DEC-155 (b): a start from the cut-over on opens nothing live
@@ -2423,7 +2422,7 @@ def logged_paths():
     its time). An added or modified path prints in both modes; a deleted one may be a rename source there, so only the
     commits deleting a path never added or modified are asked again with rename detection, as that log would."""
     sure, unsure, commit = set(), {}, None
-    for line in (git("log", "--all", "--format=%x00%H", "--name-status", "--no-renames") or "").splitlines():
+    for line in sdd_config.git_lines(git("log", "--all", "--format=%x00%H", "--name-status", "--no-renames")):
         if line.startswith("\0"): commit = line[1:]
         elif "\t" in line:
             s, p = line.split("\t", 1)
@@ -2433,9 +2432,9 @@ def logged_paths():
     commits = sorted(set().union(*unsure.values()))
     if not commits: return sure
     again = git("log", "--no-walk=unsorted", "--stdin", "--format=", "--name-only", stdin="".join(c + "\n" for c in commits))
-    if again is None: return set((git("log", "--all", "--format=", "--name-only") or "").splitlines())
-    return sure | (set(unsure) & set(again.splitlines()))
-known = logged_paths() | set((git("ls-files") or "").splitlines())
+    if again is None: return set(sdd_config.git_lines(git("log", "--all", "--format=", "--name-only")))
+    return sure | (set(unsure) & set(sdd_config.git_lines(again)))
+known = logged_paths() | set(sdd_config.git_lines(git("ls-files")))
 dirs = {"/".join(k.split("/")[:n]) for k in known for n in range(1, k.count("/") + 1)}
 def listed_files(note):
     m = re.search(r"files:(.*?)(?=\b(?:deviations|docs|checks|commit|for|resolves|pending|next|caveat):|$)", note, re.S)
@@ -2637,7 +2636,7 @@ def ancestors(oid):
     global _graph
     if _graph is None:
         _graph = {}
-        for line in (git("rev-list", "--parents", "--all", "HEAD") or "").splitlines():
+        for line in sdd_config.git_lines(git("rev-list", "--parents", "--all", "HEAD")):
             first, *parents = line.split(); _graph[first] = parents
     if oid not in _graph: return None
     if oid not in _ancestors:

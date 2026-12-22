@@ -19,7 +19,7 @@ parser below, which reads exactly the TOML subset the kit's files use (comments,
 keys, basic strings, integers, booleans, arrays of strings or integers over one or more lines) and rejects anything
 else with an error naming the line, rather than misparsing it. SDD_FORCE_TOML_FALLBACK=1 forces that parser (tests).
 """
-import copy, json, os, re, sys
+import copy, json, os, re, subprocess, sys
 from pathlib import Path, PurePosixPath
 
 _HERE = Path(__file__).resolve()
@@ -387,6 +387,47 @@ def repo_path(entry):
     if any(ord(ch) < 32 or ord(ch) == 127 or 0xDC80 <= ord(ch) <= 0xDCFF for ch in entry): return False
     parts = entry.rstrip("/").split("/")
     return all(x and x not in (".", "..") and x.casefold() != ".git" and not x.endswith((".", " ")) for x in parts)
+
+
+# The one way a tool calls git and reads its output. The tools decide from that output, so no setting of a user, of a
+# checkout or of a committed .gitmodules file may change it, and no byte of it may be lost.
+# - GIT_DIFF holds the options of each command that prints a diff. A change of a submodule is always listed. No external
+#   program, no text conversion and no color changes the text. A hunk joins no other hunk, and each path counts from the
+#   top of the repository.
+# - GIT_ENV_OFF holds the variables that change a diff or the meaning of a path. They are not given to git.
+GIT_DIFF = ("--ignore-submodules=none", "--submodule=short", "--no-ext-diff", "--no-textconv", "--no-color", "--no-relative",
+            "--inter-hunk-context=0")
+GIT_OPTIONS = {**dict.fromkeys(("diff", "diff-tree", "diff-index", "diff-files"), GIT_DIFF),
+               **dict.fromkeys(("log", "show"), (*GIT_DIFF, "--no-show-signature")), "status": ("--ignore-submodules=none",)}
+GIT_ENV_OFF = ("GIT_DIFF_OPTS", "GIT_EXTERNAL_DIFF", "GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS",
+               "GIT_ICASE_PATHSPECS")
+
+
+def git_env():
+    """The environment of a git command: without GIT_ENV_OFF, with no optional lock (a check never writes the index) and
+    with no replacement object (a refs/replace entry never swaps in other content)."""
+    return {**{k: v for k, v in os.environ.items() if k not in GIT_ENV_OFF}, "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_REPLACE_OBJECTS": "1"}
+
+
+def run_git(root, *args, timeout=None, input=None):
+    """The result of `git <args>` in `root`, with stdout and stderr as bytes. The options of GIT_OPTIONS come directly
+    after the subcommand, so an option of the caller is read after them."""
+    return subprocess.run(["git", "-C", str(root), *args[:1], *GIT_OPTIONS.get(args[0], ()), *args[1:]], capture_output=True,
+                          env=git_env(), timeout=timeout, input=input)
+
+
+def git_text(data, errors="surrogateescape"):
+    """The text of git's bytes. No line end is changed: subprocess's own text mode changes a "\r" to a "\n", and then a
+    part of a line looks like a line of its own. A byte that is not UTF-8 comes back as a surrogate, which repo_path
+    refuses, so a name is never read as a different name. A caller that only prints the text can give errors="replace"."""
+    return data.decode("utf-8", errors)
+
+
+def git_lines(text):
+    """The lines of git's output, a patch or a migration. Only "\n" ends a line, as in git. str.splitlines() also breaks
+    at "\r", U+2028 and other characters, so it must not read such a text."""
+    lines = (text or "").split("\n")
+    return lines[:-1] if not lines[-1] else lines
 
 
 def branch_name(name):
