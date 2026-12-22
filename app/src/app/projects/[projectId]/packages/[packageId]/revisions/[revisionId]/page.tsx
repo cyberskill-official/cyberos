@@ -7,7 +7,7 @@ import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { RevisionActions, type RevisionView } from "./RevisionActions";
 import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 import { TraceView, type Trace } from "@/ui/TraceView";
-import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { Provenance, loadProvenances } from "@/ui/Provenance";
 import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type RevisionContent = { policy_version?: string; adr_refs?: string[]; spec_set?: unknown; criteria?: Array<{ id: string; text: string; check?: string }>; plan?: unknown; tasks?: unknown; open_inputs?: unknown[] };
@@ -21,8 +21,13 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   const pj = await loadView<ProjectionsView>("revision_projections", { p_revision: revisionId });
   const tr = await loadView<Trace>("trace_revision", { p_revision: revisionId });
   const trNames = await loadView<Record<string, string>>("trace_label_names", { p_revision: revisionId });
-  const prov = await loadProvenance(projectId, "package_revisions", revisionId);
-  const decisionProv = (await Promise.all(v.decisions.map(async (d) => ({ id: d.id, gate: d.gate, p: await loadProvenance(projectId, "decisions", d.id) })))).filter((x) => x.p);
+  // one read for the page (pr427-provenance-rest; 0226): the revision, its decisions, its reviews and its declared contributions
+  const provs = await loadProvenances(projectId, [["package_revisions", revisionId] as const, ...v.decisions.map((d) => ["decisions", d.id] as const),
+    ...v.reviews.map((r) => ["reviews", r.id] as const), ...v.contributions.map((c) => ["contributions", c.id] as const)]);
+  const prov = provs.get(revisionId) ?? null;
+  const decisionProv = v.decisions.map((d) => ({ id: d.id, gate: d.gate, p: provs.get(d.id) ?? null })).filter((x) => x.p);
+  const reviewProv = v.reviews.map((r) => ({ id: r.id, who: r.reviewer_email, p: provs.get(r.id) ?? null })).filter((x) => x.p);
+  const declarationProv = v.contributions.map((c) => ({ id: c.id, who: c.email, kind: c.kind, p: provs.get(c.id) ?? null })).filter((x) => x.p);
   const names = await trailNames(projectId, packageId);
   const st = await loadPackageStage(packageId);   // the package's stage, the same statement as on the package screen (REQ-UI-03 (5))
   return (
@@ -35,6 +40,8 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
       <div className="app-spaced">Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</div>
       <Provenance p={prov} />
       {decisionProv.map((x) => <div key={x.id}><small>{x.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} decision: </small><Provenance p={x.p} /></div>)}
+      {reviewProv.map((x) => <div key={x.id}><small>Review by {x.who ?? "a removed account"}: </small><Provenance p={x.p} /></div>)}
+      {declarationProv.map((x) => <div key={x.id}><small>Declared contribution ({x.kind}) of {x.who}: </small><Provenance p={x.p} /></div>)}
       {st && <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Panel title="Content">
         <p>This revision is fixed: an edit is a new revision.</p>

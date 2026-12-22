@@ -14,7 +14,7 @@ import type { EvidenceReviewer } from "@/domain/membership";
 import { noNamedRun, runStanding } from "@/ui/outcomes";
 import { Plain, findingLabel } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
-import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { Provenance, loadProvenances } from "@/ui/Provenance";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
 import { TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamCase } from "@/domain/team";
@@ -81,7 +81,6 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const moduleOff = await offScreen("/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, packageId, deliveryId } = await params;
   const l = await loadView<View>("delivery_view", { p_delivery: deliveryId });
-  const prov = await loadProvenance(projectId, "deliveries", deliveryId);
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
@@ -89,8 +88,10 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const ge = await loadView<GodProjectEntries>("god_entries_for_project", { p_project: v.delivery.project_id });
   const godEntries: GodEntry[] = "data" in ge ? ge.data.entries : [];
   // REQ-SRC-07 (5): each loaded submission, evidence item and assessment shows where it came from (0101 gives delivery_view the row ids)
-  const provs = new Map(await Promise.all(v.submissions.flatMap((s) => [["submissions", s.id], ...s.evidence.map((e) => ["evidence_items", e.id]), ...s.assessments.map((a) => ["assessments", a.id])])
-    .map(async ([table, id]) => [id, await loadProvenance(projectId, table, id)] as const)));
+  // one read for the page (pr427-provenance-rest; 0226): the delivery and each submission, evidence item and assessment
+  const provs = await loadProvenances(projectId, [["deliveries", deliveryId] as const,
+    ...v.submissions.flatMap((s) => [["submissions", s.id] as const, ...s.evidence.map((e) => ["evidence_items", e.id] as const), ...s.assessments.map((a) => ["assessments", a.id] as const)])]);
+  const prov = provs.get(deliveryId) ?? null;
   const provOf = (id: string) => provs.get(id) ?? null;
   // one derived state per version: Gate 2 can still decide it (the latest version, on the current approved revision, undecided)
   const decidableOf = (s: Sub) => s.is_latest && s.is_current_revision && !s.decision;

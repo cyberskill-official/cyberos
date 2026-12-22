@@ -349,6 +349,24 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(outsider).toBeNull();
   });
 
+  it("pr427-provenance-rest (0226): one read gives the provenance of many rows; the reader rule and the shape check of the single read", async () => {
+    const pid = (await db.query<{ id: string }>(`select id from projects where name = 'SYNTHETIC seed project'`)).rows[0].id;
+    const d = (await db.query<{ id: string }>(`select id from decisions where project_id = $1 and gate = 2`, [pid])).rows[0].id;
+    const sub = (await db.query<{ id: string }>(`select s.id from submissions s where s.project_id = $1 limit 1`, [pid])).rows[0].id;
+    const many = async (rows: unknown, who: string) => (await db.query<{ r: Record<string, Json> }>(`select bootstrap_provenances_of($1, $2::jsonb, $3) as r`, [pid, JSON.stringify(rows), who])).rows[0].r;
+    const r = await many([{ table: "decisions", id: d }, { table: "submissions", id: sub }, { table: "decisions", id: randomUUID() }], U.demo);
+    expect(Object.keys(r).sort()).toEqual([d, sub].sort());
+    for (const [t, id] of [["decisions", d], ["submissions", sub]] as const)
+      expect(r[id]).toEqual((await db.query<{ r: Json }>(`select bootstrap_provenance_of($1, $2, $3, $4) as r`, [pid, t, id, U.demo])).rows[0].r);
+    expect(await many([{ table: "submissions", id: d }], U.demo)).toEqual({});   // the table must match too
+    expect(await many([{ table: "decisions", id: d }], U.outsider)).toEqual({});
+    for (const bad of [{}, [{ table: "decisions" }], [{ table: 1, id: d }], Array.from({ length: 501 }, () => ({ table: "decisions", id: d }))])
+      await expect(many(bad, U.demo)).rejects.toThrow(/\[sdd:input_shape\]/);
+    const page = readFileSync(join(__dirname, "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "revisions", "[revisionId]", "page.tsx"), "utf8");
+    expect(page).toContain(`...v.reviews.map((r) => ["reviews", r.id] as const), ...v.contributions.map((c) => ["contributions", c.id] as const)`);
+    expect(page).not.toContain("loadProvenance(projectId");
+  });
+
   it("PR #427 L4 (0101): the delivery page and the progress list show provenance per submission, evidence item, assessment and progress report", async () => {
     const pid = (await db.query<{ id: string }>(`select id from projects where name = 'SYNTHETIC seed project'`)).rows[0].id;
     const del = (await db.query<{ id: string; package_id: string }>(`select id, package_id from deliveries where project_id = $1`, [pid])).rows[0];
@@ -363,7 +381,9 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     // the pages ask for exactly these rows and render them with Provenance (src/ui/Provenance.tsx)
     const page = (...p: string[]) => readFileSync(join(__dirname, "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", ...p), "utf8");
     const delivery = page("deliveries", "[deliveryId]", "page.tsx");
-    expect(delivery).toMatch(/\["submissions", s\.id\], \.\.\.s\.evidence\.map\(\(e\) => \["evidence_items", e\.id\]\), \.\.\.s\.assessments\.map\(\(a\) => \["assessments", a\.id\]\)/);
+    expect(delivery).toContain(`["submissions", s.id] as const, ...s.evidence.map((e) => ["evidence_items", e.id] as const), ...s.assessments.map((a) => ["assessments", a.id] as const)`);
+    expect(delivery).toContain("loadProvenances(projectId, ");   // one read for the page (pr427-provenance-rest, 0226)
+    expect(delivery).not.toContain("loadProvenance(projectId");
     for (const x of ["provOf(s.id)", "provOf(e.id)", "provOf(a.id)"]) expect(delivery).toContain(`<Provenance p={${x}} />`);
     const pkg = page("page.tsx");
     expect(pkg).toContain(`loadProvenance(projectId, "progress_reports", p.id)`); expect(pkg).toContain("<Provenance p={progressProv[i]} />");
