@@ -14,6 +14,7 @@ import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
+import { verdictText } from "@/ui/verdict";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
@@ -94,7 +95,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
       </div>
       <div data-tab-panel role="region" aria-label="History tab" hidden={tab !== "history"}>
         {/* each verdict with its team-size label (REQ-TEAM-06); a verdict with no label is shown as before */}
-        <Panel title="Verdicts"><ul>{v.verdicts.map((d) => <li key={d.id}><Term offered={OWN_MODULE_SCREEN}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}</Term> of {d.subject}: <strong>{d.verdict}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>
+        <Panel title="Verdicts"><ul>{v.verdicts.map((d) => <li key={d.id}><Term offered={OWN_MODULE_SCREEN}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}</Term> of {d.subject}: <strong>{verdictText(d.verdict)}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>
           {v.verdicts.length === 0 && <p>No verdict is recorded yet.</p>}</Panel>
         <Panel title="External work history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state === "active" ? "allowed" : a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
         <Panel title="Exports"><p>Each export is identified; external copies cannot be recalled.</p><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul></Panel>

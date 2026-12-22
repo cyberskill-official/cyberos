@@ -20,6 +20,9 @@ import type { QueueView } from "../src/ui/steps";
 const CONTENT = { spec_set: { title: "First day", text: "Synthetic first-day walk (SYNTHETIC)." }, policy_version: "CONST-SDD-001 v0.4", adr_refs: [],
   plan: { text: "p" }, tasks: [{ id: "T-1", title: "t", criteria: ["AC-1"] }], criteria: [{ id: "AC-1", text: "renders", check: "Playwright smoke" }] };
 
+// a failed walk leaves its person waiting: admit them after the test, so the next run's admission queue does not hold them (open low 7)
+test.afterEach(async ({ harness }) => { await harness.admitIfWaiting("firstday"); });
+
 test("walk-first-day each role's first act from My work, no guide", async ({ page, harness }, info) => {
   test.setTimeout(300_000);
   const problems: Array<{ who: string; state: string; structure: string[]; wording: string[] }> = [];

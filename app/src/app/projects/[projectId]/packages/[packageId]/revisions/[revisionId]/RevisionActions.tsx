@@ -20,6 +20,7 @@ import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
 import type { TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
+import { verdictText } from "@/ui/verdict";
 
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
@@ -165,7 +166,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         <p>The project approver&apos;s plan approval (Gate 1) of this exact content.</p>
 
         {v.decisions.length === 0 && <p>No plan approval (Gate 1) decision is recorded yet. The project approver decides on this exact content once it is ready.</p>}
-        <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
+        <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{verdictText(d.verdict)}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /><TeamLabel view={d.team_label} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.for_owner && decidable && <p>You act for the organization owner, who is the approver here. You record this verdict for the owner, and the decision names the owner and you.</p>}
         {decides && decidable && (
@@ -181,7 +182,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {rev.out_of_date && <p>This revision cannot be approved: it builds on a revision that is no longer the current approved one.
           To go on, make a new revision from the current approved revision on the <a href={`/projects/${projectId}/packages/${packageId}`}>package page</a>.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={reload} />}
-        {decided && <div><strong>Already decided:</strong> {decided.verdict} by <details className="app-inline-block"><summary>the recorded person</summary><code>{decided.actor_id}</code></details> at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
+        {decided && <div><strong>Already decided:</strong> {verdictText(decided.verdict)} by <details className="app-inline-block"><summary>the recorded person</summary><code>{decided.actor_id}</code></details> at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
       </Panel>
       {(rev.status === "approved" || projections) && <Panel title="Exports">
         {rev.status === "approved" && <>

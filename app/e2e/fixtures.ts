@@ -24,6 +24,10 @@ export const PEOPLE = {
   waiting: { email: `e2e-waiting-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // the queue walk's admission item, admitted at its end
   // the first-day walk's own waiting person: the owner admits them there, so the queue walk's stays waiting (e2e-base-failures)
   firstday: { email: `e2e-firstday-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },
+  // the example and help smokes' own waiting people: J-01 admits `pending`, so those smokes no longer depend on running before it
+  // (e2e-base-failures annex, open low 8)
+  example: { email: `e2e-example-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },
+  helpreader: { email: `e2e-helpreader-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },
 } as const;
 export type Person = keyof typeof PEOPLE;
 type Session = { access_token: string; refresh_token: string; expires_at?: number; expires_in: number; token_type: string; user: { id: string } };
@@ -107,6 +111,13 @@ export class Harness {
   }
   /** Make sure these people exist (users rows, admission) without signing in as them. */
   async people(...who: Person[]) { for (const w of who) await ensureUser(w); }
+  /** Admit `who` when the person exists and still waits: a walk that admits its own person calls it after a failure, so the
+   *  person does not stay in the admission queue of the next run (e2e-base-failures annex, open low 7). */
+  async admitIfWaiting(who: Person) {
+    const id = ids.get(who); if (!id) return;
+    const row = await must(service.from("users").select("admitted_at").eq("id", id).maybeSingle(), `read ${PEOPLE[who].email}`) as { admitted_at: string | null } | null;
+    if (row && !row.admitted_at) await must(service.rpc("admit_user", { p_user: id, p_email: PEOPLE[who].email, p_actor: ids.get("approver"), p_request_id: randomUUID() }), `admit ${PEOPLE[who].email}`);
+  }
 
   /** A new project created by the approver and appointed to them (create_project), with `members` added by them (add_member). */
   async project(name: string, members: Person[] = []) {

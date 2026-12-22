@@ -22,6 +22,7 @@ import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodEntry, GodProjectEntries } from "@/ops/godRecord";
 import { GodBadges } from "@/app/god/GodEntries";
+import { verdictText } from "@/ui/verdict";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -94,7 +95,12 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const provOf = (id: string) => provs.get(id) ?? null;
   // one derived state per version: Gate 2 can still decide it (the latest version, on the current approved revision, undecided)
   const decidableOf = (s: Sub) => s.is_latest && s.is_current_revision && !s.decision;
-  const title = (s: Sub) => `Version ${s.version} — ${s.output_ref}${s.decision ? " — Delivery acceptance (Gate 2): ACCEPTED" : ""}${s.is_current_revision ? "" : " — Out of date"}`;
+  // one format for a version's line (e2ebase-review-lows item 6): the open version links its terms to help (REQ-DAY-08), a folded
+  // earlier version's summary gives the same words as plain text
+  const title = (s: Sub, linked = false) => {
+    const t = (x: string) => (linked ? <Term offered={OWN_MODULE_SCREEN}>{x}</Term> : x);
+    return <>{t("Version")} {s.version} — {s.output_ref}{s.decision ? <> — {t("Delivery acceptance (Gate 2)")}: {verdictText(s.decision.verdict)}</> : null}{s.is_current_revision ? "" : " — Out of date"}</>;
+  };
   const latest = v.submissions.find((s) => s.is_latest) ?? v.submissions.at(-1);
   const earlier = v.submissions.filter((s) => s !== latest).sort((a, b) => b.version - a.version);
   // the one primary action (REQ-UI-04): the evidence reviewer's next assessment, else the next proof; the approver's acceptance when
@@ -187,8 +193,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
       <p>Submitted results are records, not acceptance. Acceptance is the project approver's delivery acceptance (Gate 2) of one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>
       {/* the latest version open, earlier versions folded with everything they hold (REQ-UI-04) */}
-      {latest && <Panel title={`Version ${latest.version}`}><p><strong><Term offered={OWN_MODULE_SCREEN}>Version</Term> {latest.version} — {latest.output_ref}{latest.decision   // title(latest), its gate linked to help (REQ-DAY-08)
-        ? <> — <Term offered={OWN_MODULE_SCREEN}>Delivery acceptance (Gate 2)</Term>: ACCEPTED</> : null}{latest.is_current_revision ? "" : " — Out of date"}</strong></p>{version(latest)}</Panel>}
+      {latest && <Panel title={`Version ${latest.version}`}><p><strong>{title(latest, true)}</strong></p>{version(latest)}</Panel>}
       {earlier.length > 0 && <Panel title="Earlier versions">
         <p>Each earlier version keeps everything it held; nothing carries over to a later one.</p>
         {earlier.map((s) => <details key={s.id}><summary>{title(s)}</summary>{version(s)}</details>)}
