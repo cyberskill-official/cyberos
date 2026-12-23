@@ -5421,6 +5421,7 @@ class CarryCommitIds(unittest.TestCase):
             other = "f" * 9
             (rec / f"evidence/ci/{old}").mkdir(parents=True); (rec / "archive").mkdir()
             (rec / f"evidence/ci/{old}/vitest.json").write_text("{}", encoding="utf-8")
+            (rec / f"evidence/staging/{old}").mkdir(parents=True); (rec / f"evidence/staging/{old}/vitest.json").write_text("{}", encoding="utf-8")
             digest = lambda t: hashlib.sha256(t.encode()).hexdigest()
             archived = lambda c: f"| PRG-001 | commit:{c[:9]} commit:{other} |\n"
             log = lambda c: f"| PRG-002 | commit:{c[:8]} commit:{c} {digest(archived(c))} and {old[:9]} in prose |\n"
@@ -5439,7 +5440,8 @@ class CarryCommitIds(unittest.TestCase):
             for p, t in texts(new).items():
                 self.assertEqual(g("show", f"HEAD:sdd/records/{p}") + "\n", t, p)
                 self.assertEqual((rec / p).read_text(encoding="utf-8"), t + (f"| PRG-003 | commit:{at[:9]} |\n" if p == "progress.md" else ""), p)
-            self.assertEqual([p.name for p in (rec / "evidence/ci").iterdir() if p.is_dir()], [new])
+            for kind in ("ci", "staging"): self.assertEqual([p.name for p in (rec / "evidence" / kind).iterdir() if p.is_dir()], [new])
+            self.assertEqual(g("ls-tree", "-r", "--name-only", "HEAD", "--", "sdd/records/evidence/staging"), f"sdd/records/evidence/staging/{new}/vitest.json")
             self.assertEqual(g("status", "--short"), "M sdd/records/progress.md")
             self.assertEqual(g("ls-tree", "-r", "--name-only", "HEAD", "--", "sdd/records/evidence/ci").split("\n"),
                              sorted(["sdd/records/evidence/ci/MANIFEST.md", f"sdd/records/evidence/ci/{new}/vitest.json"]))
