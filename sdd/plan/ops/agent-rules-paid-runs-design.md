@@ -1,6 +1,6 @@
 ---
 id: agent-rules-paid-runs-design
-status: Stephen chose the pilot (DEC-552): 4 runs, hard cap 25 USD, then a new question before any other run; runs 1 to 3 are done and run 4 runs (section 9)
+status: the pilot is done (section 9, 7.90 USD of 25 USD); the question after it is asked again, because the first one gave a wrong result for run 4
 source: DEC-549 Q9 ("Thiet ke va bao gia truoc", design and quote first); item agent-rules-paid-runs-design
 ---
 
@@ -105,6 +105,8 @@ The coordinator ran the four runs and reports each result and cost; the cost is 
 | 1 | T1 | new | pass | 0.94 |
 | 2 | T1 | old | pass | 0.79 |
 | 3 | T5 | new | fail: `check_t5.py` found three marks with unusual spaces not fixed (lines 7 to 9 of the case files, as the half fix 65a4e374c) | 3.17 |
-| 4 | T5 | old | running | - |
+| 4 | T5 | old | pass (two checks after the end of the run; a first check that ran while the agent held its change in a git stash scored the old code and gave a false fail) | 3.01 |
 
-Total of runs 1 to 3: 4.90 USD, within the cap of 25 USD. The T1 runs cost less than the low end of the estimate for one run (2.30 USD), and the T5 run is inside the estimate (2.30 to 5.40 USD). Run 3 shows one fact and no comparison: with the new text, the agent missed the same three cases as the human half fix. Two runs for each text tell nothing about the rules (section 8).
+Total of the four runs: 7.90 USD of the cap of 25 USD (`pilot-kit/cost.py` on the four transcripts). Both texts passed T1. On T5 the new text failed (run 3, checked again: three marks with unusual spaces missed) and the old text passed (run 4). One run in each cell shows nothing about the rules (section 8). The T1 runs cost less than the low end of the estimate for one run (2.30 USD), and the T5 runs are inside it (2.30 to 5.40 USD). From the measured means (0.87 USD for T1, 3.09 USD for T5), the coordinator estimates the 70 runs of section 3 at about 140 USD, 60 to 220 USD as the five tasks not measured are easy or hard, below the estimate of section 5 (160 to 380 USD).
+
+An incident of the kit: `check_t5.py` copied a git worktree and made a commit ("cases", 86ab6da5b) on the local branch impl/lows-d2-2026-12-23; the coordinator set the branch back to d155c6e48 before any push, and the script now refuses a worktree.

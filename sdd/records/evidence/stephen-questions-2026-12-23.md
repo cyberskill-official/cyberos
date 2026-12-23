@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-553)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-554)
 
-This file gives nineteen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen). The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives twenty questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -248,3 +248,19 @@ Options:
 - Từ chối: Lợi: văn bản v0.37 giữ nguyên. Hại: màn hình vẫn có thể nói sai "đã lưu"; văn bản vẫn trái với cách tính ngân sách AI đang xây, nên phải sửa mã theo văn bản (chi tiêu AI có thể vượt trần) hoặc dừng; lỗi hai bên chờ nhau vẫn còn.
 
 Answer: Duyệt (Recommended)
+
+## AskUserQuestion toolu_01BE6LFPoCu8kYmbz4itMpWq: shown 16:23:20, answered 16:24:03 +07 (09:23:20 and 09:24:03 UTC)
+
+Before it, at 16:22:00 +07, Stephen wrote "add this one as third owner" with a picture of the GitHub account quang-luu-cyberskill.
+
+### Question (Quang): DEC-554
+
+Bạn muốn quang-luu-cyberskill làm "owner thứ ba" theo nghĩa nào? Hiện nay danh sách người được duyệt các thay đổi nhạy cảm (quy trình kiểm tra tự động, ở repo cyberos và repo .github) đã có đủ ba người: bạn, Justin và Ryan. Vì vậy Quang sẽ là người thứ tư, trừ khi thay cho Ryan. Trên repo cyberos, tài khoản này đang chỉ có quyền Triage, và GitHub chỉ tính lượt duyệt của người có quyền Write trở lên, nên bạn cũng phải nâng quyền cho tài khoản đó. Lựa chọn nào cũng cần một lượt duyệt của Justin, Ryan hoặc bạn thì mới có hiệu lực, nên không tự gỡ chặn cho PR số 35 đang chờ.
+
+Options:
+
+- Thêm làm người thứ tư (Recommended): Quang được duyệt các thay đổi nhạy cảm, cùng với bạn, Justin và Ryan. Lợi: PR của bạn ít bị kẹt hơn khi Justin và Ryan bận; không ai mất quyền. Hại: thêm một tài khoản có quyền ghi vào repo cyberos; nếu tài khoản đó bị lộ thì có thêm một đường để duyệt thay đổi quy trình kiểm tra.
+- Thay cho Ryan: Danh sách vẫn có ba người: bạn, Justin và Quang. Lợi: số người giữ quyền này không tăng. Hại: Ryan không còn duyệt được các thay đổi này; Ryan vẫn giữ quyền admin trên repo cho đến khi bạn đổi riêng.
+- Chủ sở hữu tổ chức: Quang thành Owner của cả tổ chức cyberskill-official trên GitHub, việc này chỉ bạn làm được. Lợi: Quang quản lý được mọi repo và người dùng khi bạn vắng. Hại: rủi ro cao nhất, vì Owner sửa được mọi luật bảo vệ, xem và xoá được mọi repo, và thêm bớt được người. Riêng quyền này chưa đưa Quang vào danh sách duyệt.
+
+Answer (his own words): Chủ sở hữu tổ chức, cùng cấp với Ryan và Justin

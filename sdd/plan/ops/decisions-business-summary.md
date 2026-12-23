@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-553)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-554)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 353 quy tắc, 5 bảo mật, 152 ghi nhận, 43 kỹ thuật nội bộ. 226 mục còn hiệu lực, 201 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 353 quy tắc, 6 bảo mật, 152 ghi nhận, 43 kỹ thuật nội bộ. 227 mục còn hiệu lực, 201 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3610,6 +3610,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
+
+### DEC-554 - Quang thành chủ sở hữu tổ chức trên GitHub
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (đã quyết, chưa làm xong)
+- Chuyện gì: Ngày 23/12 lúc 16:22 bạn viết "add this one as third owner" kèm hình tài khoản quang-luu-cyberskill. Lúc 16:24 bạn trả lời bằng lời của mình: "Chủ sở hữu tổ chức, cùng cấp với Ryan và Justin".
+- Đã quyết: Quang thành chủ sở hữu tổ chức cyberskill-official, cùng cấp với Ryan và Justin. Theo cách hiểu của Claude (đã báo bạn): Quang cũng là người duyệt các thay đổi nhạy cảm (quy trình kiểm tra tự động) ở repo cyberos và repo .github, là người thứ tư tính cả bạn. Bạn tự nâng quyền trên GitHub; agent không đổi cài đặt nào của GitHub, chỉ thêm tên Quang vào danh sách người duyệt của repo cyberos. Việc chỉ xong khi đọc lại thấy đúng.
+- Rủi ro: chủ sở hữu tổ chức sửa được mọi luật bảo vệ và danh sách được vượt luật, và gộp được PR bằng quyền vượt của tổ chức; nếu tài khoản này bị lộ thì có thêm một đường để đổi quy trình kiểm tra. Quang không mở cổng duyệt nào và không duyệt thay bạn: PR nguy hiểm của agent vẫn cần bạn duyệt.
+- Nếu muốn đổi: Ghi một DEC mới và hạ quyền trên GitHub. Lợi: bớt một người giữ quyền cao. Hại: các PR nhạy cảm lại chỉ trông vào bạn, Justin và Ryan.
+- Nên xem lại: có, sau lần đọc lại
 ### Chi tiêu AI và runner
 
 Runner là máy chạy việc AI cho một tài khoản agent. Mỗi runner có hạn mức chi tiêu theo ngày và theo tháng, và có nút dừng.
