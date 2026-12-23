@@ -1,10 +1,14 @@
 -- Item second-copy-false-refusal (PRG-4592; spec REQ-UI-03 (7), AC-93; ADR-015 point 2): two copies of one request that arrive at the
--- same time. The second copy looked for a stored answer, found none, waited for a lock of the first copy, and then checked the state
--- that the first copy had changed. It got a refusal, or `unchanged`, for a request that was done. Now each of these functions looks for
--- the stored answer again after that wait, before it checks a state or writes. The second look is a statement of its own: at READ
--- COMMITTED a statement reads the data as it was when the statement started, so a look in the statement that waits finds nothing.
--- No table and no data change, no lock is new, and the order of the locks stays. Each body is a copy of the body in the schema
--- snapshot of migration 0236, with only this change.
+-- same time. The second copy looked for a stored answer and found none, because the first copy was not done. Then it checked the state
+-- that the first copy had changed. It got a refusal, or `unchanged` or `nothing`, for a request that was done.
+-- Each of these functions now looks for the stored answer again. It looks after the wait for a lock of the first copy, and before it
+-- checks a state or writes. Where no such wait comes before the check, it looks directly before the refusal. The second look is a
+-- statement of its own. At READ COMMITTED a statement reads the data as it was when the statement started. So a look in the statement
+-- that waits finds nothing.
+-- No table changes and no data changes. There is no new kind of lock. Each new lock statement (point 3) takes a lock that the same
+-- function, or a function that it calls, took a few statements later before this migration. The mode of the lock and the order of the
+-- locks stay. A call that is refused can now take that lock first. Each body is a copy of the body in the schema snapshot of migration
+-- 0236, with only these changes.
 
 -- 1. An advisory lock that both copies take: the stored answer is read directly after it.
 
@@ -1417,7 +1421,9 @@ begin
   return v_resp || jsonb_build_object('token_sha256', p_token_sha256);
 end $function$;
 
--- 4. The path of an identity that runs unattended waits for the GOD record's lock a second time, after its stored answer was read.
+-- 4. The path of an identity that runs unattended applies its act at once. It waits for the GOD record's lock one time, and now looks for
+--    the stored answer after that wait. The checks before that wait take shared locks only, so the first copy can be done between the look
+--    and a check. The body now also looks directly before each refusal there that reads a state, because the act can change that state.
 
 CREATE OR REPLACE FUNCTION public.propose_god_act(p_operation text, p_rule_codes jsonb, p_subject_kind text, p_subject_id text, p_subject_sha256 text, p_args jsonb, p_direction_token_sha256 text, p_session_id text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
@@ -1434,6 +1440,7 @@ begin
   -- the checks with no lock (revisions v0.38 and v0.39): a caller who is not a current GOD holder is refused at once and stops no write
   v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_current_god(p_actor, p_channel) then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have changed this state
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
   end if;
   -- the same for an agent identity that does not run unattended and names no valid direction token (revision v0.39)
@@ -1442,8 +1449,10 @@ begin
     select direction_token_state(d.id) into v_state from god_direction_tokens d
      where d.token_sha256 = p_direction_token_sha256 and d.identity = p_actor and d.session_id = p_session_id;
     if not found then
+      v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have changed this state
       raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session.' using errcode = 'P0001';
     elsif v_state is distinct from 'valid' then
+      v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have changed this state
       raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session. Detail: the direction token is %', v_state using errcode = 'P0001';
     end if;
   end if;
@@ -1462,6 +1471,7 @@ begin
   -- another shape stays as named, and the digest below refuses it with core:input_shape
   if v_table then p_subject_id := coalesce(god_key_canonical(p_subject_kind, p_subject_id), try_uuid(p_subject_id)::text, p_subject_id); end if;
   if p_actor is null or not is_current_god(p_actor, p_channel) then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
   end if;
   -- directed or unattended (REQ-GOD-09): decided by facts the agent cannot set. Before each other check, as in the check with no lock
@@ -1477,11 +1487,13 @@ begin
       select * into t from god_direction_tokens d
        where d.token_sha256 = p_direction_token_sha256 and d.identity = p_actor and d.session_id = p_session_id;
       if not found then
+        v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
         raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session.' using errcode = 'P0001';
       end if;
       -- the token's state, from the one function that gives it (revision v0.26.8): the detail names the state
       v_state := direction_token_state(t.id);
       if v_state is distinct from 'valid' then
+        v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
         raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session. Detail: the direction token is %', v_state using errcode = 'P0001';
       end if;
     end if;
@@ -1549,6 +1561,7 @@ begin
   -- god:not_owner passes here, and the guards of its operation ask god_set_aside when it applies (0177, revision v0.29)
   v_cause := god_not_owner_cause(p_operation, p_subject_kind, p_subject_id, v_args);
   if v_cause is not null and array_position(v_codes, 'god:not_owner') is null then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
     perform god_raise_not_owner(v_cause);
   end if;
   -- an operation on the actor's own record (no id argument on users): its subject is the holder (DEC-385 S2)
@@ -1581,13 +1594,17 @@ begin
   v_input := god_operation_input(p_operation, v_args, p_subject_id);
   -- a record of a declared kind is named by its id; the installation by its fixed id; a job route by its path
   v_sha := god_act_subject_sha256(p_operation, p_subject_kind, p_subject_id, v_input);
-  if v_sha is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  if v_sha is null then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
+    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   -- the digest as the holder saw it, for every kind: the installation's that of the act's inputs, a job route's its path's (M1)
   if p_subject_sha256 is distinct from v_sha then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
     raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
   end if;
   -- the identity did not run unattended when the mode of the window's lock was chosen: EXCLUSIVE is never asked for after ROW SHARE
   if v_unattended and p_operation = 'set_maintenance' and not v_window then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
     raise exception 'ERR_CONFLICT: [core:owner_lock_busy] All other writes must stop while this runs, and they did not stop in time: nothing changed; try again in a moment' using errcode = 'P0001';
   end if;
   if v_unattended then
@@ -1741,4 +1758,350 @@ begin
   end if;
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'add_member', p_actor, v_resp);
   return v_resp;
+end $function$;
+
+-- 7. A check before the first exclusive lock, or in a function that has none: the first copy can be done between the look and the check.
+--    The look now also comes directly before the refusal, or before the answer `unchanged` or `nothing`. See also point 4.
+
+CREATE OR REPLACE FUNCTION public.first_owner(p_actor uuid, p_request_id uuid, p_configured_email text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_email text; v_reason text; v_id uuid; v_at timestamptz;
+        v_conf text := nullif(lower(btrim(coalesce(p_configured_email, ''))), '');
+begin
+  -- the checks with no lock (revision v0.38): almost each sign-in finds that an owner was made, and then it waits for no write
+  perform maintenance_window_check();
+  v_resp := replay(p_request_id, 'first_owner', p_actor); if v_resp is not null then return v_resp; end if;
+  if exists (select 1 from org_admins) or exists (select 1 from installation_decisions where method = 'first-owner') then
+    v_resp := replay(p_request_id, 'first_owner', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have made this owner
+    return jsonb_build_object('status', 'refused', 'reason', 'god:not_owner', 'cause', 'closed');
+  end if;
+  perform maintenance_guard(true);
+  lock table installation_settings in exclusive mode;   -- one first sign-in at a time: the next one reads the state that this one committed
+  v_resp := replay(p_request_id, 'first_owner', p_actor); if v_resp is not null then return v_resp; end if;
+  if exists (select 1 from org_admins) or exists (select 1 from installation_decisions where method = 'first-owner') then
+    return jsonb_build_object('status', 'refused', 'reason', 'god:not_owner', 'cause', 'closed');   -- any S ever, not only a current one (review low 4)
+  end if;
+  select first_owner_email into v_email from installation_settings where id = 1;
+  if v_email is not null and v_conf is not null and v_email <> v_conf then
+    return jsonb_build_object('status', 'refused', 'reason', 'core:owner_email_misconfigured');   -- the settings table and the configuration disagree
+  end if;
+  v_email := coalesce(v_email, v_conf);
+  if v_email is null then return jsonb_build_object('status', 'refused', 'reason', 'core:owner_email_not_configured'); end if;
+  v_reason := owner_identity_refusal(p_actor, v_email);   -- 0110: the shared identity checks
+  if v_reason is not null then return jsonb_build_object('status', 'refused', 'reason', 'god:not_owner', 'cause', v_reason); end if;
+  if not exists (select 1 from users where id = p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:user_row_missing'); end if;
+
+  update users set admitted_at = coalesce(admitted_at, now()), admitted_by = coalesce(admitted_by, p_actor) where id = p_actor;
+  insert into org_admins (user_id, created_by) values (p_actor, p_actor);
+  insert into installation_decisions (method, actor_id, email, request_id) values ('first-owner', p_actor, v_email, p_request_id)
+    returning id, decided_at into v_id, v_at;
+  return log_and_return(p_request_id, 'first_owner', p_actor, jsonb_build_object('status', 'admitted', 'user_id', p_actor,
+    'decision_id', v_id, 'method', 'first-owner', 'decided_at', v_at));
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.recover_owner(p_actor uuid, p_request_id uuid, p_display_name text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_email text; v_written text; v_moved uuid; v_own text;
+        v_nothing constant jsonb := jsonb_build_object('status', 'nothing');
+begin
+  -- the checks with no lock (revision v0.38): almost no sign-in has an owner recovery that names it, and then it waits for no write
+  perform maintenance_window_check();
+  v_resp := replay(p_request_id, 'recover_owner', p_actor); if v_resp is not null then return v_resp; end if;
+  select email into v_email from owner_recovery_pending();
+  if v_email is null or owner_identity_refusal(p_actor, v_email) is not null then
+    v_resp := replay(p_request_id, 'recover_owner', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have done this recovery
+    return v_nothing;
+  end if;
+  perform maintenance_guard(true);
+  lock table installation_settings in exclusive mode;   -- the owner lock: a handover at the same time waits, or this waits for it
+  -- the GOD record's lock and the owner row before a users row below, in the order of ADR-015 point 2 (T-OWNER01-03)
+  perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
+  perform 1 from org_admins where effective_to is null for update;
+  v_resp := replay(p_request_id, 'recover_owner', p_actor); if v_resp is not null then return v_resp; end if;
+  select email into v_email from owner_recovery_pending();
+  -- one answer for every sign-in the pending owner recovery does not name: none pending, lapsed, another email, the identity
+  -- checks failing
+  if v_email is null or owner_identity_refusal(p_actor, v_email) is not null then
+    return v_nothing;
+  end if;
+  if not exists (select 1 from users where id = p_actor) then
+    -- the person has no users row: the sign-in callback's insert failed on users_email_key (revision v0.30, R22). The address as
+    -- the callback writes it, the sign-in address as the provider gives it; the row that holds it as written blocks the insert
+    select au.email into v_written from auth.users au where au.id = p_actor;
+    select u.id into v_moved from users u where u.email = v_written for update;
+    if v_moved is null then return v_nothing; end if;   -- no row blocks it: the insert failed for another reason, or none was made
+    -- a row whose own sign-in address is the named address keeps it, and the recovery changes nothing
+    v_own := god_sign_in_address(v_moved);
+    if v_own is not distinct from v_email then return v_nothing; end if;
+    -- the row's own sign-in address when it is free, else the fixed address that no mail reaches
+    update users set email = case when v_own is not null and not exists (select 1 from users x where lower(btrim(x.email)) = v_own)
+                                  then v_own else 'moved-' || v_moved || '@invalid' end
+     where id = v_moved;
+    insert into users (id, email, display_name) values (p_actor, v_written, p_display_name);
+    -- the decision that names the moved row, after the person's row (actor_id and subject_user name users rows); its request id
+    -- comes from the call's, so a replay gives the same one
+    insert into installation_decisions (method, actor_id, subject_user, email, request_id)
+      values ('owner-recovery-address-moved', p_actor, v_moved, v_email, md5(p_request_id::text || v_moved::text)::uuid);
+    v_resp := move_org_admin(p_actor, 'owner-recovery-sign-in', p_actor, p_request_id);
+    -- the identity checks above are the move's only refusal of a recovered sign-in, so it moves; else the whole act rolls back
+    if v_resp->>'status' <> 'moved' then
+      raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: the owner recovery moved an address but not the role' using errcode = 'P0001';
+    end if;
+  else
+    v_resp := move_org_admin(p_actor, 'owner-recovery-sign-in', p_actor, p_request_id);
+    if v_resp->>'status' <> 'moved' then return v_nothing; end if;
+  end if;
+  -- the verified address becomes the email, unless another users row holds it (users_email_key): the recovery then completes and
+  -- the email stays, so no row written by a GOD act stops the owner recovery
+  update users set admitted_at = coalesce(admitted_at, now()), admitted_by = case when admitted_at is null then p_actor else admitted_by end,
+                   email = case when exists (select 1 from users o where o.id <> p_actor and o.email = v_email) then email else v_email end
+   where id = p_actor;
+  return log_and_return(p_request_id, 'recover_owner', p_actor, v_resp);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256 text, p_actor uuid, p_request_id uuid, p_god_act uuid DEFAULT NULL::uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; a god_acts; op record; v_approver uuid; v_applied jsonb; v_sha text; v_input jsonb; v_state text; v_op text; v_owner boolean; v_window boolean;
+begin
+  if p_channel is distinct from 'session' and p_god_act is null then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  -- The channel guard above comes first (REQ-CH-06; ADR-017 point 4). A channel that is not a browser session is refused at
+  -- once when the call names no used GOD act. Only a used act named by the call sets the code aside, once (revision v0.30,
+  -- R7; spec REQ-GOD-11).
+  -- Then the locks in the order of ADR-015 point 2, in one place, on every path that goes on (T-OWNER01-03): the maintenance
+  -- window's, the owner's, the GOD record's. The operation of the act alone gives the mode of the first two: EXCLUSIVE of the
+  -- window's lock for set_maintenance, which asks for it when the act applies (revision v0.38). The operation is read before the
+  -- first lock, and it never changes (god_acts_guard). The use of a used act below takes the GOD record's lock in its shared
+  -- form, so it comes after the locks (reviews of 50bfeead3, M-1, and of 0693992d5, L-A).
+  -- the checks with no lock (revision v0.38), in the order of the checks under the locks: a caller with no usable act, or who is no
+  -- party to the act to approve, is refused at once and stops no write. Nothing is used here. An act to approve that is not found
+  -- here is looked for again under the locks.
+  v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+  if p_channel is distinct from 'session' then
+    begin
+      perform god_act_usable_codes(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
+    exception when others then
+      v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have used the act
+      raise;
+    end;
+  end if;
+  select * into a from god_acts where id = p_act;
+  if found and (p_actor is null or (p_actor is distinct from coalesce(a.directing_user_id, a.holder) and p_actor is distinct from a.holder
+                                    and not is_org_admin(p_actor))) then
+    raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
+  end if;
+  select g.operation into v_op from god_acts g where g.id = p_act;
+  v_owner := god_changes_owner(v_op); v_window := coalesce(v_op = 'set_maintenance', false);
+  if v_window then lock table maintenance_windows in exclusive mode; else lock table maintenance_windows in row share mode; end if;
+  perform owner_lock(v_owner);
+  if v_owner then lock table installation_settings in exclusive mode; end if;
+  perform pg_advisory_xact_lock(hashtextextended('god:record', 0));      -- the GOD record's lock (ADR-016 point 3)
+  if p_channel is distinct from 'session' then
+    -- The used act: its holder is the caller, it names the code, and its subject is the act to approve. A replay of the same
+    -- request answers as before and uses nothing.
+    v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+    perform use_god_act(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
+    if not god_set_aside('channel:approval_needs_session', 'god_acts', p_act::text) then
+      raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+    end if;
+    perform set_config('cyberos.god_used_act', '', true);   -- the set-aside counts once
+  end if;
+  perform set_config('cyberos.god_act_fn', 'approve_god_act', true);   -- the act function of this transaction (N6, P3)
+  v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;
+  -- the owner lock and the GOD record's lock are taken at the start of the body (revision v0.30)
+  select * into a from god_acts where id = p_act for update;
+  if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  v_approver := coalesce(a.directing_user_id, a.holder);
+  -- not the act's holder, approver or S: nothing disclosed (DEC-160), the code in the message only (revision v0.26.7, DEC-399)
+  if p_actor is null or (p_actor is distinct from v_approver and p_actor is distinct from a.holder and not is_org_admin(p_actor)) then
+    raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
+  end if;
+  -- the act was not there when the modes of the locks were chosen: it needs an exclusive mode, which is never asked for after a
+  -- shared mode
+  if (god_changes_owner(a.operation) and not v_owner) or (a.operation = 'set_maintenance' and not v_window) then
+    raise exception 'ERR_CONFLICT: [core:owner_lock_busy] All other writes must stop while this runs, and they did not stop in time: nothing changed; try again in a moment' using errcode = 'P0001';
+  end if;
+  if a.state <> 'proposed' then
+    raise exception 'ERR_CONFLICT: [god:act_not_proposed] Only a proposed GOD act is approved or cancelled. Detail: this GOD act is %; only a proposed act is approved', a.state using errcode = 'P0001';
+  end if;
+  if p_actor is distinct from v_approver or not is_admitted(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. Its approver approves it, signed in themselves.' using errcode = 'P0001';
+  end if;
+  if p_statement_sha256 is distinct from a.statement_sha256 then
+    raise exception 'ERR_UNPROCESSABLE: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. The fingerprint named is not this statement''s.' using errcode = 'P0001';
+  end if;
+  -- a directed act's token is valid at the approval too (revision v0.26.8): refused, the act stays proposed, and the organization owner
+  -- may cancel it. The GOD record's lock, held here, serializes this check with a revocation, an end of admission and a change of
+  -- the identity's answerable person
+  if a.direction_token is not null then
+    v_state := direction_token_state(a.direction_token);
+    if v_state is distinct from 'valid' then
+      raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session. Detail: the direction token is %', v_state using errcode = 'P0001';
+    end if;
+  end if;
+  -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)
+  -- An act that names core:maintenance still takes the ROW SHARE lock of maintenance_windows here, before its row locks.
+  -- maintenance_guard takes the same lock. Without it, end_admission takes this lock after the users row. set_maintenance takes
+  -- EXCLUSIVE on maintenance_windows, then FOR KEY SHARE on its actor's users row. Then the act and set_maintenance can wait
+  -- for each other (review of 8b9dc7e84, L-1).
+  if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); else lock table maintenance_windows in row share mode; end if;
+  select * into op from god_act_operations() o where o.name = a.operation;   -- the used-act operations too (revision v0.30, R7)
+  -- the subject's row, after the GOD record's lock and the act's (review round 1, M1), by the one function of the act path
+  perform god_act_subject_lock(op.fn, op.change, case when a.subject_kind not in ('installation', 'job_route') then a.subject_kind end,
+                               case when a.subject_kind not in ('installation', 'job_route') then a.subject_id end, true);
+  -- the operation's input as it is now: a record it depends on changed since the proposal makes the act stale (DEC-385 S2)
+  -- the holding, the subject, the operation's input and the statement as they are now (spec section 6, REQ-GOD-05): changed since
+  -- the statement, the act is stale and nothing else changes (review rounds 3, M1 and M3, and 4, M-1)
+  -- the holding from god_act_approval_state, the function that can_approve and My work use (review round 1, L-1). After the
+  -- refusals above, its state is holding_changed or waits; any state but waits makes the act stale
+  -- 0217: the one function that says if the act is stale, which god_act_view calls too (sm2-god-batch DB2-1)
+  if god_act_stale_reason(a, p_actor) is not null then
+    update god_acts set state = 'stale', decided_at = now() where id = p_act;
+    return god_act_fn_done(god_log_and_return(p_request_id, 'approve_god_act', p_actor, jsonb_build_object('status', 'stale', 'act_id', p_act,
+      'state', 'stale', 'reason', 'statement_stale')));
+  end if;
+  v_applied := god_apply_act(p_act, p_actor, null);
+  perform god_log_and_return(p_request_id, 'approve_god_act', p_actor, v_applied - 'result');   -- the operation's result only in this answer
+  return god_act_fn_done(v_applied);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.set_entitlement_fetch(p_state text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; s entitlement_fetch_switches;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'set_entitlement_fetch', p_actor); if v_resp is not null then return v_resp; end if;
+  -- only S; the entitlement is outside GOD acts (REQ-ENT-04), so no GOD act sets this refusal aside
+  if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001';
+  end if;
+  if p_state is null or p_state not in ('on', 'off') then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: state must be on or off' using errcode = 'P0001';
+  end if;
+  if entitlement_fetch_state() = p_state then
+    v_resp := replay(p_request_id, 'set_entitlement_fetch', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have set it
+    return jsonb_build_object('status', 'unchanged', 'state', p_state);   -- writes nothing
+  end if;
+  insert into entitlement_fetch_switches (state, set_by, request_id) values (p_state, p_actor, p_request_id) returning * into s;
+  return log_and_return(p_request_id, 'set_entitlement_fetch', p_actor, jsonb_build_object('status', 'set', 'state', s.state, 'set_at', s.set_at));
+end $function$;
+
+-- 8. An insert that waits on a unique key which is not the request id. The second copy got a 500. It now gets the first answer. Another
+--    request that clashes on the same key gets a refusal with a rule code. The clash of any other unique key stays the error that it is.
+
+CREATE OR REPLACE FUNCTION public.create_generation_contract(p_project uuid, p_revision uuid, p_name text, p_recipe_sha256 text, p_allowed_inputs jsonb, p_dependency_pins jsonb, p_profile_bounds jsonb, p_declared_network jsonb, p_deciding_checks jsonb, p_actor uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_key text; v_id uuid; v_version integer; v_sha text; v_rev_status text;
+begin
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'create_generation_contract', p_actor); if v_resp is not null then return v_resp; end if;
+  if not is_current_member(p_project, p_actor) then if not god_set_aside('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if p_revision is not null then
+    select status into v_rev_status from package_revisions where id = p_revision and project_id = p_project;
+    if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+    if not is_current_approver(p_project, p_actor) then   -- REQ-SRC-09: binding is the approval, whatever the revision's status (0104)
+      if not god_set_aside('sdd:not_approver', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: only the approver binds a generation contract to a revision' using errcode = 'P0001'; end if;
+    end if;
+  end if;
+  if jsonb_typeof(p_deciding_checks) is distinct from 'array' then
+    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: deciding checks must be approved before generation' using errcode = 'P0001';
+  end if;
+  if jsonb_array_length(p_deciding_checks) = 0 then if not god_set_aside('sdd:deciding_checks_missing', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:deciding_checks_missing] This is refused because a generation contract names at least one approved deciding check. Name the approved deciding checks. Detail: deciding checks must be approved before generation' using errcode = 'P0001'; end if; end if;
+  select coalesce(max(version), 0) + 1 into v_version from generation_contracts where project_id = p_project and name = p_name;
+  v_sha := canonical_sha256(jsonb_build_object('name', p_name, 'version', v_version, 'recipe_sha256', p_recipe_sha256, 'allowed_inputs', p_allowed_inputs, 'dependency_pins', p_dependency_pins, 'profile_bounds', p_profile_bounds, 'declared_network', p_declared_network, 'deciding_checks', p_deciding_checks));
+  begin
+    insert into generation_contracts (project_id, revision_id, name, version, recipe_sha256, allowed_inputs, dependency_pins, profile_bounds, declared_network, deciding_checks, contract_sha256, frozen_at, created_by)
+      values (p_project, p_revision, p_name, v_version, p_recipe_sha256, p_allowed_inputs, p_dependency_pins, p_profile_bounds, p_declared_network, p_deciding_checks, v_sha, now(), p_actor) returning id into v_id;
+  exception when unique_violation then
+    -- a second copy of this request waited here for the first one and gets its answer; the clash of another unique key goes on as it is
+    get stacked diagnostics v_key = constraint_name;
+    v_resp := replay(p_request_id, 'create_generation_contract', p_actor); if v_resp is not null then return v_resp; end if;
+    if v_key is distinct from 'generation_contracts_project_id_name_version_key' then raise; end if;
+    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: another contract of this name was made at the same time; reload and try again' using errcode = 'P0001';
+  end;
+  return log_and_return(p_request_id, 'create_generation_contract', p_actor, jsonb_build_object('status', 'frozen', 'contract_id', v_id, 'version', v_version, 'contract_sha256', v_sha));
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.set_runner(p_agent_account uuid, p_name text, p_profile uuid, p_daily_cap_usd numeric, p_monthly_cap_usd numeric, p_provider_limit_confirmed boolean, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_key text; r runners; v_new boolean := false;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'set_runner', p_actor); if v_resp is not null then return v_resp; end if;
+  if p_actor is null or not is_org_admin(p_actor) or not is_admitted(p_actor) then
+    if not god_set_aside('core:not_owner', 'users', p_agent_account) then
+      raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this: only the organization owner sets a runner and its caps.' using errcode = 'P0001';
+    end if;
+  end if;
+  if not exists (select 1 from service_identities s where s.user_id = p_agent_account and s.purpose = 'agent') then
+    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such agent account' using errcode = 'P0002';
+  end if;
+  if exists (select 1 from service_identities s where s.user_id = p_agent_account and s.retired_at is not null)
+     and not god_set_aside('core:identity_retired', 'users', p_agent_account) then
+    raise exception 'ERR_UNPROCESSABLE: [core:identity_retired] This is refused because this agent or service identity is retired, and a retired identity is never used again. Register a new identity instead.' using errcode = 'P0001';
+  end if;
+  if coalesce(length(btrim(p_name)), 0) not between 1 and 200
+     or p_daily_cap_usd is null or p_daily_cap_usd <= 0 or p_daily_cap_usd = 'NaN'::numeric or p_daily_cap_usd >= 100000000
+     or p_monthly_cap_usd is null or p_monthly_cap_usd <= 0 or p_monthly_cap_usd = 'NaN'::numeric or p_monthly_cap_usd >= 100000000
+     or p_daily_cap_usd > p_monthly_cap_usd then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a runner has a name (1 to 200 characters) and a daily and a monthly cap in USD above zero and below 100000000, the daily cap no higher than the monthly cap' using errcode = 'P0001';
+  end if;
+  if p_profile is not null and not exists (select 1 from profiles p where p.id = p_profile) then
+    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such AI profile in the catalog' using errcode = 'P0002';
+  end if;
+  -- REQ-RUN-04: S names a profile for the runner only after confirming the provider's own limit on its key
+  if p_profile is not null and p_provider_limit_confirmed is distinct from true
+     and not god_set_aside('agent:runner_limit_not_confirmed', 'users', p_agent_account) then
+    raise exception 'ERR_UNPROCESSABLE: [agent:runner_limit_not_confirmed] This is refused because the organization owner names an AI profile for a runner only after confirming that the provider''s own spending limit on the runner''s key is no higher than its daily cap. Confirm it.' using errcode = 'P0001';
+  end if;
+  select * into r from runners where agent_account = p_agent_account for update;
+  if not found then
+    begin
+      insert into runners (agent_account, name, created_by) values (p_agent_account, btrim(p_name), p_actor) returning * into r;
+    exception when unique_violation then
+      -- a second copy of this request waited here for the first one and gets its answer; the clash of another unique key goes on as it is
+      get stacked diagnostics v_key = constraint_name;
+      v_resp := replay(p_request_id, 'set_runner', p_actor); if v_resp is not null then return v_resp; end if;
+      if v_key is distinct from 'runners_agent_account_key' then raise; end if;
+      raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: another request set a runner for this agent account at the same time; reload and try again' using errcode = 'P0001';
+    end;
+    v_new := true;
+  end if;
+  update runners set name = btrim(p_name), profile_id = p_profile, daily_cap_usd = p_daily_cap_usd, monthly_cap_usd = p_monthly_cap_usd,
+         profile_limit_confirmed_at = case when p_profile is null then null else now() end,
+         profile_limit_confirmed_by = case when p_profile is null then null else p_actor end
+   where id = r.id returning * into r;
+  return log_and_return(p_request_id, 'set_runner', p_actor,
+    jsonb_build_object('status', case when v_new then 'created' else 'changed' end, 'runner', runner_json(r, p_actor)));
 end $function$;

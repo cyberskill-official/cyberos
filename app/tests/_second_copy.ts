@@ -15,8 +15,33 @@
 // Limits. It does not compare the lock of a path with the lock of the first copy: it takes each exclusive lock as one that both copies
 // ask for. It does not know if the first copy makes a check fail, so a function whose refusal does not depend on its own effect is an
 // exception by name in the test. It does not follow dynamic SQL, or a trigger other than range_end_guard. A loop body is read one time.
-// It does not see a check that runs before the first wait. It sees another answer only where the return statement builds it. A body that
-// the reader cannot read to its last word is an error, never a pass.
+// It sees another answer only where the return statement builds it. A body that the reader cannot read to its last word is an error,
+// never a pass.
+//
+// It does not count an insert as a wait when nothing handles its unique_violation, or when it says "on conflict". Such an insert waits
+// for the first copy on any unique key. On the request id the second copy gets 503 core:request_in_progress. On another key it gets a
+// 500, and that is a fault. Migration 0237 repaired the two functions that had it: create_generation_contract and set_runner. In each
+// other function an exclusive lock comes first, or the key is new in each call, or the insert says "on conflict".
+//
+// It does not see a check that runs before the first exclusive wait, or in a function that has no such wait. The first copy can be done
+// between the look and that check. A scan for this kind gave about 30 false results and did not see recover_owner, so no test looks for
+// it. The bodies were read by hand for migration 0237. Read this list again when a function gets a new check:
+// - repaired, the look now comes directly before the refusal: propose_god_act (an identity that runs unattended), first_owner,
+//   recover_owner, approve_god_act (with a used act), set_entitlement_fetch (no lock);
+// - no fault, the check reads what is written one time and stays: answer_question, apply_proposal, discard_proposal, create_revision,
+//   deselect_context, gate1_approve, mark_ready, set_assumption_status, revoke_paired_credential, the export functions, and the party
+//   check of approve_god_act;
+// - no fault, the check reads a right or a state of the caller that the call does not change: add_member, admit_user,
+//   register_service_identity, set_runner_stop, clear_runner_stop, stop_work_item, raise_request, request_decide, withdraw_request,
+//   record_coverage_unit, set_answerable_person, set_profile_enabled, submit_delivery, rotate_service_credential, grant_god,
+//   correct_god_entry, and the functions that call runner_of_actor;
+// - no fault, only a GOD act lets the call change what the check reads, and the second copy stops in approve_god_act or in
+//   propose_god_act: end_admission, retire_service_identity, revoke_god, remove_member of the caller;
+// - no fault, an exclusive lock and a look come before each check of a state that the call changes: hand_over_org_admin,
+//   cancel_owner_recovery, set_maintenance, create_direction_token;
+// - no fault, save_draft stores a row of a conflict and refuses nothing;
+// - no fault, each other function: before its first exclusive wait it reads only its input, the rights of the caller, and records that
+//   the call does not change.
 import { callGraph, reach, tokens, type Fn } from "./_owner_lock";
 
 type Tok = ReturnType<typeof tokens>[number];

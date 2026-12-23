@@ -1,8 +1,10 @@
 // Item second-copy-false-refusal (PRG-4592; spec REQ-UI-03 (7), AC-93; ADR-015 point 2; migration 0237). Two copies of one request that
 // arrive at the same time: the second copy waits for the first one and gets the first answer. It gets no refusal, and nothing is
-// recorded two times. Four parts:
+// recorded two times. Six parts:
 // - the source test reads each function that looks for a stored answer, and shows that it finds each old body (migration 0236);
 // - the add_member defect of the same item: a current membership of an account that is not current;
+// - a second copy whose first look came before the end of the first copy: a stand-in for replay() finds nothing one time or two times;
+// - a clash on a unique key that is not the request id: another request, and another key;
 // - the application's own check before an adapter migration's apply and rollback;
 // - the two-session tests, on a real Postgres only: PGlite has one session. They also run the exceptions of the source test
 //   whose own effect changes a state that they read after the wait.
@@ -13,7 +15,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Fn } from "./_owner_lock";
 import { lateRefusals } from "./_second_copy";
-import { open, openLocalAt, seed, U, withRollback, withSessions, type Db, type Session } from "./db";
+import { authStandIn, open, openLocal, openLocalAt, seed, U, withRollback, withSessions, type Db, type Session } from "./db";
 import { ADAPTER_VERSIONS } from "@/adapters";
 import { applyMigration, dryRunMigration, rollbackMigration } from "@/domain/adapterMigration";
 import { fromPostgres } from "@/domain/errors";
@@ -56,10 +58,10 @@ const EXCEPTIONS: Record<string, [reason: string, ends: string[]]> = {
   create_work_item: [NO_EFFECT, ["C-06-membership", "agent:not_runner_manager", "core:input_shape"]],
   declare_contribution: [NO_EFFECT, ["C-06-membership", "sdd:person_not_admitted", "sdd:revision_decided"]],
   designate_evidence_reviewer: [NO_EFFECT, ["sdd:person_not_admitted", "sdd:person_not_member", "sdd:separation_of_duties"]],
-  gate1_approve: ["a revision that is decided answers already_decided before these checks, and that answer is stored", ["C-10", "C-11", "gate_override_rule()",
+  gate1_approve: ["a revision that is decided answers already_decided before these checks, and that answer is stored; team_case refuses only a package that does not exist", ["C-10", "C-11", "gate_override_rule()",
     "holder_review_condition_met()", "sdd:attribution_missing", "sdd:not_approver", "sdd:revision_superseded", "sdd:subject_changed",
     "team:independent_review_missing", "team:other_person_not_member", "team_case()"]],
-  gate2_accept: ["a version that is decided answers already_decided before these checks, and that answer is stored", ["C-11", "C-12", "acceptance_blockers()",
+  gate2_accept: ["a version that is decided answers already_decided before these checks, and that answer is stored; team_case refuses only a package that does not exist", ["C-11", "C-12", "acceptance_blockers()",
     "gate_override_rule()", "generated_scope_proof()", "holder_review_condition_met()", "runs_to_acknowledge()", "scope_blockers()", "sdd:acknowledgement_not_needed",
     "sdd:attribution_missing", "sdd:coverage_changed", "sdd:generated_scope_mismatch", "sdd:generated_scope_missing", "sdd:input_shape", "sdd:not_approver",
     "sdd:revision_superseded", "sdd:run_not_named", "sdd:run_not_of_project", "sdd:runs_out_of_scope", "sdd:subject_changed", "sdd:version_superseded",
@@ -71,7 +73,7 @@ const EXCEPTIONS: Record<string, [reason: string, ends: string[]]> = {
   raise_request: [NO_EFFECT, ["C-06-membership", "agent:request_own_grant", "core:input_shape", "core:merge_request_not_agent", "core:not_admitted",
     "core:record_missing", "god:not_act_party", "sdd:record_missing"]],
   record_attestation: [NO_EFFECT, ["core:not_admitted", "sdd:attestation_too_long", "sdd:device_revoked", "sdd:input_shape", "sdd:not_device_owner", "sdd:statement_not_affirmed"]],
-  record_coverage_unit: [NO_EFFECT, ["sdd:not_approver"]],
+  record_coverage_unit: ["the check refuses a change away from the class generated; after the first copy the unit already has the class of this request", ["sdd:not_approver"]],
   record_independent_review: [NO_EFFECT, ["sdd:input_shape", "sdd:not_approver", "team:independent_review_incomplete", "team:independent_review_names_actor",
     "team:independent_review_subject", "team:not_one_person_case", "team_case()"]],
   record_migration_dry_run: ["the configuration, which a dry run does not change", ["sdd:adapter_not_configured", "sdd:adapter_pinned", "sdd:input_shape"]],
@@ -85,11 +87,11 @@ const EXCEPTIONS: Record<string, [reason: string, ends: string[]]> = {
   report_work_item: ["runner_of_actor refuses an account with no runner; the look comes directly after its lock", ["runner_of_actor()"]],
   request_decide: [SAME_STATE, ["agent:not_request_granter", "agent:not_request_party", "agent:request_own_grant", "core:input_shape", "core:record_missing"]],
   retire_service_identity: [SAME_STATE, ["core:record_missing", "god_holding_entry()"]],
-  revoke_direction_token: ["a revoked token answers unchanged before the update, and that answer is stored", ["core:record_missing", "god:not_token_revoker", "update god_direction_tokens"]],
-  revoke_god: ["the update names the holdings that hold, by god_owner_row_holds", ["god_holding_entry()", "update org_admins"]],
+  revoke_direction_token: ["the token and its person stay; a revoked token answers unchanged before the update, and that answer is stored", ["core:record_missing", "god:not_token_revoker", "update god_direction_tokens"]],
+  revoke_god: ["after the lock of the GOD record each update names only the holdings that still hold, so the second copy ends none and writes no entry", ["god_holding_entry()", "update org_admins"]],
   revoke_paired_credential: [SAME_STATE, ["channel:not_credential_party", "core:not_admitted", "core:record_missing"]],
   rotate_service_credential: [NO_EFFECT, ["core:identity_retired", "core:input_shape", "core:record_missing", "god_holding_entry()"]],
-  save_draft: ["save_draft_write stores a conflict row, and the function then comes to the insert of its stored answer", ["save_draft_write()"]],
+  save_draft: ["save_draft_write refuses only a draft that does not exist; for another version it stores a conflict row, and the request id is unique there", ["save_draft_write()"]],
   save_provider_key: [NO_EFFECT, ["answers refused", "core:invariant", "core:record_missing"]],
   select_project_profile: ["the insert waits on the row of the profile first, and then it is an update of that row", ["sdd:invariant"]],
   set_answerable_person: [NO_EFFECT, ["core:answerable_not_admitted", "core:answerable_not_person", "core:record_missing", "god:identity_retired"]],
@@ -98,7 +100,7 @@ const EXCEPTIONS: Record<string, [reason: string, ends: string[]]> = {
   set_profile_enabled: [NO_EFFECT, ["core:conditions_not_confirmed", "core:evaluation_missing", "core:record_missing", "module_state()"]],
   set_runner_stop: [NO_EFFECT, ["agent:not_runner_manager", "core:record_missing"]],
   stop_work_item: [NO_EFFECT, ["agent:not_runner_manager", "core:record_missing"]],
-  submit_delivery: [NO_EFFECT, ["sdd:not_delivery_owner", "sdd:record_missing"]],
+  submit_delivery: ["the delivery stays, and a caller who owned it still owns it after a new version", ["sdd:not_delivery_owner", "sdd:record_missing"]],
   withdraw_request: [NO_EFFECT, ["agent:not_request_party", "core:record_missing"]],
 };
 /** The functions of migration 0237 whose second copy got a false refusal, or `unchanged`, before it. */
@@ -107,6 +109,10 @@ const REPAIRED = ["add_catalog_profile", "answer_question", "apply_adapter_migra
   "import_project_archive", "propose_god_act", "reconcile_capability", "record_handoff", "report_work_item", "resolve_finding", "resolve_review_finding",
   "revoke_attestation", "revoke_device", "rollback_adapter_migration", "select_context", "set_adapter_config", "set_full_separation", "set_module_state",
   "settle_reservation", "stage_attachment"];
+
+/** The functions of migration 0237 whose fault the reader does not see: a check before the first wait, or an insert that waits on a
+ *  unique key with no handler (the limits in tests/_second_copy.ts). propose_god_act has both faults and is in REPAIRED. */
+const NOT_SEEN = ["approve_god_act", "create_generation_contract", "first_owner", "recover_owner", "set_entitlement_fetch", "set_runner"];
 
 /** The late refusals of each function in a database, by name, without the names that have none. */
 async function lateIn(d: On): Promise<Record<string, string[]>> {
@@ -328,13 +334,32 @@ const fixtures = () => {
     return { ...c, holder: { p_actor: identity } as Json, claim };
   }
   const result = { proposal: { intent: "AI suggestion" }, usage: { prompt_tokens: 12, completion_tokens: 5 }, observed: { runtime: "ollama", assurance: { tier: "T1" } }, warnings: [] };
+  const runner = async (): Promise<Json> => {
+    const agent = (await byOwner("register_service_identity", { p_name: `runner ${rid()}`, p_answerable: U.stephen, p_unattended: false, p_purpose: "agent", p_expires_at: later(1), p_credential_sha256: sha(rid()) })).identity_id;
+    return { p_agent_account: agent, p_name: `runner ${rid()}`, p_profile: null, p_daily_cap_usd: 10, p_monthly_cap_usd: 100, p_provider_limit_confirmed: false, ...S, ...id() };
+  };
+  const contract = async (): Promise<Json> => {
+    const { p, user } = await place();
+    return { p_project: p, p_revision: null, p_name: "generator", p_recipe_sha256: sha("recipe"), p_allowed_inputs: [], p_dependency_pins: {}, p_profile_bounds: {}, p_declared_network: [],
+      p_deciding_checks: ["check"], p_actor: user, ...id() };
+  };
+  /** The other state of the entitlement fetch. */
+  const fetchSwitch = async (): Promise<Json> => ({ p_state: (await q<{ s: string }>(`select entitlement_fetch_state() as s`))[0].s === "on" ? "off" : "on", ...S, ...id() });
+  /** The approval of a proposed act by a channel that is no browser session: it uses an act that names it. */
+  const approvalByAct = async (): Promise<Json> => {
+    const by = await holder(); const c = await proposal();
+    const target = await run("propose_god_act", await act(by, "discard_proposal", ["C-06-membership"], "proposals", c.proposal, {}));
+    const used = await run("propose_god_act", await act(by, "approve_god_act", ["channel:approval_needs_session"], "god_acts", target.act_id, {}));
+    await run("approve_god_act", { p_act: used.act_id, p_statement_sha256: used.statement_sha256, p_actor: by, ...id() });
+    return { p_act: target.act_id, p_statement_sha256: target.statement_sha256, p_actor: by, ...id(), p_god_act: used.act_id, p_channel: "paired" };
+  };
   const adapter = async (dry: boolean) => {
     const { p } = await place();
     await byOwner("set_adapter_config", { p_project: p, p_adapter: "speckit", p_enabled: true, p_declared: {}, p_probe: null, p_adapter_version: "0.1.0" });
     const report = dry ? (await byOwner("record_migration_dry_run", { p_project: p, p_adapter: "speckit", p_from: "0.1.0", p_to: "0.2.0", p_report: {}, p_ok: true })).report_sha256 as string : "";
     return { p, call: (p_to: string, extra: Json): Json => ({ p_project: p, p_adapter: "speckit", ...extra, p_probe: { compatible: true, adapterVersion: p_to }, ...S, ...id() }), report };
   };
-  return { S, id, byOwner, person, place, revision, delivery, assessed, asked, conversation, proposal, inference, queued, device, later, unattended, holder, act, claimed, sent, held, result, adapter };
+  return { S, id, byOwner, person, place, revision, delivery, assessed, asked, conversation, proposal, inference, queued, device, later, unattended, holder, act, claimed, sent, held, result, runner, contract, fetchSwitch, approvalByAct, adapter };
 };
 const F = fixtures();
 
@@ -450,9 +475,12 @@ const CASES: Case[] = [
     await run("approve_god_act", { p_act: made.act_id, p_statement_sha256: made.statement_sha256, p_actor: by, ...F.id() });
     return ["create_direction_token", { p_identity: agent, p_session_id: "session-1", p_expires_at: expires, p_token_sha256: sha(rid()), p_actor: by, ...F.id(), p_god_act: made.act_id, p_channel: "paired" }];
   }, ({ token_sha256: _, ...stored }) => stored],   // the digest of the token is only in the answer of the first call
+  ["create_generation_contract", async () => ["create_generation_contract", await F.contract()]],
+  ["set_runner of a new runner", async () => ["set_runner", await F.runner()]],
+  ["approve_god_act with a used act", async () => ["approve_god_act", await F.approvalByAct()], ({ result: _, ...stored }) => stored],   // the operation's own answer is only in the answer of the first call
 ];
-/** Exceptions of the source test whose own effect changes a state that they read again after the wait. Their second copy gets no
- *  refusal of that state: it comes to the insert of its stored answer, and the application says that the request runs. */
+/** Exceptions of the source test whose own effect changes a state that they read again after the wait, and set_entitlement_fetch. Their
+ *  second copy gets no refusal of that state: it comes to the insert of its stored answer, and the application says that the request runs. */
 const EXCEPTED: Case[] = [
   ["add_member", async () => { const { p } = await F.place(); return ["add_member", { p_project: p, p_user: await F.person(), ...F.S, ...F.id() }]; }],
   ["remove_member", async () => {   // of four members, so the approver can remove one
@@ -483,6 +511,7 @@ const EXCEPTED: Case[] = [
     const c = await F.inference(); const { p } = await F.place();
     return ["select_project_profile", { p_project: p, p_profile: c.request.p_profile, p_selected: true, p_default: true, ...F.S, ...F.id() }];
   }],
+  ["set_entitlement_fetch", async () => ["set_entitlement_fetch", await F.fetchSwitch()]],   // no exception: it takes no lock, so its second copy waits at the insert
   ["withdraw_request", async () => { const c = await F.asked(); return ["withdraw_request", { p_request: c.request, p_actor: c.user, ...F.id() }]; }],
   ["decline_request", async () => { const c = await F.asked(); return ["decline_request", { p_request: c.request, ...F.S, ...F.id() }]; }],
 ];
@@ -501,7 +530,8 @@ async function contents(on: On): Promise<Json> {
 
 describe("the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer", () => {
   it("each repaired function has a case", () => {
-    expect([...new Set(CASES.map(([title]) => title.split(/[ ,]/)[0]))].sort()).toEqual(REPAIRED);
+    const noRace = ["first_owner", "recover_owner", "set_entitlement_fetch"];   // the first two have a test on a new installation; the third is in EXCEPTED
+    expect([...new Set(CASES.map(([title]) => title.split(/[ ,]/)[0]))].sort()).toEqual([...REPAIRED, ...NOT_SEEN].filter((name) => !noRace.includes(name)).sort());
   });
   it.each([...CASES, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
     const [fn, args] = await fixture();
@@ -513,18 +543,104 @@ describe("the calls of the two-session tests are correct calls: a copy that arri
   });
 });
 
+/** Runs the call as a second copy whose first `looks` looks came before the end of the first copy: a stand-in for replay() finds nothing
+ *  that number of times. All else in the call reads what the first copy left. Everything is rolled back. */
+async function lateCopy(looks: number, call: () => Promise<Json>, on: Db = db): Promise<{ ok: true; r: Json } | { ok: false; message: string; code?: string }> {
+  let out: Awaited<ReturnType<typeof lateCopy>> | undefined;
+  await withRollback(on, async () => {
+    for (const [name, args, names] of [["replay", "uuid, text, uuid", "p_request_id uuid, p_op text, p_actor uuid"], ["connector_replay", "uuid, text, uuid, uuid", "p_request_id uuid, p_op text, p_user uuid, p_job uuid"]]) {
+      await on.query(`alter function ${name}(${args}) rename to ${name}_as_built`);
+      await on.query(`create function ${name}(${names}) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+        declare n integer := coalesce(nullif(current_setting('test.looks', true), ''), '0')::integer;
+        begin
+          if n > 0 then perform set_config('test.looks', (n - 1)::text, true); return null; end if;
+          return ${name}_as_built(${names.replace(/ \w+(,|$)/g, "$1")});
+        end $f$`);
+    }
+    await on.query(`select set_config('test.looks', $1, true)`, [String(looks)]);
+    out = await call().then((r) => ({ ok: true as const, r }), (e: Error & { code?: string }) => ({ ok: false as const, message: e.message, code: e.code }));
+    if (out.ok) expect((await q<{ n: string }>(`select current_setting('test.looks') as n`, [], on))[0].n).toBe("0");   // the call made that number of looks
+  });
+  return out!;
+}
+
+describe("a second copy whose first look came before the end of the first copy: no state of the first copy refuses it", () => {
+  it.each([...CASES, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
+    const [fn, args] = await fixture();
+    try {
+      const first = await run(fn, args); const second = await lateCopy(1, () => run(fn, args));
+      if (second.ok) expect(second.r).toEqual(answer(first));
+      else expect(fromPostgres(second)).toMatchObject({ status: 503, reason: "core:request_in_progress" });   // the next copy gets the first answer
+    } finally { await restore(fn); }
+  });
+  /** An act of an unattended identity, which propose_god_act applies at once. `looks`: the looks before the check that the act makes fail.
+   *  Not here: the same looks before the second god:not_god_holder and god:direction_missing, god:not_owner and core:owner_lock_busy. The
+   *  stand-in cannot make them: the check with no lock refuses first, or the act does not make that check fail. */
+  const acts: [title: string, looks: number, fixture: () => Promise<Call>][] = [
+    ["the act changes its subject (god:subject_stale)", 2, async () => { const by = await F.unattended(); const c = await F.proposal(); return ["propose_god_act", await F.act(by, "discard_proposal", ["C-06-membership"], "proposals", c.proposal, {})]; }],
+    ["the act deletes its subject (core:record_missing)", 2, async () => { const by = await F.unattended(); const c = await F.proposal(); return ["propose_god_act", await F.act(by, "god_delete", ["C-26"], "proposals", c.proposal, {})]; }],
+    ["the act ends the GOD of its holder (god:not_god_holder, the check with no lock)", 1, async () => { const by = await F.unattended(); return ["propose_god_act", await F.act(by, "revoke_god", ["god:not_owner", "god:session_only"], "users", by, {})]; }],
+  ];
+  it.each(acts)("propose_god_act: %s", async (_title, looks, fixture) => {
+    const [fn, args] = await fixture();
+    const { result: _, ...stored } = await run(fn, args);
+    expect(stored.status).toBe("applied");
+    expect(await lateCopy(looks, () => run(fn, args))).toEqual({ ok: true, r: stored });
+  });
+  // PGlite also in a run on a real Postgres: a new installation is a database of its own. There authStandIn makes nothing, so the test is not run
+  it.skipIf(REMOTE)("first_owner and recover_owner on a new installation: the check with no lock reads what the first copy made", async () => {
+    const own = await openLocal();
+    try {
+      await authStandIn(own);
+      const person = async (name: string) => {
+        const id = rid(); const email = `${name}@second-copy.example.test`;
+        await own.query(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [id, email]);
+        await own.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`, [`g-${id}`, id, JSON.stringify({ email, email_verified: true })]);
+        await own.query(`insert into users (id, email) values ($1, $2)`, [id, email]);
+        return { id, email };
+      };
+      const owner = await person("owner");
+      const args = { p_actor: owner.id, p_request_id: rid(), p_configured_email: owner.email };
+      const first = await run("first_owner", args, own);
+      expect(first).toMatchObject({ status: "admitted", user_id: owner.id });
+      expect(await lateCopy(1, () => run("first_owner", args, own), own)).toEqual({ ok: true, r: first });
+      expect(await run("first_owner", { ...args, p_request_id: rid() }, own)).toMatchObject({ status: "refused", cause: "closed" });   // another request is refused as before
+
+      const next = await person("next");
+      await run("start_owner_recovery", { p_email: next.email, p_operator: "Pat Operator", p_reason: "The owner left", p_request_id: rid() }, own);
+      const sign = { p_actor: next.id, p_request_id: rid() };
+      const moved = await run("recover_owner", sign, own);
+      expect(moved.status).toBe("moved");
+      expect(await lateCopy(1, () => run("recover_owner", sign, own), own)).toEqual({ ok: true, r: moved });
+      expect(await run("recover_owner", { ...sign, p_request_id: rid() }, own)).toEqual({ status: "nothing" });
+    } finally { await own.close?.(); }
+  }, 180_000);
+});
+
+describe("a clash on a unique key that is not the request id", () => {
+  it.each([["set_runner", "runners", () => F.runner()], ["create_generation_contract", "generation_contracts", () => F.contract()]] as const)(
+    "%s: the clash of a key that it does not know stays the error that it is", async (fn, table, args) => {
+      const one = await args();
+      await withRollback(db, async () => {
+        await q(`create function clash() returns trigger language plpgsql as $f$ begin raise unique_violation using constraint = 'another_key', message = 'duplicate key value violates unique constraint "another_key"'; end $f$`);
+        await q(`create trigger clash before insert on ${table} for each row execute function clash()`);
+        await expect(run(fn, one)).rejects.toThrow(/^duplicate key value violates unique constraint "another_key"$/);
+      });
+    });
+});
+
 if (!REMOTE) writeSync(2, "tests/second_copy.test.ts: the two-session tests are NOT RUN here (PGlite has one session)\n");
 describe.skipIf(!REMOTE)("two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session)", () => {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   type Settled = { ok: true; r: Json } | { ok: false; message: string; code?: string };
-  /** A calls and keeps its transaction open; B makes the same call and must wait for A; A commits. Gives A's answer and the contents
+  /** A calls and keeps its transaction open; B makes the same call, or the call with the `other` arguments, and must wait for A; A commits. Gives A's answer and the contents
    *  that A leaves, and what B gets. */
-  async function race(a: Session, b: Session, [fn, args]: Call): Promise<{ first: Json; left: Json; second: Settled }> {
+  async function race(a: Session, b: Session, [fn, args]: Call, other: Json = args): Promise<{ first: Json; left: Json; second: Settled }> {
     await a.query("begin");
     try {
       const first = await run(fn, args, a); const left = await contents(a);
       let done = false;
-      const pending: Promise<Settled> = run(fn, args, b).then((r) => ({ ok: true as const, r }), (e: Error & { code?: string }) => ({ ok: false as const, message: e.message, code: e.code })).finally(() => { done = true; });
+      const pending: Promise<Settled> = run(fn, other, b).then((r) => ({ ok: true as const, r }), (e: Error & { code?: string }) => ({ ok: false as const, message: e.message, code: e.code })).finally(() => { done = true; });
       for (let t = 0; ; t += 50) {
         if (done) throw new Error(`the second ${fn} did not wait for the first one: ${JSON.stringify(await pending)}`);
         if ((await q<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [a.pid, b.pid]))[0].w) break;
@@ -545,6 +661,42 @@ describe.skipIf(!REMOTE)("two sessions: the second copy waits for the first copy
         expect((await q(`select 1 from request_log where request_id = $1`, [call[1].p_request_id])).length).toBe(1);
       });
     } finally { await restore(call[0]); }
+  }, 180_000);
+  it.each([["create_generation_contract", () => F.contract(), "sdd:invariant"], ["set_runner", () => F.runner(), "core:invariant"]] as const)(
+    "%s: another request that clashes with the first one is refused with a rule code, and it can be sent again", async (fn, args, code) => {
+      const one = await args(); const other = { ...one, p_request_id: rid() };
+      await withSessions(db, 2, async ([a, b]) => {
+        const { left, second } = await race(a, b, [fn, one], other);
+        expect(second.ok ? second : fromPostgres(second)).toMatchObject({ code: "CONFLICT", status: 409 });
+        expect(second).toMatchObject({ message: expect.stringContaining(`[${code}]`) });
+        expect(await contents(db)).toEqual(left);
+        expect((await run(fn, other)).status).toBe(fn === "set_runner" ? "changed" : "frozen");
+      });
+    }, 180_000);
+  /** The table that a third session asks for: the second copy reads it first after its look, at the check or directly before it. */
+  const between: [title: string, table: string, fixture: () => Promise<Call>, answer?: (r: Json) => Json][] = [
+    ["set_entitlement_fetch", "org_admins", async () => ["set_entitlement_fetch", await F.fetchSwitch()]],
+    ["propose_god_act of an unattended identity", "proposals", async () => { const by = await F.unattended(); const c = await F.proposal();
+      return ["propose_god_act", await F.act(by, "discard_proposal", ["C-06-membership"], "proposals", c.proposal, {})]; }, ({ result: _, ...stored }) => stored],
+  ];
+  it.each(between)("%s: the first copy ends between the second copy's look and its check of the state", async (_title, table, fixture, answer = (r) => r) => {
+    // the third session waits for the first copy, and the second copy waits behind it, so the second copy goes on only after the first
+    // copy is done
+    const [fn, args] = await fixture();
+    try {
+      await withSessions(db, 3, async ([a, b, c]) => {
+        const until = async (waits: Session, by: Session) => { for (let t = 0; ; t += 50) {
+          if ((await q<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [by.pid, waits.pid]))[0].w) return;
+          if (t > 15_000) throw new Error("no wait");
+          await sleep(50);
+        } };
+        await a.query("begin"); const first = await run(fn, args, a);
+        await c.query("begin"); const asked = c.query(`lock table ${table} in access exclusive mode`); asked.catch(() => {}); await until(c, a);
+        const pending = run(fn, args, b); pending.catch(() => {}); await until(b, c);
+        await a.query("commit"); await asked; await c.query("commit");
+        expect(await pending).toEqual(answer(first));
+      });
+    } finally { await restore(fn); }
   }, 180_000);
   it.each(EXCEPTED)("an exception of the source test: %s answers that the request runs, and the next copy gets the first answer", async (_title, fixture, answer = (r) => r) => {
     const call = await fixture();

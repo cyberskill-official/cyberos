@@ -3321,7 +3321,12 @@ begin
   -- here is looked for again under the locks.
   v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
   if p_channel is distinct from 'session' then
-    perform god_act_usable_codes(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
+    begin
+      perform god_act_usable_codes(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
+    exception when others then
+      v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have used the act
+      raise;
+    end;
   end if;
   select * into a from god_acts where id = p_act;
   if found and (p_actor is null or (p_actor is distinct from coalesce(a.directing_user_id, a.holder) and p_actor is distinct from a.holder
@@ -5209,7 +5214,7 @@ CREATE OR REPLACE FUNCTION public.create_generation_contract(p_project uuid, p_r
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; v_id uuid; v_version integer; v_sha text; v_rev_status text;
+declare v_resp jsonb; v_key text; v_id uuid; v_version integer; v_sha text; v_rev_status text;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'create_generation_contract', p_actor); if v_resp is not null then return v_resp; end if;
@@ -5227,8 +5232,16 @@ begin
   if jsonb_array_length(p_deciding_checks) = 0 then if not god_set_aside('sdd:deciding_checks_missing', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:deciding_checks_missing] This is refused because a generation contract names at least one approved deciding check. Name the approved deciding checks. Detail: deciding checks must be approved before generation' using errcode = 'P0001'; end if; end if;
   select coalesce(max(version), 0) + 1 into v_version from generation_contracts where project_id = p_project and name = p_name;
   v_sha := canonical_sha256(jsonb_build_object('name', p_name, 'version', v_version, 'recipe_sha256', p_recipe_sha256, 'allowed_inputs', p_allowed_inputs, 'dependency_pins', p_dependency_pins, 'profile_bounds', p_profile_bounds, 'declared_network', p_declared_network, 'deciding_checks', p_deciding_checks));
-  insert into generation_contracts (project_id, revision_id, name, version, recipe_sha256, allowed_inputs, dependency_pins, profile_bounds, declared_network, deciding_checks, contract_sha256, frozen_at, created_by)
-    values (p_project, p_revision, p_name, v_version, p_recipe_sha256, p_allowed_inputs, p_dependency_pins, p_profile_bounds, p_declared_network, p_deciding_checks, v_sha, now(), p_actor) returning id into v_id;
+  begin
+    insert into generation_contracts (project_id, revision_id, name, version, recipe_sha256, allowed_inputs, dependency_pins, profile_bounds, declared_network, deciding_checks, contract_sha256, frozen_at, created_by)
+      values (p_project, p_revision, p_name, v_version, p_recipe_sha256, p_allowed_inputs, p_dependency_pins, p_profile_bounds, p_declared_network, p_deciding_checks, v_sha, now(), p_actor) returning id into v_id;
+  exception when unique_violation then
+    -- a second copy of this request waited here for the first one and gets its answer; the clash of another unique key goes on as it is
+    get stacked diagnostics v_key = constraint_name;
+    v_resp := replay(p_request_id, 'create_generation_contract', p_actor); if v_resp is not null then return v_resp; end if;
+    if v_key is distinct from 'generation_contracts_project_id_name_version_key' then raise; end if;
+    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: another contract of this name was made at the same time; reload and try again' using errcode = 'P0001';
+  end;
   return log_and_return(p_request_id, 'create_generation_contract', p_actor, jsonb_build_object('status', 'frozen', 'contract_id', v_id, 'version', v_version, 'contract_sha256', v_sha));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.create_generation_contract(p_project uuid, p_revision uuid, p_name text, p_recipe_sha256 text, p_allowed_inputs jsonb, p_dependency_pins jsonb, p_profile_bounds jsonb, p_declared_network jsonb, p_deciding_checks jsonb, p_actor uuid, p_request_id uuid) TO service_role;
@@ -6839,6 +6852,7 @@ begin
   perform maintenance_window_check();
   v_resp := replay(p_request_id, 'first_owner', p_actor); if v_resp is not null then return v_resp; end if;
   if exists (select 1 from org_admins) or exists (select 1 from installation_decisions where method = 'first-owner') then
+    v_resp := replay(p_request_id, 'first_owner', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have made this owner
     return jsonb_build_object('status', 'refused', 'reason', 'god:not_owner', 'cause', 'closed');
   end if;
   perform maintenance_guard(true);
@@ -13171,6 +13185,7 @@ begin
   -- the checks with no lock (revisions v0.38 and v0.39): a caller who is not a current GOD holder is refused at once and stops no write
   v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_current_god(p_actor, p_channel) then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have changed this state
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
   end if;
   -- the same for an agent identity that does not run unattended and names no valid direction token (revision v0.39)
@@ -13179,8 +13194,10 @@ begin
     select direction_token_state(d.id) into v_state from god_direction_tokens d
      where d.token_sha256 = p_direction_token_sha256 and d.identity = p_actor and d.session_id = p_session_id;
     if not found then
+      v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have changed this state
       raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session.' using errcode = 'P0001';
     elsif v_state is distinct from 'valid' then
+      v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have changed this state
       raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session. Detail: the direction token is %', v_state using errcode = 'P0001';
     end if;
   end if;
@@ -13199,6 +13216,7 @@ begin
   -- another shape stays as named, and the digest below refuses it with core:input_shape
   if v_table then p_subject_id := coalesce(god_key_canonical(p_subject_kind, p_subject_id), try_uuid(p_subject_id)::text, p_subject_id); end if;
   if p_actor is null or not is_current_god(p_actor, p_channel) then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
   end if;
   -- directed or unattended (REQ-GOD-09): decided by facts the agent cannot set. Before each other check, as in the check with no lock
@@ -13214,11 +13232,13 @@ begin
       select * into t from god_direction_tokens d
        where d.token_sha256 = p_direction_token_sha256 and d.identity = p_actor and d.session_id = p_session_id;
       if not found then
+        v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
         raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session.' using errcode = 'P0001';
       end if;
       -- the token's state, from the one function that gives it (revision v0.26.8): the detail names the state
       v_state := direction_token_state(t.id);
       if v_state is distinct from 'valid' then
+        v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
         raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session. Detail: the direction token is %', v_state using errcode = 'P0001';
       end if;
     end if;
@@ -13286,6 +13306,7 @@ begin
   -- god:not_owner passes here, and the guards of its operation ask god_set_aside when it applies (0177, revision v0.29)
   v_cause := god_not_owner_cause(p_operation, p_subject_kind, p_subject_id, v_args);
   if v_cause is not null and array_position(v_codes, 'god:not_owner') is null then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
     perform god_raise_not_owner(v_cause);
   end if;
   -- an operation on the actor's own record (no id argument on users): its subject is the holder (DEC-385 S2)
@@ -13318,13 +13339,17 @@ begin
   v_input := god_operation_input(p_operation, v_args, p_subject_id);
   -- a record of a declared kind is named by its id; the installation by its fixed id; a job route by its path
   v_sha := god_act_subject_sha256(p_operation, p_subject_kind, p_subject_id, v_input);
-  if v_sha is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  if v_sha is null then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
+    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   -- the digest as the holder saw it, for every kind: the installation's that of the act's inputs, a job route's its path's (M1)
   if p_subject_sha256 is distinct from v_sha then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
     raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
   end if;
   -- the identity did not run unattended when the mode of the window's lock was chosen: EXCLUSIVE is never asked for after ROW SHARE
   if v_unattended and p_operation = 'set_maintenance' and not v_window then
+    v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state
     raise exception 'ERR_CONFLICT: [core:owner_lock_busy] All other writes must stop while this runs, and they did not stop in time: nothing changed; try again in a moment' using errcode = 'P0001';
   end if;
   if v_unattended then
@@ -14617,7 +14642,10 @@ begin
   perform maintenance_window_check();
   v_resp := replay(p_request_id, 'recover_owner', p_actor); if v_resp is not null then return v_resp; end if;
   select email into v_email from owner_recovery_pending();
-  if v_email is null or owner_identity_refusal(p_actor, v_email) is not null then return v_nothing; end if;
+  if v_email is null or owner_identity_refusal(p_actor, v_email) is not null then
+    v_resp := replay(p_request_id, 'recover_owner', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have done this recovery
+    return v_nothing;
+  end if;
   perform maintenance_guard(true);
   lock table installation_settings in exclusive mode;   -- the owner lock: a handover at the same time waits, or this waits for it
   -- the GOD record's lock and the owner row before a users row below, in the order of ADR-015 point 2 (T-OWNER01-03)
@@ -17126,6 +17154,7 @@ begin
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: state must be on or off' using errcode = 'P0001';
   end if;
   if entitlement_fetch_state() = p_state then
+    v_resp := replay(p_request_id, 'set_entitlement_fetch', p_actor); if v_resp is not null then return v_resp; end if;   -- the first copy can have set it
     return jsonb_build_object('status', 'unchanged', 'state', p_state);   -- writes nothing
   end if;
   insert into entitlement_fetch_switches (state, set_by, request_id) values (p_state, p_actor, p_request_id) returning * into s;
@@ -17397,7 +17426,7 @@ CREATE OR REPLACE FUNCTION public.set_runner(p_agent_account uuid, p_name text, 
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; r runners; v_new boolean := false;
+declare v_resp jsonb; v_key text; r runners; v_new boolean := false;
 begin
   if p_channel is distinct from 'session' then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
@@ -17432,7 +17461,15 @@ begin
   end if;
   select * into r from runners where agent_account = p_agent_account for update;
   if not found then
-    insert into runners (agent_account, name, created_by) values (p_agent_account, btrim(p_name), p_actor) returning * into r;
+    begin
+      insert into runners (agent_account, name, created_by) values (p_agent_account, btrim(p_name), p_actor) returning * into r;
+    exception when unique_violation then
+      -- a second copy of this request waited here for the first one and gets its answer; the clash of another unique key goes on as it is
+      get stacked diagnostics v_key = constraint_name;
+      v_resp := replay(p_request_id, 'set_runner', p_actor); if v_resp is not null then return v_resp; end if;
+      if v_key is distinct from 'runners_agent_account_key' then raise; end if;
+      raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: another request set a runner for this agent account at the same time; reload and try again' using errcode = 'P0001';
+    end;
     v_new := true;
   end if;
   update runners set name = btrim(p_name), profile_id = p_profile, daily_cap_usd = p_daily_cap_usd, monthly_cap_usd = p_monthly_cap_usd,
