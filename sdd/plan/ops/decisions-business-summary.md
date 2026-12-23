@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-547)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-549)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 351 quy tắc, 3 bảo mật, 150 ghi nhận, 43 kỹ thuật nội bộ. 222 mục còn hiệu lực, 199 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 352 quy tắc, 4 bảo mật, 150 ghi nhận, 43 kỹ thuật nội bộ. 224 mục còn hiệu lực, 199 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3554,6 +3554,24 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Ngày 23/12 lúc 03:16, bạn duyệt Gate 1 trên commit 5e97c0f73 (chế độ một người), nên spec v0.45, plan v0.50 và tasks v0.50 có hiệu lực. Bạn chấp nhận cả hai điểm khác nêu trên. Còn ba việc xây trong đợt D1: T-PILOT01-11 (có migration, PR cần bạn approve, lệnh đẩy lên production cần bạn cho phép riêng), T-PILOT01-12 và T-DIST01-13.
 - Rủi ro: agent đang giữ gói bàn giao cũ phải xuất lại gói; người nộp phải tự chọn từng kết quả; chưa đẩy được lên staging cho đến khi việc entitlement-issuer xong (DEC-513).
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-548 - Sáu câu trả lời cho bản sửa đổi v0.37
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản có hiệu lực khi Gate 1 của v0.37 duyệt; phần xây theo sau)
+- Chuyện gì: Ngày 23/12 từ 11:52 đến 11:53, bạn trả lời sáu câu về bản sửa đổi v0.37. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: (1) Khi bạn ngừng một tài khoản agent hoặc thu quyền GOD của ai đó, các việc AI đang chờ của người đó kết thúc ngay và ngân sách được trả lại. Đây là phương án bạn chọn, không phải phương án đề xuất. Việc bị kết thúc vì thu quyền GOD có một lý do mới, "quyền GOD đã bị thu lại"; bản sửa đổi v0.37 nói ai thấy lý do này và bằng chữ gì. (2) Các việc của chủ (nhận người, cấp hay thu quyền GOD, chỉ định người duyệt, tạo dự án) chờ việc bàn giao chủ xong rồi kiểm tra lại quyền. (3) Sau khi người vận hành xác nhận một chỗ đứt của nhật ký quyết định, kiểm tra hằng đêm vẫn so các quyết định cũ và cảnh báo từng chỗ khác. (4) Chỉ người vận hành, bằng mật khẩu cơ sở dữ liệu, mới xác nhận được chỗ đứt. (5) Bản kế hoạch đã lỗi thời không đánh dấu sẵn sàng được nữa và không có nút chính. (6) Khi một biểu mẫu đã sửa được gửi lại với cùng mã yêu cầu, hệ thống từ chối, nói rằng lần gửi đầu đã lưu, và mời tải lại trang.
+- Rủi ro: câu (1) thêm một lý do từ chối mà người dùng đọc, và một PR nguy hiểm cần bạn approve; câu (2) và (4) mỗi câu cần một thay đổi cơ sở dữ liệu; câu (3) có thể lặp lại một cảnh báo mỗi đêm; câu (6) bắt người dùng nhập lại phần vừa sửa.
+- Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của v0.37. Lợi: đổi khi chưa xây. Hại: thêm một vòng soạn và review.
+- Nên xem lại: không
+
+### DEC-549 - Bốn câu về vận hành: duyệt phát hành, công cụ Vercel, chạy thử quy tắc agent, email trong DEC-058
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (mỗi phần có người làm và thời điểm riêng)
+- Chuyện gì: Ngày 23/12 lúc 11:53 và 11:54, bạn trả lời bốn câu về vận hành. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: (7) Mỗi lần phát hành dừng lại chờ bạn bấm duyệt trên GitHub, ngoài quy tắc tạo thẻ hiện có; bạn tự bật trong cài đặt, rồi agent đọc lại cài đặt. (8) Agent được tải một lần từ npmjs, chỉ cho việc này, để khoá công cụ Vercel và mọi thư viện con của nó; mỗi lần nâng phiên bản thì cập nhật danh sách khoá. (9) Chưa chạy thử có trả tiền; agent soạn việc mẫu và ước tính chi phí rồi hỏi bạn trước. Đây là phương án bạn chọn, không phải phương án đề xuất. (10) Địa chỉ email cá nhân trong DEC-058 sẽ được che, chỉ cho lần sửa này. Không tệp nào khác trong kho mã có địa chỉ đó. Công cụ kiểm tra sổ quyết định hiện từ chối mọi sửa đổi trên một dòng đã merge, nên việc che phải chờ một thay đổi cho phép đúng lần sửa này.
+- Rủi ro: thêm một lần bấm cho mỗi bản phát hành; một lần tải ngoài JFrog; chưa có số đo cho quy tắc agent; lịch sử kho mã vẫn giữ địa chỉ cũ, và việc che cần sửa một công cụ kiểm tra.
+- Nếu muốn đổi: Ghi một DEC mới cho phần muốn đổi. Lợi: đổi riêng từng phần. Hại: phần đó làm muộn hơn.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
