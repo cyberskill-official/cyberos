@@ -150,8 +150,8 @@ describe("review of N2b, L-4: one function adds the amounts of the shared AI bud
     const sum = async (p: string, s: string[]) => Number((await db.query<{ n: string }>(`select allowance_sum($1, $2) as n`, [p, s])).rows[0].n);
     await withRollback(db, async () => {
       const base = { reserved: await sum(period, ["reserved"]), settled: await sum(period, ["settled"]), released: await sum(period, ["released"]) };
-      // rows of this period in each status, and one of another period; the job rows are not needed for the sum, so the
-      // foreign keys are off inside this transaction only
+      // rows of this period in each status, and rows of another period. The sum does not need the job rows. So the
+      // foreign keys are off, in this transaction only.
       await db.exec(`alter table allowance_reservations disable trigger all`);
       for (const [p, status, amount] of [[period, "reserved", "1.25"], [period, "reserved", "2.00"], [period, "settled", "4.50"], [period, "released", "8.00"], ["1999-01", "reserved", "16.00"], ["1999-01", "settled", "32.00"]] as const)
         await db.query(`insert into allowance_reservations (job_id, period, amount_usd, status, request_id, created_by) values ($1, $2, $3, $4, $5, $6)`, [randomUUID(), p, amount, status, randomUUID(), U.stephen]);
