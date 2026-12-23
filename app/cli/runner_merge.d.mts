@@ -1,6 +1,7 @@
 // Types for cli/runner_merge.mjs (T-RUN01-03), so TypeScript tests can import it.
 export type RunResult = { code: number; stdout: string; stderr: string };
-export type Run = (cmd: string, args: string[], o?: { cwd?: string; env?: Record<string, string | undefined>; input?: string; timeoutMs?: number }) => Promise<RunResult>;
+export type Run = (cmd: string, args: string[], o?: { cwd?: string; env?: Record<string, string | undefined>; input?: string; timeoutMs?: number;
+  onStdout?: (chunk: Buffer) => boolean | void }) => Promise<RunResult>;
 export type PullRequest = { number: number; head: string; headRef?: string; base: string; author: string; state: string; merged: boolean; autoMergeBy?: string | null;
   autoMerge: boolean; url?: string | null; nodeId?: string };
 export type Findings = { head: string; high: number; medium: number; low: number } | null;
@@ -51,7 +52,8 @@ export const execFile: Run;
 export const GIT_SAFE_ENV: Record<string, string>;
 export const GIT_SAFE_ARGS: string[];
 export function gitEnv(env?: Record<string, string | undefined>): Record<string, string | undefined>;
-export function gitSafe(run: Run, cwd: string, args: string[], env?: Record<string, string | undefined>): Promise<RunResult>;
+export function gitSafe(run: Run, cwd: string, args: string[], env?: Record<string, string | undefined>,
+  o?: { input?: string; timeoutMs?: number; onStdout?: (chunk: Buffer) => boolean | void }): Promise<RunResult>;
 export type KitJudge = { available: boolean; agentAccount: string | null; approvers: string[] | null; dangerous: boolean; dangers: [string, string][]; why: string | null };
 export function kitJudge(o: { store: string; baseSha: string; head: string; run?: Run; python?: string; env?: Record<string, string | undefined> }): Promise<KitJudge>;
 export type Conditions = { login: string; agentAccount: string | null; approvers: string[] | null; required: string[]; loginIsAgent: boolean;

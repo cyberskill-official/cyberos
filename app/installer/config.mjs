@@ -83,7 +83,7 @@ const supabaseRef = (host, user = "") => {
  */
 export const FIELDS = [
   { name: "APP_ORIGIN", expect: "the application's origin, https://<host>[:port] with no path", check: httpsOrigin },
-  { name: "GOOGLE_WORKSPACE_DOMAIN", expect: "the Google Workspace domain people sign in with, e.g. example.org",
+  { name: "GOOGLE_WORKSPACE_DOMAIN", expect: "the Google Workspace domain people sign in with (the part after @ in your work addresses)",
     check: (v) => (isDomain(v.toLowerCase()) ? v.toLowerCase() : null) },
   { name: "ORGANIZATION_NAME", expect: "the organization's name, 1 to 200 characters on one line",
     // eslint-disable-next-line no-control-regex -- a control character is what this check refuses

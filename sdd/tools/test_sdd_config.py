@@ -57,6 +57,7 @@ def agent_problems(cfg):
 class GodKeys(unittest.TestCase):
     def test_defaults_are_off_and_empty(self):
         self.assertEqual(sdd_config.KIT_DEFAULTS["enforcement"]["god_risks_from_dec"], 0)
+        self.assertEqual(sdd_config.KIT_DEFAULTS["enforcement"]["shortcut_paths"], [])
         self.assertEqual(sdd_config.KIT_DEFAULTS["roles"]["agent_account"], "")
         for fallback in (False, True):
             with self.subTest(fallback=fallback):

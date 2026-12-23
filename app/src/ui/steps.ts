@@ -221,7 +221,7 @@ export const PRIMARY_ACTIONS: PrimaryRow[] = [
   { screen: "draft", viewer: "member", when: "your save conflict is open", action: "Continue from current" },
   { screen: "draft", viewer: "member", when: "the Discover tab", action: "Start a discovery" },
   { screen: "discovery", viewer: "member", when: "a question is open", action: "Record answer" },
-  // ponytail: a question and a proposal open at once share the screen, so the queue's proposal item lands behind the answer
+  // shortcut: an open question and a waiting proposal share the screen, so the proposal item lands behind the answer; upgrade when each queue item opens its own place
   { screen: "discovery", viewer: "member", when: "no question is open, a proposal waits", action: "Apply to draft, else load the newest AI proposal, else discard the first" },
   { screen: "package", viewer: "member", when: "the stage's actor", action: "The next step of the stage, as the list of stages says" },
   { screen: "package", viewer: "member", when: "another person takes the next step", action: null },

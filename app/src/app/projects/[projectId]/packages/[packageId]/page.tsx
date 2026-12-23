@@ -40,7 +40,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
   const deliveries = "data" in dl ? dl.data : [];
   const ho = await loadView<HandoffRow[]>("package_handoffs", { p_package: packageId });
   const src = v.package.current_approved_revision ? await loadView<{ revision: { content: { tasks?: Array<{ id: string; title?: string }> } } }>("handoff_source", { p_revision: v.package.current_approved_revision }) : null;
-  // ponytail: one revision_view read per revision for the predecessor pre-fill; a content-only read when packages grow many revisions.
+  // shortcut: one revision_view read for each revision, for the predecessor pre-fill; upgrade when packages have many revisions (one read of the contents only)
   const contents = await Promise.all(v.revisions.map((r) => loadView<{ content: unknown }>("revision_view", { p_revision: r.id })));
   const pv = await loadView<{ drafts: Array<{ draft_id: string; title: string }> }>("project_view", { p_project: projectId });
   // REQ-SRC-07 (5): a progress report loaded from the records shows where it came from (0101 gives package_view the row ids)
