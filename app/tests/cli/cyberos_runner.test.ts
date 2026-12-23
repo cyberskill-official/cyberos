@@ -14,11 +14,12 @@
 // Security-sensitive (key handling and access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { deflateSync } from "node:zlib";
 import { boot, as, ctx, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
@@ -39,11 +40,11 @@ import { POST as declineRoute } from "@/app/api/v1/requests/[requestId]/decline/
 import { GET as requestRoute } from "@/app/api/v1/requests/[requestId]/route";
 import { POST as withdrawalRoute } from "@/app/api/v1/requests/[requestId]/withdrawal/route";
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
-import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
-  reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
-import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
+import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, newReadOnlyFile, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
+  REVIEW_DIFF_MAX, reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
+import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, gitSafe, grantCovers, kitJudge, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
-import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
+import { checkKillAll, dotGit, exportTree, godList, KILL_CHECK_MARK, mergeTree, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, REVIEW_LIMITS, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
 import { main } from "../../cli/cyberos.mjs";
 import { workItemWordsOf } from "@/app/runners/words";
@@ -113,7 +114,8 @@ async function newAgent(name: string): Promise<Agent> {
 /** S (or the project's approver) makes a work item; `plan` is what the coding agent double does. */
 type Plan = { files?: Record<string, string>; calls?: number[]; summary?: string; exit?: number; evidence?: unknown; request?: unknown;
   replaceHead?: boolean; gitConfig?: string[][]; links?: Record<string, string>; after?: Record<string, string>; hardlinks?: Record<string, string>;
-  modes?: Record<string, number>; daemonPid?: string; gitFile?: string; replaceWorktree?: string; renameWorktree?: boolean; progress?: string };
+  modes?: Record<string, number>; daemonPid?: string; gitFile?: string; replaceWorktree?: string; renameWorktree?: boolean; progress?: string; removes?: string[]; repeats?: Record<string, [string, number]>;
+  statusTo?: string };
 const workItem = async (a: Agent, repo: string, plan: Plan, task = "T-EX-01") =>
   (await rpc("create_work_item", [project, a.id, repo, "main", task, JSON.stringify(plan), false, U.stephen, rid()])).work_item.id as string;
 /** A package of `projectId`, made by its approver `by` (R7: the runner reads its project before it submits evidence). */
@@ -171,7 +173,7 @@ function moveBase(fx: Fixture, files: Record<string, string> = {}) {
   const w = join(fx.root, `base-${randomUUID().slice(0, 6)}`);
   execFileSync("git", ["clone", "-q", fx.bare, w]);
   writeFileSync(join(w, "app/base.ts"), `export const t = "${randomUUID()}";\n`);
-  for (const [p, c] of Object.entries(files)) writeFileSync(join(w, p), c);
+  for (const [p, c] of Object.entries(files)) { mkdirSync(dirname(join(w, p)), { recursive: true }); writeFileSync(join(w, p), c); }
   git(w, "add", "-A"); git(w, "commit", "-q", "-m", "base moves"); git(w, "push", "-q", fx.bare, "main");
 }
 
@@ -253,7 +255,8 @@ for (const usd of plan.calls ?? []) {
   say({ event: "model_call", phase: "before", usd: 0 }); if (!(await next()).ok) process.exit(3);
   say({ event: "model_call", phase: "after", usd }); if (!(await next()).ok) process.exit(3);
 }
-const files = Object.entries(plan.files ?? {});
+for (const p of plan.removes ?? []) rmSync(p);
+const files = [...Object.entries(plan.files ?? {}), ...Object.entries(plan.repeats ?? {}).map(([p, [c, n]]) => [p, c.repeat(n)])];
 for (const [p, c] of files) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, c); }
 if (files.length) {
   execFileSync("git", ["add", "-A"]);
@@ -276,6 +279,8 @@ for (const [p, c] of Object.entries(plan.after ?? {})) { mkdirSync(dirname(p), {
 if (plan.replaceWorktree) { const wt = process.cwd(); process.chdir(".."); renameSync(wt, wt + ".old"); symlinkSync(plan.replaceWorktree, wt); }
 // a hostile agent: another real folder in place of the worktree (dev and inode differ)
 if (plan.renameWorktree) { const wt = process.cwd(); process.chdir(".."); renameSync(wt, wt + ".old"); mkdirSync(wt); writeFileSync(wt + "/x.ts", "x"); }
+// what the agent's own git says about its worktree
+if (plan.statusTo) writeFileSync(plan.statusTo, execFileSync("git", ["status", "--porcelain"]));
 const secrets = ${JSON.stringify(["CYBEROS_AGENT_CREDENTIAL", "CYBEROS_CODE_HOST_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CYBEROS_RUNNER_GIT_HOST",
   "SSH_AUTH_SOCK", "EXAMPLE_API_KEY"])}.filter((k) => k in process.env);
 say({ event: "result", summary: plan.summary ?? "work", evidence: plan.evidence, request: plan.request, secrets });
@@ -284,11 +289,12 @@ process.exit(plan.exit ?? 0);
 let agentScript: string;
 
 // ---------- the review session's test double (R2) ----------
-// It reads its first line {review}, and its answer from the file that its argument names: {high, medium, low, calls?}, {exit: n} or
-// {none: true} (no result line). It writes the files that it sees into `seen` of that file's folder.
+// It reads its first line {review}, and its answer from the file that its argument names: {high, medium, low, calls?, sha256?}, {exit: n}
+// or {none: true} (no result line). It gives the SHA-256 of the diff_file that it reads; sha256 takes its place, and null gives none. It writes the files that it sees into `seen` of that file's folder.
 const REVIEW_JS = `
+import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const next = async () => JSON.parse((await lines.next()).value);
@@ -300,6 +306,19 @@ writeFileSync(join(dirname(file), "seen.json"), JSON.stringify({ head: review.he
   files: existsSync("app/a.ts"), secrets: Object.keys(process.env).filter((k) => /TOKEN|CREDENTIAL|API_KEY|SSH_AUTH_SOCK/.test(k)),
   home: process.env.HOME, homeEmpty: readdirSync(process.env.HOME).length === 0, wrapped: process.env.REVIEW_WRAPPED ?? null,
   cwd: process.cwd(), cwdMode: statSync(".").mode & 0o777 }));
+// the whole first line, and each entry of the folder: its kind, its mode and its bytes
+const tree = {};
+const walk = (d) => { for (const n of readdirSync(d || ".")) {
+  const p = d ? d + "/" + n : n, st = lstatSync(p);
+  if (st.isDirectory()) { tree[p] = { kind: "folder", mode: st.mode & 0o777 }; walk(p); }
+  else if (st.isSymbolicLink()) tree[p] = { kind: "link", target: readlinkSync(p) };
+  else tree[p] = { kind: "file", mode: st.mode & 0o777, base64: st.size < 4096 ? readFileSync(p).toString("base64") : null };
+} };
+walk("");
+// the whole diff, as the review session can read it: its mode, its bytes, and if it is in the folder
+const whole = review.diff_file ? { mode: statSync(review.diff_file).mode & 0o777, base64: readFileSync(review.diff_file).toString("base64"),
+  inFolder: review.diff_file.startsWith(process.cwd() + "/") } : null;
+writeFileSync(join(dirname(file), "review.json"), JSON.stringify({ review, tree, whole }));
 appendFileSync(join(dirname(file), "runs.txt"), "1");
 if (a.sleepMs) await new Promise((res) => setTimeout(res, a.sleepMs));
 for (const usd of a.calls ?? []) {
@@ -307,7 +326,8 @@ for (const usd of a.calls ?? []) {
   say({ event: "model_call", phase: "after", usd }); if (!(await next()).ok) process.exit(3);
 }
 if (a.exit !== undefined) process.exit(a.exit);
-if (!a.none) say({ event: "result", review: { high: a.high, medium: a.medium, low: a.low }, summary: "The review session's findings." });
+if (!a.none) say({ event: "result", review: { high: a.high, medium: a.medium, low: a.low,
+  diff_sha256: "sha256" in a ? a.sha256 ?? undefined : createHash("sha256").update(readFileSync(review.diff_file)).digest("hex") }, summary: "The review session's findings." });
 process.exit(0);
 `;
 let reviewScript: string; let signingKey: string; let signingPub: string;
@@ -1418,8 +1438,18 @@ describe("re-review of d303ee0b6: the review wrapper at start, the kill check, .
     const r = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: runFor("REVIEW=1"), env: process.env, config: s.r.config });
     await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_not_isolated\] .*Through isolation\.reviewWrapper: .*read_file/);
     const ok = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: runFor("none"), env: process.env, config: s.r.config });
+    // what an earlier process left: a folder, a file of a diff, and a link. Another entry of the folder stays
+    const root = reviewRoot(s.r.config), outside = mkdtempSync(join(tmpdir(), "cyberos-outside-"));
+    writeFileSync(join(outside, "kept.txt"), "x");
+    mkdirSync(join(root, "review-old", "app"), { recursive: true });
+    writeFileSync(join(root, "review-old.diff"), "x");
+    symlinkSync(outside, join(root, "review-link"));
+    symlinkSync(outside, join(root, "review-old", "app", "link"));
+    writeFileSync(join(root, "other"), "x");
     await expect(startRunner(ok)).resolves.toBeUndefined();
-    expect(statSync(reviewRoot(s.r.config)).mode & 0o777).toBe(0o711);
+    expect(statSync(root).mode & 0o777).toBe(0o711);
+    expect(readdirSync(root)).toEqual(["other"]);
+    expect(readFileSync(join(outside, "kept.txt"), "utf8")).toBe("x");
   });
 
   it("L-2: a killAll that does not end a detached sleeper refuses the start with runner_not_isolated", async () => {
@@ -2387,8 +2417,8 @@ describe("the state audit of the v0.33 code: restarts, the person's stops at the
     s.r.api.heartbeat = async () => { if (reviewing) beats += 1; return beat(); };
     const run = s.r.run;
     s.r.run = async (cmd, args, o) => {
-      // the review session starts after the tar of the head commit: the lease then ends in one second
-      if (cmd === "tar") { reviewing = true; await q(`update work_items set lease_until = now() + interval '1 second' where id = $1`, [id]); }
+      // the review session starts after the diff of the head commit: the lease then ends in one second
+      if (cmd === "git" && args.includes("diff")) { reviewing = true; await q(`update work_items set lease_until = now() + interval '1 second' where id = $1`, [id]); }
       return run(cmd, args, o);
     };
     const post = s.h.host.postComment;
@@ -2779,5 +2809,415 @@ describe("revision v0.34 G1: a failed required check of a dangerous pull request
     const g = githubHost({ token: TOKEN, api: "https://api.example.test", web: "https://code.example.test", fetchImpl });
     expect(await g.statuses("example-org/repo", "c".repeat(40))).toEqual([{ context: REVIEW_CHECK, state: "error" }]);
     expect(await g.checks("example-org/repo", "c".repeat(40))).toEqual([{ id: 9, name: REVIEW_CHECK, status: "completed", conclusion: "failure", started_at: AFTER }]);
+  });
+});
+
+describe("runner-review-folder-attributes: the review session sees each file of the head commit and knows what the diff leaves out (REQ-MERGE-03)", () => {
+  type Entry = { kind: string; mode?: number; base64?: string | null; target?: string };
+  type FirstLine = { head: string; base: string; diff: string; diff_truncated: boolean; diff_file?: string; files_not_in_diff?: { path: string; status: string }[];
+    files_not_in_folder?: { path: string; kind: string; target: string | null }[] };
+  const reviewed = (s: Setup) => JSON.parse(readFileSync(join(s.reviewFile, "..", "review.json"), "utf8")) as { review: FirstLine; tree: Record<string, Entry>;
+    whole: { mode: number; base64: string; inFolder: boolean } | null };
+  /** The diff of the head commit, made by the test itself: each file as text, and no rename. */
+  const diffOf = (s: Setup, r: FirstLine) => execFileSync("git", ["-C", s.fx.bare, "-c", "core.attributesFile=/dev/null", "diff", "--text", "--no-renames", `${r.base}...${r.head}`],
+    { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+  const text = (e: Entry | undefined) => (e?.base64 == null ? null : Buffer.from(e.base64, "base64").toString("utf8"));
+  /** A bare repository with one tree, made from entries, so that a test can hold names that the runner's own commits never have. */
+  const treeOf = (entries: { mode: string; name: string | Buffer; body?: string; id?: string }[], format = "sha1") => {
+    const store = join(mkdtempSync(join(tmpdir(), "cyberos-export-")), "s.git");
+    execFileSync("git", ["init", "-q", "--bare", `--object-format=${format}`, store]);
+    const put = (type: string, input: string | Buffer) => execFileSync("git", ["-C", store, "hash-object", "-t", type, "-w", "--stdin", "--literally"], { input, encoding: "utf8" }).trim();
+    const id = put("tree", Buffer.concat(entries.map((e) => Buffer.concat([Buffer.from(`${e.mode} `), Buffer.from(e.name), Buffer.from([0]),
+      Buffer.from(e.id ?? put("blob", e.body ?? ""), "hex")]))));
+    return { store, id, dir: mkdtempSync(join(tmpdir(), "cyberos-export-dir-")) };
+  };
+
+  it("attributes of the head commit take no file out of the folder and change no byte in it", async () => {
+    const s = await setup();
+    const files = { ".gitattributes": "app/hidden.ts export-ignore\napp/subst.ts export-subst\n*.txt text eol=crlf\napp/id.ts ident\n",
+      "app/hidden.ts": "export const hidden = 1;\n", "app/subst.ts": "// $Format:%H$\n", "app/lines.txt": "a\nb\n", "app/id.ts": "// $Id$\n" };
+    await workItem(s.a, s.fx.repo, { files });
+    await runnerTick(s.r);
+    const { review, tree } = reviewed(s);
+    expect(review.head).toBe(headOf(s));
+    for (const [p, c] of Object.entries(files)) expect([p, text(tree[p])]).toEqual([p, c]);
+    // the folder holds the files of the head commit, and nothing else
+    const names = git(s.fx.bare, "ls-tree", "-r", "--name-only", review.head).split("\n").sort();
+    expect(Object.keys(tree).filter((p) => tree[p].kind !== "folder").sort()).toEqual(names);
+  });
+
+  it("keeps the file modes; a symbolic link and a submodule are not written, and the session gets their names", async () => {
+    const s = await setup();
+    // a submodule of the base branch: the runner keeps it in its commits
+    const w = join(s.fx.root, "sub"), sub = "1".repeat(40);
+    execFileSync("git", ["clone", "-q", s.fx.bare, w]);
+    git(w, "update-index", "--add", "--cacheinfo", `160000,${sub},app/sub`); git(w, "commit", "-q", "-m", "submodule"); git(w, "push", "-q", s.fx.bare, "main");
+    await workItem(s.a, s.fx.repo, { files: { "app/run.sh": "#!/bin/sh\n" }, modes: { "app/run.sh": 0o755 }, links: { "app/out": "/etc/hosts", "app/up": "../../.." } });
+    await runnerTick(s.r);
+    const { review, tree } = reviewed(s);
+    expect(tree["app/run.sh"]).toMatchObject({ kind: "file", mode: 0o755 });
+    expect(tree["app/a.ts"]).toMatchObject({ kind: "file", mode: 0o644 });
+    expect(tree["app"]).toMatchObject({ kind: "folder", mode: 0o755 });
+    expect(Object.values(tree).filter((e) => e.kind === "link")).toEqual([]);
+    expect(Object.keys(tree)).not.toContain("app/sub");
+    expect(review.files_not_in_folder).toEqual([{ path: "app/out", kind: "symbolic_link", target: "/etc/hosts" },
+      { path: "app/sub", kind: "submodule", target: sub }, { path: "app/up", kind: "symbolic_link", target: "../../.." }]);
+  });
+
+  it("the diff shows the lines of a file that git takes as binary, by an attribute or by its content", async () => {
+    const s = await setup();
+    await workItem(s.a, s.fx.repo, { files: { ".gitattributes": "app/attr.ts -diff\n", "app/attr.ts": "export const byAttribute = 1;\n",
+      "app/nul.ts": "export const byContent = 1; //\u0000\n" },
+      // a file that becomes a link (git gives two parts), and a change of a mode only
+      removes: ["app/a.ts"], links: { "app/a.ts": "attr.ts" }, modes: { "sdd/sdd.toml": 0o755 } });
+    await runnerTick(s.r);
+    const { review } = reviewed(s);
+    expect(review.diff).toContain("+export const byAttribute = 1;");
+    expect(review.diff).toContain("+export const byContent = 1;");
+    expect(review.diff).not.toContain("Binary files");
+    expect(review.diff).toMatch(/deleted file mode 100644[\s\S]*new file mode 120000[\s\S]*new mode 100755/);
+    expect(review).toMatchObject({ diff_truncated: false, files_not_in_diff: [] });
+  });
+
+  it("a diff over the limit names each file that it leaves out or cuts, a deleted file included", async () => {
+    const s = await setup();
+    moveBase(s.fx, { "app/z-old.ts": "export const old = 1;\n" });
+    // a line with a carriage return looks like the header of a file to a reader that ends lines there
+    const long: [string, number] = ["x\rdiff --git a/app/z.ts b/app/z.ts\n", REVIEW_DIFF_MAX / 20];
+    await workItem(s.a, s.fx.repo, { files: { "app/b.ts": "export const b = 2;\n", "app/z.ts": "export const z = 1;\n" }, repeats: { "app/c.ts": long }, removes: ["app/z-old.ts"] });
+    await runnerTick(s.r);
+    const { review } = reviewed(s);
+    expect(review.diff_truncated).toBe(true);
+    expect(review.diff.length).toBe(REVIEW_DIFF_MAX);
+    expect(review.files_not_in_diff).toEqual([{ path: "app/c.ts", status: "A" }, { path: "app/z-old.ts", status: "D" }, { path: "app/z.ts", status: "A" }]);
+  });
+
+  it("runner-review-whole-diff: when the diff is cut, the session gets a file with the whole diff, so a removed line and a deleted file are in it", async () => {
+    // case 1: a long file comes first. Case 2: a large binary file comes first, and git shows it as text.
+    for (const first of [{ "app/a-lock.txt": ["0123456789abcdef\n", 14_200] }, { "app/a-logo.png": ["\u0089PNG\u0000\u0001\u0002\n", 40_000] }] as Record<string, [string, number]>[]) {
+      const s = await setup();
+      moveBase(s.fx, { "app/z-guard.ts": "export const guard = () => checkOwner();\n", "app/z-mod.ts": "start();\ncheckAccess();\nwrite();\n" });
+      const id = await workItem(s.a, s.fx.repo, { files: { "app/z-mod.ts": "start();\nwrite();\n" }, repeats: first, removes: ["app/z-guard.ts"] });
+      await runnerTick(s.r);
+      const { review, whole } = reviewed(s);
+      expect(review).toMatchObject({ diff_truncated: true, files_not_in_diff: [{ path: Object.keys(first)[0], status: "A" }, { path: "app/z-guard.ts", status: "D" }, { path: "app/z-mod.ts", status: "M" }] });
+      expect(review.diff).not.toContain("checkAccess");
+      const file = whole && Buffer.from(whole.base64, "base64");
+      expect(file?.equals(diffOf(s, review))).toBe(true);
+      expect(file?.toString("utf8")).toContain("\n-checkAccess();\n");
+      expect(file?.toString("utf8")).toContain("\n-export const guard = () => checkOwner();\n");
+      // the review user reads the file and cannot change it: the runner owns it, and it is not in the folder of the head
+      expect(whole).toMatchObject({ mode: 0o644, inFolder: false });
+      expect(review.diff_file && dirname(review.diff_file)).toBe(realpathSync(reviewRoot(s.r.config)));
+      expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);   // the folder and the file are deleted
+      expect((await itemOf(id)).progress).toMatch(/^\[runner:waiting_checks\]/);
+    }
+  });
+
+  it("runner-review-diff-read: when the diff is cut, a result with no SHA-256 of diff_file, or a wrong one, gives review_failed; the first line does not hold the value", async () => {
+    const long = { repeats: { "app/long.ts": ["// a line of the diff\n", 12_000] as [string, number] } };
+    const wrong = createHash("sha256").update("other bytes").digest("hex");
+    for (const [sha256, why] of [[null, /no diff_sha256/], [wrong, /wrong diff_sha256/], [7, /wrong diff_sha256/]] as const) {
+      const s = await setup();
+      s.answer({ high: 0, medium: 0, low: 0, sha256 });
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, ...long });
+      expect((await runnerTick(s.r)).outcome?.step).toBe("review_failed");
+      const { review, whole } = reviewed(s);
+      expect(review.files_not_in_diff).toHaveLength(1);
+      const right = createHash("sha256").update(Buffer.from(whole!.base64, "base64")).digest("hex");
+      expect(JSON.stringify(review)).not.toContain(right);
+      const { progress } = await itemOf(id);
+      expect(progress).toMatch(why);
+      expect(progress).not.toContain(right);
+      expect(s.h.st.comments).toEqual([]);
+      expect(s.h.log).not.toContain("auto-merge");
+    }
+    // the first line shows the whole diff, so the result needs no value
+    const t = await setup();
+    t.answer({ high: 0, medium: 0, low: 0, sha256: null });
+    await workItem(t.a, t.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(t.r)).outcome?.step).toBe("waiting_checks");
+  });
+
+  it("runner-review-folder-lows-2: the file of the diff closes after a failed write, and only a whole file gets the mode 0644", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cyberos-diff-file-"));
+    const open = () => readdirSync("/dev/fd").length;
+    const before = open();
+    for (let i = 0; i < 40; i += 1) {
+      const f = newReadOnlyFile(join(dir, `failed-${i}`));
+      expect(f.write({ length: 5 } as unknown as Buffer)).toBe(false);   // not bytes, so the write fails
+      expect(f.end(true).error).toMatch(/not writable/);
+    }
+    expect(open() - before).toBeLessThan(20);
+    for (const [whole, mode] of [[true, 0o644], [false, 0o600]] as const) {
+      const p = join(dir, `whole-${whole}`), f = newReadOnlyFile(p);
+      expect(f.write(Buffer.from("ab"))).toBe(true);
+      expect(f.end(whole)).toEqual({ error: null, sha256: createHash("sha256").update("ab").digest("hex") });
+      expect(statSync(p).mode & 0o777).toBe(mode);
+    }
+  });
+
+  it("runner-review-folder-lows-2: a review folder that the runner cannot make is tried again, and then the item ends with review_failed and the reason", async () => {
+    const s = await setup();
+    writeFileSync(reviewRoot(s.r.config), "not a folder");
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    for (let i = 1; i < DELIVER_TRIES; i += 1) await runnerTick(s.r);
+    expect((await itemOf(id)).state).not.toBe("done");
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:review_failed\].*failed 5 times.*EEXIST/s) });
+    expect(existsSync(join(s.reviewFile, "..", "runs.txt"))).toBe(false);
+    expect(s.h.log).not.toContain("auto-merge");
+  });
+
+  it("runner-review-whole-diff: a short diff is also in the file, and a session that fails leaves no file", async () => {
+    const s = await setup();
+    s.answer({ exit: 4 });
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("review_failed");
+    const { review, whole } = reviewed(s);
+    expect(review).toMatchObject({ diff_truncated: false, files_not_in_diff: [] });
+    expect(whole && Buffer.from(whole.base64, "base64").toString("utf8")).toBe(review.diff);
+    expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);
+  });
+
+  it("runner-review-whole-diff: when the runner cannot write the whole diff, no session starts and auto-merge stays off", async () => {
+    /** The path of the file for the review folder that the runner made. */
+    const fileOf = (s: Setup) => join(reviewRoot(s.r.config), `${readdirSync(reviewRoot(s.r.config)).find((n) => !n.endsWith(".diff"))}.diff`);
+    const cases: [string, RegExp, (s: Setup) => void][] = [
+      ["the file cannot be made", /EEXIST/, (s) => { const run = s.r.run; s.r.run = (c, a, o) => { if (a.includes("--raw")) mkdirSync(fileOf(s)); return run(c, a, o); }; }],
+      ["the file is not complete", /not complete/, (s) => { const run = s.r.run; s.r.run = async (c, a, o) => {
+        const out = await run(c, a, o);
+        if (a.includes("diff") && a.includes("--text") && !a.includes("--raw")) truncateSync(fileOf(s), 10);
+        return out;
+      }; }],
+      ["the diff is over the limit", /limit of 200 bytes/, (s) => { s.r.reviewLimits = { ...REVIEW_LIMITS, diff: 200 }; }],
+    ];
+    for (const [name, why, make] of cases) {
+      const s = await setup();
+      make(s);
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, repeats: { "app/long.ts": ["// line\n", 50] } });
+      expect([name, (await runnerTick(s.r)).outcome?.step]).toEqual([name, "review_failed"]);
+      expect(existsSync(join(s.reviewFile, "..", "review.json"))).toBe(false);
+      expect(s.h.st.comments).toEqual([]);
+      expect(s.h.log).not.toContain("auto-merge");
+      const p = (await itemOf(id)).progress;
+      expect(p).toMatch(/^\[runner:review_failed\]/);
+      expect(p).toMatch(why);
+      expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);
+    }
+  });
+
+  it("a limit that stops the folder or the list of changed files ends the item with review_failed: no session, no comment, no auto-merge", async () => {
+    for (const limit of [{ entries: 2 }, { bytes: 64 }, { listed: 0 }]) {
+      const s = await setup();
+      s.r.reviewLimits = { ...REVIEW_LIMITS, ...limit };
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+      expect((await runnerTick(s.r)).outcome?.step).toBe("review_failed");
+      expect(existsSync(join(s.reviewFile, "..", "review.json"))).toBe(false);
+      expect(s.h.st.comments).toEqual([]);
+      expect(s.h.log).not.toContain("auto-merge");
+      expect((await itemOf(id)).progress).toMatch(/^\[runner:review_failed\].*limit/s);
+      expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);   // the folder is deleted
+    }
+  });
+
+  it("exportTree writes no unsafe path and names it; two entries of one name, or an object that is not in the store, give no folder", async () => {
+    const t = treeOf([{ mode: "100644", name: ".GIT", body: "x" }, { mode: "100644", name: "..", body: "x" }, { mode: "100644", name: "a\\b", body: "x" },
+      { mode: "100644", name: Buffer.from([0x66, 0xff]), body: "x" }, { mode: "100644", name: "ok\n.ts", body: "ok" }]);
+    const out = await exportTree({ store: t.store, rev: t.id, dir: t.dir });
+    expect(out).toMatchObject({ failed: null });
+    expect(out.notWritten.map((e) => [e.path, e.kind])).toEqual([[".GIT", "unsafe_path"], ["..", "unsafe_path"], ["a\\b", "unsafe_path"], ["f\uFFFD", "unsafe_path"]]);
+    expect(readdirSync(t.dir)).toEqual(["ok\n.ts"]);
+    expect(readdirSync(dirname(t.dir))).not.toContain("b");
+
+    const twice = treeOf([{ mode: "100644", name: "a.ts", body: "one" }, { mode: "100644", name: "a.ts", body: "two" }]);
+    expect((await exportTree({ store: twice.store, rev: twice.id, dir: twice.dir })).failed).toMatch(/a\.ts/);
+
+    const missing = treeOf([{ mode: "100644", name: "a.ts", id: "2".repeat(40) }]);
+    await expect(exportTree({ store: missing.store, rev: missing.id, dir: missing.dir })).rejects.toThrow(/git/);
+  });
+
+  it("exportTree compares the bytes of each file and each link with the object id, in a sha1 store and in a sha256 store", async () => {
+    for (const format of ["sha1", "sha256"]) for (const mode of ["100644", "120000"]) {
+      const good = treeOf([{ mode, name: "a.ts", body: "one" }, { mode: "100644", name: "b.ts", body: "" }], format);
+      expect(await exportTree({ store: good.store, rev: good.id, dir: good.dir })).toMatchObject({ failed: null });
+      // the store gives other bytes of the same length for the object
+      const bad = treeOf([{ mode, name: "a.ts", body: "one" }], format);
+      const id = execFileSync("git", ["-C", bad.store, "rev-parse", `${bad.id}:a.ts`], { encoding: "utf8" }).trim();
+      const object = join(bad.store, "objects", id.slice(0, 2), id.slice(2));
+      chmodSync(object, 0o644);
+      writeFileSync(object, deflateSync(Buffer.from("blob 3\0two")));
+      await expect(exportTree({ store: bad.store, rev: bad.id, dir: bad.dir })).rejects.toThrow(/bytes/);
+    }
+  });
+
+  it("exportTree writes large and empty files byte for byte", async () => {
+    const big = randomUUID().repeat(20_000);   // more than one chunk of the pipe
+    const t = treeOf([{ mode: "100644", name: "a-empty" }, { mode: "100644", name: "b-big", body: big }, { mode: "100755", name: "c-last", body: "end" }]);
+    expect(await exportTree({ store: t.store, rev: t.id, dir: t.dir })).toEqual({ failed: null, notWritten: [] });
+    expect([readFileSync(join(t.dir, "a-empty"), "utf8"), readFileSync(join(t.dir, "b-big"), "utf8") === big, readFileSync(join(t.dir, "c-last"), "utf8")]).toEqual(["", true, "end"]);
+    expect(statSync(join(t.dir, "c-last")).mode & 0o777).toBe(0o755);
+  });
+
+  it("the diff shows a renamed file as a deleted file and an added file", async () => {
+    const s = await setup();
+    const body = "export const old = 1;\n".repeat(20);
+    moveBase(s.fx, { "app/old.ts": body });
+    await workItem(s.a, s.fx.repo, { files: { "app/renamed.ts": body }, removes: ["app/old.ts"] });
+    await runnerTick(s.r);
+    const { review } = reviewed(s);
+    expect(review.diff).toMatch(/deleted file mode 100644[\s\S]*new file mode 100644/);
+    expect(review.diff).not.toContain("rename from");
+    expect(review.diff.split("\n").filter((l) => l === "-export const old = 1;")).toHaveLength(20);
+  });
+
+  it("the diff shows a submodule that moved, also when .gitmodules and the config of the store tell git to ignore it", async () => {
+    const s = await setup();
+    const [one, two] = ["1".repeat(40), "2".repeat(40)];
+    const w = join(s.fx.root, "sub");
+    const move = (id: string, to: string) => { git(w, "update-index", "--add", "--cacheinfo", `160000,${id},app/sub`); git(w, "commit", "-q", "-m", "submodule"); git(w, "push", "-q", s.fx.bare, `HEAD:refs/heads/${to}`); };
+    execFileSync("git", ["clone", "-q", s.fx.bare, w]);
+    writeFileSync(join(w, ".gitmodules"), '[submodule "app/sub"]\n\tpath = app/sub\n\turl = https://code.example.test/x/y\n\tignore = all\n');
+    git(w, "add", ".gitmodules");
+    move(one, "main"); move(two, "runner/t-ex-01");
+    // git reads no .gitmodules file in a bare store, so the test also sets the config key that has the same effect there
+    const run = s.r.run;
+    s.r.run = async (c, a, o) => {
+      if (a.includes("--raw")) git(a[a.indexOf("-C") + 1], "config", "diff.ignoreSubmodules", "all");
+      return run(c, a, o);
+    };
+    await workItem(s.a, s.fx.repo, { files: ORDINARY });
+    await runnerTick(s.r);
+    const { review } = reviewed(s);
+    expect(review.diff).toContain(`-Subproject commit ${one}`);
+    expect(review.diff).toContain(`+Subproject commit ${two}`);
+  });
+
+  it("a git failure before the review session is tried again, and after DELIVER_TRIES failures the item ends with review_failed", async () => {
+    for (const option of ["--batch", "--raw"]) {
+      const s = await setup();
+      const run = s.r.run;
+      let failures = Infinity;
+      s.r.run = async (c, a, o) => (a.includes(option) && failures-- > 0 ? { code: 128, stdout: "", stderr: "fatal: unable to read the object" } : run(c, a, o));
+      const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
+      await runnerTick(s.r);
+      for (let i = 2; i < DELIVER_TRIES; i += 1) await runnerTick(s.r);
+      expect([option, (await itemOf(id)).state]).not.toEqual([option, "done"]);
+      await runnerTick(s.r);
+      expect(await itemOf(id)).toMatchObject({ state: "done", progress: expect.stringMatching(/^\[runner:review_failed\].*5 times.*unable to read the object/s) });
+      expect(existsSync(join(s.reviewFile, "..", "runs.txt"))).toBe(false);
+      expect(s.h.log).not.toContain("auto-merge");
+      expect(readdirSync(reviewRoot(s.r.config))).toEqual([]);
+
+      // a failure that ends: the next tick reviews the head
+      const t = await setup();
+      const go = t.r.run;
+      let few = DELIVER_TRIES - 1;
+      t.r.run = async (c, a, o) => (a.includes(option) && few-- > 0 ? { code: 128, stdout: "", stderr: "fatal: unable to read the object" } : go(c, a, o));
+      const tid = await workItem(t.a, t.fx.repo, { files: ORDINARY });
+      for (let i = 1; i <= DELIVER_TRIES; i += 1) await runnerTick(t.r);
+      expect(readFileSync(join(t.reviewFile, "..", "runs.txt"), "utf8")).toBe("1");
+      expect((await itemOf(tid)).progress).toMatch(/^\[runner:waiting_checks\]/);
+    }
+  });
+
+  it("kitJudge fails closed when attributes of the base tip take a tool out of the archive", async () => {
+    for (const [tool, want] of [["governed_paths.py", { available: false, dangerous: true }], ["sdd_config.py", { available: false, dangerous: true }],
+      ["records_grammar.py", { available: true, dangerous: true }]] as const) {
+      const fx = fixture();
+      moveBase(fx, { ".gitattributes": `sdd/tools/${tool} export-ignore\n` });
+      const base = git(fx.bare, "rev-parse", "refs/heads/main");
+      moveBase(fx, { "sdd/records/progress.md": "| PRG-1 | x | y | z | w | v |\n" });
+      expect([tool, await kitJudge({ store: fx.bare, baseSha: base, head: git(fx.bare, "rev-parse", "refs/heads/main"), env: process.env })]).toMatchObject([tool, want]);
+    }
+  });
+});
+
+describe("git attributes in the worktree and in the store", () => {
+  /** S's own commit on the base branch, made in the index: no attribute changes a byte of these files on the way in. */
+  const baseBytes = (fx: Fixture, files: Record<string, string>) => {
+    const w = join(fx.root, `bytes-${randomUUID().slice(0, 6)}`);
+    execFileSync("git", ["clone", "-q", fx.bare, w]);
+    for (const [p, c] of Object.entries(files)) {
+      const id = execFileSync("git", ["-C", w, "hash-object", "-w", "--stdin"], { input: c, encoding: "utf8" }).trim();
+      git(w, "update-index", "--add", "--cacheinfo", `100644,${id},${p}`);
+    }
+    git(w, "commit", "-q", "-m", "files with attributes"); git(w, "push", "-q", fx.bare, "main");
+  };
+  const ATTRIBUTED = {
+    ".gitattributes": "* text=auto\n*.id ident\n*.crlf text eol=crlf\n*.old crlf\n*.u16 text working-tree-encoding=UTF-16LE\n*.lf text eol=lf\n",
+    "app/a.id": "// $Id$\n", "app/b.crlf": "a\nb\n", "app/c.auto": "a\nb\n", "app/d.u16": "text\n", "app/e.lf": "a\r\nb\r\n", "app/f.old": "a\nb\n" };
+
+  it("runner-checkout-attributes: a worktree that the agent did not touch gives the tree of its base", async () => {
+    const s = await setup();
+    baseBytes(s.fx, ATTRIBUTED);
+    await workItem(s.a, s.fx.repo, {});
+    expect((await runnerTick(s.r)).outcome?.step).toBe("no_change");
+    expect(s.h.log).not.toContain("push");
+  });
+
+  it("runner-checkout-attributes: the runner's commit holds only the agent's change, and the agent's git shows a clean worktree", async () => {
+    const s = await setup();
+    baseBytes(s.fx, ATTRIBUTED);
+    const statusTo = join(s.fx.root, "status.txt");
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, statusTo });
+    await runnerTick(s.r);
+    expect(git(s.fx.bare, "diff", "--name-only", "main", headOf(s))).toBe("app/b.ts");
+    expect(readFileSync(statusTo, "utf8")).toBe("");
+  });
+
+  it("runner-checkout-attributes: the same when the worktree starts from the runner's branch, whose earlier commit added the attributes", async () => {
+    const s = await setup();
+    s.answer({ high: 0, medium: 0, low: 1 });   // the first item ends with review_findings, and the branch stays
+    await workItem(s.a, s.fx.repo, { after: ATTRIBUTED });
+    expect((await runnerTick(s.r)).outcome?.step).toBe("review_findings");
+    const first = headOf(s);
+    // the first commit holds the bytes that the agent wrote
+    for (const [p, c] of Object.entries(ATTRIBUTED)) expect([p, execFileSync("git", ["-C", s.fx.bare, "cat-file", "blob", `${first}:${p}`], { encoding: "utf8" })]).toEqual([p, c]);
+    const statusTo = join(s.fx.root, "status.txt");
+    await workItem(s.a, s.fx.repo, { files: ORDINARY, statusTo });
+    await runnerTick(s.r);
+    expect(git(s.fx.bare, "log", "-1", "--format=%P", headOf(s))).toBe(first);
+    expect(git(s.fx.bare, "diff", "--name-only", first, headOf(s))).toBe("app/b.ts");
+    expect(readFileSync(statusTo, "utf8")).toBe("");
+  });
+
+  it("runner-review-diff-files: the attributes file of the runner's OS user changes no diff and no merge of the runner or of the kit's tools", async () => {
+    const fx = fixture();
+    const base = git(fx.bare, "rev-parse", "refs/heads/main");
+    const commitOn = (parent: string, files: Record<string, string>) => {
+      const w = join(fx.root, `user-${randomUUID().slice(0, 6)}`);
+      execFileSync("git", ["clone", "-q", fx.bare, w]); git(w, "checkout", "-q", "--detach", parent);
+      for (const [p, c] of Object.entries(files)) writeFileSync(join(w, p), c);
+      git(w, "add", "-A"); git(w, "commit", "-q", "-m", "x"); git(w, "push", "-q", fx.bare, `HEAD:refs/heads/x-${randomUUID().slice(0, 6)}`);
+      return git(w, "rev-parse", "HEAD");
+    };
+    const one = commitOn(base, { "app/a.ts": "export const a = 2;\n" }), two = commitOn(base, { "app/a.ts": "export const a = 3;\n" });
+    const home = mkdtempSync(join(tmpdir(), "cyberos-home-"));
+    mkdirSync(join(home, ".config/git"), { recursive: true });
+    writeFileSync(join(home, ".config/git/attributes"), "*.ts -diff merge=union\n");
+    const env: Record<string, string | undefined> = { ...process.env, HOME: home };
+    delete env.XDG_CONFIG_HOME;
+    const diff = await gitSafe(execFile, fx.bare, ["diff", base, one], env);
+    expect(diff.stdout).toContain("+export const a = 2;");
+    expect(await mergeTree({ store: fx.bare, head: one, base: two, env })).toEqual({ conflict: true });
+    // the kit's function: a merge with a conflict cannot tell, so the pull request is dangerous
+    expect(await kitJudge({ store: fx.bare, baseSha: two, head: one, env })).toMatchObject({ available: true, dangerous: true, dangers: [["cannot-tell", expect.any(String)]] });
+  });
+
+  it("runner-review-folder-attributes: the merge of a moved base reads no merge attribute of the two commits", async () => {
+    // with merge=union git gives no conflict: it keeps the lines of the two sides
+    const s = await setup();
+    baseBytes(s.fx, { ".gitattributes": "*.ts merge=union\n" });
+    const id = await workItem(s.a, s.fx.repo, { files: { ...DANGEROUS, "app/a.ts": "export const a = 2;\n" } });
+    await runnerTick(s.r);
+    const head = headOf(s);
+    await sGrants((await requestsOf(s.a))[0].id);
+    green(s.h, head, s.fx);
+    s.h.st.reviews = [{ login: APPROVER_LOGIN, state: "APPROVED", commit: head }];
+    baseBytes(s.fx, { "app/a.ts": "export const a = 3;\n" });
+    await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:base_conflict\]/) });
+    expect(headOf(s)).toBe(head);
   });
 });

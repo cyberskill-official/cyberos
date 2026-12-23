@@ -53,19 +53,32 @@
 // refusal the agent makes no model call; the runner also ends it (SIGTERM to its process group, then SIGKILL after a grace
 // period). The agent changes files in the worktree; the runner commits the files. The runner ignores other lines.
 // The review session's protocol (R2): the same, with the program of `review` in the config, in a folder with the files of the head
-// commit. Its first line is {"review": {"work_item": {...}, "head": "<sha>", "base": "<sha>", "diff": "...", "diff_truncated": b}}.
-// Its result line is {"event": "result", "review": {"high": n, "medium": n, "low": n}, "summary": "..."}.
+// commit. Its first line is {"review": {"work_item": {...}, "head": "<sha>", "base": "<sha>", "diff": "...", "diff_truncated": b,
+// "diff_file": "<absolute path>", "files_not_in_diff": [{"path": "...", "status": "A" | "M" | "D" | "T"}],
+// "files_not_in_folder": [{"path": "...", "kind": "symbolic_link" | "submodule" | "unsafe_path", "target": "..." | null}]}}.
+// - diff is the start of the diff, cut at REVIEW_DIFF_MAX characters. diff_file is a file with the whole diff: the runner cuts
+//   nothing in it. The file is beside the folder, the review session can read it and cannot change it, and the runner deletes it
+//   together with the folder.
+// - files_not_in_diff names each changed file that `diff` does not show in full. When this list is not empty, the program must read
+//   diff_file: only that file shows the removed lines and the deleted files. Its result must then give diff_sha256: the SHA-256, in
+//   lower-case hexadecimal digits, of the bytes of diff_file. Calculate it in the program, inside the wrapper, from the bytes of the
+//   file as the program reads them, before it changes them to text. The runner compares it with its own value. When
+//   diff_sha256 is missing or different, or when the program exits with a code other than 0, the review fails and the runner does
+//   not merge. The first line never holds this value.
+// - files_not_in_folder names each entry of the head commit that the runner did not write as a file (exportTree).
+// Its result line is {"event": "result", "review": {"high": n, "medium": n, "low": n, "diff_sha256": "<hex>"}, "summary": "..."}.
 // Standard library only, Node 22 or later. Security-sensitive (key handling and access rules): reviewed at high effort.
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
+import { TextDecoder } from "node:util";
 import { apiClient, CliError, refusalText } from "./lib.mjs";
 import { autoMergeOn, execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, REQUEST_STATE, reviewLine, sameLogin } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
-import { checkKillAll, checkSeparateUsers, godList, listsLogin, mergeTree, probeIsolation, reviewHomeEmpty, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
+import { checkKillAll, checkSeparateUsers, exportTree, godList, listsLogin, mergeTree, probeIsolation, REVIEW_LIMITS, reviewHomeEmpty, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
 
 /** The environment variables that hold the runner's two credentials. No program that the runner starts gets them. */
 export const RUNNER_ENV = { credential: "CYBEROS_AGENT_CREDENTIAL", token: "CYBEROS_CODE_HOST_TOKEN" };
@@ -224,6 +237,13 @@ async function fetchRemote(r, h, { branch }) {
   return branch ? (await one(h.branch, refs.branch)).code === 0 : false;
 }
 
+/** The attributes of each path in the worktree of a work item. git reads the file .git/info/attributes before each .gitattributes
+ *  file of the tree. So the attributes of the start commit (the base tip, or the runner's branch with the agent's earlier commits)
+ *  change no byte: no line-end conversion, no $Id$, no filter and no other encoding. The checkout writes the bytes of the commit,
+ *  and the runner commits the bytes of the worktree (snapshotTree). The coding agent's own git reads the same file, so it shows a
+ *  file as changed only when its bytes changed. */
+export const WORKTREE_ATTRIBUTES = "* -text !eol -ident !filter !working-tree-encoding\n";
+
 // ---------- the coding agent ----------
 /** The names of other variables that no program of the runner gets (R1: the coding agent's environment holds no credential,
  *  token or signing key). The operator's wrapper gives the coding agent what it needs, for example its model key. */
@@ -305,7 +325,7 @@ export function newRunner({ api, host, config, token, run = execFile, python = "
   // calls of gitRemote): git and Python get the safe environment of gitSafe on top
   const safeRun = (cmd, args, o = {}) => run(cmd, args, { ...o, env: o.env ?? agentEnv(env) });
   return { api, host, config, token, run: safeRun, python, say, env: agentEnv(env), held: new Map(), restartChecked: false, stopsChecked: false,
-    adopted: new Map(), heartbeatMs: HEARTBEAT_MS, ids: {}, said: {} };
+    adopted: new Map(), heartbeatMs: HEARTBEAT_MS, reviewLimits: REVIEW_LIMITS, ids: {}, said: {} };
 }
 
 /** Runs `fn` while a timer sends the heartbeat every r.heartbeatMs (state audit M-2 of the v0.33 code): the coding agent and the
@@ -569,8 +589,118 @@ async function endAgentProcesses(r) {
 
 /** The environment without HOME (the review session's, M-1 of the review of d303ee0b6). */
 const withoutHome = (env) => { const out = { ...env }; delete out.HOME; return out; };
-/** The longest diff that a review session gets on its first line. The runner cuts a longer diff, and diff_truncated says so. */
+/** The longest diff that a review session gets on its first line. The runner cuts a longer diff, and diff_truncated says so. The
+ *  file diff_file has the whole diff. */
 export const REVIEW_DIFF_MAX = 200_000;
+/** The options of each diff that the review session gets. The commit under review cannot change what the diff shows:
+ *  - `--text`: git shows the lines of each file, also when an attribute or a NUL byte in the content makes the file binary for git.
+ *  - `--no-ext-diff`, `--no-textconv`: git runs no other program for the text of a file.
+ *  - `--no-renames`: each changed file has its own part, and no limit of the rename search applies.
+ *  - `--ignore-submodules=none`: no .gitmodules file and no config key hides a submodule that moved. */
+const REVIEW_DIFF_ARGS = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--no-renames", "--ignore-submodules=none", "--submodule=short"];
+/** The first line of the part of one file in the diff. Each line of a file's content starts with another character. */
+const DIFF_PART = "diff --git ";
+
+/** Writes a new file `path` in parts. The runner owns the file. Another OS user can read the complete file and cannot change it.
+ *  - `write` gives false after an error.
+ *  - `end` always closes the file. `whole` says that each byte came. Only then `end` compares the size of the file with the bytes
+ *    that came, and gives the file its mode 0644. In each other case the mode stays 0600.
+ *  - `end` gives {error, sha256}: why the runner cannot write the file (else null), and the SHA-256 of the bytes that came. */
+export function newReadOnlyFile(path) {
+  let fd = null, size = 0, error = null;
+  const hash = createHash("sha256");
+  const at = (f) => { if (error === null) try { f(); } catch (e) { error = `${path} is not writable: ${e?.code ?? e}`; } return error === null; };
+  at(() => { fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600); });
+  return {
+    write: (b) => at(() => {
+      for (let n = 0; n < b.length;) { const w = writeSync(fd, b, n); if (w <= 0) throw new Error("no byte was written"); n += w; }
+      size += b.length;
+      hash.update(b);
+    }),
+    end(whole) {
+      if (whole) {
+        at(() => { if (fstatSync(fd).size !== size) error = `${path} is not complete`; });
+        at(() => fchmodSync(fd, 0o644));
+      }
+      // not in at(): the file closes after an error too, else a deleted file keeps its disk space until the runner stops
+      if (fd !== null) try { closeSync(fd); } catch (e) { error ??= `${path} is not writable: ${e?.code ?? e}`; }
+      fd = null;
+      return { error, sha256: hash.digest("hex") };
+    },
+  };
+}
+
+/** Counts the lines that start with `mark` in bytes that come in parts. Only "\n" ends a line here: a file can hold other
+ *  characters that end a line. */
+function lineCounter(mark) {
+  const wanted = Buffer.from(`\n${mark}`);
+  let count = 0, rest = Buffer.from("\n");   // the end of the earlier parts, shorter than `wanted`
+  return { count: () => count, push(b) {
+    const all = Buffer.concat([rest, b]);
+    for (let i = all.indexOf(wanted); i >= 0; i = all.indexOf(wanted, i + 1)) count += 1;
+    rest = all.subarray(Math.max(0, all.length - wanted.length + 1));
+  } };
+}
+
+/** The diff `base...head` for the review session, and the changed files that its short form does not show in full.
+ *  - The whole diff goes to the new file `file` as it comes from git, so a large diff does not stay in memory. The runner cuts
+ *    nothing in the file.
+ *  - `diff` is the first REVIEW_DIFF_MAX characters.
+ *  - `missing` names each changed file with no part in `diff`, and the file whose part the limit cuts: {path, status}, with the
+ *    status letter of git (A, M, D or T).
+ *  - `sha256` is the SHA-256 of the file. Only the runner knows it: the session gets the path of the file and not this value.
+ *  Gives {failed, diff, truncated, missing, sha256}. `failed` says why the session cannot get the whole change, else it is null: a limit
+ *  of REVIEW_LIMITS, or a file that the runner cannot write in full. A git command that fails throws. */
+async function reviewDiff(r, h, base, head, file) {
+  const git = (args, onStdout) => gitSafe(r.run, h.store, [...REVIEW_DIFF_ARGS, ...args, `${base}...${head}`, "--"], agentEnv(r.env), { onStdout });
+  const bad = (g) => new RunnerError("git_failed", `git diff of the head commit failed: ${String(g.stderr).trim().split("\n").pop() || "its output is not correct"}`);
+  // the changed files, in the order of the diff
+  const { listed, diff: bytesMax } = r.reviewLimits;
+  const decoder = new TextDecoder();
+  let list = "", fields = 0, over = false;
+  const l = await git(["--raw", "-z", "--abbrev=40"], (d) => {
+    list += decoder.decode(d, { stream: true });
+    for (const b of d) if (b === 0) fields += 1;
+    over = fields > 2 * listed || list.length > (listed + 1) * 5000;   // a path has at most 4096 bytes on the hosts of the runner
+    return !over;
+  });
+  if (over) return { failed: `the change is over the limit of ${listed} changed files` };
+  if (l.code !== 0) throw bad(l);
+  const parts = list.split("\0"), changed = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const m = /^:\d{6} \d{6} [0-9a-f]+ [0-9a-f]+ ([A-Z])\d*$/.exec(parts[i]);
+    if (!m) throw bad(l);
+    changed.push({ path: parts[i + 1], status: m[1] });
+  }
+  const out = newReadOnlyFile(file), parted = lineCounter(DIFF_PART), kept = lineCounter(DIFF_PART);
+  const text = new TextDecoder("utf-8", { ignoreBOM: true });
+  let diff = "", size = 0;
+  let d;
+  try {
+    d = await git([], (b) => {
+      size += b.length;
+      if (size > bytesMax || !out.write(b)) return false;
+      parted.push(b);
+      if (diff.length <= REVIEW_DIFF_MAX) diff += text.decode(b, { stream: true });
+      return true;
+    });
+  } catch (e) { out.end(false); throw e; }   // git did not run: the file closes here too
+  const { error: failed, sha256 } = out.end(d.code === 0 && size <= bytesMax);
+  if (size > bytesMax) return { failed: `the diff is over the limit of ${bytesMax} bytes` };
+  if (failed) return { failed };
+  // git gives a file whose type changed (T) in two parts: the old file deleted, then the new file added
+  const partsOf = (c) => (c.status === "T" ? 2 : 1);
+  if (d.code !== 0 || parted.count() !== changed.reduce((n, c) => n + partsOf(c), 0)) throw bad(d);
+  const truncated = diff.length > REVIEW_DIFF_MAX;
+  if (!truncated) return { failed: null, diff, truncated, missing: [], sha256 };
+  diff = diff.slice(0, REVIEW_DIFF_MAX);
+  kept.push(Buffer.from(diff));
+  let whole = kept.count() - 1;   // the limit cuts the last part
+  let first = 0;
+  while (first < changed.length && whole >= partsOf(changed[first])) { whole -= partsOf(changed[first]); first += 1; }
+  return { failed: null, diff, truncated, missing: changed.slice(first), sha256 };
+}
+
 /** The review session of a head commit (R2).
  *  - The runner ends each process of the agent first. Then it starts a fresh program through the review wrapper
  *    (isolation.reviewWrapper), in a new folder with the files of the head commit (reviewRoot()).
@@ -625,6 +755,28 @@ function makeReviewRoot(r) {
   return root;
 }
 
+/** Deletes each review folder and each file of a diff that an earlier process of the runner left in reviewRoot(). startRunner calls
+ *  it after isolation.killAll ended each process of an earlier review session. rmSync deletes a link and does not follow it. */
+function clearReviewRoot(root) {
+  for (const n of readdirSync(root)) if (n.startsWith("review-")) {
+    try { rmSync(join(root, n), { recursive: true, force: true }); } catch (e) {
+      throw new RunnerError("bad_config", `The runner cannot delete ${join(root, n)}, which an earlier review session left (${e?.code ?? e}).`);
+    }
+  }
+}
+
+/** Runs `f`, a step before the review session of `head`: a git command, or work on the review folder. A failure throws, and the
+ *  runner tries again at the next tick. After DELIVER_TRIES failures for this head, it gives {failed}, so the item ends with
+ *  review_failed. */
+async function beforeReview(h, head, f) {
+  try { return await f(); } catch (e) {
+    h.reviewTries = h.reviewTries ?? {};
+    h.reviewTries[head] = (h.reviewTries[head] ?? 0) + 1;
+    if (h.reviewTries[head] < DELIVER_TRIES) throw e;
+    return { failed: `the steps before the review session failed ${DELIVER_TRIES} times, the last time with: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
 /** Runs the review session of `head` (reviewHead). Gives {counts, summary}, {failed} or {refusal}. */
 async function runReview(r, h, head) {
   await endAgentProcesses(r);
@@ -633,24 +785,28 @@ async function runReview(r, h, head) {
     env: withoutHome(agentEnv(r.env)) }))) {
     return { failed: "the review session's home folder is not empty, or the runner could not read it, so no session started" };
   }
-  const base = await storeBase(r, h);
-  // mkdtemp gives a name that another user cannot guess, and mode 0700
-  const dir = mkdtempSync(join(makeReviewRoot(r), `review-${h.item.id}-`));
-  let ended = false;
+  // mkdtemp gives a name that another user cannot guess, and mode 0700. With the real path, diff_file is also the wrapper's "$PWD.diff".
+  const start = await beforeReview(h, head, async () => ({ base: await storeBase(r, h),
+    dir: mkdtempSync(join(realpathSync(makeReviewRoot(r)), `review-${h.item.id}-`)) }));
+  if (start.failed) return { failed: `no session started: ${start.failed}` };
+  const { base, dir } = start;
+  const diffFile = `${dir}.diff`;   // beside the folder, so it is not one of the files of the head commit
+  let ended = true;   // no process of the session runs yet, so a failure before the session also deletes the folder
   try {
-    // the archive is in the runner's own folder (the store's root), not in the folder that the agent can write
-    const tar = join(resolve(r.config.store), `.review-${randomUUID()}.tar`);
-    try {
-      await must(gitLocal(r, h.store, ["archive", "--format=tar", "-o", tar, head]), "git archive of the head commit");
-      await must(r.run("tar", ["-xf", tar, "-C", dir]), "tar of the head commit");
-    } finally { rmSync(tar, { force: true }); }
-    // the review wrapper's user reads the files; no other user can write in the folder
-    chmodSync(dir, 0o755);
-    const d = await gitLocal(r, h.store, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", `${base}...${head}`]);
-    if (d.code !== 0) throw new RunnerError("git_failed", "git diff of the head commit failed");
-    const diff = d.stdout.length > REVIEW_DIFF_MAX ? d.stdout.slice(0, REVIEW_DIFF_MAX) : d.stdout;
+    // the files come from the tree and the blobs, so no attribute of the head commit changes the folder (exportTree)
+    const files = await beforeReview(h, head, async () => {
+      const out = await exportTree({ store: h.store, rev: head, dir, limits: r.reviewLimits, run: r.run, env: agentEnv(r.env) });
+      // the review wrapper's user reads the files; no other user can write in the folder
+      if (!out.failed) chmodSync(dir, 0o755);
+      return out;
+    });
+    if (files.failed) return { failed: `the review folder is not complete, so no session started: ${files.failed}` };
+    const d = await beforeReview(h, head, () => reviewDiff(r, h, base, head, diffFile));
+    if (d.failed) return { failed: `the review session cannot get the whole diff, so no session started: ${d.failed}` };
+    ended = false;
     const ran = await withHeartbeat(r, () => runAgent({ argv: [...r.config.isolation.reviewWrapper, ...r.config.review], cwd: dir, item: h.item,
-      env: withoutHome(agentEnv(r.env)), first: { review: { work_item: h.item, head, base, diff, diff_truncated: diff.length < d.stdout.length } },
+      env: withoutHome(agentEnv(r.env)), first: { review: { work_item: h.item, head, base, diff: d.diff, diff_truncated: d.truncated,
+        diff_file: diffFile, files_not_in_diff: d.missing, files_not_in_folder: files.notWritten } },
       onSpend: (_phase, usd) => spendFor(r, h, usd) }));
     await endAgentProcesses(r);
     ended = true;
@@ -660,11 +816,15 @@ async function runReview(r, h, head) {
     if (ran.refusal || ran.code !== 0 || !c || !count(c.high) || !count(c.medium) || !count(c.low)) {
       return { failed: ran.refusal ?? (ran.code !== 0 ? `the review session exited with code ${ran.code}` : "the review session gave no result") };
     }
+    // the counts are for the whole change only when the program read the whole diff (REQ-MERGE-03)
+    if (d.missing.length && c.diff_sha256 !== d.sha256) {
+      return { failed: `the review session's result ${c.diff_sha256 === undefined ? "has no diff_sha256" : "has a wrong diff_sha256"}, so nothing shows that it read the whole diff in diff_file` };
+    }
     const summary = typeof ran.result.summary === "string" ? ran.result.summary.slice(0, 60_000) : "";
     return { counts: { high: c.high, medium: c.medium, low: c.low }, summary };
   } finally {
-    // the runner deletes the folder only when no process of the session remains
-    if (ended) rmSync(dir, { recursive: true, force: true });
+    // the runner deletes the folder and the file of the diff only when no process of the session remains
+    if (ended) for (const p of [diffFile, dir]) rmSync(p, { recursive: true, force: true });
   }
 }
 
@@ -811,6 +971,8 @@ async function workOn(r, h) {
     const made = lstatSync(h.worktree);
     h.worktreeId = { dev: made.dev, ino: made.ino };
     await must(r.run("git", ["init", "-q", h.worktree], { env: gitEnv(agentEnv(r.env)) }), "git init of the worktree");
+    mkdirSync(join(h.worktree, ".git", "info"), { recursive: true });
+    writeFileSync(join(h.worktree, ".git", "info", "attributes"), WORKTREE_ATTRIBUTES);
     await must(gitLocal(r, h.worktree, ["fetch", "-q", "--no-tags", "--no-write-fetch-head", h.store, `+${hasBranch ? refs.branch : refs.base}:refs/heads/${h.branch}`]), "git fetch into the worktree");
     await must(gitLocal(r, h.worktree, ["checkout", "-q", h.branch]), "git checkout");
     if (await reportStep(r, h, "working")) { h.phase = "not_started"; return { step: "may_not_write" }; }
@@ -1145,7 +1307,7 @@ export async function startRunner(r) {
   const sep = await checkSeparateUsers({ wrapper: iso.wrapper, reviewWrapper: iso.reviewWrapper, node: iso.node ?? "node", run: r.run, env: agentEnv(r.env),
     reviewEnv: withoutHome(agentEnv(r.env)) });
   if (!sep.ok) throw new RunnerError("runner_not_isolated", `${MERGE_STEPS.runner_not_isolated.text} ${sep.why}.`);
-  makeReviewRoot(r);
+  clearReviewRoot(makeReviewRoot(r));
   if (!existsSync(r.config.signing.key)) throw new RunnerError("bad_config", "The signing key file of the config does not exist.");
   const login = await loginOf(r);
   if (!login) throw new RunnerError("no_login", "The runner cannot read its code-host login.");
