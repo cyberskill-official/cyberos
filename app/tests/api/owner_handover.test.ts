@@ -234,7 +234,8 @@ describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 p
     for (const x of above) for (const k of fks) if (k.child === x) above.add(k.parent);
     const removes = (n: string) => [...above].some((x) => new RegExp(`\\bdelete from ${x}\\b`).test(text.get(n)!));
     // dynamic SQL that is no read can write each table
-    const dynamic = (n: string) => fns.some((f) => { const t = tokens(f.src); return f.name === n && t.some((x, i) => x.v === "execute" && !dynamicRead(t, i)); });
+    const dynamicFns = new Set(fns.filter((f) => { const t = tokens(f.src); return t.some((x, i) => x.v === "execute" && !dynamicRead(t, i)); }).map((f) => f.name));
+    const dynamic = (n: string) => dynamicFns.has(n);
     const ops = (await q(`select name, fn, god_changes_owner(name) as says from god_operations()`)).rows as { name: string; fn: string | null; says: boolean }[];
     const can = ops.filter((o) => o.fn && [...reach(g, o.fn)].some((n) => owner(n) || removes(n) || dynamic(n))).map((o) => o.name).sort();
     expect(can).toEqual(["god_change", "god_delete", "hand_over_org_admin"]);
