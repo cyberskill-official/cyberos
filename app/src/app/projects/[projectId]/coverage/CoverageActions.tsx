@@ -28,7 +28,7 @@ export function CoverageActions({ projectId, units, isApprover, primary = false 
         <select aria-label="Eligibility" value={elig} onChange={(e) => setElig(e.target.value)}>{["eligible", "ineligible", "retired", "unavailable"].map((c) => <option key={c}>{c}</option>)}</select></p>
       {options.length === 1 && <p><small>This unit is generated; only the approver takes a unit out of generated scope.</small></p>}
       <div><input aria-label="Rationale" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="rationale" className="app-w-md" />{" "}
-        <button disabled={busy || !unit.trim() || !why.trim()} {...(primary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/projects/${projectId}/coverage`, body: { unit, classification: cls, rationale: why, eligibility: elig } }, "Recorded.",
+        <button disabled={busy || !unit.trim() || !why.trim()} {...(primary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/projects/${projectId}/coverage`, key: "coverage", body: { unit, classification: cls, rationale: why, eligibility: elig } }, "Recorded.",
           { onOk: () => { setUnit(""); setWhy(""); } })}>Record the unit</button></div>
       {region}
     </Panel>

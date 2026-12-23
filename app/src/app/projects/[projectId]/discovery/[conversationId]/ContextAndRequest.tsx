@@ -189,12 +189,12 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const cancel = () => guard(async () => {
     if (!followedId) return;
     s.begin();
-    await cancelRequest(followedId, { call, setJob, say: s.say, fail: s.fail, cancel: (id) => send({ url: `/api/v1/inference/jobs/${id}/cancel`, body: {} }) });
+    await cancelRequest(followedId, { call, setJob, say: s.say, fail: s.fail, cancel: (id) => send({ url: `/api/v1/inference/jobs/${id}/cancel`, key: `job-cancel:${id}`, body: {} }) });
   });
 
   const add = () => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, stateful: true, body: { refType, refId } });
+    const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, key: "context-add", stateful: true, body: { refType, refId } });
     if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
     const b = r.data as { selection_id: string; content_sha256: string };
     setSelections((cur) => [...cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 }]); s.say(`Selected ${refType}:${refId} as context.`);
@@ -202,7 +202,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   // the route reads the request id from the query string (a DELETE has no body)
   const remove = (id: string) => guard(async () => {
     s.begin();
-    await removeSelection(id, { remove: (x) => send({ url: `/api/v1/conversations/${conversationId}/context/${x}`, stateful: true, body: {}, method: "DELETE", idIn: "query" }),
+    await removeSelection(id, { remove: (x) => send({ url: `/api/v1/conversations/${conversationId}/context/${x}`, key: `context-remove:${x}`, stateful: true, body: {}, method: "DELETE", idIn: "query" }),
       setSelections, say: s.say, fail: s.fail });
   });
   const request = () => guard(async () => {
@@ -210,7 +210,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     s.begin();
     // the route stores a refused request (402 cap, 423 paused or no key) under its id: a captured answer ends the intent, so a
     // click after AI resumes or a key is saved sends a new request (REC-AUDIT-006 review round 1, H-1)
-    const r = await send({ url: `/api/v1/inference/requests`, body: { conversationId, profileId: null },
+    const r = await send({ url: `/api/v1/inference/requests`, key: "inference-request", body: { conversationId, profileId: null },
       settled: (x) => inferenceSettled(x as Resp) });
     const o = composeOutcome<InferenceRequestResult>(r);
     if (o.kind === "message") { s.fail(o.message); return; }

@@ -2,7 +2,7 @@
 // shared by client components and server pages, so each state is tested without a browser. Refusals are worded by @/ui/refusal
 // (T-PILOT01-09, AC-55): one sentence saying what to do, the code in a detail.
 import type { ReactNode } from "react";
-import { refusal } from "@/ui/refusal";
+import { idUsedAgain, refusal } from "@/ui/refusal";
 import type { InferenceAllowance } from "@/domain/inference";
 
 // ---------- AI unavailable states (F-055) ----------
@@ -58,7 +58,7 @@ export function applyRemoval<S extends { id: string }>(selections: S[], id: stri
 export type Gate2Refusal = { kind: "stale"; message: string; cited: string; current: string | null } | { kind: "decided"; message: string } | { kind: "message"; message: ReactNode };
 export function gate2Refusal(r: Resp, cited: string, current: string | null): Gate2Refusal {
   if (r?.status === 412) return { kind: "stale", message: field(r.data, "message") ?? "the subject changed", cited, current };
-  if (r?.status === 409) {
+  if (r?.status === 409 && !idUsedAgain(r)) {   // the conflict of a request id used again has its own words (T-STATE02-08)
     const d = r.data;
     return { kind: "decided", message: `Already decided: ${field(d, "verdict") ?? "decided"} by the project approver at ${field(d, "decided_at") ?? "an earlier time"}. Retries manufacture nothing.` };
   }
@@ -80,7 +80,7 @@ function isCaptured(d: unknown): boolean {
 
 export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: T } | { kind: "message"; message: ReactNode } {
   if (!r) return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
-  if (r.status === 409) return { kind: "message", message: "An AI request for this conversation is already waiting or running." };
+  if (r.status === 409 && !idUsedAgain(r)) return { kind: "message", message: "An AI request for this conversation is already waiting or running." };
   if ([202, 402, 423].includes(r.status) && isCaptured(r.data)) return { kind: "result", result: r.data as T };
   return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
 }
@@ -125,25 +125,29 @@ export function intentIds(fresh: () => string) {
  *  intent: the state that the screen showed has changed. useAction gives each call a default version: the count of the area's
  *  successes. A call that can come back to the same body after a change (`stateful`) adds the page's read id.
  *  A call gives its own version only when one intent spans more than one success (a chain).
- *  `key`: what names the intent in place of the body. Give it when the body changes for one intent (a form that a person edits
- *  after a lost answer) or when the body is too large to keep (an archive: a digest of it). The server compares the inputs of
- *  each request with those that it recorded for the id (migration 0230): the same inputs get its first answer; other inputs,
- *  when it recorded a request, get a refusal (409, core:invariant), and nothing changes. */
+ *  `key`: what names the intent in place of the method, the route and the body: the act of one form (spec REQ-UI-03 (7);
+ *  T-STATE02-08). A form keeps one request id for its act until the server records its answer (`settled`), so after a lost
+ *  answer a changed resend uses the same id, also when it names another target. A row of a list with its own button is its own
+ *  form, so its key holds the row's id. The server compares the inputs of each request with those that it recorded for the id
+ *  (migration 0230): the same inputs get its first answer; other inputs, when it recorded a request, get the conflict
+ *  (idUsedAgain), which ends the intent, and the screen asks for a reload. When it recorded nothing, the changed request is
+ *  recorded as usual. */
 export type IntentCall = { url: string; body: Record<string, unknown>; method?: string; idIn?: "query";
   settled?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean; version?: number | string; key?: string };
 
 /** Sends each request with the request id of its intent (DEC-248 clause 5; REC-AUDIT-006 UI-1). The intent is the method, the
- *  route and the body (or `key`), and `version` when given. Two sends of one intent before an answer, or a retry after no answer
- *  or a refusal, use the same id, so the server records the intent once and replays its answer. A success ends the intent (or
- *  what `settled` says): the next send of the same body is new. */
+ *  route and the body (or `key` alone), and `version` when given. Two sends of one intent before an answer, or a retry after no
+ *  answer or a refusal, use the same id, so the server records the intent once and replays its answer. A success ends the intent
+ *  (or what `settled` says), and so does the conflict of an id used again: the next send is new. */
 export function intentSender<R extends { ok: boolean }>(intents: ReturnType<typeof intentIds>, fetcher: (url: string, body?: unknown, method?: string) => Promise<R>) {
   return async (c: IntentCall): Promise<R> => {
-    const key = JSON.stringify([c.method ?? "POST", c.url, c.key ?? c.body, ...(c.version === undefined ? [] : [c.version])]);
+    const key = JSON.stringify([...(c.key === undefined ? [c.method ?? "POST", c.url, c.body] : ["key", c.key]), ...(c.version === undefined ? [] : [c.version])]);
     const id = intents.id(key);
     const r = c.idIn === "query"
       ? await fetcher(`${c.url}${c.url.includes("?") ? "&" : "?"}requestId=${encodeURIComponent(id)}`, undefined, c.method ?? "POST")
       : await fetcher(c.url, { ...c.body, requestId: id }, c.method ?? "POST");
-    intents.answered(key, c.settled ? c.settled(r) : r.ok);
+    // the conflict of an id used again with other inputs also ends the intent: the server keeps its first request (T-STATE02-08)
+    intents.answered(key, (c.settled ? c.settled(r) : r.ok) || idUsedAgain(r as unknown as Resp));
     return r;
   };
 }

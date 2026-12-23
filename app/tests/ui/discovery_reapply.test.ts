@@ -39,8 +39,8 @@ describe("a retried apply replays, it does not propose and apply a second time (
   it("the screen keeps one request id per call of an intent and drops them once the server decided the apply", () => {
     // both calls go through the hook's intent form (T-STATE02-02 review M-3): the propose intent does not end on its own success,
     // and its version is the count of decided applies; the apply intent ends when the server decided it (applied or conflicted)
-    expect(src).toMatch(/const p = await send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/proposals`, body: \{ baseVersion: base, content, source: "manual" \},\s*version: decided\.current, settled: \(\) => false \}\);/);
-    expect(src).toMatch(/const a = await send\(\{ url: `\/api\/v1\/proposals\/\$\{id\}\/apply`, body: c\.body, settled: \(x\) => x\.ok \|\| x\.status === 409 \}\);/);
+    expect(src).toMatch(/const p = await send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/proposals`, key: "proposal", body: \{ baseVersion: base, content, source: "manual" \},\s*version: decided\.current, settled: \(\) => false \}\);/);
+    expect(src).toMatch(/const a = await send\(\{ url: `\/api\/v1\/proposals\/\$\{id\}\/apply`, key: `proposal-apply:\$\{id\}`, body: c\.body, settled: \(x\) => x\.ok \|\| x\.status === 409 \}\);/);
     expect(src).toMatch(/if \(a\?\.ok \|\| a\?\.status === 409\) decided\.current \+= 1;/);
     expect(src).toMatch(/if \(!keepsLoaded\(a\)\) setAiLoaded\(null\);/);   // keepsLoaded: the rule, a tested function (fccd8aed0)
     expect(src).not.toMatch(/requestId/);

@@ -4836,7 +4836,7 @@ begin
   v_sha := request_sha256();
   if v_log.operation <> p_op or v_log.actor_id <> p_user or v_log.response->>'job_id' is distinct from p_job::text
      or (v_log.args_sha256 is not null and v_sha is not null and v_log.args_sha256 <> v_sha) then
-    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another operation' using errcode = 'P0001';
+    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another operation' using errcode = 'CY409';
   end if;
   return v_log.response;
 end $function$;
@@ -14699,7 +14699,7 @@ begin
   v_sha := request_sha256();
   if v_log.operation is distinct from p_op or v_log.actor_id is distinct from p_actor
      or (v_log.args_sha256 is not null and v_sha is not null and v_log.args_sha256 <> v_sha) then
-    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another request' using errcode = 'P0001';
+    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another request' using errcode = 'CY409';
   end if;
   return v_log.response;
 end $function$;

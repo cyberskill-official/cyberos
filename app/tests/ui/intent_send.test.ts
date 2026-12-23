@@ -81,8 +81,8 @@ describe("the discovery screen sends through the shared hook (UI-1)", () => {
   it("ContextAndRequest: add, remove, request and cancel go through send; remove sends its id in the query", () => {
     const s = src(...DISC, "ContextAndRequest.tsx");
     for (const fn of ["add", "remove", "request", "cancel"]) expect(s, fn).toMatch(new RegExp(`const ${fn} = \\([^)]*\\) => guard\\(async \\(\\) => \\{`));
-    expect(s).toMatch(/send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/context\/\$\{x\}`, stateful: true, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
-    expect(s).toMatch(/cancel: \(id\) => send\(\{ url: `\/api\/v1\/inference\/jobs\/\$\{id\}\/cancel`, body: \{\} \}\)/);
+    expect(s).toMatch(/send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/context\/\$\{x\}`, key: `context-remove:\$\{x\}`, stateful: true, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
+    expect(s).toMatch(/cancel: \(id\) => send\(\{ url: `\/api\/v1\/inference\/jobs\/\$\{id\}\/cancel`, key: `job-cancel:\$\{id\}`, body: \{\} \}\)/);
   });
 });
 
@@ -112,7 +112,7 @@ describe("a refusal the server stored under the request id ends the intent (revi
   });
   it("the AI request section passes that test to send", () => {
     const code = src("app", "projects", "[projectId]", "discovery", "[conversationId]", "ContextAndRequest.tsx");
-    expect(code).toMatch(/url: `\/api\/v1\/inference\/requests`, body: \{ conversationId, profileId: null \},\s*settled: \(x\) => inferenceSettled\(x as Resp\) \}/);
+    expect(code).toMatch(/url: `\/api\/v1\/inference\/requests`, key: "inference-request", body: \{ conversationId, profileId: null \},\s*settled: \(x\) => inferenceSettled\(x as Resp\) \}/);
   });
   // R2-L3: the one test, directly
   it("inferenceSettled: a success or a captured refusal is settled; no answer, a 409 or an uncaptured refusal is not", () => {
@@ -139,6 +139,6 @@ describe("Mark ready: a blocked answer ends the intent (R2-L2)", () => {
   });
   it("RevisionActions passes that test to send", () => {
     const code = src("app", "projects", "[projectId]", "packages", "[packageId]", "revisions", "[revisionId]", "RevisionActions.tsx");
-    expect(code).toMatch(/url: `\/api\/v1\/revisions\/\$\{rev\.id\}\/ready`, body: \{ subjectSha256: subject \},[^}]*settled: \(x\) => x\.ok \|\| x\.status === 422 \}/);
+    expect(code).toMatch(/url: `\/api\/v1\/revisions\/\$\{rev\.id\}\/ready`, key: "ready", body: \{ subjectSha256: subject \},[^}]*settled: \(x\) => x\.ok \|\| x\.status === 422 \}/);
   });
 });

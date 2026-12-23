@@ -29,6 +29,10 @@
 --   make a new id for each save.
 --   Limit: a change of the form of the hash (its version, a path, KEY_ROUTE_FIELDS) makes a correct retry across that deploy a
 --   conflict, for as long as a client keeps an id (a browser tab, a runner process). See requestHashInputs.ts.
+-- The conflict has its own SQLSTATE, CY409 (T-STATE02-08; review of fd579988a, point 5): `[core:invariant]` is the code of
+-- many refusals, so the API layer reads the SQLSTATE, not the words, and answers `conflict: "request_id_reused"` beside the code
+-- (app/src/domain/errors.ts REQUEST_ID_REUSED). The class CY is not a class of PostgreSQL, and PostgREST answers it as any
+-- raised error. A handler that catches raise_exception (P0001) does not catch it; `raise;` keeps it.
 -- ops_request_hash() gives the hash of the call back, for the health probe: its `request_hash` check fails when the header does
 -- not reach SQL (a proxy or a client that drops it), because then every replay would keep the old rule with no sign.
 -- The signatures and the bodies of the writers do not change.
@@ -70,7 +74,7 @@ begin
   v_sha := request_sha256();
   if v_log.operation is distinct from p_op or v_log.actor_id is distinct from p_actor
      or (v_log.args_sha256 is not null and v_sha is not null and v_log.args_sha256 <> v_sha) then
-    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another request' using errcode = 'P0001';
+    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another request' using errcode = 'CY409';
   end if;
   return v_log.response;
 end $function$;
@@ -85,7 +89,7 @@ begin
   v_sha := request_sha256();
   if v_log.operation <> p_op or v_log.actor_id <> p_user or v_log.response->>'job_id' is distinct from p_job::text
      or (v_log.args_sha256 is not null and v_sha is not null and v_log.args_sha256 <> v_sha) then
-    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another operation' using errcode = 'P0001';
+    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another operation' using errcode = 'CY409';
   end if;
   return v_log.response;
 end $function$;

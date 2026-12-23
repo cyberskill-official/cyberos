@@ -24,7 +24,7 @@ function AssessControl({ projectId, submissionId, submissionSha, criterion, atta
       <select aria-label={`Verdict on ${criterion}`} value={verdict} onChange={(e) => setVerdict(e.target.value)}>{ASSESSMENT_VERDICTS.map((v) => <option key={v} value={v}>{assessmentText(v)}</option>)}</select>{" "}
       <input aria-label={`Rationale for ${criterion}`} value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" className="app-w-full" />{" "}
       <button {...(primary ? PRIMARY : {})} disabled={busy || !rationale.trim()}
-        onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/assessments`, body: { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale } }, "Assessment recorded.", { onOk: () => setRationale("") })}>Record the assessment of {criterion}</button>
+        onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/assessments`, key: "assessment", body: { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale } }, "Assessment recorded.", { onOk: () => setRationale("") })}>Record the assessment of {criterion}</button>
       {attachments.length > 0 && <div><small>{attachments.length === 1 ? "Attachment: " : "Attachments: "}</small>{attachments.map((sha) => <EvidenceLink key={sha} projectId={projectId} sha={sha} criterion={criterion} />)}</div>}
       {region}
     </div>

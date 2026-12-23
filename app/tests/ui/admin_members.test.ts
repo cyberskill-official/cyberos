@@ -25,12 +25,12 @@ describe("S's removal control on the Organization screen (AC-82)", () => {
     expect(html).toMatch(/<div role="status"[^>]*><\/div><div role="alert"/);   // the result's live regions
   });
   it("sends through the shared action hook to S's route, with the hook's intent id (no rid() per click)", () => {
-    expect(roles).toContain('run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, stateful: true, body: {}, method: "DELETE" }');
+    expect(roles).toContain('run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, key: `member-remove:${projectId}:${m.user_id}`, stateful: true, body: {}, method: "DELETE" }');
   });
   it("the People tab's approver removal sends through the same hook, whose refusal() shows a team code's sentence", () => {
     const panel = src.slice(src.indexOf("export function ProjectAdminPanel"));
     expect(panel).toMatch(/const \{ run, region, busy \} = useAdminAction\(\)/);
-    expect(panel).toContain('run({ url: `/api/v1/projects/${projectId}/members/${m.user_id}`, stateful: true, body: {}, method: "DELETE", idIn: "query" }');   // the intent form (T-STATE02-02)
+    expect(panel).toContain('run({ url: `/api/v1/projects/${projectId}/members/${m.user_id}`, key: `member-remove:${projectId}:${m.user_id}`, stateful: true, body: {}, method: "DELETE", idIn: "query" }');   // the intent form (T-STATE02-02)
   });
   // w1f1 review L3: the removal step was tested only as source; it is rendered here with the step open
   it("an open removal states the removal, then offers the named Remove and a Cancel; the destructive button does not take focus", () => {

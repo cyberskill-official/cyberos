@@ -12,7 +12,7 @@ import { ContextAndRequest, type ContextSelection, type OpenJob } from "./Contex
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { applyDisabled, type Resp } from "@/ui/outcomes";
-import { refusal } from "@/ui/refusal";
+import { idUsedAgain, refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
 
@@ -86,22 +86,22 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   const submitAnswer = () => guard(async () => {
     if (!loaded?.question) return;
     s.begin();
-    const r = await send({ url: `/api/v1/questions/${loaded.question.question_id}/answer`, body: { text: answer } });
+    const r = await send({ url: `/api/v1/questions/${loaded.question.question_id}/answer`, key: `answer:${loaded.question.question_id}`, body: { text: answer } });
     if (r.ok) { setAnswer(""); await done("Answer recorded."); } else s.fail(refused("Not recorded", r));
   });
   const queueQuestion = () => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/conversations/${conversationId}/questions`, body: { text: newQ, source: "manual" } });
+    const r = await send({ url: `/api/v1/conversations/${conversationId}/questions`, key: "question-add", body: { text: newQ, source: "manual" } });
     if (r.ok) { setNewQ(""); await done("Question queued."); } else s.fail(refused("Question not queued", r));
   });
   const addAssumption = () => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/conversations/${conversationId}/assumptions`, body: { text: newA, source: "manual" } });
+    const r = await send({ url: `/api/v1/conversations/${conversationId}/assumptions`, key: "assumption-add", body: { text: newA, source: "manual" } });
     if (r.ok) { setNewA(""); await done("Assumption added."); } else s.fail(refused("Assumption not recorded", r));
   });
   const setAssumption = (id: string, status: "confirmed" | "retracted") => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/assumptions/${id}`, stateful: true, body: { status }, method: "PATCH" });
+    const r = await send({ url: `/api/v1/assumptions/${id}`, key: `assumption:${id}:${status}`, stateful: true, body: { status }, method: "PATCH" });
     if (r.ok) await done(`Assumption ${status}.`); else s.fail(refused(`Assumption not ${status}`, r));
   });
   // the button that loads disables itself (the box now holds text), so focus goes to the box and the result is announced (REQ-UI-01)
@@ -130,17 +130,18 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     const c = applyCall(loadedToApply(aiLoaded, aiProposals), content);
     let id = c.proposalId;
     if (c.propose) {
-      const p = await send({ url: `/api/v1/conversations/${conversationId}/proposals`, body: { baseVersion: base, content, source: "manual" },
+      const p = await send({ url: `/api/v1/conversations/${conversationId}/proposals`, key: "proposal", body: { baseVersion: base, content, source: "manual" },
         version: decided.current, settled: () => false });
       if (!p?.ok) { s.fail(refused("Not proposed", p)); return; }
       id = (p.data as { proposal_id: string }).proposal_id;
     }
-    const a = await send({ url: `/api/v1/proposals/${id}/apply`, body: c.body, settled: (x) => x.ok || x.status === 409 });
+    const a = await send({ url: `/api/v1/proposals/${id}/apply`, key: `proposal-apply:${id}`, body: c.body, settled: (x) => x.ok || x.status === 409 });
     // an apply the server answered has ended an AI proposal whatever the answer (applied, conflicted or refused): the id is dropped
     // and the page reads the list again; an apply that got no answer keeps it, so the retry replays the same apply
     if (!keepsLoaded(a)) setAiLoaded(null);
     if (a?.ok || a?.status === 409) decided.current += 1;
-    if (a?.status === 409) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); s.fail("Not applied: someone saved a newer draft version (both are shown below)."); if (!c.propose) router.refresh(); return; }
+    // a request id used again with other inputs is not a draft conflict: it ends the chain and gives the reload words (T-STATE02-08)
+    if (a?.status === 409 && !idUsedAgain(a)) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); s.fail("Not applied: someone saved a newer draft version (both are shown below)."); if (!c.propose) router.refresh(); return; }
     // only an answer refreshes the page: no answer keeps the page's read, so a retry sends the same id (round 3, H-1)
     if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose && a?.status !== 0) router.refresh(); return; }
     const v = (a.data as { version: number }).version;
@@ -149,7 +150,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   // REQ-J02-07: the refreshed page no longer lists it, so focus goes to the message announcing the result (REQ-UI-01)
   const discard = (x: ListedProposal) => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, body: {} });
+    const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, key: `proposal-discard:${x.id}`, body: {} });
     if (r.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
     else { s.fail(refused("Not discarded", r)); if (r.status !== 0) router.refresh(); }   // only an answer refreshes (H-1)
   });

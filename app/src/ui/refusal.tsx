@@ -40,9 +40,19 @@ export function codeOf(data: unknown, kind: string): string | null {
   return reason?.startsWith(`${kind}:`) ? reason.slice(kind.length + 1) : null;
 }
 
+/** The conflict of a request id used again with another operation, another actor or other inputs (migration 0230; spec
+ *  REQ-UI-03 (7), T-STATE02-08): the server recorded a first request under the id and refuses the changed one (409), so nothing is
+ *  recorded twice. The answer names it with `conflict: "request_id_reused"`, read here, never from its words. */
+export function idUsedAgain(r: { status?: number; data?: unknown } | null): boolean {
+  return !!r && r.status === 409 && str(r.data, "conflict") === "request_id_reused";
+}
+/** What the screen says on that conflict: the first request was saved, and a reload shows what was saved. */
+export const ID_USED_AGAIN = "Your first request was saved, and this changed one was not; reload the page to see what was saved.";
+
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
+  if (idUsedAgain(r)) return ID_USED_AGAIN;
   // a module refusal (`[module:<code>]` first in the message, REQ-MOD-03): its declared sentence and who clears it, read before the
   // team codes, which share the name not_owner; the code stays in the detail (DEC-248 clause 4)
   // an off module's refusal (`[module:<id>:off]`, code module_off, REQ-MOD-04): the module-off statement of the module the code names

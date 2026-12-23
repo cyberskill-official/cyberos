@@ -186,7 +186,7 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
       expect(readFileSync(join(SRC, rel), "utf8"), rel).toMatch(/\/\/ This save uses the promise form and a new request id for each save, by design \(spec REQ-UI-03 \(7\), AC-93\)\.[^\n]*\n[^\n]*\n\s*const save = \(\) => \{ const k = key; setKey\(""\);/);
     }
     expect(readFileSync(join(SRC, "app/keys/KeyActions.tsx"), "utf8")).toMatch(/run\(\{ url: "\/api\/v1\/keys", stateful: true, body: \{ profileId \}, method: "DELETE" \}/);
-    expect(readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8")).toMatch(/run\(\{ url: `\/api\/v1\/admin\/profiles\/\$\{profileId\}\/organization-key`, stateful: true, body: \{\}, method: "DELETE" \}/);
+    expect(readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8")).toMatch(/run\(\{ url: `\/api\/v1\/admin\/profiles\/\$\{profileId\}\/organization-key`, key: `organization-key-remove:\$\{profileId\}`, stateful: true, body: \{\}, method: "DELETE" \}/);
   });
   it("every send of useAction has a default version: the area's successes, and the page's read id for a stateful call (round 4, M-1)", () => {
     const hook = readFileSync(join(SRC, "ui/announce.tsx"), "utf8");

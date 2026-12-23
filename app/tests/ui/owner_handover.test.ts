@@ -72,7 +72,7 @@ describe("the handover control (AC-64)", () => {
     const src = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
     const fn = src.slice(src.indexOf("export function OwnerHandover("), src.indexOf("\n}\n", src.indexOf("export function OwnerHandover(")));
     expect(fn).toContain("useAdminAction()");
-    expect(fn).toMatch(/run\(\{ url: "\/api\/v1\/admin\/owner\/handover", body: \{ userId: to\.user_id \} \}/);   // the hook's intent ids, not a fresh id per click
+    expect(fn).toMatch(/run\(\{ url: "\/api\/v1\/admin\/owner\/handover", key: "owner-handover", body: \{ userId: to\.user_id \} \}/);   // the hook's intent ids, not a fresh id per click
     expect(fn).toMatch(/<button disabled=\{busy \|\| !confirmed\}/);
   });
 });
@@ -128,7 +128,7 @@ describe("the owner recovery cancel control (AC-65)", () => {
     const fn = src.slice(src.indexOf("export function OwnerRecoveryCancel("), src.indexOf("\n}\n", src.indexOf("export function OwnerRecoveryCancel(")));
     expect(fn).toContain("useAdminAction()");
     // the decision id of the owner recovery shown: the server cancels that one or refuses (replaced), never another
-    expect(fn).toMatch(/run\(\{ url: "\/api\/v1\/admin\/owner\/recovery\/cancel", body: \{ decisionId \} \}/);
+    expect(fn).toMatch(/run\(\{ url: "\/api\/v1\/admin\/owner\/recovery\/cancel", key: `owner-recovery-cancel:\$\{decisionId\}`, body: \{ decisionId \} \}/);
     expect(fn).toMatch(/disabled=\{busy\}/);
   });
   it("a refusal as replaced is announced by the hook and the page is re-read, so the one pending now is shown", () => {

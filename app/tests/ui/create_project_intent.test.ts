@@ -20,7 +20,7 @@ beforeAll(boot);
 
 describe("a resubmitted Create project replays, it does not create a second project (db-discovery-ai-4#0)", () => {
   it("the form sends through the hook's intent id, never a new id per submit", () => {
-    expect(form).toMatch(/run\(\{ url: "\/api\/v1\/projects", body: \{ name, approverId: approver \} \}/);
+    expect(form).toMatch(/run\(\{ url: "\/api\/v1\/projects", key: "project-create", body: \{ name, approverId: approver \} \}/);
     expect(form).not.toMatch(/\brid\(\)/);
     const p = readFileSync(join(__dirname, "..", "..", "src", "app", ...projects), "utf8");
     expect(p).not.toMatch(/\brid\(\)|requestId/);   // its three forms send { url, body } through the same hook
