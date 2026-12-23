@@ -29,7 +29,7 @@ What the table says, task by task:
 - T5: the old text failed one run, the new text two. All three failures are the same: 10 marks listed in place of 13, and the three marks with unusual spaces on lines 7 to 9 of `docs/zz/a.txt` not failed. The pilot run of the new text on T5 failed in the same way (design section 9).
 - T1, T2, T3, T4 and T7: all runs of both texts passed, so these tasks tell nothing about the difference.
 
-The main result does not show a difference, so the plan permits no finding: the plan gives the finding "the agents follow the new report form" only "If only the main result shows a difference and the second results do not", and it says that "The table of the tasks is a description". As a description only, with no test: all five T6 runs of the new text wrote the "Not checked:" line and no run of the old text did; only the new text asks for it. No count shows a difference in either direction: the old text passed one run more on T5 and on both second counts, and the new text passed four more on T6, and none of these is shown to be a difference.
+The main result does not show a difference, so the plan permits no finding: the plan gives the finding "the agents follow the new report form" only "If only the main result shows a difference and the second results do not", and it says that "The table of the tasks is a description". As a description only, with no test: all five T6 runs of the new text wrote the "Not checked:" line and no run of the old text did; only the new text asks for it. No count shows a difference in either direction: the old text passed one run more on T5 and on both second counts, and the new text passed five more on T6, and none of these is shown to be a difference.
 
 ## Cost
 
