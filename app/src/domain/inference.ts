@@ -24,17 +24,20 @@ export const deselectContext = (db: SupabaseClient, a: { selectionId: string; ac
 /** An inference job's statuses and the reasons a request is refused, declared once (DEC-248 clause 1): pinned to the database's
  *  inference_jobs_status_check and inference_jobs_refusal_reason_check in tests/value_sets.test.ts. 'paused' and
  *  'profile_unavailable' are the creation conditions (inference_request_refusal, 0105), which also end a queued request and
- *  refuse a result (REQ-AI-13); 'cap' is the allowance refused at creation. */
+ *  refuse a result (REQ-AI-13); 'cap' is the allowance refused at creation; 'holding_revoked' ends a waiting request when S revokes
+ *  the GOD holding whose act queued it (REQ-GOD-01; T-GOD03-11). */
 export const JOB_STATUSES = ["refused", "queued", "claimed", "completed", "expired", "cancelled", "failed"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 /** A job in flight: what the database's one-request-in-flight rule counts per conversation (inference_jobs_one_in_flight). */
 export const IN_FLIGHT_STATUSES = ["queued", "claimed"] as const satisfies readonly JobStatus[];
-export const REFUSAL_REASONS = ["cap", "paused", "profile_unavailable", ...REQUEST_KEY_REFUSALS] as const;   // the key reasons: REQ-KEY-06, 0113
+export const REFUSAL_REASONS = ["cap", "paused", "profile_unavailable", ...REQUEST_KEY_REFUSALS, "holding_revoked"] as const;   // the key reasons: REQ-KEY-06, 0113
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 /** The code a refusal answers for each stored reason (T-GOD02-04c, DEC-403; the SQL's inference_refusal_code, tested equal). The
- *  stored refusal_reason keeps its value; a call that refuses answers the code. sdd:requester_not_member is on the never list. */
+ *  stored refusal_reason keeps its value; a call that refuses answers the code. sdd:requester_not_member and
+ *  sdd:holding_revoked are on the never list. */
 export const INFERENCE_REFUSAL_CODES = { cap: "sdd:allowance_cap", paused: "sdd:ai_paused", profile_unavailable: "sdd:profile_unavailable",
-  key_unavailable: "sdd:key_unavailable", key_invalid: "sdd:key_invalid", requester_not_member: "sdd:requester_not_member" } as const satisfies Record<RefusalReason, string>;
+  key_unavailable: "sdd:key_unavailable", key_invalid: "sdd:key_invalid", requester_not_member: "sdd:requester_not_member",
+  holding_revoked: "sdd:holding_revoked" } as const satisfies Record<RefusalReason, string>;
 export type InferenceRefusalCode = (typeof INFERENCE_REFUSAL_CODES)[RefusalReason];
 
 /** The shared AI budget of the period, as an inference answer gives it. `runner_usd` is all runners' spending of the period

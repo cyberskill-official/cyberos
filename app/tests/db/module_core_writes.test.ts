@@ -241,8 +241,11 @@ describe("(b) the core's write transitions, with the arguments their routes pass
       expect(await q(`select count(*)::int as n from mirror_parity_runs`)).toEqual([{ n: 1 }]);
     });
   });
-  it("the declared core writers are run while off: end_admission and hand_over_org_admin in tests/db/module_record_guard.test.ts, the retirement's trigger in tests/agent_membership.test.ts", () => {
-    expect([...DECLARED_WRITERS].sort()).toEqual(["end_admission", "hand_over_org_admin", "service_identity_retired_memberships"]);
+  it("the declared core writers are run while off: end_admission and hand_over_org_admin in tests/db/module_record_guard.test.ts, the retirement's trigger in tests/agent_membership.test.ts, the revocation and the retirement in tests/api", () => {
+    expect([...DECLARED_WRITERS].sort()).toEqual(["end_admission", "hand_over_org_admin", "retire_service_identity", "revoke_god", "service_identity_retired_memberships"]);
+    // T-GOD03-11: each case of the waiting AI requests runs with SDD on and with SDD off
+    for (const [file, fn] of [["god_grants", "revokeWhile"], ["service_identities", "retire"]] as const)
+      expect(readFileSync(join(__dirname, `../api/${file}.test.ts`), "utf8"), file).toMatch(new RegExp(`for \\(const sdd of \\["on", "off"\\] as const\\)[\\s\\S]*${fn}`));
     // the retirement's trigger (0165) is run while off in tests/agent_membership.test.ts
     expect(readFileSync(join(__dirname, "../agent_membership.test.ts"), "utf8")).toMatch(/set_module_state\('sdd', 'off'[\s\S]*retire_service_identity/);
     expect(readFileSync(join(__dirname, "module_record_guard.test.ts"), "utf8")).toMatch(/end_admission\(\$1, 'left the organization'[\s\S]*hand_over_org_admin\(\$1, \$2, \$3\)/);

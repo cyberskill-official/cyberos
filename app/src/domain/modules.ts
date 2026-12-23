@@ -76,7 +76,7 @@ export type EventSource =
 export type EventKind = { kind: string; source: EventSource };
 
 /** A declared core writer (ADR-014 points 1 and 4; revision v0.26.1): what may write a switchable module's record kinds while
- *  that module is off, by its kind. A `function` (end_admission, the owner's handover) marks its own transaction with
+ *  that module is off, by its kind. A `function` (end_admission, for example) marks its own transaction with
  *  `cyberos.core_write = <name>` and is accepted by that name. An `owner session` (the operator's restore and the upgrade's
  *  migration apply, each the installer script at `path`) is accepted when the session's role (the `role` setting, else the login
  *  role) is a member of the role that owns the guarded table, never by a name alone; no request can take that role. */
@@ -246,6 +246,9 @@ const CORE: ModuleEntry = {
     { name: "end_admission", does: "ending a person's admission", by: "function" },
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
     // the trigger of 0165 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
+    // T-GOD03-11 (spec REQ-GOD-01): both end the holder's queued and handed-out AI requests, which are SDD's records
+    { name: "revoke_god", does: "the end of a revoked holder's waiting AI requests", by: "function" },
+    { name: "retire_service_identity", does: "the end of a retired identity's waiting AI requests", by: "function" },
     { name: "service_identity_retired_memberships", does: "the end of a retired identity's memberships", by: "function" },
     // the export log's row trigger of migration entitlement (ADR-018 point 5a; T-ENT01-01): while a module is not entitled, S's
     // export of it is stored and no other write

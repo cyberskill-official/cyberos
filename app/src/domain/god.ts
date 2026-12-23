@@ -329,7 +329,8 @@ export type GodSettableCode = keyof typeof GOD_SETTABLE_CODES;
 
 /** The status-form codes no GOD act sets aside (REQ-GOD-05; revision v0.26.7, DEC-403; T-GOD02-04c): no declared operation answers
  *  them, directly or through a function it calls. The sign-in handover and the pairing are answered with no act in hand, and the
- *  requester's lost membership is only recorded by end_admission. agent:request_stale is grant_request's answer for a stale request
+ *  requester's lost membership is only recorded. sdd:holding_revoked is a fact that revoke_god records (T-GOD03-11).
+ *  agent:request_stale is grant_request's answer for a stale request
  *  (REQ-INB-03; T-AGT01-02): grant_request is no declared operation. agent:runner_owner_act is not a status form: four declared
  *  operations raise it, and no GOD act sets it aside, so an act that runs one of them for an agent account that has a runner fails
  *  with it (D-083, ADR-019 point 4; T-GOD03-10). Each has its sentence for the answer. god_never_set_aside()
@@ -341,6 +342,7 @@ export const GOD_STATUS_NEVER_CODES = {
   "sdd:pairing_invalid": "This pairing code is not valid: it is unknown, used or expired.",
   "sdd:pairing_locked": "Too many wrong pairing codes were tried. Wait, then try again.",
   "sdd:requester_not_member": "The person who made the AI request is no longer an admitted member of the project.",
+  "sdd:holding_revoked": "The GOD holding under which this AI request was queued was taken back.",
   // T-AGT01-02 (REQ-INB-03): nobody grants a stale request, also not by a GOD act. grant_request answers it in status form
   "agent:request_stale": AGENT_CODES.request_stale,
   // T-GOD03-10 (D-083; ADR-019 point 4): an agent account that has a runner does none of the acts of S, also not by a GOD act. It is

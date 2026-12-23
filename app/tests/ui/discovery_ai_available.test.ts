@@ -52,16 +52,18 @@ describe("the discovery banner follows the project's default profile (db-gates-2
 // T-KEYS01-05 (REQ-KEY-01, REQ-KEY-06; spec section 13): a request on a cloud profile refused for its key or its requester is shown
 // ended with the reason in plain words, and manual work stays available (REQ-J02-05).
 describe("a request refused for its key names the reason and keeps manual work (T-KEYS01-05)", () => {
-  it("key_unavailable, key_invalid and requester_not_member each read as a sentence with no code; the status region keeps manual work", async () => {
+  it("key_unavailable, key_invalid, requester_not_member and holding_revoked each read as a sentence with no code; the status region keeps manual work", async () => {
     const { FollowedJob, refusedText } = await import("@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest");
     const { createElement } = await import("react");
-    for (const reason of ["key_unavailable", "key_invalid", "requester_not_member"]) {
+    for (const reason of ["key_unavailable", "key_invalid", "requester_not_member", "holding_revoked"]) {
       const html = renderToStaticMarkup(createElement(FollowedJob, { job: { job_id: "j1", status: "refused", state: "refused", reason, failure: null, attempts: 0, availability: [],
         expires_at: null, proposal_id: null, stale_draft: null, assurance_tier: null, workstation: { paired_devices: 0, last_seen_at: null, connected: false }, manual_work_available: true } }));
       expect(html).toContain(`<strong>AI request ended</strong> — ${refusedText(reason)}. Manual editing stays fully available.`);
       expect(html).not.toContain(reason);
     }
     expect(refusedText("key_unavailable")).toMatch(/no usable AI key/);
+    // T-GOD03-11: the words of spec REQ-GOD-01
+    expect(refusedText("holding_revoked")).toBe("the GOD holding under which this request was queued was taken back, so nothing was proposed; a current holder can make the request again");
     expect(refusedText("key_invalid")).toMatch(/provider did not accept the key/);
   });
 });

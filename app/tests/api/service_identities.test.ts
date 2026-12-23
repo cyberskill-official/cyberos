@@ -14,6 +14,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
+import { handedOut, member, outcome, queuedInAct, REMOVED, switchSdd, unattended, waitingSetup, type Waiting } from "./_waiting_requests";
 import { moduleOf, pathMatches } from "@/domain/modules";
 import { isCredentialShaped } from "@/domain/identities";
 vi.mock("@/db/server", () => serverMock());
@@ -203,4 +204,29 @@ describe("the credential is never logged (REQ-GOD-02)", () => {
       for (const d of digests) expect(text.includes(d), x.operation).toBe(false);
     }
   });
+});
+
+// T-GOD03-11 (spec REQ-GOD-01; revision v0.37, DEC-548)
+describe("a retirement ends the waiting AI requests of the identity (AC-GOD-01)", () => {
+  let w: Waiting;
+  beforeAll(async () => { as(U.stephen); w = await waitingSetup(); });
+  for (const sdd of ["on", "off"] as const) for (const purpose of ["agent", undefined] as const)
+    it(`SDD ${sdd}: ${purpose ? "an agent account that is a member" : "a service identity"}: queued and handed out, each ends requester_not_member and frees its reservation`, async () => {
+      as(U.stephen);
+      const r = await res(register(post({ name: `waiting ${randomUUID().slice(0, 8)}`, answerableUserId: U.stephen, unattended: false, purpose, expiresAt: later(), requestId: randomUUID() })));
+      credentials.push(r.body.credential);
+      const id = r.body.identity_id as string;
+      await unattended(id);
+      expect((await grantGod(id)).status).toBe(201);
+      if (purpose) await member(id);
+      const queued = await queuedInAct(w, id), held = await queuedInAct(w, id);
+      await handedOut(held.job, id);
+      if (sdd === "off") await switchSdd("off");
+      try {
+        expect(await res(retire(post({ requestId: randomUUID() }, {}, `http://test.local/api/v1/admin/identities/${id}/retirement`), ctx({ identityId: id }))))
+          .toMatchObject({ status: 200, body: { status: "retired" } });
+      } finally { if (sdd === "off") await switchSdd("on"); }
+      expect(await outcome(queued.job)).toBe(REMOVED);
+      expect(await outcome(held.job)).toBe(REMOVED);
+    });
 });
