@@ -89,15 +89,16 @@ describe("a followed request ended by a pause or a profile change is shown with 
     expect(stateOf({ status: "claimed", state: "running", held_by: "workstation" })).toContain("Your workstation is working on it.");
     expect(stateOf({ status: "claimed", state: "running", held_by: "server" })).toContain("The server is sending it to the AI provider.");
     expect(stateOf({ status: "claimed", state: "running", held_by: "identity", identity: { identity_id: "i1", name: "Build agent" }, attempts: 2 })).toContain("The service identity Build agent is working on it (attempt 2).");
-    // assurance_unmet by holder: a workstation's job can be helped by the checks or an attestation; a service identity's job only by a
-    // profile with a lower level, which no attestation covers (final review of N2, G-1)
+    // assurance_unmet by holder: a workstation's job is helped by the checks or an attestation; no attestation covers a service identity,
+    // so its connector's checks, or a member's request from a workstation; never a lower level (final review of N2, G-1)
     const unmet = (identity: JobView["identity"]) => renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "failed", state: "failed", reason: "assurance_unmet", identity, failure: { reason: "assurance_unmet", detail: "tier T1 below required T2" } } }));
     expect(unmet(null)).toContain(`No AI result</strong> — ${failedText("assurance_unmet")}.`);
     expect(failedText("assurance_unmet")).toContain("confirms the workstation (attestation)");
     const agent = unmet({ identity_id: "i1", name: "Build agent" });
     expect(agent).toContain(`No AI result</strong> — ${failedText("assurance_unmet", true)}.`);
-    expect(failedText("assurance_unmet", true)).toContain("no attestation covers a service identity");
-    expect(failedText("assurance_unmet", true)).toContain("the organization owner adds and enables one, and the project approver selects it for this project");
+    expect(failedText("assurance_unmet", true)).toContain("the person who set up the connector corrects its checks");
+    expect(failedText("assurance_unmet", true)).toContain("if the AI profile needs an attested workstation, a member sends the request from a workstation");
+    expect(failedText("assurance_unmet", true)).not.toMatch(/lower/i);
     expect(failedText("runtime_error", true)).toBe(failedText("runtime_error"));   // the holder changes assurance_unmet only
     expect(wordingProblems({ headings: [], buttons: [], text: failedText("assurance_unmet", true) })).toEqual([]);
     // every failure code of a workstation or a provider has words; none shows its code

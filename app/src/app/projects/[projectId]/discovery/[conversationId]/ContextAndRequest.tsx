@@ -78,10 +78,12 @@ const INTERRUPTION: Record<AvailabilityEvent, string> = {
   expired_running: "the request expired before the work on it was complete",
 };
 export const interruptionText = (event: string): string => INTERRUPTION[event as AvailabilityEvent] ?? "the request was interrupted";
-/** assurance_unmet for a job of a service identity: no attestation covers an identity (god.ts queueUnattested), so only a profile with a
- *  lower level helps. The organization owner adds and enables a profile (add_catalog_profile, set_profile_enabled); the project
- *  approver selects it for the project (select_project_profile). No act changes the level of a profile that exists. */
-const ASSURANCE_IDENTITY = "the connector of the service identity does not have the assurance level that this request needs, so nothing was proposed; no attestation covers a service identity, so its request needs an AI profile with a lower level: the organization owner adds and enables one, and the project approver selects it for this project";
+/** assurance_unmet for a job of a service identity. Its claim carries no attestation (connector_claim(p_actor)), and a failed check gives
+ *  its connector the lowest level, so its person corrects the checks. A profile that needs an attested workstation never runs on an
+ *  identity (god.ts, inference:identity_unattested). Then a member sends the request: any admitted member can use a profile that is
+ *  enabled and selected for the project (create_inference_request), and the claim of that member's workstation carries its
+ *  attestation (connector_claim by device token). No sentence tells a person to lower a level. */
+const ASSURANCE_IDENTITY = "the connector of the service identity does not have the assurance level that this request needs, so nothing was proposed; the person who set up the connector corrects its checks, then a new request can be sent; if the AI profile needs an attested workstation, a member sends the request from a workstation";
 /** The sentence of a failure code; `identity`: the job belongs to a service identity (JobView.identity), which changes the next
  *  step of assurance_unmet only. */
 export const failedText = (reason: string | null, identity = false): string =>
