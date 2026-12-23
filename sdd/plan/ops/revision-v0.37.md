@@ -12,7 +12,7 @@ branch: analyst/revision-v037-2026-12-23
 
 ## 0. Id, versions and what governs until Gate 1
 
-Id REV-SDD-037. Proposed versions: spec v0.46, plan v0.51, tasks v0.51. Proposed scope for the Gate 1 verdict: SDD-KEYS-01 (written SDD-KEY-01 up to candidate 8, a misspelling corrected at the verdict, DEC-551), SDD-UI-01, SDD-PILOT-01 (the Revision screen), SDD-GOD-02, SDD-GOD-03, SDD-OWNER-01, SDD-TEAM-01, SDD-PLAN-02 and SDD-STATE-02 (only the parts that section 2 names). Until a Gate 1 verdict names this revision, the texts of revision v0.36 govern, and no build work of this revision starts.
+Id REV-SDD-037. Proposed versions: spec v0.46, plan v0.51, tasks v0.51. Proposed scope for the Gate 1 verdict: SDD-KEYS-01 (written SDD-KEY-01 up to candidate 8, a misspelling corrected at the verdict, DEC-551), SDD-UI-01, SDD-PILOT-01 (the Revision screen), SDD-GOD-02, SDD-GOD-03, SDD-OWNER-01, SDD-TEAM-01, SDD-PLAN-02 and SDD-STATE-02 (only the parts that section 2 names). SDD-MOD-01 is not in the scope: ADR-014 point 1 and ADR-015 point 2 are texts of SDD-MOD-01, and T-GOD03-11 and T-OWNER01-03 build their changes, so SDD-MOD-01 gets no build work. Until a Gate 1 verdict names this revision, the texts of revision v0.36 govern, and no build work of this revision starts.
 
 The PRG and DEC numbers of this revision are provisional: batches D1 and D2 and the v0.36 build hold rows that are not merged yet, and the branch that merges second takes the next free numbers.
 
