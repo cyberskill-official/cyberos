@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useAction } from "@/ui/announce";
 import { EvidenceLink } from "@/ui/EvidenceLink";
 import { Plain } from "@/ui/refusal";
+import { PRIMARY } from "@/ui/primary";
 // One table per version: each criterion with its claim, its attachment, its assessment and the assess control in its row (T-UX01-07;
 // plan §16 "Delivery"; REQ-UI-04). The assess control is the evidence reviewer's (REQ-ACC-07): the same request as before, naming
 // the exact submission digest; for anyone else the row says why they do not assess (assessment_refusal). The first criterion not yet
@@ -15,11 +16,12 @@ function AssessControl({ projectId, submissionId, submissionSha, criterion, atta
   attachments: string[]; primary: boolean }) {
   const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
   const { run, busy, region } = useAction({ lead: "Not recorded: " });
+  // one stack of fields in the narrow Assess column; the rationale field fills the column, so its placeholder is not cut (N2 shots)
   return (
-    <div>
+    <div className="app-fields">
       <select aria-label={`Verdict on ${criterion}`} value={verdict} onChange={(e) => setVerdict(e.target.value)}><option value="satisfied">satisfied</option><option value="not_satisfied">not satisfied</option></select>{" "}
-      <input aria-label={`Rationale for ${criterion}`} value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" />{" "}
-      <button {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy || !rationale.trim()}
+      <input aria-label={`Rationale for ${criterion}`} value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" className="app-w-full" />{" "}
+      <button {...(primary ? PRIMARY : {})} disabled={busy || !rationale.trim()}
         onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/assessments`, body: { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale } }, "Assessment recorded.", { onOk: () => setRationale("") })}>Record the assessment of {criterion}</button>
       {attachments.length > 0 && <div><small>{attachments.length === 1 ? "Attachment: " : "Attachments: "}</small>{attachments.map((sha) => <EvidenceLink key={sha} projectId={projectId} sha={sha} criterion={criterion} />)}</div>}
       {region}

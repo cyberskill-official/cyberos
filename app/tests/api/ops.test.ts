@@ -33,7 +33,11 @@ vi.mock("@/db/mirrorStores", async () => {
   blob.store = new MemoryStore();
   return { mirrorConfigured: () => blob.configured, vercelBlobMirror: () => blob.store };
 });
-import { GET as health } from "@/app/api/v1/health/route";
+import { GET as healthRoute } from "@/app/api/v1/health/route";
+import { PUBLIC_PROBE_MEMO_MS, forgetPublicProbe, publicProbe } from "@/ops/health";
+// the public probe keeps a result for 15 s (pr348-review-lows L-5); these tests change a check's state between calls, so each
+// call starts with no kept result
+const health = (r: Request) => { forgetPublicProbe(); return healthRoute(r); };
 import { GET as healthCheck } from "@/app/api/v1/ops/health-check/route";
 import { GET as journalCheck } from "@/app/api/v1/ops/journal-check/route";
 import { middleware } from "@/middleware";
@@ -87,6 +91,20 @@ describe("GET /api/v1/health: the public probe", () => {
     expect(Object.keys(body).sort()).toEqual(["at", "checks", "status"]);
     expect(body).toMatchObject({ status: "ok", checks: { app: "ok", database: "ok", auth: "ok" } });
     expect(posted).toEqual([]);   // the public probe never alerts (anyone may call it)
+  });
+  it("uses a result again for 15 s: calls in that time make no database read or JWKS fetch; a later call runs the checks", async () => {
+    forgetPublicProbe();   // the result the call of the test before this one kept
+    let runs = 0; let t = 0;
+    const run = async () => { runs++; return { status: "ok" as const, checks: { app: "ok" as const }, at: `run ${runs}` }; };
+    const [a, b] = await Promise.all([publicProbe(run, () => t), publicProbe(run, () => t)]);   // the second waits for the first's run
+    t = PUBLIC_PROBE_MEMO_MS - 1; const c = await publicProbe(run, () => t);
+    expect([a.at, b.at, c.at, runs]).toEqual(["run 1", "run 1", "run 1", 1]);
+    t = PUBLIC_PROBE_MEMO_MS * 2; const d = await publicProbe(run, () => t);
+    expect([d.at, runs]).toEqual(["run 2", 2]);
+    forgetPublicProbe();
+    const failing = async () => { runs++; throw new Error("boom"); };
+    await expect(publicProbe(failing, () => t)).rejects.toThrow("boom");
+    expect((await publicProbe(run, () => t)).at).toBe("run 4");   // a run that threw is not kept
   });
   it("503 when the database is unreachable; no error text, host or row in the body", async () => {
     const r = await withDatabaseDown(() => health(req("GET")));

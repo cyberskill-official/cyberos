@@ -185,7 +185,7 @@ describe("while SDD is on the same screens offer it (the checks above are not em
   });
   it("the title carries the waiting count, the Maintenance tab the seed load, help the journey and every role", async () => {
     expect((await generateMetadata()).title).toMatch(/^\((\d+|not known)\) /);
-    expect(await admin("maintenance")).toContain("Seed load (this product&#x27;s records, loaded once)");
+    expect(await admin("maintenance")).toContain("The seed holds the records of this product.</p>");
     const x = await help();
     for (const s of Object.values(STAGES)) expect(x).toContain(s.title);
     expect(x).toContain("What waits on My work");

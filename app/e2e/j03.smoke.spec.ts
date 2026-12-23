@@ -38,7 +38,8 @@ test("J-03 plan and review", async ({ page, harness }) => {
   }
   await page.getByLabel("Policy version").fill(c.policy_version);
   await page.getByRole("button", { name: "Create revision", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — draft/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Revision #1", exact: true })).toBeVisible();   // which revision
+  await expect(page.locator("h1 + p.app-stage")).toHaveText("Status: draft");   // its status, the line under the heading
   await expect(page.getByText("no contribution declared")).toBeVisible();
   await harness.shot(page, "revision-draft-with-readiness-blocker");
 
@@ -47,7 +48,8 @@ test("J-03 plan and review", async ({ page, harness }) => {
   await expect(page.getByText("All readiness checks pass.")).toBeVisible();
   await harness.focusReturned(page, a, "declare contribution", "Contribution declared.");
   a = await harness.act(page, page.getByRole("button", { name: "Mark ready for plan approval (Gate 1)" }));
-  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — ready/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Revision #1", exact: true })).toBeVisible();   // which revision
+  await expect(page.locator("h1 + p.app-stage")).toHaveText("Status: ready for plan approval");   // its status, the line under the heading
   await harness.focusReturned(page, a, "mark ready", "Marked ready.");
   await expect(page.getByText("a review by another member is required first.")).toBeVisible();
   await harness.shot(page, "ready-review-required");
@@ -69,6 +71,7 @@ test("J-03 plan and review", async ({ page, harness }) => {
   await expect(page.getByText(/Plan approval \(Gate 1\): approved, on this exact content\./)).toBeVisible();
   await harness.focusReturned(page, a, "approve at Gate 1", /Plan approval \(Gate 1\): approved, on this exact content\./);
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — approved/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Revision #1", exact: true })).toBeVisible();   // which revision
+  await expect(page.locator("h1 + p.app-stage")).toHaveText("Status: approved");   // its status, the line under the heading
   await harness.shot(page, "gate1-approved");
 });

@@ -1,6 +1,7 @@
 // The roles and what each sees up front (spec REQ-DAY-01, REQ-DAY-02; plan §19 "Declared once"; DEC-248: declared once, beside the
 // glossary). The first-run panel, help's roles part, the example and the collapse by role read this file only; tests/ui/roles
 // compares each screen's up-front tabs with ROLE_LAYOUT. Nothing here reads or writes a record.
+import { OTHER_ACTS, PRIMARY_ACTIONS, SCREEN_WORDS, STAGES, type OtherAct, type PrimaryRow, type Screen } from "@/ui/steps";
 import { NOTHING_OFFERED, TERMS, explainOf } from "@/ui/terms";
 
 export type RoleId = "member" | "project-approver" | "evidence-reviewer" | "approver-work-reviewer" | "organization-owner" | "rule-override";
@@ -18,19 +19,35 @@ export type Role = {
   words: string;
   /** The glossary term whose sentence explains the role (REQ-DAY-01: one sentence taken from the glossary). */
   term: string;
-  /** What the role does and on which screens, for help's roles part (REQ-DAY-07). */
+  /** What the role does and on which screens, for help's roles part (REQ-DAY-07): built from the rows of the primary-action table,
+   *  of the stages and of the other acts (steps.ts) for the role (actsOf), so help cannot say what the screens do not. The rule-override right has no row: its words are the ones
+   *  that My work's first-run panel shows (ui/FirstRun.tsx). */
   does: string;
   /** The role while what `does` names is not offered (review round 2, L1): `does` and the up-front layout of ROLE_LAYOUT hold while
    *  the address `unless` is offered, these otherwise. Chosen from the server's module states by the caller, never by the role. */
   alone?: { does: string; layout: Partial<Record<LayoutScreen, string[]>>; unless: string };
 };
 
+/** The acts of the viewers, by screen: the main acts in the table's order, then the other acts. The package's row only names the
+ *  stages, so its acts are the ones of the stages whose actor is a viewer. "On Revision: Approve this plan. On Delivery: ...". */
+const actsOf = (...viewers: string[]) => actsIn((r) => viewers.includes(r.viewer), (a) => viewers.includes(a.viewer),
+  Object.values(STAGES).flatMap((s) => (s.action && s.actor && viewers.includes(s.actor) ? [s.action] : [])));
+function actsIn(rows: (r: PrimaryRow) => boolean, others: (a: OtherAct) => boolean = () => false, stageActs: string[] = []): string {
+  const by = new Map<Screen, string[]>();
+  const add = (s: Screen, ...acts: string[]) => { if (acts.length) by.set(s, [...(by.get(s) ?? []), ...acts]); };
+  for (const r of PRIMARY_ACTIONS) if (r.action && r.screen !== "package" && rows(r)) add(r.screen, r.action);
+  add("package", ...stageActs);
+  for (const a of OTHER_ACTS) if (others(a)) add(a.screen, a.action);
+  return [...by].map(([s, acts]) => `On ${SCREEN_WORDS[s]}: ${acts.join("; ")}.`).join(" ");
+}
+
 export const ROLES: Role[] = [
-  { id: "member", words: "Member", term: "Member", does: "Writes drafts, plans and deliveries on My work, the project's Work tab, the draft, the package, the revision and the delivery." },
-  { id: "project-approver", words: "Project approver", term: "Project approver", does: "Decides on plans on the revision and on deliveries on the delivery, and keeps the project's People and settings." },
-  { id: "evidence-reviewer", words: "Evidence reviewer", term: "Evidence reviewer", does: "Assesses each delivery's evidence on the delivery, criterion by criterion, before it can be accepted." },
-  { id: "approver-work-reviewer", words: "Reviewer of the approver's work", term: "Reviewer of the approver's work", does: "Reviews, on the revision or the delivery, what the project approver contributed, before the approver may decide on it." },
-  { id: "organization-owner", words: "Organization owner", term: "Organization owner", does: "Admits people, creates projects and names their approvers and evidence reviewers on Organization.",
+  { id: "member", words: "Member", term: "Member", does: actsOf("member", "submitter") },
+  { id: "project-approver", words: "Project approver", term: "Project approver", does: actsOf("project approver") },
+  { id: "evidence-reviewer", words: "Evidence reviewer", term: "Evidence reviewer", does: actsOf("evidence reviewer") },
+  { id: "approver-work-reviewer", words: "Reviewer of the approver's work", term: "Reviewer of the approver's work",
+    does: actsIn((r) => r.viewer === "member" && /review recorded|member reviewed/.test(r.when)) },
+  { id: "organization-owner", words: "Organization owner", term: "Organization owner", does: actsOf("organization owner"),
     // the core-only form, while the Projects tab (SDD's) is not offered (T-MOD01-03, review round 2, L1)
     alone: { does: "Admits people and ends their admission, keeps the AI and maintenance settings, and switches modules on or off, on Organization.",
       layout: { frame: ["My work"], organization: ["People", "Modules"] }, unless: "/admin?tab=projects" } },
@@ -77,6 +94,11 @@ export const LAYOUT_ENTRIES: Record<LayoutScreen, string[]> = {
   // The revision screen, its decision and the delivery's decision and independent-review form stay as they are for every role.
   delivery: ["Delivery", "Assessments"],
   organization: ["People", "Projects", "AI", "Maintenance", "Modules"],   // Modules after Maintenance (REQ-MOD-03)
+};
+
+/** Each screen of the layout in words, as help names it. */
+export const LAYOUT_WORDS: Record<LayoutScreen, string> = {
+  frame: "The frame", project: "Project", draft: "Draft", package: "Package", delivery: "Delivery", organization: "Organization",
 };
 
 /** Conditions under which an entry a role keeps behind "More" comes up front (REQ-DAY-02's "when" and "until" clauses). */

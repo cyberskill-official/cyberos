@@ -6,11 +6,11 @@
 // hook: busy until settled, one request id for each intent, the result announced and the page read again.
 import { useAction } from "@/ui/announce";
 import { when } from "@/ui/ItemList";
-import { DIRECTION_TOKEN_STATES, GOD_RECORD_KIND_NAMES, isDirectionTokenState } from "@/domain/god";
+import { GOD_RECORD_KIND_NAMES, tokenStateText } from "@/domain/god";
 import type { DirectionTokenView } from "@/domain/godActs";
+import { PRIMARY } from "./primary";
 
-/** A token's state in plain words; an unknown state as the server wrote it. */
-export const tokenStateText = (s: string) => (isDirectionTokenState(s) ? DIRECTION_TOKEN_STATES[s] : s);
+export { tokenStateText };
 const kindName = (k: string) => (GOD_RECORD_KIND_NAMES as Record<string, string>)[k] ?? k;
 
 /** `who`: name the identity (My account) or the token's person (the Organization screen). `cancel`: offer the owner's cancel of
@@ -31,7 +31,7 @@ export function DirectionTokenList({ tokens, who, cancel = false }: { tokens: Di
             {t.state === "revoked" && t.revoked_at ? ` ${when(t.revoked_at)}` : t.state === "valid" ? `, until ${when(t.expires_at)}` : ""}
             <details><summary>Session</summary><code>{t.session_id}</code></details>
             {t.state !== "revoked" && <>{" "}
-              <button disabled={busy} {...(t.token_id === primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}
+              <button disabled={busy} {...(t.token_id === primary ? PRIMARY : {})}
                 onClick={() => void run({ url: `/api/v1/god/direction-tokens/${t.token_id}/revocation`, body: {} },
                 `The direction token ${name} is revoked. An act that carries it is no longer proposed or approved.`)}>Revoke this token</button></>}
             {cancel && (t.waiting_acts ?? []).length > 0 && (

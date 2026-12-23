@@ -38,8 +38,17 @@ describe("reading the archive zip", () => {
     expect(Object.keys(a.files).length).toBe(exported.manifest.records.length);
   });
   it("object bytes are hashed by the server, not taken from the archive's word", () => {
-    const a = readArchive(zip([...zipEntries(exported), { path: `objects/${"0".repeat(64)}`, data: "abc" }]));
-    expect(a.objects[`objects/${"0".repeat(64)}`]).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    const path = `objects/${"0".repeat(64)}`;
+    const listed = { ...exported, manifest: { ...exported.manifest, attachments: [{ sha256: "0".repeat(64), path, size: 3, present: true }] } };
+    const a = readArchive(zip([...zipEntries(listed), { path, data: "abc" }]));
+    expect(a.objects[path]).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+  it("object bytes that no attachment lists are refused with a code, as an unlisted record file is (PR #363 review, finding 8)", async () => {
+    const extra = zip([...zipEntries(exported), { path: `objects/${"0".repeat(64)}`, data: "abc" }]);
+    expect(() => readArchive(extra)).toThrow(/1 file under objects\/ is not listed in the manifest's attachments/);
+    as(U.stephen);
+    const r = await res(importPost(req("POST", { projectId: state.project, archive: b64(extra), origin: "by hand", requestId: rid() })));
+    expect(r).toMatchObject({ status: 422, body: { error: "UNPROCESSABLE", reason: "sdd:input_shape" } });
   });
   it("a changed byte, a truncated file, a compressed entry or a missing manifest is refused", () => {
     const bad = flipped(archiveZip);

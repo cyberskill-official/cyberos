@@ -133,6 +133,12 @@ export default async function AdminPage(props?: AdminProps) {
           {v.pending.length > 0 && <p>{admissionCount(v.pending.filter((u) => !ended.has(u.user_id)).length, v.pending.filter((u) => ended.has(u.user_id)).length)}</p>}
           {v.pending.length === 0 ? <p>Nobody is waiting for admission.</p> : (
             <AdmissionList primary pending={v.pending.map((u) => ({ user_id: u.user_id, email: u.email, signedIn: when(u.created_at), ...(ended.has(u.user_id) ? { ended: when(ended.get(u.user_id)!) } : {}) }))} />)}
+          {/* ending an admission is part of admission: one section of the tab, so the People tab keeps five (N2 e2e run, structure rule) */}
+          <section id="admission-end">
+            <h3>End an admission</h3>
+            <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner, a current approver or evidence reviewer, or the person who answers for an agent that is not retired.</p>
+            <ul>{v.users.filter((u) => !u.is_org_admin).map((u) => <li key={u.user_id}><AdmissionEnd userId={u.user_id} email={u.email} /></li>)}</ul>
+          </section>
         </Panel>
       </section>
       <Panel title="Rule override right">
@@ -172,12 +178,6 @@ export default async function AdminPage(props?: AdminProps) {
               <small>paired {when(c.created_at)}, {c.state === "expired" ? "expired" : "expires"} {when(c.expires_at)}, {c.last_used_at ? `last used ${when(c.last_used_at)}` : "never used"}
                 {c.revoked_at ? `, revoked ${when(c.revoked_at)}${c.revoked_by_email ? ` by ${c.revoked_by_email}` : ""}` : ""}</small>
               {c.state === "valid" && <RevokeCredential credentialId={c.id} device={c.device_label} person={c.email} />}</li>)}</ul>}
-        </Panel>
-      </section>
-      <section id="admission-end">
-        <Panel title="End an admission">
-          <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner, a current approver or evidence reviewer, or the person who answers for an agent that is not retired.</p>
-          <ul>{v.users.filter((u) => !u.is_org_admin).map((u) => <li key={u.user_id}><AdmissionEnd userId={u.user_id} email={u.email} /></li>)}</ul>
         </Panel>
       </section>
       <section id="owner-handover">
@@ -276,9 +276,11 @@ export default async function AdminPage(props?: AdminProps) {
         </Panel>
       </section>}
       {sl && "data" in sl && <Panel title="Seed load">
-        <p>Seed load (this product&apos;s records, loaded once).</p>
+        {/* the sentence says what the seed is, not the heading again; who loads it is said once, below (review L-7 of N2); the task id
+            stays out of the screen (ux01-08-review-lows) */}
+        <p>The seed holds the records of this product.</p>
         {sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>
-          : <p>Not loaded. The seed is loaded once, by the organization owner, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
+          : <p>Not loaded. The seed is loaded once, by the organization owner, with the load script at handover; this page then shows it.</p>}
       </Panel>}
       <section id="owner-recovery">
         <Panel title="Owner recovery">

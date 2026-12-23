@@ -17,9 +17,10 @@ import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mj
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { releaseName } from "./preflight.mjs";
 import { blobStore, installationIdentity, targetIdentity } from "./god-anchor.mjs";
-import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
+import { dirSource, replicaRoleAllowed, restoreExport, verifyExport } from "./restore-export.mjs";
 import { installationIdOf, installVerified, makeInstallation, refusalText } from "./entitlement.mjs";
 import { readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
+import { refusal } from "./refusals.mjs";
 
 export class UpgradeError extends Error {
   constructor(message) { super(message); this.name = "UpgradeError"; }
@@ -63,7 +64,7 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
  * a new directory for the backup. Returns {steps, checks, outcome, flagOn, restore, backup}; `restore` holds the procedure
  * lines when the database changed and the upgrade did not complete.
  */
-export async function upgrade({ release, values, catalog, connect, runCli, runVercel, fetch, operator, backupDir, resume = null, log = () => {}, ambient = process.env, entitlement = null }) {
+export async function upgrade({ release, values, catalog, connect, runCli, runVercel, fetch, operator, backupDir, resume = null, log = () => {}, ambient = process.env, entitlement = null, wait }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
@@ -78,18 +79,33 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
   const runId = resume ?? randomUUID().slice(0, 8);
   const reason = `upgrade to sdd ${target}, run ${runId}`;
   // the flag is this upgrade's only when set_maintenance answers "set" (it opened the window): "unchanged" means a window S
-  // opened meanwhile, which the upgrade neither adopts nor clears; and it clears only a window that is still its own
+  // opened meanwhile, which the upgrade neither adopts nor clears; and it clears only a window that is still its own. The read
+  // of the open window and the clear are one transaction under the table lock set_maintenance takes (EXCLUSIVE), so S cannot end
+  // this window and open their own between the two (dist01-06-review-lows)
   const flag = async (active) => withClient(async (c) => {
-    if (!active) {
-      const open = (await c.query("select reason from maintenance_windows where ended_at is null")).rows;
-      if (!open.length) { flagOn = false; return; }   // S ended it already: writes resume, nothing to clear
-      // a window S opened after ending this upgrade's (an incident, say) is theirs: left open, never ended for them
-      if (open[0].reason !== reason) throw new UpgradeError("the open recovery window is not this upgrade's (S's or another run's); left open");
+    if (active) {
+      const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [true, reason, actor, randomUUID()])).rows[0]?.r;
+      if (r?.status !== "set") throw new UpgradeError(refusal("other_window_open"));
+      flagOn = true;
+      return;
     }
-    const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [active, active ? reason : null, actor, randomUUID()])).rows[0]?.r;
-    if (active && r?.status !== "set") throw new UpgradeError("another recovery window is open; S ends it first");
-    if (!active && !["cleared", "unchanged"].includes(r?.status)) throw new UpgradeError("the recovery flag did not clear");
-    flagOn = active;
+    await c.query("begin");
+    try {
+      await c.query("lock table maintenance_windows in exclusive mode");
+      const open = (await c.query("select reason from maintenance_windows where ended_at is null")).rows;
+      // none open: S ended it already, writes resume, nothing to clear. A window S opened after ending this upgrade's (an
+      // incident, say) is theirs: left open, never ended for them
+      if (open.length && open[0].reason !== reason) throw new UpgradeError(refusal("window_not_own"));
+      if (open.length) {
+        const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [false, null, actor, randomUUID()])).rows[0]?.r;
+        if (!["cleared", "unchanged"].includes(r?.status)) throw new UpgradeError(refusal("window_not_cleared"));
+      }
+      await c.query("commit");
+    } catch (e) {
+      await c.query("rollback").catch(() => {});
+      throw e;
+    }
+    flagOn = false;
   });
   // why the flag did not clear: the UpgradeError says so itself (S's own window is not S's to "clear" for this upgrade)
   const flagOffFailed = (e) => failed("recovery flag off", e instanceof UpgradeError ? e.message : `could not clear it (${code(e) || "failed"}); S clears it in the GUI`);
@@ -179,7 +195,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
       ok("installation id", id === entitlement.id ? `${id} made` : `${id}, held already`);
     }
     try {
-      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log });
+      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log, ...(wait ? { wait } : {}) });
       ok("deploy", deployedDetail(d));
     } catch (e) {
       failed("deploy", e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`);
@@ -221,7 +237,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
  * step, then the backup is loaded and the installation verified. Returns {steps, checks, lost, outcome}: `lost` holds the
  * hash of every stored file accepted as lost with acceptMissing (review L-b of PR #384).
  */
-export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, acceptMissing = null, log = () => {}, ambient = process.env, godStore }) {
+export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, acceptMissing = null, log = () => {}, ambient = process.env, godStore, wait }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
@@ -269,6 +285,16 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     steps.push({ step: "check backup", result: "failed", detail: e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
     return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore refused before anything was written" };
   }
+  // the load sets session_replication_role; a role that may not is refused before the migrations use up the new project (N-3)
+  try {
+    if (!await withClient(replicaRoleAllowed)) {
+      steps.push({ step: "check role", result: "failed", detail: refusal("replica_role_refused"), at: at() });
+      return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore refused before anything was written" };
+    }
+  } catch (e) {
+    steps.push({ step: "check role", result: "failed", detail: `failed (${code(e) || "unexpected"})`, at: at() });
+    return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore refused before anything was written" };
+  }
   try { steps.push(...await applyRelease({ release, values, connect, runCli, log, ambient, firstOwner: false })); }
   catch (e) {
     if (e instanceof ApplyError) steps.push(...(e.steps ?? []));
@@ -309,7 +335,7 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   if (!checks.every((c) => c.ok)) return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore failed verify; the application was not deployed" };
   // the release's own application, onto the restored database (the hosting project already points at it, step 2)
   try {
-    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log });
+    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log, ...(wait ? { wait } : {}) });
     steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: at() });
   } catch (e) {
     steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });

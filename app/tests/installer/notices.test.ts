@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
-import { DIGEST_PARAMS, canonicalMail as installerCanonical, mailDigest as installerDigest, parseNoticesArgs } from "../../installer/notices.mjs";
+import { DIGEST_PARAMS, canonicalMail as installerCanonical, mailDigest as installerDigest, mailStatusText, parseNoticesArgs } from "../../installer/notices.mjs";
 import { canonicalMail, mailDigest, runNotices, sendNotice, type NoticeDeps } from "@/domain/notices";
 import { seed } from "../db";
 import { ROW_FUNCTIONS } from "../api/_harness";
@@ -128,5 +128,18 @@ describe("the application compares by the same form, salt and parameters", () =>
     expect(sink.messages.length).toBe(before);
     expect(await sent()).toEqual([]);
     expect((await db.query<{ s: { state: string; state_at: string } }>(`select mail_status() as s`)).rows[0].s.state).toBe("changed_since_verification");
+  });
+});
+
+// day01-review-lows, nit of rounds 2 and 3: the installer names the mail states by hand, so its words are held to the database's list
+describe("diagnostics say each mail state the database can hold", () => {
+  it("mailStatusText has words of its own for each state of the check on installation_settings.mail_state", async () => {
+    const { db } = await pglite();
+    const [{ def }] = (await db.query<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'installation_settings_mail_state_check'`)).rows;
+    const states = [...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);
+    const at = "2026-11-28T10:30:00.000Z", seen = "2026-11-29T10:30:00.000Z";
+    expect(Object.fromEntries(states.map((state) => [state, mailStatusText({ verified_at: at, state, state_at: seen })])))
+      .toEqual({ verified: `verified at ${at}`, changed_since_verification: `changed since verification (seen ${seen})` });
+    expect(mailStatusText({ verified_at: null, state: null, state_at: null })).toBe("not configured");
   });
 });

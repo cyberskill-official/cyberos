@@ -2,7 +2,7 @@
 // All writes go through the save_draft transition function; this module carries no authority of its own.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
-import { UUID } from "./membership";
+import { requireUuid, UUID } from "./membership";
 
 export type DraftContent = Record<string, unknown>;
 export type SaveResult =
@@ -59,6 +59,5 @@ export function validateSaveBody(body: unknown): { expectedVersion: number; cont
   if (!b || typeof b !== "object") throw new DomainError("UNPROCESSABLE", "body must be an object");
   if (!Number.isInteger(b.expectedVersion) || (b.expectedVersion as number) < 0) throw new DomainError("UNPROCESSABLE", "expectedVersion must be a non-negative integer");
   if (!b.content || typeof b.content !== "object" || Array.isArray(b.content)) throw new DomainError("UNPROCESSABLE", "content must be an object");
-  if (typeof b.requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(b.requestId)) throw new DomainError("UNPROCESSABLE", "requestId must be a UUID");
-  return { expectedVersion: b.expectedVersion as number, content: b.content as DraftContent, requestId: b.requestId };
+  return { expectedVersion: b.expectedVersion as number, content: b.content as DraftContent, requestId: requireUuid(b.requestId, "requestId") };
 }

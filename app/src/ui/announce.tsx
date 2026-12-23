@@ -105,7 +105,8 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
   /** A refusal or error: announced assertively, never followed by a refresh. */
   const fail = useCallback((message: ReactNode) => say(message, { tone: "alert" }), [say]);
   /** A message of the screen's own, not an action's result (a failed load): announced, focus untouched, an action's return kept. */
-  const note = useCallback((message: ReactNode, tone: Tone = "alert") => { st.arming.take("note"); show(message, tone); }, [st, show]);
+  // the page's region gives way to it, as it does to an action that begins (PR #350 review N-8): no older page message stays beside it
+  const note = useCallback((message: ReactNode, tone: Tone = "alert") => { st.arming.take("note"); page?.clear(); show(message, tone); }, [st, show, page]);
   /** A result handed over by an area that left the page (PageStatus only): announced here, focus placed here if it was lost. */
   const adopt = useCallback((message: ReactNode, tone: Tone) => { st.due = true; st.trigger = null; show(message, tone); }, [st, show]);
   const clear = useCallback(() => { if (st.shown.message) show("", "status"); }, [st, show]);
@@ -162,6 +163,13 @@ export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
   return send;
 }
 
+/** Run `f` with the area marked pending until it settles, a refusal or a throw included (DEC-248 clause 5). */
+export async function guarded<T>(setPending: (on: boolean) => void, f: () => Promise<T>): Promise<T> {
+  setPending(true); try { return await f(); } finally { setPending(false); }
+}
+/** An area is busy while its request is in flight, while the page it refreshes is read, and while a success leaves the screen. */
+export const busyOf = (a: { pending: boolean; refreshing: boolean; leaving: boolean }) => a.pending || a.refreshing || a.leaving;
+
 /** One action area's requests (DEC-248 clause 5; REC-AUDIT-005 db-delivery-2#5). `busy` is true from the click until the result and
  *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
  *  click no longer records twice. `run(call, ok)` sends one request: a call given as `{ url, body }` gets one request id per intent
@@ -185,7 +193,7 @@ export function useAction(o: { lead?: string } = {}) {
   const send = useCallback(({ stateful, ...c }: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(stateful ? readId : null, changed.n) }), [sendIntent, readId, changed]);
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
   const { leaving, leave } = useLeaving();
-  const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };
+  const guard = <T,>(f: () => Promise<T>): Promise<T> => guarded(setPending, f);
   const run = (c: ActionCall | Promise<ApiResult>, ok: ReactNode | ((r: ApiResult) => ReactNode),
     opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; leaves?: boolean; fail?: (r: ApiResult) => ReactNode | null; refreshAfter?: (r: ApiResult) => boolean } = {}) => guard(async (): Promise<ApiResult | null> => {
     s.begin();
@@ -198,7 +206,7 @@ export function useAction(o: { lead?: string } = {}) {
     } catch { s.fail(refusal(null, lead)); return null; }
   });
   // leave(): an action with its own handling inside guard calls it when it navigates after a success (UI-4)
-  return { run, guard, send, leave, busy: pending || s.refreshing || leaving, region: s.region, s };
+  return { run, guard, send, leave, busy: busyOf({ pending, refreshing: s.refreshing, leaving }), region: s.region, s };
 }
 
 /** The page's own result region, which outlives every action area below it (M-1): the Shell renders it above the page content. */

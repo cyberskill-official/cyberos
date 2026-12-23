@@ -119,7 +119,7 @@ describe.skipIf(REMOTE)("the project's Records tab (AC-GOD-03 readers part)", ()
     const seqs = [...html.matchAll(/data-god-entry="(\d+)"/g)].map((m) => Number(m[1]));
     expect(seqs).toEqual([onOther, onDecision, onVersion]);
     const text = unescape(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
-    expect(text).toContain("Override record entries in this project");
+    expect(text).toContain("Override record entries");
     expect(text).toContain(`Holder: ${holder}`);
     expect(text).toContain(`Approver: ${approver}`);
     expect(text).toContain(godRuleCodes()["C-12"].sentence);
@@ -128,7 +128,7 @@ describe.skipIf(REMOTE)("the project's Records tab (AC-GOD-03 readers part)", ()
     as(U.demo);
     const html = await project();
     expect(html).not.toContain("data-god-entry=");
-    expect(html).not.toContain("Override record entries in this project");
+    expect(html).not.toContain("Override record entries");
   });
 });
 
