@@ -1,0 +1,1168 @@
+commit tested: 20fbd79f55e2a8edf6cf0a96d4d9195f8e7b8729 (after supabase db reset)
+date: 2026-12-23 (+07)
+database: throwaway local Supabase stack project_id cyberos-v37-throwaway, database service only, 127.0.0.1:58322, marked cyberos.throwaway in pg_db_role_setting
+server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 (gotrue v2.199.0 and storage-api v1.103.0 only make their schemas)
+migrations applied: 233 (0001..0234; 0230 is of another branch)
+supabase CLI: 3.5.0; OrbStack
+paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+command: STAGING_DATABASE_URL=<127.0.0.1:58322> THROWAWAY_DATABASE=127.0.0.1:58322 npx --no-install vitest run --reporter=verbose tests/admission_end_locks.test.ts tests/api/connector_worker.test.ts tests/api/first_owner.test.ts tests/api/god_acts.test.ts tests/api/god_record_read.test.ts tests/api/headers.test.ts tests/api/mirror_routes.test.ts tests/api/owner_handover.test.ts tests/api/owner_recovery.test.ts tests/api/paired_credentials.test.ts tests/approval_requests_locks.test.ts tests/audit4_maintenance.test.ts tests/audit4_races.test.ts tests/db/module_core_writes.test.ts tests/db/module_record_guard.test.ts tests/first_owner.test.ts tests/god_act_entries.test.ts tests/god_acts.test.ts tests/god_grants.test.ts tests/god_record.test.ts tests/journal.test.ts tests/logical_export.test.ts tests/module_events.test.ts tests/modules_core_only.test.ts tests/review4_pairing.test.ts tests/service_role_grants.test.ts tests/tls.test.ts tests/ui/god_badges.test.ts tests/ui/owner_handover.test.ts
+result: the 3 failures are the remote part of tests/tls.test.ts, which connects to the staging host with TLS; a local database has none
+----
+
+ RUN  v4.1.12 <worktree>/app
+
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > sslmode=disable toward a non-localhost host is refused 2ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > sslmode=allow toward a non-localhost host is refused 0ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > sslmode=prefer toward a non-localhost host is refused 0ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > sslmode=require toward a non-localhost host is refused 0ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > sslmode=no-verify toward a non-localhost host is refused 0ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > sslmode=verify-ca toward a non-localhost host is refused 0ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > TLS switched off or verification disabled by option is refused; so is ssl=false in the URL and a custom identity check 1ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > a missing pinned CA file fails closed (no fallback to an unverified connection) 0ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > verify-full: TLS with the pinned CA and rejectUnauthorized, and no URL parameter can override it in pg 2ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > a connection timeout is always set (30 s unless the caller passes one), so a silent server cannot hang the installer 1ms
+ ✓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > localhost is exempt (no TLS required), with or without sslmode 0ms
+ ↓ tests/tls.test.ts > AC-40 helper: refused before connecting, localhost and PGlite exempt > PGlite (in-process) opens no network connection: exempt
+ ✓ tests/tls.test.ts > AC-40 local TLS rehearsal: unverifiable certificate fails, never retried without TLS > pinned CA that did not sign the certificate: the TLS handshake fails, one attempt, no plaintext retry 15ms
+ ✓ tests/tls.test.ts > AC-40 local TLS rehearsal: unverifiable certificate fails, never retried without TLS > certificate for another host name: fails (verify-full checks the name), no retry 5ms
+ ✓ tests/tls.test.ts > AC-40 local TLS rehearsal: unverifiable certificate fails, never retried without TLS > control: with the CA that signed it the handshake succeeds (the failure above is the verification) 5ms
+ ✓ tests/tls.test.ts > AC-40 local TLS rehearsal: unverifiable certificate fails, never retried without TLS > a server that refuses TLS: the connection fails and is not retried in plaintext 3ms
+ × tests/tls.test.ts > AC-40 remote: the staging host > with the pinned Supabase CA: connects, and the client's socket is TLS verified against that CA 25ms
+   → expected { Object (connecting, _hadError, ...) } to be an instance of TLSSocket
+ × tests/tls.test.ts > AC-40 remote: the staging host > with a CA that did not sign the staging certificate: fails to connect (no retry without verification) 15ms
+   → promise resolved "Client{ _events: {}, …(35), …(2) }" instead of rejecting
+ × tests/tls.test.ts > AC-40 remote: the staging host > TLS disabled or not verified toward the staging host: refused before connecting 0ms
+   → expected function to throw an error, but it didn't
+ ✓ tests/tls.test.ts > AC-40 source check (app/ and sdd/tools) > scans the expected trees 20ms
+ ✓ tests/tls.test.ts > AC-40 source check (app/ and sdd/tools) > no `rejectUnauthorized: false` anywhere 406ms
+ ✓ tests/tls.test.ts > AC-40 source check (app/ and sdd/tools) > no non-verifying sslmode anywhere 104ms
+ ✓ tests/tls.test.ts > AC-40 source check (app/ and sdd/tools) > no `pg` client or pool opened outside the helper 236ms
+ ✓ tests/tls.test.ts > AC-40 source check (app/ and sdd/tools) > no direct Postgres client in app/src (the runtime talks to the database only through supabase-js over HTTPS) 64ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > HTML page /: CSP, nosniff, Referrer-Policy, X-Robots-Tag; HSTS absent on localhost 76ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > HTML page /projects/:id: CSP, nosniff, Referrer-Policy, X-Robots-Tag; HSTS absent on localhost 18ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > API GET /api/v1/projects (401): CSP, nosniff, Referrer-Policy, X-Robots-Tag; HSTS absent on localhost 14ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > attachment download POST /api/v1/objects/:sha/access: CSP, nosniff, Referrer-Policy, X-Robots-Tag; HSTS absent on localhost 12ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > error: unknown page (404): CSP, nosniff, Referrer-Policy, X-Robots-Tag; HSTS absent on localhost 22ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > redirect: /auth/callback without code: CSP, nosniff, Referrer-Policy, X-Robots-Tag; HSTS absent on localhost 13ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > redirect: POST /auth/signout: CSP, nosniff, Referrer-Policy, X-Robots-Tag; HSTS absent on localhost 12ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > the HTML page's inline scripts all carry the response's nonce; external scripts are same-origin; nonces differ per response 23ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > a static asset carries nosniff, Referrer-Policy, X-Robots-Tag and the static CSP (next.config rules from the same module) 23ms
+ ✓ tests/api/headers.test.ts > AC-38 security headers on real responses (built app on localhost) > HSTS is sent when the same server is addressed by a deployed host name (pages, API, redirects, static assets) 49ms
+ ✓ tests/api/headers.test.ts > AC-38 responses the middleware itself produces (idle-session redirect and 401) carry the same headers > 307 to sign-in and 401 for an API call, on localhost and on a deployed host 18ms
+ ✓ tests/api/headers.test.ts > T-APPS01-01 no-store on signed-in answers; form-action of the confirmation page > middleware: a session within the idle bound gets no-store on pages and API; no session gets no Cache-Control from it 13ms
+ ✓ tests/api/headers.test.ts > T-APPS01-01 no-store on signed-in answers; form-action of the confirmation page > form-action names the shell's scheme on /auth/shell/finish only 1ms
+ ✓ tests/api/headers.test.ts > T-APPS01-01 no-store on signed-in answers; form-action of the confirmation page > built app: an HTML page answered to a signed-in session carries no-store 149ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > the act's states are god.ts's five, checked by the table 8ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > an applied act's use states are god.ts's GOD_ACT_USE_STATES, in the order god_act_use_state() decides them (state audit of T-GOD02-08, M-1) 2ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > an act's approval states are god.ts's GOD_ACT_APPROVAL_STATES, in the order god_act_approval_state() decides them (review round 1, M-1) 4ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > the rule codes an act names, with their sentence and undo note, are god.ts's godRuleCodes() 4ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > the operations an act runs, with their function, subject, change, effect and undo note, are god.ts's GOD_OPERATIONS 7ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > the statement's fixed sentences and headings are god.ts's, each in the function that builds it 2ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > the record kinds' plain names are god.ts's GOD_RECORD_KIND_NAMES, one for every kind the foreign keys reach, each plain (review round 6, L4) 188ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > a statement naming a kind without a declared plain name is refused, never written by its table name (review round 6, L4) 54ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > the schema test: every table of schema public is a subject an act names, other than god.ts's GOD_KINDS_NEVER_NAMED, the GOD record and the entitlement's tables (T-GOD03-03, T-GOD03-04, DEC-430; ADR-018 point 5, migration 0198) 61ms
+ ✓ tests/god_acts.test.ts > the declaration equals the database (DEC-248 clause 1; REQ-GOD-11) > each cause of god:not_owner that a GOD act checks is raised with its declared sentence, and only these stay (DEC-370, DEC-402; T-GOD03-03; 0187, H-2) 25ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > accepting a delivery with a required criterion unsatisfied: the five parts, from the declared texts 36ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > deleting a decision: the statement lists what depends on it with each digest, and what stays, the journal's chained copy included 42ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > deleting a project's attachment: the stored file it names is listed with its digest; what stays is said 65ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > deleting a project: the stored file of an attachment it removes is listed, unless an attachment it keeps names it (review round 4, M-2) 69ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > deleting an attachment whose file an evidence item outside the delete also names: the file stays, and the statement names it kept by that item 82ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > deleting an attachment whose file has mirror log rows: the file is listed, then those rows with their digests; a new row makes the act stale 75ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > a member whose name holds a line break and a fake heading: the statement still splits into its five parts, the name inside part 4 102ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > a project's name with a backslash and a quote is written as text between double quotes; format and direction characters become spaces 90ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > a project's name holding double quotes cannot close the quotes: each is written twice, and the approval's statement compares equal 230ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > a person's name is written between double quotes, a typographic quote made plain and doubled, the line's shape kept 108ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > god_one_line's set and the canonical form's escaped set are equal, and equal to the Unicode properties, over planes 0, 1 and 14 13685ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > god_one_line makes each C0 control, U+0001 to U+001F, one space (review round 11, B-L3) 26ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > god_quote makes each of the 21 characters of its frozen lookalike list a plain quote, written twice, none surviving (review round 11, B-L4) 18ms
+ ✓ tests/god_acts.test.ts > AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05) > god_one_line makes each character of the wider invisible set a space, and god_canonical_json writes each as an escape 61ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > a cancelled act changes nothing and adds no entry; it cannot be approved after 157ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > stale when the subject changed after the statement: nothing else changes and no entry 210ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > stale when the holding changed after the statement (revoked and granted again): nothing else changes and no entry 72ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > an act whose holding changed waits for nobody: the screen offers no approval and My work lists it no more, as the approval makes it stale (state audit of T-GOD02-08, M-2) 132ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > an approval naming another digest, or by anyone but its approver, runs nothing; a stranger is told nothing 74ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > approved, a refusal the operation raises rolls everything back: the act stays proposed, nothing stored (setting the rule aside: T-GOD02-04a's god_set_aside, the guards' codes T-GOD02-04b and -04c) 235ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > applied: the operation runs as the holder, then one entry with every field the act has, in the same transaction 205ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > the approval takes the GOD record's lock before it reads or writes the act, then the subject's row before its digest (ADR-016 point 3; M1) 3ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > the approval holds the subject's row locked to its end (M1), read on the stale path, where no operation runs 79ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > an owner's act goes stale after a handover and back (L2): S's holding is the org_admins row, not the word owner 60ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > nobody can spend the operation's request id first (L4): a request under the act's id before the approval changes nothing of it 158ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > an operation already sent under the act's own request id is refused, not replayed as its result (review round 2, L-b) 49ms
+ ↓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > a subject deleted after the statement: the act goes stale, as for any change, and adds no entry (review round 3, M1)
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > a delete's statement is checked again at approval: a dependent added or changed since makes the act stale (review round 3, M3) 452ms
+ ✓ tests/god_acts.test.ts > states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11) > any act's statement is checked again at approval: a project member renamed or removed since makes it stale (review round 4, M-1) 98ms
+ ✓ tests/god_acts.test.ts > refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11) > a proposer without GOD is refused not_god_holder 15ms
+ ✓ tests/god_acts.test.ts > refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11) > an undeclared operation, rule code, argument or kind, a repeated code, or a subject digest not the record's now 289ms
+ ✓ tests/god_acts.test.ts > refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11) > a change or delete of a holding, the owner's record, or the row of S or of a holder is refused god:not_owner at proposal, and proposed by an act that names it (T-GOD03-03; DEC-427, DEC-430; REQ-GOD-04) 275ms
+ ✓ tests/god_acts.test.ts > refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11) > a person an override act or a direction token names is refused act-party at proposal, not a raw foreign-key error (review of 7977ca3a9, L-1) 124ms
+ ✓ tests/god_acts.test.ts > refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11) > a holding that ended before the proposal reached its row is refused not_god_holder, nothing stored (L1) 12ms
+ ✓ tests/god_acts.test.ts > refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11) > a code no act sets aside is refused naming that code (U-60 A, D-066); god:not_owner is a code an act names (revision v0.29) 47ms
+ ✓ tests/god_acts.test.ts > refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11) > every other code of the never list is refused as one no act sets aside, not as undeclared (revision v0.26.7; review round 5, L1) 655ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > the holdings, the owner's record and S's users row are changed and deleted by an act that names the row's own code 228ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > god_change asks god_set_aside for god:not_owner when it applies: an applying act that does not name it changes no row of a holding or of S 38ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD change that ends a holding writes its revocation entry, and one that starts it again writes its grant entry; the approver is the act's 84ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD delete of a live holding writes its revocation entry; a delete of an ended holding writes none 124ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD delete of a holder's users row writes the revocation entry of the holding that goes with it 119ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD change of S's org_admins row that moves it, ends it, or revokes and gives back S's holding as S writes each revocation and grant entry 257ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD delete of S's current org_admins row writes the revocation entry of S's holding as S 84ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > god_owner_row_holds is the one rule of S's holding as S on an org_admins row; each function that reads that holding calls it 6ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > no declared operation names a holding as its subject, only a GOD delete deletes a holding, and the holding triggers name no operation 27ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD change of the granter of an agent's holding is refused god:standing_statement_missing, also by an act that names god:not_owner 49ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD change that breaks a unique key or a not-null rule fails with core:invariant, and nothing changes 87ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a change of a person's id fails on the foreign keys that name it: core:invariant names the key, and nothing changes 34ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > another act's row is changed and deleted by an act that names core:record_immutable on it; without it the refusal is core:record_immutable (DEC-430) 157ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > the act being applied never changes or deletes its own row, also when it names core:record_immutable on it (core:invariant) 21ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a direction token is a subject: deleted by an act that names core:record_immutable, but not while an act names it, which fails on the foreign key (DEC-430) 139ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a change of a token's created_at is refused god:token_created_fixed, also by an act that names the token's own code 85ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD change of a service holding keeps its standing statement: a removed or changed statement is refused god:standing_statement_missing (H-1) 21ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD change of another act's row changes no column of the act's mechanism: each is refused with the never-list code that fits (M-1) 65ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD change of a direction token changes neither whom and what it names nor its revocation once made (M-2) 14ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD change that moves or re-attributes a holding is a grant: god:not_owner unless the act names it, and never to a person not admitted 45ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a person who holds GOD without a standing statement does not become an agent, also by an act that names god:not_owner (god:standing_statement_missing) 8ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > a GOD change of a token's expiry only makes a live token end earlier: an extension, and any change of an expired or revoked token, is refused god:direction_missing 13ms
+ ✓ tests/god_acts.test.ts > the GOD role's own rows as subjects of god_change and god_delete (T-GOD03-03; AC-GOD-02 subjects part; DEC-427, DEC-430, DEC-507) > inside a GOD act the pending owner recovery's columns, and the decisions of the owner's role, refuse a change or delete with the cancel's code 27ms
+ ✓ tests/god_acts.test.ts > AC-GOD-01's act part (made testable here; not T-GOD02-03's deciding check) > a holder grants and revokes GOD by an act that names god:not_owner and god:session_only: refused without them, applied with them, each its entries (revision v0.29, Q32 A, DEC-507; T-GOD03-02) 251ms
+ ✓ tests/god_acts.test.ts > only the act functions change an act's state (review round 2, N6; round 3, P3) > a direct update of state or applying_txid, a delete, a truncate or an insert by the database's owner is refused 142ms
+ ✓ tests/god_acts.test.ts > only the act functions change an act's state (review round 2, N6; round 3, P3) > an act function clears its flag before it returns: a direct write after it in the same transaction is refused (L3) 77ms
+ ↓ tests/god_acts.test.ts > only the act functions change an act's state (review round 2, N6; round 3, P3) > the restore of a backup, the declared core writer, loads an act in any state; the same insert without it is refused (H1)
+ ✓ tests/god_acts.test.ts > only the act functions change an act's state (review round 2, N6; round 3, P3) > the restore mark counts only in a session of the table owner's role: a name alone is refused (ADR-014 point 4; review round 2, H-A) 6ms
+ ✓ tests/god_acts.test.ts > only the act functions change an act's state (review round 2, N6; round 3, P3) > the service role holds no privilege on the acts or the tokens: its direct write is refused before the trigger 4ms
+ ✓ tests/god_acts.test.ts > only the act functions change an act's state (review round 2, N6; round 3, P3) > each declared transition, and no other, is accepted for its own act function's flag; applying holds only in its own transaction 13ms
+ ✓ tests/god_acts.test.ts > only the act functions change an act's state (review round 2, N6; round 3, P3) > the guard walks god.ts's declaration: of every pair of declared states, exactly the declared transitions pass, each for some act function (T-GOD02-08, audit L-3) 212ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > god_canonical_json writes keys in byte order and no whitespace, the same text whatever the order given, every separator escaped 9ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > the statement's With line writes the act's arguments in the canonical form, and the statement built again at approval is equal 36ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > use_god_act sets an applied run_job act's used_at once, with used_txid this transaction's, and returns its rule codes; a second use is refused 48ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > a use at a call of another kind, another subject, another holder, an act too old, one without job:scheduler_only, one not applied, or a holder no longer holding GOD, is refused act_not_usable 75ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > an act approved under one holding is not usable after GOD is handed over and back: revoked and granted again (security review) 23ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > god_act_view gives each applied act's use state and used_at from god_act_use_state(), the one function use_god_act uses (state audit of T-GOD02-08, M-1) 45ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > a direct update of used_at, used_txid or operation_input is refused by the trigger, also under use_god_act's flag for any other change 23ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > the canonical form is linear: 80,000 characters of U+200B in under 10 s, and 160,000 under 24 times the time of 20,000 (review rounds 8, A-M2, 9, A-L1, and 10, A-L1) 3681ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > a queue_inference act's use names the act for the transaction in cyberos.god_act; a run_job act's use does not (review round 8, A-L1) 131ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > a use inside another act function's work, its flag already set on entry, is refused act_not_usable (review round 8, A-L4) 18ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > each operation is used only with its own subject kind: an act stored with another kind is refused act_not_usable (review round 8, A-L5) 28ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > a use holds the GOD record's lock in its shared form until the transaction ends (review round 8, A-L6) 13ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > two connections use one act at once: the second waits for the first's commit, then is refused act_not_usable (review round 8, A-L7) 46ms
+ ✓ tests/god_acts.test.ts > v0.26.2: the canonical form and the use of an applied act (row GOD-02) > the subject id is text (ADR-016 point 1a): a record kind's subject named by anything but its id is refused, nothing stored 27ms
+ ✓ tests/god_acts.test.ts > the end of an admission and a GOD change of an admission (revision v0.27.3, DEC-457; T-CH01-01) > the undo note of end_admission says that the admit act admits the person again and that the revoked credentials stay revoked; the act still ends the admission 65ms
+ ✓ tests/god_acts.test.ts > the end of an admission and a GOD change of an admission (revision v0.27.3, DEC-457; T-CH01-01) > at the upgrade to the migration of revision v0.27.3, a proposed change of an admission and a proposed end of an admission become stale at approval 986ms
+ ✓ tests/api/connector_worker.test.ts > pairing through the connector client > exchanges the one-time code; the device token goes to the protected store and nowhere else 45ms
+ ✓ tests/api/connector_worker.test.ts > one job end to end > claim → stateless tool-free runtime call to the configured loopback endpoint → stored editable proposal with observations 88ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > tool-call output in a response: the job ends failed with the reason; nothing is proposed 58ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > a job naming another model is refused before dispatch: the runtime is never called 56ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > a redirect away from the loopback endpoint is refused (endpoint_refused), nothing proposed 55ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > the server refuses the posted result (422): the job ends failed invalid_output with the server's message; nothing proposed, no rethrow 52ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > any other 422 on the result (a failed fetch to the database, a timeout) is rethrown as before: the job is not failed and its lease lapses 44ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > connector_result's own refusal of an extra result field, through the real route, ends the job failed with its reason; nothing proposed 51ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > connector_result's own refusal of a nested {type: "tool_use"}, through the real route, ends the job failed with its reason; nothing proposed 51ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > connector_result's own refusal of a proposal that is not an object, through the real route, ends the job failed with its reason; nothing proposed 59ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > connector_result's own refusal of a proposal off the draft's shape (DEC-093), through the real route, ends the job failed with its reason; nothing proposed 68ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > connector_result's own refusal of an observed assurance below the job's tier, through the real route, ends the job failed with its reason; nothing proposed 67ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > a dropped connection after the server stored the result: the retry reuses the key and yields one proposal 52ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > one renewal answered 503 mid-job is retried: the lease is kept and the result is stored 2560ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > a slow renewal: the next ticks send nothing until it settles, and the result is stored 6065ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > a 403 on the result of one job (membership ended) ends that job as device refused; the next claim is answered, the device is not dropped 81ms
+ ✓ tests/api/connector_worker.test.ts > negative route tests (plan §4.6) > revoked pairing mid-job: the renewal fails, the runtime call is aborted, nothing is posted 1060ms
+ ✓ tests/api/connector_worker.test.ts > route assurance end to end (AC-27; plan §4.6; V08 drift and revocation) > a protected (T2) job with no attestation is refused before any content reaches the runtime 45ms
+ ✓ tests/api/connector_worker.test.ts > route assurance end to end (AC-27; plan §4.6; V08 drift and revocation) > the owner attests the digest the connector computes; the next protected job runs at T2 54ms
+ ✓ tests/api/connector_worker.test.ts > route assurance end to end (AC-27; plan §4.6; V08 drift and revocation) > drift after attestation (the runtime now serves another quantization) lapses T2: refused, runtime chat never called 34ms
+ ✓ tests/api/connector_worker.test.ts > route assurance end to end (AC-27; plan §4.6; V08 drift and revocation) > revocation: after the owner revokes the attestation, protected jobs are refused again 39ms
+ ✓ tests/api/connector_worker.test.ts > route assurance end to end (AC-27; plan §4.6; V08 drift and revocation) > token authentication off on LM Studio drops even a fixtures (T1) job to T0 34ms
+ ✓ tests/api/connector_worker.test.ts > route assurance end to end (AC-27; plan §4.6; V08 drift and revocation) > a model without structured output is refused as a missing capability (REQ-AI-03) 28ms
+ ✓ tests/api/connector_worker.test.ts > route assurance end to end (AC-27; plan §4.6; V08 drift and revocation) > an Ollama cloud model is refused as not local; nothing is sent 74ms
+ ✓ tests/api/connector_worker.test.ts > sleep, disconnect and unload end to end (T-AIPORT01-04; REQ-AI-10; AC-27 'sleep/disconnect leaves manual work usable') > the device sleeps mid-job: its lease lapses, it claims again on waking, the result from before sleeping is refused, the new attempt is stored once 98ms
+ ✓ tests/api/connector_worker.test.ts > sleep, disconnect and unload end to end (T-AIPORT01-04; REQ-AI-10; AC-27 'sleep/disconnect leaves manual work usable') > LM Studio is not running: the job ends failed (runtime_unavailable) and the view says so; the draft still saves by hand 43ms
+ ✓ tests/api/connector_worker.test.ts > sleep, disconnect and unload end to end (T-AIPORT01-04; REQ-AI-10; AC-27 'sleep/disconnect leaves manual work usable') > the model is unloaded mid-call (503): runtime_unavailable, nothing proposed 34ms
+ ✓ tests/api/connector_worker.test.ts > sleep, disconnect and unload end to end (T-AIPORT01-04; REQ-AI-10; AC-27 'sleep/disconnect leaves manual work usable') > the requester cancels while the workstation is generating: the lease is lost, the call aborted, nothing posted 1054ms
+ ✓ tests/api/connector_worker.test.ts > sleep, disconnect and unload end to end (T-AIPORT01-04; REQ-AI-10; AC-27 'sleep/disconnect leaves manual work usable') > no workstation connected: the view states unavailable with its reason; a non-member gets 404; a second request on the conversation is 409 54ms
+ ✓ tests/api/connector_worker.test.ts > a pause while the workstation works (REQ-AI-13, AC-57; T-STATE01-03) > the result is answered refused through the real route: the worker takes it as final (one post, no retry, no failure report), nothing is proposed, the job ends refused 58ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > is server-only, STABLE (one snapshot for every table) and SECURITY DEFINER 9ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither 138ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > lists every table of schema public by name, its columns in order and every row as text forms; never the tables no copy holds (0118) 326ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > the text forms do not depend on the caller's session settings 50ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > no secret leaves the database: no plain pairing code is exported; a live code's digest is omitted; a used one's digest is exported 15ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > SCHEMA_MIGRATION names the newest migration (bump it with every migration: the manifest records it) 1ms
+ ✓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > keeps the 48 newest and the newest of each of the 30 newest days; the rest goes; the newest is always kept 13ms
+ ✓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > fewer exports than the limits: nothing is removed 1ms
+ ✓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > an incomplete export goes only when older than the newest complete one and than the grace period; other names are never planned 0ms
+ ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > writes one file per table and the manifest under exports/<identity>/<id>/, each read back and verified 98ms
+ ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a file read back with other bytes fails the run before the manifest is written 40ms
+ ↓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a store that stops answering: the run stops at its deadline without a manifest
+ ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > refused while S has recovery in progress (maintenance_guard): nothing is written 41ms
+ ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > retention after a verified export: only export objects of this identity go, the manifest of each last; everything else stays 51ms
+ ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a retention failure keeps the verified export and is reported for a critical alert 40ms
+ ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a record or retention failure keeps a restore-explained GOD record regression in the critical alert 37ms
+stdout | tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded
+export 20261223T085435456Z (snapshot 2026-12-23 08:54:35.456+00, schema 0234), manifest SHA-256 bc69d07f612faeb67d3be1b159d27f2e79de0ef6e603ea47435ffc5102a7ee80: 104 tables, 155 rows, files verified in 1 ms
+target: 105 tables, columns match, empty (checked in 39 ms); load order: entitlement_files, god_record, journal, module_core_writers, module_events, module_record_kinds, object_access_log, pairing_failures, sent_notices, users, devices, entitlement_fetch_switches, export_runs, god_holders, maintenance_windows, mirror_parity_runs, module_switches, notice_observations, objects, org_admins, org_policy, paired_credentials, pairing_codes, person_notice_settings, profiles, projects, separation_settings, service_identities, shell_handovers, adapter_configs, adapter_migrations, approval_requests, approver_assignments, bootstrap_loads, coverage_units, device_attestations, drafts, evidence_reviewer_designations, exports, god_direction_tokens, installation_decisions, memberships, object_bindings, object_mirror_log, object_uploads, overrides, pairing_authorizations, profile_enablements, project_profiles, project_settings, provider_key_events, recovery_imports, releases, request_log, runners, service_credentials, service_identity_answerable_changes, bootstrap_provenance, conversations, draft_versions, export_files, god_acts, installation_settings, recovery_claims, request_grants, runner_allowances, work_items, assumptions, context_selections, proposals, questions, runner_spend, runner_spend_refused, answers, inference_jobs, allowance_reservations, assessments, authorizations, capability_reconciliations, contributions, decisions, deliveries, evidence_items, finding_resolutions, findings, generation_contracts, run_manifests, proofs, handoffs, independent_reviews, lessons, package_revisions, packages, reviews, progress_reports, projections, review_finding_resolutions, submissions, release_items, submission_declarations, submission_reviews, submission_runs
+  entitlement_files: 1 rows in 1 ms
+  god_record: 1 rows in 1 ms
+  journal: 0 rows in 0 ms
+  module_core_writers: 8 rows in 0 ms
+  module_events: 12 rows in 1 ms
+  module_record_kinds: 64 rows in 1 ms
+  object_access_log: 0 rows in 0 ms
+  pairing_failures: 2 rows in 0 ms
+  sent_notices: 0 rows in 0 ms
+  users: 6 rows in 1 ms
+  devices: 1 rows in 1 ms
+  entitlement_fetch_switches: 0 rows in 0 ms
+  export_runs: 0 rows in 0 ms
+  god_holders: 0 rows in 0 ms
+  maintenance_windows: 0 rows in 0 ms
+  mirror_parity_runs: 1 rows in 1 ms
+  module_switches: 0 rows in 0 ms
+  notice_observations: 0 rows in 0 ms
+  objects: 0 rows in 0 ms
+  org_admins: 1 rows in 1 ms
+  org_policy: 1 rows in 1 ms
+  paired_credentials: 0 rows in 0 ms
+  pairing_codes: 1 rows in 0 ms
+  person_notice_settings: 0 rows in 0 ms
+  profiles: 1 rows in 1 ms
+  projects: 1 rows in 3 ms
+  separation_settings: 0 rows in 0 ms
+  service_identities: 1 rows in 1 ms
+  shell_handovers: 0 rows in 0 ms
+  adapter_configs: 0 rows in 0 ms
+  adapter_migrations: 0 rows in 0 ms
+  approval_requests: 0 rows in 0 ms
+  approver_assignments: 1 rows in 1 ms
+  bootstrap_loads: 0 rows in 0 ms
+  coverage_units: 0 rows in 0 ms
+  device_attestations: 0 rows in 0 ms
+  drafts: 1 rows in 1 ms
+  evidence_reviewer_designations: 1 rows in 1 ms
+  exports: 0 rows in 0 ms
+  god_direction_tokens: 1 rows in 2 ms
+  installation_decisions: 0 rows in 0 ms
+  memberships: 4 rows in 1 ms
+  object_bindings: 0 rows in 0 ms
+  object_mirror_log: 0 rows in 0 ms
+  object_uploads: 0 rows in 0 ms
+  overrides: 0 rows in 0 ms
+  pairing_authorizations: 0 rows in 0 ms
+  profile_enablements: 0 rows in 0 ms
+  project_profiles: 1 rows in 0 ms
+  project_settings: 0 rows in 0 ms
+  provider_key_events: 0 rows in 0 ms
+  recovery_imports: 0 rows in 0 ms
+  releases: 0 rows in 0 ms
+  request_log: 23 rows in 1 ms
+  runners: 0 rows in 0 ms
+  service_credentials: 1 rows in 0 ms
+  service_identity_answerable_changes: 0 rows in 0 ms
+  bootstrap_provenance: 0 rows in 0 ms
+  conversations: 1 rows in 1 ms
+  draft_versions: 1 rows in 1 ms
+  export_files: 0 rows in 0 ms
+  god_acts: 2 rows in 8 ms
+  installation_settings: 0 rows in 0 ms
+  recovery_claims: 0 rows in 0 ms
+  request_grants: 0 rows in 0 ms
+  runner_allowances: 0 rows in 0 ms
+  work_items: 0 rows in 0 ms
+  assumptions: 0 rows in 0 ms
+  context_selections: 0 rows in 0 ms
+  proposals: 0 rows in 0 ms
+  questions: 0 rows in 0 ms
+  runner_spend: 0 rows in 0 ms
+  runner_spend_refused: 0 rows in 0 ms
+  answers: 0 rows in 0 ms
+  inference_jobs: 1 rows in 1 ms
+  allowance_reservations: 2 rows in 1 ms
+  assessments: 1 rows in 1 ms
+  authorizations: 1 rows in 0 ms
+  capability_reconciliations: 0 rows in 0 ms
+  contributions: 1 rows in 0 ms
+  decisions: 2 rows in 2 ms
+  deliveries: 1 rows in 0 ms
+  evidence_items: 1 rows in 1 ms
+  finding_resolutions: 0 rows in 0 ms
+  findings: 0 rows in 0 ms
+  generation_contracts: 0 rows in 0 ms
+  run_manifests: 0 rows in 0 ms
+  proofs: 0 rows in 0 ms
+  handoffs: 0 rows in 0 ms
+  independent_reviews: 0 rows in 0 ms
+  lessons: 0 rows in 0 ms
+  package_revisions: 1 rows in 0 ms
+  packages: 1 rows in 0 ms
+  reviews: 0 rows in 0 ms
+  progress_reports: 0 rows in 0 ms
+  projections: 0 rows in 0 ms
+  review_finding_resolutions: 0 rows in 0 ms
+  submissions: 1 rows in 1 ms
+  release_items: 0 rows in 0 ms
+  submission_declarations: 1 rows in 0 ms
+  submission_reviews: 0 rows in 0 ms
+  submission_runs: 0 rows in 0 ms
+restored export 20261223T085435456Z: 104 tables, 155 rows; verify 1 ms, target check 39 ms, load 43 ms, check 185 ms, total 278 ms
+GOD record: restore entry 2 appended, citing 0123456789abcdef/20261223T085435456Z and its head 1
+GOD record: the pending receipt file (keep it until the receipt is confirmed; its contents, to save again if the file is lost):
+{
+  "format": "cyberos/god-restore-pending/v1",
+  "seq": 2,
+  "entry_sha256": "f24223e319f1a48c955e12935646c55c2ece18ef090291f4b68b28f80ffd3ef2",
+  "backup": "0123456789abcdef/20261223T085435456Z",
+  "manifest_sha256": "bc69d07f612faeb67d3be1b159d27f2e79de0ef6e603ea47435ffc5102a7ee80",
+  "source_identity": "0123456789abcdef",
+  "identity": "0123456789abcdef"
+}
+
+GOD record: pending receipt file written: /var/folders/_y/_146p7896hx2xff62q19j4540000gn/T/god-pending-ADcxj0/god-restore-pending-2-f24223e319f1a48c955e12935646c55c2ece18ef090291f4b68b28f80ffd3ef2.json
+GOD record: no store token (BLOB_READ_WRITE_TOKEN), so the receipt was not written: the entry is restore_unconfirmed, a critical break, until an operator runs --receipt /var/folders/_y/_146p7896hx2xff62q19j4540000gn/T/god-pending-ADcxj0/god-restore-pending-2-f24223e319f1a48c955e12935646c55c2ece18ef090291f4b68b28f80ffd3ef2.json against the target with the store's token
+
+stdout | tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded
+restore proof: 104 tables (41 with rows), 155 rows; restore 278 ms
+
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded 923ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > GOD acts in any state and direction tokens round-trip through both entry points, the runbook's and the installer's (0148; review round 1, H1) 1712ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores from a local copy of the export directory as well (--dir) 794ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a target that is not empty 495ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a target with another schema 474ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a tampered export before writing anything: a changed byte, a missing file, a miscounted table, another manifest 429ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > a load the target cannot reproduce rolls back entirely 592ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > a load whose rows break a foreign key rolls back entirely and names the key 939ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > a role that may not set session_replication_role is refused before anything is loaded 498ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > a role that is no superuser and has no recorded privilege, but whose SET LOCAL works, restores (hosted Supabase, the 2026-11-13 drill) 780ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > replicaRoleAllowed says no only on 42501. It throws any other error. The setting and the transaction do not stay 448ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > dependency order: parents first, ties by name, self-references ignored 0ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > the export's rendering and the restore's agree (buildExport vs the target check) 0ms
+ ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > each verified export is recorded in export_runs (the health check's freshness signal) 40ms
+ ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a run that cannot record itself keeps its export and is reported for a critical alert 32ms
+ ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > two deliveries in the same second write two exports, neither fails (ids carry milliseconds) 67ms
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > the snapshot may use the run's remaining deadline, not the per-call store timeout
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a snapshot taking more than half the deadline warns (what fits is time as much as size)
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > L-5: the read-back gets the same size-scaled timeout as the write, and the store is told the size it reads
+ ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a Blob write's timeout grows with its size 0ms
+ ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > restore --blob exports/<identity>/ picks the newest complete export taken before --before, never a later one 1ms
+ ✓ tests/review4_pairing.test.ts > review4 M7: the code is long enough that its space bounds enumeration > a pairing code is 20 hex characters (80 bits); grouped or lower-case input of it redeems 25ms
+ ✓ tests/review4_pairing.test.ts > review4 M7: wrong codes never stop a valid code > 30 simulated minutes, one attacker guess and one legitimate issue-and-redeem a minute: 30 legitimate successes 630ms
+ ✓ tests/review4_pairing.test.ts > review4 M7: wrong codes never stop a valid code > guesses aimed at a code's own prefix do not lock it; it redeems and is never expired by them 104ms
+ ✓ tests/review4_pairing.test.ts > review4 M7: wrong codes never stop a valid code > past the ceiling (1000 wrong guesses in 10 minutes) a wrong guess is answered 'locked', a valid code still redeems, and nothing is expired 7252ms
+ ✓ tests/review4_pairing.test.ts > review4 M7: wrong codes never stop a valid code > a malformed value is refused without a lookup and not counted; old rows are pruned 19ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity 174ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged 53ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted 30ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused 37ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows 3ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper 6ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path 192ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it 83ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock 89ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode 89ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done 250ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done 286ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 278ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 213ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 544ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover after an act that runs: the act of the owner is done first, no deadlock 143ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 251ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery after an act that runs: the act of the owner is done first, no deadlock 150ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 243ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row after an act that runs: the act of the owner is done first, no deadlock 169ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 670ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row after an act that runs: the act of the owner is done first, no deadlock 467ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover behind a long writing function is refused with the request to try again, changes nothing, and is done after it 1068ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a maintenance window that starts and ends: each act and a handover wait for it, no deadlock 255ms
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > an approval that finds the act only under the lock, when the act needs the exclusive mode, is refused and changes nothing
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > the refusal reaches the person as 409 with its code and one plain sentence
+ ✓ tests/api/mirror_routes.test.ts > copy-on-bind (architecture section 4 step 2) > a successful bind answers first, then copies the verified bytes to objects/<sha256> 105ms
+ ✓ tests/api/mirror_routes.test.ts > copy-on-bind (architecture section 4 step 2) > a refused bind schedules nothing; without the Blob token the object stays pending for the sweeper 28ms
+ ✓ tests/api/mirror_routes.test.ts > copy-on-bind (architecture section 4 step 2) > a failed copy never fails the bind: the error is logged and the object is left for the sweeper 74ms
+ ✓ tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > 401 without or with a wrong bearer, whatever the configuration (as the ops routes); 503 only for the scheduler while the Blob token is unset 4ms
+ ✓ tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > 200 with the parity report: the objects the copy did not reach are mirrored, and the run is recorded 82ms
+stderr | tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > alert: a sweep leaving unresolved findings (a lost source object, an orphan) sends one critical alert; 200 with the report
+CyberOS ALERT [critical] mirror-sweeper: 2 unresolved findings in the mirror parity sweep (runbook section 4)
+At: 2026-12-23T08:55:00.179Z
+Details: {"started_at":"2026-12-23T08:55:00.171Z","unresolved":2,"counts":{"ok":2,"hash_verified":2,"unverified":0,"repaired":0,"repair_failed":0,"missing_in_mirror":0,"mirror_mismatch":0,"mirror_unreadable":0,"missing_in_source":1,"source_mismatch":0,"source_unreadable":0,"orphans_in_mirror":1},"mismatches":[{"sha256":"45d74416bbe652a869fcfe5a261eef7b3f7d54cf7dd1513ff6ce60913d295cd5","side":"source","kind":"missing","detail":"not listed at evidence/a9c421b0-cb2a-40cd-a987-3ffa759585ca/45d74416bbe652a869fcfe5a261eef7b3f7d54cf7dd1513ff6ce60913d295cd5/d4c44c9e-10d8-4847-9453-05ff1435e241","repaired":false}],"orphans":["objects/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"]}
+Runbook: sdd/plan/ops/runbook.md section 1 (operators: Stephen primary, Demo backup; DEC-018)
+
+ ✓ tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > 503 while S has recovery in progress 25ms
+ ✓ tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > alert: a sweep leaving unresolved findings (a lost source object, an orphan) sends one critical alert; 200 with the report 57ms
+ ✓ tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > alert: a sweep that throws (a store answering 5xx) is reported to the operators and answers 500, even when the webhook fails too 38ms
+stderr | tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > a sweep reaching its deadline (MIRROR_SWEEP_DEADLINE_MS) answers 200 with the partial report and alerts
+CyberOS ALERT [critical] mirror-sweeper: the mirror parity sweep stopped at its deadline with 3 objects unchecked; 0 unresolved findings (runbook section 4)
+At: 2026-12-23T08:55:05.262Z
+Details: {"started_at":"2026-12-23T08:55:00.267Z","unresolved":0,"counts":{"ok":0,"hash_verified":0,"unverified":3,"repaired":0,"repair_failed":0,"missing_in_mirror":0,"mirror_mismatch":0,"mirror_unreadable":0,"missing_in_source":0,"source_mismatch":0,"source_unreadable":0,"orphans_in_mirror":0},"mismatches":[],"orphans":[],"stopped":"deadline","unchecked":3}
+Runbook: sdd/plan/ops/runbook.md section 1 (operators: Stephen primary, Demo backup; DEC-018)
+
+ ✓ tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > a sweep reaching its deadline (MIRROR_SWEEP_DEADLINE_MS) answers 200 with the partial report and alerts 5020ms
+ ✓ tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > is always dynamic, as its sibling routes 0ms
+ ✓ tests/api/mirror_routes.test.ts > GET /api/v1/cron/mirror (hourly sweeper) > app/vercel.json schedules the sweeper hourly at this path 1ms
+ ✓ tests/db/module_record_guard.test.ts > the database's declaration equals the file (AC-85; DEC-248 clause 1) > module_record_kinds holds each record kind of a switchable module once, with the module that declares it, and no core kind 4ms
+ ✓ tests/db/module_record_guard.test.ts > the database's declaration equals the file (AC-85; DEC-248 clause 1) > every table of the schema is a declared record kind: the database's switchable kinds and the file's core kinds, each a table 6ms
+ ✓ tests/db/module_record_guard.test.ts > the database's declaration equals the file (AC-85; DEC-248 clause 1) > module_core_writers holds exactly the core's declared writers, by name, what each does and its kind 1ms
+ ✓ tests/db/module_record_guard.test.ts > the database's declaration equals the file (AC-85; DEC-248 clause 1) > the modules the table may name are the switchable ids of the declaration 2ms
+ ✓ tests/db/module_record_guard.test.ts > the trigger sits on every record kind of a switchable module and nowhere else (ADR-014 points 4 and 6) > one BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE statement trigger per switchable record kind, calling module_record_guard 4ms
+ ✓ tests/db/module_record_guard.test.ts > the trigger sits on every record kind of a switchable module and nowhere else (ADR-014 points 4 and 6) > the trigger refuses a table that is not a declared record kind of a switchable module, rather than letting it through 118ms
+ ✓ tests/db/module_record_guard.test.ts > while SDD is off its record kinds refuse every write; the core's do not (REQ-MOD-04, REQ-MOD-05, AC-MOD-03, AC-85) > SDD on: the zero-row insert, update and delete of every record kind pass 490ms
+ ✓ tests/db/module_record_guard.test.ts > while SDD is off its record kinds refuse every write; the core's do not (REQ-MOD-04, REQ-MOD-05, AC-MOD-03, AC-85) > SDD off, under service_role: each of SDD's record kinds refuses insert, update and delete [module:sdd:off]; each of the core's passes 933ms
+ ✓ tests/db/module_record_guard.test.ts > while SDD is off its record kinds refuse every write; the core's do not (REQ-MOD-04, REQ-MOD-05, AC-MOD-03, AC-85) > SDD off: the owner's role (the restore's and the upgrade's session) writes every record kind; it owns every guarded table 693ms
+ ✓ tests/db/module_record_guard.test.ts > while SDD is off its record kinds refuse every write; the core's do not (REQ-MOD-04, REQ-MOD-05, AC-MOD-03, AC-85) > a request that passed the route's guard before S switched off stores nothing: the transition is refused whole 145ms
+ ✓ tests/db/module_record_guard.test.ts > the declared core writers write while SDD is off (ADR-014 point 4) > end_admission ends a member's admission, ending the SDD memberships, and its mark is gone when its transaction ends 287ms
+ ↓ tests/db/module_record_guard.test.ts > the declared core writers write while SDD is off (ADR-014 point 4) > the owner's handover moves the owner role and back while SDD is off
+ ✓ tests/db/module_record_guard.test.ts > the declared core writers write while SDD is off (ADR-014 point 4) > under service_role a transaction marked with a function writer's name writes; with an owner session's name, any other, or none, it is refused 52ms
+ ✓ tests/db/module_record_guard.test.ts > the declared core writers write while SDD is off (ADR-014 point 4) > the owner-session way applies only while module_core_writers lists a writer of that kind (DEC-248 clause 1) 9ms
+ ✓ tests/db/module_record_guard.test.ts > the declared core writers write while SDD is off (ADR-014 point 4) > no client role can write a record kind, read the declaration or call the acceptance; the declaration never changes 89ms
+ ✓ tests/db/module_record_guard.test.ts > the restore path is the declared writer `restore` (installer/restore-export.mjs) > an export taken while SDD is off restores whole into an empty database, its load marked `restore` after begin 1887ms
+ ✓ tests/db/module_record_guard.test.ts > the restore path is the declared writer `restore` (installer/restore-export.mjs) > the script's declared path is the file that marks its load (an owner session: the mark changes nothing the trigger decides) 2ms
+ ✓ tests/db/module_record_guard.test.ts > only the declared writers set the mark, and only the acceptance and the GOD acts' guard read it (DEC-248 clauses 2 and 3) > two functions read the mark, module_write_allowed and, for the restore alone, god_acts_guard; module_record_guard asks module_write_allowed alone 1ms
+ ✓ tests/db/module_record_guard.test.ts > only the declared writers set the mark, and only the acceptance and the GOD acts' guard read it (DEC-248 clauses 2 and 3) > the functions that set the mark are the declared function writers, each with its own name as a literal or '' to clear it, nothing else 1ms
+ ✓ tests/db/module_record_guard.test.ts > only the declared writers set the mark, and only the acceptance and the GOD acts' guard read it (DEC-248 clauses 2 and 3) > a setter clears the mark after the writes it is for: the last use in its body is the clear (agt01-r2-l1, 0214; DB2-12, 0215) 1ms
+ ✓ tests/db/module_record_guard.test.ts > only the declared writers set the mark, and only the acceptance and the GOD acts' guard read it (DEC-248 clauses 2 and 3) > every function of the snapshot is read as one (name, header, body), overloads included (review round 9, L1) 8ms
+ ✓ tests/db/module_record_guard.test.ts > only the declared writers set the mark, and only the acceptance and the GOD acts' guard read it (DEC-248 clauses 2 and 3) > no function of the schema sets the session's role, which the owner-session way reads (review round 8, L2; round 9, L1 and L2) 6ms
+ ✓ tests/db/module_record_guard.test.ts > only the declared writers set the mark, and only the acceptance and the GOD acts' guard read it (DEC-248 clauses 2 and 3) > nothing the application serves names the mark in its code (comments aside): no route, page or job can set it 59ms
+ ✓ tests/db/module_record_guard.test.ts > a TRUNCATE of an off module's record kind passes for the owner's role only > SDD off, under service_role: every guarded table's TRUNCATE is refused and leaves it unchanged, cyberos.staging_reset on or not 404ms
+ ✓ tests/db/module_record_guard.test.ts > a TRUNCATE of an off module's record kind passes for the owner's role only > SDD off: the owner's role passes the module guard for each kind it alone guards, with or without the staging setting 30ms
+ ✓ tests/db/module_record_guard.test.ts > a TRUNCATE of an off module's record kind passes for the owner's role only > the guard keeps no exit of its own for the staging reset 0ms
+ ✓ tests/db/module_record_guard.test.ts > while SDD is off a member's own session reads no row of SDD's record kinds (REQ-MOD-04) > every switchable record kind carries one restrictive SELECT policy for authenticated, asking module_readable for its module 5ms
+ ✓ tests/db/module_record_guard.test.ts > while SDD is off a member's own session reads no row of SDD's record kinds (REQ-MOD-04) > as an authenticated member: SDD on, the readable kinds return rows; off, every SDD kind returns none; on again, the same rows 51ms
+ ✓ tests/db/module_record_guard.test.ts > while SDD is off a member's own session reads no row of SDD's record kinds (REQ-MOD-04) > module_readable is callable by authenticated and says only whether a module is on; anon cannot call it 2ms
+ ✓ tests/db/module_record_guard.test.ts > module_state orders two changes with the same time by insertion > of two rows with equal set_at the later insert decides, in either order of states 3ms
+ ✓ tests/db/module_record_guard.test.ts > the switch waits for the writers it would refuse, and the writers after it read its result (review round 2, H1) > a write of an SDD record kind holds the switch's lock shared until its transaction ends; a core kind's write takes none 3ms
+ ✓ tests/db/module_record_guard.test.ts > the switch waits for the writers it would refuse, and the writers after it read its result (review round 2, H1) > a declared core writer's write while SDD is off holds it shared too; set_module_state holds it exclusively 6ms
+ ✓ tests/db/module_record_guard.test.ts > the switch waits for the writers it would refuse, and the writers after it read its result (review round 2, H1) > the guard takes the lock before it reads the state; set_profile_enabled before it reads SDD's; only the switch takes it exclusively 1ms
+ ✓ tests/db/module_record_guard.test.ts > the switch waits for the writers it would refuse, and the writers after it read its result (review round 2, H1) > lock order: set_module_state takes the switch's lock before it publishes (the stream's lock); publish_event never takes the switch's 0ms
+ ✓ tests/db/module_record_guard.test.ts > the switch waits for the writers it would refuse, and the writers after it read its result (review round 2, H1) > one lock order in every function (review round 3, M-A): GOD record's lock first, then module:switch, then module:events last 2ms
+ ✓ tests/db/module_record_guard.test.ts > the switch waits for the writers it would refuse, and the writers after it read its result (review round 2, H1) > set_profile_enabled holds it shared when it disables a profile, whatever SDD's state 8ms
+ ✓ tests/db/module_record_guard.test.ts > the switch waits for the writers it would refuse, and the writers after it read its result (review round 2, H1) > a writer past the guard before the switch commits first: the switch waits for it, and its event precedes module_switched 39ms
+ ✓ tests/db/module_record_guard.test.ts > the switch waits for the writers it would refuse, and the writers after it read its result (review round 2, H1) > a writer after the switch waits for its commit and is refused [module:sdd:off]; nothing of SDD is published after it 29ms
+ ✓ tests/db/module_record_guard.test.ts > is_member_here says nothing of SDD's memberships while SDD is off (review round 2, L2) > as the member: true while on, false while off, true again when on 10ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > a paired credential reads as its person on the application's routes; its use is recorded 32ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > while a maintenance window is open, a credential still reads, and its use writes nothing (DEC-126; review of 23dbfb00c, M1) 23ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > an unknown credential, and a value of another shape after the prefix, are refused 401 channel:credential_invalid 4ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > pairing the same device again revokes the earlier credential in the same transaction; another device keeps its own 67ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > a revoked credential is refused at its next request; the person or S revokes it, anyone else is answered not found 132ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > revoke_paired_credential refuses in the order of DEC-461: record_missing 404, then not_admitted 403, then not_credential_party 404 with no reason (DEC-468 C1, 0173) 247ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > during an open maintenance window the person and S each revoke a credential, and it is refused at its next request (DEC-452, 0170) 94ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > a credential past its expiry is refused at its next request; none lasts more than 90 days 25ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > a credential of a person no longer admitted is refused 81ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > a remote MCP credential is valid only while S's remote MCP switch is on (ADR-017 point 2) 96ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > one function gives the reason; is_valid_credential and resolve_paired_credential agree with it in each case (review M-c) 102ms
+ ✓ tests/api/paired_credentials.test.ts > pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2) > a code is used once: a second redemption, a wrong verifier, another client or another redirect address is refused, the code used up 46ms
+ ✓ tests/api/paired_credentials.test.ts > approvals are never given with a credential (REQ-CH-06; ADR-017 point 4) > the declaration marks each approval route of REQ-CH-06 and of revision v0.27.1 by its method, and each mark names a route file 2ms
+ ✓ tests/api/paired_credentials.test.ts > approvals are never given with a credential (REQ-CH-06; ADR-017 point 4) > every approval route refuses any bearer 403 channel:approval_needs_session, a paired or service credential or another value, before anything runs 262ms
+ ✓ tests/api/paired_credentials.test.ts > approvals are never given with a credential (REQ-CH-06; ADR-017 point 4) > a paired credential still reads the project list and a project's evidence reviewer: only the write of these paths is marked (AC-CH-01; DEC-449) 35ms
+ ✓ tests/api/paired_credentials.test.ts > approvals are never given with a credential (REQ-CH-06; ADR-017 point 4) > every approval function refuses each channel but session in the function too: approval_needs_session, or god:session_only for S's four 1856ms
+ ✓ tests/api/paired_credentials.test.ts > a paired credential is never a GOD holding (ADR-017 point 2; channel:paired_not_god) > the two-argument is_current_god is false for paired and for a channel not declared, as the one-argument form for session and agent 12ms
+ ✓ tests/api/paired_credentials.test.ts > a paired credential is never a GOD holding (ADR-017 point 2; channel:paired_not_god) > a view the organization owner reads with a paired credential says no GOD holding; with the session it says yes 11ms
+ ✓ tests/api/paired_credentials.test.ts > a paired credential is never a GOD holding (ADR-017 point 2; channel:paired_not_god) > god_record_view refuses the organization owner's paired credential, as anyone who holds no GOD 43ms
+ ✓ tests/api/paired_credentials.test.ts > a paired credential reaches the channel functions with its channel (ADR-017 point 2; review M4, M5, L3) > S's paired credential reads no GOD record and proposes no GOD act: god:not_god_holder; the database gets p_channel paired 61ms
+ ✓ tests/api/paired_credentials.test.ts > a paired credential reaches the channel functions with its channel (ADR-017 point 2; review M4, M5, L3) > the drafts read, which runs under a session, refuses a paired credential: core:not_admitted (review M5) 27ms
+ ✓ tests/api/paired_credentials.test.ts > a paired credential reaches the channel functions with its channel (ADR-017 point 2; review M4, M5, L3) > a paired credential on a connector route is refused 401 channel:credential_wrong_route (review L3) 11ms
+ ✓ tests/api/paired_credentials.test.ts > the end of an admission revokes the person's credentials and uses up their approved pairings (REQ-CH-03, REQ-KEY-09; security review of 08ac048bb) > a credential from before the end stays refused 401 channel:credential_invalid after S admits the person again 120ms
+ ✓ tests/api/paired_credentials.test.ts > the end of an admission revokes the person's credentials and uses up their approved pairings (REQ-CH-03, REQ-KEY-09; security review of 08ac048bb) > an approved pairing that is not redeemed is used up: after S admits the person again, its code is refused and makes no credential 50ms
+ ✓ tests/api/paired_credentials.test.ts > the end of an admission revokes the person's credentials and uses up their approved pairings (REQ-CH-03, REQ-KEY-09; security review of 08ac048bb) > a credential that the person revoked before keeps its own revocation; the count names only the credentials that this end revokes 39ms
+ ✓ tests/api/paired_credentials.test.ts > two redemptions for the same person and device (review L1) > the second waits for the first's lock, then revokes the first: one credential stays valid 70ms
+ ✓ tests/api/paired_credentials.test.ts > a redemption and the end of the admission at the same time (migration 0164; review of 08908d660, L1) > the redemption first: the end waits for it, then revokes the new credential 71ms
+ ✓ tests/api/paired_credentials.test.ts > a redemption and the end of the admission at the same time (migration 0164; review of 08908d660, L1) > the end first: the redemption waits for it, then is refused and makes no credential 56ms
+ ✓ tests/first_owner.test.ts > installation settings (ADR-009 Decision 4: readable by no client role) > is one row at most; RLS on with no policy; no client role holds anything on it or on the decisions 28ms
+ ✓ tests/first_owner.test.ts > installation settings (ADR-009 Decision 4: readable by no client role) > anon and authenticated can neither read the settings nor call the two functions; the service role can 16ms
+ ✓ tests/first_owner.test.ts > installation settings (ADR-009 Decision 4: readable by no client role) > the setter stores the email trimmed and lower-cased, refuses a malformed one by name, and reports an unchanged value 104ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 refusals record nothing (plan section 6 DIST-08) > another email, an unverified email, an AI or service identity, a person without a users row 221ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 refusals record nothing (plan section 6 DIST-08) > while recovery is in progress the step is refused like every write (maintenance_guard first) and records nothing 182ms
+ ✓ tests/first_owner.test.ts > AC-65 an owner recovery is refused where no S has ever existed > never-owned, and nothing is recorded: the first-owner step applies there 9ms
+ ✓ tests/first_owner.test.ts > existing installations (CyberSkill's main and pilot already have an S) > an installation with a current S is closed, configured or not, and records nothing 28ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins yield one S > the function serializes the step: the settings table lock is taken before any state is read 1ms
+ ↓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins yield one S > the same person signing in twice at once (two callbacks) and two identities of the configured email: one S, one decision
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > medium 1: with no settings row the configuration's email (passed by the callback) is used; a disagreement with the row refuses 46ms
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > low 2: an account that also has a non-Google identity (made in advance with a password) is refused 16ms
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > an account that carries a password, with no email identity (made through the admin API), is refused (2026-11 review, 0097) 13ms
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > low 3: an S from before this migration (no decision row), now ended, keeps the step closed for good 18ms
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > medium 2: an account whose email was changed to the configured one, without a Google identity verified for it, is refused 16ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > admits the configured email's verified sign-in (case-insensitive) as S: admission, current S row, decision, request log 24ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > a retry of the same request returns the recorded answer and records nothing more 5ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > any later attempt is refused and records nothing: the same person, another verified sign-in of the configured email 3ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the configured email cannot be changed once the step has closed 13ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the step never runs again, even with no current S left 19ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the decision is history: update, delete and truncate are refused, whatever the role 42ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the first owner creates the first project through the admin page's transition (create_project, S only) 24ms
+ ↓ tests/first_owner.test.ts > a person holds at most one current S row (0109 org_admins_current_uq) > a second current row for the same person is refused by the index
+ ↓ tests/first_owner.test.ts > a person holds at most one current S row (0109 org_admins_current_uq) > the migration's check refuses existing duplicates by count, without ids or emails
+ ✓ tests/first_owner.test.ts > AC-64 handing over the organization owner role (hand_over_org_admin, 0110) > first_owner and the handover ask the same identity checks: one function, called by both 3ms
+ ✓ tests/first_owner.test.ts > AC-64 handing over the organization owner role (hand_over_org_admin, 0110) > each refusal names its state and changes nothing: a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity 102ms
+ ✓ tests/first_owner.test.ts > AC-64 handing over the organization owner role (hand_over_org_admin, 0110) > S hands over to an admitted person: one current S, the former row ended at that time and otherwise unchanged, the decision, nothing else changed 45ms
+ ✓ tests/first_owner.test.ts > AC-64 handing over the organization owner role (hand_over_org_admin, 0110) > two handovers by the same S at once: one succeeds, the other is refused (the owner lock is taken before the actor is read) 16ms
+ ✓ tests/first_owner.test.ts > AC-64 handing over the organization owner role (hand_over_org_admin, 0110) > the one move refuses the current owner as the new owner (already-owner) and changes nothing 10ms
+ ✓ tests/first_owner.test.ts > AC-64 handing over the organization owner role (hand_over_org_admin, 0110) > no client or server role can call the one move; the service role's handover still moves the role (0171) 14ms
+ ✓ tests/first_owner.test.ts > AC-64 handing over the organization owner role (hand_over_org_admin, 0110) > a second current S row is refused by the index over all current rows 3ms
+ ↓ tests/first_owner.test.ts > AC-64 handing over the organization owner role (hand_over_org_admin, 0110) > the migration's check stops on more than one current S row, by count, without ids or emails
+ ✓ tests/first_owner.test.ts > AC-64 handing over the organization owner role (hand_over_org_admin, 0110) > on real Postgres the second handover waits for the first's open transaction, then is refused as no longer S 56ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > one derived state, one move: the functions read owner_recovery_pending under the owner lock, and the role moves only through move_org_admin 1ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > the command records a pending owner recovery and a decision with time, method, operator, reason and email, and changes no role 58ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > refused, recording nothing: a malformed email, no operator, no reason, the current owner's own email 33ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > started for the current owner's present address when their auth account's email has changed since the users row was written: current-owner only while S's users email is the sign-in address (revision v0.29) 32ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > the named person's verified Google-only sign-in (not yet admitted) makes them the only S in one act with a decision; a second sign-in changes nothing; every other GOD holding ended, memberships unchanged 52ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > the named person's verified Google-only sign-in (already admitted) makes them the only S in one act with a decision; a second sign-in changes nothing; every other GOD holding ended, memberships unchanged 32ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > another email, an unverified one, a password, a non-Google identity, an AI or service identity: the same answer, nothing changed 91ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > a second command replaces the first: only the latest email is honoured 26ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > a cancel by the current S ends it, recorded with actor and time; a cancel by anyone else is refused and changes nothing; then the sign-in changes nothing 38ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > a cancel names the one it means: the one shown, replaced by the operator meanwhile, is refused as replaced and nothing is cancelled 11ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > a handover ends it; afterwards the named person's sign-in changes nothing 30ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > seven days after the command it lapses: shown until then, afterwards the sign-in changes nothing and a cancel finds it lapsed 44ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > a handover and the recovered sign-in, one after the other either way and queued at once: one S, the pending owner recovery used at most once 43ms
+ ✓ tests/first_owner.test.ts > AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111) > on real Postgres the recovered sign-in and a handover at once: the second waits for the first's open transaction, one S 90ms
+ ✓ tests/first_owner.test.ts > bootstrap-s.sql stays out of the release (ADR-009 Decision 4) > no migration runs or names the one-off script, and the first-owner migration carries no CyberSkill value 28ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins on real Postgres (two connections; PGlite is one) > B's first sign-in waits for A's open transaction, then sees A's S and is refused 197ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins on real Postgres (two connections; PGlite is one) > the configured person's two callbacks race on two connections: exactly one S, one decision (5 rounds) 876ms
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > S's holding revoked by a holder's act: S grants it again with no act, and a recovery that names another person, who hands the role back
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > the owner role handed to another person by an act that sets aside the handover's channel refusal; the recovery names the former S
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > an identity made S by an act; the recovery names the former S
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > S's admission ended by an act (end_admission); a recovery that names S's own email admits S again
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > S's admission ended by an act (god_change of admitted_at); a recovery that names S's own email admits S again
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > S's org_admins row deleted by an act; with no current S the recovered sign-in starts the named person's role and ends none
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > S's email changed by an act; a recovery that names S's sign-in address restores the email
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > the first owner's email in installation_settings changed by an act; the recovery names another person
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > every org_admins row deleted by acts: the recovery starts (a first-owner decision exists), and the named person's sign-in makes them S
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > while S can sign in, a recovery that names S's own email is refused current-owner, after an act that does not lock S out
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a holder's act cannot cancel a pending recovery, whatever code it names: no operation runs the cancel, and no change or delete reaches its rows
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > an S who got the role by an act, directly or through a handover with no act, cannot cancel; an identity made S by an act neither; the recovery's sign-in starts the chain again
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > an S made by a GOD change of the current org_admins row cannot cancel
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a GOD change since the cut of an ended org_admins row of the chain refuses the first owner's cancel (the reading of 0184)
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a holder's act revokes S's holding as S, with no god_holders row of S: S holds GOD no more, and S grants it again with no act
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > after a holder's act revoked S's holding as S, the recovery that names S gives S GOD as S again, on a new org_admins row with a grant entry
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > the owner recovery writes a revocation entry for the outgoing S's holding as S, also when S has no god_holders row
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > while a recovery is pending, a holder's act does not open an ended maintenance window again; the recovered sign-in completes
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > while a recovery is pending, a holder's act does not give the pending address to another person's users row
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > an act gave the address to another person before the start, and the named person has no users row: the recovery moves it, makes the row and completes, with one decision
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > an act changed the id of the named person's users row while the recovery is pending: the recovery moves the address off it and completes
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a row whose own sign-in address is the named address keeps it: the answer is nothing, and nothing changes
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a recovery cancelled, replaced or lapsed before the sign-in moves nothing
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a row whose address differs only in letter case does not block the insert and keeps its address; the recovery completes as before
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > no GOD act changes, deletes or inserts an owner-recovery-address-moved decision
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > an S made by a GOD change of the current org_admins row that also changes effective_from cannot cancel
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > an S made by a GOD change of the current org_admins row that also changes id cannot cancel
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > the first owner, S again by an owner recovery, cannot cancel after a GOD change of an earlier org_admins row; the first owner's handover ends the recovery
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > after a holder's god_read of the current org_admins row the first owner cancels, and the first owner's handover ends the recovery
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > two acts that move an ended org_admins row of the chain to before the cut leave the first owner's cancel refused (the hole of PRG-3592)
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a start by the operator does not reset the chain: a second command keeps the S who got the role by an act from cancelling
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a GOD change or insert of an owner-role decision row is refused with the cancel's code
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a GOD change of a direction token's created_at is refused god:token_created_fixed, also when the act names the token's own code
+ ↓ tests/first_owner.test.ts > the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65) > a GOD change of S's users id fails on the foreign keys that name it (core:invariant), and S stays S; a GOD change or delete of a GOD record entry stays refused
+ ✓ tests/first_owner.test.ts > the unique index on the current owner is in the database under test, valid, on every current row 5ms
+ ✓ tests/db/module_core_writes.test.ts > (a) no function a core route or job calls writes an SDD record kind, unless it is a declared core writer > the core's routes and jobs are found, and the functions they call include every core write the review named 1287ms
+ ✓ tests/db/module_core_writes.test.ts > (a) no function a core route or job calls writes an SDD record kind, unless it is a declared core writer > each of them, through every function and trigger it reaches, writes no SDD kind, or is a declared core writer 666ms
+ ✓ tests/db/module_core_writes.test.ts > (a) no function a core route or job calls writes an SDD record kind, unless it is a declared core writer > the walk is not blind: without the SDD-on condition it finds set_profile_enabled's write through expire_jobs (round 1, H1) 2ms
+ ✓ tests/db/module_core_writes.test.ts > (b) the core's write transitions, with the arguments their routes pass, succeed while SDD is off > admission (admit_user) and GOD (grant_god, revoke_god) 37ms
+ ✓ tests/db/module_core_writes.test.ts > (b) the core's write transitions, with the arguments their routes pass, succeed while SDD is off > maintenance on and off (set_maintenance) 18ms
+ ✓ tests/db/module_core_writes.test.ts > (b) the core's write transitions, with the arguments their routes pass, succeed while SDD is off > the AI tab: add a catalog profile, enable, disable and enable it (add_catalog_profile, set_profile_enabled) 31ms
+ ✓ tests/db/module_core_writes.test.ts > (b) the core's write transitions, with the arguments their routes pass, succeed while SDD is off > the AI tab's keys: save the organization's key, allow and withdraw member keys, remove the key 39ms
+ ↓ tests/db/module_core_writes.test.ts > (b) the core's write transitions, with the arguments their routes pass, succeed while SDD is off > owner recovery started by the operator and cancelled by S (start_owner_recovery, cancel_owner_recovery)
+ ↓ tests/db/module_core_writes.test.ts > (b) the core's write transitions, with the arguments their routes pass, succeed while SDD is off > an owner recovery taken at the new owner's sign-in (recover_owner)
+ ✓ tests/db/module_core_writes.test.ts > (b) the core's write transitions, with the arguments their routes pass, succeed while SDD is off > the shell's sign-in handover (shell_handover_issue, shell_handover_take) 15ms
+ ✓ tests/db/module_core_writes.test.ts > (b) the core's write transitions, with the arguments their routes pass, succeed while SDD is off > the backup's records (record_export_run) and the mirror's (record_object_mirror, record_mirror_parity) 19ms
+ ✓ tests/db/module_core_writes.test.ts > (b) the core's write transitions, with the arguments their routes pass, succeed while SDD is off > the declared core writers are run while off: end_admission and hand_over_org_admin in tests/db/module_record_guard.test.ts, the retirement's trigger in tests/agent_membership.test.ts, the revocation and the retirement in tests/api 3ms
+ ↓ tests/db/module_core_writes.test.ts > (b) the first owner is admitted while SDD is off (first_owner) > a never-owned installation with SDD off admits its configured first owner
+ ✓ tests/module_events.test.ts > the database's publication equals the declaration (DEC-248 clause 1; ADR-015 points 1 and 2) > module_event_kinds() lists every declared event kind once, with its module and its source as the file writes it 3ms
+ ✓ tests/module_events.test.ts > the database's publication equals the declaration (DEC-248 clause 1; ADR-015 points 1 and 2) > the stream's module check lists exactly the declared module ids; its columns hold no content 4ms
+ ✓ tests/module_events.test.ts > the database's publication equals the declaration (DEC-248 clause 1; ADR-015 points 1 and 2) > one AFTER INSERT OR UPDATE row trigger on each record kind an event kind names, and on no other table 4ms
+ ✓ tests/module_events.test.ts > the database's publication equals the declaration (DEC-248 clause 1; ADR-015 points 1 and 2) > the trigger refuses a table no event kind names, rather than publishing nothing silently 6ms
+ ✓ tests/module_events.test.ts > the database's publication equals the declaration (DEC-248 clause 1; ADR-015 points 1 and 2) > publish_event refuses a kind the declaration does not list for the module 58ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > a member added, and an evidence reviewer designated 62ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > a package and a draft revision publish nothing; the revision made ready publishes revision_ready with its content digest 42ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > a review and its finding resolved 19ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > an independent review, in a project whose case is one person 49ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > the Gate 1 verdict publishes gate1_verdict only: the revision's change to approved is not a declared change 13ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > a delivery version submitted, assessed, reviewed, a finding raised and resolved 63ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > a regeneration proof; then the Gate 2 verdict and a release recorded with its content digest 83ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > the owner removes a member: membership_ended names the owner (ended_by), and the designation it held ends too 8ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > the approver removes a member: membership_ended names the approver 32ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > the owner ends an admission: membership_ended names the owner for each membership it ends 28ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > an approver change publishes approver_assigned once: the previous assignment's end is not a declared change 9ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > the module switch publishes module_switched, the core's, also when SDD goes off; an unchanged answer publishes nothing 11ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > covers every event kind SDD and the core declare (god_record_entry under plan §6 row GOD-03: tests/god_record.test.ts) 0ms
+ ✓ tests/module_events.test.ts > each declared act yields exactly one event; any other change none (REQ-MOD-08, AC-MOD-05) > an insert with other values and an update that is not the declared change publish nothing 41ms
+ ✓ tests/module_events.test.ts > the digest, the order and the stream's immutability (REQ-MOD-07, REQ-MOD-08; ADR-015 points 1 and 2) > a canonical digest does not depend on the session's time zone 7ms
+ ✓ tests/module_events.test.ts > the digest, the order and the stream's immutability (REQ-MOD-07, REQ-MOD-08; ADR-015 points 1 and 2) > seq runs from 1 with no gap, also after a writer that published and rolled back 22ms
+ ✓ tests/module_events.test.ts > the digest, the order and the stream's immutability (REQ-MOD-07, REQ-MOD-08; ADR-015 points 1 and 2) > a writer that published holds the stream's lock until its transaction ends, so seq order is commit order 5ms
+ ✓ tests/module_events.test.ts > the digest, the order and the stream's immutability (REQ-MOD-07, REQ-MOD-08; ADR-015 points 1 and 2) > two concurrent writers: the second waits for the first's commit and takes the next seq 49ms
+ ✓ tests/module_events.test.ts > the digest, the order and the stream's immutability (REQ-MOD-07, REQ-MOD-08; ADR-015 points 1 and 2) > an event cannot be changed or deleted, even by the table's owner; the stream cannot be truncated 47ms
+ ✓ tests/module_events.test.ts > a module that is off publishes nothing; switching on replays nothing (REQ-MOD-04, REQ-MOD-06, REQ-MOD-07; ADR-015 point 4) > a core writer's change to an off module's record is not published, and switching on does not publish it later 81ms
+ ✓ tests/module_events.test.ts > memberships.ended_by: who ended a membership (T-MOD01-05) > is nullable with no default and a foreign key to users; a membership ended before 0145 keeps it null 567ms
+ ✓ tests/module_events.test.ts > memberships.ended_by: who ended a membership (T-MOD01-05) > only the four writers set effective_to, and each sets ended_by to the acting user with it 1ms
+ ✓ tests/module_events.test.ts > memberships.ended_by: who ended a membership (T-MOD01-05) > the range guard lets ended_by change once, from null, with the end, and no other way 19ms
+ ✓ tests/module_events.test.ts > memberships.ended_by: who ended a membership (T-MOD01-05) > a current membership cannot carry ended_by: the check memberships_ended_by_with_end refuses it, on insert and on update 7ms
+ ✓ tests/module_events.test.ts > memberships.ended_by: who ended a membership (T-MOD01-05) > a membership already ended without an actor (as before 0145) is never given one later 20ms
+ ✓ tests/module_events.test.ts > memberships.ended_by: who ended a membership (T-MOD01-05) > the three writers still end a membership with their actor 41ms
+ ✓ tests/module_events.test.ts > one writer, one lock, no client and no route (DEC-248 clause 3; ADR-015 points 2 and 3, ADR-016 point 3) > publish_event is the only function that writes the stream, and with read_module_events the only one that names it 1ms
+ ✓ tests/module_events.test.ts > one writer, one lock, no client and no route (DEC-248 clause 3; ADR-015 points 2 and 3, ADR-016 point 3) > publish_event takes the stream's lock and no other; nothing else takes it; only the GOD record's writer takes that record's lock 2ms
+ ✓ tests/module_events.test.ts > one writer, one lock, no client and no route (DEC-248 clause 3; ADR-015 points 2 and 3, ADR-016 point 3) > publish_event reads the module's state after it takes the stream's lock (review round 2, H1) 0ms
+ ✓ tests/module_events.test.ts > one writer, one lock, no client and no route (DEC-248 clause 3; ADR-015 points 2 and 3, ADR-016 point 3) > the trigger and set_module_state publish only through publish_event, set_module_state after its history row 0ms
+ ✓ tests/module_events.test.ts > one writer, one lock, no client and no route (DEC-248 clause 3; ADR-015 points 2 and 3, ADR-016 point 3) > no client role and not the service role can write or read the stream directly; only read_module_events is the service role's 67ms
+ ✓ tests/module_events.test.ts > one writer, one lock, no client and no route (DEC-248 clause 3; ADR-015 points 2 and 3, ADR-016 point 3) > nothing the application serves names the stream's writer, reader or table (comments aside): no route reaches it 40ms
+ ✓ tests/module_events.test.ts > a scan of the stream after the suite (AC-MOD-05; plan §6 row MOD-05) > finds no value of a record's text fields and no seeded secret 223ms
+ ✓ tests/audit4_maintenance.test.ts > the write-function pattern the guard test selects by (review 6130228167 low 3) > matches every form of a write, which the first pattern missed 7ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > only S may set it; a member is refused and nothing is recorded 42ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > S sets it with a reason; the window records reason, actor and time; the call is replayed for S alone 70ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > while it is set a member's write is refused with ERR_MAINTENANCE naming the time, not the reason (0061); S's writes too 26ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > every write function refuses while it is set, whatever its arguments (the guard runs first) 1839ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > reads keep working while it is set 42ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > a member cannot clear it; S clears it, recorded once; writes work again 83ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > the history is not rewritable: a window is ended once, never edited or deleted, whatever the role 45ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > every write function carries the guard as its first statement, pair_device after its act; the exemptions are exactly the ten named 40ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > the switch and the guard are server-only functions 4ms
+ ✓ tests/audit4_maintenance.test.ts > DEC-126 maintenance flag discloses S's reason only to admitted users (security review of 0060; AC-02, F-035) > an unadmitted user sees that recovery is in progress and since when, never the reason or who started it 65ms
+ ✓ tests/audit4_races.test.ts > REC-AUDIT-004 races on real Postgres (staging) > control: two calls that share no lock are reported as not waiting, so a missing lock fails these tests 111ms
+ ✓ tests/audit4_races.test.ts > REC-AUDIT-004 races on real Postgres (staging) > F-088: removing a member while the same member is appointed approver leaves an approver who is still a member 59ms
+ ✓ tests/audit4_races.test.ts > REC-AUDIT-004 races on real Postgres (staging) > F-089: a Gate 1 approval waiting on a reassignment is decided by the new approver's authority, not the old one's 102ms
+ ✓ tests/audit4_races.test.ts > REC-AUDIT-004 races on real Postgres (staging) > F-090: a second apply of one proposal waits for the first, reads 'applied' and writes no conflict version 110ms
+ ✓ tests/audit4_races.test.ts > REC-AUDIT-004 races on real Postgres (staging) > F-091: two AI requests on one conversation at once: exactly one job, the second refused 215ms
+ ✓ tests/audit4_races.test.ts > REC-AUDIT-004 races on real Postgres (staging) > F-099: two adds of one user at once leave one current membership 76ms
+ ✓ tests/audit4_races.test.ts > SDD-KEYS-01 races on real Postgres (staging): a member key never outlives an admission end or a withdrawal > a save waiting on an admission end is refused core:not_admitted; nothing is stored 113ms
+ ✓ tests/audit4_races.test.ts > SDD-KEYS-01 races on real Postgres (staging): a member key never outlives an admission end or a withdrawal > an admission end waiting on a save removes the key it saved 138ms
+ ✓ tests/audit4_races.test.ts > SDD-KEYS-01 races on real Postgres (staging): a member key never outlives an admission end or a withdrawal > a save waiting on a withdrawal of member keys is refused core:member_keys_not_allowed; nothing is stored 87ms
+ ✓ tests/audit4_races.test.ts > SDD-KEYS-01 races on real Postgres (staging): a member key never outlives an admission end or a withdrawal > a withdrawal waiting on a save removes the key it saved 130ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > add_member waiting on an end is refused; no membership is left 118ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > an end waiting on add_member ends the membership it added 91ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > appoint_approver waiting on an end is refused; the project keeps its approver 71ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > an end waiting on appoint_approver is refused core:person_is_approver; the new approver stays admitted 72ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > designate_evidence_reviewer waiting on an end is refused; no designation is left 67ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > create_project naming an approver whose end is in flight is refused; no project is made 53ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > grant_god waiting on an end is refused; no GOD holding is left 55ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > pair_device waiting on an end is refused; no device is left 99ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > an end waiting on pair_device revokes the device it paired 96ms
+ ✓ tests/audit4_races.test.ts > audit: no grant outlives an admission end (0135, REQ-KEY-09) > hand_over_org_admin waiting on an end is refused god:not_owner, cause not-admitted; the owner stays 54ms
+ ✓ tests/audit4_races.test.ts > SDD-APPS-01: two exchanges of one code of the signed-in shell (real Postgres) > the first takes the code; the second waits, then is refused core:handover_used, and the code is used once 74ms
+ ✓ tests/ui/owner_handover.test.ts > the handover control (AC-64) > offers the admitted people other than S, asks for their address, and names them on a button that starts disabled 2ms
+ ✓ tests/ui/owner_handover.test.ts > the handover control (AC-64) > the confirmation names the person: only their address, ignoring case and surrounding spaces 1ms
+ ✓ tests/ui/owner_handover.test.ts > the handover control (AC-64) > lists the current override-right holders beside it, in plain words 2ms
+ ✓ tests/ui/owner_handover.test.ts > the handover control (AC-64) > names every current holder, the agents and service identities among them marked as agents (REQ-DIST-14, REQ-GOD-01; review round 1, M2) 2ms
+ ✓ tests/ui/owner_handover.test.ts > the handover control (AC-64) > with nobody to take the role it says so and offers no button 1ms
+ ✓ tests/ui/owner_handover.test.ts > the handover control (AC-64) > goes through the shared action hook: one request id per intent, busy until settled 1ms
+ ↓ tests/ui/owner_handover.test.ts > the administration screen (AC-64) > shows S the section with the override-right holders; after the handover the former owner sees no owner control
+ ✓ tests/ui/owner_handover.test.ts > the owner recovery cancel control (AC-65) > is a button with an accessible name naming the person, its result announced in the page's live regions 0ms
+ ✓ tests/ui/owner_handover.test.ts > the owner recovery cancel control (AC-65) > goes through the shared action hook: one request id per intent, busy until settled 0ms
+ ✓ tests/ui/owner_handover.test.ts > the owner recovery cancel control (AC-65) > a refusal as replaced is announced by the hook and the page is re-read, so the one pending now is shown 1ms
+ ↓ tests/ui/owner_handover.test.ts > the administration screen's owner recovery section (AC-65) > none pending: says so; pending: the person, its start and expiry and the cancel control; after the cancel: none pending again
+ ↓ tests/ui/owner_handover.test.ts > the administration screen's owner recovery section (AC-65) > the operator and reason are the operator's text: shown as text, never as markup
+ ↓ tests/ui/owner_handover.test.ts > the administration screen's owner recovery section (AC-65) > a member's request to cancel is refused through the route and the screen is the role's 403 page for them
+ ✓ tests/journal.test.ts > the canonical decision hash > normalizes Postgres and PostgREST timestamp texts to one UTC form with microseconds 4ms
+ ✓ tests/journal.test.ts > the canonical decision hash > covers every column of the decision row (DECISION_COLUMNS): changing any one changes the hash 3ms
+ ✓ tests/journal.test.ts > the canonical decision hash > hashes the canonical JSON of the row's projection on its format's columns: key order (jsonb included) and later columns do not matter; a missing column or an unknown format is refused 1ms
+ ✓ tests/journal.test.ts > the hashed columns are the table's columns > the current format's columns equal the columns of public.decisions (information_schema): a new column needs a new format 18ms
+ ✓ tests/journal.test.ts > migration 0090: the journal table > the service role reads and appends; it never updates, deletes or truncates; anon and authenticated hold nothing 5ms
+ ✓ tests/journal.test.ts > migration 0090: the journal table > rows are immutable whatever the role (UPDATE, DELETE and TRUNCATE refused, owner included) 23ms
+ ✓ tests/journal.test.ts > migration 0090: the journal table > hashes are 64 lower-case hex characters, sequence numbers start at 1 and the format is a cyberos/decision/v<n> tag 31ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the first run journals every decision as one chain from the genesis hash; no alert, one heartbeat carrying the new head 49ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > a later run verifies the chain and appends only the new decisions 260ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > heartbeat: the text names the head seq and chain hash; with nothing journaled the head is seq 0 at the genesis hash 1ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > alert test: a decision row changed behind the trigger is reported as a break and alerts the operators; nothing is appended 46ms
+ ↓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > a change to override_id behind the trigger is reported as a break
+ ↓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > a change to submission_id behind the trigger is reported as a break
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > a change to generated_scope behind the trigger is reported as a break 15ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > a change to rationale behind the trigger is reported as a break 15ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > a deleted decision row is reported as missing 10ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > checkJournal: a rewritten chain hash, a wrong previous hash and a sequence gap are each a break 5ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > while recovery is in progress (maintenance window) the check still runs but nothing is appended 43ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > format: an entry under a format the code does not know is a break; it is never re-hashed under another 9ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > format: a decisions column unknown to the code blocks appending with one critical alert naming it; existing entries still verify 33ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > format: a renamed decisions column does not stop the check: the entries whose format needs it are reported once as unverifiable 35ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > format: a dropped decisions column does not stop the check; the chain and every other check still run 51ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > format: entries whose format's columns all exist are still verified when another format's column is gone 1ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > every v2 column renamed or dropped: no throw, no false break; a key column (id, decided_at) stops the run with one alert (no break here), any other is reported unverifiable 365ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the external head anchor (Blob store, journal/heads/) > each clean run stores its head without overwrite; the next run verifies the chain still passes through the stored head with the highest seq 11ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the external head anchor (Blob store, journal/heads/) > the identity is a hash of the Supabase project, not its URL; another project is another identity 0ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the external head anchor (Blob store, journal/heads/) > the reference is the stored head with the highest seq: a later-named seq-0 head neither disables nor freezes the check 30ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the external head anchor (Blob store, journal/heads/) > N-12: a head seq that does not fit the 12-digit name is refused, never written under a name the listing skips 1ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the external head anchor (Blob store, journal/heads/) > heads of another database (another identity, or a foreign identity in the body) are never the reference 5ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the external head anchor (Blob store, journal/heads/) > a head file written without its pointer (a lost write) is still the reference: the maximum comes from the names; a stale pointer is ignored 5ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the external head anchor (Blob store, journal/heads/) > the reviewer's scenario: decision 1 rewritten, the journal emptied, a decision added: a break and a critical alert, nothing appended or stored 18ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the external head anchor (Blob store, journal/heads/) > L-12: with a key column gone the chain links and the stored head are still checked; the alert carries the previous head 15ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > the external head anchor (Blob store, journal/heads/) > a whole chain recomputed after a rewrite no longer passes through the stored head: a break 48ms
+ ✓ tests/journal.test.ts > T-PLAN02-08: the nightly decision-journal hash check > a run that cannot read the database alerts as a failed run and rethrows 0ms
+ ✓ tests/journal.test.ts > T-TEAM01-03: the format cyberos/decision/v3 > v3 is v2's columns plus team_label; v2 is kept unedited 0ms
+ ✓ tests/journal.test.ts > T-TEAM01-03: the format cyberos/decision/v3 > new verdicts are appended under the current format, and the nightly check verifies a journal holding entries of both formats 87ms
+ ✓ tests/journal.test.ts > T-GOD03-10: the format cyberos/decision/v4 > v4 is current and is v3's columns plus holder_id; v3 is kept unedited 0ms
+ ✓ tests/journal.test.ts > T-GOD03-10: the format cyberos/decision/v4 > holder_id is covered by v4 only: changing it on a v3 entry's row is no break, on a v4 entry's row it is 28ms
+ ✓ tests/journal.test.ts > T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor settles a break > no role of the API runs settle_journal_break, only the database owner (T-PLAN02-10); a wrong reference or entry is refused and writes nothing 35ms
+ ✓ tests/journal.test.ts > T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor settles a break > a changed decision row is a break; the anchor settles it: no critical alert, the anchor listed, the decisions since journaled from it, the difference a warning 41ms
+ ✓ tests/journal.test.ts > T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor settles a break > a restore that leaves the stored head ahead of the journal: an anchor settles it, and the heads stored after it are the reference 19ms
+ ✓ tests/journal.test.ts > T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor settles a break > review 1b L-2: service_role cannot insert an anchor directly; settle_journal_break still writes one 6ms
+ ✓ tests/journal.test.ts > T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor settles a break > the entries up to from_seq are verified, the ones between it and its anchor are settled; the heartbeat gives their number (review 1b L-3; T-PLAN02-10) 15ms
+ ✓ tests/journal.test.ts > T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor settles a break > review 1b M-3: an anchor does not hide lost heads: with entries after it and no head stored since it, the anchor restarts (lost heads, restore) 19ms
+ ✓ tests/journal.test.ts > T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor settles a break > an anchor that does not hold is a break: its link must be the stored chain hash of its from_seq entry 0ms
+ ✓ tests/journal.test.ts > T-PLAN02-10 (revision v0.37, DEC-548): what a settle leaves under check, and who may settle > after a settle of a healthy journal, a changed old decision gives a warning on each run that names its entry, and stops nothing 10ms
+ ✓ tests/journal.test.ts > T-PLAN02-10 (revision v0.37, DEC-548): what a settle leaves under check, and who may settle > a restore from a logical export that an anchor settles gives no warning 24ms
+ ✓ tests/journal.test.ts > T-PLAN02-10 (revision v0.37, DEC-548): what a settle leaves under check, and who may settle > an anchor written with the server's key is refused, also inside a function that runs as its owner; the owner's session writes one 9ms
+ ✓ tests/journal.test.ts > T-PLAN02-10 (revision v0.37, DEC-548): what a settle leaves under check, and who may settle > each part between anchors is verified: a changed chain hash in a part is a break, in a settled entry it is none 1ms
+ ✓ tests/journal.test.ts > T-PLAN02-10 (revision v0.37, DEC-548): what a settle leaves under check, and who may settle > an anchor that starts again before the older anchor leaves the older anchor's part empty 0ms
+ ✓ tests/modules_core_only.test.ts > the core with 'sdd off and evolve on' (REQ-MOD-05, AC-MOD-04) > SDD is really off: its routes answer module_off (the checks below are not passing by an SDD that is on) 17ms
+ ✓ tests/modules_core_only.test.ts > the core with 'sdd off and evolve on' (REQ-MOD-05, AC-MOD-04) > sign-in: a new person's sign-in completes unadmitted, with their users row; S's own sign-in completes as before 66ms
+ ✓ tests/modules_core_only.test.ts > the core with 'sdd off and evolve on' (REQ-MOD-05, AC-MOD-04) > admission and its end: S admits a waiting person, and ends an admitted member's admission, their SDD memberships ended 46ms
+ ✓ tests/modules_core_only.test.ts > the core with 'sdd off and evolve on' (REQ-MOD-05, AC-MOD-04) > end of admission refused for a current approver: one sentence with one remedy, which while SDD is off leads with switching SDD on (review round 3, L-D; review round 4, L-1) 39ms
+ ✓ tests/modules_core_only.test.ts > the core with 'sdd off and evolve on' (REQ-MOD-05, AC-MOD-04) > the Organization screen: the People, AI, Maintenance and Modules tabs show their content, none the module-off statement; Projects is not offered 119ms
+ ✓ tests/modules_core_only.test.ts > the core with 'sdd off and evolve on' (REQ-MOD-05, AC-MOD-04) > the Organization screen's purpose line names no project, and the AI tab's Organization is plain text, not a link to an entry help does not list (review round 3, L-A; review round 4, M-1) 47ms
+ ✓ tests/modules_core_only.test.ts > the core with 'sdd off and evolve on' (REQ-MOD-05, AC-MOD-04) > the AI tab: S adds a profile, enables it and disables it (set_profile_enabled skips expire_jobs while SDD is off) 108ms
+ ✓ tests/modules_core_only.test.ts > the core with 'sdd off and evolve on' (REQ-MOD-05, AC-MOD-04) > the Maintenance tab: S starts recovery and ends it 11ms
+ ✓ tests/modules_core_only.test.ts > the core with 'sdd off and evolve on' (REQ-MOD-05, AC-MOD-04) > the switch: through the Modules tab's route S switches EVOLVE and then SDD, each answer the state the server holds 35ms
+ ✓ tests/modules_core_only.test.ts > the core with 'both off' (REQ-MOD-05, AC-MOD-04) > SDD is really off: its routes answer module_off (the checks below are not passing by an SDD that is on) 5ms
+ ✓ tests/modules_core_only.test.ts > the core with 'both off' (REQ-MOD-05, AC-MOD-04) > sign-in: a new person's sign-in completes unadmitted, with their users row; S's own sign-in completes as before 32ms
+ ✓ tests/modules_core_only.test.ts > the core with 'both off' (REQ-MOD-05, AC-MOD-04) > admission and its end: S admits a waiting person, and ends an admitted member's admission, their SDD memberships ended 23ms
+ ✓ tests/modules_core_only.test.ts > the core with 'both off' (REQ-MOD-05, AC-MOD-04) > end of admission refused for a current approver: one sentence with one remedy, which while SDD is off leads with switching SDD on (review round 3, L-D; review round 4, L-1) 27ms
+ ✓ tests/modules_core_only.test.ts > the core with 'both off' (REQ-MOD-05, AC-MOD-04) > the Organization screen: the People, AI, Maintenance and Modules tabs show their content, none the module-off statement; Projects is not offered 135ms
+ ✓ tests/modules_core_only.test.ts > the core with 'both off' (REQ-MOD-05, AC-MOD-04) > the Organization screen's purpose line names no project, and the AI tab's Organization is plain text, not a link to an entry help does not list (review round 3, L-A; review round 4, M-1) 34ms
+ ✓ tests/modules_core_only.test.ts > the core with 'both off' (REQ-MOD-05, AC-MOD-04) > the AI tab: S adds a profile, enables it and disables it (set_profile_enabled skips expire_jobs while SDD is off) 60ms
+ ✓ tests/modules_core_only.test.ts > the core with 'both off' (REQ-MOD-05, AC-MOD-04) > the Maintenance tab: S starts recovery and ends it 24ms
+ ✓ tests/modules_core_only.test.ts > the core with 'both off' (REQ-MOD-05, AC-MOD-04) > the switch: through the Modules tab's route S switches EVOLVE and then SDD, each answer the state the server holds 47ms
+ ✓ tests/god_grants.test.ts > AC-GOD-01: S grants GOD to a person and to a service identity, each one entry > the person's grant, then the identity's: refused without the standing statement, recorded with it and its digest 177ms
+ ✓ tests/god_grants.test.ts > AC-GOD-01: S grants GOD to a person and to a service identity, each one entry > a holder who is not S grants nothing and revokes nobody's holding, S's included: [god:not_owner], nothing written 204ms
+ ✓ tests/god_grants.test.ts > AC-GOD-01: S grants GOD to a person and to a service identity, each one entry > S holds GOD while S, with no row; revoking S ends only a row of S's own 19ms
+ ✓ tests/god_grants.test.ts > the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02) > rotation ends the old credential at once; for a holder it is a `credential` entry and the holding stays 45ms
+ ✓ tests/god_grants.test.ts > the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02) > an expired credential and a retired identity's are refused; retiring a holder ends the holding, a revocation entry 101ms
+ ✓ tests/god_grants.test.ts > the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02) > the credential's state is one function's, read by the sign-in and by the Organization screen, with the answerable person's admission (T-GOD02-08, audit L-6) 106ms
+ ✓ tests/god_grants.test.ts > the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02) > the holding's states are god_holders' current row: granted while effective_to is null, revoked once it is set (T-GOD02-08, audit L-3) 30ms
+ ✓ tests/god_grants.test.ts > the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02) > the expiry is required and in the future, at registration and at rotation; S alone registers, rotates and retires 212ms
+ ✓ tests/god_grants.test.ts > the identity is an actor, never a person (ADR-016 point 1) > never admitted, never in the waiting list or the people lists; its kind never changes; it has the synthetic address 86ms
+ ✓ tests/god_grants.test.ts > the identity is an actor, never a person (ADR-016 point 1) > the refusals it meets for being neither S nor admitted carry declared codes, in every function that raises them 15ms
+ ✓ tests/god_grants.test.ts > the identity is an actor, never a person (ADR-016 point 1) > the status-form refusals answer the declared code as their reason, for an identity as for any actor (review round 1, M3) 64ms
+ ✓ tests/god_grants.test.ts > the identity is an actor, never a person (ADR-016 point 1) > an identity is never S and holds no role, and a job identity holds no membership, whoever writes the row, the service role's direct write included (L8) 104ms
+ ✓ tests/god_grants.test.ts > the identity is an actor, never a person (ADR-016 point 1) > only a GOD act that names god:not_owner makes an identity S: owner_never_service asks god_set_aside for it; the four triggers stand, in origin mode, as defined (REQ-GOD-02, REQ-DIST-07; revision v0.29) 4ms
+ ✓ tests/god_grants.test.ts > the identity is an actor, never a person (ADR-016 point 1) > the service role writes no holding row (T-GOD02-01 review round 1, L7); only the functions do, and they always record 30ms
+ ✓ tests/god_grants.test.ts > the identity is an actor, never a person (ADR-016 point 1) > each holding writer takes the GOD record's lock before its first write (ADR-016 point 2; revision v0.26.1) 6ms
+ ✓ tests/god_grants.test.ts > ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-14, REQ-DIST-15) > ending a holder's admission revokes the holding, a revocation entry; being the only other holder refuses nothing, as S holds GOD 54ms
+ ✓ tests/god_grants.test.ts > ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-14, REQ-DIST-15) > after a handover the new S holds GOD with no grant and the outgoing owner keeps it until revoked, each an entry 47ms
+ ✓ tests/god_grants.test.ts > ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-14, REQ-DIST-15) > a handover by an owner who already holds a row of their own writes one grant entry, the new S's, and keeps that row (review round 4, L-c) 64ms
+ ✓ tests/god_grants.test.ts > ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-14, REQ-DIST-15) > an owner recovery ends every GOD holding but the new S's, each a revocation entry naming the recovery; the outgoing S held GOD only as S and holds nothing (REQ-DIST-15, AC-65; revision v0.29) 40ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > end_admission: the GOD record, the org_admins rows, the person's projects in id order, then the users row and its checks 4ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > god_act_subject_lock, the one subject lock of the act path: the org_admins rows, the projects, the subject, then the race check 2ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > approve_god_act: the GOD record's lock, then god_act_subject_lock, before the act applies or is written 3ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > propose_god_act: the GOD record's lock, then god_act_subject_lock, before the act applies or is written 2ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > approve_god_act takes the owner lock before the GOD record's lock (review of e10bed65c, M1) 2ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > propose_god_act takes the owner lock before the GOD record's lock (review of e10bed65c, M1) 2ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > hand_over_org_admin takes the owner lock before the GOD record's lock (review of e10bed65c, M1) 2ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > move_org_admin takes the owner lock before the GOD record's lock (review of e10bed65c, M1) 1ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > an act of an operation that can change the owner takes the table lock of the owner right after the owner lock 2ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > appoint_approver locks the project, then the users row 1ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > add_member locks the project, then the users row 1ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > designate_evidence_reviewer locks the project, then the users row 1ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > end_admission: the users row, then the person's paired credentials and approved pairings 1ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > redeem_pairing_code locks the person's users row FOR KEY SHARE before its admission check and its pairing rows 1ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > approve_pairing locks the person's users row FOR KEY SHARE before its admission check and its pairing rows 1ms
+ ✓ tests/admission_end_locks.test.ts > the lock order of end_admission and of the calls it meets (DEC-421, DEC-451) > revoke_paired_credential locks the person's users row FOR KEY SHARE before its admission check and its pairing rows 1ms
+ ✓ tests/admission_end_locks.test.ts > resolve_paired_credential and a maintenance window (DEC-126; review of 736ca8df8, L-b) > takes the ROW SHARE lock of maintenance_guard before it reads whether a window is open 1ms
+ ✓ tests/admission_end_locks.test.ts > an act of end_admission runs with the act-path locks (review of 071da7e15, L-2) > S's approved act ends the admission of a member of a project; the act applies 84ms
+ ✓ tests/admission_end_locks.test.ts > end_admission at the same time as appoint_approver, add_member and designate_evidence_reviewer (staging) > the end first: each of the three calls and the end both finish, no deadlock; no role outlives the admission 403ms
+ ✓ tests/admission_end_locks.test.ts > end_admission at the same time as appoint_approver, add_member and designate_evidence_reviewer (staging) > the other call first: each of the three calls and the end both finish, no deadlock; no role outlives the admission 517ms
+ ✓ tests/admission_end_locks.test.ts > an act of end_admission and a membership that starts while it runs (staging; review of 736ca8df8, L-a) > the act refuses god:subject_stale, changes nothing and stays proposed 109ms
+ ✓ tests/admission_end_locks.test.ts > an act of end_admission and a membership that starts while it runs (staging; review of 736ca8df8, L-a) > a bare insert into memberships waits for the act's FOR UPDATE lock of the users row (review of 8b9dc7e84, L-3) 106ms
+ ✓ tests/admission_end_locks.test.ts > an act of hand_over_org_admin and a handover at the same time (staging; review of e10bed65c, M1) > the approval waits for the owner lock before the GOD record's lock, so the handover's next lock does not wait for it 72ms
+stderr | tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing
+auth/callback: first-owner step refused: god:not_owner (other-email)
+
+stderr | tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing
+auth/callback: first-owner step refused: god:not_owner (unverified)
+
+stderr | tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing
+auth/callback: first-owner step refused: god:not_owner (not-a-person)
+
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing 148ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > while no S exists, a refused first-owner step logs its reason, never the email 92ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > a configured FIRST_OWNER_EMAIL that disagrees with the stored one is refused through the callback, logged, nothing recorded 32ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > a failing first-owner step (recovery in progress) leaves the sign-in working and records nothing 68ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > the configured email's first verified sign-in (any case) is admitted as S, recorded, and lands on the admin page 45ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > any later sign-in, the owner's own or another verified sign-in of the configured email, is refused and records nothing 15ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > a first-owner answer lost on the way back: S lands on the admin page all the same; anyone else on / 52ms
+ ✓ tests/api/first_owner.test.ts > the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google) > an account outside GOOGLE_WORKSPACE_DOMAIN is signed out before any users row, and is never the first owner 17ms
+ ✓ tests/api/first_owner.test.ts > AC-65 the recovered sign-in through the callback > a sign-in the pending owner recovery does not name: the same answer as any other sign-in, nothing changed, no email logged 195ms
+ ✓ tests/api/first_owner.test.ts > AC-65 the recovered sign-in through the callback > the named person's verified sign-in lands on the admin page as the only S, admitted, with a decision; a second sign-in changes nothing; the first-owner step stays refused 52ms
+ ✓ tests/api/first_owner.test.ts > AC-65 the recovered sign-in through the callback > the named person's sign-in while another person's row (a) holds the address: the row is made, the person lands on the admin page as the only S 49ms
+ ✓ tests/api/first_owner.test.ts > AC-65 the recovered sign-in through the callback > the named person's sign-in while a row with a changed id (b) holds the address: the row is made, the person lands on the admin page as the only S 35ms
+ ✓ tests/api/first_owner.test.ts > AC-65 the recovered sign-in through the callback > another person's sign-in whose address another users row holds, with no recovery for it: the sign-in fails as before, nothing changes 29ms
+ ✓ tests/god_record.test.ts > an entry cannot be changed or deleted, by anyone (AC-GOD-03 record part; D-066) > update, delete and truncate are refused naming the rule, for the table's owner; the entry reads back unchanged 58ms
+ ✓ tests/god_record.test.ts > an entry cannot be changed or deleted, by anyone (AC-GOD-03 record part; D-066) > the staging reset's setting does not open it: TRUNCATE is refused as the migration role with cyberos.staging_reset on 3ms
+ ✓ tests/god_record.test.ts > an entry cannot be changed or deleted, by anyone (AC-GOD-03 record part; D-066) > the refusal reaches the application with its declared code and sentence 1ms
+ ✓ tests/god_record.test.ts > an entry cannot be changed or deleted, by anyone (AC-GOD-03 record part; D-066) > the triggers never consult a set-aside function: the refusal does not depend on any act or setting 0ms
+ ✓ tests/god_record.test.ts > an entry cannot be changed or deleted, by anyone (AC-GOD-03 record part; D-066) > one BEFORE UPDATE OR DELETE row trigger and one BEFORE TRUNCATE statement trigger, both ENABLE ALWAYS (also in replica mode) 2ms
+ ✓ tests/god_record.test.ts > the chain: gap-free numbers, each entry with the digest of the one before (REQ-GOD-06, REQ-GOD-07) > seq follows the newest entry by one; prev_sha256 is the newest entry's digest (the zero digest before the first) 11ms
+ ✓ tests/god_record.test.ts > the chain: gap-free numbers, each entry with the digest of the one before (REQ-GOD-06, REQ-GOD-07) > each entry's digest is the SHA-256 of its canonical form's text, computed here; the form leaves out only the digest itself 4ms
+ ✓ tests/god_record.test.ts > the chain: gap-free numbers, each entry with the digest of the one before (REQ-GOD-06, REQ-GOD-07) > the canonical form does not depend on the session's time zone 11ms
+ ✓ tests/god_record.test.ts > the chain: gap-free numbers, each entry with the digest of the one before (REQ-GOD-06, REQ-GOD-07) > an entry appended in a transaction rolled back leaves no gap: the next entry takes its number 20ms
+ ✓ tests/god_record.test.ts > the chain: gap-free numbers, each entry with the digest of the one before (REQ-GOD-06, REQ-GOD-07) > append_god_entry sets the number, the chain, the id and the kind itself, whatever the caller passes 42ms
+ ✓ tests/god_record.test.ts > the chain: gap-free numbers, each entry with the digest of the one before (REQ-GOD-06, REQ-GOD-07) > the database's checks refuse an entry kind or a holder kind the declaration does not list 33ms
+ ✓ tests/god_record.test.ts > each entry yields one god_record_entry event, the core's (plan §6 rows GOD-03 and MOD-05; ADR-015 point 2) > one event per entry: the core's kind, the approver as actor, the entry's id as subject and its digest 39ms
+ ✓ tests/god_record.test.ts > each entry yields one god_record_entry event, the core's (plan §6 rows GOD-03 and MOD-05; ADR-015 point 2) > an entry with no approver names its holder as the event's actor 6ms
+ ✓ tests/god_record.test.ts > each entry yields one god_record_entry event, the core's (plan §6 rows GOD-03 and MOD-05; ADR-015 point 2) > also while SDD is off: the core is never off 22ms
+ ✓ tests/god_record.test.ts > one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 point 2, ADR-016 points 3 and 5) > append_god_entry is the only function that writes the record; its readers are god_record_head and verify_god_chain 6ms
+ ✓ tests/god_record.test.ts > one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 point 2, ADR-016 points 3 and 5) > append_god_entry takes the GOD record's lock as its first statement and publishes after its insert, so the stream's lock follows 1ms
+ ✓ tests/god_record.test.ts > one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 point 2, ADR-016 points 3 and 5) > both locks are held until the transaction ends, the GOD record's and then the stream's 6ms
+ ✓ tests/god_record.test.ts > one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 point 2, ADR-016 points 3 and 5) > two concurrent writers: the second waits for the first's commit, then takes the next seq and links to its digest (review round 1, L2) 53ms
+ ✓ tests/god_record.test.ts > one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 point 2, ADR-016 points 3 and 5) > a writer waiting for the GOD record's lock holds no stream lock: the order is the record's first 42ms
+ ✓ tests/god_record.test.ts > no client and not the service role reaches the table; the head and the check are the service role's > no privilege on the table for any client role; the service role only reads it (revision v0.26.4 reading 3); row-level security on 24ms
+ ✓ tests/god_record.test.ts > no client and not the service role reaches the table; the head and the check are the service role's > only god_record_head and verify_god_chain are the service role's; the writer, the digest and the trigger function are nobody's 55ms
+ ✓ tests/api/owner_recovery.test.ts > AC-65 the administration screen's read of the pending owner recovery > shows S the pending owner recovery with its decision, email, start and expiry, and the operator and reason recorded; refuses anyone else 114ms
+ ✓ tests/api/owner_recovery.test.ts > AC-65 the cancel route > refused and nothing changed: signed out, a bad body, anyone but the current S 83ms
+ ✓ tests/api/owner_recovery.test.ts > AC-65 the cancel route > the current S cancels it: recorded as a decision with actor and time, nothing pending after; a retry replays; then 409 none 38ms
+ ✓ tests/api/owner_recovery.test.ts > AC-65 the cancel route > the one shown was replaced by the operator meanwhile: 409 replaced, in plain words, nothing cancelled; the one pending now is cancelled when named 40ms
+ ✓ tests/api/owner_recovery.test.ts > AC-65 the cancel route > a lapsed one: 409 lapsed, nothing changed 15ms
+ ✓ tests/api/owner_recovery.test.ts > AC-65 no route of the GUI or API starts an owner recovery > nothing in the application calls start_owner_recovery; the only routes that touch an owner recovery are the cancel and the sign-in callback 73ms
+ ✓ tests/api/owner_recovery.test.ts > AC-65 no route of the GUI or API starts an owner recovery > a request to the cancel route with an email or an operator starts nothing 27ms
+ ↓ tests/api/owner_recovery.test.ts > AC-65 the lock-out drill: no holder's GOD act cancels a pending owner recovery (T-GOD03-08) > the cancel route refuses the holder; the act route refuses an act of the cancel, and an act that clears the pending recovery is refused when approved
+ ✓ tests/approval_requests_locks.test.ts > raise_request locks the act's record before it reads whether the act is recorded > the package for gate1, gate2 and acceptance, and the god_acts row for god_act, each before the insert 3ms
+ ✓ tests/approval_requests_locks.test.ts > raise_request locks the act's record before it reads whether the act is recorded > the raiser's users row before the admission check and the project before the membership check, FOR KEY SHARE (review of bed4b5d4b..33ea8e7f9, M-a) 3ms
+ ✓ tests/approval_requests_locks.test.ts > a raise held open and the approval of its GOD act (staging) > the approval waits for the raise; after the raise commits, the approval closes the request as granted 198ms
+ ✓ tests/approval_requests_locks.test.ts > a raise held open and the approval of its GOD act (staging) > an end of the raiser's admission waits for a raise held open; after the raise commits, the end marks the request stale (review round 3, L-3) 77ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges (0169, batch 12 G1 A) > the one declaration names the four privileges, and 0169's privilege list is exactly them 2ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges (0169, batch 12 G1 A) > the snapshot declares for service_role only SELECT, INSERT, UPDATE and DELETE 10ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges (0169, batch 12 G1 A) > on every public table, view and materialized view service_role holds exactly what the snapshot declares 5ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges (0169, batch 12 G1 A) > no public relation gives service_role a forbidden privilege, directly, through PUBLIC or through a role 6ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges (0169, batch 12 G1 A) > no default privilege of a role the migration role can act for gives service_role a forbidden privilege on new tables 4ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges (0169, batch 12 G1 A) > a new table that the migration role creates gives service_role only the declarable privileges 3ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges (0169, batch 12 G1 A) > a seeded grant of each forbidden privilege, and a seeded default, are found 12ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges (0169, batch 12 G1 A) > a REFERENCES grant on one column is found, and 0169 run again removes it 28ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges (0169, batch 12 G1 A) > 0169 run again on a drifted database converges it to the declaration, and changes nothing the snapshot declares 34ms
+ ✓ tests/service_role_grants.test.ts > service_role table privileges through a role membership (PRG-3247) > on a clean database no role of service_role owns a public relation or holds a forbidden privilege on one 4ms
+ ↓ tests/service_role_grants.test.ts > service_role table privileges through a role membership (PRG-3247) > service_role without INHERIT and a pg_maintain membership without INHERIT: MAINTAIN on each public relation is found
+ ↓ tests/service_role_grants.test.ts > service_role table privileges through a role membership (PRG-3247) > a role of service_role that owns a public relation, or holds a forbidden privilege on one, is found
+ ↓ tests/service_role_grants.test.ts > service_role table privileges through a role membership (PRG-3247) > a REFERENCES grant on one column to a role of service_role, and a membership through a second role, are found
+ ↓ tests/service_role_grants.test.ts > service_role table privileges through a role membership (PRG-3247) > a public relation that service_role owns is found, also after the owner revokes its own privileges (review of cda8970c2, M2)
+ ↓ tests/ui/god_badges.test.ts > the badge where the set-aside rule's evidence appears (AC-GOD-02 badge part) > an act on the version shows at the version, an act on its acceptance at the acceptance, each with the rule's sentence, the holder and the approver; an act on another version shows no badge here
+ ↓ tests/ui/god_badges.test.ts > the project's Records tab (AC-GOD-03 readers part) > lists the entries whose subject is in the project, newest first, with the rules, the holder and the approver
+ ↓ tests/ui/god_badges.test.ts > the project's Records tab (AC-GOD-03 readers part) > is read for the Records tab only: the Work tab's markup carries no entry
+ ✓ tests/ui/god_badges.test.ts > the badge and the grouping read the server's chain (T-GOD02-08, audit L-2) > groups each correction under the root the server sends 2ms
+ ✓ tests/ui/god_badges.test.ts > the badge and the grouping read the server's chain (T-GOD02-08, audit L-2) > shows an act where it or a correction of it names the record by kind and id; an act on another kind with the same id stays out 12ms
+ ↓ tests/god_act_entries.test.ts > an entry that a GOD act makes names the act's approver (revision v0.30, R24; REQ-GOD-06) > grant_god, revoke_god, rotate_service_credential and retire_service_identity: an unattended agent's act names the person who granted it
+ ↓ tests/god_act_entries.test.ts > an entry that a GOD act makes names the act's approver (revision v0.30, R24; REQ-GOD-06) > end_admission and revoke_god: a directed agent's act names its person, who approved it
+ ↓ tests/god_act_entries.test.ts > an entry that a GOD act makes names the act's approver (revision v0.30, R24; REQ-GOD-06) > correct_god_entry: the correction entry of an unattended agent's act names the person who granted it
+ ↓ tests/god_act_entries.test.ts > an entry that a GOD act makes names the act's approver (revision v0.30, R24; REQ-GOD-06) > the holding triggers read the approver by god_entry_approver
+ ↓ tests/god_act_entries.test.ts > an entry that a GOD act makes names the act's approver (revision v0.30, R24; REQ-GOD-06) > outside an act each entry names its actor
+ ↓ tests/god_act_entries.test.ts > a handover by a GOD act (revision v0.30, R23; REQ-GOD-01, REQ-GOD-05) > by the act of a person: the outgoing owner is the granter, and both entries name the act's approver
+ ↓ tests/god_act_entries.test.ts > a handover by a GOD act (revision v0.30, R23; REQ-GOD-01, REQ-GOD-05) > by the act of a directed agent: the outgoing owner is the granter, and both entries name the act's approver
+ ↓ tests/god_act_entries.test.ts > a handover by a GOD act (revision v0.30, R23; REQ-GOD-01, REQ-GOD-05) > by the act of an unattended agent: the outgoing owner is the granter, and both entries name the act's approver
+ ↓ tests/god_act_entries.test.ts > a handover by a GOD act (revision v0.30, R23; REQ-GOD-01, REQ-GOD-05) > an outgoing owner who already holds a god_holders row keeps it, and no grant entry is made for them
+ ↓ tests/god_act_entries.test.ts > a handover by a GOD act (revision v0.30, R23; REQ-GOD-01, REQ-GOD-05) > an outgoing S whose holding as S a GOD act revoked gets no holding
+ ↓ tests/god_act_entries.test.ts > a handover by a GOD act (revision v0.30, R23; REQ-GOD-01, REQ-GOD-05) > another applying act that adds a handover row is refused; the act of the handover that names another act is refused too
+ ↓ tests/api/god_acts.test.ts > a person's act through the routes (AC-GOD-02, the statement and states part) > S proposes: 201 with the statement and digest; S reads it; S approves it naming the digest: 200 applied with the entry
+ ↓ tests/api/god_acts.test.ts > a person's act through the routes (AC-GOD-02, the statement and states part) > the installation's digest for an operation's input and a job route's for its path are readable, and the route proposes on each (T-GOD02-04d, revision v0.26.6; AC-GOD-02)
+ ↓ tests/api/god_acts.test.ts > a person's act through the routes (AC-GOD-02, the statement and states part) > the routes name a row by a primary key of any type: text, and a key of two columns as one JSON object (T-GOD03-04)
+ ↓ tests/api/god_acts.test.ts > a person's act through the routes (AC-GOD-02, the statement and states part) > a reader not concerned is told nothing: 404 on read, approval and cancellation; a non-holder gets no digest
+ ↓ tests/api/god_acts.test.ts > a person's act through the routes (AC-GOD-02, the statement and states part) > refusals at proposal: 403 not_god_holder, 403 with a never-set-aside code, 412 for an old digest, 422 for an undeclared code
+ ↓ tests/api/god_acts.test.ts > a person's act through the routes (AC-GOD-02, the statement and states part) > 412 statement_stale when the subject changed after the statement; the act is then stale
+ ↓ tests/api/god_acts.test.ts > an agent's acts through the routes (AC-GOD-04) > directed: the person makes a token (shown once), the agent proposes by credential, waits, and the person approves
+ ↓ tests/api/god_acts.test.ts > an agent's acts through the routes (AC-GOD-04) > unattended: the agent's act applies at proposal, 200, S approver of record
+ ↓ tests/api/god_acts.test.ts > an agent's acts through the routes (AC-GOD-04) > direction tokens: 403 for an agent's credential, 404 for no such identity and for a person neither answering for it nor S, 422 for an unattended one or a past expiry
+ ↓ tests/api/god_record_read.test.ts > who reads the whole GOD record (AC-GOD-03 readers part; REQ-GOD-08) > the organization owner reads every entry, in order, with the head; each entry carries its project
+ ↓ tests/api/god_record_read.test.ts > who reads the whole GOD record (AC-GOD-03 readers part; REQ-GOD-08) > an agent holding GOD reads it by its credential
+ ↓ tests/api/god_record_read.test.ts > who reads the whole GOD record (AC-GOD-03 readers part; REQ-GOD-08) > refused 403 [god:not_god_holder] with the rule's sentence: a member, an outsider, an agent without GOD, a person not admitted
+ ↓ tests/api/god_record_read.test.ts > who reads the whole GOD record (AC-GOD-03 readers part; REQ-GOD-08) > signed out: 401, nothing read
+ ↓ tests/api/god_record_read.test.ts > who reads the whole GOD record (AC-GOD-03 readers part; REQ-GOD-08) > a person granted GOD reads it; once revoked, refused again
+ ↓ tests/api/god_record_read.test.ts > who reads a project's entries (AC-GOD-03: a project member reads the entries whose subject is in their project and no other) > a member reads only the entries whose subject is in the project
+ ↓ tests/api/god_record_read.test.ts > who reads a project's entries (AC-GOD-03: a project member reads the entries whose subject is in their project and no other) > a non-member is told nothing: 404, as for an unknown project; a malformed id 422; signed out 401
+ ↓ tests/api/god_record_read.test.ts > who reads a project's entries (AC-GOD-03: a project member reads the entries whose subject is in their project and no other) > an act's project is read when it is proposed and kept on the act
+ ↓ tests/api/god_record_read.test.ts > the GOD record export (REQ-GOD-07, REQ-GOD-08) > the owner and a holder export every entry as stored with a manifest recording the check; nothing is stored
+ ↓ tests/api/god_record_read.test.ts > the GOD record export (REQ-GOD-07, REQ-GOD-08) > refused 403 [god:not_god_holder] to anyone else; 401 signed out
+ ↓ tests/api/god_record_read.test.ts > every export's manifest records the GOD record (REQ-GOD-07) > the complete project archive records the check against the anchor (none without the Blob token); its stored manifest's digest is its own
+ ↓ tests/api/god_record_read.test.ts > every export's manifest records the GOD record (REQ-GOD-07) > the archive is the service role's only with the anchor: the three-argument function is no role's (review round 1, L4)
+ ↓ tests/api/god_record_read.test.ts > every export's manifest records the GOD record (REQ-GOD-07) > an archive whose anchor is past the record's head reports the break; the anchor is checked as given
+ ↓ tests/api/god_record_read.test.ts > the right before the anchor (security review S2) > a refused caller of the GOD record export causes no listing or read of the store
+ ↓ tests/api/god_record_read.test.ts > the right before the anchor (security review S2) > a refused caller of the complete archive causes no listing or read of the store: a member 403, a non-member and an unknown project 404
+ ↓ tests/api/god_record_read.test.ts > the right before the anchor (security review S2) > an allowed caller reads the anchor after the check; the GOD record export reads the store afresh each time, the archive keeps the newest backup for 60 s
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/tls.test.ts > AC-40 remote: the staging host > with the pinned Supabase CA: connects, and the client's socket is TLS verified against that CA
+AssertionError: expected { Object (connecting, _hadError, ...) } to be an instance of TLSSocket
+ ❯ tests/tls.test.ts:168:22
+    166|       expect((await c.query<{ one: number }>("select 1 as one")).rows[…
+    167|       const stream = (c as unknown as { connection: { stream: unknown …
+    168|       expect(stream).toBeInstanceOf(TLSSocket);
+       |                      ^
+    169|       const tls = stream as TLSSocket;
+    170|       expect(tls.encrypted).toBe(true);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/tls.test.ts > AC-40 remote: the staging host > with a CA that did not sign the staging certificate: fails to connect (no retry without verification)
+AssertionError: promise resolved "Client{ _events: {}, …(35), …(2) }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ Client {
++   "_Promise": [Function Promise],
++   "_activeQuery": undefined,
++   "_connected": true,
++   "_connecting": false,
++   "_connectionCallback": null,
++   "_connectionError": false,
++   "_connectionTimeoutMillis": 10000,
++   "_ended": false,
++   "_ending": false,
++   "_events": {},
++   "_eventsCount": 0,
++   "_maxListeners": undefined,
++   "_queryQueue": [],
++   "_queryable": true,
++   "_sentQueryQueue": [],
++   "_txStatus": "I",
++   "_types": TypeOverrides {
++     "_types": {
++       "arrayParser": {
++         "create": [Function create],
++       },
++       "builtins": {
++         "ABSTIME": 702,
++         "ACLITEM": 1033,
++         "BIT": 1560,
++         "BOOL": 16,
++         "BPCHAR": 1042,
++         "BYTEA": 17,
++         "CHAR": 18,
++         "CID": 29,
++         "CIDR": 650,
++         "CIRCLE": 718,
++         "DATE": 1082,
++         "FLOAT4": 700,
++         "FLOAT8": 701,
++         "GTSVECTOR": 3642,
++         "INET": 869,
++         "INT2": 21,
++         "INT4": 23,
++         "INT8": 20,
++         "INTERVAL": 1186,
++         "JSON": 114,
++         "JSONB": 3802,
++         "MACADDR": 829,
++         "MACADDR8": 774,
++         "MONEY": 790,
++         "NUMERIC": 1700,
++         "OID": 26,
++         "PATH": 602,
++         "PG_DEPENDENCIES": 3402,
++         "PG_LSN": 3220,
++         "PG_NDISTINCT": 3361,
++         "PG_NODE_TREE": 194,
++         "POLYGON": 604,
++         "REFCURSOR": 1790,
++         "REGCLASS": 2205,
++         "REGCONFIG": 3734,
++         "REGDICTIONARY": 3769,
++         "REGNAMESPACE": 4089,
++         "REGOPER": 2203,
++         "REGOPERATOR": 2204,
++         "REGPROC": 24,
++         "REGPROCEDURE": 2202,
++         "REGROLE": 4096,
++         "REGTYPE": 2206,
++         "RELTIME": 703,
++         "SMGR": 210,
++         "TEXT": 25,
++         "TID": 27,
++         "TIME": 1083,
++         "TIMESTAMP": 1114,
++         "TIMESTAMPTZ": 1184,
++         "TIMETZ": 1266,
++         "TINTERVAL": 704,
++         "TSQUERY": 3615,
++         "TSVECTOR": 3614,
++         "TXID_SNAPSHOT": 2970,
++         "UUID": 2950,
++         "VARBIT": 1562,
++         "VARCHAR": 1043,
++         "XID": 28,
++         "XML": 142,
++       },
++       "getTypeParser": [Function getTypeParser],
++       "setTypeParser": [Function setTypeParser],
++     },
++     "binary": {},
++     "text": {},
++   },
++   "binary": false,
++   "connection": Connection {
++     "_connecting": true,
++     "_emitMessage": false,
++     "_ending": false,
++     "_events": {
++       "authenticationCleartextPassword": [Function bound _handleAuthCleartextPassword],
++       "authenticationMD5Password": [Function bound _handleAuthMD5Password],
++       "authenticationSASL": [Function bound _handleAuthSASL],
++       "authenticationSASLContinue": [Function bound _handleAuthSASLContinue],
++       "authenticationSASLFinal": [Function bound _handleAuthSASLFinal],
++       "backendKeyData": [Function bound _handleBackendKeyData],
++       "commandComplete": [Function bound _handleCommandComplete],
++       "connect": [Function anonymous],
++       "copyData": [Function bound _handleCopyData],
++       "copyInResponse": [Function bound _handleCopyInResponse],
++       "dataRow": [Function bound _handleDataRow],
++       "emptyQuery": [Function bound _handleEmptyQuery],
++       "end": [Function wrapper],
++       "error": [Function bound _handleErrorEvent],
++       "errorMessage": [Function bound _handleErrorMessage],
++       "newListener": [Function anonymous],
++       "notice": [Function bound _handleNotice],
++       "notification": [Function bound _handleNotification],
++       "parseComplete": [Function bound _handleParseComplete],
++       "portalSuspended": [Function bound _handlePortalSuspended],
++       "readyForQuery": [Function bound _handleReadyForQuery],
++       "rowDescription": [Function bound _handleRowDescription],
++       "sslconnect": [Function anonymous],
++     },
++     "_eventsCount": 23,
++     "_keepAlive": false,
++     "_keepAliveInitialDelayMillis": 0,
++     "_maxListeners": undefined,
++     "parsedStatements": {},
++     "ssl": false,
++     "sslNegotiation": "postgres",
++     "stream": Socket {
++       "_closeAfterHandlingError": false,
++       "_events": {
++         "close": [Function anonymous],
++         "connect": undefined,
++         "data": [Function anonymous],
++         "drain": undefined,
++         "end": [
++           [Function onReadableStreamEnd],
++           [Function anonymous],
++         ],
++         "error": [Function reportStreamError],
++         "finish": undefined,
++         "prefinish": undefined,
++         "readable": undefined,
++       },
++       "_eventsCount": 4,
++       "_hadError": false,
++       "_host": "127.0.0.1",
++       "_maxListeners": undefined,
++       "_parent": null,
++       "_pendingData": null,
++       "_pendingEncoding": "",
++       "_readableState": ReadableState {
++         "awaitDrainWriters": null,
++         "buffer": [],
++         "bufferIndex": 0,
++         "fastChunk": null,
++         "highWaterMark": 65536,
++         "length": 0,
++         "pipeOnData": null,
++         "pipePause": null,
++         "pipes": [],
++         Symbol(kState): 194521348,
++       },
++       "_server": null,
++       "_sockname": null,
++       "_writableState": WritableState {
++         "bufferedIndex": 0,
++         "corked": 0,
++         "highWaterMark": 65536,
++         "length": 0,
++         "onwrite": [Function anonymous],
++         "pendingcb": 0,
++         "writelen": 0,
++         Symbol(kState): 17563908,
++         Symbol(kBufferedValue): null,
++         Symbol(kWriteCbValue): null,
++       },
++       "allowHalfOpen": false,
++       "connecting": false,
++       "server": null,
++       Symbol(async_id_symbol): 194,
++       Symbol(kHandle): TCP {
++         "onconnection": null,
++         "reading": true,
++         Symbol(owner_symbol): [Circular],
++       },
++       Symbol(lastWriteQueueSize): 0,
++       Symbol(timeout): null,
++       Symbol(kBuffer): null,
++       Symbol(kBufferCb): null,
++       Symbol(kBufferGen): null,
++       Symbol(shapeMode): true,
++       Symbol(kCapture): false,
++       Symbol(kSetNoDelay): true,
++       Symbol(kSetKeepAlive): false,
++       Symbol(kSetKeepAliveInitialDelay): 0,
++       Symbol(kSetTOS): undefined,
++       Symbol(kBytesRead): 0,
++       Symbol(kBytesWritten): 0,
++     },
++     "submittedNamedStatements": {},
++     Symbol(shapeMode): false,
++     Symbol(kCapture): false,
++   },
++   "connectionParameters": ConnectionParameters {
++     "application_name": undefined,
++     "binary": false,
++     "client_encoding": "",
++     "connect_timeout": 10,
++     "database": "postgres",
++     "fallback_application_name": undefined,
++     "host": "127.0.0.1",
++     "idle_in_transaction_session_timeout": false,
++     "isDomainSocket": false,
++     "lock_timeout": false,
++     "options": undefined,
++     "port": 58322,
++     "query_timeout": false,
++     "replication": undefined,
++     "ssl": false,
++     "sslnegotiation": undefined,
++     "statement_timeout": false,
++     "user": "postgres",
++   },
++   "connectionTimeoutHandle": Timeout {
++     "_destroyed": true,
++     "_idleNext": null,
++     "_idlePrev": null,
++     "_idleStart": 960,
++     "_idleTimeout": -1,
++     "_onTimeout": undefined,
++     "_repeat": null,
++     "_timerArgs": undefined,
++     Symbol(refed): false,
++     Symbol(kHasPrimitive): false,
++     Symbol(asyncId): 193,
++     Symbol(triggerId): 0,
++     Symbol(kAsyncContextFrame): undefined,
++   },
++   "database": "postgres",
++   "enableChannelBinding": false,
++   "host": "127.0.0.1",
++   "pipeline": false,
++   "port": 58322,
++   "processID": 280,
++   "readyForQuery": true,
++   "replication": undefined,
++   "saslSession": null,
++   "scramMaxIterations": 100000,
++   "secretKey": -1899092704,
++   "ssl": false,
++   "sslNegotiation": "postgres",
++   "user": "postgres",
++   Symbol(shapeMode): false,
++   Symbol(kCapture): false,
+  }
+
+ ❯ tests/tls.test.ts:180:30
+    178|     const wrong = rootCertificates.find((c) => !/Supabase/i.test(c))!;
+    179|     const c = connectClient(STAGING!, { ca: wrong, connectionTimeoutMi…
+    180|     await expect(c.connect()).rejects.toThrow(/self[- ]signed|unable t…
+       |                              ^
+    181|     await c.end().catch(() => {});
+    182|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/tls.test.ts > AC-40 remote: the staging host > TLS disabled or not verified toward the staging host: refused before connecting
+AssertionError: expected function to throw an error, but it didn't
+ ❯ tests/tls.test.ts:185:137
+    183|   it("TLS disabled or not verified toward the staging host: refused be…
+    184|     const u = new URL(STAGING!);
+    185|     for (const mode of ["disable", "require", "no-verify"]) { u.search…
+       |                                                                                                                                         ^
+    186|     u.searchParams.delete("sslmode");
+    187|     expect(() => pgConfig(u.toString(), { ssl: off })).toThrow(Insecur…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed | 25 passed | 3 skipped (29)
+      Tests  3 failed | 594 passed | 101 skipped (698)
+   Start at  15:53:07
+   Duration  157.04s (transform 3.16s, setup 0ms, import 8.70s, tests 143.76s, environment 2ms)
+
+exit: 1

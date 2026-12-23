@@ -1,0 +1,148 @@
+commit tested: 967ab3a8b with the test corrections of 20fbd79f5
+date: 2026-12-23 (+07)
+database: throwaway local Supabase stack project_id cyberos-v37-throwaway, database service only, 127.0.0.1:58322, marked cyberos.throwaway in pg_db_role_setting
+server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 (gotrue v2.199.0 and storage-api v1.103.0 only make their schemas)
+migrations applied: 233 (0001..0234; 0230 is of another branch)
+supabase CLI: 3.5.0; OrbStack
+paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+command: STAGING_DATABASE_URL=<127.0.0.1:58322> THROWAWAY_DATABASE=127.0.0.1:58322 npx --no-install vitest run --reporter=verbose tests/api/owner_lock_gaps_probe.test.ts
+the probe file was temporary: the helpers of tests/api/owner_handover.test.ts, then the source at the end of this file
+----
+
+ RUN  v4.1.12 <worktree>/app
+
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+PROBE gap 1 forced, round 1: approval done ("applied") after 1031 ms; grant_god refused 40P01 deadlock detected after 1005 ms
+PROBE gap 1 forced, round 2: approval done ("applied") after 1042 ms; grant_god refused 40P01 deadlock detected after 1009 ms
+PROBE gap 1 forced, round 3: approval done ("applied") after 1031 ms; grant_god refused 40P01 deadlock detected after 1010 ms
+PROBE gap 1 forced, round 4: approval done ("applied") after 1046 ms; grant_god refused 40P01 deadlock detected after 1014 ms
+PROBE gap 1 forced, round 5: approval done ("applied") after 1031 ms; grant_god refused 40P01 deadlock detected after 1003 ms
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 1, a GOD act of set_maintenance and a writer that waits for the GOD record's lock > forced: a third session holds the act's row, so the writer starts between the act's locks 5786ms
+PROBE gap 1 not forced: 118 deadlocks (40P01) in 150 rounds; other errors 0
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 1, a GOD act of set_maintenance and a writer that waits for the GOD record's lock > not forced: the two calls start at about the same time, 150 rounds 131539ms
+PROBE gap 1 control: grant_god done ("granted") after 23 ms; set_maintenance done ("set") after 19 ms
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 1, a GOD act of set_maintenance and a writer that waits for the GOD record's lock > control: the owner's own set_maintenance and the same writer, forced in the same way 139ms
+PROBE gap 2: the token's second lock: got the window's lock after 759 ms; the handover refused P0001 ERR_CONFLICT: [core:owner_lock_busy] All other writes must stop while this runs, and they  after 808 ms; set_maintenance done ("set") after 813 ms
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 2, the owner lock before the window's lock (the order of create_direction_token with a used act) > the two locks taken by hand in that order, with a handover and a set_maintenance between them 901ms
+PROBE gap 3, no other write: 20 sign-ins, both calls together: median 7 ms, most 18 ms
+PROBE gap 3, create_draft with no other write: median 7 ms
+PROBE gap 3, one long write open: recover_owner refused P0001 ERR_CONFLICT: [core:owner_lock_busy] All other writes must stop while this runs, and they  after 806 ms; first_owner refused P0001 ERR_CONFLICT: [core:owner_lock_busy] All other writes must stop while this runs, and they  after 802 ms; together 1608 ms
+PROBE gap 3, a create_draft that starts while that sign-in waits: done ("created") after 801 ms
+PROBE gap 3, five sign-ins at once behind the long write: 1629, 1628, 1628, 1629, 1628 ms; a create_draft that starts then: done ("created") after 771 ms
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 3, the wait of a sign-in behind a long write > no other write; one long write; a new write that comes after the sign-in; five sign-ins at once 3650ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed | 14 skipped (19)
+   Start at  15:49:50
+   Duration  143.07s (transform 438ms, setup 0ms, import 694ms, tests 142.23s, environment 0ms)
+
+exit: 0
+
+---- source of the probe, after the helpers of tests/api/owner_handover.test.ts
+const say = (x: string) => writeSync(2, `PROBE ${x}\n`);
+const ms = async <T>(p: () => Promise<T>) => { const t = performance.now(); const r = await p(); return { r, ms: Math.round(performance.now() - t) }; };
+const word = (r: Settled) => (r.ok ? `done (${JSON.stringify(r.r.status ?? Object.keys(r.r))})` : `refused ${r.e.code ?? ""} ${r.e.message.slice(0, 90)}`);
+const windowCall = (s: string, on: boolean): Call => ({ what: "set_maintenance", sql: sql("set_maintenance", 4), args: [on, "probe", s, rid()] });
+const ended = async (s: string) => { if ((await q(`select 1 from maintenance_windows where ended_at is null`)).rows.length) await run(windowCall(s, false)); };
+const grant = async (s: string): Promise<Call> => ({ what: "grant_god", sql: sql("grant_god", 3), args: [await person("probe.grant"), s, rid()] });
+const windowAct = async (holder: string) => proposed(holder, "set_maintenance", ["core:not_owner"], "installation",
+  (await q(`select god_installation_id()::text as i`)).rows[0].i as string, { p_active: true, p_reason: "probe" });
+
+describe("probe: gap 1, a GOD act of set_maintenance and a writer that waits for the GOD record's lock", () => {
+  it("forced: a third session holds the act's row, so the writer starts between the act's locks", async () => {
+    for (let n = 0; n < 5; n++) {
+      const { s, holder } = await ownerAndHolder(); const a = await windowAct(holder); const g = await grant(s);
+      await withSessions(state.db!, 3, async ([gate, approver, writer]) => {
+        await gate.query("begin"); await gate.query(`select 1 from god_acts where id = $1 for update`, [a.args[0]]);
+        const pa = ms(() => settle(a, approver)); await blockedOn(approver, gate, "the approval to wait for the act's row");
+        const pw = ms(() => settle(g, writer)); await blockedOn(writer, approver, "the grant to wait for the GOD record's lock");
+        await gate.query("commit");
+        const [ra, rw] = [await pa, await pw];
+        say(`gap 1 forced, round ${n + 1}: approval ${word(ra.r)} after ${ra.ms} ms; grant_god ${word(rw.r)} after ${rw.ms} ms`);
+      });
+      await ended(s);
+    }
+  }, 180_000);
+  it("not forced: the two calls start at about the same time, 150 rounds", async () => {
+    const { s, holder } = await ownerAndHolder(); let dead = 0, other = 0;
+    await withSessions(state.db!, 2, async ([approver, writer]) => {
+      for (let n = 0; n < 150; n++) {
+        const a = await windowAct(holder); const g = await grant(s);
+        const later = (d: number, f: () => Promise<Settled>) => new Promise<Settled>((ok) => setTimeout(() => ok(f()), d));
+        const [ra, rw] = await Promise.all([settle(a, approver), later(n % 6, () => settle(g, writer))]);
+        for (const r of [ra, rw]) if (!r.ok) { if (r.e.code === "40P01") dead++; else if (!/core:maintenance|statement_stale/.test(r.e.message)) { other++; say(`other: ${r.e.message.slice(0, 120)}`); } }
+        await ended(s);
+      }
+    });
+    say(`gap 1 not forced: ${dead} deadlocks (40P01) in 150 rounds; other errors ${other}`);
+  }, 300_000);
+  it("control: the owner's own set_maintenance and the same writer, forced in the same way", async () => {
+    const { s } = await ownerAndHolder(); const g = await grant(s);
+    await withSessions(state.db!, 3, async ([gate, setter, writer]) => {
+      await gate.query("begin"); await gate.query(`select pg_advisory_xact_lock(hashtextextended('god:record', 0))`);
+      const pw = ms(() => settle(g, writer)); await blockedOn(writer, gate, "the grant to wait for the GOD record's lock");
+      const ps = ms(() => settle(windowCall(s, true), setter)); await blockedOn(setter, writer, "set_maintenance to wait for the grant");
+      await gate.query("commit");
+      const [rw, rs] = [await pw, await ps];
+      say(`gap 1 control: grant_god ${word(rw.r)} after ${rw.ms} ms; set_maintenance ${word(rs.r)} after ${rs.ms} ms`);
+    });
+    await ended(s);
+  }, 180_000);
+});
+
+describe("probe: gap 2, the owner lock before the window's lock (the order of create_direction_token with a used act)", () => {
+  it("the two locks taken by hand in that order, with a handover and a set_maintenance between them", async () => {
+    const { s } = await ownerAndHolder(); const h = await CHANGES["a handover"](s, s);
+    await withSessions(state.db!, 3, async ([token, changer, setter]) => {
+      await token.query("begin"); await token.query(`select owner_lock()`);
+      const ph = ms(() => settle(h, changer)); await blockedOn(changer, token, "the handover to wait for the owner lock");
+      const pm = ms(() => settle(windowCall(s, true), setter)); await blockedOn(setter, changer, "set_maintenance to wait for the handover");
+      const t = await ms(async () => token.query(`lock table maintenance_windows in row share mode`).then(() => "got the window's lock", (e: Error & { code?: string }) => `refused ${e.code} ${e.message}`));
+      await token.query("commit");
+      const [rh, rm] = [await ph, await pm];
+      say(`gap 2: the token's second lock: ${t.r} after ${t.ms} ms; the handover ${word(rh.r)} after ${rh.ms} ms; set_maintenance ${word(rm.r)} after ${rm.ms} ms`);
+    });
+    await ended((await owner())!);
+  }, 180_000);
+});
+
+describe("probe: gap 3, the wait of a sign-in behind a long write", () => {
+  const signIn = async (on: Pick<Session, "query">, who: string) => {
+    const a = await ms(() => settle({ what: "recover_owner", sql: sql("recover_owner", 2), args: [who, rid()] }, on as Session));
+    const b = await ms(() => settle({ what: "first_owner", sql: sql("first_owner", 3), args: [who, rid(), null] }, on as Session));
+    return { a, b, total: a.ms + b.ms };
+  };
+  it("no other write; one long write; a new write that comes after the sign-in; five sign-ins at once", async () => {
+    const { s } = await ownerAndHolder(); const who = await person("probe.signin");
+    await withSessions(state.db!, 7, async ([long, writer, ...people]) => {
+      const free = []; for (let n = 0; n < 20; n++) free.push((await signIn(people[0], who)).total);
+      say(`gap 3, no other write: 20 sign-ins, both calls together: median ${free.sort((x, y) => x - y)[10]} ms, most ${free[19]} ms`);
+      const alone = []; for (let n = 0; n < 20; n++) alone.push((await ms(() => settle(memberAct(), writer))).ms);
+      say(`gap 3, create_draft with no other write: median ${alone.sort((x, y) => x - y)[10]} ms`);
+      await long.query("begin"); await run(memberAct(), long);
+      const p1 = signIn(people[0], who); await blockedOn(people[0], long, "the sign-in to wait for the long write");
+      const w1 = await ms(() => settle(memberAct(), writer)); const r1 = await p1;
+      say(`gap 3, one long write open: recover_owner ${word(r1.a.r)} after ${r1.a.ms} ms; first_owner ${word(r1.b.r)} after ${r1.b.ms} ms; together ${r1.total} ms`);
+      say(`gap 3, a create_draft that starts while that sign-in waits: ${word(w1.r)} after ${w1.ms} ms`);
+      const many = people.map((p) => signIn(p, who)); await blockedOn(people[0], long, "the sign-ins to wait");
+      const w5 = await ms(() => settle(memberAct(), writer)); const r5 = await Promise.all(many);
+      say(`gap 3, five sign-ins at once behind the long write: ${r5.map((r) => r.total).join(", ")} ms; a create_draft that starts then: ${word(w5.r)} after ${w5.ms} ms`);
+      await long.query("commit");
+      expect(await owner()).toBe(s);
+    });
+  }, 180_000);
+});
