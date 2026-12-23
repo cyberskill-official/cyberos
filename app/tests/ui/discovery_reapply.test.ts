@@ -40,7 +40,9 @@ describe("a retried apply replays, it does not propose and apply a second time (
     // both calls go through the hook's intent form (T-STATE02-02 review M-3): the propose intent does not end on its own success,
     // and its version is the count of decided applies; the apply intent ends on each answer that the screen received
     expect(src).toMatch(/const p = await send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/proposals`, key: "proposal", body: \{ baseVersion: base, content, source: "manual" \},\s*version: decided\.current, settled: \(\) => false \}\);/);
-    expect(src).toMatch(/const a = await send\(\{ url: `\/api\/v1\/proposals\/\$\{id\}\/apply`, key: `proposal-apply:\$\{id\}`, body: c\.body \}\);/);   // each answer ends the apply (review of ee682482c, H-2)
+    expect(src).toMatch(/const c = applyCall\(aiLoaded, content\);/);   // the loaded id, also when the page no longer lists it (review of 548784a10, M-1)
+    expect(src).toMatch(/const r = await sendApply\(send, pid, c\.body, inDoubt\.current\.has\(pid\)\);\n\s*const a = r\.a; if \(r\.inDoubt\) inDoubt\.current\.add\(pid\); else inDoubt\.current\.delete\(pid\);/);
+    expect(src).toMatch(/const call = \{ url: `\/api\/v1\/proposals\/\$\{proposalId\}\/apply`, key: `proposal-apply:\$\{proposalId\}`, body \};/);
     expect(src).toMatch(/const keep = keepsLoaded\(a\);\n\s*if \(!keep\) \{ setAiLoaded\(null\); decided\.current \+= 1; \}/);   // keepsLoaded: the rule, a tested function (fccd8aed0); a decided apply also ends the propose intent
     expect(src).not.toMatch(/requestId/);
   });

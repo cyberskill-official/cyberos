@@ -12,7 +12,8 @@
 //    The scan does not see these forms (review of 3892c33f5, L-1). A review of each new storing function must find them:
 //    - a refusal that a called function makes and the caller stores (the status is in the called function, which stores nothing);
 //    - a refusal word inside an expression of a function that is already in DYNAMIC;
-//    - a function that writes request_log, then returns a refusal with a plain `return`.
+//    - a function that writes request_log, then returns a refusal with a plain `return`;
+//    - a status that is set in another way, for example with jsonb_set or a `||` of two objects.
 // 2. The forms. A stored refusal that a screen gets comes with a string `status` and no `error`, or with a code of
 //    STORED_REFUSAL_CODES. The routes are run on PGlite for the draft save and the proposal apply, and the shared route wrapper
 //    for the two STALE codes.

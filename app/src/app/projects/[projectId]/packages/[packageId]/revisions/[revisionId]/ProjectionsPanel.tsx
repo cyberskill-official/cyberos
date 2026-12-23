@@ -2,6 +2,7 @@
 // Toolkit projections of this revision (T-ADAPT01-01; spec §9; AC-25): exports only — never approval, scope or acceptance.
 import { useState } from "react";
 import { api } from "@/ui/api";
+import { readAnswer } from "@/ui/outcomes";
 import { useAction } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Panel";
 import { downloadZip } from "@/ui/zip";
@@ -25,7 +26,7 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
   });
   const download = (id: string) => guard(async () => {
     s.begin();
-    const r = await api(`/api/v1/projections/${id}`);
+    const r = readAnswer(await api(`/api/v1/projections/${id}`));
     if (!r.ok) { s.fail(refusal(r, "Not downloaded: ")); return; }
     downloadZip(`projection-${id}`, r.data);   // the published files and manifest.json (REQ-HND-04)
     s.say(<>Downloaded projection-….zip. <details className="app-inline-block"><summary>file name</summary><code>projection-{id}.zip</code></details></>);

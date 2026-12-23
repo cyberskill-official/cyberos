@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { api, type ApiResult } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
 import { type Override } from "@/ui/Panel";
-import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, placedRun, runOption, runPlaces, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
+import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, placedRun, readAnswer, runOption, runPlaces, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { findingLabel, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
@@ -43,7 +43,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
     s.begin(); setRefused(null);
     const r = await p();
     if (r?.ok) { s.say(ok, { refresh: true }); return; }
-    const cur = r?.status === 412 ? await api(`/api/v1/deliveries/${deliveryId}`) : null;
+    const cur = r?.status === 412 ? readAnswer(await api(`/api/v1/deliveries/${deliveryId}`)) : null;
     const o = gate2Refusal(r, submissionSha, cur?.ok ? cur.data?.latest_content_sha256 ?? null : null);
     if (o.kind === "message") s.fail(o.message); else { setRefused(o); s.fail(o.kind === "stale" ? "Not accepted: your view is out of date (see below)." : "Not accepted: already decided (see below)."); }
   });

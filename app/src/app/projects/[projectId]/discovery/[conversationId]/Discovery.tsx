@@ -28,27 +28,43 @@ export type ListedProposal = { id: string; source: Source; status: OpenProposalS
 export const applyCall = (aiId: string | null, content: Record<string, unknown>) =>
   aiId ? { propose: false, proposalId: aiId, body: { content } } : { propose: true, proposalId: null, body: {} };
 
-/** The AI proposal that "Apply to draft" sends by id: the one loaded into the box, while the page still lists it; else none, and the
- *  text is filed as a manual proposal (sm-h3 review). */
-export const loadedToApply = (loaded: string | null, listed: Array<{ id: string }>) => (loaded && listed.some((x) => x.id === loaded) ? loaded : null);
-/** The refusals that say the loaded proposal is no longer open: it is applied, discarded or conflicted, or it does not exist. */
-const PROPOSAL_CLOSED = ["sdd:proposal_decided", "sdd:record_missing"];
+/** An answer of a single apply, as the action hook gives it. */
+type Ans = { ok: boolean; status: number; data: unknown };
+/** Does the refusal say that the proposal is no longer open (applied, discarded or conflicted)? The apply route sends it as 422
+ *  with `reason: "sdd:proposal_decided"`. A proposal that does not exist is a 404 with no reason (DEC-160). */
+const proposalClosed = (a: { data?: unknown } | null | undefined): boolean =>
+  !!a?.data && typeof a.data === "object" && (a.data as { reason?: unknown }).reason === "sdd:proposal_decided";
 /** Does the answer of an apply decide the loaded AI proposal? Only these do: a success; the draft conflict, which the server
- *  stores under the id (storedRefusal); a refusal that the proposal is no longer open (PROPOSAL_CLOSED). Then the screen drops the
+ *  stores under the id (storedRefusal); the refusal that the proposal is no longer open (proposalClosed). Then the screen drops the
  *  loaded proposal and reads the page again, and the next press files the text as a manual proposal. Each other answer of the
  *  apply route keeps it, and the next press applies the same proposal by its id, so the screen never files a manual copy of an act
- *  that the server can still record (round 3, H-1; review of 3892c33f5, M-1):
+ *  that the server can still record (round 3, H-1; reviews of 3892c33f5 and 548784a10, M-1):
  *  - no answer (status 0, 5xx, a cut body): the same id, so the server replays what it did;
- *  - 401 (signed out), 403, 404 C-06-membership, 423 (maintenance), 429, a 422 on the content, the 409 of an id used again: a
- *    new id. When the person cannot apply it at all, the refusal words say why, and "Discard" or a reload of the page ends it. */
-export const applyDecided = (a: { ok?: boolean; status?: number; data?: unknown } | null | undefined): boolean => {
-  if (!a) return false;
-  if (a.ok || storedRefusal(a)) return true;
-  const reason = a.data && typeof a.data === "object" ? (a.data as { reason?: unknown }).reason : undefined;
-  return typeof reason === "string" && PROPOSAL_CLOSED.includes(reason);
-};
+ *  - 401 (signed out), 403, 404 (no such proposal, or C-06-membership), 423 (maintenance), 429, a 422 on the content, the 409 of
+ *    an id used again: a new id. When the person cannot apply it at all, the refusal words say why, and "Discard" or a reload of
+ *    the page ends it. */
+export const applyDecided = (a: { ok?: boolean; status?: number; data?: unknown } | null | undefined): boolean =>
+  !!a && (!!a.ok || storedRefusal(a) || proposalClosed(a));
 /** Whether the loaded id stays after an apply: while the answer does not decide that proposal (applyDecided). */
 export const keepsLoaded = (a: { ok?: boolean; status?: number; data?: unknown } | null | undefined) => !applyDecided(a);
+/** Is the apply intent of a proposal in doubt after this answer? The same rule as intentIds.settle for that intent: no answer puts
+ *  it in doubt; a success, a stored refusal or the conflict of an id used again ends it; any other refusal leaves it as it was. */
+export const applyInDoubt = (was: boolean, a: Ans | null): boolean =>
+  noAnswer(a) ? true : a!.ok || storedRefusal(a) || idUsedAgain(a) ? false : was;
+/** Sends the apply of one proposal through the action hook (review of 548784a10, M-1). A lost answer can leave a first copy of the
+ *  apply in flight on the server. A second copy with the same id then waits for the row lock and gets 422 sdd:proposal_decided,
+ *  although the first copy was recorded. So, when the intent is in doubt and that refusal comes, the same apply goes once more with
+ *  the same id, and the server replays the answer of the first copy. One time only. Without an earlier lost answer the intent
+ *  is not in doubt, the refusal ended it, and a resend would get a new id, so it would not help.
+ *  The case that stays: both copies come from one press (the first copy has no answer yet) and only the 422 arrives. The server
+ *  item second-copy-false-refusal closes it. */
+export async function sendApply(send: (c: { url: string; key: string; body: Record<string, unknown> }) => Promise<Ans>, proposalId: string,
+  body: Record<string, unknown>, inDoubt: boolean): Promise<{ a: Ans; inDoubt: boolean }> {
+  const call = { url: `/api/v1/proposals/${proposalId}/apply`, key: `proposal-apply:${proposalId}`, body };
+  let a = await send(call);
+  if (inDoubt && proposalClosed(a)) a = await send(call);
+  return { a, inDoubt: applyInDoubt(inDoubt, a) };
+}
 
 export function Discovery({ conversationId, draftId, draftVersion, aiState, missing = null, pausedReason = null, selections = [], proposals = [], openJob = null }: {
   conversationId: string; draftId: string; draftVersion: number;
@@ -69,8 +85,12 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   // until its result and the re-read are on the screen, and each request goes through send, with one request id per intent
   const { guard, send, busy, s } = useAction(); const [applying, setApplying] = useState(false); const { note } = s;
   const box = useRef<HTMLTextAreaElement>(null);
-  // the AI proposal whose text is in the box; cleared by any apply outcome, so a retry never re-applies a proposal that ended
+  // the AI proposal whose text is in the box; cleared by an apply answer that decides it (applyDecided). It stays also when the
+  // page no longer lists it: the apply by its id then gets the first answer, or the refusal that it is decided (review of
+  // 548784a10, M-1)
   const [aiLoaded, setAiLoaded] = useState<string | null>(null);
+  // the proposals whose apply intent is in doubt (applyInDoubt)
+  const inDoubt = useRef(new Set<string>());
   const aiProposals = (proposals ?? []).filter((x) => x.source === "ai" && x.status === "proposed");
   // one request id per call of an apply intent (this text on this base version; the proposal applied), reused when the same intent
   // is sent again after a call got no answer, so propose and apply replay what happened instead of filing a second proposal that
@@ -143,7 +163,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     try { await proposeAndApply(content, base); } finally { setApplying(false); }
   });
   async function proposeAndApply(content: Record<string, unknown>, base = version) {
-    const c = applyCall(loadedToApply(aiLoaded, aiProposals), content);
+    const c = applyCall(aiLoaded, content);
     let id = c.proposalId;
     if (c.propose) {
       const p = await send({ url: `/api/v1/conversations/${conversationId}/proposals`, key: "proposal", body: { baseVersion: base, content, source: "manual" },
@@ -151,7 +171,9 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
       if (!p?.ok) { s.fail(refused("Not proposed", p)); return; }
       id = (p.data as { proposal_id: string }).proposal_id;
     }
-    const a = await send({ url: `/api/v1/proposals/${id}/apply`, key: `proposal-apply:${id}`, body: c.body });
+    const pid = id as string;
+    const r = await sendApply(send, pid, c.body, inDoubt.current.has(pid));
+    const a = r.a; if (r.inDoubt) inDoubt.current.add(pid); else inDoubt.current.delete(pid);
     // an answer that decides the AI proposal drops the loaded id, and the page reads the list again; each other answer keeps it, so
     // the next press applies the same proposal (keepsLoaded)
     const keep = keepsLoaded(a);

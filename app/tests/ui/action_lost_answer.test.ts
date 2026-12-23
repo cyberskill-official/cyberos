@@ -41,7 +41,7 @@ const { POST: readyRoute } = await import("@/app/api/v1/revisions/[revisionId]/r
 const { POST: approveRoute } = await import("@/app/api/v1/revisions/[revisionId]/approve/route");
 const { POST: applyRoute } = await import("@/app/api/v1/proposals/[proposalId]/apply/route");
 const { POST: proposeRoute } = await import("@/app/api/v1/conversations/[conversationId]/proposals/route");
-const { applyCall, keepsLoaded, loadedToApply } = await import("@/app/projects/[projectId]/discovery/[conversationId]/Discovery");
+const { applyCall, keepsLoaded, sendApply } = await import("@/app/projects/[projectId]/discovery/[conversationId]/Discovery");
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 
@@ -55,11 +55,12 @@ const shown = (): string => {
   return html.replace(/&#x27;/g, "'").replace(/&quot;/g, "\"").replace(/&amp;/g, "&");
 };
 
-/** What happens to the next request on its way: "pass" gives the route's answer; "lose" lets the route record it and drops its
+/** What happens to the next request on its way: "pass" gives the route's answer; `{ status, body }` gives that answer before the
+ *  route, which records nothing; "lose" lets the route record it and drops its
  *  answer (status 0); a number answers that status before the route (a proxy, the session check, a length check), so the route
  *  records nothing; "cut" lets the route record it and cuts the body of its success; "record502" lets the route record it and
  *  answers 502 (a gateway after the server). */
-type Fault = "pass" | "lose" | "cut" | "record502" | number;
+type Fault = "pass" | "lose" | "cut" | "record502" | number | { status: number; body: unknown };
 const faults: Fault[] = [];
 const ROUTES: Array<[RegExp, (r: Request, m: RegExpExecArray) => Promise<Response>]> = [
   [/^\/api\/v1\/projects\/([^/]+)\/packages$/, (r, m) => packagesRoute(r, ctx({ projectId: m[1] }))],
@@ -76,6 +77,7 @@ async function route(url: string, init: RequestInit): Promise<Response> {
 const fetcher = async (url: string, init: RequestInit): Promise<Response> => {
   const f = faults.shift() ?? "pass";
   if (typeof f === "number") return new Response(JSON.stringify({ error: "REFUSED", message: `refused with ${f}` }), { status: f });
+  if (typeof f === "object") return new Response(JSON.stringify(f.body), { status: f.status });   // an answer given before the route
   const r = await route(url, init);
   if (f === "lose") throw new TypeError("network error");
   if (f === "cut") return new Response("{\"package_id\":", { status: r.status });
@@ -235,14 +237,15 @@ describe("Mark ready after a lost answer: the stored blocked refusal ends the in
   });
 });
 
-// Review of 3892c33f5, M-1: "Apply to draft" with a loaded AI proposal, through the real hook and the real routes. The steps below
-// are those of proposeAndApply in Discovery.tsx, with its own functions (applyCall, loadedToApply, keepsLoaded). Only an answer
-// that decides the proposal drops it. After a 401, 403 or 429, the next press applies the same proposal by its id, and never files
-// a manual copy of an act that the server recorded or can still record.
-describe("Apply to draft with a loaded AI proposal: only an answer that decides it drops it (review of 3892c33f5, M-1)", () => {
+// Reviews of 3892c33f5 and 548784a10, M-1: "Apply to draft", through the real hook and the real routes. The steps below are those
+// of proposeAndApply in Discovery.tsx, with its own functions (applyCall, sendApply, keepsLoaded). Only an answer that decides the
+// proposal drops it. After a 401, 403 or 429, the next press applies the same proposal by its id. After a lost answer, a second
+// copy that gets 422 sdd:proposal_decided goes once more with the same id and gets the first answer. No case files a manual copy
+// of an act that the server recorded or can still record.
+describe("Apply to draft: only an answer that decides the proposal drops it (reviews of 3892c33f5 and 548784a10, M-1)", () => {
   const q = async (fn: string, args: unknown[]) =>
     (await state.db!.query<{ r: Record<string, string> }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
-  type Screen = { conversation: string; draft: string; loaded: string | null; decided: number; base: number; listed: Array<{ id: string }> };
+  type Screen = { conversation: string; draft: string; ai: string; loaded: string | null; decided: number; base: number; doubt: Set<string> };
   async function screen(): Promise<Screen> {
     const draft = (await q("create_draft", [state.project, `Apply ${randomUUID().slice(0, 8)}`, U.stephen, randomUUID()])).draft_id;
     await q("save_draft", [state.project, draft, 0, JSON.stringify({ intent: "first" }), U.stephen, randomUUID()]);
@@ -250,12 +253,12 @@ describe("Apply to draft with a loaded AI proposal: only an answer that decides 
     const ai = (await state.db!.query<{ id: string }>(
       `insert into proposals (conversation_id, project_id, source, base_version, content, status, created_by)
        values ($1, $2, 'ai', 1, $3, 'proposed', $4) returning id`, [conversation, state.project, JSON.stringify({ intent: "ai" }), U.stephen])).rows[0].id;
-    return { conversation, draft, loaded: ai, decided: 0, base: 1, listed: [{ id: ai }] };
+    return { conversation, draft, ai, loaded: ai, decided: 0, base: 1, doubt: new Set() };
   }
   /** One press of "Apply to draft", as proposeAndApply does it. */
   async function press(x: Screen) {
-    const content = { intent: "ai, edited" };
-    const c = applyCall(loadedToApply(x.loaded, x.listed), content);
+    const content = { intent: "edited" };
+    const c = applyCall(x.loaded, content);
     let id = c.proposalId;
     if (c.propose) {
       const p = await render().send({ url: `/api/v1/conversations/${x.conversation}/proposals`, key: "proposal", body: { baseVersion: x.base, content, source: "manual" },
@@ -263,7 +266,9 @@ describe("Apply to draft with a loaded AI proposal: only an answer that decides 
       if (!p?.ok) return p;
       id = (p.data as { proposal_id: string }).proposal_id;
     }
-    const a = await render().send({ url: `/api/v1/proposals/${id}/apply`, key: `proposal-apply:${id}`, body: c.body });
+    const r = await sendApply(render().send, id!, c.body, x.doubt.has(id!));
+    if (r.inDoubt) x.doubt.add(id!); else x.doubt.delete(id!);
+    const a = r.a;
     if (!keepsLoaded(a)) { x.loaded = null; x.decided += 1; }
     if (a?.ok) x.base = (a.data as { version: number }).version;   // the screen sets its version from each success
     return a;
@@ -271,6 +276,8 @@ describe("Apply to draft with a loaded AI proposal: only an answer that decides 
   const rows = async (x: Screen) => (await state.db!.query<{ source: string; status: string }>(
     `select source, status from proposals where conversation_id = $1 order by source, status`, [x.conversation])).rows;
   const versions = async (x: Screen) => (await state.db!.query<{ v: number }>(`select current_version as v from drafts where id = $1`, [x.draft])).rows[0].v;
+  /** The answer that a second copy of the apply gets while the first copy holds the row lock: the first copy is recorded. */
+  const secondCopy = { status: 422, body: { error: "UNPROCESSABLE", reason: "sdd:proposal_decided", message: "[sdd:proposal_decided] This is refused because the proposal is already applied or discarded." } };
 
   for (const between of [401, 403, 429]) {
     it(`the server applied it and the answer was lost, then ${between}, then a press: the same proposal by its id, one record, no manual copy`, async () => {
@@ -291,11 +298,48 @@ describe("Apply to draft with a loaded AI proposal: only an answer that decides 
     expect(await rows(x)).toEqual([{ source: "ai", status: "applied" }]);
     expect(await versions(x)).toBe(2);
   });
+  it("an AI apply recorded with its answer lost, then a second copy that gets 422 sdd:proposal_decided: one more send with the same id gives the first answer", async () => {
+    const x = await screen(); faults.push("lose", secondCopy);
+    expect((await press(x))?.status).toBe(0);
+    expect((await press(x))?.status).toBe(200);
+    expect(x.loaded).toBeNull();
+    expect(await rows(x)).toEqual([{ source: "ai", status: "applied" }]);
+    expect(await versions(x)).toBe(2);
+  });
+  it("a manual apply recorded with its answer lost, then a second copy that gets 422 sdd:proposal_decided: the first answer, one manual proposal", async () => {
+    const x = await screen(); x.loaded = null; faults.push("pass", "lose", "pass", secondCopy);
+    expect((await press(x))?.status).toBe(0);
+    expect((await press(x))?.status).toBe(200);
+    expect(await rows(x)).toEqual([{ source: "ai", status: "proposed" }, { source: "manual", status: "applied" }]);
+    expect(await versions(x)).toBe(2);
+    expect((await press(x))?.status).toBe(200);   // a new act after the answer: a new manual proposal on the new version
+    expect(await versions(x)).toBe(3);
+  });
+  it("an apply recorded with its answer lost, then the page read no longer lists the proposal: the same id, the first answer, one record", async () => {
+    const x = await screen(); faults.push("lose");
+    expect((await press(x))?.status).toBe(0);
+    // the page read again lists only open proposals; the screen keeps the loaded id all the same
+    expect(x.loaded).toBe(x.ai);
+    expect((await press(x))?.status).toBe(200);
+    expect(await rows(x)).toEqual([{ source: "ai", status: "applied" }]);
+    expect(await versions(x)).toBe(2);
+  });
+  it("a proposal that another act discarded: the apply gets 422 sdd:proposal_decided and drops it; the next press files the text as manual", async () => {
+    const x = await screen();
+    await q("discard_proposal", [x.ai, U.demo, randomUUID()]);   // another member discards it
+    const refused = await press(x);
+    expect(refused).toMatchObject({ status: 422, data: { reason: "sdd:proposal_decided" } });
+    // with no lost answer before it, the screen does not send the apply again
+    expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith("/apply")).length).toBe(1);
+    expect(x.loaded).toBeNull();
+    expect((await press(x))?.status).toBe(200);
+    expect(await rows(x)).toEqual([{ source: "ai", status: "discarded" }, { source: "manual", status: "applied" }]);
+    expect(await versions(x)).toBe(2);
+  });
   it("an apply that decides the proposal drops it: the next press files the text as a manual proposal", async () => {
     const x = await screen();
     expect((await press(x))?.status).toBe(200);
     expect(x.loaded).toBeNull();
-    x.listed = [];   // the page read again no longer lists it
     expect((await press(x))?.status).toBe(200);
     expect(await rows(x)).toEqual([{ source: "ai", status: "applied" }, { source: "manual", status: "applied" }]);
   });

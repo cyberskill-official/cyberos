@@ -390,6 +390,13 @@ describe("a success whose body cannot be read, in one place for each screen (rev
       "ui/refusal.tsx: if (!r || r.status === 0 || resultUnknow",   // no detail when there is no body
     ]);
   });
+  it("each read of a screen through api() goes through readAnswer, so a cut success body gives the person words (review of 548784a10, L-4)", () => {
+    // a read is api() with the address only; a write has a body and goes through intentSender (the test below)
+    const reads = modules().flatMap((rel) => readFileSync(join(SRC, rel), "utf8").split("\n").filter((l) => !/^\s*(\*|\/\/)/.test(l))
+      .flatMap((l) => [...l.matchAll(/(readAnswer\(\s*)?await api\(`[^`]*`\)/g)].map((m) => `${rel} ${m[1] ? "readAnswer" : "BARE"}`)));
+    expect(reads.filter((x) => x.endsWith("BARE"))).toEqual([]);
+    expect(reads.length).toBeGreaterThanOrEqual(5);   // RevisionForm, HandoffPanel, ProjectionsPanel, RevisionActions, ReviewActions
+  });
   it("no screen sends a write around intentSender, except the two key saves, which run() checks", () => {
     // api() with a body (a write) or fetch() straight from a screen module would not get the ok-false result of intentSender
     const direct = modules().flatMap((rel) => {

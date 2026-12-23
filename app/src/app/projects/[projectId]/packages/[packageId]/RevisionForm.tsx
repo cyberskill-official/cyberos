@@ -12,7 +12,7 @@ import { useAction } from "@/ui/announce";
 import { Panel } from "@/ui/Panel";
 import { refusal } from "@/ui/refusal";
 import { revisionStatusText } from "@/ui/revisionStatus";
-import { selectedDraft } from "@/ui/outcomes";
+import { readAnswer, selectedDraft } from "@/ui/outcomes";
 import { PRIMARY } from "@/ui/primary";
 
 type Rest = Record<string, unknown>;   // a predecessor's keys the form does not edit, written back as they were
@@ -101,7 +101,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   function pickPredecessor(id: string) { setPred(id); setForm(id ? contentToForm(contentOf(id)) : EMPTY_FORM); }
   const fillFromDraft = () => guard(async () => {
     s.begin();
-    const r = await api(`/api/v1/projects/${projectId}/drafts/${draft}`);
+    const r = readAnswer(await api(`/api/v1/projects/${projectId}/drafts/${draft}`));
     if (!r.ok) { s.fail(refusal(r, "Not filled: ")); return; }
     setForm((f) => draftToForm({ title: r.data.title, ...obj(r.data.current?.content) }, f));
     // the address loses fromDraft, so a reload keeps the person's edits and does not fill again (ux01-05 review); the history API

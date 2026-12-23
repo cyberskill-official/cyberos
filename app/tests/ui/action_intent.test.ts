@@ -287,11 +287,14 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
       "/packages/${packageId}/revisions`", "/projects/${projectId}/drafts`", "/projects/${projectId}/packages`", "/projects/${projectId}/conversations`",
       "/conversations/${conversationId}/questions`", "/conversations/${conversationId}/assumptions`", "/revisions/${revisionId}/handoffs`",
       "/projects/${projectId}/releases`", "/projects/${projectId}/lessons`", "/packages/${packageId}/progress`", "/submissions/${submissionId}/findings`", "\"/api/v1/admin/identities\"",
-      "\"/api/v1/projects\"", "\"/api/v1/admin/profiles\"", "\"/api/v1/admin/recovery-imports\"", "/proposals/${id}/apply`", "/proposals/${x.id}/discard`"]) {
+      "\"/api/v1/projects\"", "\"/api/v1/admin/profiles\"", "\"/api/v1/admin/recovery-imports\"", "/proposals/${x.id}/discard`"]) {
       const found = calls.filter((c) => c.at.endsWith(create));
       expect(found.length, create).toBeGreaterThan(0);
       expect(found.filter((c) => c.stateful), create).toEqual([]);
     }
+    // the apply is sent by sendApply (Discovery.tsx) from its own call object, which has no `stateful` (review of 548784a10, M-1)
+    expect(readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx"), "utf8"))
+      .toMatch(/const call = \{ url: `\/api\/v1\/proposals\/\$\{proposalId\}\/apply`, key: `proposal-apply:\$\{proposalId\}`, body \};/);
   });
   it("a create keeps its id across another area's success: a register, an override record, an AI request (round 3 M-1, round 4 M-1)", async () => {
     const stored = new Map<string, unknown>(); let lose = true; let made = 0;
