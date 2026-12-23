@@ -278,6 +278,8 @@ Package candidate 6: commit 18e0bb2e0aa2b9cc3a4aa439f67b6f7ec4ce4c07. It held th
 
 Package candidate 7: commit 0c9066244d4fb36179fe8cf2fcdc0cc43bbd7bc1. It held the texts of candidate 7; candidate 8 replaces it as the subject.
 
+Package candidate 8: commit bca1f7e454f74e20942c4cc4810d7f8825c26c95. It holds the texts of section 2 and this manifest; it is the subject for the Gate 1 question after the review.
+
 ## 10. The Gate 1 question (Vietnamese, as Stephen will see it)
 
 Header: Gate 1 v0.37. The commit in the first sentence is the package commit of section 9. Question:
