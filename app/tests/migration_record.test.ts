@@ -7,11 +7,11 @@ import { isLocalHost } from "../scripts/pg-connect.mjs";
 import { setMigrationRecord } from "./support/migration_record";
 
 const url = process.env.STAGING_DATABASE_URL ? new URL(process.env.STAGING_DATABASE_URL) : null;
-const throwaway = url !== null && isLocalHost(url.hostname) && url.host === process.env.THROWAWAY_DATABASE;   // as openRemote compares them
+const throwaway = url !== null && isLocalHost(url.hostname) && `${url.hostname}:${url.port}` === process.env.THROWAWAY_DATABASE;   // as openRemote compares them
 
 let db: Db;
 beforeAll(async () => { db = throwaway ? await open() : await openLocal(); });
-afterAll(async () => { await db.close?.(); });
+afterAll(async () => { await db?.close?.(); });
 
 /** The schema of the record, its tables, and the versions in the record (null when there is no record). */
 async function record() {
