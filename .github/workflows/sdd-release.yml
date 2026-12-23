@@ -8,14 +8,14 @@
 # holder downloads the archive and its signature before the 90 days end, and keeps them.
 # The signing key (OpenSSH ed25519, no passphrase, namespace sdd-release) is the secret SDD_RELEASE_SIGNING_KEY of the
 # environment release, never of the repository or the organization: such a secret reaches every workflow any writer pushes.
-# In a private repository on GitHub Team, an environment has no required reviewers. This process was made when this
-# repository was private. The repository is public now (DEC-390). In this process, the control is the tag
-# ruleset protect-sdd-release-tags on refs/tags/sdd-v*, whose only bypass is the team sdd-release (Stephen alone), and the
-# environment's deployment policy, tags sdd-v* only (DEC-242): pushing the tag is the approval. The first-parent check below
+# Two controls apply. (1) The tag ruleset protect-sdd-release-tags on refs/tags/sdd-v*, whose only bypass is the team
+# sdd-release (Stephen alone), and the environment's deployment policy, tags sdd-v* only (DEC-242). (2) One required
+# reviewer on the environment, on since 2026-12-23 (DEC-549): the push of the tag starts the run, and `sign` waits until
+# the reviewer approves it in GitHub. Administrators can bypass this rule. The first-parent check below
 # runs from the tagged commit's own copy of this file, so it is a guard only. Whoever may create such a tag also decides
 # which commit the key signs and which workflow files run beside it: GitHub runs the tagged commit's own
-# .github/workflows/, so a merged change there can reach the key whatever this file's jobs say, and the key signs whatever
-# the tagged commit's tools and application build. Before tagging, Stephen reads
+# .github/workflows/, so a merged change there can reach the key after that approval, whatever this file's jobs say, and
+# the key signs whatever the tagged commit's tools and application build. Before tagging, Stephen reads
 # `git diff --stat <last reviewed commit> <commit to tag> -- .github/workflows/ sdd/tools/` and every change it lists
 # (the kit's rule, kit-release.yml). Repository and organization admins can
 # still change the ruleset and the environment, so the control holds only as far as the admins do.
