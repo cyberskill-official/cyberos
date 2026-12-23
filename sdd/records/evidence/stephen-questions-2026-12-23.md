@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-547)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-553)
 
-This file gives five questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives nineteen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen). The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -63,5 +63,188 @@ Options:
 - Duyệt (Recommended): Lợi: sửa được lỗi điền sẵn 'đạt', nên kết quả nộp lên đáng tin hơn; có thể bắt đầu viết mã ngay. Hại: agent đang giữ gói bàn giao cũ phải xuất lại gói, và người nộp phải chọn tay từng kết quả.
 - Yêu cầu sửa: Lợi: bạn đổi được nội dung trước khi viết mã, ví dụ cách xử lý tệp định dạng cũ. Hại: cần thêm một vòng soạn và review; trong lúc đó mẫu kết quả vẫn điền sẵn 'đạt'.
 - Từ chối: Lợi: không có thay đổi cơ sở dữ liệu, không ai phải đổi cách làm. Hại: lỗi điền sẵn 'đạt' vẫn còn, và không phân biệt được kiểm tra chưa chạy với kiểm tra không áp dụng.
+
+Answer: Duyệt (Recommended)
+
+Three later AskUserQuestion calls of the same session (11:49 to 11:54 +07) asked ten more questions, for revision v0.37 and four operations items. They follow, in the same form; for these three calls the UTC times are on 2026-12-23. The answer to the questions Việc AI chờ and Chạy thử is an option that was not the recommended one.
+
+## AskUserQuestion toolu_01KwT3xdKcaed49hUmdoU8Dk: shown 11:49:47, answered 11:52:21 +07 (04:49:47 and 04:52:21 UTC)
+
+### Question (Việc AI chờ): DEC-548
+
+Khi bạn ngừng một tài khoản agent, các việc AI đang chờ của nó không bao giờ chạy được nữa. Hiện chúng vẫn nằm trong hàng chờ tối đa 10 phút và giữ một phần ngân sách AI chung. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Huỷ ngay (Recommended): Các việc đang chờ kết thúc ngay khi tài khoản bị ngừng. Lợi: ngân sách được trả lại tức thì, hàng chờ đúng sự thật. Hại: thêm một thay đổi nhỏ, làm như PR thường.
+- Huỷ cả khi thu quyền GOD: Như trên, và áp dụng cả khi bạn thu lại quyền GOD của một người. Lợi: một quy tắc cho cả hai trường hợp. Hại: người dùng gặp thêm một lý do từ chối mới, và thay đổi này cần bạn approve.
+- Giữ như hiện nay: Không đổi gì. Lợi: không tốn công. Hại: ngân sách bị giữ tối đa 10 phút và hàng chờ hiện việc không bao giờ chạy.
+
+Answer: Huỷ cả khi thu quyền GOD
+
+### Question (Bàn giao chủ): DEC-548
+
+Nếu quyền chủ sở hữu đang được bàn giao đúng lúc người chủ cũ làm một việc của chủ (nhận người mới, cấp hay thu quyền GOD, chỉ định người duyệt, tạo dự án), việc đó vẫn có thể hoàn tất ngay sau khi bàn giao xong. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Chờ bàn giao xong (Recommended): Các việc của chủ phải đợi bàn giao kết thúc rồi kiểm tra lại quyền. Lợi: người chủ cũ không thể làm thêm việc nào sau khi bàn giao. Hại: một thay đổi cơ sở dữ liệu cần bạn approve.
+- Chấp nhận khoảng hở: Không đổi mã, chỉ ghi rõ khoảng hở này trong văn bản. Lợi: không tốn công. Hại: trong trường hợp hiếm đó, việc của người chủ cũ vẫn được tính là việc của chủ.
+
+Answer: Chờ bàn giao xong (Recommended)
+
+### Question (Quyết định cũ): DEC-548
+
+Sau khi người vận hành xác nhận xử lý xong một chỗ đứt trong nhật ký quyết định, kiểm tra hằng đêm không còn xem các quyết định cũ hơn thời điểm đó. Nếu ai sửa một quyết định cũ, sẽ không có cảnh báo. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Vẫn so sánh, cảnh báo (Recommended): Kiểm tra hằng đêm vẫn so các quyết định cũ và cảnh báo từng chỗ khác. Lợi: sửa quyết định cũ luôn bị phát hiện. Hại: nếu chính sự cố đã để lại chỗ khác, cảnh báo đó lặp lại mỗi đêm.
+- Chặn xác nhận nhầm: Từ chối xác nhận khi nhật ký không bị đứt. Lợi: không ai xác nhận nhầm. Hại: phải giữ hai bản của cùng một quy tắc tính, và một phần quyết định cũ vẫn không được kiểm tra.
+- Làm cả hai: Vừa so sánh hằng đêm, vừa chặn xác nhận nhầm. Lợi: bảo vệ nhiều nhất. Hại: chịu chi phí của cả hai cách.
+- Giữ như hiện nay: Không đổi mã, chỉ ghi lại rủi ro. Lợi: không tốn công. Hại: việc sửa quyết định cũ sau khi xác nhận sẽ không ai thấy.
+
+Answer: Vẫn so sánh, cảnh báo (Recommended)
+
+### Question (Ai xác nhận): DEC-548
+
+Hiện khoá máy chủ của ứng dụng cũng có thể xác nhận xử lý xong một chỗ đứt trong nhật ký quyết định. Ai lấy được khoá đó có thể tắt cảnh báo về việc hồ sơ bị sửa. Ai nên được phép xác nhận?
+
+Options:
+
+- Chỉ người vận hành (Recommended): Chỉ người có mật khẩu cơ sở dữ liệu mới xác nhận được, giống như khi khôi phục dữ liệu. Lợi: lộ khoá ứng dụng cũng không che được việc sửa hồ sơ. Hại: người vận hành phải dùng mật khẩu đó mỗi lần xác nhận, và cần một thay đổi cơ sở dữ liệu.
+- Giữ như hiện nay: Khoá ứng dụng vẫn xác nhận được. Lợi: không tốn công. Hại: ai có khoá ứng dụng có thể che một chỗ đứt.
+
+Answer: Chỉ người vận hành (Recommended)
+
+## AskUserQuestion toolu_01PYCH2HhGjU7YeuGNLS8tS7: shown 11:52:34, answered 11:53:22 +07 (04:52:34 and 04:53:22 UTC)
+
+### Question (Bản lỗi thời): DEC-548
+
+Khi một bản kế hoạch mới hơn được duyệt, bản cũ không bao giờ duyệt được nữa. Nhưng màn hình của bản cũ vẫn có thể hiện nút chính "Đánh dấu sẵn sàng", và nút đó chỉ dẫn tới một lần từ chối về sau. Màn hình của bản cũ nên thế nào?
+
+Options:
+
+- Không còn nút chính (Recommended): Bản cũ không đánh dấu sẵn sàng được nữa. Màn hình nói lý do và dẫn về trang gói công việc. Lợi: mọi màn hình chỉ cùng một bước tiếp theo, không ai tốn công vào bản không thể duyệt. Hại: một thay đổi nhỏ ở cơ sở dữ liệu; ai muốn dùng lại nội dung cũ phải bấm thêm một lần.
+- Nút "Viết bản mới": Nút chính của bản cũ là viết một bản kế hoạch mới. Lợi: tác giả thấy ngay cách mang nội dung đi tiếp. Hại: trang gói công việc lại chỉ một bước khác, nên hai màn hình không khớp nhau.
+- Giữ như hiện nay: Không đổi gì. Lợi: không tốn công. Hại: nút chính vẫn dẫn tới một lần từ chối, trái với quy tắc màn hình đã duyệt.
+
+Answer: Không còn nút chính (Recommended)
+
+### Question (Gửi lại): DEC-548
+
+Khi mạng lỗi, người dùng không biết biểu mẫu đã gửi thành công chưa, rồi sửa nội dung và bấm gửi lại. Nếu lần gửi đầu thật ra đã được lưu, hệ thống nên làm gì với bản đã sửa?
+
+Options:
+
+- Báo và yêu cầu tải lại (Recommended): Từ chối bản gửi lại, nói rằng lần trước đã lưu, và mời tải lại trang. Lợi: không bao giờ có hai bản ghi ngoài ý muốn, người dùng biết rõ cái gì đã lưu. Hại: người dùng phải tải lại và nhập lại phần vừa sửa.
+- Nhận như lần gửi mới: Bản đã sửa được lưu thành một lần gửi khác. Lợi: người dùng không phải làm lại. Hại: có thể có hai bản ghi cho cùng một việc mà người dùng không hay biết.
+
+Answer: Báo và yêu cầu tải lại (Recommended)
+
+### Question (Duyệt phát hành): DEC-549
+
+Kho mã giờ là công khai, nên GitHub cho phép yêu cầu một người bấm duyệt trước khi phát hành. Hiện việc phát hành được bảo vệ bằng quy tắc về ai được tạo thẻ phiên bản. Bạn có muốn thêm bước bấm duyệt này không?
+
+Options:
+
+- Bật thêm (Recommended): Mỗi lần phát hành dừng lại chờ bạn bấm duyệt trên GitHub. Lợi: tạo nhầm thẻ hoặc lộ quyền tạo thẻ vẫn chưa phát hành được gì. Hại: thêm một lần bấm cho mỗi bản phát hành, và bạn phải tự bật trong phần cài đặt GitHub.
+- Không bật: Chỉ dựa vào quy tắc tạo thẻ như hiện nay. Lợi: phát hành không phải chờ. Hại: nếu thẻ bị tạo nhầm hoặc quyền tạo thẻ bị lộ, bản phát hành chạy ngay.
+
+Answer: Bật thêm (Recommended)
+
+### Question (Công cụ Vercel): DEC-549
+
+Công cụ dòng lệnh của Vercel dùng khi phát hành đã cố định phiên bản, nhưng các thư viện con mà nó kéo theo thì chưa. Một thư viện con bị cài mã độc có thể lọt vào bước phát hành. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Cố định toàn bộ (Recommended): Cho phép mình tải một lần từ npmjs để tạo danh sách khoá mọi thư viện con. Lợi: mỗi lần phát hành dùng đúng những gì đã kiểm tra. Hại: tải trực tiếp từ npmjs thay vì qua JFrog, và mỗi lần nâng phiên bản phải cập nhật danh sách.
+- Chấp nhận rủi ro: Ghi rõ rủi ro vào hồ sơ và giữ như hiện nay. Lợi: không tốn công, không tải gì từ npmjs. Hại: một thư viện con bị cài mã độc vẫn có thể lọt vào bước phát hành.
+
+Answer: Cố định toàn bộ (Recommended)
+
+## AskUserQuestion toolu_01PTJE54di9QUCuqEf5xawCV: shown 11:53:37, answered 11:54:17 +07 (04:53:37 and 04:54:17 UTC)
+
+### Question (Chạy thử): DEC-549
+
+Khi đổi một quy tắc dành cho agent, có thể chạy thử agent với quy tắc cũ và quy tắc mới trên cùng vài việc mẫu, rồi so kết quả. Các lần chạy này tốn tiền AI, và mình chưa đo được là bao nhiêu. Bạn muốn làm không?
+
+Options:
+
+- Chưa làm (Recommended): Chỉ giữ cách đã có: người review phải nêu một trường hợp quy tắc giúp được và một quy tắc có thể bị yếu đi. Lợi: không tốn tiền, không chậm việc. Hại: không có số đo cho biết quy tắc mới thật sự tốt hơn.
+- Thiết kế và báo giá trước: Mình soạn vài việc mẫu và ước tính chi phí, rồi hỏi bạn trước khi chạy. Lợi: bạn quyết định khi đã biết số tiền. Hại: thêm việc soạn, lúc danh sách SDD vẫn còn dài.
+
+Answer: Thiết kế và báo giá trước
+
+### Question (Email trong DEC): DEC-549
+
+Một dòng quyết định cũ trong kho mã công khai (DEC-058) có ghi một địa chỉ email cá nhân. Dù che đi, địa chỉ đó vẫn còn trong lịch sử của kho mã. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Che địa chỉ (Recommended): Thay địa chỉ bằng chữ che và ghi một dòng nói rõ việc sửa. Lợi: người đọc và máy tìm kiếm không còn thấy địa chỉ trong bản hiện tại. Hại: phải sửa một dòng đã merge, điều bình thường không làm, và lịch sử cũ vẫn giữ địa chỉ.
+- Giữ nguyên: Không sửa dòng cũ. Lợi: hồ sơ giữ đúng nguyên văn. Hại: địa chỉ cá nhân vẫn hiện trong kho mã công khai.
+
+Answer: Che địa chỉ (Recommended)
+
+One more AskUserQuestion call of the same session (12:05 +07) asked one question about the DEC-058 mask, after the append-only check refused the edit. It follows in the same form; its UTC times are on 2026-12-23. The answer is an option that was not the recommended one.
+
+## AskUserQuestion toolu_01SXWp4AxTg38zk9A6fktWDy: shown 12:05:03, answered 12:28:38 +07 (05:05:03 and 05:28:38 UTC)
+
+### Question (Che email): DEC-550
+
+Bạn đã chọn che địa chỉ email trong dòng quyết định cũ DEC-058. Khi làm thử, công cụ kiểm tra chặn lại, vì nó không cho sửa bất kỳ dòng quyết định nào đã merge. Muốn che thì phải thêm một ngoại lệ vào công cụ này. Địa chỉ chỉ còn ở đúng một dòng đó, và lịch sử kho mã vẫn giữ nó dù có che hay không. Bạn chọn cách nào?
+
+Options:
+
+- Để nguyên, đóng mục này (Recommended): Không che nữa, ghi lại lý do. Lợi: quy tắc 'quyết định đã merge không ai sửa được' giữ nguyên, không có ngoại lệ nào để lợi dụng. Hại: địa chỉ vẫn hiện trong kho mã công khai, ở một dòng.
+- Thêm ngoại lệ cho đúng dòng này: Công cụ chỉ cho phép đúng một lần sửa này, khớp chính xác nội dung trước và sau. Lợi: địa chỉ không còn trong bản hiện tại. Hại: thêm một PR nguy hiểm cần bạn approve, và lịch sử vẫn giữ địa chỉ.
+
+Answer: Thêm ngoại lệ cho đúng dòng này
+
+One more AskUserQuestion call of the same session (13:51 +07) asked the Gate 1 question of revision v0.37. It follows in the same form; its UTC times are on 2026-12-23.
+
+## AskUserQuestion toolu_017o5iKbkKouKZEDHzdaVYuh: shown 13:51:42, answered 13:52:30 +07 (06:51:42 and 06:52:30 UTC)
+
+### Question (Gate 1 v0.37): DEC-551
+
+Gate 1 cho bản sửa đổi v0.37 (gói tại commit bca1f7e45; review độc lập: 0 lỗi nặng, 0 lỗi vừa, 1 lỗi nhỏ là một câu trong chính câu hỏi này, đã sửa ở đây). Bản này ghi sáu câu trả lời của bạn sáng nay và sửa vài chỗ văn bản chưa khớp với mã. Người dùng sẽ thấy: (1) Khi bạn ngừng một tài khoản agent hoặc thu quyền GOD, các việc AI đang chờ mà không thể chạy được nữa kết thúc ngay và trả lại ngân sách. Lý do mới "quyền GOD đã bị thu lại" chỉ hiện cho việc của tài khoản agent. Với một người, chỉ các việc trong dự án mà người đó không còn là thành viên mới kết thúc; việc trong dự án của chính họ giữ nguyên. Vậy với người, phương án bạn chọn làm thêm rất ít so với phương án đề xuất. Khi khôi phục chủ, việc đang chờ vẫn hết hạn như cũ. (2) Khi đang bàn giao hoặc khôi phục chủ, mọi việc ghi dữ liệu chờ một lát, nên chủ cũ không làm thêm được việc nào sau đó. Nếu một việc dài (ví dụ nhập một dự án từ file lưu trữ) đang chạy, việc bàn giao hoặc khôi phục chủ có thể bị từ chối với lời mời thử lại. Khi dùng GOD sửa hoặc xoá thẳng dữ liệu, việc ghi của mọi người chờ đến khi việc đó xong, và việc đó cũng có thể bị từ chối với lời mời thử lại; các việc GOD khác không làm ai chờ thêm so với hôm nay. (3) Chỉ người vận hành, bằng mật khẩu cơ sở dữ liệu, xác nhận được một chỗ đứt của nhật ký quyết định; sau đó một cảnh báo có thể lặp lại mỗi đêm. (4) Bản kế hoạch đã lỗi thời không có nút chính. (5) Nếu một biểu mẫu đã sửa được gửi lại mà lần đầu đã lưu, hệ thống từ chối, nói điều đã lưu và mời tải lại trang. (6) Có hai PR nguy hiểm cần bạn approve. Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: ngân sách AI không bị giữ vô ích; chủ cũ không làm thêm được việc nào sau khi bàn giao. Hại: hai PR nguy hiểm chờ bạn approve; người dùng đôi khi phải tải lại trang và nhập lại; mọi việc ghi chờ một lát khi đổi chủ và khi dùng GOD sửa hoặc xoá thẳng dữ liệu.
+- Yêu cầu sửa: Lợi: bạn đổi được một điểm trước khi xây, ví dụ cách xử lý việc chờ của một người. Hại: thêm một vòng soạn và review; trong lúc đó các lỗi trên vẫn còn.
+- Từ chối: Lợi: không có thay đổi cơ sở dữ liệu nào. Hại: các câu trả lời sáng nay chưa có hiệu lực; văn bản vẫn chưa khớp với mã ở các chỗ đã nêu.
+
+Answer: Duyệt (Recommended)
+
+One more AskUserQuestion call of the same session (14:06 +07) asked about the paid trial runs of agent rules. It follows in the same form; its UTC times are on 2026-12-23.
+
+## AskUserQuestion toolu_01UQhRBzBMDXBic5WwDCREsF: shown 14:06:24, answered 14:09:24 +07 (07:06:24 and 07:09:24 UTC)
+
+### Question (Chạy thử): DEC-552
+
+Mình đã thiết kế bài chạy thử để so quy tắc mới và cũ của agent: 7 việc mẫu lấy từ lỗi thật của dự án, mỗi việc có máy chấm đạt hay không. Chạy đủ cần 70 lần, ước tính 160 đến 380 USD, trần cứng 400 USD. Con số này suy từ các lần review trước đây, chưa đo trên việc mẫu. Nếu chạy bằng gói thuê bao Claude thì tốn hạn mức của gói, không có hoá đơn riêng. Bài này chỉ thấy khác biệt lớn (khoảng 30 điểm phần trăm trở lên), không thấy khác biệt nhỏ hay lỗi hiếm. Bạn muốn làm thế nào?
+
+Options:
+
+- Chạy thử nhỏ trước (Recommended): 4 lần, trần 25 USD, để đo chi phí thật; sau đó mình hỏi lại trước khi chạy tiếp. Lợi: biết giá thật với số tiền nhỏ. Hại: chưa có câu trả lời về quy tắc, và thêm một câu hỏi nữa cho bạn.
+- Chạy đủ 70 lần: Trần 400 USD. Lợi: có câu trả lời sớm cho các khác biệt lớn. Hại: tốn nhiều hơn khi giá thật chưa đo; nếu quy tắc chỉ giúp ít, kết quả vẫn là 'chưa thấy'.
+- Không chạy: Lợi: không tốn tiền hay hạn mức. Hại: không có số đo cho biết quy tắc mới có giúp agent làm đúng hơn không; chỉ dựa vào review như hôm nay.
+
+Answer: Chạy thử nhỏ trước (Recommended)
+
+## AskUserQuestion toolu_01XpAmxNaf2NjJnZrzM6NxWw: shown 16:06:59, answered 16:16:28 +07 (09:06:59 and 09:16:28 UTC)
+
+### Question (Gate 1 v0.38): DEC-553
+
+Gate 1 cho bản sửa đổi v0.38 (gói tại commit 710a93734; review độc lập: 0 lỗi nặng, 0 lỗi vừa, 1 lỗi nhỏ là một giờ ghi sai trong hồ sơ, ngoài phần cần duyệt). Bản này chỉ sửa những chỗ văn bản v0.37 mà người xây thấy sai hoặc thiếu. (1) Nếu mất câu trả lời của lần gửi đầu, rồi người dùng sửa biểu mẫu và gửi lại, màn hình nói: hệ thống đã trả lời lần đầu, lần đã sửa không được thực hiện, hãy tải lại trang. Màn hình không nói "đã lưu" nữa, vì lần đầu có thể đã bị từ chối. (2) Khi bạn thu quyền GOD hoặc ngừng một tài khoản, việc AI mà máy chủ đã gửi tới nhà cung cấp trả phí vẫn tính vào ngân sách; chỉ việc chưa gửi mới được trả lại. Bản đang xây đã làm như vậy. (3) Đăng nhập bình thường không còn chờ một việc ghi dài. Lần đăng nhập đầu tiên của chủ trên bản cài mới, và của người đang được khôi phục quyền chủ, vẫn có thể chờ khoảng một giây và đôi khi phải làm lại. Người không có quyền bật bảo trì, hoặc không liên quan tới một việc GOD, bị từ chối ngay. (4) Bật hoặc tắt bảo trì bằng quyền GOD không còn cùng việc ghi của người khác chờ nhau. Lỗi này đã được xác nhận trên cơ sở dữ liệu thật: thường một trong hai bị huỷ sau khoảng một giây. Việc bật hoặc tắt đó vẫn chờ một việc ghi dài xong, và việc ghi mới chờ phía sau, như hôm nay. (5) Khi việc AI đang chờ kết thúc vì quyền đã bị thu lại, câu trên màn hình (tiếng Anh) nói "quyền vượt quy tắc" và không dùng chữ GOD. (6) Các chỗ khác chỉ sửa tên mã lỗi, thứ tự khoá hoặc câu chữ. Không có PR nguy hiểm mới. Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: màn hình không còn nói sai "đã lưu"; văn bản khớp với cách tính ngân sách AI đang xây; đăng nhập bình thường không phải chờ; bật bảo trì bằng GOD không làm hỏng việc ghi của người khác. Hại: đôi khi một người vừa được trao quyền đúng lúc đó bị từ chối một lần và phải thử lại; khi bật bảo trì bằng GOD trong lúc có việc ghi dài, việc đó và các việc ghi mới phải chờ; hai PR của v0.37 có thêm việc.
+- Yêu cầu sửa: Lợi: bạn bỏ hoặc đổi một điểm, ví dụ giữ việc chờ ở điểm (3) để không ai bị từ chối nhầm. Hại: thêm một vòng soạn và review; người xây phải dừng ở các chỗ này trong lúc đó.
+- Từ chối: Lợi: văn bản v0.37 giữ nguyên. Hại: màn hình vẫn có thể nói sai "đã lưu"; văn bản vẫn trái với cách tính ngân sách AI đang xây, nên phải sửa mã theo văn bản (chi tiêu AI có thể vượt trần) hoặc dừng; lỗi hai bên chờ nhau vẫn còn.
 
 Answer: Duyệt (Recommended)
