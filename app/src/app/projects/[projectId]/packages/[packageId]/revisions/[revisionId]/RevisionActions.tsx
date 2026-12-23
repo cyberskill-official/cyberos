@@ -36,7 +36,7 @@ export type RevisionView = {
   unresolved_blocking_findings: number;
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
   reviews: Array<{ id: string; reviewer_id: string; reviewer_email: string | null; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string;
-    items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; resolution: { id: string; text: string; by: string; at: string } | null }> }>;
+    items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; raiser_can_resolve: boolean; resolution: { id: string; text: string; by: string; at: string } | null }> }>;
   decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; actor_email: string | null; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null; team_label: TeamLabelView | null }>;
   overrides: Override[]; override_rules: string[];
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
@@ -111,8 +111,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
-  // Approve is primary only where the verdict can be recorded: decidable, no open blocking finding (the view's count, as
-  // gate1_approve counts), not two overrides, and no own-contribution review missing
+  // Approve is primary only where the verdict can be recorded. The revision is decidable and has no open blocking finding:
+  // the view counts them as gate1_approve does. There are not two overrides, and no own-contribution review is missing.
   const approveIsPrimary = decides && decidable && v.unresolved_blocking_findings === 0 && !twoOverrides && (!needsReview || reviewOverride !== null);
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)

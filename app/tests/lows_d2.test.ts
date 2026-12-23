@@ -155,6 +155,11 @@ describe("blocking-count-reader: one rule says who resolves a finding (finding_r
     expect(await canResolve(U.stephen)).toEqual({ F: true, "F-old": true, X: true });     // the approver resolves each
     expect(await canResolve(F)).toEqual({ F: true, "F-old": true, X: false });           // the raiser resolves their own only
     expect(await canResolve(U.demo)).toEqual({ F: false, "F-old": false, X: false });    // another member resolves none
+    // raiser_can_resolve: whether the raiser may resolve the finding now, the same for each viewer (review of fb9de509f)
+    const raiserCan = async (viewer: string) => Object.fromEntries((await rpc("revision_view", [r.revision_id, viewer])).reviews
+      .map((x: Json) => [x.reviewer_id === F ? (x.subject_sha256 === r.content_sha256 ? "F" : "F-old") : "X", x.items.map((i: Json) => i.raiser_can_resolve)]));
+    for (const viewer of [U.stephen, U.demo, F]) expect(await raiserCan(viewer)).toEqual({ F: [true, true], "F-old": [true], X: [false] });
+    expect((await rpc("revision_view", [r.revision_id, U.demo])).reviews.flatMap((x: Json) => x.items.map((i: Json) => typeof i.raiser_can_resolve))).toEqual(Array(4).fill("boolean"));
     expect(await refusals(X, X)).toEqual(["C-06-membership"]);                           // the former member who raised it
     expect(await refusals(F, G)).toEqual(["C-06-membership", "sdd:not_resolver"]);      // the GOD holder who is no member
     expect(await refusals(F, U.stephen)).toEqual([]);
@@ -169,8 +174,12 @@ describe("blocking-count-reader: one rule says who resolves a finding (finding_r
     expect((await rpc("revision_view", [r.revision_id, U.stephen])).unresolved_blocking_findings).toBe(1);
     // the operations and the views read the one function; nobody but the owner runs it
     const def = async (f: string) => (await db.query<{ d: string }>(`select pg_get_functiondef($1::regprocedure) d`, [f])).rows[0].d;
-    expect(await def("revision_view(uuid, uuid, text)")).toContain("cross join lateral (select cardinality(finding_resolver_refusals(v_project, rv.reviewer_id, p_actor)) = 0 as can_resolve offset 0) cr");
-    expect(await def("delivery_view(uuid, uuid, text)")).toContain("'can_resolve', cardinality(finding_resolver_refusals(fi.project_id, fi.raised_by, p_actor)) = 0");
+    // one call for each different raiser, not for each review or finding
+    expect(await def("revision_view(uuid, uuid, text)")).toContain("cardinality(finding_resolver_refusals(v_project, d.reviewer_id, p_actor)) = 0 as can_resolve");
+    expect(await def("revision_view(uuid, uuid, text)")).toContain("cardinality(finding_resolver_refusals(v_project, d.reviewer_id, d.reviewer_id)) = 0 as raiser_can_resolve");
+    expect(await def("revision_view(uuid, uuid, text)")).toContain("from (select distinct x.reviewer_id from reviews x where x.revision_id = p_revision) d offset 0) cr");
+    expect(await def("delivery_view(uuid, uuid, text)")).toContain("cardinality(finding_resolver_refusals(s.project_id, d.raised_by, p_actor)) = 0 as can_resolve");
+    expect(await def("delivery_view(uuid, uuid, text)")).toContain("from (select distinct x.raised_by from findings x where x.submission_id = s.id) d offset 0) fr");
     expect(await def("resolve_review_finding(uuid, integer, text, uuid, uuid)")).toContain("finding_resolver_refusals(rv.project_id, rv.reviewer_id, p_actor)");
     expect(await def("resolve_finding(uuid, text, text, uuid, uuid)")).toContain("finding_resolver_refusals(f.project_id, f.raised_by, p_actor)");
     for (const f of ["revision_view(uuid, uuid, text)", "delivery_view(uuid, uuid, text)"]) expect(await def(f)).not.toMatch(/'can_resolve', is_current_approver/);

@@ -5,16 +5,19 @@
 -- pages show a provenance line for a record by its id. These views did not give the ids, so the pages showed no line for them.
 -- revision_view  as migration 0218, but each resolution of a review finding has its id. can_resolve reads
 --                finding_resolver_refusals (in this file): a person who is not a current member does not resolve.
+--                raiser_can_resolve (new) is true when the raiser of the finding may resolve it now. It reads the same
+--                function with the raiser as the actor. The function runs one time for each different raiser.
 -- delivery_view  as its last definition, but each declaration and each review of a version has its id. can_resolve as in
---                revision_view.
+--                revision_view, one call for each different raiser.
 -- finding_resolver_refusals, resolve_review_finding, resolve_finding (blocking-count-reader; DEC-248 clause 2): one function
 --                gives the refusals of a resolution. Both operations raise from it, and both views read it. Before, a view
 --                offered the control to a former member who raised the finding, and the operation refused that person.
 -- Nothing else changes. Privileges: as before; finding_resolver_refusals is for the owner only. The signatures do not change.
 
 -- finding_resolver_refusals(p_project, p_raiser, p_actor) returns text[]: the refusals that resolve_review_finding and
--- resolve_finding give the actor for a finding, in their order: C-06-membership when the actor is not a current member,
--- sdd:not_resolver when the actor is neither the current approver nor the person who raised it. An empty list: the actor resolves it.
+-- resolve_finding give the actor for a finding, in their order. The first is C-06-membership: the actor is not a current member.
+-- The second is sdd:not_resolver: the actor is neither the current approver nor the person who raised the finding.
+-- An empty list: the actor resolves it.
 -- Both operations and both views (can_resolve) read this one function (blocking-count-reader; DEC-248 clause 2).
 create or replace function finding_resolver_refusals(p_project uuid, p_raiser uuid, p_actor uuid)
 returns text[] language sql stable security definer set search_path = public as $$
@@ -119,11 +122,15 @@ begin
     'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', rv.id, 'reviewer_id', rv.reviewer_id, 'reviewer_email', (select email from users where id = rv.reviewer_id), 'examined', rv.examined, 'findings', rv.findings, 'blocking_count', rv.blocking_count, 'subject_sha256', rv.subject_sha256, 'at', rv.created_at,
         -- 0083 (REQ-J03-06): the review's findings, each with its resolution and whether this viewer may resolve it
         'items', coalesce((select jsonb_agg(jsonb_build_object('seq', f.seq, 'severity', f.severity, 'text', f.body,
-                   'can_resolve', cr.can_resolve,   -- the one rule, once for each review (finding_resolver_refusals)
+                   'can_resolve', cr.can_resolve,   -- the one rule (finding_resolver_refusals), once for each different raiser
+                   'raiser_can_resolve', cr.raiser_can_resolve,   -- whether the raiser may resolve it now (the same rule, the raiser as actor)
                    'resolution', (select jsonb_build_object('id', x.id, 'text', x.resolution, 'by', (select email from users where id = x.actor_id), 'at', x.created_at)
                                     from review_finding_resolutions x where x.review_id = rv.id and x.seq = f.seq)) order by f.seq)
                    from review_findings_of(rv.id) f), '[]'::jsonb)) order by rv.created_at) from reviews rv
-        cross join lateral (select cardinality(finding_resolver_refusals(v_project, rv.reviewer_id, p_actor)) = 0 as can_resolve offset 0) cr   -- offset 0: the subquery stays one call for each review
+        join (select d.reviewer_id, cardinality(finding_resolver_refusals(v_project, d.reviewer_id, p_actor)) = 0 as can_resolve,
+                     cardinality(finding_resolver_refusals(v_project, d.reviewer_id, d.reviewer_id)) = 0 as raiser_can_resolve
+                from (select distinct x.reviewer_id from reviews x where x.revision_id = p_revision) d offset 0) cr   -- offset 0: one call for each raiser
+          on cr.reviewer_id is not distinct from rv.reviewer_id
        where rv.revision_id = p_revision), '[]'::jsonb),
     'decisions', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'gate', gate, 'verdict', verdict, 'actor_id', actor_id, 'actor_email', (select u.email from users u where u.id = decisions.actor_id), 'decided_at', decided_at, 'subject_sha256', subject_sha256, 'override_id', override_id, 'override', decision_override(id), 'rationale', rationale,
                     'team_label', team_label_view(id))) from decisions where revision_id = p_revision), '[]'::jsonb),
@@ -182,11 +189,15 @@ begin
                            and a.version = (select max(m.version) from assessments m where m.submission_id = s.id and m.criterion_id = a.criterion_id)), '[]'::jsonb),
         'findings', coalesce((select jsonb_agg(jsonb_build_object('id', fi.id, 'code', 'F-' || fi.seq, 'severity', fi.severity, 'criterion_id', fi.criterion_id, 'text', fi.text,
                           'raised_by', (select email from users where id = fi.raised_by), 'at', fi.created_at, 'status', finding_status(fi.id),
-                          'can_resolve', cardinality(finding_resolver_refusals(fi.project_id, fi.raised_by, p_actor)) = 0,
+                          'can_resolve', fr.can_resolve,   -- the one rule (finding_resolver_refusals), once for each different raiser
                           'history', coalesce((select jsonb_agg(jsonb_build_object('version', fr.version, 'status', fr.status, 'rationale', fr.rationale,
                                        'by', (select email from users where id = fr.actor_id), 'at', fr.created_at) order by fr.version)
                                        from finding_resolutions fr where fr.finding_id = fi.id), '[]'::jsonb)) order by fi.seq)
-                          from findings fi where fi.submission_id = s.id), '[]'::jsonb),
+                          from findings fi
+                          join (select d.raised_by, cardinality(finding_resolver_refusals(s.project_id, d.raised_by, p_actor)) = 0 as can_resolve
+                                  from (select distinct x.raised_by from findings x where x.submission_id = s.id) d offset 0) fr
+                            on fr.raised_by is not distinct from fi.raised_by
+                         where fi.submission_id = s.id), '[]'::jsonb),
         'approver_contributed', approver_contributed_to(s.id),
         'review_present', own_review_present(s.id),   -- 0109: the review Gate 2 counts (C-11)
         'review_condition_met', review_condition_met('delivery', s.id, coalesce(v_owner, p_actor), v_case)
