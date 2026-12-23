@@ -124,7 +124,9 @@ describe("a changed resend after a lost answer (AC-93)", () => {
     expect(changed.status).toBe(409);
     expect(idUsedAgain(changed)).toBe(true);
     expect(refusalSentence(changed)).toBe(ID_USED_AGAIN);
-    expect(ID_USED_AGAIN).toMatch(/saved/); expect(ID_USED_AGAIN).toMatch(/reload the page/);
+    // the words of revision v0.38: the first request was answered, the changed one not done; never "saved" (it can be a refusal)
+    expect(ID_USED_AGAIN).toMatch(/already answered your first request/); expect(ID_USED_AGAIN).toMatch(/was not done/);
+    expect(ID_USED_AGAIN).toMatch(/reload the page/); expect(ID_USED_AGAIN).not.toMatch(/saved/i);
     expect(s.made).toEqual([JSON.stringify(["/api/v1/projects", { name: "A" }])]);
     // the conflict ended the intent: the next send is new, and the server records it
     expect((await send({ url: "/api/v1/projects", key: "project-create", body: { name: "B" } })).ok).toBe(true);
@@ -169,7 +171,7 @@ describe("a changed resend after a lost answer (AC-93)", () => {
     const propose = (content: string) => send({ url: "/api/v1/conversations/c/proposals", key: "proposal", body: { content }, version: decided, settled: () => false });
     expect((await propose("v1")).ok).toBe(true);
     expect((await propose("v1")).data).toEqual({ n: 1 });          // the apply was not answered: the propose replays
-    expect(idUsedAgain(await propose("v1 edited"))).toBe(true);    // an edited content after the saved proposal: the conflict
+    expect(idUsedAgain(await propose("v1 edited"))).toBe(true);    // an edited content after the recorded proposal: the conflict
     decided += 1;                                                  // the apply was answered: the chain ends
     expect((await propose("v2")).data).toEqual({ n: 2 });
   });

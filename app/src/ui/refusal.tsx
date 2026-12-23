@@ -46,8 +46,9 @@ export function codeOf(data: unknown, kind: string): string | null {
 export function idUsedAgain(r: { status?: number; data?: unknown } | null): boolean {
   return !!r && r.status === 409 && str(r.data, "conflict") === "request_id_reused";
 }
-/** What the screen says on that conflict: the first request was saved, and a reload shows what was saved. */
-export const ID_USED_AGAIN = "Your first request was saved, and this changed one was not; reload the page to see what was saved.";
+/** What the screen says on that conflict (REQ-UI-03 (7), revision v0.38): the server already answered the first request, the changed
+ *  request was not done, and a reload shows the current state. It never says "saved", because the first answer can be a refusal. */
+export const ID_USED_AGAIN = "The server already answered your first request, and this changed request was not done; reload the page to see the current state.";
 
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {

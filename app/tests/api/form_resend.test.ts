@@ -27,7 +27,7 @@ const member = async (u: string) =>
 beforeAll(async () => { await boot(); as(U.stephen); });
 
 describe("a changed resend with the same id (T-STATE02-08)", () => {
-  it("is refused when the first request was saved, and the screen gives the reload words; nothing is recorded twice", async () => {
+  it("is refused when the server recorded the first request, and the screen gives the reload words; nothing is recorded twice", async () => {
     const r = randomUUID();
     expect((await createPackage({ title: "Form A", requestId: r })).status).toBe(201);
     const changed = await createPackage({ title: "Form A edited", requestId: r });

@@ -104,7 +104,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
     // one intent for the submission (key "submission"): a retry keeps the first open intent's id until the server answers it
     // (review round 1, L-4). A retry of the same form gets the server's first answer. A retry after the person edited the form,
     // when the server recorded the first form, is refused (409; migration 0230). That conflict ends the intent, and the screen
-    // says that the first request was saved and asks for a reload (idUsedAgain, T-STATE02-08).
+    // says that the server already answered the first request and asks for a reload (idUsedAgain, T-STATE02-08).
     const r = await send({ url: `/api/v1/packages/${packageId}/deliveries`, key: "submission", body: {
       deliveryId: delivery?.id ?? null, title: delivery ? null : title, revisionId, revisionSha256: revisionSha, outputRef, outputSha256: outputSha || null, toolLabel: tool || null, note: note || null,
       declarations: decls.map((d) => ({ human_id: d.human_id, role: d.role, agent_label: d.agent_label.trim() || null })),
