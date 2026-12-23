@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 357 quy tắc, 6 bảo mật, 153 ghi nhận, 43 kỹ thuật nội bộ. 230 mục còn hiệu lực, 202 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 357 quy tắc, 6 bảo mật, 153 ghi nhận, 43 kỹ thuật nội bộ. 229 mục còn hiệu lực, 203 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3622,12 +3622,12 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-555 - Chạy đủ 70 lần ngay, trần 250 USD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (đến khi chạy xong)
+- Trạng thái: Đã xong (việc một lần)
 - Chuyện gì: Sau đợt chạy thử, câu hỏi đầu (16:26) nói sai rằng cả hai bộ quy tắc đều không đạt ở việc khó, và bạn chọn dừng. Câu hỏi sửa lại (16:30) nói đúng: việc dễ thì cả hai đều đạt; việc khó thì quy tắc cũ đạt, quy tắc mới không đạt; mỗi ô chỉ có một lần chạy. Lúc 16:37 bạn trả lời: "Chạy đủ luôn bây giờ đi". Câu trả lời này thay câu trả lời "dừng" dựa trên số liệu sai.
-- Đã quyết: Chạy đủ 70 lần mới ngay bây giờ (4 lần chạy thử không tính vào, vì bài chạy đủ cần đủ 7 việc mẫu cố định và thứ tự xáo trộn). Trần cứng 250 USD, tính cả 7,90 USD đã tiêu; ước tính khoảng 140 USD (60 tới 220 USD). Trước khi chạy, một agent mới làm phần việc mẫu T2, T3, T4, T6 và T7. Quy tắc mới vẫn giữ như đã duyệt trong lúc chạy.
+- Đã quyết: Chạy đủ 70 lần mới ngay bây giờ (4 lần chạy thử không tính vào, vì bài chạy đủ cần đủ 7 việc mẫu cố định và thứ tự xáo trộn). Trần cứng 250 USD, tính cả 7,90 USD đã tiêu; ước tính khoảng 140 USD (60 tới 220 USD). Trước khi chạy, một agent mới làm phần việc mẫu T2, T3, T4, T6 và T7. Quy tắc mới vẫn giữ như đã duyệt trong lúc chạy. Kết quả: Đã chạy đủ 70 lần, tốn 95,61 USD tính cả đợt chạy thử. Quy tắc cũ đạt 29 trên 35 lần, quy tắc mới đạt 33 trên 35; khác biệt này có thể là ngẫu nhiên, nên chưa kết luận được quy tắc nào tốt hơn. Chỗ khác duy nhất là dòng "Not checked:" trong báo cáo, dòng mà chỉ quy tắc mới yêu cầu. Quy tắc mới vẫn giữ. Chi tiết trong sdd/records/evidence/agent-rules-trial-2026-12-23.md.
 - Rủi ro: tốn đến 250 USD hoặc phần hạn mức gói tương đương; máy bận hơn trong lúc làm SDD; khác biệt dưới khoảng 30 điểm phần trăm vẫn không thấy được.
 - Nếu muốn đổi: Ghi một DEC mới để dừng giữa chừng. Lợi: không tốn thêm. Hại: kết quả không đủ để kết luận.
-- Nên xem lại: có, khi chạy xong
+- Nên xem lại: không
 ### DEC-556 - Bấm lại sau khi trang được đọc lại: sửa hai nút ghi trùng
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (đã quyết, chưa xây xong)
