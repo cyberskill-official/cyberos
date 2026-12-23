@@ -396,7 +396,9 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(delivery).not.toContain("loadProvenance(projectId");
     for (const x of ["provOf(s.id)", "provOf(e.id)", "provOf(a.id)"]) expect(delivery).toContain(`<Provenance p={${x}} />`);
     const revision = page("revisions", "[revisionId]", "page.tsx");
-    for (const x of [`...v.decisions.map((d) => ["decisions", d.id, `, `...v.contributions.map((x) => ["contributions", x.id, `, `...v.reviews.map((x) => ["reviews", x.id, `, "<Provenance p={x.p} />"]) expect(revision).toContain(x);
+    // the labels of N2 on the lines of D2's one read (merge of v0.36): a line for each decision, declared contribution, review and resolution
+    for (const x of ["...v.decisions.map((d) => [d.id, `", "...v.contributions.map((x) => [x.id, `Contribution declared by ", "...v.reviews.map((x) => [x.id, `Review of ",
+      "...resolutions.map((x) => [x.id, `Resolution of finding ", ".map(([id, label]) => ({ id, label, p: provs.get(id) ?? null }))", "<Provenance p={x.p} />"]) expect(revision).toContain(x);
     const pkg = page("page.tsx");
     // review 1b M-5: one read for the progress reports
     expect(pkg).toContain(`loadProvenances(projectId, v.progress.map((p) => ["progress_reports", p.id] as const))`); expect(pkg).toContain("<Provenance p={progressProv[i]} />");
