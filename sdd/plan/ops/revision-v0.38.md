@@ -2,7 +2,7 @@
 id: REV-SDD-038
 title: Revision v0.38 - change manifest (corrections that the v0.37 build found)
 date: 2026-12-23
-status: candidate 1, not reviewed; no Gate 1 verdict. Until a verdict names this revision, the texts of revision v0.37 (DEC-551) govern, and no build work of this revision starts.
+status: candidate 2, after review 1 of candidate 1 (0 high, 3 medium, 5 low; all fixed here); not reviewed again; no Gate 1 verdict. Until a verdict names this revision, the texts of revision v0.37 (DEC-551) govern, and no build work of this revision starts.
 derives_from: the implementers' notes on the v0.37 build, as the coordinator reported them on 2026-12-23 (items A to I); REQ-AI-07 and DEC-323; ADR-015 point 2 and the manifest of revision v0.37 (R4, R8)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v038-2026-12-23
@@ -14,7 +14,7 @@ branch: analyst/revision-v038-2026-12-23
 
 Id REV-SDD-038. Proposed versions: spec v0.47, tasks v0.52; plan stays v0.51 (no change to plan.md). ADR-015 point 2 changes. Proposed scope for the Gate 1 verdict: SDD-UI-01 and SDD-STATE-02 (item A), SDD-PILOT-01 (item B), SDD-OWNER-01 (items C to F), SDD-GOD-02 and SDD-GOD-03 (items G and H), only the parts that section 2 names. SDD-MOD-01 is not in the scope, for the reason that revision v0.37 gives: ADR-015 point 2 is a text of SDD-MOD-01, and T-OWNER01-03 builds its changes.
 
-Each "Old" text in section 2 is quoted from the approved texts at f14981e57 (the texts of DEC-551). The code named is the v0.36 build at 047750a33 (schema.snapshot.sql) and the fix replay-args-hash at 3d3851524 (migration 0230). The PRG numbers of this revision are provisional.
+Each "Old" text in section 2 is quoted from the approved texts at f14981e57 (the texts of DEC-551). The code named is the v0.36 build at 047750a33 (schema.snapshot.sql, cited as :line), the fix replay-args-hash (migration 0230), the T-STATE02-08 build at ee682482c and the v0.37 build at 69ab88a2b (migration 0231). The PRG numbers of this revision are provisional.
 
 This revision asks Stephen no question other than its Gate 1. Each item is a correction: the approved text is false, contradicts another approved text, or forbids a change that removes a wait and changes no rule.
 
@@ -22,32 +22,32 @@ This revision asks Stephen no question other than its Gate 1. Each item is a cor
 
 | # | Item | Text change? | Build task |
 |---|---|---|---|
-| A | An edited resend whose first request was refused | Yes: the text says "saved" when the stored answer is a refusal | T-STATE02-08 |
+| A | An edited resend: the screen says "saved" also when the stored answer is not a success | Yes: the text says "saved" for each stored answer | T-STATE02-08 (no database change) |
 | B | The refusal code of `mark_ready` on an out-of-date revision | Yes: the code named does not exist | T-PILOT01-13 |
 | C | `set_maintenance` run as a GOD act takes ROW SHARE, then EXCLUSIVE | Yes: the text is silent, and the code can deadlock | T-OWNER01-03 |
 | D | `create_direction_token` takes the owner lock before the window lock | Yes: T-OWNER01-03 contradicts ADR-015 point 2 | T-OWNER01-03 |
 | E | Each sign-in takes the exclusive owner lock two times | Yes: the text forbids the check with no lock | T-OWNER01-03 |
 | F | A caller with no right takes the exclusive lock before the refusal | Yes: the text forbids the check with no lock | T-OWNER01-03 |
 | G | "Each reservation released" for a request already sent | Yes: contradicts REQ-AI-07 and DEC-323 | T-GOD03-11 |
-| H | "The API answers `sdd:holding_revoked`" | Yes: the API gives the bare reason, as for each reason | T-GOD03-11 (no new code) |
+| H | "The API answers `sdd:holding_revoked`" | Yes: the read of a request gives the stored reason bare; a refusing call answers the qualified code (REQ-UI-02) | T-GOD03-11 (no new code) |
 | I | Manifest v0.37 R3 uses the word "GOD", which AC-55 refuses on a screen | No: a note only; the screen uses the term of the other screens | none |
 
 ## 2. The change
 
-### A. An edited resend whose first request was refused
+### A. An edited resend: what the screen says
 
-Problem. REQ-UI-03 (7) and T-STATE02-08 say that after the conflict "the screen says that the first request was saved". A form keeps its request id until the server stores an answer, and the stored answer can be a refusal: `log_and_return` stores `{"status": "refused", "reason": "agent:request_stale", ...}` (schema.snapshot.sql:14851), and a cloud request stores `sdd:allowance_cap` (:4412). Then nothing was saved, and the screen says a false thing. The server knows the status of the stored answer (`request_log.response`). The conflict can also come from another actor (the rule of operation and actor), and that actor must not read the first actor's answer.
+Problem. REQ-UI-03 (7) and T-STATE02-08 say that after the conflict "the screen says that the first request was saved". A form keeps its request id until the server stores an answer, and the stored answer is often not a success. It can be a refusal: `create_inference_request` stores status `refused` with `sdd:allowance_cap` under the client's request id (:5266-5279), and `log_and_return` stores `agent:request_stale` (:14851). It can also be another status: `blocked` (`mark_ready`), `stale` (`approve_god_act`), `already_decided` (`gate1_approve`, `gate2_accept`), `conflict` (`save_draft_write`), `unchanged` (about 25 writers), `nothing` (`recover_owner`) and others (review 1, M-1). Then "saved" is false. Today only API clients meet this: the two forms that keep one id across an edit at 69ab88a2b (`SubmitForm.tsx`, `AdminActions.tsx` for the recovery imports) store only a success, and a refusal there stores nothing (review 1, L-4). A screen meets it when a form keeps its id across an edit.
 
 Text:
-- spec.md:325. Old: "is refused as a conflict (`core:invariant`) and changes nothing; the screen then says that the first request was saved and asks the person to reload the page, which shows what was saved. If the first request was not saved, the changed resend is recorded as usual." New: "is refused as a conflict (`core:invariant`) and changes nothing. To the actor of the first request, this refusal says if the answer that the server stored for the first request is a success or a refusal, and the reason of a refusal; to another actor it says neither (revision v0.38). The screen then says that the first request was saved, or that it was refused with that reason, and asks the person to reload the page, which shows the current state. If the server stored no answer for the first request, the changed resend is recorded as usual."
-- tasks.md T-STATE02-08. Old: "on the conflict, the screen says that the first request was saved and asks for a reload." New: "on the conflict, the screen says that the first request was saved, or that it was refused with its reason, and asks for a reload (revision v0.38): the conflict refusal of `replay`, `attachment_replay` and `connector_replay` says, only when the actor is the actor of the stored answer, if that answer is a refusal and its reason."
-- tasks.md T-STATE02-08, AC-93. Old: "an edited resend after a lost answer that the server recorded is refused with the reload words, and one" New: "an edited resend after a lost answer that the server recorded is refused with the reload words (after a stored refusal, the words say that the first request was refused, with its reason; the conflict of another actor says neither), and one"
+- spec.md:325. Old: "is refused as a conflict (`core:invariant`) and changes nothing; the screen then says that the first request was saved and asks the person to reload the page, which shows what was saved. If the first request was not saved, the changed resend is recorded as usual." New: "is refused as a conflict (`core:invariant`) and changes nothing; the answer names this conflict apart from other conflicts and gives nothing of the stored answer. The screen then says that the server already answered the first request and that the changed request was not done, and asks the person to reload the page, which shows the current state (revision v0.38). If the server stored no answer for the first request, the changed resend is recorded as usual."
+- tasks.md T-STATE02-08. Old: "on the conflict, the screen says that the first request was saved and asks for a reload." New: "on the conflict, the screen says that the server already answered the first request and that the changed request was not done, and asks for a reload; it does not say that the first request was saved, because the stored answer can be a refusal or another status (revision v0.38); the conflict answer gives nothing of the stored answer."
+- tasks.md T-STATE02-08, AC-93. Old: "an edited resend after a lost answer that the server recorded is refused with the reload words, and one" New: "an edited resend after a lost answer that the server recorded is refused with the reload words, which say that the server already answered the first request and that the changed request was not done, also when the stored answer is a refusal, and one"
 
-The reason is a refusal code that the same person already got, or would have got, so it tells that person nothing new.
+The way rejected (candidate 1): the conflict answer gives the stored status and reason to the same actor, and the screen says "saved" or "refused, with this reason". It is rejected because the stored statuses are many, so the screen would need words for each status, and the three replay functions would change (a database change). The sentence chosen is true for each status. The answer keeps its own field, `conflict: "request_id_reused"`, as built at ee682482c (app/src/ui/refusal.tsx:45-47); no database function changes, and A adds no migration.
 
 ### B. The refusal code of `mark_ready`
 
-Problem. T-PILOT01-13 says that `mark_ready` refuses with `revision_out_of_date`, "the code that `gate1_approve` gives". `gate1_approve` gives `sdd:revision_superseded` (schema.snapshot.sql:6880); `revision_out_of_date` is the name of the function that reads the state.
+Problem. T-PILOT01-13 says that `mark_ready` refuses with `revision_out_of_date`, "the code that `gate1_approve` gives". `gate1_approve` gives `sdd:revision_superseded` (:6878); `revision_out_of_date` is the name of the function that reads the state.
 
 Text: tasks.md T-PILOT01-13. Old: "`mark_ready` refuses an out-of-date revision with `revision_out_of_date`, the code that `gate1_approve` gives," New: "`mark_ready` refuses an out-of-date revision with `sdd:revision_superseded`, the code that `gate1_approve` gives (revision v0.38),"
 
@@ -57,10 +57,10 @@ Problem. `set_maintenance` is a GOD operation (schema.snapshot.sql:9074). The ac
 
 Text:
 - ADR-015 point 2. Old: "First the maintenance window's lock (`maintenance_windows`: ROW SHARE by `maintenance_guard`, EXCLUSIVE by `set_maintenance`)." New: "First the maintenance window's lock (`maintenance_windows`: ROW SHARE by `maintenance_guard`, EXCLUSIVE by `set_maintenance`). A transaction that takes the EXCLUSIVE mode takes it at this first place and never holds ROW SHARE before it; so a transaction that runs `set_maintenance` as a GOD act takes EXCLUSIVE at its start, in place of ROW SHARE, and chooses that mode from the operation alone (revision v0.38)."
-- tasks.md T-OWNER01-03, one sentence after "`export_snapshot` writes nothing and takes only the maintenance half." (shared with E and F): "Revision v0.38 (ADR-015 point 2): `approve_god_act` and `use_god_act` take the maintenance window's lock in EXCLUSIVE mode at their start for an act of `set_maintenance`, chosen from the operation as the mode of the owner lock is, so that no transaction holds ROW SHARE before EXCLUSIVE; and ..." (the rest under E and F).
+- tasks.md T-OWNER01-03, one sentence after "`export_snapshot` writes nothing and takes only the maintenance half." (shared with E and F): "Revision v0.38 (ADR-015 point 2): `approve_god_act`, and `propose_god_act` on its path that applies the act at once, take the maintenance window's lock in EXCLUSIVE mode at their start for an act of `set_maintenance`, chosen from the operation as the mode of the owner lock is, so that no transaction holds ROW SHARE before EXCLUSIVE; such an act waits until a long write ends and new writes wait behind it, as for a direct `set_maintenance` (`use_god_act` never runs `set_maintenance` and keeps the shared modes); and ..." (the rest under E and F). The ADR-015 sentence also gets: "Such an act has no short wait: it waits until a long write ends, and new writes wait behind it, as for a direct `set_maintenance`."
 - tasks.md T-OWNER01-03, AC-64. Old: "and a `set_maintenance` in the second session: no deadlock," New: "and a `set_maintenance` in the second session, and an act of `set_maintenance` against a writer that waits for the GOD record's lock: no deadlock,"
 
-Cost. While an act of `set_maintenance` runs, each writer waits for it. The act is short, and a direct `set_maintenance` has the same wait today.
+Which functions (review 1, M-2). `use_god_act` accepts no act of `set_maintenance`. `propose_god_act` runs it on its path that applies the act at once (an unattended service identity): window ROW SHARE (0231:917), the GOD record's lock (0231:1052), then `set_maintenance` asks for EXCLUSIVE. The reviewer counted 11 writers that take the window lock before the GOD record's lock (`connector_claim`, `end_admission`, `revoke_god` and others); with EXCLUSIVE first on both act paths and D fixed, every transaction takes the window lock first, and no cycle stays. Cost: such an act has no short wait and is never refused; it waits until a long write ends (for example an import), and new writes wait behind it. A direct `set_maintenance` has the same wait today.
 
 ### D. The lock order of `create_direction_token`
 
@@ -72,7 +72,7 @@ AC-64's static test also fails on a function that takes the window's lock after 
 
 ### E and F. Checks with no lock before the owner lock
 
-Problem E. Each sign-in calls `first_owner` and `recover_owner` (app/src/domain/god.ts:1344), and each takes the exclusive owner lock at its start. Behind a long writer, each sign-in can wait up to the short wait two times. Almost every sign-in has nothing to change: an owner was made long ago, and no owner recovery names the person.
+Problem E. Each sign-in calls `first_owner` and `recover_owner` (app/src/app/auth/callback/route.ts:73-79), and each takes the exclusive owner lock at its start. Behind a long writer, each sign-in can wait up to the short wait two times. Almost every sign-in has nothing to change: an owner was made long ago, and no owner recovery names the person.
 
 Problem F. The lock mode follows the operation, so a caller who is no party to an act, or a caller of `set_maintenance` who is not the owner, takes the exclusive lock and waits before the refusal.
 
@@ -80,8 +80,8 @@ ADR-015 point 2 says that a function takes the owner lock "before it reads `is_o
 
 Text:
 - ADR-015 point 2, after "and waits for it only a short time, then refuses with a request to try again." New: "Before its first lock, a function may make its checks with no lock, in the order that it makes them under its locks, and from them only refuse or answer that it has nothing to change, when that answer writes nothing and is not stored under the request id; it makes the checks again under its locks before it writes, and a check with no lock never lets a call write (revision v0.38). So a caller who is not the owner or is no party to an act can be refused before the owner lock, and a sign-in with no owner to make or to recover takes no exclusive lock."
-- tasks.md T-OWNER01-03, the sentence of C continues: "and before its first lock a function may make its checks with no lock, in the order that it makes them under its locks (the maintenance check and the replay included), and only refuse or answer that it has nothing to change when that answer writes nothing and is not stored under the request id, then make them again under its locks before it writes: `first_owner` when an owner was ever made, `recover_owner` when no owner recovery names the person, `set_maintenance` for a caller who is not the owner and no GOD act sets that aside, and `approve_god_act`, `propose_god_act` and `use_god_act` for a caller who is no party to the act."
-- tasks.md T-OWNER01-03, AC-64. Old: "a test reads each database function that writes and fails on one that, on any path, takes a lock or reads `is_org_admin` directly or through a helper before the owner lock;" New: "a test reads each database function that writes and fails on one that, on any path, takes a lock or reads `is_org_admin` directly or through a helper before the owner lock, other than a check with no lock that can only refuse or answer that nothing changes, or that takes the maintenance window's lock after the owner lock; a sign-in with nothing to change and a caller who is no party to an act do not wait behind a long writing function;"
+- tasks.md T-OWNER01-03, the sentence of C continues: "and before its first lock a function may make its checks with no lock, in the order that it makes them under its locks (the maintenance check and the replay included), and only refuse or answer that it has nothing to change when that answer writes nothing and is not stored under the request id, then make them again under its locks before it writes: `first_owner` when an owner was ever made, `recover_owner` when no owner recovery names the person, `set_maintenance` for a caller who is not the owner and no GOD act sets that aside, `approve_god_act` for a caller who is no party to the act, and `propose_god_act` for a caller who is not a current GOD holder; this list is the whole list, and the static test of AC-64 holds it." (`use_god_act` is out: it takes only shared modes, 0231:689-750; `propose_god_act` has no act yet when it starts, so its refusal is `god:not_god_holder`, 0231:928; review 1, M-2 and L-3.)
+- tasks.md T-OWNER01-03, AC-64. Old: "a test reads each database function that writes and fails on one that, on any path, takes a lock or reads `is_org_admin` directly or through a helper before the owner lock;" New: "a test reads each database function that writes and fails on one that, on any path, takes a lock or reads `is_org_admin` directly or through a helper before the owner lock, other than a check with no lock, in a function of the list above, that can only refuse or answer that nothing changes; it also fails on a function that takes the maintenance window's lock after the owner lock; a sign-in with nothing to change and a caller who is no party to an act do not wait behind a long writing function;" (review 1, L-2: the last clause is a second failure, not a second exception.) A static test cannot prove "can only refuse"; the closed list is its practical form.
 
 ### G. The reservation of a request already sent
 
@@ -92,11 +92,11 @@ Text:
 - tasks.md T-GOD03-11. Old: "refused `holding_revoked` when `queue_act_id` names an act of the revoked holding; each reservation released;" New: "refused `holding_revoked` when `queue_act_id` names an act of the revoked holding; each reservation released when its request was not yet sent, and otherwise as REQ-AI-07 says for a sent request (DEC-323; revision v0.38);"
 - tasks.md T-GOD03-11, AC-GOD-01. Old: "a retired identity's requests end `requester_not_member`; each reservation released |" New: "a retired identity's requests end `requester_not_member`; each reservation of a request not yet sent released, and a request already sent to a paid provider settled as REQ-AI-07 says |"
 
-### H. The reason in the API answer
+### H. The reason of a refused request
 
-Problem. REQ-GOD-01 says "the API answers `sdd:holding_revoked`". `inference_job_view` gives `refusal_reason` bare, for each reason (schema.snapshot.sql:10718), and `requester_not_member` is bare too. One form for all reasons is the state rule (clause 4); the text is wrong, not the code.
+Problem. REQ-GOD-01 says "the API answers `sdd:holding_revoked`". REQ-UI-02 and AC-92 say that each refusal of the API answers the qualified code, and a refusing call does (`create_inference_request` answers `sdd:allowance_cap`; app/src/domain/inference.ts:35-36 at 69ab88a2b). The read of the request (`inference_job_view`, :10718) gives the stored `refusal_reason` bare, for each reason. The text joins the two cases into one rule that is false for the read (review 1, M-3).
 
-Text: spec.md REQ-GOD-01. Old: "and the API answers `sdd:holding_revoked`." New: "and the API gives the reason `holding_revoked`, as it gives each reason of a refused request (revision v0.38)."
+Text: spec.md REQ-GOD-01. Old: "and the API answers `sdd:holding_revoked`." New: "and the read of the request gives its stored reason `holding_revoked`, bare, as it gives each stored reason; a call that refuses answers the qualified code (REQ-UI-02) (revision v0.38)."
 
 ### I. The word "GOD" on a screen (note only)
 
@@ -120,16 +120,16 @@ Code: none in the package. Rows: progress rows for the candidate. No DEC row bef
 
 | Item | States touched | The five clauses | UX | DX | AX |
 |---|---|---|---|---|---|
-| A | The stored answer of a request id: none, success, refusal | (2) one function says the stored status, used by the three replay functions; (4) the refusal names the state as a code, not prose | Better: the screen no longer says "saved" for a refusal | Better: one rule in three functions | Better: an API client learns why its first request failed |
+| A | The stored answer of a request id: none, or stored (any status) | (4) the conflict is named in its own field, not prose; (5) the intent ends at the conflict | Better: the screen no longer says "saved" when it is false | Same: no database change | Better: an API client gets a true sentence |
 | B | An out-of-date revision | (4) one code for one state at two acts | Same | Better: the task names a code that exists | Same |
 | C | The maintenance window: open, closed | (3) one lock order for every writer | Same; writers wait a moment during the act | Better: no deadlock to debug | Same |
 | D | The owner lock | (3) one lock order | Same | Better: the task agrees with ADR-015 | Same |
 | E | The owner: none ever, current, recovery pending | (2) the checks call the same functions as under the lock; (3) the write still passes the lock | Better: a sign-in does not wait behind a long write | Same; the static test names the exception | Same |
 | F | Party to an act; owner | (2), (3) as E | Better: a refusal comes at once | Same | Better: an agent with no right gets its refusal at once |
 | G | A waiting AI request: not sent, sent | (3) the end of a revocation passes the settle rule of REQ-AI-07 | Same | Better: one settle rule | Same |
-| H | The refusal reason of a request | (4) one form of reason | Same | Better: the text agrees with the code | Same |
+| H | The refusal reason of a request | (4) the qualified code in a refusal, the stored reason in a read | Same | Better: the text agrees with REQ-UI-02 and the code | Same |
 
-None of the three experiences gets worse. The one cost is in C and in E and F: a check with no lock can refuse a person who got the right a moment before; that person tries again, as after the short wait today.
+None of the three experiences gets worse. The costs: in E and F, a check with no lock can refuse a person who got the right a moment before, and that person tries again; in C, an act of `set_maintenance` waits for a long write and new writes wait behind it, as a direct `set_maintenance` does today.
 
 ## 5. Questions for Stephen
 
@@ -137,9 +137,9 @@ None other than the Gate 1 question of section 10.
 
 ## 6. What text cannot settle, and the analyst's choices
 
-- A: how the conflict refusal carries the stored status (the detail of the error, or a code) is the builder's choice; the text asks only that the same actor gets it and another actor does not.
+- A: the analyst chose one sentence for each stored status over words for each status (section 2, A, the way rejected).
 - C: the analyst chose "EXCLUSIVE from the start" over "no GOD act of `set_maintenance`", because S's direct `set_maintenance` takes the same lock today, so the act adds no new wait.
-- E and F: the analyst named the functions that the build reported. Another function can use the same exception under the same conditions; the static test of AC-64 allows exactly that exception.
+- E and F: the list of functions that use the exception is closed, and the static test of AC-64 holds it; another function needs a new revision.
 
 ## 7. Items reviewed and not included
 
@@ -151,14 +151,15 @@ None other than the Gate 1 question of section 10.
 1. An independent review of the newest candidate to 0 high, 0 medium and 0 low.
 2. The Gate 1 question of section 10 to Stephen, naming the package commit.
 3. Build, after Gate 1, inside the v0.37 tasks (no new task, and no new dangerous pull request):
-   - T-STATE02-08 (A): the three replay functions give the stored status and reason with the conflict, to the same actor only; the screen words for both cases; AC-93.
+   - T-STATE02-08 (A): only the screen words and AC-93; the conflict field `request_id_reused` of ee682482c stays; no database change.
    - T-PILOT01-13 (B): the code `sdd:revision_superseded`.
-   - T-OWNER01-03 (C, D, E, F): EXCLUSIVE window lock at the start for an act of `set_maintenance`; the lock order of `create_direction_token`; the checks with no lock in `first_owner`, `recover_owner`, `set_maintenance` and the three act functions; AC-64 with the new cases and the static test. It stays one dangerous pull request (Stephen approves its head and pushes the migration, DEC-066). The result of a9c57 goes into its evidence.
-   - T-GOD03-11 (G, H): a sent request settles as REQ-AI-07 says; the API keeps the bare reason (no code for H). It stays one dangerous pull request.
+   - T-OWNER01-03 (C, D, E, F): EXCLUSIVE window lock at the start for an act of `set_maintenance` in `approve_god_act` and on the path of `propose_god_act` that applies the act at once; the lock order of `create_direction_token`; the checks with no lock in the five functions of the list; AC-64 with the new cases and the static test. It stays one dangerous pull request (Stephen approves its head and pushes the migration, DEC-066). The result of a9c57 goes into its evidence.
+   - T-GOD03-11 (G, H): a sent request settles as REQ-AI-07 says (the build already does, 0232:96-102); the read keeps the bare stored reason (no code for H). It stays one dangerous pull request.
 
 ## 9. Review history
 
-- Candidate 1 (this commit): not reviewed.
+- Review 1 of candidate 1 (independent agent review of head 3e9fe1f68): 0 high, 3 medium, 5 low. M-1: the stored answer is often neither a success nor a refusal; the coordinator chose one true sentence over the status (A). M-2: C named `use_god_act`, which never runs `set_maintenance`, and missed `propose_god_act` on its path that applies the act at once; the act's wait is now stated. M-3: H disagreed with REQ-UI-02 and AC-92. L-1: three references (A, B, E). L-2: the AC-64 sentence could read as a second exception. L-3: `propose_god_act` refuses a caller who is not a GOD holder. L-4: today only API clients meet A. L-5: the question put A and B into the wrong pull requests; A now adds no migration.
+- Candidate 2 (this commit): not reviewed.
 
 ## 10. The Gate 1 question (Vietnamese; the package commit and the review result are filled in when it is asked)
 
@@ -166,10 +167,10 @@ Header: Gate 1 v0.38.
 
 Question:
 
-Gate 1 cho bản sửa đổi v0.38 (gói tại commit <package>, review độc lập <kết quả>). Bản này chỉ sửa những chỗ văn bản v0.37 mà người xây thấy sai hoặc thiếu; không có câu hỏi mới. Người dùng sẽ thấy: (1) Khi gửi lại một biểu mẫu đã sửa mà lần gửi đầu đã bị từ chối, màn hình nói lần đầu bị từ chối và vì sao, thay vì nói "đã lưu". Chỉ chính người gửi mới thấy lý do. (2) Khi bạn thu quyền GOD hoặc ngừng một tài khoản, việc AI nào đã gửi tới nhà cung cấp trả phí thì vẫn được tính tiền như mọi việc đã gửi; chỉ việc chưa gửi mới trả lại ngân sách. (3) Đăng nhập hằng ngày không còn phải chờ khi có một việc ghi dài đang chạy. Người không có quyền làm một việc bị từ chối ngay, không phải chờ. (4) Bật hoặc tắt chế độ bảo trì bằng quyền GOD không còn có thể bị kẹt với việc ghi của người khác; trong lúc đó việc ghi của mọi người chờ một lát, như khi bạn tự bật. (5) Ba chỗ khác chỉ sửa tên mã lỗi hoặc thứ tự khoá, người dùng không thấy gì khác. Không có PR nguy hiểm mới: các thay đổi đi vào hai PR nguy hiểm đã có của v0.37. Bạn có duyệt không?
+Gate 1 cho bản sửa đổi v0.38 (gói tại commit <package>, review độc lập <kết quả>). Bản này chỉ sửa những chỗ văn bản v0.37 mà người xây thấy sai hoặc thiếu; không có câu hỏi mới. Người dùng sẽ thấy: (1) Khi một yêu cầu đã sửa được gửi lại với mã của lần gửi đầu, hệ thống từ chối và nói: lần đầu đã được trả lời, yêu cầu đã sửa không được làm, hãy tải lại trang để xem tình trạng hiện tại. Hệ thống không còn nói "đã lưu", vì lần đầu có thể đã bị từ chối. Hôm nay chỉ các chương trình gọi API gặp trường hợp này; màn hình gặp khi một biểu mẫu giữ mã qua một lần sửa. (2) Khi bạn thu quyền GOD hoặc ngừng một tài khoản, việc AI nào đã gửi tới nhà cung cấp trả phí thì vẫn được tính tiền như mọi việc đã gửi; chỉ việc chưa gửi mới trả lại ngân sách. (3) Đăng nhập hằng ngày không còn phải chờ khi có một việc ghi dài đang chạy. Người không có quyền làm một việc bị từ chối ngay, không phải chờ. (4) Bật hoặc tắt chế độ bảo trì bằng quyền GOD không còn có thể bị kẹt với việc ghi của người khác. Nếu một việc ghi dài đang chạy, việc bật hoặc tắt đó chờ đến khi nó xong, và việc ghi mới của mọi người chờ phía sau, như khi bạn tự bật hôm nay. (5) Các chỗ khác chỉ sửa tên mã lỗi hoặc thứ tự khoá, người dùng không thấy gì khác. Không có PR nguy hiểm mới và không có thay đổi cơ sở dữ liệu mới: điểm (2) đến (4) đi vào hai PR nguy hiểm đã có của v0.37; điểm (1) chỉ đổi lời trên màn hình. Bạn có duyệt không?
 
 Options:
 
-- Duyệt (Recommended): Lợi: màn hình không còn nói sai "đã lưu"; tiền AI đã tiêu được tính đúng; đăng nhập và các lần từ chối không phải chờ; bật bảo trì bằng GOD không bị kẹt. Hại: đôi khi một người vừa được trao quyền đúng lúc đó bị từ chối một lần và phải thử lại; khi bật bảo trì bằng GOD, việc ghi của mọi người chờ một lát; hai PR của v0.37 có thêm việc.
+- Duyệt (Recommended): Lợi: hệ thống không còn nói sai "đã lưu"; tiền AI đã tiêu được tính đúng; đăng nhập và các lần từ chối không phải chờ; bật bảo trì bằng GOD không bị kẹt. Hại: đôi khi một người vừa được trao quyền đúng lúc đó bị từ chối một lần và phải thử lại; khi bật bảo trì bằng GOD trong lúc có việc ghi dài, việc đó và các việc ghi mới phải chờ; hai PR của v0.37 có thêm việc.
 - Yêu cầu sửa: Lợi: bạn bỏ hoặc đổi một điểm, ví dụ giữ việc chờ ở điểm (3) để không ai bị từ chối nhầm. Hại: thêm một vòng soạn và review; người xây phải dừng ở các chỗ này trong lúc đó.
-- Từ chối: Lợi: văn bản v0.37 giữ nguyên. Hại: màn hình vẫn có thể nói sai "đã lưu"; ngân sách AI có thể bị trả lại cho việc đã tiêu tiền; chỗ có thể kẹt khi bật bảo trì bằng GOD vẫn còn; người xây phải làm theo văn bản sai hoặc dừng.
+- Từ chối: Lợi: văn bản v0.37 giữ nguyên. Hại: hệ thống vẫn có thể nói sai "đã lưu"; ngân sách AI có thể bị trả lại cho việc đã tiêu tiền; chỗ có thể kẹt khi bật bảo trì bằng GOD vẫn còn; người xây phải làm theo văn bản sai hoặc dừng.
