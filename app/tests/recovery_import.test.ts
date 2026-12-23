@@ -469,4 +469,46 @@ describe("the open review findings of PR #363 (0212)", () => {
     await refuses(await edited((b) => { b.actor_id = "ABCDEF00-0000-4000-8000-0000000000AA"; }), /names its actor by a value that is not a lower-case id/);
     await refuses(await edited((b) => { b.actor_id = "someone"; }), /names its actor by a value that is not a lower-case id/);
   });
+  // review 2 L-1 of batch D2: one window query finds the first repeated item of each list, and the loop raises it at that item,
+  // after its shape check, so the codes and the order of the refusals stay as they were before 0212
+  describe("L-1 (review 2): the duplicate checks keep the old codes and order, and a short message", () => {
+    const message = async (a: Json) => {
+      before = await footprint();
+      const m = await importArchive(db, { archive: a, origin: "by hand" }).then(() => "imported", (err: Error) => err.message);
+      expect(await footprint()).toEqual(before);
+      return m;
+    };
+    it("a long repeated value is refused by its shape, and the message gives at most 200 characters of it", async () => {
+      const a = unrecorded(archiveOf(e)); const long = `records/decisions/${"a".repeat(5000)}.json`;
+      a.manifest.records.push({ ...a.manifest.records[0], path: long }, { ...a.manifest.records[0], path: long });
+      const m = await message(a);
+      expect(m).toMatch(/ERR_UNPROCESSABLE: .*a manifest record is not/);
+      expect(m.length).toBeLessThan(600);
+      const h = archiveOf(e); const id = "b".repeat(5000);
+      h.history.push({ ...h.history[0], request_id: id }, { ...h.history[0], request_id: id });
+      const hm = await message(h);
+      expect(hm).toMatch(/ERR_UNPROCESSABLE: .*a history event is not/);
+      expect(hm.length).toBeLessThan(600);
+    });
+    it("two repeated items: the refusal names the first repeat by its place in the list", async () => {
+      const a = unrecorded(archiveOf(e)); const [r0, r1] = a.manifest.records;
+      a.manifest.records.push(r1, r0);
+      expect(await message(a)).toMatch(new RegExp(`ERR_CONFLICT: .*record ${r1.path.replace(/[.]/g, "\\.")} is listed twice`));
+      const h = archiveOf(e); const [e0, e1] = h.history;
+      h.history.push(e1, e0);
+      expect(await message(h)).toMatch(new RegExp(`ERR_CONFLICT: .*event ${e1.request_id} is listed twice`));
+    });
+    it("a repeated item with a bad shape is refused by its shape (422), not as a duplicate (409)", async () => {
+      const h = archiveOf(e); h.history.push({ ...h.history[0], operation: "" });
+      expect(await message(h)).toMatch(/ERR_UNPROCESSABLE: .*a history event is not/);
+      const a = unrecorded(archiveOf(e)); a.manifest.records.push({ ...a.manifest.records[0], sha256: "not a digest" });
+      expect(await message(a)).toMatch(/ERR_UNPROCESSABLE: .*a manifest record is not/);
+    });
+    it("a repeated item after an earlier bad digest: the digest is refused first", async () => {
+      const a = unrecorded(archiveOf(e)); const [r0, r1] = a.manifest.records;
+      r0.sha256 = "0".repeat(64);
+      a.manifest.records.push(r1);
+      expect(await message(a)).toMatch(/ERR_UNPROCESSABLE: .*does not match its manifest digest/);
+    });
+  });
 });

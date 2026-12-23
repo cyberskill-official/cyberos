@@ -10,9 +10,10 @@
 --       present (review 1a H-1 of batch D2).
 --   7   The archive is at most 32 MiB of JSON (c_max_bytes). A larger archive is refused with sdd:input_shape, before any check.
 --       The claims are collected in an array (array_append), not in a jsonb value that is built again for each item. Each
---       list is checked for duplicates with one set query, not item by item (review 1a L-1). The listing checks are set
---       queries too. So the work grows with the archive, not with its square. The platform's own request limit still applies
---       before the route runs.
+--       list finds its first repeated item with one window query, not item by item (review 1a L-1). The loop raises it
+--       at the place of that item, after its shape check. So the codes and the order of the refusals do not change (review
+--       2 L-1). The listing checks are set queries too. So the work grows with the archive, not with its square. The
+--       platform's own request limit still applies before the route runs.
 --   9   An attachment is "held" only when this project holds the object (a current object_bindings row of the project). An
 --       object that only another project holds is not held here. Its bytes must then be in the archive, else the attachment
 --       is refused.
@@ -44,6 +45,7 @@ declare
   v_origin text := nullif(btrim(coalesce(p_origin, '')), ''); v_export uuid; v_msha text; ex exports; v_prov text;
   v_missing jsonb; r jsonb; k text; v jsonb; v_body jsonb; v_here text; v_status text; v_actor text; v_seq integer := 0;
   v_claims jsonb[] := '{}'; v_rid uuid; v_at timestamptz;
+  v_ord bigint; v_dup bigint;   -- the place of an item in its list, and the place of the first repeated item (review 2 L-1)
   v_log record; v_prior record; v_import uuid := gen_random_uuid(); v_complete boolean;
   v_actors jsonb := '{}'::jsonb;   -- archive actor id -> mapped user id (json null when unmapped)
   n_rec jsonb := jsonb_build_object('held', 0, 'differs', 0, 'claim', 0, 'claimed_before', 0, 'missing', 0);
@@ -142,16 +144,18 @@ begin
   if jsonb_typeof(m -> 'records') is distinct from 'array' then
     raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: the manifest lists no records' using errcode = 'P0001';
   end if;
-  -- each list is checked for duplicates with one set query, and not item by item (review 1a L-1)
-  select x ->> 'path' into k from jsonb_array_elements(m -> 'records') x where x ->> 'path' is not null group by 1 having count(*) > 1 limit 1;
-  if found then
-    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: record % is listed twice', k using errcode = 'P0001';
-  end if;
-  for r in select x from jsonb_array_elements(m -> 'records') x loop
+  -- each list finds its first repeated item with one window query, not item by item (review 1a L-1). The loop raises it at
+  -- its own place, after the shape check of that item, so the codes and the order of the refusals stay as before (review 2 L-1)
+  select min(o) into v_dup from (select o, row_number() over (partition by x ->> 'path' order by o) as n
+                                   from jsonb_array_elements(m -> 'records') with ordinality t(x, o) where x ->> 'path' is not null) q where n > 1;
+  for r, v_ord in select x, o from jsonb_array_elements(m -> 'records') with ordinality t(x, o) loop
     if jsonb_typeof(r) <> 'object' or coalesce(r ->> 'type', '') not in ('package_revision', 'decision', 'review', 'draft_version', 'independent_review')
        or coalesce(r ->> 'id', '') !~ c_uuid or coalesce(r ->> 'sha256', '') !~ c_sha
        or r ->> 'path' is distinct from 'records/' || (r ->> 'type') || 's/' || (r ->> 'id') || '.json' then
       raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a manifest record is not a package revision, decision, review, independent review or draft version with id, path and digest: %', left(r::text, 200) using errcode = 'P0001';
+    end if;
+    if v_ord = v_dup then
+      raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: record % is listed twice', left(r ->> 'path', 200) using errcode = 'P0001';
     end if;
     v_seq := v_seq + 1; v_body := null; v_actor := null;
     if v_files ? (r ->> 'path') then
@@ -218,13 +222,14 @@ begin
   if jsonb_typeof(coalesce(m -> 'attachments', '[]'::jsonb)) <> 'array' then
     raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: manifest attachments are a list' using errcode = 'P0001';
   end if;
-  select x ->> 'sha256' into k from jsonb_array_elements(coalesce(m -> 'attachments', '[]'::jsonb)) x where x ->> 'sha256' is not null group by 1 having count(*) > 1 limit 1;
-  if found then
-    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a manifest attachment is not an object digest with its path and presence, listed once: %', k using errcode = 'P0001';
-  end if;
-  for r in select x from jsonb_array_elements(coalesce(m -> 'attachments', '[]'::jsonb)) x loop
+  select min(o) into v_dup from (select o, row_number() over (partition by x ->> 'sha256' order by o) as n
+                                   from jsonb_array_elements(coalesce(m -> 'attachments', '[]'::jsonb)) with ordinality t(x, o) where x ->> 'sha256' is not null) q where n > 1;
+  for r, v_ord in select x, o from jsonb_array_elements(coalesce(m -> 'attachments', '[]'::jsonb)) with ordinality t(x, o) loop
     if jsonb_typeof(r) <> 'object' or coalesce(r ->> 'sha256', '') !~ c_sha or r ->> 'path' is distinct from 'objects/' || (r ->> 'sha256')
        or jsonb_typeof(r -> 'present') is distinct from 'boolean' then
+      raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a manifest attachment is not an object digest with its path and presence, listed once: %', left(r::text, 200) using errcode = 'P0001';
+    end if;
+    if v_ord = v_dup then
       raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a manifest attachment is not an object digest with its path and presence, listed once: %', left(r::text, 200) using errcode = 'P0001';
     end if;
     v_seq := v_seq + 1;
@@ -253,11 +258,9 @@ begin
   end if;
 
   -- history: each event once, agreeing with this installation's log and with earlier imports
-  select x ->> 'request_id' into k from jsonb_array_elements(v_hist) x where x ->> 'request_id' is not null group by 1 having count(*) > 1 limit 1;
-  if found then
-    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: event % is listed twice in the history (duplicate event)', k using errcode = 'P0001';
-  end if;
-  for r in select x from jsonb_array_elements(v_hist) x loop
+  select min(o) into v_dup from (select o, row_number() over (partition by x ->> 'request_id' order by o) as n
+                                   from jsonb_array_elements(v_hist) with ordinality t(x, o) where x ->> 'request_id' is not null) q where n > 1;
+  for r, v_ord in select x, o from jsonb_array_elements(v_hist) with ordinality t(x, o) loop
     if jsonb_typeof(r) <> 'object' or coalesce(r ->> 'request_id', '') !~ c_uuid or coalesce(btrim(r ->> 'operation'), '') = ''
        or length(r ->> 'operation') > 100 or (r ->> 'actor_id' is not null and r ->> 'actor_id' !~ c_uuid)
        or coalesce(r ->> 'at', '') !~ '^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?([+-]\d{2}(:?\d{2})?|Z)$' then
@@ -270,6 +273,9 @@ begin
     exception when data_exception then   -- 22008 out of range, 22009 an offset such as +99:00, 22007 a format the pattern let through
       raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a history event''s time is not a real time: %', left(r ->> 'at', 40) using errcode = 'P0001';
     end;
+    if v_ord = v_dup then
+      raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: event % is listed twice in the history (duplicate event)', v_rid using errcode = 'P0001';
+    end if;
     v_seq := v_seq + 1;
     select operation, actor_id, project_id into v_log from request_log where request_id = v_rid;
     -- finding 5: an event that this installation logged for another project, or for no project (an organization request), is
