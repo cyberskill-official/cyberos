@@ -203,6 +203,9 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
       expect((await db.query<{ n: number }>(`select unresolved_blocking_findings($1, $2) as n`, [x[0].rev, x[0].sha])).rows[0].n).toBe(0);
       const p = (await db.query<Json>(`select source_ref, original_actor, original_at from bootstrap_provenance where row_table = 'review_finding_resolutions' and row_id = $1`, [x[0].rid])).rows[0];
       expect(p).toMatchObject({ source_ref: "DEC-904", original_actor: U.stephen }); expect(new Date(p.original_at as string).toISOString()).toBe("2026-10-02T05:30:00.000Z");
+      // review 1b M-5 (0227): revision_view gives the id of the resolution, so the revision page shows its provenance line
+      const rv = (await db.query<{ r: { reviews: Array<{ items: Array<{ resolution: { id: string } | null }> }> } }>(`select revision_view($1, $2) as r`, [x[0].rev, U.demo])).rows[0].r;
+      expect(rv.reviews.flatMap((v) => v.items.flatMap((f) => (f.resolution ? [f.resolution.id] : [])))).toEqual([x[0].rid]);
     });
     // a non-blocking finding may be resolved after the approval, as resolve_review_finding allows (local review low 3)
     const later = withBlocker([res(), res({ seq: 2, at: "2026-10-03T00:00:00Z", source: "DEC-907" })]);
@@ -363,7 +366,9 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     for (const bad of [{}, [{ table: "decisions" }], [{ table: 1, id: d }], Array.from({ length: 501 }, () => ({ table: "decisions", id: d }))])
       await expect(many(bad, U.demo)).rejects.toThrow(/\[sdd:input_shape\]/);
     const page = readFileSync(join(__dirname, "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "revisions", "[revisionId]", "page.tsx"), "utf8");
-    expect(page).toContain(`...v.reviews.map((r) => ["reviews", r.id] as const), ...v.contributions.map((c) => ["contributions", c.id] as const)`);
+    expect(page).toContain(`...v.reviews.map((r) => ["reviews", r.id] as const), ...resolutions.map((x) => ["review_finding_resolutions", x.id] as const),`);
+    expect(page).toContain(`...v.contributions.map((c) => ["contributions", c.id] as const)`);
+    expect(page).toContain("<Provenance p={x.p} />");
     expect(page).not.toContain("loadProvenance(projectId");
   });
 
@@ -386,6 +391,17 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(delivery).not.toContain("loadProvenance(projectId");
     for (const x of ["provOf(s.id)", "provOf(e.id)", "provOf(a.id)"]) expect(delivery).toContain(`<Provenance p={${x}} />`);
     const pkg = page("page.tsx");
-    expect(pkg).toContain(`loadProvenance(projectId, "progress_reports", p.id)`); expect(pkg).toContain("<Provenance p={progressProv[i]} />");
+    // review 1b M-5: one read for the progress reports
+    expect(pkg).toContain(`loadProvenances(projectId, v.progress.map((p) => ["progress_reports", p.id] as const))`); expect(pkg).toContain("<Provenance p={progressProv[i]} />");
+    expect(pkg).not.toContain("loadProvenance(projectId");
+    // review 1b M-5 (0227): delivery_view gives the ids of the declarations and the reviews, and the page shows their lines
+    const decl = (await db.query<{ id: string }>(`select d.id from submission_declarations d where d.submission_id = $1`, [s.id])).rows.map((x) => x.id).sort();
+    expect((s as unknown as { declarations: Array<{ id: string }> }).declarations.map((d) => d.id).sort()).toEqual(decl);
+    for (const id of decl) expect(await prov("submission_declarations", id)).toMatchObject({ source_ref: "DEC-920" });
+    const revs = (await db.query<{ id: string }>(`select id from submission_reviews where submission_id = $1`, [s.id])).rows.map((x) => x.id).sort();
+    expect((s as unknown as { reviews: Array<{ id: string }> }).reviews.map((r) => r.id).sort()).toEqual(revs);
+    for (const id of revs) expect(await prov("submission_reviews", id)).not.toBeNull();
+    expect(delivery).toContain(`...s.declarations.map((d) => ["submission_declarations", d.id] as const), ...s.reviews.map((r) => ["submission_reviews", r.id] as const)`);
+    for (const x of ["provOf(d.id)", "provOf(r.id)"]) expect(delivery).toContain(`<Provenance p={${x}} />`);
   });
 });

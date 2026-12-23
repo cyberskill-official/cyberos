@@ -2,12 +2,13 @@
 -- number is provisional: the merge gives it the next free number.
 --
 -- bootstrap_provenances_of(project, rows, actor) returns jsonb
---          for rows, a JSON array of {"table": <row_table>, "id": <row id>}, an object that maps each row id that the bootstrap
---          loader recorded to the same object bootstrap_provenance_of gives for it (source_ref, original_actor, original_at,
---          loaded_by, loaded_at). A row without provenance is not in the object. The same reader rule as bootstrap_provenance_of:
---          a current member of the project or an organization admin; anyone else gets an empty object. At most 500 rows; a
---          rows value that is not an array of such objects is refused with [sdd:input_shape]. Granted to service_role, as
---          bootstrap_provenance_of. The revision page and the delivery page call it once, in place of one read for each record.
+--          rows is a JSON array of {"table": <row_table>, "id": <row id>}. The answer is an object. It maps each row id that
+--          the bootstrap loader recorded to the object that bootstrap_provenance_of gives for it (source_ref, original_actor,
+--          original_at, loaded_by, loaded_at). A row without provenance is not in the object. The reader rule is that of
+--          bootstrap_provenance_of: a current member of the project or an organization admin. Anyone else gets an empty
+--          object. One read takes at most 500 rows. A rows value that is not an array of such objects is refused with
+--          [sdd:input_shape]. It is granted to service_role, as bootstrap_provenance_of. The pages call it in parts of 500
+--          rows (loadProvenances), in place of one read for each record.
 
 create or replace function bootstrap_provenances_of(p_project uuid, p_rows jsonb, p_actor uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$

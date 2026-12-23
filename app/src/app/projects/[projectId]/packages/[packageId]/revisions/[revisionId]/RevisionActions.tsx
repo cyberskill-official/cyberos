@@ -32,7 +32,7 @@ export type RevisionView = {
   review_condition_met: boolean;
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
   reviews: Array<{ id: string; reviewer_id: string; reviewer_email: string | null; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string;
-    items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; resolution: { text: string; by: string; at: string } | null }> }>;
+    items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; resolution: { id: string; text: string; by: string; at: string } | null }> }>;
   decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; actor_email: string | null; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null; team_label: TeamLabelView | null }>;
   overrides: Override[]; override_rules: string[];
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;

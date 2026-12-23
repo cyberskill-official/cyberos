@@ -25,12 +25,12 @@ import { GodBadges } from "@/app/god/GodEntries";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
-  declarations: Array<{ email: string; role: string; agent_label: string | null }>;
+  declarations: Array<{ id: string; email: string; role: string; agent_label: string | null }>;
   evidence: Array<{ id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
   /** 0132 (review H-1): the own-contribution review condition as the gate applies it by the case (review_condition_met) */
   review_condition_met: boolean;
-  reviews: Array<{ reviewer: string; examined: string; at: string }>;
+  reviews: Array<{ id: string; reviewer: string; examined: string; at: string }>;
   independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
   decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null; team_label: TeamLabelView | null } | null;
   generated_scope: GeneratedScopeContext;
@@ -88,9 +88,11 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const ge = await loadView<GodProjectEntries>("god_entries_for_project", { p_project: v.delivery.project_id });
   const godEntries: GodEntry[] = "data" in ge ? ge.data.entries : [];
   // REQ-SRC-07 (5): each loaded submission, evidence item and assessment shows where it came from (0101 gives delivery_view the row ids)
-  // one read for the page (pr427-provenance-rest; 0226): the delivery and each submission, evidence item and assessment
+  // one read for the page (pr427-provenance-rest; 0226): the delivery and each submission, evidence item, assessment, declaration
+  // and review (0227 gives the ids of the declarations and the reviews)
   const provs = await loadProvenances(projectId, [["deliveries", deliveryId] as const,
-    ...v.submissions.flatMap((s) => [["submissions", s.id] as const, ...s.evidence.map((e) => ["evidence_items", e.id] as const), ...s.assessments.map((a) => ["assessments", a.id] as const)])]);
+    ...v.submissions.flatMap((s) => [["submissions", s.id] as const, ...s.evidence.map((e) => ["evidence_items", e.id] as const), ...s.assessments.map((a) => ["assessments", a.id] as const),
+      ...s.declarations.map((d) => ["submission_declarations", d.id] as const), ...s.reviews.map((r) => ["submission_reviews", r.id] as const)])]);
   const prov = provs.get(deliveryId) ?? null;
   const provOf = (id: string) => provs.get(id) ?? null;
   // one derived state per version: Gate 2 can still decide it (the latest version, on the current approved revision, undecided)
@@ -135,6 +137,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
+          {s.declarations.filter((d) => provOf(d.id)).map((d) => <div key={d.id}><small>Declaration of {d.email} ({d.role}): </small><Provenance p={provOf(d.id)} /></div>)}
+          {s.reviews.filter((r) => provOf(r.id)).map((r) => <div key={r.id}><small>Review by {r.reviewer}: </small><Provenance p={provOf(r.id)} /></div>)}
           {!assessFirst && evidenceOf(s)}
           {s.findings.length > 0 && <><h3>Findings</h3><ul>{s.findings.map((f) => (
             <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
