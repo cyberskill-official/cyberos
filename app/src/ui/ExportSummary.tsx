@@ -11,8 +11,11 @@ export type ExportManifest = {
   completeness: { complete: boolean; missing: string[]; externalOnly: string[] };
 };
 
+// a key with no value (null, an empty string or an empty list, for example task_ids of a bundle of all tasks) is left out, so the
+// line never shows "task_ids: ;" (p3-cosmetic, gate 2 review 2026-11-02 note 2)
+const empty = (v: unknown) => v == null || v === "" || (Array.isArray(v) && v.length === 0);
 const scopeText = (s: unknown): string =>
-  s && typeof s === "object" ? Object.entries(s as Record<string, unknown>).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`).join("; ") || "whole project" : "whole project";
+  s && typeof s === "object" ? Object.entries(s as Record<string, unknown>).filter(([, v]) => !empty(v)).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`).join("; ") || "whole project" : "whole project";
 // identifiers and fingerprints stay in the markup, folded (REQ-UI-05 (4), AC-70)
 const folded = (label: string, body: ReactNode) => <details className="app-inline-block"><summary>{label}</summary>{body}</details>;
 

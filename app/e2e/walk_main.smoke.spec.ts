@@ -82,12 +82,14 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await page.getByLabel("Task 1 criteria covered").fill(ids.join(", "));
   await page.getByLabel("Policy version").fill("CONST-SDD-001 v0.4");
   await page.getByRole("button", { name: "Create revision", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — draft/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Revision #1", exact: true })).toBeVisible();   // which revision
+  await expect(page.locator("h1 + p.app-stage")).toHaveText("Status: draft");   // its status, the line under the heading
   at.rev = idOf("revisions"); await stageAcross("drafting");
   await page.getByRole("button", { name: "Declare" }).click();
   await expect(page.getByText("All readiness checks pass.")).toBeVisible();
   await page.getByRole("button", { name: "Mark ready for plan approval (Gate 1)" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — ready/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Revision #1", exact: true })).toBeVisible();   // which revision
+  await expect(page.locator("h1 + p.app-stage")).toHaveText("Status: ready for plan approval");   // its status, the line under the heading
   await observe(page, "developer", "revision-ready", true);   // ready, no review on this content: Record review
   await stageAcross("plan-approval");
   await harness.shot(page, "revision-ready");
@@ -101,7 +103,7 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await side.getByRole("link", { name: "#1", exact: true }).click();
   await expect(side.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ })).toBeVisible();
   const gate1Browsing = browse.count;
-  await page.getByRole("link", { name: /^Decide on the plan: Walk package — revision #1 / }).first().click();
+  await page.locator("ul.app-queue li").filter({ hasText: /^Decide on the plan: Walk package — revision #1 / }).first().getByRole("link").first().click();
   await expect(page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ })).toBeVisible();
   const gate1FromQueue = walk.changes.filter((c) => c.who === "approver").length;
   await page.getByLabel("Gate 1 rationale (one line)").fill("criteria testable; synthetic walk-through");
@@ -131,7 +133,7 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
 
   // the evidence reviewer assesses each criterion from the queue
   await startOnMyWork("reviewer");
-  await page.getByRole("link", { name: /^Assess the delivery: Walk delivery / }).first().click();
+  await page.locator("ul.app-queue li").filter({ hasText: /^Assess the delivery: Walk delivery / }).first().getByRole("link").first().click();
   for (const c of ids) {
     await page.getByLabel(`Rationale for ${c}`).fill(`${c}: the evidence shows it`);   // the assess control in its row (T-UX01-07)
     await page.getByRole("button", { name: `Record the assessment of ${c}` }).click();
@@ -152,7 +154,7 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   const gate2Browsing = browse.count - gate1Browsing;
   await side.close();
   const before = walk.count;
-  await page.getByRole("link", { name: /^Decide on the delivery: Walk delivery / }).first().click();
+  await page.locator("ul.app-queue li").filter({ hasText: /^Decide on the delivery: Walk delivery / }).first().getByRole("link").first().click();
   await expect(page.getByRole("button", { name: "Accept this delivery" })).toBeVisible();
   const gate2FromQueue = walk.count - before;
   await page.getByLabel(/Units this version changes/).fill("app/src/walk-delivery.ts");

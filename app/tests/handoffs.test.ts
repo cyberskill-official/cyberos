@@ -93,6 +93,7 @@ describe("AC-26: start with one agent, continue with another", () => {
     const n = (await db.query<{ n: number }>(`select count(*)::int n from handoffs`)).rows[0].n;
     await expect(handoff({ previousId: h1.handoff_id })).rejects.toMatchObject({ code: "STALE", reason: "sdd:handoff_continued", message: expect.stringMatching(/^\[sdd:handoff_continued\] .* Detail: a later handoff already continues from this one; continue from the latest$/) });
     expect((await db.query<{ n: number }>(`select count(*)::int n from handoffs`)).rows[0].n).toBe(n);
+    // the default on the first render is rendered in tests/ui/handoff_panel.test.ts; the reset on a later render stays a source check
     const panel = readFileSync(join(__dirname, "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "HandoffPanel.tsx"), "utf8");
     expect(panel).toMatch(/if \(handoffs\[0\]\?\.id !== seen\) \{ setSeen\(handoffs\[0\]\?\.id\); setPrev\(handoffs\[0\]\?\.id \?\? ""\); \}/);
   });

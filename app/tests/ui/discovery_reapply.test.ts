@@ -42,7 +42,7 @@ describe("a retried apply replays, it does not propose and apply a second time (
     expect(src).toMatch(/const p = await send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/proposals`, body: \{ baseVersion: base, content, source: "manual" \},\s*version: decided\.current, settled: \(\) => false \}\);/);
     expect(src).toMatch(/const a = await send\(\{ url: `\/api\/v1\/proposals\/\$\{id\}\/apply`, body: c\.body, settled: \(x\) => x\.ok \|\| x\.status === 409 \}\);/);
     expect(src).toMatch(/if \(a\?\.ok \|\| a\?\.status === 409\) decided\.current \+= 1;/);
-    expect(src).toMatch(/if \(a && a\.status !== 0\) setAiLoaded\(null\);/);
+    expect(src).toMatch(/if \(!keepsLoaded\(a\)\) setAiLoaded\(null\);/);   // keepsLoaded: the rule, a tested function (fccd8aed0)
     expect(src).not.toMatch(/requestId/);
   });
   it("the same calls sent again after a lost answer: one proposal, applied once, no conflict version", async () => {

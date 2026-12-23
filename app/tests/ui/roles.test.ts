@@ -2,7 +2,11 @@
 // taken from the glossary; ROLE_LAYOUT is REQ-DAY-02's table, and arrange() gives each viewer the union of their roles' up-front
 // entries with the rest behind "More". The screens' comparison with this table is added with the collapse (T-DAY01-03).
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import { LAYOUT_ENTRIES, ROLES, ROLE_LAYOUT, arrange, layoutOf, projectRoles, roleDoes, roleSentence, type LayoutScreen } from "@/ui/roles";
+import { OTHER_ACTS, PRIMARY_ACTIONS, SCREEN_WORDS, STAGES } from "@/ui/steps";
 import { TERMS, explainOf } from "@/ui/terms";
 
 describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
@@ -34,6 +38,27 @@ describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
     for (const t of TERMS.filter((x) => !x.alone)) expect(explainOf(t, () => false)).toBe(t.explain);
     expect(roleSentence("member", () => false)).toBe(roleSentence("member"));
     expect(layoutOf(ROLES[0], () => false)).toBe(ROLE_LAYOUT.member);
+  });
+  // REQ-DAY-07 (review of PR #593, L-5): help's words for a role are the declared acts, by screen, and nothing else
+  it("what a role does is built from the primary-action table, the stages and the other acts: each act and each screen named is declared", () => {
+    const acts = (id: string) => ROLES.find((r) => r.id === id)!.does;
+    expect(acts("project-approver")).toBe("On Revision: Approve this plan. On Delivery: Accept this delivery. On Capabilities and releases: Record the reconciliation. On Package: Open the revision to decide; Resume external work; Open the delivery to decide; Pause external work. On Project: Add or remove members and pause AI assistance.");
+    expect(acts("organization-owner")).toBe("On Capabilities and releases: Record a release. On Organization: Admit the first person waiting; Create a project and choose its approver; Designate the evidence reviewer.");
+    expect(acts("evidence-reviewer")).toBe("On Delivery: Record the next assessment or proof. On Package: Open the delivery.");
+    expect(acts("approver-work-reviewer")).toBe("On Revision: Record the review. On Delivery: Record review.");
+    for (const [id, viewers] of [["member", ["member", "submitter"]], ["project-approver", ["project approver"]], ["evidence-reviewer", ["evidence reviewer"]], ["organization-owner", ["organization owner"]]] as const)
+      for (const r of PRIMARY_ACTIONS.filter((x) => x.action && x.screen !== "package" && (viewers as readonly string[]).includes(x.viewer))) {
+        expect(acts(id), r.when).toContain(r.action!); expect(acts(id)).toContain(`On ${SCREEN_WORDS[r.screen]}: `);
+      }
+    for (const r of ROLES.filter((x) => x.id !== "rule-override")) expect(r.does, r.id).toMatch(/^On [A-Z]/);
+    for (const s of Object.values(STAGES)) if (s.action) expect(ROLES.map((r) => r.does).join(" ")).toContain(s.action);
+    expect(acts("member")).toMatch(/On Package: Write the first revision; Open the revision; Submit a delivery; Submit a new version\./);
+    for (const r of ROLES) expect(r.does, r.id).not.toMatch(/The next step of the stage/);   // the row's words point to the list; a role names the acts
+    expect(PRIMARY_ACTIONS.filter((r) => /STAGES|\([A-Z]+\)/.test(r.action ?? ""))).toEqual([]);   // help shows the row to a person
+  });
+  it("each control of the other acts is on a screen of the app (review of N2b, L-5)", () => {
+    const src = ["app/admin/AdminActions.tsx", "app/projects/[projectId]/packages/[packageId]/PackageActions.tsx"].map((f) => readFileSync(join(__dirname, "../../src", f), "utf8")).join("\n");
+    for (const a of OTHER_ACTS) for (const c of a.controls) expect(src, `${a.action}: ${c}`).toContain(`>${c}<`);
   });
   it("every entry the table names exists on its screen", () => {
     for (const layout of [...Object.values(ROLE_LAYOUT), ...ROLES.flatMap((r) => r.alone ? [r.alone.layout] : [])]) for (const [screen, entries] of Object.entries(layout))
@@ -81,8 +106,6 @@ describe("projectRoles: the roles in one project from the resume view", () => {
 
 // T-DAY01-03 (plan §6 row DAY-05, the screens' part; AC-77 tab address): every screen reads its up-front tabs from roles.ts only, and a
 // tab behind "More" named by the address opens with "More" expanded on it.
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 import { Tabs, projectTabs } from "@/ui/Tabs";
 import { Frame } from "@/ui/Shell";

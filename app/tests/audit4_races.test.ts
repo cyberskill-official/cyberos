@@ -15,6 +15,7 @@
 // wait"): its test person has no auth identity, so move_org_admin would refuse before the owner row, and the test guards the new
 // lock, not the owner move itself. Where the end waits for the grant, it ends what was granted or refuses (approver). The
 // reverse handover is not run: it would move staging's owner.
+// SDD-APPS-01 (ADR-020; 0120; review of the shells, L3): two exchanges of one sign-in code at the same time give one session.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withSessions, type Db, type Session } from "./db";
@@ -301,5 +302,21 @@ describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-K
       expect(r.a.status).toBe("ended"); expect(ok(r.b)).toMatchObject({ status: "refused", reason: "god:not_owner", cause: "not-admitted" });   // the code of 0163
     });
     expect(await one(`select 1 from org_admins where user_id = $1 and effective_to is null`, [U.stephen])).toBe(1);
+  });
+});
+
+// apps01-review-l3: the code is single use (shell_handover_take, 0120). The second exchange waits on the row that the first locked
+// (`for update`) and then reads it as used. Without the lock it also waits, on the update, but decided on its first read: both
+// would be answered "taken" and one code would give two sessions.
+describe.skipIf(!REMOTE)("SDD-APPS-01: two exchanges of one code of the signed-in shell (real Postgres)", () => {
+  it("the first takes the code; the second waits, then is refused core:handover_used, and the code is used once", async () => {
+    const hash = randomUUID().replace(/-/g, "").repeat(2), challenge = "c".repeat(43);
+    expect(await rpc("shell_handover_issue", [U.stephen, challenge, hash])).toMatchObject({ status: "issued" });
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, ["shell_handover_take", [hash, challenge]], ["shell_handover_take", [hash, challenge]]);
+      expect(r.a).toMatchObject({ status: "taken", user_id: U.stephen });
+      expect(r.b).toEqual({ ok: true, r: { status: "refused", reason: "core:handover_used" } });
+    });
+    expect((await db.query(`select 1 from shell_handovers where code_hash = $1 and used_at is not null`, [hash])).rows).toHaveLength(1);
   });
 });

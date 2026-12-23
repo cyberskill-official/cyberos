@@ -1248,6 +1248,9 @@ export const DIRECTION_TOKEN_STATES = {
 } as const;
 export type DirectionTokenState = keyof typeof DIRECTION_TOKEN_STATES;
 export const isDirectionTokenState = (s: unknown): s is DirectionTokenState => typeof s === "string" && Object.hasOwn(DIRECTION_TOKEN_STATES, s);
+/** A token's state in plain words; an unknown state as the server wrote it. Here, not in the client module DirectionTokens, so a
+ *  server page can call it (N2: a server page gets only a reference for a client module's function). */
+export const tokenStateText = (s: string) => (isDirectionTokenState(s) ? DIRECTION_TOKEN_STATES[s] : s);
 /** The one GOD code whose refusal carries the token's state in its fixed detail (propose_god_act, approve_god_act): errors.ts reads
  *  the state only for this code (review of 7977ca3a9, L-1). */
 export const carriesTokenState = (code: string): boolean => code === "direction_missing";

@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
 import CapabilitiesPage from "@/app/projects/[projectId]/capabilities/page";
 import type { Trace } from "@/ui/TraceView";
+import { verdictText } from "@/ui/verdict";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the tests read its documented fields
@@ -56,7 +57,7 @@ function expectMatchesTrace(html: string, trace: Trace) {
     expect(row).toContain(`${esc(d.title)} v${s.version}`);
     for (const e of c.evidence) { expect(row).toContain(esc(e.summary ?? "")); expect(row).toContain(e.result); }
     expect(row).toContain(c.assessment!.verdict);
-    expect(row).toContain(s.decision!.verdict);
+    expect(row).toContain(verdictText(s.decision!.verdict));   // the shown word of the verdict (ui/verdict.ts)
   }
 }
 

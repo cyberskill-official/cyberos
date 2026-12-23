@@ -24,6 +24,10 @@ export const PEOPLE = {
   waiting: { email: `e2e-waiting-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // the queue walk's admission item, admitted at its end
   // the first-day walk's own waiting person: the owner admits them there, so the queue walk's stays waiting (e2e-base-failures)
   firstday: { email: `e2e-firstday-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },
+  // the example and help smokes' own waiting people: J-01 admits `pending`, so those smokes no longer depend on running before it
+  // (e2e-base-failures annex, open low 8)
+  example: { email: `e2e-example-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },
+  helpreader: { email: `e2e-helpreader-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },
 } as const;
 export type Person = keyof typeof PEOPLE;
 type Session = { access_token: string; refresh_token: string; expires_at?: number; expires_in: number; token_type: string; user: { id: string } };
@@ -107,6 +111,9 @@ export class Harness {
   }
   /** Make sure these people exist (users rows, admission) without signing in as them. */
   async people(...who: Person[]) { for (const w of who) await ensureUser(w); }
+  /** Admit `who` when the person exists and still waits: a walk that admits its own person calls it after a failure, so the
+   *  person does not stay in the admission queue of the next run (e2e-base-failures annex, open low 7). */
+  async admitIfWaiting(who: Person) { await admitIfWaiting(who); }
 
   /** A new project created by the approver and appointed to them (create_project), with `members` added by them (add_member). */
   async project(name: string, members: Person[] = []) {
@@ -178,7 +185,19 @@ export class Harness {
 }
 
 // ---- CSP guard (e2e/csp-guard.ts) -----------------------------------------------------------------------------------
-export const test = base.extend<{ harness: Harness; cspGuard: { console: CspViolation[]; documents: Array<{ url: string; csp: string | null }> } }>({
+/** Admit each person of this run who was created and still waits (PR #350 review L-7): at the end of the worker, so a failed
+ *  smoke leaves no synthetic person in the admission queue of the next run on staging. A smoke admits its own person first. */
+async function admitWaiting() { for (const who of Object.keys(PEOPLE) as Person[]) if (!PEOPLE[who].admitted) await admitIfWaiting(who); }
+/** Admit `who` when this run created the person and the person still waits; the approver (S) admits, as in ensureUser. */
+async function admitIfWaiting(who: Person) {
+  const id = ids.get(who), approver = ids.get("approver"); if (!id || !approver) return;
+  const row = await must(service.from("users").select("admitted_at").eq("id", id).maybeSingle(), `read ${PEOPLE[who].email}`) as { admitted_at: string | null } | null;
+  if (row && !row.admitted_at) await must(service.rpc("admit_user", { p_user: id, p_email: PEOPLE[who].email, p_actor: approver, p_request_id: randomUUID() }), `admit ${PEOPLE[who].email}`);
+}
+
+export const test = base.extend<{ harness: Harness; cspGuard: { console: CspViolation[]; documents: Array<{ url: string; csp: string | null }> } }, { teardown: void }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads a fixture's dependencies from this pattern; the teardown has none
+  teardown: [async ({}, use) => { await use(); await admitWaiting(); }, { scope: "worker", auto: true }],
   cspGuard: [async ({ context }, use, info) => {
     await installCspGuardOnContext(context);   // every page of the context, before any page script
     const consoleCsp: CspViolation[] = []; const documents: Array<{ url: string; csp: string | null }> = [];

@@ -27,6 +27,11 @@ describe("independent review digests (AC-70)", () => {
     const html = renderToStaticMarkup(createElement(IndependentReviewList, { reviews: [review(SUBJECT), review(OTHER)] as never, subjectSha: SUBJECT }));
     expect(html).toContain(`<code>${REPORT}</code>`);
     expect(problems(html)).toEqual([]);
+    // e2ebase-review-lows items 3 and 4: the report's digest is a "report fingerprint", as in the form; no details sits in a small
+    expect(html).toContain("<summary>report fingerprint</summary>");
+    expect(html).not.toContain("report SHA-256");
+    expect(html).not.toMatch(/<small>(?:(?!<\/small>)[\s\S])*<details/);
+    expect(html).toContain(", on a different subject)</small> <details");
   });
   it("the form: the record button names the subject as a shown value", () => {
     const html = renderToStaticMarkup(createElement(IndependentReviewForm, { projectId: "p", kind: "revision", subjectId: "s", subjectSha: SUBJECT, reviews: [], canRecord: true }));

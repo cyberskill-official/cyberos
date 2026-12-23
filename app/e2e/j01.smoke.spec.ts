@@ -25,7 +25,9 @@ test("J-01 enter and administer", async ({ page, harness }) => {
   await harness.signInAs("approver");
   await page.goto("/");
   // T-UX01-04 (REQ-J01-06): the admission is an item of "your turn", one sentence naming the person
-  await expect(page.getByRole("link", { name: new RegExp(`^Admit the person waiting: ${PEOPLE.pending.email.replace(/[.]/g, "\\.")} in the organization`) })).toBeVisible();
+  // the first item's sentence is plain text and its primary button is the one link (ux01-04 review)
+  const item = page.locator("ul.app-queue li").filter({ hasText: new RegExp(`^Admit the person waiting: ${PEOPLE.pending.email.replace(/[.]/g, "\\.")} in the organization`) });
+  await expect(item.getByRole("link", { name: "Admit the person waiting", exact: true })).toBeVisible();
   await expect(page.getByText(PEOPLE.pending.email).first()).toBeVisible();
   const link = page.getByRole("link", { name: /J-01 smoke project/ }).last();
   await expect(link).toBeVisible();

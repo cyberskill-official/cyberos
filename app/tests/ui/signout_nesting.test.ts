@@ -45,7 +45,7 @@ describe("the sign-out control is never inside phrasing content (home-signout-ne
     expect(forms[0]).toEqual([]);
   });
   it("in the Shell every other page uses", () => {
-    const forms = formParents(renderToStaticMarkup(Shell({ crumbs: [{ label: "Project" }], children: null })));
+    const forms = formParents(renderToStaticMarkup(Shell({ trail: [{ href: "/p", label: "Project" }], children: null })));
     expect(forms).toHaveLength(1);
     expect(forms[0]).toEqual([]);
   });

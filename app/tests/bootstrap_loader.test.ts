@@ -360,11 +360,18 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(s.assessments).toHaveLength(2); for (const a of s.assessments) expect(await prov("assessments", a.id)).toMatchObject({ source_ref: "DEC-919", original_actor: REVIEWER });
     const pv = (await db.query<{ r: { progress: Array<{ id: string }> } }>(`select package_view($1, $2) as r`, [del.package_id, U.demo])).rows[0].r;
     expect(pv.progress).toHaveLength(1); expect(await prov("progress_reports", pv.progress[0].id)).toMatchObject({ source_ref: "PRG-930" });
+    // pr427-provenance-rest: the revision's declared contributions and its reviews
+    const rev = (await db.query<{ id: string }>(`select r.id from package_revisions r join bootstrap_provenance p on p.row_table = 'reviews' join reviews x on x.id = p.row_id and x.revision_id = r.id where r.project_id = $1 limit 1`, [pid])).rows[0].id;
+    const rv = (await db.query<{ r: { contributions: Array<{ id: string }>; reviews: Array<{ id: string }> } }>(`select revision_view($1, $2) as r`, [rev, U.demo])).rows[0].r;
+    expect(rv.reviews.length).toBeGreaterThan(0); for (const x of rv.reviews) expect(await prov("reviews", x.id)).toMatchObject({ source_ref: expect.any(String) });
+    expect(rv.contributions.length).toBeGreaterThan(0); for (const x of rv.contributions) expect(await prov("contributions", x.id)).toMatchObject({ source_ref: expect.any(String) });
     // the pages ask for exactly these rows and render them with Provenance (src/ui/Provenance.tsx)
     const page = (...p: string[]) => readFileSync(join(__dirname, "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", ...p), "utf8");
     const delivery = page("deliveries", "[deliveryId]", "page.tsx");
     expect(delivery).toMatch(/\["submissions", s\.id\], \.\.\.s\.evidence\.map\(\(e\) => \["evidence_items", e\.id\]\), \.\.\.s\.assessments\.map\(\(a\) => \["assessments", a\.id\]\)/);
     for (const x of ["provOf(s.id)", "provOf(e.id)", "provOf(a.id)"]) expect(delivery).toContain(`<Provenance p={${x}} />`);
+    const revision = page("revisions", "[revisionId]", "page.tsx");
+    for (const x of [`...v.decisions.map((d) => ["decisions", d.id, `, `...v.contributions.map((x) => ["contributions", x.id, `, `...v.reviews.map((x) => ["reviews", x.id, `, "<Provenance p={x.p} />"]) expect(revision).toContain(x);
     const pkg = page("page.tsx");
     expect(pkg).toContain(`loadProvenance(projectId, "progress_reports", p.id)`); expect(pkg).toContain("<Provenance p={progressProv[i]} />");
   });
