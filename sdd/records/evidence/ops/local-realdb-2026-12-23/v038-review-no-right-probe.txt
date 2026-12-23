@@ -1,0 +1,107 @@
+commit tested: 263d5b68fb951e8173813606bcb75c3133bf7d45
+date: 2026-12-23 (+07)
+database: throwaway local Supabase stack project_id cyberos-v37-throwaway, database service only, 127.0.0.1:58322, marked cyberos.throwaway in pg_db_role_setting
+server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 (gotrue v2.199.0 and storage-api v1.103.0 only make their schemas)
+migrations applied: 233 (0001..0234; 0230 is of another branch)
+supabase CLI: 3.5.0; OrbStack
+paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+command: STAGING_DATABASE_URL=<127.0.0.1:58322> THROWAWAY_DATABASE=127.0.0.1:58322 npx --no-install vitest run --reporter=verbose tests/api/owner_lock_review_probe.test.ts
+rows 1 to 5 are the table of the review of 31e0bb8fd, which measured 3, 2601, 2518, 1 and 808 ms for the call and 35, 2504, 2423, 7 and 722 ms for the create_draft
+the probe file was temporary: the helpers of tests/api/owner_handover.test.ts, then the source at the end of this file
+----
+
+ RUN  v4.1.12 <worktree>/app
+
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function that applies a GOD act takes the window's lock in EXCLUSIVE mode at its start for an act of set_maintenance
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a bearer's approval whose act does not name core:maintenance, as it does under the locks
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an approved act of set_maintenance is applied, and the window opens
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an act of set_maintenance that applies at its proposal is applied, and the window opens
+PROBE 1 act of set_maintenance, session, no party: refused god:not_act_party after 3 ms; create_draft done after 14 ms
+PROBE 2 act of set_maintenance, paired, random used act: refused god:act_not_usable after 12 ms; create_draft done after 58 ms
+PROBE 3 applied act of set_maintenance, paired, random used act: refused god:act_not_usable after 1 ms; create_draft done after 10 ms
+PROBE 4 act of god_change, session, no party: refused god:not_act_party after 1 ms; create_draft done after 39 ms
+PROBE 5 act of god_change, paired, random used act: refused god:act_not_usable after 4 ms; create_draft done after 17 ms
+PROBE 6 act of set_maintenance, paired, usable used act, no party: refused god:not_act_party after 4 ms; create_draft done after 10 ms
+PROBE 7 act of god_change, paired, usable used act, no party: refused god:not_act_party after 2 ms; create_draft done after 86 ms
+PROBE 8 propose_god_act of god_delete, channel agent, no GOD holder: refused god:not_god_holder after 3 ms; create_draft done after 9 ms
+PROBE 9 propose_god_act of god_delete, channel paired, a GOD holder: refused god:not_god_holder after 7 ms; create_draft done after 6 ms
+PROBE 10 set_maintenance, not the owner: refused core:not_owner after 2 ms; create_draft done after 5 ms
+PROBE 11 recover_owner, no recovery names the person: answer {"status":"nothing"} after 2 ms; create_draft done after 52 ms
+PROBE 12 first_owner, an owner was made: answer {"cause":"closed","reason":"god:not_owner","status":"refused"} after 2 ms; create_draft done after 10 ms
+PROBE 13 propose_god_act of god_delete, channel agent, a GOD holder agent with no direction token: refused core:owner_lock_busy after 802 ms; create_draft done after 740 ms
+PROBE 14 the same person's own approval by a usable act (the control: it has a right): refused core:owner_lock_busy after 809 ms; create_draft done after 711 ms
+PROBE the used acts of rows 6 and 7 after the refusals: unused, unused
+ ✓ tests/api/owner_lock_review_probe.test.ts > probe: a call with no right behind a long write (open 2.5 s); a create_draft of another person starts 100 ms after the call > the times 36067ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 21 skipped (22)
+   Start at  17:45:56
+   Duration  37.18s (transform 543ms, setup 0ms, import 777ms, tests 36.25s, environment 0ms)
+
+exit: 0
+
+---- source of the probe, after the helpers of tests/api/owner_handover.test.ts
+
+const say = (x: string) => writeSync(2, `PROBE ${x}\n`);
+const ms = async <T>(p: () => Promise<T>) => { const t = performance.now(); const r = await p(); return { r, ms: Math.round(performance.now() - t) }; };
+const word = (r: Settled) => (r.ok ? `answer ${JSON.stringify(r.r).slice(0, 80)}` : `refused ${/\[([a-z]+:[a-z_]+)\]/.exec(r.e.message)?.[1] ?? r.e.message.slice(0, 90)}`);
+const nap = (n: number) => new Promise((r) => setTimeout(r, n));
+describe("probe: a call with no right behind a long write (open 2.5 s); a create_draft of another person starts 100 ms after the call", () => {
+  it("the times", async () => {
+    const { s, holder } = await ownerAndHolder(); const out = await person("probe.outsider"); const other = await person("probe.other");
+    await q(sql("grant_god", 3), [other, s, rid()]);
+    const wa = await windowAct(holder); const ch = await CHANGES["a GOD change of the owner row"](s, holder); const done = await windowAct(holder);
+    await run(done); await run(windowCall(s, false));
+    const by = (a: Call, who: string): Call => ({ ...a, args: [a.args[0], a.args[1], who, rid()] });
+    const [recover, first] = signIn(out);
+    const prop = (who: string, ch2: string): Call => ({ what: "propose_god_act", sql: sql("propose_god_act", 11), args: ["god_delete", JSON.stringify(["C-26"]), "users", s, "0".repeat(64), "{}", null, null, who, rid(), ch2] });
+    // an agent that does not run unattended, holds GOD and names no direction token: is_current_god says yes
+    const agent = ((await q(sql("register_service_identity", 7), [`probe-${rid().slice(0, 8)}`, other, false, new Date(Date.now() + 86_400_000).toISOString(), hex(), s, rid()])).rows[0].r as { identity_id: string }).identity_id;
+    await q(sql("grant_god", 5), [agent, "Standing statement: the test identity may propose an act.", s, rid(), "session"]);
+    const usedWa = await usedAct(other, wa); const usedCh = await usedAct(other, ch);
+    const rows: [string, Call][] = [
+      ["1 act of set_maintenance, session, no party", by(wa, out)],
+      ["2 act of set_maintenance, paired, random used act", byBearer(wa, out, rid())],
+      ["3 applied act of set_maintenance, paired, random used act", byBearer(done, out, rid())],
+      ["4 act of god_change, session, no party", by(ch, out)],
+      ["5 act of god_change, paired, random used act", byBearer(ch, out, rid())],
+      ["6 act of set_maintenance, paired, usable used act, no party", byBearer(wa, other, usedWa)],
+      ["7 act of god_change, paired, usable used act, no party", byBearer(ch, other, usedCh)],
+      ["8 propose_god_act of god_delete, channel agent, no GOD holder", prop(out, "agent")],
+      ["9 propose_god_act of god_delete, channel paired, a GOD holder", prop(other, "paired")],
+      ["10 set_maintenance, not the owner", windowCall(out, true)],
+      ["11 recover_owner, no recovery names the person", recover],
+      ["12 first_owner, an owner was made", first],
+      ["13 propose_god_act of god_delete, channel agent, a GOD holder agent with no direction token", prop(agent, "agent")],
+      ["14 the same person's own approval by a usable act (the control: it has a right)", byBearer(ch, holder, await usedAct(holder, ch))],
+    ];
+    await withSessions(state.db!, 3, async ([long, bad, writer]) => {
+      for (const [name, call] of rows) {
+        await long.query("begin"); await run(memberAct(), long);
+        const pb = ms(() => settle(call, bad)); await nap(100);
+        const pw = ms(() => settle(memberAct(), writer)); await nap(2400); await long.query("commit");
+        const [b, w] = [await pb, await pw];
+        say(`${name}: ${word(b.r)} after ${b.ms} ms; create_draft ${w.r.ok ? "done" : "refused"} after ${w.ms} ms`);
+      }
+    });
+    say(`the used acts of rows 6 and 7 after the refusals: ${await unused(usedWa)}, ${await unused(usedCh)}`);
+  }, 180_000);
+});
