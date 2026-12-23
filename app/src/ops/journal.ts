@@ -23,9 +23,11 @@
 // Heads are stored per database (headIdentity) and the reference is the highest seq.
 // A break is settled by a new anchor (revision v0.35, DEC-540 Q1; migration 0221; runbook section 3): one journal entry of the
 // format cyberos/anchor/v1 that names the incident record and the entry from which the chain starts again. Only
-// settle_journal_break writes it. The check verifies the chain from the newest anchor: the entries before it are settled and
-// are not verified again, every anchor is listed in the result, and a stored head written before the newest anchor is not the
-// reference (a restore from a logical export leaves the stored heads ahead of the journal; the anchor settles that too).
+// settle_journal_break writes it; a trigger refuses an anchor that service_role inserts directly. The check verifies the chain
+// from the newest anchor. The entries before it are settled. They are not verified again, and they are not counted as checked.
+// Every anchor is listed in the result. A stored head written before the newest anchor is not the reference. (A restore from a
+// logical export leaves the stored heads ahead of the journal. The anchor settles that too.) When entries follow the newest
+// anchor and no head is stored since it, the alert "anchor restarted" is sent, as when there is no anchor.
 import { createHash } from "node:crypto";
 import type { MirrorStore } from "@/domain/mirror";
 import type { Alert, Notifier } from "./alerts";
@@ -83,10 +85,12 @@ export type Unverifiable = { format: string; missing_columns: string[]; entries:
 /** previous_head: the stored head with the highest seq, which the chain was checked against (null: none stored, or no head
  *  store). unknown_columns: columns of decisions that CURRENT_FORMAT does not name (appending is blocked until a format covers
  *  them). key_columns_gone: KEY_COLUMNS missing from decisions (only the chain and the stored head were checked).
- *  anchor_restarted: no stored head while the journal was not empty. */
+ *  anchor_restarted: no stored head while the journal was not empty, or no head stored since the newest anchor while entries follow it.
+ *  checked: the entries verified, from the newest anchor on. settled: the entries before the newest anchor, which are not verified
+ *  again (0221). */
 export type JournalResult = { ok: boolean; checked: number; appended: number; pending: number; breaks: JournalBreak[]; head: JournalHead | null;
   previous_head: StoredHead | null; unknown_columns?: string[]; unverifiable?: Unverifiable[]; key_columns_gone?: string[]; anchor_restarted?: boolean;
-  skipped?: "maintenance"; anchors?: JournalAnchor[] };
+  skipped?: "maintenance"; anchors?: JournalAnchor[]; settled?: number };
 
 export const GENESIS = "0".repeat(64);
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -280,8 +284,9 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
   let result: JournalResult; let restartedAt: number;
   try {
     const entries = await store.entries();   // journal first: a later decision is pending, never missing
-    // the newest anchor settles what came before it (0221): a head stored before it is not the reference, and no head stored
-    // since it is no "anchor restarted"
+    // the newest anchor settles what came before it (0221): a head stored before it is not the reference. No head stored since
+    // it is no "anchor restarted" only while the anchor is the last entry. When entries follow it, the heads are lost or the
+    // identity is new, as with no anchor (review 1b M-3).
     const anchors = journalAnchors(entries);
     const newest = anchors.at(-1);
     const since = newest?.recorded_at ? canonicalTime(newest.recorded_at) : undefined;
@@ -302,9 +307,12 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     const pending = checked.pending;
     const unknown = unknownColumns(decisions);
     const canAppend = breaks.length === 0 && unknown.length === 0 && currentGone.length === 0;   // the current format matches the table
-    result = { ok: canAppend && checked.unverifiable.length === 0, checked: entries.length, appended: 0, pending: pending.length, breaks, head: headOf(last),
+    // the entries before the newest anchor are settled: they are not verified, so they are not counted as checked (review 1b L-3)
+    const settled = newest ? entries.filter((e) => Number(e.seq) < newest.seq).length : 0;
+    result = { ok: canAppend && checked.unverifiable.length === 0, checked: entries.length - settled, appended: 0, pending: pending.length, breaks, head: headOf(last),
       previous_head: previous, ...(unknown.length ? { unknown_columns: unknown } : {}), ...(checked.unverifiable.length ? { unverifiable: checked.unverifiable } : {}),
-      ...(heads && !previous && last && !newest ? { anchor_restarted: true } : {}), ...(anchors.length ? { anchors } : {}) };
+      ...(heads && !previous && last && (!newest || Number(last.seq) > newest.seq) ? { anchor_restarted: true } : {}),
+      ...(anchors.length ? { anchors, settled } : {}) };
     restartedAt = last ? Number(last.seq) : 0;
     if (canAppend && pending.length > 0) {
       if (await store.maintenanceOpen()) result.skipped = "maintenance";
@@ -338,9 +346,10 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     const p = result.previous_head;
     const anchor = !heads ? "no external head store (BLOB_READ_WRITE_TOKEN unset): compare with the previous heartbeat by hand (runbook section 1)"
       : p ? `passes through the stored head seq ${p.seq} of ${p.at}` : "first stored head";
-    await notifier.notify(alert(`heartbeat: journal verified, head seq ${seq}; ${anchor}`, { head_seq: seq, head_chain_sha256: chain_sha256, checked: result.checked,
+    const from = result.anchors?.length ? ` from the anchor at seq ${result.anchors.at(-1)!.seq} (${result.settled} settled entr${result.settled === 1 ? "y" : "ies"} not verified)` : "";
+    await notifier.notify(alert(`heartbeat: journal verified${from}, head seq ${seq}; ${anchor}`, { head_seq: seq, head_chain_sha256: chain_sha256, checked: result.checked,
       appended: result.appended, pending: result.pending, ...(result.skipped ? { skipped: result.skipped } : {}), anchor: heads ? "blob" : "none",
-      ...(result.anchors ? { anchors: result.anchors } : {}),
+      ...(result.anchors ? { anchors: result.anchors, settled: result.settled } : {}),
       ...(heads ? { previous_head: p } : {}) }, "info"));
   }
   return result;

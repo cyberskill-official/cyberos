@@ -590,6 +590,49 @@ describe("T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor
       expect(await runJournalCheck(store, recorder().n, later(2), heads)).toMatchObject({ ok: true, previous_head: { seq: n + 1 } });
     });
   });
+  it("review 1b L-2: service_role cannot insert an anchor directly; settle_journal_break still writes one", async () => {
+    await runJournalCheck(store, recorder().n);
+    const n = await lastSeq();
+    const last = (await store.entries()).at(-1)!;
+    const row = anchorHash("INC-5", n);
+    await expect(svc(() => db.query(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256, incident_ref, from_seq) values ($1, null, $2, $3, $4, $5, 'INC-5', $6)`,
+      [n + 1, ANCHOR_FORMAT, row, last.chain_sha256, chainHash(last.chain_sha256, row), n]))).rejects.toThrow(/\[sdd:invariant\].*only settle_journal_break writes an anchor/);
+    expect(await lastSeq()).toBe(n);
+    await withRollback(db, async () => { expect(await settle("INC-5", n)).toMatchObject({ status: "anchored", seq: n + 1 }); });
+  });
+  it("review 1b L-3: the entries before the newest anchor are settled, not checked; the heartbeat gives their number", async () => {
+    await runJournalCheck(store, recorder().n);
+    await withRollback(db, async () => {
+      const n = await lastSeq();
+      await settle("INC-6", n);
+      await decide("Journal after anchor six");
+      const { sent, n: notifier } = recorder();
+      const r = await runJournalCheck(store, notifier);
+      expect(r).toMatchObject({ ok: true, checked: 1, settled: n, appended: 1 });
+      expect(sent[0].summary).toMatch(new RegExp(`^heartbeat: journal verified from the anchor at seq ${n + 1} \\(${n} settled entr(y|ies) not verified\\), head seq ${n + 2}`));
+      expect(sent[0].details).toMatchObject({ checked: 1, settled: n });
+    });
+  });
+  it("review 1b M-3: an anchor does not hide lost heads: with entries after it and no head stored since it, the anchor restarts (lost heads, restore)", async () => {
+    await runJournalCheck(store, recorder().n);
+    await withRollback(db, async () => {
+      const blob = new MemoryStore(); const heads = blobHeadStore(blob, headIdentity("https://abcdefghijklmnopqrst.supabase.co"));
+      const n = await lastSeq();
+      await settle("INC-7", n);
+      await runJournalCheck(store, recorder().n, later(1), heads);   // stores a head after the anchor
+      await decide("Journal after anchor seven");
+      expect(await runJournalCheck(store, recorder().n, later(2), heads)).toMatchObject({ ok: true, appended: 1, previous_head: { seq: n + 1 } });
+      // the stored heads are lost: the same identity, an empty store
+      const lost = blobHeadStore(new MemoryStore(), headIdentity("https://abcdefghijklmnopqrst.supabase.co"));
+      const a = recorder();
+      const r = await runJournalCheck(store, a.n, later(3), lost);
+      expect(r).toMatchObject({ anchor_restarted: true, previous_head: null, anchors: [{ seq: n + 1 }] });
+      expect(a.sent.find((x) => x.severity === "critical")?.summary).toMatch(new RegExp(`anchor restarted: no stored head for this database while the journal is at seq ${n + 2}`));
+      // a restore to a new project: a new identity in the same store has no head
+      const restored = blobHeadStore(blob, headIdentity("https://zyxwvutsrqponmlkjihg.supabase.co"));
+      expect(await runJournalCheck(store, recorder().n, later(4), restored)).toMatchObject({ anchor_restarted: true, previous_head: null });
+    });
+  });
   it("an anchor that does not hold is a break: its link must be the stored chain hash of its from_seq entry", () => {
     const e1 = { seq: 1, decision_id: "d1", format: CURRENT_FORMAT, row_sha256: "a".repeat(64), prev_sha256: GENESIS, chain_sha256: chainHash(GENESIS, "a".repeat(64)) };
     const row = anchorHash("INC-3", 1);
