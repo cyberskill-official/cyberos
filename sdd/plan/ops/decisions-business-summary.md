@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-559)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-560)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 357 quy tắc, 6 bảo mật, 153 ghi nhận, 43 kỹ thuật nội bộ. 229 mục còn hiệu lực, 203 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 357 quy tắc, 6 bảo mật, 154 ghi nhận, 43 kỹ thuật nội bộ. 229 mục còn hiệu lực, 204 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3662,6 +3662,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Màn hình chỉ nói "hãy bấm lại", không mời tải lại trang. Văn bản ghi rằng tải lại trang kết thúc lần gửi, và sau khi tải lại thì người dùng xem bản đầu đã có chưa. Bản sửa đổi v0.40 ghi văn bản; việc xây là một câu trên màn hình và phép thử của nó.
 - Rủi ro: ai tự tải lại trang rồi bấm vẫn có thể ghi bản thứ hai (nặng nhất: một mục sửa ở lại mãi trong sổ GOD, một việc AI tốn thêm tiền); một lời hứa của văn bản đã duyệt được sửa.
 - Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau. Lợi: có thể cho trình duyệt nhớ lần gửi qua tải lại. Hại: đổi cơ chế chung của mọi biểu mẫu.
+- Nên xem lại: không
+
+### DEC-560 - Gate 1 duyệt bản sửa đổi v0.40
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.40 ghi câu trả lời của bạn lúc 00:05 ngày 24/12 về việc tải lại trang (DEC-559). Khi soạn, mình thấy thêm: rời màn hình cũng làm biểu mẫu quên lần gửi đầu, như tải lại trang; câu hỏi Gate 1 nói rõ điều này. Review độc lập chạy qua ba bản, bản cuối 0 lỗi.
+- Đã quyết: Ngày 24/12, trong khoảng 00:38 đến 01:21 (không ghi giờ chính xác), bạn duyệt Gate 1 trên commit ce1765208 (chế độ một người), nên spec v0.49 và tasks v0.54 có hiệu lực. Khi câu trả lời của máy chủ bị mất, màn hình chỉ mời bấm lại; các nút mà lần bấm sau có thể là một yêu cầu mới vẫn mời tải lại. Việc xây: T-STATE02-10, một câu trên màn hình, một ghi chú trong mã và phép thử; không đổi cơ sở dữ liệu.
+- Rủi ro: ai tải lại trang hoặc rời màn hình rồi bấm lại vẫn có thể ghi bản thứ hai; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner

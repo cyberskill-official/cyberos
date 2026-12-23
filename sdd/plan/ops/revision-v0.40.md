@@ -2,7 +2,7 @@
 id: REV-SDD-040
 title: Revision v0.40 - change manifest (a form that leaves the screen ends its intent; the screen asks only for another press)
 date: 2026-12-24
-status: candidate 3, not approved; the texts of section 2 govern only after a Gate 1 verdict that names the package commit. The PRG and DEC numbers of this branch are provisional.
+status: approved at Gate 1 (DEC-560, package ce1765208, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of section 2 of candidate 3. Spec v0.49 and tasks v0.54 govern from DEC-560; candidate 3 was reviewed at 787c9db64 to 0 high, 0 medium and 0 low, as the coordinator reports it. The PRG and DEC numbers of this branch are provisional until it merges.
 derives_from: Stephen's answer DEC-559 (sdd/records/evidence/stephen-questions-2026-12-23.md); revision v0.39 section 5 E (the facts and the options); DEC-558
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v040-2026-12-24
@@ -98,11 +98,11 @@ None other than the Gate 1 question of section 10. Its item (2) states the wider
 
 - Candidate 1 (package f4a6ba0a2, head 415fa9fef), review 1: 0 high, 2 medium, 5 low. M-1: the new sentence "it does not ask for a reload" was too wide; the stateful calls, the promise calls and the cancel of an AI request keep the reload words (each named in section 2). M-2: the ids live for one mount of the component, so a move to another screen and a tab that shows other forms end the intent too; the rule now names a form that leaves the screen, and the Gate 1 question says it plainly. L-1: the check after a reload is the person's choice; no screen asks for it. L-2: the T-STATE02-08 description cell names the new end. L-3: T-STATE02-10 changes the comment at refusal.tsx:60. L-4: section 0 no longer says that plan row 93 names the test file. L-5: the Gate 1 question names the buttons that still ask for a reload. All fixed in candidate 2.
 - Candidate 2 (package 893870774, head 83ea05f6f), review 2: 0 high, 0 medium, 6 low; the seven earlier findings fixed. L-1: a new read keeps the intent unless the screen draws that part again for a new state (the device screen is the example in section 2). L-2: the Gate 1 question names the project tabs that stay on the page, and the package tabs. L-3: the Gate 1 question names all the buttons that still ask for a reload, by kind. L-4: the T-STATE02-10 acceptance cell tests all three kinds. L-5 and L-6: rows PRG-4687 and PRG-4688 corrected in place (DEC-178; numbered PRG-4657 and PRG-4658 before the merge of the build branch). All fixed in candidate 3.
-- Candidate 3: not reviewed yet.
+- Candidate 3 (package ce1765208): review 3 of the records head 787c9db64, 0 high, 0 medium, 0 low, as the coordinator reports it.
 
-## 10. The Gate 1 question (Vietnamese, as it will be asked)
+## 10. The Gate 1 question (Vietnamese, as Stephen saw it)
 
-Header: Gate 1 v0.40. The text is in gate1-v040.json and below; <PACKAGE> and <REVIEW> take the package commit and the review result.
+Header: Gate 1 v0.40. Asked by AskUserQuestion toolu_01AZFZyMBeqtprKHdFuL16hT, shown 00:38:01 +07 on 2026-12-24 and answered between 00:38 and 01:21 +07 (exact time not recorded); the answer: Duyệt (Recommended). The text below is the text as asked; <PACKAGE> stood for ce1765208e751f4affb03a463dcad8769c0c3692 and <REVIEW> for "0 lỗi cao, 0 trung bình, 0 nhỏ".
 
 Gate 1 cho bản sửa đổi v0.40 (gói tại commit <PACKAGE>; review độc lập: <REVIEW>). Bản này ghi câu trả lời của bạn lúc 00:05 về việc tải lại trang. (1) Khi câu trả lời của máy chủ bị mất, màn hình chỉ nói "hãy bấm lại", không mời tải lại trang; bấm lại thì máy chủ trả lại câu trả lời đầu. Các nút đổi một trạng thái theo điều màn hình đã đọc (bật/tắt, thêm hoặc bớt, cấp hoặc thu quyền, lưu cấu hình), nút lưu khoá và nút huỷ yêu cầu AI vẫn mời tải lại, như hôm nay, vì lần bấm sau của chúng có thể là một yêu cầu mới. (2) Điều mới bạn cần biết: không chỉ tải lại trang, mà rời màn hình (sang màn hình khác, chuyển giữa hai thẻ Write và Discover của bản nháp, hoặc đăng nhập lại) cũng làm biểu mẫu quên lần gửi đầu. Mã hôm nay đã như vậy. Văn bản chấp nhận cả hai: sau đó, bấm là một yêu cầu mới và có thể ghi bản thứ hai. Đổi giữa các thẻ Work, People and settings và Records của trang dự án, các thẻ của trang gói và của trang tổ chức, hoặc khi trang tự đọc lại dữ liệu, thì biểu mẫu không quên, trừ khi trang vẽ lại phần đó cho một trạng thái mới. (3) Việc xây là một câu trên màn hình, một ghi chú trong mã và phép thử; không đổi cơ sở dữ liệu. Bạn có duyệt không?
 
