@@ -25,7 +25,7 @@ const bySubmitter = (b: string, own: Set<string>, scope: Set<string>) => !TEAM.t
  *  or else the evidence reviewer (a criterion not yet assessed or to reassess, an open blocking finding, a generated-scope proof). A
  *  blocker no pattern names counts as the evidence reviewer's, never as nothing left: the stage never says "decide" while Gate 2
  *  would still refuse.
- *  shortcut: read from the sentences that acceptance_blockers writes; upgrade when one of those sentences changes (a code for each blocker) */
+ *  shortcut: each blocker but a scope or team blocker is read from its sentence; upgrade when a sentence of acceptance_blockers_unscoped changes (a code for each blocker) */
 export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["delivery"]> {
   const own = new Set(s.blockers ?? []); const scope = new Set(s.scope_blockers ?? []);
   const all = [...new Set([...(s.acceptance_blockers ?? []), ...own])];
