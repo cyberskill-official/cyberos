@@ -121,6 +121,6 @@ Work before the first run, in this order:
 
 1. A new agent builds the parts of T2, T3, T4, T6 and T7 as for T1 and T5 (section 8): for each task, the copy at the commit before the fix with the old and the new text, the prompt, and the check script, each check tested against the base, a wrong result and the real fix. No check script writes into a git worktree or a branch of the repository (the incident of section 9).
 2. The tasks, copies, prompts and checks are fixed, and the run order is drawn at random once and written down.
-3. The coordinator starts the runs one at a time; the analyst adds up the cost from the transcripts after each run (`pilot-kit/cost.py`), and no run starts when the total plus 5.40 USD passes 250 USD.
+3. The coordinator starts the runs in blocks of at most 6 runs, with at most 3 runs at the same time (70 runs one at a time take too long for "now"). After each block, the kit's `score.py` adds up the cost from the transcripts. The next block starts only when the total plus 32.40 USD (6 runs at 5.40 USD) stays within 250 USD; near the cap, the blocks get smaller, so that the total plus 5.40 USD for each run of the block stays within 250 USD.
 4. The analyst reports the passes of each text for each task and the two-proportion result, with what section 3 says the test cannot show.
 
