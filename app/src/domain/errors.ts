@@ -128,11 +128,14 @@ const VALUE_CODES = new Set(["22P02", "22007", "22008", "22003", "22P05"]);   //
  *  - a value that the database cannot read (VALUE_CODES: for example a path id that is no UUID or a malformed time) is a malformed
  *    value: 422 `core:input_shape` (REC-AUDIT-005 domain-1#2). Another data exception (SQLSTATE class 22, for example a division
  *    by zero) is a fault of the server: the route layer answers 500 and logs it;
- *  - a second insert of one request id (request_log_pkey, or god_acts_request_id_key for a proposal of a GOD act) means that the first call with that id still runs. The second call wrote
- *    nothing. A retry gets the stored answer: 503 `core:request_in_progress` (REC-AUDIT-005 db-discovery-ai-4#2). */
+ *  - a second insert of one request id is 503 `core:request_in_progress` (REC-AUDIT-005 db-discovery-ai-4#2): the clash is on
+ *    request_log_pkey, or on the `<table>_request_id_key` of the record that the function writes before its stored answer. The
+ *    second call wrote nothing. A retry gets the stored answer, or 409 when the id belongs to another request. In one case a retry
+ *    gets this 503 each time: a GOD act deleted the stored answer and the record stays. god_acts_run_request_id_key holds an id
+ *    that the database makes, not the id of a request, so a clash on it is a fault of the server. */
 function untaggedRefusal(message: string, code: string | undefined): DomainError | null {
   if (VALUE_CODES.has(code ?? "")) return new DomainError("UNPROCESSABLE", "[core:input_shape] a value in the request is malformed");
-  return /"(request_log_pkey|god_acts_request_id_key)"/.test(message) ? serviceRefusal("core:request_in_progress") : null;
+  return /"(request_log_pkey|(?!god_acts_run_)[a-z0-9_]+_request_id_key)"/.test(message) ? serviceRefusal("core:request_in_progress") : null;
 }
 
 /** Map Postgres raise-exception messages from the transition functions to domain errors. Only ERR_-tagged messages are client

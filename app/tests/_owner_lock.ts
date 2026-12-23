@@ -11,7 +11,8 @@
 // owner lock. A `case` expression and `and` are read as if each part runs, so a lock in a part that does not run counts as taken: take
 // a lock only in a statement of its own.
 //
-// The reader throws an error when it ends before the last word of a body, so a form that it does not know never passes in silence.
+// The reader throws an error when it ends before the last word of a body, or when a block has a wrong end. A statement that it does not
+// know gives no error: it is read as one text up to its `;`, and the path goes on after it.
 
 /** One database function: its name, its body and the names of the functions that exist. */
 export type Fn = { name: string; src: string; trigger: boolean; service: boolean };
@@ -235,7 +236,7 @@ export function ownerLockReport(fns: Fn[]): Map<string, Report> {
         return;
       }
       if (w === "return" && at(i + 1) !== "query" && at(i + 1) !== "next") { i++; text([";"]); i++; returns.push(st); st = []; return; }
-      if (w === "raise" && at(i + 1) !== "notice" && at(i + 1) !== "warning") { text([";"]); i++; st = []; return; }
+      if (w === "raise" && !["notice", "warning", "info", "log", "debug"].includes(at(i + 1) ?? "")) { text([";"]); i++; st = []; return; }
       if (w === "case") {   // the statement form, whose end is `end case`
         i++; text(["when"]); const before = st; const outs: State[] = []; let last = false;
         while (at(i) === "when" || at(i) === "else") {

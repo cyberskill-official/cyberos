@@ -220,6 +220,8 @@ describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 p
     expect(loop("if a then continue; end if; perform maintenance_guard();", write).early).toHaveLength(1);
     expect(of(`begin <<l>> begin if a then exit l; end if; perform maintenance_guard(); end; ${write} end`).early).toHaveLength(1);
     expect(of(`begin <<l>> declare v int; begin if a then exit l; end if; raise exception 'x'; end l; perform maintenance_guard(); ${write} end`).early).toEqual([]);
+    for (const level of ["notice", "warning", "info", "log", "debug"]) expect(of(`begin raise ${level} 'x'; ${write} end`).early, level).toHaveLength(1);   // the body goes on
+    for (const end of ["raise exception 'x';", "raise 'x';", "raise;"]) expect(of(`begin ${end} ${write} end`).early, end).toEqual([]);
     // a body that the reader cannot read to its last word is an error, never a pass
     for (const src of [`begin null; end x; end; ${write} end`, "begin if a then null; end; end", "begin loop null; end if; end", "begin exit x; end", "begin null;"])
       expect(() => of(src), src).toThrow(/^the path reader cannot read x: /);

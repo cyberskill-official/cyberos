@@ -6,6 +6,8 @@ import { boot, as, ctx, req, res, serverMock } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { DomainError, fromPostgres, SERVICE_CODES, serviceRefusal, type ServiceCode } from "@/domain/errors";
 import { refusalSentence } from "@/ui/refusal";
 import { POST as revisionApprove } from "@/app/api/v1/revisions/[revisionId]/approve/route";
@@ -38,8 +40,15 @@ describe("untagged database errors are 500 without the raw text (audit4-F038)", 
     expect(JSON.stringify(r.body)).not.toMatch(/uuid|abc/);   // no database text
   });
   it("a second call with a request id that still runs is 503 core:request_in_progress (REC-AUDIT-005 db-discovery-ai-4#2)", () => {
-    for (const key of ["request_log_pkey", "god_acts_request_id_key"]) expect(fromPostgres({ code: "23505", message: `duplicate key value violates unique constraint "${key}"` }), key)
-      .toMatchObject({ code: "UNAVAILABLE", status: 503, reason: "core:request_in_progress" });
+    // each unique key of the schema that has a request id, by its name in the schema snapshot. A new key with another
+    // name fails here until errors.ts knows it or it is named as no request of a client
+    const snapshot = readFileSync(join(__dirname, "..", "..", "supabase", "schema.snapshot.sql"), "utf8");
+    const keys = [...snapshot.matchAll(/^ +CONSTRAINT ([a-z0-9_]+) (?:UNIQUE|PRIMARY KEY) \([^)]*request_id\b|^CREATE UNIQUE INDEX ([a-z0-9_]+) .*\([^)]*request_id\b/gm)].map((m) => m[1] ?? m[2]);
+    expect(keys).toContain("request_log_pkey"); expect(keys).toContain("findings_request_id_key");
+    const answer = (key: string) => fromPostgres({ code: "23505", message: `duplicate key value violates unique constraint "${key}"` });
+    // the id of an act's run, which the database makes, and the ids of approval requests
+    expect(keys.filter((k) => !(answer(k) instanceof DomainError)).sort()).toEqual(["god_acts_run_request_id_key", "request_grants_one_first", "request_grants_request_id_id_key", "runner_allowances_pkey"]);
+    for (const k of keys) if (answer(k) instanceof DomainError) expect(answer(k), k).toMatchObject({ code: "UNAVAILABLE", status: 503, reason: "core:request_in_progress" });
     for (const [c, s] of Object.entries(SERVICE_CODES)) expect(refusalSentence({ ok: false, status: 503, data: { error: "UNAVAILABLE", reason: c, message: serviceRefusal(c as ServiceCode).message } })).toBe(
       c === "core:request_in_progress" ? s : `${s.slice(0, -1)}; try again later.`);   // plain words, no code, one remedy
   });
