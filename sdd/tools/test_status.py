@@ -5137,7 +5137,7 @@ def slow_slice(seconds, limit=16):
     """The warning of a gate process that took more than `limit` of the job's 20 minutes, or "" (GitHub shows it on the run)."""
     if seconds <= limit * 60: return ""
     return (f"::warning::test_status.py: this process took {seconds / 60:.0f} of the job's 20 minutes. Find the slow tests in the "
-            "--durations list, and give each a slice of a faster process in SLOW (sdd/tools/test_status.py)\n")
+            "--durations list of the same part of the tool-tests job, and give each a slice of a faster process in SLOW (sdd/tools/test_status.py)\n")
 
 
 def shard(tests, spec):
