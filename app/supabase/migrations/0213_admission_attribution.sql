@@ -2,12 +2,13 @@
 -- REQ-KEY-09 "rewrites no attribution"). The number is provisional: the merge gives it the next free number. Security-sensitive
 -- (admission, an access rule): review it at high effort.
 --
--- end_admission  as before, but it keeps users.admitted_by: the person who admitted the ended admission stays on the users row,
---                and not only in request_log. admitted_at = null alone ends the admission (is_admitted reads admitted_at).
--- admit_user     as before, but a new admission of a person whose admission ended (admitted_at null) records its own admitter in
---                admitted_by, in place of the admitter of the ended one. Before, end_admission cleared admitted_by, and
---                coalesce(users.admitted_by, excluded.admitted_by) wrote the new admitter; now the case states the same result
---                with the kept value. The admitter of a current admission does not change (a repeated admission is unchanged).
+-- end_admission  as before, but it keeps users.admitted_by. The person who gave the ended admission stays on the users row, and
+--                not only in request_log. admitted_at = null alone ends the admission (is_admitted reads admitted_at).
+-- admit_user     as before. A new admission of a person whose admission ended (admitted_at null) records its own admitter in
+--                admitted_by. It replaces the admitter of the ended admission. Before, end_admission cleared admitted_by, and
+--                coalesce(users.admitted_by, excluded.admitted_by) wrote the new admitter. Now the case gives the same result
+--                with the kept value. The admitter of a current admission does not change (a repeated admission changes
+--                nothing).
 -- Privileges: as before. The signatures do not change.
 
 CREATE OR REPLACE FUNCTION public.admit_user(p_user uuid, p_email text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)

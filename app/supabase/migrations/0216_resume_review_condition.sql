@@ -3,10 +3,10 @@
 -- is provisional: the merge gives it the next free number. Security-sensitive (a read of the approver's work): review it at high
 -- effort.
 --
--- resume_view  as before, but its Gate 2 "accept" item calls review_condition_met('delivery', s.id, p_actor, tc.c), the function
---              that both gates, delivery_view and revision_view call (0132), in place of its own copy of the condition. The two
---              are equal today (not (a and not b) is not a or b), so the item list does not change; a later change of the condition
---              now reaches the home page too.
+-- resume_view  as before, but its Gate 2 "accept" item calls review_condition_met('delivery', s.id, p_actor, tc.c). Both gates,
+--              delivery_view and revision_view call that function (0132). It replaces the item's own copy of the condition.
+--              The two are equal today (not (a and not b) is not a or b). So the item list does not change. A later change of
+--              the condition now also reaches the home page.
 -- Privileges: as before. The signature does not change.
 
 CREATE OR REPLACE FUNCTION public.resume_view(p_actor uuid)

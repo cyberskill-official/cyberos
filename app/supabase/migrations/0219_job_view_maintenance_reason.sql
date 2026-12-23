@@ -2,11 +2,11 @@
 -- audit-2026-11-10-state-machines.md "Inference job lifecycle"; spec section 13, an explicit unavailable state with a reason).
 -- The number is provisional: the merge gives it the next free number.
 --
--- inference_job_view  as before, with a first reason for the state unavailable while a maintenance window is open: "recovery in
---                     progress; the request waits and is never sent elsewhere". Before, the connector's claim was refused during
---                     the window before last_seen_at changed, so after 45 seconds the view said that no paired workstation was
---                     connected, which named the wrong cause. The view still skips the expiry sweep during a window (0060), so the
---                     job can show past its expires_at until the window ends; the new reason covers that time too.
+-- inference_job_view  as before, with a new first reason for the state unavailable. It applies while a maintenance window is
+--                     open: "recovery in progress; the request waits and is never sent elsewhere". Before, the window refused the connector's
+--                     claim before last_seen_at changed. So after 45 seconds the view said that no paired workstation was
+--                     connected, which is the wrong cause. The view still skips the expiry sweep during a window (0060). So
+--                     the job can show past its expires_at until the window ends. The new reason covers that time too.
 -- Privileges: as before. The signature does not change.
 
 CREATE OR REPLACE FUNCTION public.inference_job_view(p_job uuid, p_actor uuid)

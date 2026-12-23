@@ -2,14 +2,16 @@
 -- (sm2-god-batch DB2-12; audit-2026-12-06-state-machines.md DB2-12; ADR-014 point 4; DEC-248). The number is provisional: the
 -- merge gives it the next free number. Security-sensitive (the module guard, an access rule): review it at high effort.
 --
--- end_admission        as migration 0213, but it sets cyberos.core_write just before its first write (after the refusals and the
---                      replay) and sets it back to '' after its last guarded write, before it logs and returns. Before, it set
---                      the mark before its authority check and never cleared it, so the mark lasted the whole transaction: a
---                      later write in the same transaction (in a GOD act, for example) passed the module guard under this name.
--- hand_over_org_admin  as before, but the mark covers the call of move_org_admin only (its writes), and is cleared after it.
+-- end_admission        as migration 0213, but it sets cyberos.core_write just before its first write. That is after the
+--                      refusals and the replay. It sets the mark back to '' after its last guarded write, before it logs and
+--                      returns. Before, it set the mark before its authority check and never cleared it. So the mark lasted
+--                      for the whole transaction. A later write in the same transaction (in a GOD act, for example) then
+--                      passed the module guard under this name.
+-- hand_over_org_admin  as before, but the mark covers the call of move_org_admin only (its writes). The mark is cleared after
+--                      that call.
 -- A refusal that returns before the writes now returns with no mark set. A refusal raised after the mark is set rolls the
--- transaction back, the mark too. tests/db/module_record_guard.test.ts states the rule for every setter: the last use of the mark
--- in its body is the clear.
+-- transaction back, and the mark too. tests/db/module_record_guard.test.ts states the rule for every setter: the last use of
+-- the mark in its body is the clear.
 -- Privileges: as before. The signatures do not change.
 
 CREATE OR REPLACE FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)

@@ -57,8 +57,18 @@ describe("keys01-review-lows L4: ending an admission rewrites no attribution (mi
     expect((await by()).a).toBe(U.stephen);
     expect((await rpc("end_admission", [p, "left the team", U.stephen, rid()])).status).toBe("ended");
     expect(await by()).toEqual({ a: U.stephen, t: null });
-    await rpc("admit_user", [p, `l4.${p.slice(0, 8)}@example.test`, U.stephen, rid()]);
-    const again = await by(); expect(again.a).toBe(U.stephen); expect(again.t).not.toBeNull();
+    // review 1a L-2: another owner gives the new admission, so the kept admitter and the new one differ
+    await withRollback(db, async () => {
+      await db.exec(`alter table org_admins disable trigger user; update org_admins set effective_to = now() where effective_to is null; alter table org_admins enable trigger user;`);
+      await db.query(`insert into org_admins (user_id, created_by) values ($1, $2)`, [U.demo, U.stephen]);
+      await rpc("admit_user", [p, `l4.${p.slice(0, 8)}@example.test`, U.demo, rid()]);
+      const again = await by(); expect(again.a).toBe(U.demo); expect(again.t).not.toBeNull();
+      // a repeated admission of a current admission keeps its admitter
+      await db.exec(`alter table org_admins disable trigger user; update org_admins set effective_to = now() where effective_to is null; alter table org_admins enable trigger user;`);
+      await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [U.stephen]);
+      await rpc("admit_user", [p, `l4.${p.slice(0, 8)}@example.test`, U.stephen, rid()]);
+      expect((await by()).a).toBe(U.demo);
+    });
   });
 });
 
@@ -135,6 +145,27 @@ describe("review of N2b, L-4: one function adds the amounts of the shared AI bud
     const grants = (await db.query<{ r: string }>(`select grantee as r from information_schema.routine_privileges where routine_name = 'allowance_sum' and grantee <> (select rolname from pg_roles r join pg_proc p on p.proowner = r.oid where p.proname = 'allowance_sum')`)).rows.map((x) => x.r);
     expect(grants).toEqual(["service_role"]);
   });
+  it("review 1b L-8: allowance_sum adds only the period and the statuses given", async () => {
+    const period = (await db.query<{ p: string }>(`select current_period() as p`)).rows[0].p;
+    const sum = async (p: string, s: string[]) => Number((await db.query<{ n: string }>(`select allowance_sum($1, $2) as n`, [p, s])).rows[0].n);
+    await withRollback(db, async () => {
+      const base = { reserved: await sum(period, ["reserved"]), settled: await sum(period, ["settled"]), released: await sum(period, ["released"]) };
+      // rows of this period in each status, and one of another period; the job rows are not needed for the sum, so the
+      // foreign keys are off inside this transaction only
+      await db.exec(`alter table allowance_reservations disable trigger all`);
+      for (const [p, status, amount] of [[period, "reserved", "1.25"], [period, "reserved", "2.00"], [period, "settled", "4.50"], [period, "released", "8.00"], ["1999-01", "reserved", "16.00"], ["1999-01", "settled", "32.00"]] as const)
+        await db.query(`insert into allowance_reservations (job_id, period, amount_usd, status, request_id, created_by) values ($1, $2, $3, $4, $5, $6)`, [randomUUID(), p, amount, status, randomUUID(), U.stephen]);
+      await db.exec(`alter table allowance_reservations enable trigger all`);
+      expect(await sum(period, ["reserved"])).toBeCloseTo(base.reserved + 3.25, 6);
+      expect(await sum(period, ["settled"])).toBeCloseTo(base.settled + 4.5, 6);
+      expect(await sum(period, ["reserved", "settled"])).toBeCloseTo(base.reserved + base.settled + 7.75, 6);
+      expect(await sum(period, ["released"])).toBeCloseTo(base.released + 8, 6);
+      expect(await sum("1999-01", ["reserved", "settled"])).toBeCloseTo(48, 6);
+      const status = await rpc("allowance_status", []);
+      expect(Number(status.reserved_usd)).toBeCloseTo(base.reserved + 3.25, 6);
+      expect(Number(status.settled_usd)).toBeCloseTo(base.settled + 4.5, 6);
+    });
+  });
 });
 
 describe("drill-lows D2: the health probe fails when the application and the database schema differ (migration 0223)", () => {
@@ -159,10 +190,16 @@ describe("drill-lows D2: the health probe fails when the application and the dat
     expect((await probe(null)).checks).not.toHaveProperty("schema");
     const failing = { rpc: async () => ({ data: null, error: { message: "connection refused" } }) } as never;
     expect((await runProbe({ database: async () => undefined, auth: async () => undefined, schema: probeChecks(() => failing, {}).schema })).checks).not.toHaveProperty("schema");
+    // review 1b L-4: a missing function or a missing right fails the check; the database check alone does not show it
+    for (const code of ["PGRST202", "42883", "42501"]) {
+      const refused = { rpc: async () => ({ data: null, error: { code, message: "refused" } }) } as never;
+      expect(await runProbe({ database: async () => undefined, auth: async () => undefined, schema: probeChecks(() => refused, {}).schema }), code)
+        .toMatchObject({ status: "fail", checks: { schema: "fail" } });
+    }
   });
 });
 
-describe("batch N2 (PRG-4245): the database names a run by place, kind and recorder, never by its id (REQ-UI-05 (4); migration 0224)", () => {
+describe("item n2-run-names of batch N2: the database names a run by place, kind and recorder, never by its id (REQ-UI-05 (4); migration 0224)", () => {
   it("scope_blockers, generated_scope_proof and resume_view's proof item call run_name; run_name runs for the owner only", async () => {
     const def = async (f: string) => (await db.query<{ d: string }>(`select pg_get_functiondef($1::regprocedure) d`, [f])).rows[0].d;
     expect(await def("scope_blockers(uuid, uuid, uuid[])")).toContain("run_name(o.id, p_submission)");

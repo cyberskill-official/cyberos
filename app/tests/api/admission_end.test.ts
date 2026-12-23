@@ -68,7 +68,7 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     expect(r).toMatchObject({ status: 200, body: { status: "ended", user_id: u, memberships_ended: 1, god_revoked: true, devices_revoked: 1, credentials_revoked: 1, requests_ended: 1, keys_removed: 1 } });
     expect(await one(`select method, actor_id, subject_user, email, reason, decided_at is not null as at from installation_decisions where id = $1`, [r.body.decision_id]))
       .toMatchObject({ method: "admission-ended", actor_id: U.stephen, subject_user: u, reason: "Left the organization on 2026-11-26", at: true });
-    expect(await footprint(u)).toMatchObject({ user: { admitted_at: null, admitted_by: null }, memberships: 0, god: 0, devices: 0, keys: 0, credentials: 0 });
+    expect(await footprint(u)).toMatchObject({ user: { admitted_at: null, admitted_by: U.stephen }, memberships: 0, god: 0, devices: 0, keys: 0, credentials: 0 });   // admitted_by is kept: REQ-KEY-09 rewrites no attribution (0213)
     expect(await one(`select revoked_by from god_holders where user_id = $1`, [u])).toEqual({ revoked_by: U.stephen });
     expect(await one(`select status, refusal_reason from inference_jobs where id = $1`, [job])).toEqual({ status: "refused", refusal_reason: "requester_not_member" });
     expect(await one(`select status from allowance_reservations where job_id = $1`, [job])).toEqual({ status: "released" });

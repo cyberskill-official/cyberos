@@ -2,14 +2,15 @@
 -- The number is provisional: the merge gives it the next free number.
 --
 -- allowance_sum(p_period text, p_statuses text[]) returns numeric
---          the sum of amount_usd of the period's reservations in the statuses given, 0 when there is none. It is the one
---          calculation of the reserved and the settled amount (DEC-248 clause 2). Granted to service_role, the role of its
---          present readers: the server reads the reserved amount after it ends a job it cannot send (answerWithoutKeks in
---          app/src/domain/providers/index.ts reads allowance_reservations page by page today; that caller changes to this function
---          after the N2b batch merges).
+--          the sum of amount_usd of the period's reservations in the statuses given, or 0 when there is none. It is the one
+--          calculation of the reserved and the settled amount (DEC-248 clause 2). It is granted to service_role, the role of its
+--          present readers. The server reads the reserved amount after it ends a job that it cannot send. Today
+--          answerWithoutKeks in app/src/domain/providers/index.ts reads allowance_reservations page by page. That caller changes
+--          to this function after batch N2b merges.
 -- allowance_status, reserve_allowance, shared_ai_budget_reached
---          as before, and each reads its sums from allowance_sum. request_inference answers allowance_status, so its reserved
---          amount comes from the same function. Privileges: as before; no signature changes.
+--          as before, but each reads its sums from allowance_sum. request_inference answers allowance_status. So its reserved
+--          amount comes from the same function.
+-- Privileges: as before. No signature changes.
 
 create or replace function allowance_sum(p_period text, p_statuses text[])
 returns numeric language sql stable security definer set search_path = public as $$

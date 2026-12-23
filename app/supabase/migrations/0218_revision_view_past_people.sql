@@ -2,15 +2,15 @@
 -- left the project (db-gates-2 #2; audit-2026-11-10-state-machines.md "Project membership"). The number is provisional: the merge
 -- gives it the next free number. Security-sensitive (a read path): review it at high effort.
 --
--- revision_view  as before, and each element of reviews carries reviewer_email and each element of decisions carries actor_email,
---                read from users as the same function already reads a resolution's author. Before, the page found the person in
---                members, which lists current members only, so a reviewer or an approver who left showed as an id. members stays
---                current-only: the accountable-human selector needs exactly that. Readers of the view see these addresses only
---                where they already saw the person's id; an address of a person is shown to the project's readers as before
---                for contributions and resolutions.
---                It also carries unresolved_blocking_findings: the count that gate1_approve's [C-10] guard reads, from the same
---                function unresolved_blocking_findings(revision, content digest), so the page shows "blocked" from the database's
---                one source and does not derive it from the review items (DEC-248).
+-- revision_view  as before. Each element of reviews carries reviewer_email, and each element of decisions carries actor_email.
+--                Both are read from users, as the function already reads the author of a resolution. Before, the page found
+--                the person in members. members lists current members only, so a reviewer or an approver who left showed as an
+--                id. members stays current-only, because the accountable-human selector needs exactly that. Readers of the
+--                view see these addresses only where they already saw the person's id. The project's readers already see the
+--                addresses of the authors of contributions and resolutions.
+--                The view also carries unresolved_blocking_findings. It is the count that the [C-10] guard of gate1_approve
+--                reads, from the same function unresolved_blocking_findings(revision, content digest). So the page shows
+--                "blocked" from the one source in the database, and does not derive it from the review items (DEC-248).
 -- Privileges: as before. The signature does not change.
 
 CREATE OR REPLACE FUNCTION public.revision_view(p_revision uuid, p_actor uuid, p_channel text DEFAULT 'session'::text)

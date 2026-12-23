@@ -3,21 +3,23 @@
 -- Security-sensitive (access rules): review it at high effort.
 --
 -- god_holders_one_current  a unique index: one current GOD holding for each person or identity (effective_to is null). The two
---                          grant_god functions already read "a current holding exists" under the GOD record's lock and answer
---                          unchanged, so no writer makes a second one. The index states that rule in the schema. It replaces
---                          the plain index god_holders_current_idx of migration 0013 (same column, same predicate). If two
---                          current holdings of one user exist, the migration stops with a message and changes nothing.
+--                          grant_god functions already read "a current holding exists" under the GOD record's lock. They then
+--                          answer unchanged, so no writer makes a second holding. The index states that rule in the schema. It
+--                          replaces the plain index god_holders_current_idx of migration 0013 (same column, same predicate).
+--                          If one user has two current holdings, the migration stops with a message and changes nothing.
 -- decisions_gate1_not_acceptance
---                          a check: a Gate 1 decision is never an acceptance (verdict accept belongs to Gate 2, DEC-144). Every
+--                          a check: a Gate 1 decision is never an acceptance (verdict accept is for Gate 2, DEC-144). Every
 --                          writer in every migration (gate1_approve and bootstrap_load) writes approve at Gate 1. The check
---                          refuses accept only, and not reject: the journal tests change a Gate 1 verdict to reject, with the
---                          immutability trigger off, to show that the journal check finds the change (the audit's break-check,
---                          audit-2026-11-10-state-machines.md). NOT VALID, as decisions_gate2_is_acceptance (migration 0109):
---                          existing rows are not scanned; Postgres still checks each later insert and update.
--- record_lesson            as before, and the package and the revision that the call names belong to the project that it
---                          names: a package of another project, or a revision of another package, is refused with
---                          sdd:record_missing (ERR_NOT_FOUND), as a submission of another project is (record_release). The
---                          membership check stays first, so a person who is not a member learns nothing about the records.
+--                          refuses accept only, and not reject. The journal tests change a Gate 1 verdict to reject, with the
+--                          immutability trigger off. They show that the journal check finds the change (the audit's
+--                          break-check, audit-2026-11-10-state-machines.md). The check is NOT VALID, as
+--                          decisions_gate2_is_acceptance (migration 0109). Existing rows are not scanned. Postgres still
+--                          checks each later insert and update.
+-- record_lesson            as before, but the package and the revision that the call names must be of the project that it
+--                          names. A package of another project, or a revision of another package, is refused with
+--                          sdd:record_missing (ERR_NOT_FOUND). A submission of another project is refused in the same way
+--                          (record_release). The membership check stays first. So a person who is not a member learns
+--                          nothing about the records.
 -- Privileges: as before. The signature of record_lesson does not change.
 
 do $$

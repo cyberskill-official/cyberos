@@ -3,10 +3,10 @@
 -- number. Security-sensitive (the module guard, an access rule): review it at high effort.
 --
 -- service_identity_retired_memberships  as before, and it sets cyberos.core_write back to '' after its update of memberships.
---                Before, the mark stayed set for the rest of the transaction, so a later write in the same transaction passed the
---                module guard under this trigger's name. module_write_allowed reads '' as no mark (nullif). The test rule of
---                tests/db/module_record_guard.test.ts changes with it: a setter sets the mark to its own name or clears it to '',
---                and nothing else.
+--                Before, the mark stayed set for the rest of the transaction. So a later write in the same transaction passed
+--                the module guard under this trigger's name. module_write_allowed reads '' as no mark (nullif). The test rule
+--                of tests/db/module_record_guard.test.ts changes with it. A setter sets the mark to its own name or clears it to
+--                '', and does nothing else with it.
 -- Privileges: as before (a trigger function, no EXECUTE beyond the owner).
 
 CREATE OR REPLACE FUNCTION public.service_identity_retired_memberships()
