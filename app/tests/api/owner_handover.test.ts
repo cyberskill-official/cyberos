@@ -371,7 +371,11 @@ describe.skipIf(!REMOTE)("AC-64 the owner lock on two sessions (NOT RUN without 
         await blockedOn(changer, a, `${c.what} to wait for ${act.what}`);
         await a.query("commit");
         const done = await pc; noDeadlock(done, c.what);
-        expect(await owner() !== s, c.what).toBe(done.ok);
+        expect(done.ok, done.ok ? "" : done.e.message).toBe(true);
+        // the act of the owner adds a record that names the owner's users row, so the statement of a GOD delete of that row is stale
+        const stale = name.startsWith("a GOD delete");
+        if (done.ok) expect(done.r, c.what).toMatchObject(stale ? { status: "stale", reason: "statement_stale" } : { status: expect.stringMatching(/moved|applied/) });
+        expect(await owner() !== s, c.what).toBe(!stale);
       });
     }, 180_000);
   }

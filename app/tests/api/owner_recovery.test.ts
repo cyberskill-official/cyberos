@@ -39,7 +39,13 @@ async function world() {
 const post = (body: unknown) => res(cancel(req("POST", body)));
 
 // Stephen is S; demo is an admitted member. PGlite: the auth stand-in, which start_owner_recovery reads for the owner's auth email
-beforeAll(async () => { await boot(); if (!process.env.STAGING_DATABASE_URL) await state.db!.exec(AUTH_STAND_IN); });
+beforeAll(async () => {
+  await boot();
+  if (!process.env.STAGING_DATABASE_URL) await state.db!.exec(AUTH_STAND_IN);
+  // Stephen is the first owner. The GOD record keeps its entries from run to run on a real database, so without this decision an
+  // earlier GOD act on an owner row (tests/api/owner_handover.test.ts) says that he got the role by a GOD act
+  await q(`insert into installation_decisions (method, actor_id, email, request_id) select 'first-owner', id, email, $2 from users where id = $1`, [U.stephen, rid()]);
+});
 /** The decision id of the owner recovery the screen shows S now. */
 const shown = async () => String((await view(U.stephen)).decision_id);
 
