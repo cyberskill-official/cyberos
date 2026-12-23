@@ -761,7 +761,7 @@ class StatusCheck(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
-    def test_a_report_of_a_commit_after_the_god_key_passes(self):   # the CI of pull request 734: 17 failures
+    def test_a_report_of_a_commit_after_the_god_key_passes(self):   # the CI of pull request 734: 86 failures in test_status.py
         """The fixture gives a new id to each commit after the first one that sets god_risks_from_dec. A stored report of
         such a commit, and a row that cites it, get the new id too, in the working tree and in HEAD (carry_commit_ids)."""
         repo = lambda *a: subprocess.run(["git", *a], cwd=REPO, capture_output=True, text=True)
