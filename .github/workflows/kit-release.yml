@@ -8,17 +8,18 @@
 # manifest passes. Projects then pin the printed version and SHA-256.
 # The signing key (an OpenSSH ed25519 private key without a passphrase) is a secret of the environment kit-release,
 # never of the repository or the organization: such a secret reaches every workflow any writer pushes on any branch.
-# In a private repository on GitHub Team, an environment offers a deployment policy and its own secrets, but no required
-# reviewers and no switch for the administrators' bypass (both need a public repository or GitHub Enterprise). This process
-# was made when this repository was private. The repository is public now (DEC-390). In this process, the
-# environment is created before the key is stored, with a tag-type deployment policy kit-v* (a branch named kit-v1
-# must not match), and the control is the tag ruleset on refs/tags/kit-v*: it restricts creating, moving and deleting
+# In this process, the environment is created before the key is stored, with a tag-type deployment policy kit-v* (a branch
+# named kit-v1 must not match). Two controls apply. (1) One required reviewer on the environment, on since 2026-12-23
+# (DEC-549): the push of the tag starts the run, and `sign` waits until the reviewer approves it in GitHub. Administrators
+# can bypass this rule. (2) The tag ruleset on refs/tags/kit-v*: it restricts creating, moving and deleting
 # those tags, with a visible team holding only Stephen, or nobody, as bypass (rulesets take roles, teams, apps and
-# Dependabot as bypass actors, not single users). Whoever may create a kit-v* tag may sign. The first-parent check below
-# runs from the tagged commit's own copy of this file, so it is a guard only (reviews 6066329394 H1, 6074616562 M-C,
+# Dependabot as bypass actors, not single users). Whoever may create a kit-v* tag may start a release. The
+# first-parent check below runs from the tagged commit's own copy of this file, so it is a guard only
+# (reviews 6066329394 H1, 6074616562 M-C,
 # 6075231955 finding 2). Whoever may create such a tag also decides which commit the key signs and which workflow files
 # run beside it: GitHub runs the tagged commit's own .github/workflows/, so a merged change there can reach the key
-# whatever this file's jobs say, and the key signs whatever the tagged commit's tools build. Before tagging, Stephen reads
+# after that approval, whatever this file's jobs say, and the key signs whatever the tagged commit's tools build.
+# Before tagging, Stephen reads
 # `git diff --stat <last reviewed commit> <commit to tag> -- .github/workflows/ .github/gitleaks.toml sdd/tools/ docs/guide/kit.md` and every
 # change it lists (reviews 6086357463 H-1, 6087007709 M-1; audit4-F067). Repository and organization admins can still change the ruleset and the environment (three
 # admins on 2026-10-09, Stephen included), so the control holds only as far as the admins do.

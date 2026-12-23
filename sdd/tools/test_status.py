@@ -4,7 +4,7 @@ ledger must pass. Runs against a throw-away clone, never the working repository.
 
   python3 -m unittest sdd/tools/test_status.py
 """
-import atexit, contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, zlib
+import atexit, contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, unittest.mock, zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -13,15 +13,15 @@ CLOCK = "2099-01-01 12:00 +07"   # the run's time the fixtures inject (review ro
 COPY = ["sdd", "docs", "README.md", "AGENTS.md", "CLAUDE.md", "app/README.md", "app/supabase/migrations", ".github"]
 
 
-def run(root, env=None):
+def run(root, env=None, timeout=300):
     """status.py --check on the fixture as a local run: the gate's GITHUB_* variables are dropped, so a test run under CI
     judges the fixture as it does on a person's machine; `env` adds variables (a simulated gate run, review round 4), and
-    a variable it gives as None is dropped."""
+    a variable it gives as None is dropped. `timeout` is the limit of the run in seconds."""
     base = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
     # the fixtures' rows are dated 2099: the run's time for the GOD rows' upper date bound is injected (review round 16,
     # L2); a test passes SDD_CHECK_NOW "" for the clock
     env_ = {k: v for k, v in {**base, "SDD_ROOT": str(root), "SDD_CHECK_NOW": CLOCK, **(env or {})}.items() if v is not None}
-    r = subprocess.run([sys.executable, str(TOOL), "--check"], env=env_, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, str(TOOL), "--check"], env=env_, capture_output=True, text=True, timeout=timeout)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -2103,6 +2103,51 @@ class StatusCheck(unittest.TestCase):
             dec.write_text("\n".join(lines[:3] + lines[4:]), encoding="utf-8")
             self.assertFails(self.CHANGED)
 
+    def test_one_merged_row_takes_one_masked_text_and_no_other_edit(self):   # DEC-549, DEC-550
+        """The check runs from a copy of the tools whose two hashes name a fixture edit of DEC-058, so the test needs no
+        address. The last case holds the real hashes to the real row, by its hash only."""
+        dec = self.root / "sdd/records/decisions.md"
+        sha = lambda s: hashlib.sha256(s.encode("utf-8")).hexdigest()
+        row = lambda i: next(x for x in dec.read_text(encoding="utf-8").split("\n") if x.startswith(f"| {i} |"))
+        edit = lambda x: x.replace("**", "**[masked] ", 1)
+        put = lambda old, new: dec.write_text(dec.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+        src = TOOL.read_text(encoding="utf-8")
+        real = re.search(r'(?m)^MASKED_ROW = \("([0-9a-f]{64})", "([0-9a-f]{64})"\)$', src)
+        self.assertIsNotNone(real)
+        old, other = row("DEC-058"), row("DEC-057"); new = edit(old)
+        self.assertNotEqual(new, old); self.assertNotEqual(edit(other), other)
+        def tools(pair):
+            d = Path(tempfile.mkdtemp(dir=self.tmp)) / "tools"
+            shutil.copytree(TOOL.parent, d, ignore=shutil.ignore_patterns("__pycache__"))
+            (d / "status.py").write_text(src.replace(real[0], f'MASKED_ROW = ("{pair[0]}", "{pair[1]}")'), encoding="utf-8")
+            return unittest.mock.patch.object(sys.modules[__name__], "TOOL", d / "status.py")
+        with self.god_on_base() as (g, _), tools((sha(old), sha(new))):
+            with self.subTest("the one edit passes"):
+                put(old, new)
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+            for name, a, b in (("one more character in the masked row", new, new + " "), ("the same change in another row", other, edit(other)),
+                               ("the masked row in another place", new + "\n", ""), ("the masked row two times", new, new + "\n" + new)):
+                with self.subTest(name):
+                    kept = dec.read_text(encoding="utf-8")
+                    put(a, b)
+                    if not b: dec.write_text(dec.read_text(encoding="utf-8").replace(other, new + "\n" + other), encoding="utf-8")
+                    self.assertNotEqual(dec.read_text(encoding="utf-8"), kept)
+                    code, out = run(self.root)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"{self.CHANGED}|FAIL — sdd/records/decisions\.md:\d+: DEC-058 is added before line")
+                    dec.write_text(kept, encoding="utf-8")
+        self.tearDown(); self.setUp()
+        with self.subTest("a row before with another text fails"), self.god_on_base(), tools((sha(other), sha(new))):
+            put(old, new)
+            self.assertFails(self.CHANGED)
+        self.tearDown(); self.setUp()
+        with self.subTest("the reverse edit fails"), self.god_on_base(), tools((sha(new), sha(old))):
+            put(old, new)   # the base holds the text that the pair names as the masked one
+            self.assertFails(self.CHANGED)
+        with self.subTest("the real hashes name the real row"):
+            self.assertIn(sha(next(x for x in (REPO / "sdd/records/decisions.md").read_text(encoding="utf-8").split("\n") if x.startswith("| DEC-058 |"))), real.groups())
+
     def test_decision_numbers_rise_through_the_added_rows(self):   # review rounds 11 and 12, H-1 (1), (4); L-2
         for idc, needles in (("DEC-1", [r"DEC-1 does not follow DEC-\d{3}", r"DEC-1 is not written DEC-001", r"DEC-1 is added below the cut-over"]),
                              ("DEC-0", [r"DEC-0 does not follow"]),
@@ -4048,10 +4093,10 @@ class StatusCheck(unittest.TestCase):
     # the replay of a span the kit was off (review rounds 23 to 28): shared steps of the tests below
     OFF = "\n[kit]\noff = true\n"
 
-    def rp_push(self, g, before, env=None):
+    def rp_push(self, g, before, env=None, timeout=300):
         """The push run of the fixture's HEAD with github.event.before `before`: (exit code, output)."""
         with self.working_branch_at(g, "HEAD"):
-            return run(self.root, {**self.gate("push", before=before), **(env or {})})
+            return run(self.root, {**self.gate("push", before=before), **(env or {})}, timeout)
 
     def rp_key(self, g, *texts):
         """Commit A: an analyst session with a GOD row (and `texts`), the key set at it; returns its rows."""
@@ -4213,7 +4258,8 @@ class StatusCheck(unittest.TestCase):
             with self.subTest("f5: the batch read and the one-by-one fallback cannot read the off commit's sdd.toml"):
                 (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" --batch-check "*) exit 1;; *" -e {b1}:sdd/sdd.toml "*) exit 1;; esac\nexec "{real}" "$@"\n', encoding="utf-8")
                 (d / "git").chmod(0o755)
-                code, out = self.rp_push(g, b1, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"})
+                # with no batch read, this run starts one git process for each object: it took more than 300 s on a busy machine (PRG-4454)
+                code, out = self.rp_push(g, b1, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"}, timeout=900)
                 self.assertEqual(code, 1, out[-3000:])
                 self.assertRegex(out, rf"FAIL — the kit's state at commit {b1[:12]} cannot be read")
             with self.subTest("an inner run that does not complete (killed by its first git call) fails, named by the push"):

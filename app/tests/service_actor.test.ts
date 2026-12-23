@@ -45,7 +45,8 @@ describe("the identity is the actor passed to the database (review round 2, N9)"
     // the grant route is an approval route and refuses any credential (REQ-CH-06); the propose route takes it
     const r = await res(propose(post("/api/v1/god/acts", { operation: "no_such_operation", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, { authorization: `Bearer ${credential}` })));
     as(U.stephen);
-    expect(r).toMatchObject({ status: 422, body: { reason: "core:input_shape" } });   // no file declares this operation, so the function refuses it
+    // the call names no direction token: the function refuses that before it reads the operation, which no file declares (T-OWNER01-04)
+    expect(r).toMatchObject({ status: 403, body: { reason: "god:direction_missing" } });
     const acting = calls.filter((c) => "p_actor" in c.args);
     // the reader's runner check comes first for each write of a service identity (T-RUN01-01; ADR-019 point 4): it reads the
     // identity's runner, and an identity with no runner passes it

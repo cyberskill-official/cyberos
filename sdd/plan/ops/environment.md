@@ -56,7 +56,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Item | Value |
 |---|---|
 | Team allowed to create `sdd-v*` tags | `sdd-release` (id 20606031, closed), only member Stephen (`zintaen`) |
-| Environment | `release`, deployment rule: tags `sdd-v*` only; no required reviewers (GitHub Team, private repository): pushing the tag is the approval |
+| Environment | `release`, deployment rule: tags `sdd-v*` only; one required reviewer since 2026-12-23 (DEC-549, PRG-4502, PRG-4503). The push of the tag starts the run, and the job `sign` waits until the reviewer approves it in GitHub. Administrators can bypass this rule |
 | Signing key | secret `SDD_RELEASE_SIGNING_KEY` (set 2026-11-10T07:56:12Z), OpenSSH ed25519 without passphrase, namespace `sdd-release`; offline copy in Stephen's password manager; key files deleted from his Mac |
 | Public half | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHIAMrquQKgBzaVdOdq0a9/IPrqJoYxc1aqBWuqXx+28 sdd release` |
 | Fingerprint | `SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac` |
