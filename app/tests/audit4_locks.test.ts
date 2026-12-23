@@ -41,7 +41,8 @@ describe("F-099 one current membership per user and project", () => {
     await expect(db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $2)`, [project, U.demo])).rejects.toThrow(/duplicate key|unique/);
   });
   it("add_member locks the project before it checks membership (serializes with appoint_approver and remove_member)", async () => {
-    await ordered("add_member", PROJECT_LOCK, /is_current_member\(p_project, p_user\)/);
+    // the membership row itself, not is_current_member: that is false for a member whose account is not current (0237)
+    await ordered("add_member", PROJECT_LOCK, /from memberships where project_id = p_project and user_id = p_user and effective_to is null/);
     expect((await rpc("add_member", [project, U.demo, U.stephen, randomUUID()])).status).toBe("unchanged");
   });
 });

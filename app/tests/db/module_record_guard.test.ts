@@ -542,9 +542,9 @@ describe("the switch waits for the writers it would refuse, and the writers afte
       const k = keys(body);
       if (k.includes("module:events") && k.includes("module:switch")) expect(k.indexOf("module:switch"), name).toBeLessThan(k.indexOf("module:events"));
     }
-    // the GOD record's lock (0146, ADR-016 point 3): taken first wherever it is taken, before any other lock and any publish
+    // the GOD record's lock (0146, ADR-016 point 3): taken first wherever it is taken, before any other lock and any publish; 0237: create_direction_token too, just before use_god_act does
     const god = functionPairs.filter(([, b]) => keys(b).some((x) => x.startsWith("god")));
-    expect(god.map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "connector_claim", "correct_god_entry", "end_admission", "grant_god", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "recover_owner", "retire_service_identity", "revoke_direction_token", "revoke_god", "rotate_service_credential", "set_answerable_person", "use_god_act"]);   // 0147: the holding's writers; 0148: the GOD act functions; 0149: the restore entry; 0150: not pair_device, which takes it only through use_god_act (review5 low 5); 0157: connector_claim, in its shared form before connector_identity and expire_jobs
+    expect(god.map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "connector_claim", "correct_god_entry", "create_direction_token", "end_admission", "grant_god", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "recover_owner", "retire_service_identity", "revoke_direction_token", "revoke_god", "rotate_service_credential", "set_answerable_person", "use_god_act"]);   // 0147: the holding's writers; 0148: the GOD act functions; 0149: the restore entry; 0150: not pair_device, which takes it only through use_god_act (review5 low 5); 0157: connector_claim, in its shared form before connector_identity and expire_jobs
     for (const [name, body] of god) {
       expect(keys(body)[0], name).toBe("god:record");
       if (body.includes("publish_event(")) expect(body.indexOf("'god:record'"), name).toBeLessThan(body.indexOf("publish_event("));
