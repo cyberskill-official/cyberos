@@ -1,6 +1,6 @@
 ---
 id: agent-rules-paid-runs-design
-status: the pilot is done (section 9, 7.90 USD of 25 USD); the question after it is asked again, because the first one gave a wrong result for run 4
+status: the pilot is done (section 9, 7.90 USD); Stephen chose the full run now (DEC-555, section 10): 70 new runs, hard cap 250 USD with the pilot's 7.90 USD inside it; a new agent builds the parts of T2, T3, T4, T6 and T7
 source: DEC-549 Q9 ("Thiet ke va bao gia truoc", design and quote first); item agent-rules-paid-runs-design
 ---
 
@@ -63,7 +63,7 @@ Our own measured data: the usage fields of the local Claude Code transcripts of 
 
 Price: the public API price of `claude-opus-5-6` and `claude-opus-5-5` (the same), from https://platform.claude.com/docs/en/about-claude/pricing (as listed in the Claude API skill, cache of 2026-12-10, read 2026-12-23): input 4 USD, output 20 USD, cache read 0.20 USD, cache write 5 USD (5 minutes) or 8 USD (1 hour), each for one million tokens. With these numbers, a reviewer run costs 2.30 to 5.40 USD (quartiles 25 to 75), and an implementer run costs 5.80 to 16.90 USD at the median and the 75th percentile.
 
-For a sample task, the working range is the reviewer range, 2.30 to 5.40 USD for each run. The 70 runs then cost 160 to 380 USD. The hard cap is 400 USD.
+For a sample task, the working range is the reviewer range, 2.30 to 5.40 USD for each run. The 70 runs then cost 160 to 380 USD. The hard cap is 400 USD. (DEC-555 sets the hard cap at 250 USD, from the cost measured in the pilot; section 10.)
 
 The pilot measures the true cost first: T1 and T5, each one time with each text (4 runs), with a cap of 25 USD. After the pilot, the analyst gives Stephen the measured cost for each run and the new total before any other run.
 
@@ -110,3 +110,17 @@ The coordinator ran the four runs and reports each result and cost; the cost is 
 Total of the four runs: 7.90 USD of the cap of 25 USD (`pilot-kit/cost.py` on the four transcripts). Both texts passed T1. On T5 the new text failed (run 3, checked again: three marks with unusual spaces missed) and the old text passed (run 4). One run in each cell shows nothing about the rules (section 8). The T1 runs cost less than the low end of the estimate for one run (2.30 USD), and the T5 runs are inside it (2.30 to 5.40 USD). From the measured means (0.87 USD for T1, 3.09 USD for T5), the coordinator estimates the 70 runs of section 3 at about 140 USD, 60 to 220 USD as the five tasks not measured are easy or hard, below the estimate of section 5 (160 to 380 USD).
 
 An incident of the kit: `check_t5.py` copied a git worktree and made a commit ("cases", 86ab6da5b) on the local branch impl/lows-d2-2026-12-23; the coordinator set the branch back to d155c6e48 before any push, and the script now refuses a worktree.
+
+## 10. The full run (DEC-555)
+
+Stephen chose the full run now (DEC-555, 16:37 +07). The hard cap is 250 USD, as the options of both questions after the pilot said; the 7.90 USD of the pilot is inside it, so the 70 runs may spend at most 242.10 USD. The estimate from the pilot is about 140 USD (60 to 220 USD).
+
+The four pilot runs do not count in the 70. Section 3 asks that each task runs the same number of times with each text, on the same copies, in mixed order, and that the tasks stay fixed before the first run. The pilot ran two tasks only, in a fixed order (T1 new, T1 old, T5 new, T5 old), before T2, T3, T4, T6 and T7 had their copies and checks. Section 8 says that the pilot measures cost and that its runs tell nothing about the rules. So the 70 runs are all new: 7 tasks, 5 runs for each text, in mixed order.
+
+Work before the first run, in this order:
+
+1. A new agent builds the parts of T2, T3, T4, T6 and T7 as for T1 and T5 (section 8): for each task, the copy at the commit before the fix with the old and the new text, the prompt, and the check script, each check tested against the base, a wrong result and the real fix. No check script writes into a git worktree or a branch of the repository (the incident of section 9).
+2. The tasks, copies, prompts and checks are fixed, and the run order is drawn at random once and written down.
+3. The coordinator starts the runs one at a time; the analyst adds up the cost from the transcripts after each run (`pilot-kit/cost.py`), and no run starts when the total plus 5.40 USD passes 250 USD.
+4. The analyst reports the passes of each text for each task and the two-proportion result, with what section 3 says the test cannot show.
+
