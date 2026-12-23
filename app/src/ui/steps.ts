@@ -124,7 +124,7 @@ export const QUEUE_KINDS = {
   blockers: { group: "your turn", act: "Clear the readiness blockers" },
   admission: { group: "your turn", act: "Admit the person waiting" },
   // revision v0.26.8 (REQ-GOD-09, REQ-J01-06): an override act that waits for this person's approval; it names no project
-  god_act: { group: "your turn", act: "Approve or cancel the override act" },
+  god_act: { group: "your turn", act: "Decide on the override act" },   // true also for an act that is out of date (review 2 M-1 of batch D2)
   deliver: { group: "in progress", act: "Hand off or deliver the approved work" },
   review_recorded: { group: "for your information", act: "A review was recorded" },
   assessment: { group: "for your information", act: "An assessment was recorded" },

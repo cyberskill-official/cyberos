@@ -14,6 +14,7 @@ import { join } from "node:path";
 import type { ReactElement } from "react";
 import { boot, as, state, serverMock } from "../api/_harness";
 import { U } from "../db";
+import { groupQueue, type QueueView } from "@/ui/steps";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 // a god_act_view row the test sets stands for the server's answer, for a statement the database would not write (review round 12, L5)
@@ -69,25 +70,25 @@ beforeAll(async () => {
 }, 120_000);
 
 describe("the statement screen (PGlite)", () => {
-  it("review 1a M-1: an act that is out of date shows no approval text, only the line to cancel it; its home item asks only to cancel it", async () => {
+  it("review 1a M-1: an act that is out of date shows no approval text, only the line to cancel it; My work says to decide on it, true in both states", async () => {
     const [{ name: before }] = (await state.db!.query<{ name: string }>(`select name from projects where id = $1`, [state.project])).rows;
     const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
     const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, sub, "{}", null, null, U.stephen, randomUUID()]);
-    const item = async () => ((await rpc("resume_view", [U.stephen])).god_acts as Array<{ href: string; label: string; detail: string | null }> ?? [])
+    // the sentence that My work shows (groupQueue), not the view's label (review 2 M-1 of batch D2; AC-66: the act is the primary action)
+    const item = async () => groupQueue(await rpc("resume_view", [U.stephen]) as unknown as QueueView, () => "")["your turn"]
       .find((w) => w.href === `/god/acts/${d.act_id}`);
     try {
       const fresh = await page(d.act_id);
       expect(fresh).toContain('data-act-approval-state="waits"');
       expect(fresh).not.toContain("data-act-stale");
-      expect(await item()).toMatchObject({ label: expect.stringMatching(/^Approve or cancel the override act: /), detail: null });
+      expect(await item()).toMatchObject({ act: "Decide on the override act", sentence: expect.stringMatching(/^Decide on the override act: /) });
       await state.db!.query(`update projects set name = $1 where id = $2`, [`${before} renamed`, state.project]);
       const stale = unescape(await page(d.act_id));
       expect(stale).not.toContain("data-act-approval-state");
       expect(stale).not.toContain("It waits for your approval");
       expect(stale).toContain("data-act-stale");
       expect(stale).toContain("Cancel the act and propose it again.");
-      expect(await item()).toMatchObject({ label: expect.stringMatching(/^Cancel the override act, which is out of date: /),
-        detail: "Something it depends on changed since it was proposed. Cancel it, and propose it again if it is still needed." });
+      expect(await item()).toMatchObject({ act: "Decide on the override act", sentence: expect.stringMatching(/^Decide on the override act: /) });
     } finally {
       await state.db!.query(`update projects set name = $1 where id = $2`, [before, state.project]);
       await rpc("cancel_god_act", [d.act_id, U.stephen, randomUUID()]);
