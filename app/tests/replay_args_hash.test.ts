@@ -96,7 +96,7 @@ describe("the database compares the request's hash", () => {
     });
   });
 
-  it("connector_replay has the same rule, and keeps its rule of the job (review M-3)", async () => {
+  it("connector_replay has the same rule, and keeps its rules of the operation, the actor and the job (review M-3)", async () => {
     const r = randomUUID(), job = randomUUID(), old = randomUUID();
     const resp = { status: "stored", job_id: job };
     await db.query(`with h as materialized (select set_config('request.headers', $4, true) as s)
@@ -107,6 +107,9 @@ describe("the database compares the request's hash", () => {
     await expect(call("connector_replay", [r, "connector_result", U.stephen, job], HDR(B))).rejects.toThrow(
       /ERR_CONFLICT: \[core:invariant\] .*request id already used for another operation/);
     await expect(call("connector_replay", [r, "connector_result", U.stephen, randomUUID()], HDR(A))).rejects.toThrow(/ERR_CONFLICT/);
+    // the same id for another operation (a failure after a recorded result) or by another user (review of fd579988a, L-2)
+    await expect(call("connector_replay", [r, "connector_fail", U.stephen, job], HDR(A))).rejects.toThrow(/ERR_CONFLICT/);
+    await expect(call("connector_replay", [r, "connector_result", U.demo, job], HDR(A))).rejects.toThrow(/ERR_CONFLICT/);
     await db.query(`insert into request_log (request_id, operation, actor_id, response) values ($1, 'connector_result', $2, $3::jsonb)`, [old, U.stephen, JSON.stringify(resp)]);
     expect(await call("connector_replay", [old, "connector_result", U.stephen, job], HDR(B))).toEqual(resp);   // a row with no hash
   });
@@ -165,13 +168,17 @@ describe("the request's hash (requestSha256)", () => {
     expect(h({ a: 1 }, "http://x/api/v1/p/%31/q")).toBe(h({ a: 1 }, "http://x/api/v1/p/1/q"));
   });
 
-  it("counts a body too deep for the canonical form by its bytes, and does not throw (review L-5)", () => {
-    const deep = new TextEncoder().encode("[".repeat(20000) + "]".repeat(20000));
-    const deep2 = new TextEncoder().encode("[".repeat(20001) + "]".repeat(20001));
+  it("counts a body too deep for the canonical form by its bytes, and does not throw (review L-5; review of fd579988a, L-1)", () => {
+    // a JSON object, so the canonical form reads it and its recursion stops; an array would count by its bytes before that
+    const deepObject = (n: number) => new TextEncoder().encode('{"a":' + "[".repeat(n) + "]".repeat(n) + "}");
+    const deep = deepObject(20000), deep2 = deepObject(20001);
     const a = requestSha256("POST", "http://x/api/v1/p", deep);
-    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    const byBytes = (b: Uint8Array) => createHash("sha256").update(canonicalJson([HASH_FORM, "POST", "/api/v1/p", [], { bytes_sha256: createHash("sha256").update(b).digest("hex") }])).digest("hex");
+    expect(() => canonicalJson(JSON.parse(new TextDecoder().decode(deep)))).toThrow();   // the body is too deep for the canonical form
+    expect(a).toBe(byBytes(deep));                                                         // so the catch counts it by its bytes
     expect(requestSha256("POST", "http://x/api/v1/p", deep)).toBe(a);
-    expect(requestSha256("POST", "http://x/api/v1/p", deep2)).not.toBe(a);
+    expect(requestSha256("POST", "http://x/api/v1/p", deep2)).toBe(byBytes(deep2));
+    expect(byBytes(deep2)).not.toBe(a);
   });
 });
 
@@ -190,7 +197,9 @@ describe("key routes (ADR-010 point 6): the hash holds no key", () => {
 
   it("a body of a key route that is not a JSON object gives no hash, because its bytes would hold the key (review L-3)", () => {
     const bytes = (s: string) => new TextEncoder().encode(s);
-    for (const b of ["sk-raw-key", '["sk-in-an-array"]', '"sk-a-string"', "[".repeat(20000) + "]".repeat(20000)]) {
+    for (const b of ["sk-raw-key", '["sk-in-an-array"]', '"sk-a-string"', "[".repeat(20000) + "]".repeat(20000),
+      // a JSON object too deep for the canonical form: the catch gives no hash (review of fd579988a, L-1)
+      '{"key":"sk-deep","a":' + "[".repeat(20000) + "]".repeat(20000) + "}"]) {
       expect(requestSha256("POST", "http://x/api/v1/keys", bytes(b)), b.slice(0, 20)).toBeNull();
     }
     expect(requestSha256("POST", "http://x/api/v1/keys", new Uint8Array())).toMatch(/^[0-9a-f]{64}$/);

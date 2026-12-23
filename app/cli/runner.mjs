@@ -330,6 +330,12 @@ export const falseConditions = (c) => [c && !c.loginIsAgent && "login_not_agent_
 /** The work item state of a step. */
 const stateOf = (step) => (MERGE_STEPS[step].stops ? "stopped" : MERGE_STEPS[step].done ? "done" : MERGE_STEPS[step].waits ? "waiting_on_request" : "working");
 
+/** The key of the request id of a report: the step, the count of the earlier reports and the text. A retry after a lost answer
+ *  sends the same text, so it gets the same id and the first answer. The same step with another text (not_pushed or open_only
+ *  for another cause) gets a new id, because the server refuses an id used again with other inputs (migration 0230; review of
+ *  fd579988a, L-4). */
+export const reportIdKey = (step, seq, progress) => JSON.stringify(["report", step, seq, progress]);
+
 /** Reports a step of a work item after reading the stop switch, once for each step. Gives the refusal when the runner may not
  *  write, else null. A step that ends the work item finishes it only after the API writes its report. */
 async function reportStep(r, h, step, extra = "") {
@@ -338,7 +344,7 @@ async function reportStep(r, h, step, extra = "") {
   if (refusal) return refusal;
   const progress = progressOf(step, h, extra);
   h.reportSeq = h.reportSeq ?? 0;
-  await r.api.report(h.item.id, stateOf(step), progress, idFor(h, `report:${step}:${h.reportSeq}`));
+  await r.api.report(h.item.id, stateOf(step), progress, idFor(h, reportIdKey(step, h.reportSeq, progress)));
   h.reportSeq += 1;
   h.reported = step;
   if (MERGE_STEPS[step].done || MERGE_STEPS[step].stops) await finish(r, h);

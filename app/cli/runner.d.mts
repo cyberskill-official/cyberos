@@ -61,6 +61,8 @@ export function falseConditions(c: Conditions | null): string[];
 export function deliver(r: Runner, h: Held): Promise<Outcome>;
 export function capRequest(r: Runner, self: Awaited<ReturnType<RunnerApi["self"]>>): Promise<string[]>;
 export function startRunner(r: Runner): Promise<void>;
+/** The key of the request id of a report: the step, the count of the earlier reports and the text (review of fd579988a, L-4). */
+export function reportIdKey(step: string, seq: number, progress: string): string;
 export function runnerTick(r: Runner): Promise<{ claimed: WorkItem | null; outcome?: Outcome }>;
 export function readRunnerConfig(path: string): RunnerConfig;
 export function checkRunnerConfig(c: unknown): RunnerConfig;

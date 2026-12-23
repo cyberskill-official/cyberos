@@ -40,7 +40,7 @@ import { GET as requestRoute } from "@/app/api/v1/requests/[requestId]/route";
 import { POST as withdrawalRoute } from "@/app/api/v1/requests/[requestId]/withdrawal/route";
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
 import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
-  reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
+  reportIdKey, reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
 import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, grantCovers, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
 import { checkKillAll, dotGit, godList, KILL_CHECK_MARK, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
@@ -1000,6 +1000,15 @@ describe("review round of bb06f8cb6: the agent's process group, report ids, deli
     const pid = Number(readFileSync(pidFile, "utf8"));
     await new Promise((r) => setTimeout(r, 300));
     expect(() => process.kill(pid, 0)).toThrow();
+  });
+
+  it("L-4 of fd579988a: the id of a report follows its text: the same text gets the same id, another text of the same step a new one", () => {
+    const a = reportIdKey("not_pushed", 3, "[runner:not_pushed] Auto-merge is still on for a failed required check.");
+    expect(reportIdKey("not_pushed", 3, "[runner:not_pushed] Auto-merge is still on for a failed required check.")).toBe(a);
+    expect(reportIdKey("not_pushed", 3, "[runner:not_pushed] Auto-merge is still on for a head with no clean review.")).not.toBe(a);
+    expect(reportIdKey("open_only", 3, "[runner:open_only] False: no_kit_function.")).not.toBe(reportIdKey("open_only", 3, "[runner:open_only] False: login_not_agent_account."));
+    expect(reportIdKey("not_pushed", 4, "[runner:not_pushed] Auto-merge is still on for a failed required check.")).not.toBe(a);
+    expect(readFileSync(join(__dirname, "..", "..", "cli", "runner.mjs"), "utf8")).toMatch(/idFor\(h, reportIdKey\(step, h\.reportSeq, progress\)\)/);
   });
 
   it("M-2: a step reported again after another step is a new write (A, B, A gives three reports)", async () => {
