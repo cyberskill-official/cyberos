@@ -5,6 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
+import { noAnswer } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 import { attestationStatements, type Runtime } from "@/ui/attestation";
 import { when } from "@/ui/ItemList";
@@ -87,7 +88,9 @@ export function PairingCode({ primary = false, open = null, paired = null, readI
       setCode({ code: r.data.code as string, deadline: codeDeadline(from, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
       s.say("Pairing code issued, valid for 10 minutes.", { refresh: true });
     } else {
-      if (r.status !== 0) firstSent.current = null;   // an answered refusal: the next send is a new code, so it counts anew (round 2, L-1)
+      // an answered refusal: a later code counts from its own send (round 2, L-1). In doubt the next send has the same id, and its
+      // replay gives issued_before with no code (review of a64cd8a33, L-5)
+      if (!noAnswer(r)) firstSent.current = null;
       s.fail(refusal(r, "No code: "));
     }
     setBusy(false);

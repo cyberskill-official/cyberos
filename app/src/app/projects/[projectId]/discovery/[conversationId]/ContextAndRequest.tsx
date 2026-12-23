@@ -11,7 +11,7 @@ import type { FailureReason } from "@/domain/connector";
 import type { CloudFailureReason } from "@/domain/providers";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
-import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, refusalPausedReason, type Resp } from "@/ui/outcomes";
+import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, noAnswer, refusalPausedReason, type Resp } from "@/ui/outcomes";
 import { RESULT_UNKNOWN_RELOAD, refusal, resultUnknown } from "@/ui/refusal";
 import { sha } from "@/ui/Panel";
 
@@ -95,9 +95,9 @@ export const failedText = (reason: string | null, identity = false): string =>
  *  does not say "waiting" with no sign that it lost contact (REC-AUDIT-005 db-discovery-ai-3#1). */
 export async function pollJob(jobId: string, d: { call: (url: string) => Promise<Resp>; setJob: SetJob; lost?: (r: Resp) => void; contact?: (answered: boolean) => void }): Promise<boolean> {
   const r = await d.call(`/api/v1/inference/jobs/${jobId}`);
-  if (r && !r.ok && r.status > 0 && r.status < 500) { d.lost?.(r); d.setJob(() => null); return false; }
-  d.contact?.(!!r?.ok);
-  if (!r?.ok) return true;
+  if (r && !r.ok && !noAnswer(r)) { d.lost?.(r); d.setJob(() => null); return false; }
+  d.contact?.(!noAnswer(r));
+  if (!r || noAnswer(r)) return true;   // a read with a cut body is no answer too: poll again (review of a64cd8a33, M-1)
   const v = r.data as JobView; d.setJob((cur) => nextJob(cur, v));
   return !FINAL.includes(v.state);
 }
@@ -112,7 +112,8 @@ export async function cancelRequest(jobId: string, d: { call: (url: string, body
   const r = await d.cancel(jobId);
   const j = await d.call(`/api/v1/inference/jobs/${jobId}`);
   if (j?.ok) { const v = j.data as JobView; d.setJob((cur) => nextJob(cur, v)); } else if (r?.ok) d.setJob(asCancelled);
-  if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));
+  // after a cut answer the read above can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)
+  if (r?.ok) d.say("Request cancelled."); else d.fail(resultUnknown(r) ? RESULT_UNKNOWN_RELOAD : refusal(r, "Not cancelled: "));
 }
 
 /** The conversation's request in flight as the page read it (REC-AUDIT-005 db-discovery-ai-2#1, db-discovery-ai-3#0): followed and
@@ -195,8 +196,6 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const add = () => guard(async () => {
     s.begin();
     const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, key: "context-add", stateful: true, body: { refType, refId } });
-    // a stateful call: after a new read of the page the next press has a new id, so the unknown result asks only for a reload
-    if (resultUnknown(r)) { s.fail(RESULT_UNKNOWN_RELOAD); return; }
     if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
     const b = r.data as { selection_id: string; content_sha256: string };
     setSelections((cur) => [...cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 }]); s.say(`Selected ${refType}:${refId} as context.`);

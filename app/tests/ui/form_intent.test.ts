@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { composeOutcome, gate2Refusal, inferenceSettled, intentIds, intentSender } from "@/ui/outcomes";
 import { keepsLoaded } from "@/app/projects/[projectId]/discovery/[conversationId]/Discovery";
+import { cancelRequest, pollJob } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import { ID_USED_AGAIN, RESULT_UNKNOWN, RESULT_UNKNOWN_RELOAD, idUsedAgain, refusal, refusalSentence, resultUnknown } from "@/ui/refusal";
 import { defaultVersion } from "@/ui/announce";
 import { createRequire } from "node:module";
@@ -349,9 +350,32 @@ describe("a success whose body cannot be read, in one place for each screen (rev
     expect(keepsLoaded(mapped)).toBe(true);
     expect(keepsLoaded({ status: 422, data: { error: "X" } })).toBe(false);
   });
-  it("context-add is stateful: its unknown result asks only for a reload", () => {
-    const code = readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest.tsx"), "utf8");
-    expect(code).toMatch(/key: "context-add", stateful: true[^\n]*\n[^\n]*\n\s*if \(resultUnknown\(r\)\) \{ s\.fail\(RESULT_UNKNOWN_RELOAD\); return; \}/);
+  it("a stateful call's unknown result (reloadOnly) gives the reload words in each refusal branch (review of a64cd8a33, L-1)", () => {
+    const cut = { ok: false, status: 201, data: null };
+    expect(refusalSentence({ ...cut, reloadOnly: true })).toBe(RESULT_UNKNOWN_RELOAD);
+    expect(refusalSentence(cut)).toBe(RESULT_UNKNOWN);
+    expect(words(refusal({ ...cut, reloadOnly: true }, "Assumption not confirmed: "))).toBe(RESULT_UNKNOWN_RELOAD);
+  });
+  it("cancel after a cut answer: the read can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)", async () => {
+    const said: ReactNode[] = [];
+    await cancelRequest("j1", { call: async () => ({ ok: true, status: 200, data: { id: "j1", state: "cancelled" } }), setJob: () => undefined,
+      say: (m) => said.push(m), fail: (m) => said.push(m), cancel: async () => ({ ok: false, status: 200, data: null }) });
+    expect(said).toEqual([RESULT_UNKNOWN_RELOAD]);
+  });
+  it("a poll whose body was cut is no answer: it polls again and reads no body (review of a64cd8a33, M-1)", async () => {
+    let set = 0;
+    expect(await pollJob("j1", { call: async () => ({ ok: true, status: 200, data: null }), setJob: () => { set += 1; } })).toBe(true);
+    expect(set).toBe(0);
+  });
+  it("one definition of no answer: no screen module compares a status with 0 or 500 itself (review of a64cd8a33, M-1)", () => {
+    const own = modules().flatMap((rel) => readFileSync(join(SRC, rel), "utf8").split("\n").map((l, i) => ({ rel, i, l })))
+      .filter(({ l }) => !/^\s*(\*|\/\/)/.test(l) && /status\s*(===|!==|>=|>|<=|<)\s*(0|500|499)\b/.test(l))
+      .map(({ rel, l }) => `${rel}: ${l.trim().slice(0, 40)}`);
+    expect(own).toEqual([
+      "ui/outcomes.ts: !r || typeof r.status !== \"number\" || r.",   // noAnswer itself
+      "ui/refusal.tsx: if (!r || r.status === 0) return \"The se",     // the sentence for no answer at all
+      "ui/refusal.tsx: if (!r || r.status === 0 || resultUnknow",   // no detail when there is no body
+    ]);
   });
   it("no screen sends a write around intentSender, except the two key saves, which run() checks", () => {
     // api() with a body (a write) or fetch() straight from a screen module would not get the ok-false result of intentSender

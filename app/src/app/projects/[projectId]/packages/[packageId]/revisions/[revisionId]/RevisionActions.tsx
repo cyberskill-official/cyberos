@@ -138,7 +138,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
         {member && rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary && !firstOpen ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, key: "ready", body: { subjectSha256: subject } },
-          // a 422 (blocked) is an answer that the screen received: it ends the intent, so a click after a fix sends a new request (R2-L2)
+          // a 422 (blocked) is a refusal that the server stores under the id: it ends the intent, also after a lost answer, so a click
+          // after a fix sends a new request (R2-L2; review of a64cd8a33, H-1)
           "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
       </section>

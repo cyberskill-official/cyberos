@@ -11,8 +11,8 @@ import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest, type ContextSelection, type OpenJob } from "./ContextAndRequest";
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
-import { applyDisabled, type Resp } from "@/ui/outcomes";
-import { idUsedAgain, refusal, resultUnknown } from "@/ui/refusal";
+import { applyDisabled, noAnswer, type Resp } from "@/ui/outcomes";
+import { idUsedAgain, refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
 
@@ -32,7 +32,7 @@ export const applyCall = (aiId: string | null, content: Record<string, unknown>)
  *  text is filed as a manual proposal (sm-h3 review). */
 export const loadedToApply = (loaded: string | null, listed: Array<{ id: string }>) => (loaded && listed.some((x) => x.id === loaded) ? loaded : null);
 /** Whether the loaded id stays after an apply: only when the apply got no answer, so the retry replays the same apply (round 3, H-1). */
-export const keepsLoaded = (answer: { status: number; data?: unknown } | null | undefined) => !answer || answer.status === 0 || resultUnknown(answer);
+export const keepsLoaded = (answer: { status: number; data?: unknown } | null | undefined) => noAnswer(answer ?? null);
 
 export function Discovery({ conversationId, draftId, draftVersion, aiState, missing = null, pausedReason = null, selections = [], proposals = [], openJob = null }: {
   conversationId: string; draftId: string; draftVersion: number;
@@ -152,7 +152,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     s.begin();
     const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, key: `proposal-discard:${x.id}`, body: {} });
     if (r.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
-    else { s.fail(refused("Not discarded", r)); if (r.status !== 0) router.refresh(); }   // only an answer refreshes (H-1)
+    else { s.fail(refused("Not discarded", r)); if (!noAnswer(r)) router.refresh(); }   // only an answer refreshes (H-1; review of a64cd8a33, L-2)
   });
 
   // the one primary act (REQ-UI-04; F-UX-01): an open question's answer first (the queue's question item); else the proposal waiting:

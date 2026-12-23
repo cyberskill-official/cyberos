@@ -68,7 +68,9 @@ export function gate2Refusal(r: Resp, cited: string, current: string | null): Ga
 // ---------- responses the client must classify before rendering (F-056) ----------
 /** A route response as the shared api() helper returns it. A request that got no answer is status 0 from api() itself, or null
  *  where a caller still wraps it in `.catch(() => null)`; @/ui/refusal words both the same way. */
-export type Resp = { ok: boolean; status: number; data: unknown } | null;
+/** `reloadOnly`: useAction sets it on a stateful call whose result is not known; the next press of that call can send a new id,
+ *  so the screen asks only for a reload (refusalSentence). */
+export type Resp = { ok: boolean; status: number; data: unknown; reloadOnly?: boolean } | null;
 const field = (d: unknown, k: string): string | undefined => (d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined);
 
 /** A captured inference request body (202 queued, 402 cap, 423 unavailable or paused) carries the request and the allowance. */
@@ -109,14 +111,32 @@ export const intentRequest = (prev: { key: string; id: string } | null, key: str
 export const noAnswer = (r: { ok?: boolean; status?: number; data?: unknown } | null): boolean =>
   !r || typeof r.status !== "number" || r.status === 0 || r.status >= 500 || resultUnknown(r);
 
+/** The refusals that the server stores under the request id and sends with an `error` (a STALE answer). Only codes that a screen
+ *  can get are here. agent:runner_spend_refused is stored too, but only the runner CLI gets it, so no screen needs it. */
+export const STORED_REFUSAL_CODES: readonly string[] = ["god:statement_stale", "agent:request_stale"];
+
+/** Did the server store this refusal under the request id, so that the same id gives it again (REQ-UI-03 (7): "a success, or a
+ *  refusal that the server stores under the id")? A stored refusal comes with a string `status` and no `error`, or with a code of
+ *  STORED_REFUSAL_CODES. A refusal that the server did not store comes with an `error` (a thrown refusal, or a route that adds
+ *  `error`). tests/ui/stored_refusal.test.ts finds each stored refusal in the schema and holds this mark (T-STATE02-08, review of
+ *  a64cd8a33, H-1). */
+export function storedRefusal(r: { ok?: boolean; status?: number; data?: unknown } | null): boolean {
+  if (!r || r.ok || noAnswer(r) || !r.data || typeof r.data !== "object") return false;
+  const d = r.data as Record<string, unknown>;
+  if (typeof d.status === "string" && d.error === undefined) return true;
+  return STORED_REFUSAL_CODES.some((c) => d.reason === c || (typeof d.message === "string" && d.message.startsWith(`[${c}]`)));
+}
+
 /** An action area's request ids, one per intent (REC-AUDIT-005 db-delivery-2#5, review round 1): with one intent per area, A sent
  *  with no answer (but committed), then B succeeding, gave the retry of A a new id and recorded it twice.
- *  `settle(key, r, own)` holds the rule of REQ-UI-03 (7) (T-STATE02-08, reviews of ee682482c H-2 and 828bbf16a H-1):
+ *  `settle(key, id, r, own)` holds the rule of REQ-UI-03 (7) (T-STATE02-08, reviews of ee682482c H-2 and 828bbf16a H-1):
  *  - After a send with no answer (noAnswer), the intent is in doubt: the server may have recorded it.
  *  - No answer never ends an intent, also when the call gives its own `settled`.
- *  - An intent in doubt ends only on a success with a body, on the conflict of an id used again, or on its own `settled`. A later
- *    refusal (401, 403, 422, 429 ...) says nothing about the first send, so the id stays for the next press.
- *  - An intent not in doubt ends on each answer that the screen received, a stored refusal included (already_decided, blocked).
+ *  - An intent in doubt ends only on a success with a body, on a refusal that the server stored under the id (storedRefusal), on
+ *    the conflict of an id used again, or on its own `settled`. Another refusal (401, 403, 422, 429 ...) says nothing about the
+ *    first send, so the id stays for the next press.
+ *  - An intent not in doubt ends on each answer that the screen received.
+ *  - An answer for an id that is not the intent's id now (a late answer of an earlier send) changes nothing.
  *  `answered(key, true)` ends an intent directly. */
 export function intentIds(fresh: () => string) {
   const ids = new Map<string, string>(); const doubt = new Set<string>();
@@ -124,10 +144,11 @@ export function intentIds(fresh: () => string) {
   return {
     id: (key: string): string => { let id = ids.get(key); if (id === undefined) ids.set(key, (id = fresh())); return id; },
     answered: (key: string, ok: boolean) => { if (ok) end(key); },
-    settle: (key: string, r: { ok: boolean; status?: number; data?: unknown }, own?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean) => {
+    settle: (key: string, id: string, r: { ok: boolean; status?: number; data?: unknown }, own?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean) => {
+      if (ids.get(key) !== id) return;   // the intent already ended, and a new id was given (review of a64cd8a33, L-3)
       if (idUsedAgain(r)) return end(key);
       if (noAnswer(r)) { doubt.add(key); return; }   // also with an own settled: no answer is never an end
-      if (own ? own(r) : !doubt.has(key) || r.ok) end(key);
+      if (own ? own(r) : !doubt.has(key) || r.ok || storedRefusal(r)) end(key);
     },
   };
 }
@@ -163,7 +184,7 @@ export function intentSender<R extends { ok: boolean }>(intents: ReturnType<type
       ? await fetcher(`${c.url}${c.url.includes("?") ? "&" : "?"}requestId=${encodeURIComponent(id)}`, undefined, c.method ?? "POST")
       : await fetcher(c.url, { ...c.body, requestId: id }, c.method ?? "POST");
     // the rule of intentIds.settle: in doubt after no answer; the conflict ends the intent (T-STATE02-08)
-    intents.settle(key, r as unknown as { ok: boolean; status?: number; data?: unknown }, c.settled);
+    intents.settle(key, id, r as unknown as { ok: boolean; status?: number; data?: unknown }, c.settled);
     // a success whose body cannot be read is no success for the screen: `ok: false` sends each caller to its refusal branch, which
     // shows RESULT_UNKNOWN, and no caller reads a null body after `ok` (review of 828bbf16a, H-2)
     return resultUnknown(r as unknown as { status?: number; data?: unknown }) ? { ...r, ok: false } : r;

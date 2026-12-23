@@ -183,7 +183,9 @@ export const defaultVersion = (c: { key?: string }, stateful: boolean | undefine
  *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
  *  click no longer records twice. `run(call, ok)` sends one request. A call given as `{ url, body }` gets one request id per intent.
  *  intentIds.settle (outcomes.ts) says when the intent ends. A request already started (a promise) is sent as it is. A success
- *  whose answer did not arrive in full is announced with RESULT_UNKNOWN and does not refresh the page. Success announces `ok` (a sentence, or one made from the result) and refreshes the page; a refusal, or no answer, is announced with the area's lead (`opt.lead` per call,
+ *  whose answer did not arrive in full does not refresh the page. It is announced with RESULT_UNKNOWN_RELOAD for a stateful call
+ *  or a promise, else with RESULT_UNKNOWN. Success announces `ok` (a sentence, or one made from the result) and refreshes the
+ *  page; a refusal, or no answer, is announced with the area's lead (`opt.lead` per call,
  *  `opt.fail` for a refusal worded by the caller), and refreshes the page only when `opt.refreshAfter(r)` says the state the screen
  *  showed has changed (a refusal naming a newer state). `guard(f)` keeps the area busy around an action with its own handling (a stale
  *  decision, an export, a download, a navigation). Render `region` where the messages belong. `send(call)` sends one request with
@@ -197,7 +199,11 @@ export function useAction(o: { lead?: string } = {}) {
   // A ref is not necessary, because no render reads it.
   const readId = useContext(PageReadContext);
   const [changed] = useState(() => ({ n: 0 }));
-  const send = useCallback(({ stateful, ...c }: ActionCall) => sendIntent({ ...c, version: c.version ?? defaultVersion(c, stateful, readId, changed.n) }), [sendIntent, readId, changed]);
+  // a stateful call whose result is not known gets `reloadOnly`, so each refusal branch gives the reload words (review of a64cd8a33, L-1)
+  const send = useCallback(async ({ stateful, ...c }: ActionCall): Promise<ApiResult & { reloadOnly?: boolean }> => {
+    const r = await sendIntent({ ...c, version: c.version ?? defaultVersion(c, stateful, readId, changed.n) });
+    return stateful && resultUnknown(r) ? { ...r, reloadOnly: true } : r;
+  }, [sendIntent, readId, changed]);
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
   const { leaving, leave } = useLeaving();
   const guard = <T,>(f: () => Promise<T>): Promise<T> => guarded(setPending, f);

@@ -65,7 +65,7 @@ export const RESULT_UNKNOWN_RELOAD = "The server's answer did not arrive in full
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
-  if (resultUnknown(r)) return RESULT_UNKNOWN;
+  if (resultUnknown(r)) return r.reloadOnly ? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN;
   if (idUsedAgain(r)) return ID_USED_AGAIN;
   // a module refusal (`[module:<code>]` first in the message, REQ-MOD-03): its declared sentence and who clears it, read before the
   // team codes, which share the name not_owner; the code stays in the detail (DEC-248 clause 4)

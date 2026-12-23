@@ -94,6 +94,7 @@ describe("the discovery page offers every stored AI proposal, and applying one e
     for (const status of [200, 409, 422, 403]) expect(keepsLoaded({ status, data: { status: "x" } })).toBe(false);   // any answer ends the loaded proposal
     expect(keepsLoaded({ status: 0 })).toBe(true); expect(keepsLoaded(null)).toBe(true);     // no answer: the retry sends the same id
     expect(keepsLoaded({ status: 201, data: null })).toBe(true);   // a success with no readable body is no answer (review of 828bbf16a, H-2)
+    expect(keepsLoaded({ status: 504, data: { error: "GATEWAY_TIMEOUT" } })).toBe(true);   // a 5xx: the server may have applied it (review of a64cd8a33, M-1)
     as(U.demo);
     const r = await apply(newer.id, applyCall(newer.id, { intent: "the newer one, edited by the member" }).body);
     expect(r.status).toBe(200); expect(r.body.proposal_status).toBe("applied");
