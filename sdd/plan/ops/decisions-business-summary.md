@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-558)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-559)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 356 quy tắc, 6 bảo mật, 153 ghi nhận, 43 kỹ thuật nội bộ. 229 mục còn hiệu lực, 202 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 357 quy tắc, 6 bảo mật, 153 ghi nhận, 43 kỹ thuật nội bộ. 230 mục còn hiệu lực, 202 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3653,6 +3653,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Ngày 24/12 lúc 00:05, bạn duyệt Gate 1 trên commit 121abaf0d (chế độ một người), nên spec v0.48, plan v0.52 và tasks v0.53 có hiệu lực. Việc xây mới: T-STATE02-09 và T-OWNER01-04, mỗi việc là một PR nguy hiểm cần bạn duyệt.
 - Rủi ro: sáu nút vẫn có thể gây nhầm trong trường hợp hiếm; một agent vừa nhận lệnh cho phép có thể bị từ chối một lần; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-559 - Tải lại trang: màn hình chỉ mời bấm lại
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (đã quyết, chưa xây xong)
+- Chuyện gì: Khi câu trả lời của máy chủ bị mất, màn hình mời bấm lại hoặc tải lại trang. Tải lại trang làm biểu mẫu quên lần gửi đầu, nên 30 nút có thể ghi bản thứ hai nếu người dùng nhập lại và bấm. Văn bản đã duyệt hứa biểu mẫu giữ mã lần gửi cho tới khi có câu trả lời, nhưng mã chưa làm vậy. Ngày 24/12 lúc 00:05, bạn chọn "Chỉ mời bấm lại (Recommended)".
+- Đã quyết: Màn hình chỉ nói "hãy bấm lại", không mời tải lại trang. Văn bản ghi rằng tải lại trang kết thúc lần gửi, và sau khi tải lại thì người dùng xem bản đầu đã có chưa. Bản sửa đổi v0.40 ghi văn bản; việc xây là một câu trên màn hình và phép thử của nó.
+- Rủi ro: ai tự tải lại trang rồi bấm vẫn có thể ghi bản thứ hai (nặng nhất: một mục sửa ở lại mãi trong sổ GOD, một việc AI tốn thêm tiền); một lời hứa của văn bản đã duyệt được sửa.
+- Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau. Lợi: có thể cho trình duyệt nhớ lần gửi qua tải lại. Hại: đổi cơ chế chung của mọi biểu mẫu.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
