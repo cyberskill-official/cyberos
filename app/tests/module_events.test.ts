@@ -427,7 +427,7 @@ describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-01
     // writers of 0147 before their first write (tests/god_grants.test.ts), by 0148's act functions: propose_god_act and
     // approve_god_act whole, use_god_act in its shared form, each before its first row lock or write (ADR-015 point 2), and by
     // 0149's record_god_restore before it reads the head it appends after
-    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "correct_god_entry", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "retire_service_identity", "revoke_direction_token", "revoke_god", "rotate_service_credential", "set_answerable_person", "use_god_act"]);   // 0150: not pair_device, which takes it only through use_god_act (review5 low 5); T-GOD02-09 adds three
+    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "correct_god_entry", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "recover_owner", "retire_service_identity", "revoke_direction_token", "revoke_god", "rotate_service_credential", "set_answerable_person", "use_god_act"]);   // 0150: not pair_device, which takes it only through use_god_act (review5 low 5); T-GOD02-09 adds three
   });
   it("publish_event reads the module's state after it takes the stream's lock (review round 2, H1)", () => {
     const body = functionBodies.get("publish_event")!;

@@ -430,6 +430,9 @@ export const GOD_NOT_A_RULE_CODES = {
   "sdd:run_not_of_project": "The run named is not a run manifest of this project.",
   // T-AGT01-02 (REQ-INB-02): raise_request refuses a person's dangerous_merge request. A fact, so no act sets it aside
   "core:merge_request_not_agent": "Only an agent account asks for a dangerous merge, for the pull request of its runner.",
+  // T-OWNER01-03 (ADR-015 point 2): a change of the owner, a GOD change or a GOD delete waited for the other writes, and the wait
+  // ended (owner_lock). A fact, so no act sets it aside; the person tries again
+  "core:owner_lock_busy": "All other writes must stop while this runs, and they did not stop in time.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
 /** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the

@@ -1,7 +1,8 @@
 // POST /api/v1/admin/owner/handover {userId, requestId} — the current S hands the organization owner role to an admitted person
 // (REQ-DIST-14, AC-64; migration 0110). 200 moved · 403 `god:not_owner`, not the current S (raised, never set aside: T-GOD02-04a review round 1, H3) · 422 the person refused (not admitted, oneself, not a
 // person, failing the first owner's identity checks); a refusal answers `god:not_owner` in `reason` and its state in `cause`
-// (T-GOD02-04c, DEC-403), and changes nothing.
+// (T-GOD02-04c, DEC-403), and changes nothing. 409 `core:owner_lock_busy` when the other writes did not stop in time (T-OWNER01-03):
+// nothing changed, and the person tries again.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { HANDOVER_REFUSALS, handOverOrgAdmin, requireUuid } from "@/domain/membership";

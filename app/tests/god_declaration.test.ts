@@ -1201,6 +1201,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "runner_of_actor#1": "runners", "runner_refuse#1": "runners", "set_runner#1": "service_identities", "set_runner#2": "runners",
       "set_runner#3": "profiles", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
       "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
+      "owner_lock#1": "org_admins", "approve_god_act#2": "org_admins",   // T-OWNER01-03
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);

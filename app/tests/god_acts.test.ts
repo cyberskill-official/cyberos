@@ -624,10 +624,11 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const use = def.indexOf("perform use_god_act(");
     const owner = def.indexOf("lock table installation_settings in exclusive mode");
     expect([owner > 0, owner < lock, lock < use, use < def.indexOf("perform set_config('cyberos.god_act_fn'")]).toEqual([true, true, true, true]);
-    // the condition of the owner lock is read once, and each lock is taken in one place, after the channel refusal. No path
-    // takes the GOD record's lock and then the owner lock (review of 0693992d5, L-A)
+    // the operation of the act alone gives the mode of the owner lock (T-OWNER01-03; ADR-015 point 2). It is read once, and each
+    // lock is taken in one place, after the channel refusal. No path takes the GOD record's lock and then the owner lock (review
+    // of 0693992d5, L-A)
     const count = (t: string) => def.split(t).length - 1;
-    expect([count("o.fn = 'hand_over_org_admin' and g.state = 'proposed'"), count("lock table installation_settings in exclusive mode"),
+    expect([count("v_owner := god_changes_owner((select g.operation from god_acts g where g.id = p_act));"), count("lock table installation_settings in exclusive mode"),
       count("pg_advisory_xact_lock(hashtextextended('god:record', 0))")]).toEqual([1, 1, 1]);
     // the channel guard comes first: a channel that is not a session, with no used act, is refused before any lock (review of
     // 5bfaf81b2, CI of PR #707); the use of a used act comes after both locks

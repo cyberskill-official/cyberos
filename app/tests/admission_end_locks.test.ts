@@ -77,10 +77,10 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
       const at = places(b, [/lock table installation_settings in exclusive mode;/, GOD_RECORD]);
       expect(increasing(at), fn).toBe(true);
     });
-  it("an act of hand_over_org_admin takes the owner lock before the GOD record's lock", () => {
-    // only for a party of a proposed act (review of c5448bb62, low 1)
-    expect(body("approve_god_act")).toMatch(/o\.fn = 'hand_over_org_admin' and g\.state = 'proposed' and p_actor is not null\s+and \(p_actor = coalesce\(g\.directing_user_id, g\.holder\) or p_actor = g\.holder or is_org_admin\(p_actor\)\)\) then\s+lock table installation_settings in exclusive mode;/);
-    expect(body("propose_god_act")).toMatch(/if v_unattended and op\.fn = 'hand_over_org_admin' then lock table installation_settings in exclusive mode; end if;/);
+  it("an act of an operation that can change the owner takes the table lock of the owner right after the owner lock", () => {
+    // the operation alone gives the mode (T-OWNER01-03; ADR-015 point 2); owner_handover.test.ts holds the rule for each function
+    for (const fn of ["approve_god_act", "propose_god_act"])
+      expect(body(fn), fn).toMatch(/perform owner_lock\(v_owner\);\s+if v_owner then lock table installation_settings in exclusive mode; end if;/);
   });
   it.each(["appoint_approver", "add_member", "designate_evidence_reviewer"])("%s locks the project, then the users row", (fn) => {
     const at = places(body(fn), [/from projects where id = p_project for update/, /from users where id = p_user for share/]);

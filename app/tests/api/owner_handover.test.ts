@@ -5,15 +5,21 @@
 // not admitted, a password, another identity, an unverified Google identity or one for another address, an AI or service
 // identity) names its state in `reason` and changes nothing; memberships, approvers, evidence reviewers and override holders stay.
 // Supabase provides auth.users and auth.identities; PGlite gets the stand-in tests/first_owner.test.ts uses.
+// T-OWNER01-03 (ADR-015 point 2): the owner lock. A static part reads each database function; a part in one session runs the acts one
+// after the other; the part in two sessions needs a real Postgres.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
+import { writeSync } from "node:fs";
 import { boot, as, req, res, state, serverMock } from "./_harness";
-import { U } from "../db";
+import { U, withSessions, type Session } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import { POST as handover } from "@/app/api/v1/admin/owner/handover/route";
 import { POST as admit } from "@/app/api/v1/admin/users/route";
 import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
 import { HANDOVER_REFUSALS } from "@/domain/membership";
+import { fromPostgres, type DomainError } from "@/domain/errors";
+import { refusalSentence } from "@/ui/refusal";
+import { callGraph, dynamicRead, ownerLockReport, reach, tokens, writers, type Fn } from "../_owner_lock";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 const rid = () => randomUUID();
@@ -145,5 +151,290 @@ describe("AC-64 the handover route", () => {
 
   it("a second current S row is refused by the index over all current rows", async () => {
     await expect(q(`insert into org_admins (user_id, created_by) values ($1, $1)`, [U.demo])).rejects.toThrow(/org_admins_one_current/);
+  });
+});
+
+/** The database functions with their bodies, from the database under test. */
+async function functions(): Promise<Fn[]> {
+  return (await q(`select p.proname as name, p.prosrc as src, p.prorettype in ('trigger'::regtype, 'event_trigger'::regtype) as trigger,
+      has_function_privilege('service_role', p.oid, 'EXECUTE') as service
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+    where n.nspname = 'public' and p.prokind = 'f' and l.lanname in ('sql', 'plpgsql') order by 1`)).rows as unknown as Fn[];
+}
+/** The functions that write with no owner lock, because they read no owner (manifest of revision v0.37, R4, point 7), and
+ *  export_snapshot, which writes nothing: its dynamic SQL is a read, so it takes only the maintenance half. */
+const NO_OWNER_LOCK = ["authorize_object_access", "connector_held_job", "export_snapshot", "own_upload", "resolve_paired_credential", "staged_attachment"];
+
+describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2)", () => {
+  it("the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper", () => {
+    const f = (name: string, src: string): Fn => ({ name, src, trigger: false, service: true });
+    const base = [f("is_org_admin", "select exists (select 1 from org_admins)"), f("owner_lock", "begin perform pg_advisory_xact_lock(1); end"),
+      f("maintenance_guard", "begin lock table maintenance_windows in row share mode; perform owner_lock(p); end"), f("helper", "begin return is_org_admin(p); end")];
+    const early = (src: string) => ownerLockReport([...base, f("x", src)]).get("x")!.early.length > 0;
+    expect(early("begin perform maintenance_guard(); if not is_org_admin(p) then raise exception 'x'; end if; end")).toBe(false);
+    expect(early("begin perform owner_lock(); select 1 from users for update; end")).toBe(false);
+    expect(early("begin if not is_org_admin(p) then raise exception 'x'; end if; perform owner_lock(); end")).toBe(true);
+    expect(early("begin if helper(p) then null; end if; perform maintenance_guard(); end")).toBe(true);
+    expect(early("declare v boolean := helper(p); begin perform maintenance_guard(); end")).toBe(true);
+    expect(early("begin select 1 from users for update; perform owner_lock(); end")).toBe(true);
+    expect(early("begin lock table installation_settings in exclusive mode; perform owner_lock(true); end")).toBe(true);
+    expect(early("begin if a then perform maintenance_guard(); end if; update users set email = 'x'; end")).toBe(true);
+    expect(early("begin if a then perform maintenance_guard(); else return; end if; update users set email = 'x'; end")).toBe(false);
+    expect(early("begin if a then perform maintenance_guard(); else perform owner_lock(); end if; update users set email = 'x'; end")).toBe(false);
+    expect(early("begin loop perform owner_lock(); end loop; end")).toBe(false);
+    expect(early("begin for r in select 1 loop perform owner_lock(); end loop; delete from users; end")).toBe(true);
+    const report = (src: string) => ownerLockReport([...base, f("x", src)]).get("x")!;
+    expect(report("begin perform owner_lock(); perform maintenance_guard(true); end").upgrade).toHaveLength(1);
+    expect(report("begin perform maintenance_guard(true); perform owner_lock(); end").upgrade).toEqual([]);
+    expect(report("begin perform owner_lock(); lock table maintenance_windows in exclusive mode; end").late).toHaveLength(1);
+  });
+
+  it("no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path", async () => {
+    const fns = await functions(); const report = ownerLockReport(fns); const writes = writers(fns);
+    const roots = [...new Set(fns.filter((f) => f.service && !f.trigger && writes.has(f.name)).map((f) => f.name))];
+    expect(roots.length).toBeGreaterThan(100);
+    expect(roots.filter((n) => !NO_OWNER_LOCK.includes(n) && report.get(n)!.early.length).map((n) => `${n}: ${report.get(n)!.early[0]}`)).toEqual([]);
+    // the functions with no owner lock do not ask if a person is the owner, directly or through a helper. (connector_held_job reads
+    // if an agent holds GOD; it makes no act of the owner.)
+    const g = callGraph(fns);
+    expect(NO_OWNER_LOCK.filter((n) => reach(g, n).has("is_org_admin"))).toEqual([]);
+  });
+
+  it("no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it", async () => {
+    const fns = await functions(); const report = ownerLockReport(fns);
+    expect([...report].filter(([, r]) => r.upgrade.length).map(([n, r]) => `${n}: ${r.upgrade[0]}`)).toEqual([]);
+    const locks = fns.filter((f) => /lock table installation_settings/i.test(f.src));
+    expect(locks.map((f) => f.name).sort()).toEqual(["approve_god_act", "cancel_owner_recovery", "first_owner", "hand_over_org_admin", "move_org_admin",
+      "propose_god_act", "recover_owner", "set_first_owner_email", "start_owner_recovery"]);
+    for (const f of locks) {
+      const src = f.src.replace(/--.*$/gm, "");
+      expect(src, f.name).toMatch(["approve_god_act", "propose_god_act"].includes(f.name)
+        ? /perform owner_lock\(v_owner\);\s+if v_owner then lock table installation_settings in exclusive mode; end if;/
+        : /perform maintenance_guard\(true\);\s+lock table installation_settings in exclusive mode;/);
+    }
+  });
+
+  it("the maintenance window's lock comes before the owner lock", async () => {
+    const report = ownerLockReport(await functions());
+    // create_direction_token has the owner lock first, as the task says, and use_god_act then takes the window's lock. The wait of
+    // the exclusive mode is shorter than the deadlock check, so the three can wait for a moment and no deadlock is reported.
+    expect([...report].filter(([, r]) => r.late.length).map(([n]) => n)).toEqual(["create_direction_token"]);
+  });
+
+  it("only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode", async () => {
+    const fns = await functions(); const g = callGraph(fns);
+    const text = new Map(fns.map((f) => [f.name, tokens(f.src).map((t) => t.v).join(" ")]));
+    // a write of the owner row, except the one field god_revoked_at, which is_org_admin does not read (revoke_god)
+    expect(text.get("is_org_admin")).not.toContain("god_revoked_at");
+    const owner = (n: string) => /\b(insert into|delete from|merge into) org_admins\b|\bupdate org_admins (?!set god_revoked_at = now \( \) where)/.test(text.get(n)!);
+    // the tables whose deleted row deletes an owner row with it, by a foreign key that cascades or by a set-null or set-default
+    const fks = (await q(`select c.confrelid::regclass::text as parent, c.conrelid::regclass::text as child from pg_constraint c
+      where c.contype = 'f' and c.confdeltype <> 'a' and c.confdeltype <> 'r'`)).rows as { parent: string; child: string }[];
+    const above = new Set(["org_admins"]);
+    for (const x of above) for (const k of fks) if (k.child === x) above.add(k.parent);
+    const removes = (n: string) => [...above].some((x) => new RegExp(`\\bdelete from ${x}\\b`).test(text.get(n)!));
+    // dynamic SQL that is no read can write each table
+    const dynamic = (n: string) => fns.some((f) => { const t = tokens(f.src); return f.name === n && t.some((x, i) => x.v === "execute" && !dynamicRead(t, i)); });
+    const ops = (await q(`select name, fn, god_changes_owner(name) as says from god_operations()`)).rows as { name: string; fn: string | null; says: boolean }[];
+    const can = ops.filter((o) => o.fn && [...reach(g, o.fn)].some((n) => owner(n) || removes(n) || dynamic(n))).map((o) => o.name).sort();
+    expect(can).toEqual(["god_change", "god_delete", "hand_over_org_admin"]);
+    expect(ops.filter((o) => o.says).map((o) => o.name).sort()).toEqual(can);
+  });
+});
+
+// The acts that the two-session test runs against a change of the owner. The first part runs them one after the other in one session,
+// so each run of the tests proves the calls. The second part needs two sessions.
+type Call = { what: string; sql: string; args: unknown[]; /** the refusal that a person who is no longer the owner gets */ refused?: RegExp };
+const sql = (fn: string, n: number) => `select ${fn}(${Array.from({ length: n }, (_, i) => `$${i + 1}`).join(", ")}) as r`;
+const owner = async () => (await q(`select user_id from org_admins where effective_to is null`)).rows[0]?.user_id as string | undefined;
+const one = { query: q } as unknown as Pick<Session, "query">;
+const run = async (c: Call, on: Pick<Session, "query"> = one) => (await on.query<{ r: Record<string, unknown> }>(c.sql, c.args)).rows[0].r;
+const hex = () => (rid() + rid()).replace(/-/g, "");
+/** One act of each kind by `s`, each on new records: behind the guard, and with the owner half only. */
+async function ownerActs(s: string): Promise<Call[]> {
+  const other = await person("other"); const far = new Date(Date.now() + 86_400_000).toISOString();
+  const agent = (await q(sql("register_service_identity", 7), [`lock-${rid().slice(0, 8)}`, other, false, far, hex(), s, rid()])).rows[0].r as { identity_id: string };
+  const cred = (await q(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, 'laptop', 'cli', $2, now() + interval '1 day') returning id`,
+    [other, hex()])).rows[0].id;
+  const guest = await person("guest", { admitted: false });
+  const mail = (await q(`select email from users where id = $1`, [guest])).rows[0].email;
+  return [
+    { what: "admit_user", sql: sql("admit_user", 4), args: [guest, mail, s, rid()], refused: /\[core:not_owner\]/ },
+    { what: "create_direction_token", sql: sql("create_direction_token", 6), args: [agent.identity_id, "lock-session", far, hex(), s, rid()], refused: /\[god:not_direction_maker\]/ },
+    { what: "revoke_paired_credential", sql: sql("revoke_paired_credential", 3), args: [cred, s, rid()], refused: /\[channel:not_credential_party\]/ },
+  ];
+}
+/** An act of a person who is not the owner. */
+const memberAct = (): Call => ({ what: "create_draft", sql: sql("create_draft", 4), args: [state.project, "During a change of the owner", U.demo, rid()] });
+/** A proposed GOD act of `holder`: the call that approves it. */
+async function proposed(holder: string, op: string, codes: string[], kind: string, id: string, args: Record<string, unknown> = {}): Promise<Call> {
+  const a = JSON.stringify(args);
+  const sha = (await q(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as d`, [op, kind, id, a])).rows[0].d;
+  const p = (await q(`select propose_god_act($1, $2::jsonb, $3, $4, $5, $6::jsonb, null, null, $7, $8) as r`, [op, JSON.stringify(codes), kind, id, sha, a, holder, rid()])).rows[0].r as { act_id: string; statement_sha256: string };
+  return { what: `the approval of ${op} on ${kind}`, sql: sql("approve_god_act", 4), args: [p.act_id, p.statement_sha256, holder, rid()] };
+}
+/** The changes of the owner `s`. `holder` holds GOD and is not the owner. */
+const CHANGES: Record<string, (s: string, holder: string) => Promise<Call>> = {
+  "a handover": async (s) => ({ what: "hand_over_org_admin", sql: sql("hand_over_org_admin", 3), args: [await person("lock.heir"), s, rid()] }),
+  "an owner recovery": async () => {
+    const heir = await person("lock.recovered"); const mail = (await q(`select email from users where id = $1`, [heir])).rows[0].email;
+    expect(await run({ what: "", sql: sql("start_owner_recovery", 4), args: [mail, "operator", "lock test", rid()] })).toMatchObject({ status: "started" });
+    return { what: "recover_owner", sql: sql("recover_owner", 2), args: [heir, rid()] };
+  },
+  "a GOD change of the owner row": async (s, holder) => proposed(holder, "god_change", ["core:range_ended_once", "god:not_owner"], "org_admins",
+    (await q(`select id from org_admins where effective_to is null and user_id = $1`, [s])).rows[0].id as string, { p_fields: { user_id: await person("lock.changed") } }),
+  "a GOD delete of a users row whose dependents hold the owner row": async (s, holder) =>
+    proposed(holder, "god_delete", ["C-26", "core:record_immutable", "god:not_owner"], "users", s),
+};
+/** Two new people: the owner, by a handover from the present owner, and another holder of GOD. */
+async function ownerAndHolder(): Promise<{ s: string; holder: string }> {
+  let now = await owner();
+  if (!now) { now = await person("lock.first"); await q(`insert into org_admins (user_id, created_by) values ($1, $1)`, [now]); }   // after the GOD delete
+  const holder = await person("lock.holder"); const s = await person("lock.owner");
+  await q(sql("grant_god", 3), [holder, now, rid()]);
+  expect(await run({ what: "", sql: sql("hand_over_org_admin", 3), args: [s, now, rid()] })).toMatchObject({ status: "moved" });
+  return { s, holder };
+}
+
+describe("AC-64 acts of the owner and of others around a change of the owner, one after the other (one session)", () => {
+  for (const [name, change] of Object.entries(CHANGES)) {
+    it(`${name}: an act of the owner before it is done, the same act after it is refused, a member's act is done`, async () => {
+      const { s, holder } = await ownerAndHolder();
+      const deleted = name.startsWith("a GOD delete");
+      // a users row that another record names cannot be deleted in this test, so the owner of the delete makes no act before it
+      if (!deleted) for (const c of await ownerActs(s)) expect(await run(c), c.what).toMatchObject({ status: expect.stringMatching(/admitted|created|revoked/) });
+      const later = deleted ? [] : await ownerActs(s);
+      expect((await run(await change(s, holder))).status).toMatch(/moved|applied/);
+      expect(await owner()).not.toBe(s);
+      for (const c of later) await expect(run(c), c.what).rejects.toThrow(c.refused);
+      expect(await run(memberAct())).toHaveProperty("draft_id");
+    });
+  }
+});
+
+// The two-session part needs a real Postgres: PGlite has one session. It runs when STAGING_DATABASE_URL names the staging branch.
+// Without it, the name of each test and this line say that it did not run.
+if (!REMOTE) writeSync(2, "AC-64: the two-session tests of the owner lock are NOT RUN here (STAGING_DATABASE_URL is not set; PGlite has one session)\n");   // written directly: vitest shows no console line of a file that passes
+type Settled = { ok: true; r: Record<string, unknown> } | { ok: false; e: Error & { code?: string } };
+const settle = (c: Call, on: Session): Promise<Settled> => run(c, on).then((r) => ({ ok: true as const, r }), (e) => ({ ok: false as const, e }));
+const noDeadlock = (s: Settled, what: string) => { if (!s.ok) expect(s.e.code === "40P01" || /deadlock/i.test(s.e.message), `${what}: ${s.e.message}`).toBe(false); };
+const BUSY = /^ERR_CONFLICT: \[core:owner_lock_busy\] /;
+/** Waits until session `waiter` waits for session `holder`. */
+async function blockedOn(waiter: Session, holder: Session, what: string) {
+  for (let t = 0; t < 15_000; t += 50) {
+    if ((await q(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [holder.pid, waiter.pid])).rows[0].w) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`timed out: ${what}`);
+}
+/** The call, sent again with the same input while the answer asks the person to try again. */
+async function retried(c: Call, on: Session): Promise<Settled> {
+  for (let n = 0; ; n++) {
+    const s = await settle(c, on);
+    if (s.ok || n === 5 || !BUSY.test(s.e.message)) return s;
+  }
+}
+
+describe.skipIf(!REMOTE)("AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session)", () => {
+  for (const [name, change] of Object.entries(CHANGES)) {
+    it(`${name} that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it`, async () => {
+      const { s, holder } = await ownerAndHolder();
+      const acts = [...await ownerActs(s), memberAct()]; const c = await change(s, holder);
+      await withSessions(state.db!, 2 + acts.length, async ([gate, changer, ...rest]) => {
+        // the gate holds the GOD record's lock, so the change stops after it has the owner lock
+        await gate.query("begin");
+        await gate.query(`select pg_advisory_xact_lock(hashtextextended('god:record', 0))`);
+        const pc = settle(c, changer);
+        await blockedOn(changer, gate, `${c.what} to wait for the GOD record's lock`);
+        const ps = acts.map((a, i) => settle(a, rest[i]));
+        for (const [i, a] of acts.entries()) await blockedOn(rest[i], changer, `${a.what} to wait for ${c.what}`);
+        await gate.query("commit");
+        const done = await pc; noDeadlock(done, c.what);
+        const changed = await owner() !== s;
+        expect(changed, c.what).toBe(done.ok);
+        for (const [i, a] of acts.entries()) {
+          const r = await ps[i]; noDeadlock(r, a.what);
+          if (!a.refused || !changed) expect(r.ok, `${a.what}: ${r.ok ? "" : r.e.message}`).toBe(true);
+          else { expect(r.ok, a.what).toBe(false); if (!r.ok && !name.startsWith("a GOD delete")) expect(r.e.message, a.what).toMatch(a.refused); }
+        }
+      });
+    }, 180_000);
+
+    it(`${name} after an act that runs: the act of the owner is done first, no deadlock`, async () => {
+      const { s, holder } = await ownerAndHolder();
+      const [act] = await ownerActs(s); const c = await change(s, holder);
+      await withSessions(state.db!, 2, async ([a, changer]) => {
+        await a.query("begin");
+        await run(act, a);
+        const pc = retried(c, changer);
+        await blockedOn(changer, a, `${c.what} to wait for ${act.what}`);
+        await a.query("commit");
+        const done = await pc; noDeadlock(done, c.what);
+        expect(await owner() !== s, c.what).toBe(done.ok);
+      });
+    }, 180_000);
+  }
+
+  it("a handover behind a long writing function is refused with the request to try again, changes nothing, and is done after it", async () => {
+    const { s } = await ownerAndHolder(); const c = await CHANGES["a handover"](s, s);
+    await withSessions(state.db!, 2, async ([long, changer]) => {
+      await long.query("begin");
+      await run(memberAct(), long);   // a write that does not end
+      const before = await world();
+      const r = await settle(c, changer);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.e.message).toMatch(BUSY);
+      expect(await world()).toEqual(before);
+      // the wait's time does not stay on the session
+      expect((await changer.query<{ t: string }>(`select current_setting('lock_timeout') as t`)).rows[0].t).toBe((await long.query<{ t: string }>(`select current_setting('lock_timeout') as t`)).rows[0].t);
+      await long.query("commit");
+      expect(await run(c, changer)).toMatchObject({ status: "moved" });
+    });
+  }, 180_000);
+
+  it("a maintenance window that starts and ends: each act and a handover wait for it, no deadlock", async () => {
+    const { s } = await ownerAndHolder();
+    const acts = [...await ownerActs(s), memberAct()]; const c = await CHANGES["a handover"](s, s);
+    const window = (on: boolean): Call => ({ what: "set_maintenance", sql: sql("set_maintenance", 4), args: [on, "lock test", s, rid()] });
+    await withSessions(state.db!, 2 + acts.length, async ([w, changer, ...rest]) => {
+      await w.query("begin");
+      expect(await run(window(true), w)).toMatchObject({ status: "set" });
+      // the acts that take the maintenance window's lock; the others share the owner lock with the window and are done
+      const ps = acts.map((a, i) => settle(a, rest[i]));
+      const pc = retried(c, changer);
+      await blockedOn(changer, w, "the handover to wait for the window");
+      expect(await run(window(false), w)).toMatchObject({ status: "cleared" });
+      await w.query("commit");
+      const done = await pc; noDeadlock(done, c.what); expect(done.ok, done.ok ? "" : done.e.message).toBe(true);
+      for (const [i, a] of acts.entries()) {
+        const r = await ps[i]; noDeadlock(r, a.what);
+        // done before the handover, or refused after it
+        if (!r.ok) expect(r.e.message, a.what).toMatch(a.refused ?? /never/);
+      }
+    });
+  }, 180_000);
+});
+
+describe.skipIf(REMOTE)("AC-64 a change of the owner that cannot start asks the person to try again", () => {
+  it("an approval that finds the act only under the lock, when the act needs the exclusive mode, is refused and changes nothing", async () => {
+    const { s, holder } = await ownerAndHolder();
+    const c = await CHANGES["a GOD change of the owner row"](s, holder);
+    await q("begin");
+    try {
+      // the act commits after the approval chose the mode of the lock: the first answer of god_changes_owner is no, the next is yes
+      await q("create sequence lock_test_asked");
+      await q("create or replace function god_changes_owner(p_operation text) returns boolean language sql volatile as $$ select nextval('public.lock_test_asked') > 1 $$");
+      await q("savepoint asked");
+      await expect(run(c)).rejects.toThrow(BUSY);
+      await q("rollback to savepoint asked");
+    } finally { await q("rollback"); }
+    expect(await owner()).toBe(s);
+    expect(await run(c)).toMatchObject({ status: "applied" });
+  });
+  it("the refusal reaches the person as 409 with its code and one plain sentence", () => {
+    const e = fromPostgres({ message: "ERR_CONFLICT: [core:owner_lock_busy] All other writes must stop while this runs, and they did not stop in time: nothing changed; try again in a moment" }) as DomainError;
+    expect(e).toMatchObject({ status: 409, reason: "core:owner_lock_busy" });
+    expect(refusalSentence({ status: 409, data: { error: "CONFLICT", reason: e.reason, message: e.message } } as Parameters<typeof refusalSentence>[0]))
+      .toBe("All other writes must stop while this runs, and they did not stop in time: nothing changed; try again in a moment.");
   });
 });

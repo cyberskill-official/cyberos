@@ -140,9 +140,9 @@ describe("every SDD rule code is asked of god_set_aside, with its subject (REQ-G
     expect(named.has("key_unavailable")).toBe(false);
   });
   it("over the whole snapshot, a function that is no operation asks with the record it checks; only two declared functions ask with the act's subject", () => {
-    // maintenance_guard (ADR-016 point 4) and module_write_allowed (T-GOD02-04b) check no record of their own. bootstrap_load asks
+    // maintenance_window_guard, the maintenance half of maintenance_guard (ADR-016 point 4; T-OWNER01-03), and module_write_allowed (T-GOD02-04b) check no record of their own. bootstrap_load asks
     // with the installation subject (review of 71a615c0f, M2).
-    const ACT_SUBJECT = new Set(["maintenance_guard", "module_write_allowed"]);
+    const ACT_SUBJECT = new Set(["maintenance_window_guard", "module_write_allowed"]);
     const opFns = new Set(Object.values(GOD_OPERATIONS as Record<string, { fn: string | null }>).map((o) => o.fn).filter(Boolean));
     const problems: string[] = []; let checked = 0;
     for (const m of snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$;/gm)) {
