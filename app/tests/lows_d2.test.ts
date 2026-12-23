@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withRollback, type Db } from "./db";
+import { setMigrationRecord } from "./support/migration_record";
 import { probeChecks, runProbe } from "@/ops/health";
 import { SCHEMA_MIGRATION } from "@/domain/export";
 
@@ -293,12 +294,9 @@ describe("review of N2b, L-4: one function adds the amounts of the shared AI bud
     const sum = async (p: string, s: string[]) => Number((await db.query<{ n: string }>(`select allowance_sum($1, $2) as n`, [p, s])).rows[0].n);
     await withRollback(db, async () => {
       const base = { reserved: await sum(period, ["reserved"]), settled: await sum(period, ["settled"]), released: await sum(period, ["released"]) };
-      // rows of this period in each status, and rows of another period. The sum does not need the job rows. So the
-      // foreign keys are off, in this transaction only.
-      await db.exec(`alter table allowance_reservations disable trigger all`);
+      // rows of this period in each status, and rows of another period. The sum does not read the job, so the rows name none
       for (const [p, status, amount] of [[period, "reserved", "1.25"], [period, "reserved", "2.00"], [period, "settled", "4.50"], [period, "released", "8.00"], ["1999-01", "reserved", "16.00"], ["1999-01", "settled", "32.00"]] as const)
-        await db.query(`insert into allowance_reservations (job_id, period, amount_usd, status, request_id, created_by) values ($1, $2, $3, $4, $5, $6)`, [randomUUID(), p, amount, status, randomUUID(), U.stephen]);
-      await db.exec(`alter table allowance_reservations enable trigger all`);
+        await db.query(`insert into allowance_reservations (period, amount_usd, status, request_id, created_by) values ($1, $2, $3, $4, $5)`, [p, amount, status, randomUUID(), U.stephen]);
       expect(await sum(period, ["reserved"])).toBeCloseTo(base.reserved + 3.25, 6);
       expect(await sum(period, ["settled"])).toBeCloseTo(base.settled + 4.5, 6);
       expect(await sum(period, ["reserved", "settled"])).toBeCloseTo(base.reserved + base.settled + 7.75, 6);
@@ -313,12 +311,9 @@ describe("review of N2b, L-4: one function adds the amounts of the shared AI bud
 
 describe("drill-lows D2: the health probe fails when the application and the database schema differ (migration 0223)", () => {
   it("ops_schema_migration answers the newest applied migration, or null when the database keeps no record", async () => {
-    expect((await db.query<{ v: string | null }>(`select ops_schema_migration() as v`)).rows[0].v).toBeNull();
-    await withRollback(db, async () => {
-      await db.exec(`create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, name text);
-        insert into supabase_migrations.schema_migrations (version, name) values ('0221', 'a'), ('0222', 'b')`);
-      expect((await db.query<{ v: string | null }>(`select ops_schema_migration() as v`)).rows[0].v).toBe("0222");
-    });
+    const newest = async () => (await db.query<{ v: string | null }>(`select ops_schema_migration() as v`)).rows[0].v;
+    await withRollback(db, async () => { await setMigrationRecord(db, null); expect(await newest()).toBeNull(); });
+    await withRollback(db, async () => { await setMigrationRecord(db, ["0221", "0222"]); expect(await newest()).toBe("0222"); });
   });
   it("the schema check: ok when equal, fail when the database is ahead or behind, left out when there is no record", async () => {
     const probe = async (v: string | null) => {

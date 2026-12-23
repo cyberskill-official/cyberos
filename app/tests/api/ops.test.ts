@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { boot, state, serverMock, authEnv, req, res, SUPA } from "./_harness";
 import { U, withRollback, type Db } from "../db";
+import { setMigrationRecord } from "../support/migration_record";
 import type { JournalEntry } from "@/ops/journal";
 vi.mock("@/db/server", async (orig) => ({ ...(await orig<object>()), ...serverMock() }));   // the middleware keeps the real session code
 vi.mock("@/ops/journalStore", async () => {
@@ -34,6 +35,7 @@ vi.mock("@/db/mirrorStores", async () => {
   return { mirrorConfigured: () => blob.configured, vercelBlobMirror: () => blob.store };
 });
 import { GET as healthRoute } from "@/app/api/v1/health/route";
+import { SCHEMA_MIGRATION } from "@/domain/export";
 import { PUBLIC_PROBE_MEMO_MS, forgetPublicProbe, publicProbe } from "@/ops/health";
 // the public probe keeps a result for 15 s (pr348-review-lows L-5); these tests change a check's state between calls, so each
 // call starts with no kept result
@@ -115,9 +117,16 @@ describe("GET /api/v1/health: the public probe", () => {
   });
   it("503 when Supabase Auth's JWKS does not answer 200", async () => {
     authStatus = 500;
-    const r = await res(health(req("GET")));
-    expect(r.status).toBe(503);
-    expect(r.body.checks).toEqual({ app: "ok", database: "ok", auth: "fail", scheduler_secret: "ok", request_hash: "ok" });   // CRON_SECRET is set here (revision v0.26.2)
+    const checks = { app: "ok", database: "ok", auth: "fail", scheduler_secret: "ok", request_hash: "ok" };   // CRON_SECRET is set here (revision v0.26.2)
+    // with no record of applied migrations the body has no schema check; with one it has
+    for (const [record, expected] of [[null, checks], [[SCHEMA_MIGRATION], { ...checks, schema: "ok" }]] as const) {
+      await withRollback(state.db!, async () => {
+        await setMigrationRecord(state.db!, record && [...record]);
+        const r = await res(health(req("GET")));
+        expect(r.status).toBe(503);
+        expect(r.body.checks).toEqual(expected);
+      });
+    }
   });
   it("503 (not 500) when the server is not configured: each check fails on its own", async () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -169,8 +178,7 @@ describe("alert test (T-PLAN02-08 deciding evidence): a seeded failure alerts th
   it("health-check (review 1b M-4): a schema mismatch alone sends one alert that says it is expected after a rollback and during an upgrade", async () => {
     const db = state.db!;
     await withRollback(db, async () => {   // one connection: the record of applied migrations never commits
-      await db.exec(`create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, name text);
-        insert into supabase_migrations.schema_migrations (version, name) values ('0001', 'older')`);
+      await setMigrationRecord(db, ["0001"]);
       const r = await res(healthCheck(get("/api/v1/ops/health-check", SECRET)));
       expect(r).toMatchObject({ status: 503, body: { status: "fail", alerted: true } });
     });
