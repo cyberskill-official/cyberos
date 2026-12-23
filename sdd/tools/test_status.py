@@ -1093,15 +1093,18 @@ class StatusCheck(unittest.TestCase):
     def test_the_text_after_the_end_of_a_comment_is_no_part_of_a_shortcut_mark(self):   # a pilot run of the agent rules
         after = 'x = "; upgrade when b"'
         bad = [f"/* {self.MARK_} a */ {after}", f"/** {self.MARK_} a */ {after}", f" * {self.MARK_} a */ {after}", f"{{/* {self.MARK_} a */}} {after}",
-               f"/* // {self.MARK_} a */ {after}", f"<!-- {self.MARK_} a --> {after}", f"/* {self.MARK_} a; upgrade when */ b"]
+               f"/* // {self.MARK_} a */ {after}", f"<!-- {self.MARK_} a --> {after}", f"/* {self.MARK_} a; upgrade when */ b",
+               f"<p>Don't</p> {{/* don't # {self.MARK_} a */}} \"; upgrade when b\""]   # two apostrophes in prose are no quoted text
         code, out = self.shortcut_marks("\n".join(bad) + "\n")
         self.assertEqual(code, 1, out[-3000:])
         for n in range(1, len(bad) + 1): self.assertIn(f"FAIL: docs/marks.txt:{n}: a shortcut mark gives its limit", out)
         good = [f"/* {self.MARK_} a; upgrade when b */ {after}", f"/* c */ x()  // {self.MARK_} reads app/**/x; upgrade when b",
                 f" */ x()  // {self.MARK_} reads app/**/x; upgrade when b",
-                f"# {self.MARK_} reads app/**/x --> y; upgrade when b"]   # a line comment goes to the end of the line
+                f"# {self.MARK_} reads app/**/x --> y; upgrade when b",   # a line comment goes to the end of the line
+                f'x = glob("app/*")  # {self.MARK_} reads app/*/x; upgrade when b', f"x = '<!--'  // {self.MARK_} a --> b; upgrade when c",   # a quoted text opens no comment
+                f"/* don't */ f('a')  // {self.MARK_} reads app/*/x; upgrade when b"]
         code, out = self.shortcut_marks("\n".join(good) + "\n")
-        self.assertEqual(code, 0, out[-3000:]); self.assertIn("  4 mark(s), 0 without a limit or a condition", out)
+        self.assertEqual(code, 0, out[-3000:]); self.assertIn("  7 mark(s), 0 without a limit or a condition", out)
 
     def test_shortcut_marks_off_an_excluded_path_and_a_bad_pathspec(self):
         bad = f"# {self.MARK_} one zone\n"

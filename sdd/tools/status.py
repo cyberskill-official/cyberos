@@ -2808,7 +2808,7 @@ SHORTCUTS = CFG["enforcement"]["shortcut_paths"]   # [] is off, so a project wit
 SHORTCUT = re.compile(r"(?:(?:#|//|/\*|<!--|--)[*!:]*|^\s*\*)\s*shortcut:")   # the mark starts a comment (a documentation comment too: /** /*! //! #:), so prose about it is no mark
 def shortcut_text(line, m):
     """What the mark at match `m` says: the text up to the end of the comment. Text after that end is code, not the mark."""
-    head, said = line[:m.end()], line[m.end():]
+    head, said = re.sub(r'"[^"\s]*"|\'[^\'\s]*\'', "", line[:m.end()]), line[m.end():]   # a quoted text before the mark opens no comment: glob("app/*"). It has no space, so two apostrophes in prose are no quote
     if (head.lstrip().startswith("*") and "*/" not in head) or head.rfind("/*") > head.rfind("*/"): said = said.split("*/", 1)[0]
     if head.rfind("<!--") > head.rfind("-->"): said = said.split("-->", 1)[0]
     return said.strip()
