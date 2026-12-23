@@ -1,0 +1,393 @@
+commit tested: the content of 263d5b68fb951e8173813606bcb75c3133bf7d45 but for one comment in 0231, before its commit; each function body was changed in the throwaway database for one run, then put back
+date: 2026-12-23 (+07)
+database: throwaway local Supabase stack project_id cyberos-v37-throwaway, database service only, 127.0.0.1:58322, marked cyberos.throwaway in pg_db_role_setting
+server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 (gotrue v2.199.0 and storage-api v1.103.0 only make their schemas)
+migrations applied: 233 (0001..0234; 0230 is of another branch)
+supabase CLI: 3.5.0; OrbStack
+paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+command: STAGING_DATABASE_URL=<127.0.0.1:58322> THROWAWAY_DATABASE=127.0.0.1:58322 npx --no-install vitest run --reporter=verbose tests/api/owner_handover.test.ts
+result: each mutation fails at least one test; with the bodies put back the file passes (v038-review-real-postgres-tests.txt)
+----
+
+==== mutation: approve_god_act without the party check under the locks
+
+ RUN  v4.1.12 <worktree>/app
+
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity 225ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged 30ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted 13ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused 44ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows 3ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper 4ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock 212ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it 57ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock 59ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function that applies a GOD act takes the window's lock in EXCLUSIVE mode at its start for an act of set_maintenance 84ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode 198ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done 457ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done 188ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 268ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 374ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on 341ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used 231ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a bearer's approval whose act does not name core:maintenance, as it does under the locks 257ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks 172ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an approved act of set_maintenance is applied, and the window opens 75ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an act of set_maintenance that applies at its proposal is applied, and the window opens 134ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 148ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover after an act that runs: the act of the owner is done first, no deadlock 279ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 445ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery after an act that runs: the act of the owner is done first, no deadlock 252ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 341ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row after an act that runs: the act of the owner is done first, no deadlock 266ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 461ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row after an act that runs: the act of the owner is done first, no deadlock 526ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover behind a long writing function is refused with the request to try again, changes nothing, and is done after it 1418ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a maintenance window that starts and ends: each act and a handover wait for it, no deadlock 225ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an approved act of set_maintenance and a writer that waits for the GOD record's lock: the act waits for the writer, no deadlock 291ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an act of set_maintenance that applies at its proposal and a writer that waits for the GOD record's lock: the act waits for the writer, no deadlock 431ms
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a former owner whose call waited for the handover is refused under the locks: set_maintenance and an approval 293ms
+   → the approval of set_maintenance on installation: expected 'ERR_FORBIDDEN: [god:statement_not_app…' to match /\[god:not_act_party\]/
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in that waited while its owner recovery was cancelled gets nothing, and the owner stays 101ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in with nothing to change and a caller with no right wait for no long writing function 333ms
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > an approval that finds the act only under the lock, when the act needs the exclusive mode, is refused and changes nothing
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > the refusal reaches the person as 409 with its code and one plain sentence
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a former owner whose call waited for the handover is refused under the locks: set_maintenance and an approval
+AssertionError: the approval of set_maintenance on installation: expected 'ERR_FORBIDDEN: [god:statement_not_app…' to match /\[god:not_act_party\]/
+
+- Expected:
+/\[god:not_act_party\]/
+
++ Received:
+"ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint. Its approver approves it, signed in themselves."
+
+ ❯ tests/api/owner_handover.test.ts:572:101
+    570|         const p = settle(c, late); await blockedOn(late, changer, `${c…
+    571|         await changer.query("commit");
+    572|         const r = await p; expect(r.ok, c.what).toBe(false); if (!r.ok…
+       |                                                                                                     ^
+    573|       });
+    574|       expect((await q(`select 1 from maintenance_windows where ended_a…
+ ❯ Module.withSessions tests/db.ts:269:5
+ ❯ tests/api/owner_handover.test.ts:568:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 35 passed | 2 skipped (38)
+   Start at  17:33:02
+   Duration  10.18s (transform 239ms, setup 0ms, import 542ms, tests 9.53s, environment 0ms)
+
+exit: 1
+
+==== mutation: recover_owner without the recovery check under the locks
+
+ RUN  v4.1.12 <worktree>/app
+
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity 257ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged 62ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted 29ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused 38ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows 5ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper 6ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock 135ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it 76ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock 76ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function that applies a GOD act takes the window's lock in EXCLUSIVE mode at its start for an act of set_maintenance 92ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode 82ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done 312ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done 293ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 499ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 334ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on 590ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used 632ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a bearer's approval whose act does not name core:maintenance, as it does under the locks 245ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks 231ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an approved act of set_maintenance is applied, and the window opens 178ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an act of set_maintenance that applies at its proposal is applied, and the window opens 173ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 235ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover after an act that runs: the act of the owner is done first, no deadlock 384ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 357ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery after an act that runs: the act of the owner is done first, no deadlock 299ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 439ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row after an act that runs: the act of the owner is done first, no deadlock 393ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 643ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row after an act that runs: the act of the owner is done first, no deadlock 425ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover behind a long writing function is refused with the request to try again, changes nothing, and is done after it 1022ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a maintenance window that starts and ends: each act and a handover wait for it, no deadlock 338ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an approved act of set_maintenance and a writer that waits for the GOD record's lock: the act waits for the writer, no deadlock 333ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an act of set_maintenance that applies at its proposal and a writer that waits for the GOD record's lock: the act waits for the writer, no deadlock 409ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a former owner whose call waited for the handover is refused under the locks: set_maintenance and an approval 461ms
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in that waited while its owner recovery was cancelled gets nothing, and the owner stays 266ms
+   → expected { ok: false, …(1) } to deeply equal { ok: true, r: { status: 'nothing' } }
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in with nothing to change and a caller with no right wait for no long writing function 517ms
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > an approval that finds the act only under the lock, when the act needs the exclusive mode, is refused and changes nothing
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > the refusal reaches the person as 409 with its code and one plain sentence
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in that waited while its owner recovery was cancelled gets nothing, and the owner stays
+AssertionError: expected { ok: false, …(1) } to deeply equal { ok: true, r: { status: 'nothing' } }
+
+- Expected
++ Received
+
+  {
+-   "ok": true,
+-   "r": {
+-     "status": "nothing",
++   "e": error {
++     "message": "null value in column \"email\" of relation \"users\" violates not-null constraint",
++     "length": 704,
++     "name": "error",
++     "severity": "ERROR",
++     "code": "23502",
++     "detail": "Failing row contains (d8b811f7-e856-41a0-b70e-86c26e2a5de8, null, null, 2026-12-23 10:34:47.733732+00, null, 2026-12-23 10:34:47.733732+00, person).",
++     "hint": undefined,
++     "position": undefined,
++     "internalPosition": undefined,
++     "internalQuery": undefined,
++     "where": "SQL statement \"update users set admitted_at = coalesce(admitted_at, now()), admitted_by = case when admitted_at is null then p_actor else admitted_by end,
++                    email = case when exists (select 1 from users o where o.id <> p_actor and o.email = v_email) then email else v_email end
++    where id = p_actor\"
++ PL/pgSQL function recover_owner(uuid,uuid,text) line 48 at SQL statement",
++     "schema": "public",
++     "table": "users",
++     "column": "email",
++     "dataType": undefined,
++     "constraint": undefined,
++     "file": "execMain.c",
++     "line": "2038",
++     "routine": "ExecConstraints",
+    },
++   "ok": false,
+  }
+
+ ❯ tests/api/owner_handover.test.ts:588:23
+    586|       const p = settle(c, late); await blockedOn(late, canceller, "the…
+    587|       await canceller.query("commit");
+    588|       expect(await p).toEqual({ ok: true, r: { status: "nothing" } });
+       |                       ^
+    589|     });
+    590|     expect(await owner()).toBe(s);
+ ❯ Module.withSessions tests/db.ts:269:5
+ ❯ tests/api/owner_handover.test.ts:583:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 35 passed | 2 skipped (38)
+   Start at  17:34:36
+   Duration  11.95s (transform 482ms, setup 0ms, import 768ms, tests 11.07s, environment 0ms)
+
+exit: 1
+
+==== mutation: set_maintenance without the owner check under the locks
+
+ RUN  v4.1.12 <worktree>/app
+
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity 204ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged 38ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted 9ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused 42ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows 3ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper 7ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock 147ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it 60ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock 59ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function that applies a GOD act takes the window's lock in EXCLUSIVE mode at its start for an act of set_maintenance 34ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode 72ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done 374ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done 176ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 237ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 157ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on 346ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used 205ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a bearer's approval whose act does not name core:maintenance, as it does under the locks 87ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks 82ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an approved act of set_maintenance is applied, and the window opens 84ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an act of set_maintenance that applies at its proposal is applied, and the window opens 93ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 197ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover after an act that runs: the act of the owner is done first, no deadlock 119ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 161ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery after an act that runs: the act of the owner is done first, no deadlock 160ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 209ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row after an act that runs: the act of the owner is done first, no deadlock 186ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 332ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row after an act that runs: the act of the owner is done first, no deadlock 326ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover behind a long writing function is refused with the request to try again, changes nothing, and is done after it 933ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a maintenance window that starts and ends: each act and a handover wait for it, no deadlock 130ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an approved act of set_maintenance and a writer that waits for the GOD record's lock: the act waits for the writer, no deadlock 210ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an act of set_maintenance that applies at its proposal and a writer that waits for the GOD record's lock: the act waits for the writer, no deadlock 357ms
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a former owner whose call waited for the handover is refused under the locks: set_maintenance and an approval 93ms
+   → set_maintenance: expected true to be false // Object.is equality
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in that waited while its owner recovery was cancelled gets nothing, and the owner stays 42ms
+   → ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it. Recovery in progress since 2026-12-23 10:33 UTC. The system is read-only until the organization owner ends it.
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in with nothing to change and a caller with no right wait for no long writing function 35ms
+   → ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it. Recovery in progress since 2026-12-23 10:33 UTC. The system is read-only until the organization owner ends it.
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > an approval that finds the act only under the lock, when the act needs the exclusive mode, is refused and changes nothing
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > the refusal reaches the person as 409 with its code and one plain sentence
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a former owner whose call waited for the handover is refused under the locks: set_maintenance and an approval
+AssertionError: set_maintenance: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/api/owner_handover.test.ts:572:49
+    570|         const p = settle(c, late); await blockedOn(late, changer, `${c…
+    571|         await changer.query("commit");
+    572|         const r = await p; expect(r.ok, c.what).toBe(false); if (!r.ok…
+       |                                                 ^
+    573|       });
+    574|       expect((await q(`select 1 from maintenance_windows where ended_a…
+ ❯ Module.withSessions tests/db.ts:269:5
+ ❯ tests/api/owner_handover.test.ts:568:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in that waited while its owner recovery was cancelled gets nothing, and the owner stays
+error: ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it. Recovery in progress since 2026-12-23 10:33 UTC. The system is read-only until the organization owner ends it.
+ ❯ ../../../../../../../..<clone>/app/node_modules/pg-pool/index.js:45:11
+ ❯ ownerAndHolder tests/api/owner_handover.test.ts:326:3
+    324|   if (!now) { now = await person("lock.first"); await q(`insert into o…
+    325|   const holder = await person("lock.holder"); const s = await person("…
+    326|   await q(sql("grant_god", 3), [holder, now, rid()]);
+       |   ^
+    327|   expect(await run({ what: "", sql: sql("hand_over_org_admin", 3), arg…
+    328|   return { s, holder };
+ ❯ tests/api/owner_handover.test.ts:579:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { length: 760, severity: 'ERROR', code: 'P0001', detail: undefined, hint: undefined, position: undefined, internalPosition: undefined, internalQuery: undefined, where: 'PL/pgSQL function maintenance_window_check() line 8 at RAISE\nSQL statement "SELECT maintenance_window_check()"\nPL/pgSQL function maintenance_window_guard() line 5 at PERFORM\nSQL statement "SELECT maintenance_window_guard()"\nPL/pgSQL function maintenance_guard(boolean) line 5 at PERFORM\nSQL statement "SELECT maintenance_guard()"\nPL/pgSQL function grant_god(uuid,uuid,uuid,text) line 7 at PERFORM', schema: undefined, table: undefined, dataType: undefined, constraint: undefined, file: 'pl_exec.c', routine: 'exec_stmt_raise' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in with nothing to change and a caller with no right wait for no long writing function
+error: ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it. Recovery in progress since 2026-12-23 10:33 UTC. The system is read-only until the organization owner ends it.
+ ❯ ../../../../../../../..<clone>/app/node_modules/pg-pool/index.js:45:11
+ ❯ ownerAndHolder tests/api/owner_handover.test.ts:326:3
+    324|   if (!now) { now = await person("lock.first"); await q(`insert into o…
+    325|   const holder = await person("lock.holder"); const s = await person("…
+    326|   await q(sql("grant_god", 3), [holder, now, rid()]);
+       |   ^
+    327|   expect(await run({ what: "", sql: sql("hand_over_org_admin", 3), arg…
+    328|   return { s, holder };
+ ❯ tests/api/owner_handover.test.ts:594:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { length: 760, severity: 'ERROR', code: 'P0001', detail: undefined, hint: undefined, position: undefined, internalPosition: undefined, internalQuery: undefined, where: 'PL/pgSQL function maintenance_window_check() line 8 at RAISE\nSQL statement "SELECT maintenance_window_check()"\nPL/pgSQL function maintenance_window_guard() line 5 at PERFORM\nSQL statement "SELECT maintenance_window_guard()"\nPL/pgSQL function maintenance_guard(boolean) line 5 at PERFORM\nSQL statement "SELECT maintenance_guard()"\nPL/pgSQL function grant_god(uuid,uuid,uuid,text) line 7 at PERFORM', schema: undefined, table: undefined, dataType: undefined, constraint: undefined, file: 'pl_exec.c', routine: 'exec_stmt_raise' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 33 passed | 2 skipped (38)
+   Start at  17:33:38
+   Duration  6.98s (transform 405ms, setup 0ms, import 643ms, tests 6.22s, environment 0ms)
+
+exit: 1
+
+==== mutation: approve_god_act without the check of the used act before the locks
+
+ RUN  v4.1.12 <worktree>/app
+
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity 341ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged 140ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted 64ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused 28ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows 2ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper 3ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock 118ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it 66ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock 69ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function that applies a GOD act takes the window's lock in EXCLUSIVE mode at its start for an act of set_maintenance 24ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode 65ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done 213ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done 200ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 179ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done 143ms
+ × tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on 253ms
+   → the approval of god_change on org_admins by a bearer: expected [Function] to throw error matching /^ERR_FORBIDDEN: \[god:act_not_usable\]/ but got 'ERR_NOT_FOUND: [god:not_act_party] On…'
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used 235ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a bearer's approval whose act does not name core:maintenance, as it does under the locks 184ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks 83ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an approved act of set_maintenance is applied, and the window opens 142ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an act of set_maintenance that applies at its proposal is applied, and the window opens 93ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 252ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover after an act that runs: the act of the owner is done first, no deadlock 201ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 561ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an owner recovery after an act that runs: the act of the owner is done first, no deadlock 547ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 331ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD change of the owner row after an act that runs: the act of the owner is done first, no deadlock 313ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it 327ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a GOD delete of a users row whose dependents hold the owner row after an act that runs: the act of the owner is done first, no deadlock 215ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a handover behind a long writing function is refused with the request to try again, changes nothing, and is done after it 929ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a maintenance window that starts and ends: each act and a handover wait for it, no deadlock 411ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an approved act of set_maintenance and a writer that waits for the GOD record's lock: the act waits for the writer, no deadlock 266ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an act of set_maintenance that applies at its proposal and a writer that waits for the GOD record's lock: the act waits for the writer, no deadlock 139ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a former owner whose call waited for the handover is refused under the locks: set_maintenance and an approval 247ms
+ ✓ tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in that waited while its owner recovery was cancelled gets nothing, and the owner stays 177ms
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in with nothing to change and a caller with no right wait for no long writing function 218ms
+   → the approval of god_change on org_admins by a bearer: expected 'ERR_NOT_FOUND: [god:not_act_party] On…' to match /^ERR_FORBIDDEN: \[god:act_not_usable\]/
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > an approval that finds the act only under the lock, when the act needs the exclusive mode, is refused and changes nothing
+ ↓ tests/api/owner_handover.test.ts > AC-64 a change of the owner that cannot start asks the person to try again > the refusal reaches the person as 409 with its code and one plain sentence
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on
+AssertionError: the approval of god_change on org_admins by a bearer: expected [Function] to throw error matching /^ERR_FORBIDDEN: \[god:act_not_usable\]/ but got 'ERR_NOT_FOUND: [god:not_act_party] On…'
+
+- Expected:
+/^ERR_FORBIDDEN: \[god:act_not_usable\]/
+
++ Received:
+"ERR_NOT_FOUND: [god:not_act_party] Only a GOD act's holder, its approver and the organization owner see the act."
+
+ ❯ tests/api/owner_handover.test.ts:430:71
+    428|     const before = await world(); const n = await stored();
+    429|     for (const { call, answer } of calls) {
+    430|       if (answer instanceof RegExp) await expect(run(call), call.what)…
+       |                                                                       ^
+    431|     }
+    432|     expect(await world()).toEqual(before); expect(await stored()).toBe…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in with nothing to change and a caller with no right wait for no long writing function
+AssertionError: the approval of god_change on org_admins by a bearer: expected 'ERR_NOT_FOUND: [god:not_act_party] On…' to match /^ERR_FORBIDDEN: \[god:act_not_usable\]/
+
+- Expected:
+/^ERR_FORBIDDEN: \[god:act_not_usable\]/
+
++ Received:
+"ERR_NOT_FOUND: [god:not_act_party] Only a GOD act's holder, its approver and the organization owner see the act."
+
+ ❯ tests/api/owner_handover.test.ts:600:120
+    598|       for (const { call, answer } of calls) {
+    599|         const r = await settle(call, other);
+    600|         if (answer instanceof RegExp) { expect(r.ok, call.what).toBe(f…
+       |                                                                                                                        ^
+    601|         else expect(r, call.what).toEqual({ ok: true, r: answer });
+    602|       }
+ ❯ Module.withSessions tests/db.ts:269:5
+ ❯ tests/api/owner_handover.test.ts:595:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 34 passed | 2 skipped (38)
+   Start at  17:33:15
+   Duration  9.11s (transform 309ms, setup 0ms, import 763ms, tests 8.14s, environment 0ms)
+
+exit: 1

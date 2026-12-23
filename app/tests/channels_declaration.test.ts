@@ -137,7 +137,11 @@ describe("only the reader sets the channel (ADR-017 point 4; DEC-248 clause 1)",
       expect(forms.length, fn).toBeGreaterThan(0);
       const code = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(fn) ? "god:session_only" : "channel:approval_needs_session";
       for (const r of forms) {
-        const first = /^\s*(?:declare[\s\S]*?)?begin\s+([\s\S]*?end if;)/i.exec(r.body)?.[1] ?? "";
+        // create_direction_token takes the maintenance window's lock and the shared owner lock before all else, because its used act
+        // takes more locks (T-OWNER01-03; ADR-015 point 2). The locks read and write nothing.
+        const body = fn === "create_direction_token"
+          ? r.body.replace(/--.*$/gm, "").replace(/lock table maintenance_windows in row share mode;\s+perform owner_lock\(\);\s+/, "") : r.body;
+        const first = /^\s*(?:declare[\s\S]*?)?begin\s+([\s\S]*?end if;)/i.exec(body)?.[1] ?? "";
         // revision v0.30 (R7; spec REQ-GOD-11): approve_god_act and create_direction_token first use the act that the call names,
         // then ask god_set_aside for the code before they raise it. Nothing else comes before.
         if (USED_ACT_FUNCTIONS.includes(fn)) {

@@ -13,7 +13,7 @@ export function ProgressReport({ packageId, currentApproved }: { packageId: stri
   return (
     <div>
       <p><input aria-label="Task id" value={task} onChange={(e) => setTask(e.target.value)} placeholder="Task id (T-…)" /> <select aria-label="Progress status" value={status} onChange={(e) => setStatus(e.target.value)}>{PROGRESS_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>{" "}
-        <input aria-label="Evidence or note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Evidence / note" className="app-w-md" /> <button disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/progress`, body: { taskRef: task || null, status, note: note || null, revisionId: currentApproved } }, "Progress reported.")}>Report the progress</button></p>
+        <input aria-label="Evidence or note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Evidence / note" className="app-w-md" /> <button disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/progress`, key: "progress", body: { taskRef: task || null, status, note: note || null, revisionId: currentApproved } }, "Progress reported.")}>Report the progress</button></p>
       {region}
     </div>
   );
@@ -27,8 +27,8 @@ export function ExternalWork({ packageId, authorization, primary = false }: { pa
     <Panel title="External work" id="work">
       <p>Only the project approver pauses or resumes it. Pausing stops handoffs; progress and drafting continue.</p>
       <p><input aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" />{" "}
-        {authorization === "active" ? <button disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/authorization`, stateful: true, body: { state: "paused", reason } }, "Paused.")}>Pause external work</button>
-          : <button {...look} disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/authorization`, stateful: true, body: { state: "active", reason } }, "Resumed.")}>Resume external work</button>}</p>
+        {authorization === "active" ? <button disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/authorization`, key: "authorization-pause", stateful: true, body: { state: "paused", reason } }, "Paused.")}>Pause external work</button>
+          : <button {...look} disabled={busy} onClick={() => void run({ url: `/api/v1/packages/${packageId}/authorization`, key: "authorization-resume", stateful: true, body: { state: "active", reason } }, "Resumed.")}>Resume external work</button>}</p>
       {region}
     </Panel>
   );
@@ -39,7 +39,7 @@ export function LessonForm({ projectId, packageId, currentApproved }: { projectI
   const { run, busy, region } = useAction({ lead: "Not done: " });
   return (
     <div>
-      <p><input aria-label="Lesson" value={lesson} onChange={(e) => setLesson(e.target.value)} className="app-w-md" /> <button onClick={() => void run({ url: `/api/v1/projects/${projectId}/lessons`, body: { packageId, revisionId: currentApproved, text: lesson } }, "Lesson proposed.", { onOk: () => setLesson("") })} disabled={busy || !lesson.trim()}>Propose the lesson</button></p>
+      <p><input aria-label="Lesson" value={lesson} onChange={(e) => setLesson(e.target.value)} className="app-w-md" /> <button onClick={() => void run({ url: `/api/v1/projects/${projectId}/lessons`, key: "lesson", body: { packageId, revisionId: currentApproved, text: lesson } }, "Lesson proposed.", { onOk: () => setLesson("") })} disabled={busy || !lesson.trim()}>Propose the lesson</button></p>
       {region}
     </div>
   );

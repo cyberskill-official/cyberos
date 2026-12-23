@@ -15,6 +15,7 @@ import * as Admission from "@/app/api/v1/admin/users/[userId]/admission/route";
 import * as MemberKey from "@/app/api/v1/admin/profiles/[profileId]/member-keys/[userId]/route";
 import * as Answerable from "@/app/api/v1/admin/identities/[identityId]/answerable/route";
 import { saveKey } from "@/domain/keys";
+import { storedRefusal } from "@/ui/outcomes";
 import { transitionClient } from "@/db/server";
 
 const KEK = { PROVIDER_KEY_ENCRYPTION_KEY_V1: Buffer.alloc(32, 1).toString("base64"), PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" };
@@ -110,7 +111,11 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     as(U.stephen);
     for (const bad of ["", "  ", null, "x".repeat(1001)]) expect((await end(u, bad)).status).toBe(422);
     expect(await footprint(u)).toEqual(before);
-    expect(await end(U.pending)).toMatchObject({ status: 409, body: { reason: "core:admission_not_current" } });
+    const notCurrent = await end(U.pending);
+    expect(notCurrent).toMatchObject({ status: 409, body: { status: "refused", error: expect.any(String), reason: "core:admission_not_current" } });
+    // the server does not store this refusal under the id: its `error` tells the screen so, although it has a string `status`
+    // (T-STATE02-08, review of 3892c33f5, L-2)
+    expect(storedRefusal({ ok: false, status: notCurrent.status, data: notCurrent.body })).toBe(false);
   });
 });
 

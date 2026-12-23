@@ -15,10 +15,12 @@
 // wait"): its test person has no auth identity, so move_org_admin would refuse before the owner row, and the test guards the new
 // lock, not the owner move itself. Where the end waits for the grant, it ends what was granted or refuses (approver). The
 // reverse handover is not run: it would move staging's owner.
+// Two copies of one request of an ordinary function (review of 465969b8c): the second gets 503 core:request_in_progress.
 // SDD-APPS-01 (ADR-020; 0120; review of the shells, L3): two exchanges of one sign-in code at the same time give one session.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withSessions, type Db, type Session } from "./db";
+import { fromPostgres } from "@/domain/errors";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 type Json = Record<string, unknown>;
@@ -142,6 +144,28 @@ describe.skipIf(!REMOTE)("REC-AUDIT-004 races on real Postgres (staging)", () =>
       expect(r.b.ok && r.b.r.status).toBe("unchanged");
     });
     expect(await currentMember(p, U.outsider)).toBe(1);
+  });
+});
+
+describe.skipIf(!REMOTE)("two copies of one request on real Postgres (staging)", () => {
+  it("raise_finding: the second waits for the first, then the application answers that the request runs, and the next copy gets the stored answer", async () => {
+    const p = await project();
+    const pkg = (await rpc("create_package", [p, "Two copies", U.stephen, randomUUID()])).package_id;
+    const r = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: { title: "S", text: "..." }, policy_version: "CONST-SDD-001 v0.3", adr_refs: [], plan: { text: "p" },
+      tasks: [{ id: "T-RACE-1" }], criteria: [{ id: "AC-1", text: "works", check: "t1" }] }), U.demo, randomUUID()]);
+    await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
+    await rpc("mark_ready", [r.revision_id, r.content_sha256, U.demo, randomUUID()]);
+    await rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, randomUUID(), null]);
+    const sub = await rpc("submit_delivery", [pkg, null, "Result", r.revision_id, r.content_sha256, "commit abc", null, "Claude Code",
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok" }]), null, U.demo, randomUUID()]);
+    const finding: [string, unknown[]] = ["raise_finding", [sub.submission_id, sub.content_sha256, "non_blocking", null, "two copies", U.stephen, randomUUID()]];
+    await withSessions(db, 2, async ([a, b]) => {
+      const o = await race(a, b, finding, finding);
+      expect(o.a).toMatchObject({ status: "raised" }); expect(o.b.ok).toBe(false);
+      if (!o.b.ok) expect(fromPostgres(o.b.e)).toMatchObject({ code: "UNAVAILABLE", status: 503, reason: "core:request_in_progress" });
+      expect(await rpc(...finding)).toEqual(o.a);
+    });
+    expect((await db.query(`select 1 from findings where submission_id = $1`, [sub.submission_id])).rows).toHaveLength(1);
   });
 });
 

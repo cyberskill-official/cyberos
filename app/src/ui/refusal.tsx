@@ -40,9 +40,33 @@ export function codeOf(data: unknown, kind: string): string | null {
   return reason?.startsWith(`${kind}:`) ? reason.slice(kind.length + 1) : null;
 }
 
+/** The conflict of a request id used again with another operation, another actor or other inputs (migration 0230; spec
+ *  REQ-UI-03 (7), T-STATE02-08): the server recorded a first request under the id and refuses the changed one (409), so nothing is
+ *  recorded twice. The answer names it with `conflict: "request_id_reused"`, read here, never from its words. */
+export function idUsedAgain(r: { status?: number; data?: unknown } | null): boolean {
+  return !!r && r.status === 409 && str(r.data, "conflict") === "request_id_reused";
+}
+/** What the screen says on that conflict (REQ-UI-03 (7), revision v0.38): the server already answered the first request, the changed
+ *  request was not done, and a reload shows the current state. It never says "saved", because the first answer can be a refusal. */
+export const ID_USED_AGAIN = "The server already answered your first request, and this changed request was not done; reload the page to see the current state.";
+
+/** A success status (2xx) whose body did not arrive or cannot be read (api() leaves `data` null): the server may have recorded the
+ *  act, but the screen does not know its answer. The intent stays in doubt and keeps its id (outcomes.ts intentIds), so a second
+ *  press of the same form gets the first answer. intentSender gives such a result `ok: false`, so each screen's refusal branch
+ *  shows these words (T-STATE02-08, review of 828bbf16a, H-2). */
+export function resultUnknown(r: { ok?: boolean; status?: number; data?: unknown } | null): boolean {
+  return !!r && typeof r.status === "number" && r.status >= 200 && r.status < 300 && (r.data === null || r.data === undefined);
+}
+/** What the screen says on that result. It is screen text only: no approved text names this case. RESULT_UNKNOWN_RELOAD is for a
+ *  place where a second press can send a new id (a stateful call, or a request already started), so it asks only for a reload. */
+export const RESULT_UNKNOWN = "The server's answer did not arrive in full, so the result is not known; press the button again, or reload the page to see the current state.";
+export const RESULT_UNKNOWN_RELOAD = "The server's answer did not arrive in full, so the result is not known; reload the page to see the current state.";
+
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
+  if (resultUnknown(r)) return r.reloadOnly ? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN;
+  if (idUsedAgain(r)) return ID_USED_AGAIN;
   // a module refusal (`[module:<code>]` first in the message, REQ-MOD-03): its declared sentence and who clears it, read before the
   // team codes, which share the name not_owner; the code stays in the detail (DEC-248 clause 4)
   // an off module's refusal (`[module:<id>:off]`, code module_off, REQ-MOD-04): the module-off statement of the module the code names
@@ -70,7 +94,7 @@ export const REFUSAL_ATTR = "data-refusal";
 
 /** The code, the HTTP status and the server's message, for the detail. */
 export function refusalDetail(r: Resp): string | null {
-  if (!r || r.status === 0) return null;
+  if (!r || r.status === 0 || resultUnknown(r)) return null;
   const code = str(r.data, "error"), msg = str(r.data, "message");
   return code ? `${code} (${r.status})${msg && msg !== code ? `: ${msg}` : ""}` : `HTTP ${r.status}`;
 }
@@ -80,7 +104,8 @@ export function refusalDetail(r: Resp): string | null {
 export function refusal(r: Resp, lead = "", tail = ""): ReactNode {
   const d = refusalDetail(r);
   // the detail carries REFUSAL_ATTR, so a check (e2e/a11y.ts) finds a refusal by its mark, not by its wording (PR #350 review N-7)
-  return <>{lead}{refusalSentence(r)}{tail}{d && <> <details {...{ [REFUSAL_ATTR]: "" }}><summary>Details</summary><code>{d}</code></details></>}</>;
+  // an unknown result is not a refusal: the lead ("Not created: ") would say what the screen does not know
+  return <>{resultUnknown(r) ? "" : lead}{refusalSentence(r)}{tail}{d && <> <details {...{ [REFUSAL_ATTR]: "" }}><summary>Details</summary><code>{d}</code></details></>}</>;
 }
 
 // ---------- rule references in text written by the database (blockers, refusals shown as states) ----------

@@ -1,0 +1,61 @@
+commit tested: 263d5b68fb951e8173813606bcb75c3133bf7d45
+date: 2026-12-23 (+07)
+database: throwaway local Supabase stack project_id cyberos-v37-throwaway, database service only, 127.0.0.1:58322, marked cyberos.throwaway in pg_db_role_setting
+server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 (gotrue v2.199.0 and storage-api v1.103.0 only make their schemas)
+migrations applied: 233 (0001..0234; 0230 is of another branch)
+supabase CLI: 3.5.0; OrbStack
+paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+command: STAGING_DATABASE_URL=<127.0.0.1:58322> THROWAWAY_DATABASE=127.0.0.1:58322 npx --no-install vitest run --reporter=verbose tests/api/owner_lock_gaps_probe.test.ts
+compare: v038-owner-lock-gaps-probe.txt, the same probe before the correction
+----
+
+ RUN  v4.1.12 <worktree>/app
+
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function that applies a GOD act takes the window's lock in EXCLUSIVE mode at its start for an act of set_maintenance
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a bearer's approval whose act does not name core:maintenance, as it does under the locks
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an approved act of set_maintenance is applied, and the window opens
+ ↓ tests/api/owner_lock_gaps_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an act of set_maintenance that applies at its proposal is applied, and the window opens
+PROBE gap 1 forced, round 1: approval done ("applied") after 29 ms; grant_god refused P0001 ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: after 25 ms
+PROBE gap 1 forced, round 2: approval done ("applied") after 27 ms; grant_god refused P0001 ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: after 19 ms
+PROBE gap 1 forced, round 3: approval done ("applied") after 82 ms; grant_god refused P0001 ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: after 72 ms
+PROBE gap 1 forced, round 4: approval done ("applied") after 97 ms; grant_god refused P0001 ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: after 85 ms
+PROBE gap 1 forced, round 5: approval done ("applied") after 85 ms; grant_god refused P0001 ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: after 79 ms
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 1, a GOD act of set_maintenance and a writer that waits for the GOD record's lock > forced: a third session holds the act's row, so the writer starts between the act's locks 794ms
+PROBE gap 1 not forced: 0 deadlocks (40P01) in 150 rounds; other errors 0
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 1, a GOD act of set_maintenance and a writer that waits for the GOD record's lock > not forced: the two calls start at about the same time, 150 rounds 6635ms
+PROBE gap 1 control: grant_god done ("granted") after 12 ms; set_maintenance done ("set") after 14 ms
+PROBE gap 2: create_direction_token done ("created"), 23 ms after the GOD record's lock was free; the handover done ("moved") after 94 ms; set_maintenance refused P0001 ERR_FORBIDDEN: [core:not_owner] only the organization owner starts or ends recovery (DEC-1 after 41 ms
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 1, a GOD act of set_maintenance and a writer that waits for the GOD record's lock > control: the owner's own set_maintenance and the same writer, forced in the same way 75ms
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 2, create_direction_token with a used act > the function itself, held at the GOD record's lock, with a handover and a set_maintenance that wait behind it 205ms
+PROBE gap 3, no other write: 20 sign-ins, both calls together: median 1 ms, most 5 ms
+PROBE gap 3, create_draft with no other write: median 4 ms
+PROBE gap 3, one long write open: recover_owner done ("nothing") after 1 ms; first_owner done ("refused") after 2 ms; together 3 ms
+PROBE gap 3, a create_draft that starts at the same time as that sign-in: done ("created") after 4 ms
+PROBE gap 3, five sign-ins at once behind the long write: 6, 6, 7, 6, 6 ms; a create_draft that starts then: done ("created") after 8 ms
+PROBE gap 6, set_maintenance by a person who is not the owner, behind the long write: refused P0001 ERR_FORBIDDEN: [core:not_owner] only the organization owner starts or ends recovery (DEC-1 after 2 ms
+ ✓ tests/api/owner_lock_gaps_probe.test.ts > probe: gap 3, the wait of a sign-in behind a long write > no other write; one long write; a new write that comes after the sign-in; five sign-ins at once 290ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed | 21 skipped (26)
+   Start at  17:46:34
+   Duration  8.91s (transform 323ms, setup 0ms, import 589ms, tests 8.19s, environment 0ms)
+
+exit: 0

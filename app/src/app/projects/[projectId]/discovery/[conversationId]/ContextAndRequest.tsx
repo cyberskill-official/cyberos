@@ -11,8 +11,8 @@ import type { FailureReason } from "@/domain/connector";
 import type { CloudFailureReason } from "@/domain/providers";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
-import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, refusalPausedReason, type Resp } from "@/ui/outcomes";
-import { refusal } from "@/ui/refusal";
+import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, noAnswer, readAnswer, refusalPausedReason, type Resp } from "@/ui/outcomes";
+import { RESULT_UNKNOWN_RELOAD, refusal, resultUnknown } from "@/ui/refusal";
 import { sha } from "@/ui/Panel";
 
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
@@ -40,6 +40,7 @@ const REFUSED: Record<RefusalReason, string> = {
   profile_unavailable: "its AI profile is no longer enabled or selected for this project, so nothing was proposed; send a new request when a profile is available",
   cap: "the shared allowance cap would be exceeded, so nothing was proposed; wait for the next period, or ask the organization owner for a larger allowance",
   requester_not_member: "you are no longer an admitted member of this project, so nothing was proposed; the approver of the project can add you again",
+  holding_revoked: "the rule-override right under which this request was queued was taken back, so nothing was proposed; a current holder can make the request again",
   key_unavailable: "no usable AI key is saved for its profile (none was saved, or it was removed or replaced), so nothing was proposed; manual work continues, and a new request uses the key saved now",
   key_invalid: "the AI provider did not accept the key saved for its profile, so nothing was proposed; its owner replaces or removes it, and manual work continues",
 };
@@ -95,9 +96,9 @@ export const failedText = (reason: string | null, identity = false): string =>
  *  does not say "waiting" with no sign that it lost contact (REC-AUDIT-005 db-discovery-ai-3#1). */
 export async function pollJob(jobId: string, d: { call: (url: string) => Promise<Resp>; setJob: SetJob; lost?: (r: Resp) => void; contact?: (answered: boolean) => void }): Promise<boolean> {
   const r = await d.call(`/api/v1/inference/jobs/${jobId}`);
-  if (r && !r.ok && r.status > 0 && r.status < 500) { d.lost?.(r); d.setJob(() => null); return false; }
-  d.contact?.(!!r?.ok);
-  if (!r?.ok) return true;
+  if (r && !r.ok && !noAnswer(r)) { d.lost?.(r); d.setJob(() => null); return false; }
+  d.contact?.(!noAnswer(r));
+  if (!r || noAnswer(r)) return true;   // a read with a cut body is no answer too: poll again (review of a64cd8a33, M-1)
   const v = r.data as JobView; d.setJob((cur) => nextJob(cur, v));
   return !FINAL.includes(v.state);
 }
@@ -110,9 +111,10 @@ export async function cancelRequest(jobId: string, d: { call: (url: string, body
   /** Sends the cancel; the screen passes the action hook's send, so a retry of the same cancel keeps its request id (UI-1). */
   cancel: (jobId: string) => Promise<Resp> }) {
   const r = await d.cancel(jobId);
-  const j = await d.call(`/api/v1/inference/jobs/${jobId}`);
+  const j = readAnswer(await d.call(`/api/v1/inference/jobs/${jobId}`));
   if (j?.ok) { const v = j.data as JobView; d.setJob((cur) => nextJob(cur, v)); } else if (r?.ok) d.setJob(asCancelled);
-  if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));
+  // after a cut answer the read above can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)
+  if (r?.ok) d.say("Request cancelled."); else d.fail(resultUnknown(r) ? RESULT_UNKNOWN_RELOAD : refusal(r, "Not cancelled: "));
 }
 
 /** The conversation's request in flight as the page read it (REC-AUDIT-005 db-discovery-ai-2#1, db-discovery-ai-3#0): followed and
@@ -189,12 +191,12 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const cancel = () => guard(async () => {
     if (!followedId) return;
     s.begin();
-    await cancelRequest(followedId, { call, setJob, say: s.say, fail: s.fail, cancel: (id) => send({ url: `/api/v1/inference/jobs/${id}/cancel`, body: {} }) });
+    await cancelRequest(followedId, { call, setJob, say: s.say, fail: s.fail, cancel: (id) => send({ url: `/api/v1/inference/jobs/${id}/cancel`, key: `job-cancel:${id}`, body: {} }) });
   });
 
   const add = () => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, stateful: true, body: { refType, refId } });
+    const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, key: "context-add", stateful: true, body: { refType, refId } });
     if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
     const b = r.data as { selection_id: string; content_sha256: string };
     setSelections((cur) => [...cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 }]); s.say(`Selected ${refType}:${refId} as context.`);
@@ -202,7 +204,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   // the route reads the request id from the query string (a DELETE has no body)
   const remove = (id: string) => guard(async () => {
     s.begin();
-    await removeSelection(id, { remove: (x) => send({ url: `/api/v1/conversations/${conversationId}/context/${x}`, stateful: true, body: {}, method: "DELETE", idIn: "query" }),
+    await removeSelection(id, { remove: (x) => send({ url: `/api/v1/conversations/${conversationId}/context/${x}`, key: `context-remove:${x}`, stateful: true, body: {}, method: "DELETE", idIn: "query" }),
       setSelections, say: s.say, fail: s.fail });
   });
   const request = () => guard(async () => {
@@ -210,7 +212,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     s.begin();
     // the route stores a refused request (402 cap, 423 paused or no key) under its id: a captured answer ends the intent, so a
     // click after AI resumes or a key is saved sends a new request (REC-AUDIT-006 review round 1, H-1)
-    const r = await send({ url: `/api/v1/inference/requests`, body: { conversationId, profileId: null },
+    const r = await send({ url: `/api/v1/inference/requests`, key: "inference-request", body: { conversationId, profileId: null },
       settled: (x) => inferenceSettled(x as Resp) });
     const o = composeOutcome<InferenceRequestResult>(r);
     if (o.kind === "message") { s.fail(o.message); return; }

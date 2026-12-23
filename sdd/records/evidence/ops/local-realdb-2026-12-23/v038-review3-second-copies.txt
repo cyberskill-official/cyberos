@@ -1,0 +1,63 @@
+Two copies of one request at the same time: what the second copy gets while the first runs
+commit read: 8d246bb0bac8653f5736e0fd611134251d4d077e
+date: 2026-12-23 (+07)
+corrected: 2026-12-23 18:47 +07, after the agent review of 884525672 (L-1): group (b) named 10 functions and is now longer; each of its rows says how it is known; the closing test and the note on add_member are new (PRG-4594)
+source: the agent reviews of 465969b8c and 884525672 (reviewer ab8ed4f). Group (a) is by reading, except the rows marked "measured".
+
+In each case the first copy is done, the second copy writes nothing, and a copy sent after the first one ended gets the stored answer.
+
+(a) The second copy reached a clash on <table>_request_id_key and got a 500. Since 8d246bb0b it gets 503 core:request_in_progress.
+
+table | function
+adapter_configs | set_adapter_config
+adapter_migrations | record_migration_dry_run
+assessments | record_assessment
+device_attestations | record_attestation
+entitlement_fetch_switches | set_entitlement_fetch (measured by the reviewer: the clash)
+exports | export_project_archive, export_review_bundle, export_task_bundle, record_handoff with no previous handoff
+findings | raise_finding (measured by the implementer: tests/audit4_races.test.ts, the 503 and then the stored answer)
+god_direction_tokens | create_direction_token in a browser session
+independent_reviews | record_independent_review
+inference_jobs | create_inference_request, only when the first copy is stored as refused
+object_uploads | stage_attachment
+releases | record_release
+run_manifests | record_run_manifest
+submission_reviews | record_submission_review
+submissions | submit_delivery
+
+(b) The second copy gets a false refusal, although the first copy was done. OPEN: second-copy-false-refusal.
+Cause: the replay comes before the exclusive lock and is not made again after it, so the second copy waits for the lock and then checks the state that the first copy changed. In create_direction_token the wait is for the row of the used act, which the first copy used.
+This list is not proved complete. At least 17 functions that the application calls have the fault, and propose_god_act has it by reading.
+
+How each row is known:
+measured = two sessions on a real Postgres, by the reviewer.
+simulated = one session on PGlite, by the reviewer: after the first call passed, replay was made to return null, the same call was sent again, and the work was rolled back. This is the state of a second copy that read "no answer" and then waited. It is not a run with two sessions.
+read = the body was read, nothing was run.
+The implementer read each body in the list and found the same order in each.
+
+function | false answer to the second copy | how it is known
+end_admission | refused, core:admission_not_current | measured, simulated
+resolve_finding | sdd:finding_state | simulated
+resolve_review_finding | sdd:finding_state | read (the simulation did not reach it)
+reconcile_capability | sdd:subject_changed or sdd:nothing_to_reconcile | simulated
+import_project_archive | sdd:archive_imported | simulated
+apply_adapter_migration | sdd:dry_run_missing | simulated
+rollback_adapter_migration | sdd:no_migration | simulated
+create_inference_request, first copy queued | sdd:request_in_flight | simulated
+record_handoff with a previous handoff | sdd:handoff_continued | simulated
+create_direction_token by a bearer | god:act_not_usable | read (the simulation did not reach it)
+answer_question | sdd:question_not_current | simulated
+apply_proposal | sdd:proposal_decided | simulated
+discard_proposal | sdd:proposal_decided | simulated
+cancel_inference_job | sdd:job_ended | simulated
+cancel_god_act | god:act_not_proposed | simulated
+report_work_item, state done or stopped | agent:lease_lost | simulated
+revoke_device | sdd:not_device_owner (404) | simulated
+propose_god_act by an agent that runs unattended | god:subject_stale when the first copy changed the subject, core:record_missing when the first copy deleted it | read
+settle_reservation | sdd:invariant | read; no call of it was found in app/src
+
+approve_god_act does not have the fault: its last replay comes after the god:record lock (read).
+
+How the item closes: a source test finds each function that takes a lock after its last replay and does not call replay again. Each function that it finds calls replay again after the lock, or the test names it with a reason. Then no list is trusted, this one included.
+
+Also in this item, not known if it is a fault: add_member. In one of three simulated calls the second copy clashed on memberships_one_current, which is not a request key, so the answer is a 500. It is not known if the application can reach this. The item closes only when that is known, and corrected if it can.

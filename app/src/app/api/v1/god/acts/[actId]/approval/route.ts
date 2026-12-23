@@ -7,6 +7,9 @@
 // proposed, and the organization owner may cancel it. A refusal that the operation raises changes nothing: the act stays proposed.
 // 412 `subject_stale` for an act of end_admission when a membership of the person started while the act ran (revision v0.27.1):
 // nothing changes, the act stays proposed, and the approver approves it again.
+// For an act of hand_over_org_admin, god_change or god_delete: 409 `core:owner_lock_busy` when the other writes did not stop in time (T-OWNER01-03):
+// nothing changed, and the person tries again.
+// The same 409 for an act of set_maintenance, or of those three, that was stored only while this request waited for its locks.
 // {godAct?}: a used GOD act of operation approve_god_act, on this act as its subject (revision v0.30, R7; spec REQ-GOD-11). Only a
 // request that names it passes a bearer here (_lib.ts); the database uses it once, else 403 `channel:approval_needs_session` or
 // `god:act_not_usable`.

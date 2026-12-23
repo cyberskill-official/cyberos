@@ -896,7 +896,8 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
     expect(await q(`select actor_id, holder_id from decisions where revision_id = $1`, [rev.id])).toEqual([{ actor_id: U.stephen, holder_id: holderAgent }]);
     const runnerAgent = await agentHolder("Gate runner agent");
     await giveRunner(runnerAgent);
-    const rev2 = await f.revision(pkg, memberB);
+    // another package: a revision that does not build on the approved one is out of date, and mark_ready refuses it (T-PILOT01-13)
+    const rev2 = await f.revision((await f.project(U.stephen, [memberB])).pkg, memberB);
     expect(await failure(act(runnerAgent, "gate1_approve", ["channel:approval_needs_session"], "package_revisions", rev2.id, { p_subject_sha256: rev2.sha, p_rationale: "r" })))
       .toBe("agent:runner_owner_act");
     expect(await f.count(`decisions where revision_id = $1`, [rev2.id])).toBe(0);

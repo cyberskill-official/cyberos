@@ -16,6 +16,9 @@
 // record's id, the installation's fixed id, or for subjectKind job_route the route's path (T-GOD02-04d, revision v0.26.6). A record's
 // id is the value of its table's primary key, of any type; a key of more than one column is one JSON object of those columns. The
 // database checks its shape and answers 422 `core:input_shape` for another shape (T-GOD03-04).
+// For an act of hand_over_org_admin, god_change or god_delete: 409 `core:owner_lock_busy` when the other writes did not stop in time (T-OWNER01-03):
+// nothing changed, and the person tries again.
+// The same 409 for an act of set_maintenance when the identity was set to run unattended only while this request waited for its locks.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

@@ -13,7 +13,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import { useRouter } from "next/navigation";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { intentIds, intentSender, type IntentCall } from "@/ui/outcomes";
-import { refusal } from "@/ui/refusal";
+import { RESULT_UNKNOWN, RESULT_UNKNOWN_RELOAD, refusal, resultUnknown } from "@/ui/refusal";
 
 /** What focusTarget reads of an element: an HTMLElement in the browser, a plain object in the unit tests. */
 export type Focusable = { isConnected: boolean; disabled?: boolean; hidden?: boolean; closest?: (s: string) => unknown; checkVisibility?: () => boolean };
@@ -137,10 +137,8 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
 }
 
 /** A request an action sends: the route, its JSON body without the request id, and the method (POST when not given). */
-/** `stateful`: the call can come back to the same body after a change (a toggle, a removal, a PUT or a DELETE). Its version
- *  also holds the page's read id, so after a change in another area the same body is a new intent. Any other call (a create)
- *  keeps only the area's count: its retry after a change in another area sends the same id, and the server gives its first
- *  answer (REQ-UI-03 (7); T-STATE02-02 review round 4). */
+/** `stateful`: the call can come back to the same body after a change (a toggle, a removal, a PUT or a DELETE). Its default
+ *  version holds the page's read id (see defaultVersion). */
 export type ActionCall = IntentCall & { stateful?: boolean };
 
 /** How long an action that navigates on success stays busy when the new page does not open (REC-AUDIT-006 UI-4). Normally the
@@ -170,27 +168,42 @@ export async function guarded<T>(setPending: (on: boolean) => void, f: () => Pro
 /** An area is busy while its request is in flight, while the page it refreshes is read, and while a success leaves the screen. */
 export const busyOf = (a: { pending: boolean; refreshing: boolean; leaving: boolean }) => a.pending || a.refreshing || a.leaving;
 
+/** The default version of a call of useAction (REQ-UI-03 (7); T-STATE02-02 review round 4; T-STATE02-08, review of ee682482c, H-1).
+ *  - A form's call with a `key` that is not `stateful` gets none. The form keeps its id also after another form of the area
+ *    succeeded.
+ *  - A call with no key gets the count of the area's successes. Its retry after a change in another area sends the same id, and
+ *    the server gives its first answer.
+ *  - A `stateful` call gets the page's read id and the count. After a new read of the page, the same act is a new intent, so an
+ *    old answer does not replay on a toggle.
+ *  A call that gives its own version keeps it. */
+export const defaultVersion = (c: { key?: string }, stateful: boolean | undefined, readId: string | null, successes: number): string | undefined =>
+  c.key !== undefined && !stateful ? undefined : areaVersion(stateful ? readId : null, successes);
+
 /** One action area's requests (DEC-248 clause 5; REC-AUDIT-005 db-delivery-2#5). `busy` is true from the click until the result and
  *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
- *  click no longer records twice. `run(call, ok)` sends one request: a call given as `{ url, body }` gets one request id per intent
- *  (intentIds: a retry of the same request after no answer or a refusal reuses it, so the server replays a committed one, also after
- *  another action of the area succeeded; that intent's success starts a new one); a request already started (a promise) is sent as
- *  it is. Success announces `ok` (a sentence, or one made from the result) and refreshes the page; a refusal, or no answer, is announced with the area's lead (`opt.lead` per call,
+ *  click no longer records twice. `run(call, ok)` sends one request. A call given as `{ url, body }` gets one request id per intent.
+ *  intentIds.settle (outcomes.ts) says when the intent ends. A request already started (a promise) is sent as it is. A success
+ *  whose answer did not arrive in full does not refresh the page. It is announced with RESULT_UNKNOWN_RELOAD for a stateful call
+ *  or a promise, else with RESULT_UNKNOWN. Success announces `ok` (a sentence, or one made from the result) and refreshes the
+ *  page; a refusal, or no answer, is announced with the area's lead (`opt.lead` per call,
  *  `opt.fail` for a refusal worded by the caller), and refreshes the page only when `opt.refreshAfter(r)` says the state the screen
  *  showed has changed (a refusal naming a newer state). `guard(f)` keeps the area busy around an action with its own handling (a stale
  *  decision, an export, a download, a navigation). Render `region` where the messages belong. `send(call)` sends one request with
  *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). With
  *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). Each call's
- *  intent has a default version: the count of the area's successes, and for a `stateful` call also the page's read id. */
+ *  intent has a default version (see defaultVersion). */
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const sendIntent = useIntentSend();
-  // The default version of each intent: the count of the area's successes. A stateful call adds the page's read id (review
-  // round 4, M-1). A success in this area starts a new intent. For a stateful call, a new read of the page (after a change in
-  // another area) starts one too. A call that gives its own version keeps it. useState keeps the box that holds the count. A ref is not necessary, because no render reads it.
+  // The default version of each intent: see defaultVersion. useState keeps the box that holds the count of the area's successes.
+  // A ref is not necessary, because no render reads it.
   const readId = useContext(PageReadContext);
   const [changed] = useState(() => ({ n: 0 }));
-  const send = useCallback(({ stateful, ...c }: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(stateful ? readId : null, changed.n) }), [sendIntent, readId, changed]);
+  // a stateful call whose result is not known gets `reloadOnly`, so each refusal branch gives the reload words (review of a64cd8a33, L-1)
+  const send = useCallback(async ({ stateful, ...c }: ActionCall): Promise<ApiResult & { reloadOnly?: boolean }> => {
+    const r = await sendIntent({ ...c, version: c.version ?? defaultVersion(c, stateful, readId, changed.n) });
+    return stateful && resultUnknown(r) ? { ...r, reloadOnly: true } : r;
+  }, [sendIntent, readId, changed]);
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
   const { leaving, leave } = useLeaving();
   const guard = <T,>(f: () => Promise<T>): Promise<T> => guarded(setPending, f);
@@ -199,8 +212,12 @@ export function useAction(o: { lead?: string } = {}) {
     s.begin();
     const lead = opt.lead ?? o.lead ?? "";
     try {
-      const r = c instanceof Promise ? await c : await send(c);
-      if (r.ok) { if (opt.leaves) leave(); opt.onOk?.(r); changed.n += 1; s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
+      const r: ApiResult & { reloadOnly?: boolean } = c instanceof Promise ? await c : await send(c);
+      // a success whose answer did not arrive in full: the result is not known, and the page is not read again (H-2 of 828bbf16a).
+      // A request already started (a promise) and a stateful call (send gives it reloadOnly) can get a new id on the next press, so
+      // these ask only for a reload.
+      if (resultUnknown(r)) s.say(c instanceof Promise || r.reloadOnly ? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN, { tone: "alert", refresh: false });
+      else if (r.ok) { if (opt.leaves) leave(); opt.onOk?.(r); changed.n += 1; s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
       else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });
       return r;
     } catch { s.fail(refusal(null, lead)); return null; }

@@ -24,6 +24,8 @@ import * as GodActs from "@/app/api/v1/god/acts/route";
 import * as GodApproval from "@/app/api/v1/god/acts/[actId]/approval/route";
 import { scan } from "../keys_seed";
 
+// the key routes' own addresses: a key is saved only in a request whose hash left the key out (KEY_ROUTE_FIELDS, migration 0230)
+const KEYS = "http://test.local/api/v1/keys";
 const SRC = join(__dirname, "..", "..", "src");
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
   const p = join(dir, f);
@@ -67,12 +69,12 @@ describe("the key routes' answers and the key screens carry no key (T-KEYS01-03;
     await q(`select set_member_keys($1, true, encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex'), $2, gen_random_uuid())`, [p, U.stephen]);
     const answers: unknown[] = []; const screens: string[] = [];
     as(U.stephen);
-    answers.push(await res(OrgKey.POST(req("POST", { key: "sk-test-" + "o".repeat(40), requestId: randomUUID() }), ctx({ profileId: p }))));
+    answers.push(await res(OrgKey.POST(req("POST", { key: "sk-test-" + "o".repeat(40), requestId: randomUUID() }, `http://test.local/api/v1/admin/profiles/${p}/organization-key`), ctx({ profileId: p }))));
     for (const who of [U.demo, U.stephen, GOD]) {
       as(who);
-      answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who), requestId: randomUUID() }))));               // saved
-      answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who) + "r", requestId: randomUUID() }))));         // replaced
-      answers.push(await res(Keys.POST(req("POST", { profileId: closed, key: keyOf(who), requestId: randomUUID() }))));          // refused
+      answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who), requestId: randomUUID() }, KEYS))));               // saved
+      answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who) + "r", requestId: randomUUID() }, KEYS))));         // replaced
+      answers.push(await res(Keys.POST(req("POST", { profileId: closed, key: keyOf(who), requestId: randomUUID() }, KEYS))));          // refused
       answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who), requestId: randomUUID() }, `http://test.local/api/v1/keys?key=${keyOf(who)}`))));   // in the address
     }
     for (const who of [U.demo, U.stephen, GOD]) {
@@ -98,7 +100,7 @@ describe("the key routes' answers and the key screens carry no key (T-KEYS01-03;
     await q(`select set_member_keys($1, true, encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex'), $2, gen_random_uuid())`, [p, U.stephen]);
     const key = keyOf(U.demo) + "g";
     as(U.demo);
-    expect((await res(Keys.POST(req("POST", { profileId: p, key, requestId: randomUUID() })))).body).toMatchObject({ status: "saved" });
+    expect((await res(Keys.POST(req("POST", { profileId: p, key, requestId: randomUUID() }, KEYS)))).body).toMatchObject({ status: "saved" });
     const row = (await q<{ id: string; ciphertext: string; nonce: string; kek_version: number }>(`select id, ciphertext, nonce, kek_version from provider_keys where profile_id = $1`, [p]))[0];
     const digest = (await q<{ s: string }>(`select god_subject_sha256('provider_keys', $1) as s`, [row.id]))[0].s;
     as(GOD);

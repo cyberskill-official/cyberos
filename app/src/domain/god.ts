@@ -282,7 +282,7 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
  *  stays the operation's, and maintenance_guard's stays its own (DEC-386, DEC-387). grant_god, revoke_god,
  *  revoke_direction_token and correct_god_entry left this list: they are operations whose guards ask god_set_aside (revision
  *  v0.29, Q32 A, DEC-507; T-GOD03-02). tests/god_declaration.test.ts reads their bodies against this list. */
-export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
+export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "god_act_usable_codes", "use_god_read_act", "god_apply_act",
   "god_run_operation", "god_subject_digest", "create_direction_token",
   // revision v0.27.1 (T-CH01-01): the subject lock of approve_god_act and propose_god_act, once (review of 736ca8df8, L-c)
   "god_act_subject_lock"] as const;
@@ -329,7 +329,8 @@ export type GodSettableCode = keyof typeof GOD_SETTABLE_CODES;
 
 /** The status-form codes no GOD act sets aside (REQ-GOD-05; revision v0.26.7, DEC-403; T-GOD02-04c): no declared operation answers
  *  them, directly or through a function it calls. The sign-in handover and the pairing are answered with no act in hand, and the
- *  requester's lost membership is only recorded by end_admission. agent:request_stale is grant_request's answer for a stale request
+ *  requester's lost membership is only recorded. sdd:holding_revoked is a fact that revoke_god records (T-GOD03-11).
+ *  agent:request_stale is grant_request's answer for a stale request
  *  (REQ-INB-03; T-AGT01-02): grant_request is no declared operation. agent:runner_owner_act is not a status form: four declared
  *  operations raise it, and no GOD act sets it aside, so an act that runs one of them for an agent account that has a runner fails
  *  with it (D-083, ADR-019 point 4; T-GOD03-10). Each has its sentence for the answer. god_never_set_aside()
@@ -341,6 +342,7 @@ export const GOD_STATUS_NEVER_CODES = {
   "sdd:pairing_invalid": "This pairing code is not valid: it is unknown, used or expired.",
   "sdd:pairing_locked": "Too many wrong pairing codes were tried. Wait, then try again.",
   "sdd:requester_not_member": "The person who made the AI request is no longer an admitted member of the project.",
+  "sdd:holding_revoked": "The GOD holding under which this AI request was queued was taken back.",
   // T-AGT01-02 (REQ-INB-03): nobody grants a stale request, also not by a GOD act. grant_request answers it in status form
   "agent:request_stale": AGENT_CODES.request_stale,
   // T-GOD03-10 (D-083; ADR-019 point 4): an agent account that has a runner does none of the acts of S, also not by a GOD act. It is
@@ -430,6 +432,9 @@ export const GOD_NOT_A_RULE_CODES = {
   "sdd:run_not_of_project": "The run named is not a run manifest of this project.",
   // T-AGT01-02 (REQ-INB-02): raise_request refuses a person's dangerous_merge request. A fact, so no act sets it aside
   "core:merge_request_not_agent": "Only an agent account asks for a dangerous merge, for the pull request of its runner.",
+  // T-OWNER01-03 (ADR-015 point 2): a change of the owner, a GOD change or a GOD delete waited for the other writes, and the wait
+  // ended (owner_lock). A fact, so no act sets it aside; the person tries again
+  "core:owner_lock_busy": "All other writes must stop while this runs, and they did not stop in time.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
 /** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the
@@ -1333,7 +1338,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
     "is_current_evidence_reviewer", "is_admitted", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
     "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_paired_credentials", "my_projects", "my_provider_keys_view",
-    "notice_mail_settings", "notice_setting_view", "ops_freshness", "ops_schema_migration", "org_admin_view", "owner_recovery_view", "package_deliveries",
+    "notice_mail_settings", "notice_setting_view", "ops_freshness", "ops_request_hash", "ops_schema_migration", "org_admin_view", "owner_recovery_view", "package_deliveries",
     "package_handoffs", "package_view", "paired_credentials_admin_view", "paired_credential_id", "pairing_code_matches", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
     "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",
     "projection_files", "projection_source", "provider_keys_admin_view", "recovery_imports_view", "replay",

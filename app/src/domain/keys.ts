@@ -11,6 +11,7 @@ import { InstallationConfigError, providerKeyEncryptionKeys, type ProviderKeks }
 import { DomainError, fromPostgres } from "./errors";
 import { coreReasonCode, coreRefusalAnswer, type GodCoreCode } from "./god";
 import { adapterOf } from "./providers/registry";
+import { requireKeyLeftOut } from "@/db/requestHash";
 
 /** A slot's states as every screen shows them (REQ-KEY-07): none and removed are the absence of a row (removed has its history). */
 export const SLOT_STATES = ["none", "saved", "invalid", "removed"] as const;
@@ -118,6 +119,7 @@ export type SaveKeyResult = { status: "saved" | "replaced"; state: "saved"; save
  *  encrypting, bound into the ciphertext. Answers the slot's state and time only. */
 export async function saveKey(db: SupabaseClient, a: { profileId: string; ownerKind: OwnerKind; key: string; actorId: string; requestId: string },
                               keks: ProviderKeks | null = configuredKeks()): Promise<SaveKeyResult> {
+  requireKeyLeftOut();   // the request's hash holds no key (ADR-010 point 6; migration 0230)
   if (!keks) return (await saveAuthority(db, a)) ?? { status: "refused", reason: "core:key_unavailable" };
   await requireAdapterShape(db, a);
   const keyId = randomUUID();

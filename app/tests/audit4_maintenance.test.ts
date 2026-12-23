@@ -44,7 +44,7 @@ const GUARDED = `add_catalog_profile add_member admit_user answer_question apply
   record_submission_review recover_owner redeem_pairing_code register_service_identity remove_member remove_member_by_owner remove_provider_key report_progress report_runner_spend report_work_item reserve_allowance resolve_finding
   resolve_review_finding retire_service_identity revoke_attestation revoke_device revoke_god rollback_adapter_migration rotate_provider_key rotate_service_credential
   save_provider_key select_context select_project_profile set_adapter_config set_ai_pause set_answerable_person set_assumption_status set_authorization
-  set_entitlement_fetch set_first_owner_email set_full_separation set_member_keys set_module_state set_notice_setting set_profile_enabled set_runner set_runner_stop settle_job_reservation settle_journal_break settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
+  set_entitlement_fetch set_first_owner_email set_full_separation set_member_keys set_module_state set_notice_setting set_profile_enabled set_runner set_runner_stop settle_job_reservation settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
   start_owner_recovery stop_work_item submit_delivery withdraw_request`.split(/\s+/);
 /** A body that writes: insert, update (with only, an alias or a quoted name), delete, merge, or dynamic SQL through execute, which
  *  may write anything (agent review 6130228167 low 3: the first pattern, update <name> set, missed all but the plain forms). */
@@ -60,7 +60,10 @@ const writeFunctions = async () => (await db.query<{ proname: string; sig: strin
     and has_function_privilege('service_role', p.oid, 'EXECUTE')
     and p.prosrc ~* $1
   order by 1, 2`, [WRITES])).rows;
-/** The guard is the first statement: the body's first `begin`, preceded only by a declare section, is followed by the call. A
+/** The guard's forms (T-OWNER01-03): maintenance_guard(true) also asks for the exclusive mode of the owner lock, and
+ *  maintenance_window_guard() is the maintenance half alone, which export_snapshot calls. first_owner and recover_owner make the
+ *  same check with no lock first, maintenance_window_check(), and call maintenance_guard(true) after it (revision v0.38).
+ *  The guard is the first statement: the body's first `begin`, preceded only by a declare section, is followed by the call. A
  *  function that takes the channel checks the channel first, as its only statement before the guard: it refuses a credential
  *  before anything else, and writes nothing (REQ-CH-06, ADR-017 point 4; T-CH01-01). The sweep calls it with the channel
  *  session, so the guard still refuses each call. */
@@ -68,7 +71,8 @@ const writeFunctions = async () => (await db.query<{ proname: string; sig: strin
 const CHANNEL_CHECK = String.raw`if p_channel is distinct from 'session'(?: and not god_set_aside\('god:session_only', '[a-z_]+', [a-z_():]+\))? then\s+raise exception '[^']*(?:''[^']*)*' using errcode = 'P0001';\s+end if;\s+`;
 const guardFirst = (src: string) => {
   const i = src.search(/\bbegin\b/i);
-  return i >= 0 && /^\s*($|declare\b)/i.test(src.slice(0, i)) && new RegExp(`^begin\\s+(${CHANNEL_CHECK})?perform maintenance_guard\\(\\);`, "i").test(src.slice(i));
+  if (/^begin\s+perform maintenance_window_check\(\);/i.test(src.slice(i).replace(/--.*$/gm, "")) && !/\bperform maintenance_guard\(true\);/.test(src)) return false;
+  return i >= 0 && /^\s*($|declare\b)/i.test(src.slice(0, i)) && new RegExp(`^begin\\s+(${CHANNEL_CHECK})?perform (?:maintenance_guard\\((?:true)?\\)|maintenance_window_guard\\(\\)|maintenance_window_check\\(\\));`, "i").test(src.slice(i).replace(/--.*$/gm, ""));
 };
 
 beforeAll(async () => {
@@ -180,7 +184,7 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
   });
 
   it("the switch and the guard are server-only functions", async () => {
-    for (const sig of ["set_maintenance(boolean,text,uuid,uuid)", "maintenance_guard()", "maintenance_view(uuid)"]) {
+    for (const sig of ["set_maintenance(boolean,text,uuid,uuid)", "maintenance_guard(boolean)", "maintenance_view(uuid)"]) {
       for (const role of ["anon", "authenticated"])
         expect((await db.query<{ ok: boolean }>(`select has_function_privilege($1, $2, 'EXECUTE') ok`, [role, sig])).rows[0].ok, `${role} ${sig}`).toBe(false);
     }

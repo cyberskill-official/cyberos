@@ -33,7 +33,7 @@ export function StartDiscovery({ projectId, draftId, primary = false }: { projec
   return (
     <div>
       <p><label>What should the discovery find out? <input value={intent} onChange={(e) => setIntent(e.target.value)} placeholder="Intent" /></label>{" "}
-        <button {...(primary ? PRIMARY : {})} disabled={busy} onClick={() => void run({ url: `/api/v1/projects/${projectId}/conversations`, body: { draftId, intent } }, "Discovery started.",
+        <button {...(primary ? PRIMARY : {})} disabled={busy} onClick={() => void run({ url: `/api/v1/projects/${projectId}/conversations`, key: "discovery-start", body: { draftId, intent } }, "Discovery started.",
           { refresh: false, leaves: true, onOk: (r) => router.push(`/projects/${projectId}/discovery/${r.data.conversation_id as string}`) })}>Start a discovery</button></p>
       {region}
     </div>
@@ -47,7 +47,7 @@ export function MakePackage({ projectId, draftId, primary = false }: { projectId
   return (
     <div>
       <p><label>Package title <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New package title" /></label>{" "}
-        <button {...((primary || saved) && !holds ? PRIMARY : {})} disabled={busy || !title.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/packages`, body: { title } },
+        <button {...((primary || saved) && !holds ? PRIMARY : {})} disabled={busy || !title.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/packages`, key: "package-create", body: { title } },
           `Package "${title}" created; its first revision is filled from this draft.`,
           { refresh: false, leaves: true, onOk: (r) => router.push(`/projects/${projectId}/packages/${r.data.package_id as string}?fromDraft=${draftId}#new-revision`) })}>Make a package from this draft</button></p>
       {region}

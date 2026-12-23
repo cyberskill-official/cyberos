@@ -459,7 +459,8 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     // an act that names core:maintenance takes maintenance_guard's ROW SHARE lock in its place (T-CH01-01, review of 8b9dc7e84, L-1)
     expect(body("approve_god_act")).toContain("if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); else lock table maintenance_windows in row share mode; end if;");
     expect(body("propose_god_act")).toMatch(/if v_unattended then\s+if not \('core:maintenance' = any\(v_codes\)\) then perform maintenance_guard\(\); else lock table maintenance_windows in row share mode; end if;\s+end if;/);
-    expect(body("use_god_act")).toContain("if not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;");
+    expect(body("use_god_act")).toContain("v_codes := god_act_usable_codes(");
+    expect(body("god_act_usable_codes")).toContain("if not ('core:maintenance' = any(v_codes)) then perform maintenance_window_check(); end if;");
     expect(snapshot).toContain("raise exception 'ERR_MAINTENANCE: [core:maintenance]");
     // section 6's recovery flag and section 7's recovery mode point to it
     const s6 = guide.slice(guide.indexOf("\n## 6."), guide.indexOf("\n## 7."));

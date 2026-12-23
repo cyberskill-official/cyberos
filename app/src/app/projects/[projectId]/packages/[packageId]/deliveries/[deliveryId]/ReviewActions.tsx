@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { api, type ApiResult } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
 import { type Override } from "@/ui/Panel";
-import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, placedRun, runOption, runPlaces, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
+import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, placedRun, readAnswer, runOption, runPlaces, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { findingLabel, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
@@ -43,7 +43,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
     s.begin(); setRefused(null);
     const r = await p();
     if (r?.ok) { s.say(ok, { refresh: true }); return; }
-    const cur = r?.status === 412 ? await api(`/api/v1/deliveries/${deliveryId}`) : null;
+    const cur = r?.status === 412 ? readAnswer(await api(`/api/v1/deliveries/${deliveryId}`)) : null;
     const o = gate2Refusal(r, submissionSha, cur?.ok ? cur.data?.latest_content_sha256 ?? null : null);
     if (o.kind === "message") s.fail(o.message); else { setRefused(o); s.fail(o.kind === "stale" ? "Not accepted: your view is out of date (see below)." : "Not accepted: already decided (see below)."); }
   });
@@ -92,24 +92,24 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
         <select aria-label="Finding severity" value={severity} onChange={(e) => setSeverity(e.target.value)}><option value="blocking">blocking</option><option value="non_blocking">non-blocking</option></select>{" "}
         <select aria-label="Finding criterion" value={fCriterion} onChange={(e) => setFCriterion(e.target.value)}><option value="">(no criterion)</option>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
         <input aria-label="Finding" value={fText} onChange={(e) => setFText(e.target.value)} placeholder="what is wrong and what would resolve it" className="app-w-md" />{" "}
-        <button disabled={busy || !fText.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/findings`, body: { submissionSha256: submissionSha, severity, criterionId: fCriterion || null, text: fText } }, "Finding raised.", () => setFText(""))}>Raise the finding</button></p>}
+        <button disabled={busy || !fText.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/findings`, key: "finding-raise", body: { submissionSha256: submissionSha, severity, criterionId: fCriterion || null, text: fText } }, "Finding raised.", () => setFText(""))}>Raise the finding</button></p>}
       {findings.length > 0 && (
         <p><strong>Resolve / reopen</strong>{" "}
           <select aria-label="Finding to resolve or reopen" value={finding} onChange={(e) => setFinding(e.target.value)}>{findings.map((f) => <option key={f.id} value={f.id}>{findingLabel(f.code)} ({f.status})</option>)}</select>{" "}
           <input aria-label="Resolution rationale" value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" className="app-w-sm" />{" "}
-          <button disabled={busy || !rText.trim() || !current} onClick={() => void run({ url: `/api/v1/findings/${finding}/resolutions`, stateful: true, body: { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText } }, "Recorded.", () => setRText(""))}>
+          <button disabled={busy || !rText.trim() || !current} onClick={() => void run({ url: `/api/v1/findings/${finding}/resolutions`, key: "finding-resolution", stateful: true, body: { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText } }, "Recorded.", () => setRText(""))}>
             {current?.status === "open" ? "Resolve the finding" : "Reopen the finding"}</button></p>
       )}
       {needsReview && (
         <p><strong>Review (you are not the approver)</strong>{" "}
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="what you examined in this exact version" className="app-w-md" />{" "}
-          <button disabled={busy || !examined.trim()} {...(reviewPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/reviews`, body: { submissionSha256: submissionSha, examined } }, "Review recorded.", () => setExamined(""))}>Record review</button></p>
+          <button disabled={busy || !examined.trim()} {...(reviewPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/reviews`, key: "review-record", body: { submissionSha256: submissionSha, examined } }, "Review recorded.", () => setExamined(""))}>Record review</button></p>
       )}
       {isGod && (
         <div><strong><Term offered={OWN_MODULE_SCREEN}>Rule override</Term></strong> <small>This control offers the gate rules: the readiness condition, the review by another member and evidence sufficiency. Set aside another rule by an override act. The application records an override, and then shows it, only after the act's approver approves the statement of the risks of the act, never silently.</small>{" "}
           <select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{overrideRules.filter((r) => gateRules("delivery").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
           <input aria-label="Override rationale" value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" className="app-w-sm" />{" "}
-          <button disabled={busy || !oRationale.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/overrides`, body: { projectId, rule, subjectSha256: submissionSha, rationale: oRationale } },
+          <button disabled={busy || !oRationale.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/overrides`, key: "override-record", body: { projectId, rule, subjectSha256: submissionSha, rationale: oRationale } },
             (r) => overrideProposed(rule, submissionSha, r.data.act_id, "version"), () => setORationale(""))} data-shown-value="subject to override">Propose on exact version {submissionSha.slice(0, 12)}…</button><br />
           <small>At delivery acceptance (Gate 2) an override stands in for the review by another member or for evidence sufficiency. Never for actor, fingerprint, a superseded revision, a newer version, attribution or out-of-scope work.</small>
           <details><summary>Rules</summary><small>Review by another member C-11, evidence sufficiency C-12; out-of-scope work AC-29; the override right is the GOD role (C-32).</small></details></div>
@@ -137,7 +137,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
               {placedRun(r, place(r.id))}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
           <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
           <button disabled={busy || !acceptable} {...(blockers.length === 0 && (!reviewRequired || reviewOverride) && attributed ? PRIMARY : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
-            onClick={() => void accept(() => act.send({ url: `/api/v1/submissions/${submissionId}/accept`, body: { submissionSha256: submissionSha, overrideId: cite?.id ?? null, rationale: gateRationale,
+            onClick={() => void accept(() => act.send({ url: `/api/v1/submissions/${submissionId}/accept`, key: "accept", body: { submissionSha256: submissionSha, overrideId: cite?.id ?? null, rationale: gateRationale,
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,
                 acknowledgedRuns: toAcknowledge.map((r) => r.id).filter((id) => acked.includes(id)) } } }),

@@ -1,0 +1,44 @@
+The functions of migration 0230 (the replay branch, 548784a10) and of 0231 to 0234 (this branch), at the merge 3a56246b25e232462acce5002e01160c8e0066b0
+date: 2026-12-23 (+07)
+method: a script reads each CREATE FUNCTION of the migrations, and compares each function body of the schema snapshot of the merge with the snapshots of the two parents (6327bbe78, 548784a10) and of their base (047750a33).
+"both sides" = names that 0230 and 0231 to 0234 define. "bad" = bodies that both sides changed, or that are not the body of the side that changed them.
+0230 changes the bodies of replay and connector_replay and no signature: the hash of the inputs comes from the header of the request, not from an argument. So no caller of replay changes, and each replay of one function compares the same hash.
+columns of the table: function | replay calls in the base | replay calls now | are all calls the same | the call | locks that the script finds by name | statements that write the stored answer
+
+0230 defines ['connector_replay', 'ops_request_hash', 'replay', 'request_log_set_args', 'request_sha256']
+{'0231': 24, '0232': 5, '0233': 1, '0234': 1} names in mine 31
+both sides: []
+bodies 555 552 549 546
+changed by ours 32 by theirs ['connector_replay', 'ops_request_hash', 'replay', 'request_log_set_args', 'request_sha256'] bad 0
+--- replay calls in the functions of 0231-0234 (final bodies)
+approve_god_act | before 2 | 3 | one form | p_request_id, 'approve_god_act', p_actor | maintenance_guard(), lock table maintenance_windows | writes log 2
+cancel_god_act | before 1 | 1 | one form | p_request_id, 'cancel_god_act', p_actor | owner_lock() | writes log 1
+cancel_owner_recovery | before 1 | 1 | one form | p_request_id, 'cancel_owner_recovery', p_actor |  | writes log 1
+create_direction_token | before 2 | 2 | one form | p_request_id, 'create_direction_token', p_actor | owner_lock(), lock table maintenance_windows | writes log 1
+end_revoked_requests | new | 0 | one form | - |  | writes log 0
+export_snapshot | before 0 | 0 | one form | - |  | writes log 0
+first_owner | before 1 | 2 | one form | p_request_id, 'first_owner', p_actor | maintenance_window_check() | writes log 1
+god_act_usable_codes | new | 0 | one form | - | maintenance_window_check() | writes log 0
+god_changes_owner | new | 0 | one form | - |  | writes log 0
+god_never_set_aside | before 0 | 0 | one form | - |  | writes log 0
+god_not_a_rule_codes | before 0 | 0 | one form | - |  | writes log 0
+hand_over_org_admin | before 1 | 1 | one form | p_request_id, 'hand_over_org_admin', p_actor |  | writes log 1
+inference_refusal_code | before 0 | 0 | one form | - |  | writes log 0
+journal_anchor_writer | before 0 | 0 | one form | - |  | writes log 0
+maintenance_guard | before 0 | 0 | one form | - | lock table maintenance_windows | writes log 0
+maintenance_window_check | new | 0 | one form | - | maintenance_window_check() | writes log 0
+maintenance_window_guard | new | 0 | one form | - | maintenance_window_check(), lock table maintenance_windows | writes log 0
+mark_ready | before 1 | 1 | one form | p_request_id, 'mark_ready', p_actor | maintenance_guard() | writes log 3
+move_org_admin | before 0 | 0 | one form | - |  | writes log 0
+owner_lock | new | 0 | one form | - |  | writes log 0
+pair_device | before 0 | 0 | one form | - | owner_lock(), maintenance_guard(), lock table maintenance_windows | writes log 0
+propose_god_act | before 1 | 2 | one form | p_request_id, 'propose_god_act', p_actor | maintenance_guard(), lock table maintenance_windows | writes log 2
+recover_owner | before 1 | 2 | one form | p_request_id, 'recover_owner', p_actor | maintenance_window_check() | writes log 1
+retire_service_identity | before 1 | 1 | one form | p_request_id, 'retire_service_identity', p_actor | maintenance_guard() | writes log 2
+revoke_direction_token | before 1 | 1 | one form | p_request_id, 'revoke_direction_token', p_actor | owner_lock() | writes log 1
+revoke_god | before 1 | 1 | one form | p_request_id, 'revoke_god', p_actor | maintenance_guard() | writes log 1
+revoke_paired_credential | before 1 | 1 | one form | p_request_id, 'revoke_paired_credential', p_actor | owner_lock() | writes log 1
+set_first_owner_email | before 0 | 0 | one form | - |  | writes log 0
+set_maintenance | before 1 | 1 | one form | p_request_id, 'set_maintenance', p_actor | owner_lock(), lock table maintenance_windows | writes log 1
+start_owner_recovery | before 0 | 0 | one form | - |  | writes log 0
+use_god_act | before 0 | 0 | one form | - | owner_lock(), lock table maintenance_windows | writes log 0

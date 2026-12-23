@@ -1,0 +1,58 @@
+commit tested: a2e0d1017e1f891f33c6dd383232bf145e24c4bc
+date: 2026-12-23 (+07)
+database: throwaway local Supabase stack project_id cyberos-v37-throwaway, database service only, 127.0.0.1:58322, marked cyberos.throwaway in pg_db_role_setting
+server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 (gotrue v2.199.0 and storage-api v1.103.0 only make their schemas)
+migrations applied: 233 (0001..0234; 0230 is of another branch)
+supabase CLI: 3.5.0; OrbStack
+paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+command: STAGING_DATABASE_URL=<127.0.0.1:58322> THROWAWAY_DATABASE=127.0.0.1:58322 npx --no-install vitest run --reporter=verbose tests/api/owner_lock_review_probe.test.ts
+the probe file was temporary: the helpers of tests/api/owner_handover.test.ts, then the source at the end of v038-review-no-right-probe.txt
+----
+
+ RUN  v4.1.12 <worktree>/app
+
+PROBE 1 act of set_maintenance, session, no party: refused god:not_act_party after 5 ms; create_draft done after 37 ms
+PROBE 2 act of set_maintenance, paired, random used act: refused god:act_not_usable after 3 ms; create_draft done after 55 ms
+PROBE 3 applied act of set_maintenance, paired, random used act: refused god:act_not_usable after 2 ms; create_draft done after 19 ms
+PROBE 4 act of god_change, session, no party: refused god:not_act_party after 8 ms; create_draft done after 84 ms
+PROBE 5 act of god_change, paired, random used act: refused god:act_not_usable after 5 ms; create_draft done after 92 ms
+PROBE 6 act of set_maintenance, paired, usable used act, no party: refused god:not_act_party after 7 ms; create_draft done after 35 ms
+PROBE 7 act of god_change, paired, usable used act, no party: refused god:not_act_party after 2 ms; create_draft done after 25 ms
+PROBE 8 propose_god_act of god_delete, channel agent, no GOD holder: refused god:not_god_holder after 3 ms; create_draft done after 18 ms
+PROBE 9 propose_god_act of god_delete, channel paired, a GOD holder: refused god:not_god_holder after 1 ms; create_draft done after 4 ms
+PROBE 10 set_maintenance, not the owner: refused core:not_owner after 2 ms; create_draft done after 6 ms
+PROBE 11 recover_owner, no recovery names the person: answer {"status":"nothing"} after 2 ms; create_draft done after 147 ms
+PROBE 12 first_owner, an owner was made: answer {"cause":"closed","reason":"god:not_owner","status":"refused"} after 2 ms; create_draft done after 6 ms
+PROBE 13 propose_god_act of god_delete, channel agent, a GOD holder agent with no direction token: refused core:owner_lock_busy after 810 ms; create_draft done after 713 ms
+PROBE 14 the same person's own approval by a usable act (the control: it has a right): refused core:owner_lock_busy after 804 ms; create_draft done after 716 ms
+PROBE the used acts of rows 6 and 7 after the refusals: unused, unused
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function that applies a GOD act takes the window's lock in EXCLUSIVE mode at its start for an act of set_maintenance
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a bearer's approval whose act does not name core:maintenance, as it does under the locks
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an approved act of set_maintenance is applied, and the window opens
+ ↓ tests/api/owner_lock_review_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an act of set_maintenance that applies at its proposal is applied, and the window opens
+ ✓ tests/api/owner_lock_review_probe.test.ts > probe: a call with no right behind a long write (open 2.5 s); a create_draft of another person starts 100 ms after the call > the times 36259ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 21 skipped (22)
+   Start at  18:15:43
+   Duration  37.97s (transform 647ms, setup 0ms, import 1.18s, tests 36.64s, environment 0ms)
+
+exit: 0

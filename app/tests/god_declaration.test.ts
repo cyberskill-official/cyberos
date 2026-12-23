@@ -150,7 +150,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
   });
   it("every [core:<code>] the functions raise is a GOD_CORE_CODES key, its text the declared sentence or the function's own words (review round 1, L3)", () => {
     // the refusals patched by 0147 kept their own words after the code; each is accepted here by name, so a new one is seen
-    const OWN_WORDS = new Set([
+    const OWN_WORDS = [
       "not_owner: not the organization owner",
       "not_owner: only the organization owner adds a catalog entry (U-04)",
       "not_owner: only the organization owner designates the evidence reviewer (DEC-073)",
@@ -159,7 +159,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       "not_owner: only the organization owner runs a recovery import",
       "not_owner: only the organization owner sees the seed load",
       "not_owner: only the organization owner starts or ends recovery (DEC-126)",
-    ]);
+      "not_owner: only the organization owner starts or ends recovery (DEC-126)",   // set_maintenance asks before and under its locks (T-OWNER01-03, revision v0.38)
+    ];
     const written = [...snapshot.matchAll(/\[core:([a-z_]+)\]( ?)((?:[^']|'')*)'/g)].map((m) => ({ code: m[1], spaced: m[2], text: m[3].replace(/''/g, "'") }));
     expect(written.map((w) => w.code)).toEqual(expect.arrayContaining(["not_owner", "not_admitted"]));
     const own: string[] = [];
@@ -620,7 +621,7 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     // grant_god, revoke_god, revoke_direction_token and correct_god_entry left the act path: they are operations whose guards ask
     // god_set_aside (revision v0.29, Q32 A, DEC-507; T-GOD03-02)
     expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "create_direction_token", "god_act_subject_lock",
-      "god_act_view", "god_apply_act", "god_run_operation", "god_subject_digest", "propose_god_act", "use_god_act", "use_god_read_act"]);
+      "god_act_usable_codes", "god_act_view", "god_apply_act", "god_run_operation", "god_subject_digest", "propose_god_act", "use_god_act", "use_god_read_act"]);
     // revision v0.30 (R7; spec REQ-GOD-11): approve_god_act asks god_set_aside for channel:approval_needs_session, and
     // create_direction_token for that code and its 90-day code, each after the call used the act that it names
     const USED_ACT_CODES: Record<string, string[]> = { approve_god_act: ["channel:approval_needs_session"],
@@ -883,7 +884,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#15": "god_acts",
       "propose_god_act#16": "god_acts",   // the channel of the operation (revision v0.27.1)
       "propose_god_act#17": "god_acts",
-      "propose_god_act#18": "god_acts",   // a used act of create_direction_token names its expiry (revision v0.30, R7)
+      "propose_god_act#18": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
+      "propose_god_act#19": "god_acts",
       "recover_owner#1": "org_admins",   // the owner recovery moved the address but not the role (revision v0.30, R22)
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it
@@ -1107,7 +1109,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "settle_journal_break#1": "journal",   // 0221 (DEC-540 Q1): the incident reference
       "settle_journal_break#2": "journal",   // 0221: the entry from which the chain starts again
       "settle_journal_break#3": "journal",   // 0221: no entry has the seq given
-      "journal_anchor_writer#1": "journal",   // 0221 (review 1b L-2): an anchor that a role of the API inserts directly
+      "journal_anchor_writer#1": "journal",   // 0221 (review 1b L-2): an anchor that a role other than the database owner writes (T-PLAN02-10)
       "record_release#1": "releases",
       "record_release#2": "releases",
       "record_release#3": "releases",
@@ -1201,6 +1203,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "runner_of_actor#1": "runners", "runner_refuse#1": "runners", "set_runner#1": "service_identities", "set_runner#2": "runners",
       "set_runner#3": "profiles", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
       "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
+      "owner_lock#1": "org_admins", "approve_god_act#2": "org_admins",   // T-OWNER01-03
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);

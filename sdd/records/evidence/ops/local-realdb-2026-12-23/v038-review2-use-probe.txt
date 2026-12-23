@@ -1,0 +1,88 @@
+commit tested: a2e0d1017e1f891f33c6dd383232bf145e24c4bc
+date: 2026-12-23 (+07)
+database: throwaway local Supabase stack project_id cyberos-v37-throwaway, database service only, 127.0.0.1:58322, marked cyberos.throwaway in pg_db_role_setting
+server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 (gotrue v2.199.0 and storage-api v1.103.0 only make their schemas)
+migrations applied: 233 (0001..0234; 0230 is of another branch)
+supabase CLI: 3.5.0; OrbStack
+paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+command: STAGING_DATABASE_URL=<127.0.0.1:58322> THROWAWAY_DATABASE=127.0.0.1:58322 npx --no-install vitest run --reporter=verbose tests/api/owner_lock_use_probe.test.ts
+the probe file was temporary: the helpers of tests/api/owner_handover.test.ts, then the source at the end of this file
+----
+
+ RUN  v4.1.12 <worktree>/app
+
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the handover route > refused and nothing changed: signed out, a bad body, a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the handover route > S hands over to an admitted person: the only S after, the former row ended at that time, the decision; roles and override holders unchanged
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the handover route > the former owner is refused admitting, granting the override right and handing over, and stays admitted
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the handover route > two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the handover route > a second current S row is refused by the index over all current rows
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > the maintenance window's lock comes before the owner lock
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function that applies a GOD act takes the window's lock in EXCLUSIVE mode at its start for an act of set_maintenance
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a handover: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > an owner recovery: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD change of the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 acts of the owner and of others around a change of the owner, one after the other (one session) > a GOD delete of a users row whose dependents hold the owner row: an act of the owner before it is done, the same act after it is refused, a member's act is done
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a bearer's approval whose act does not name core:maintenance, as it does under the locks
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an approved act of set_maintenance is applied, and the window opens
+ ↓ tests/api/owner_lock_use_probe.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > an act of set_maintenance that applies at its proposal is applied, and the window opens
+PROBE 30 rounds, use_god_act two times at once: {"god:act_not_usable + used":30}; acts with the state used after it: 30
+ ✓ tests/api/owner_lock_use_probe.test.ts > probe: uses of one act > 30 rounds of two uses that start together 3720ms
+PROBE 30 rounds, two approvals with one used act: {"applied + god:act_not_usable":30}
+ ✓ tests/api/owner_lock_use_probe.test.ts > probe: uses of one act > 30 rounds of two bearer approvals that start together, two requests with one used act 4661ms
+PROBE another person names an act whose row is held for 700 ms: god:act_not_usable after 2 ms
+ ✓ tests/api/owner_lock_use_probe.test.ts > probe: uses of one act > another person names the act while its row is held for 700 ms 901ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed | 21 skipped (24)
+   Start at  18:15:30
+   Duration  11.04s (transform 550ms, setup 0ms, import 1.12s, tests 9.71s, environment 0ms)
+
+exit: 0
+
+---- source of the probe, after the helpers of tests/api/owner_handover.test.ts
+
+const say = (x: string) => writeSync(2, `PROBE ${x}\n`);
+const nap = (n: number) => new Promise((r) => setTimeout(r, n));
+const word = (r: Settled) => (r.ok ? "used" : /\[([a-z]+:[a-z_]+)\]/.exec(r.e.message)?.[1] ?? r.e.message.slice(0, 90));
+const useCall = (used: string, act: unknown, who: string): Call => ({ what: "use_god_act", sql: sql("use_god_act", 5), args: [used, "approve_god_act", "god_acts", act, who] });
+describe("probe: uses of one act", () => {
+  it("30 rounds of two uses that start together", async () => {
+    const { s, holder } = await ownerAndHolder(); const tally: Record<string, number> = {}; let marked = 0; void s;
+    await withSessions(state.db!, 2, async ([x, y]) => {
+      for (let n = 0; n < 30; n++) {
+        const a = await windowAct(holder); const u = await usedAct(holder, a);
+        const both = (await Promise.all([x, y].map((d) => settle(useCall(u, a.args[0], holder), d)))).map(word).sort().join(" + ");
+        tally[both] = (tally[both] ?? 0) + 1; if (await unused(u) === "used") marked++;
+      }
+    });
+    say(`30 rounds, use_god_act two times at once: ${JSON.stringify(tally)}; acts with the state used after it: ${marked}`);
+  }, 180_000);
+  it("30 rounds of two bearer approvals that start together, two requests with one used act", async () => {
+    const { s, holder } = await ownerAndHolder(); const tally: Record<string, number> = {}; void s;
+    await withSessions(state.db!, 2, async ([x, y]) => {
+      for (let n = 0; n < 30; n++) {
+        const a = await windowAct(holder); const u = await usedAct(holder, a);
+        const both = (await Promise.all([x, y].map((d) => settle(byBearer(a, holder, u), d)))).map((r) => (r.ok ? String(r.r.status) : word(r))).sort().join(" + ");
+        tally[both] = (tally[both] ?? 0) + 1; await endWindow((await owner())!);
+      }
+    });
+    say(`30 rounds, two approvals with one used act: ${JSON.stringify(tally)}`);
+  }, 180_000);
+  it("another person names the act while its row is held for 700 ms", async () => {
+    const { s, holder } = await ownerAndHolder(); const other = await person("probe.row"); await q(sql("grant_god", 3), [other, s, rid()]);
+    await withSessions(state.db!, 2, async ([x, y]) => {
+      const a = await windowAct(holder); const u = await usedAct(holder, a);
+      await x.query("begin"); await x.query(`select 1 from god_acts where id = $1 for update`, [u]);
+      const t = performance.now(); const p = settle(useCall(u, a.args[0], other), y).then((r) => `${word(r)} after ${Math.round(performance.now() - t)} ms`);
+      await nap(700); await x.query("commit"); say(`another person names an act whose row is held for 700 ms: ${await p}`);
+    });
+  }, 60_000);
+});

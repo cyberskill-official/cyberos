@@ -50,6 +50,11 @@ export class DomainError extends Error {
    *  sends them as `work_item_state` and `current_member`. They are unset otherwise. */
   readonly workItemState?: WorkItemState;
   readonly currentMember?: boolean;
+  /** `request_id_reused` when the refusal is the conflict of a request id used again with another operation, another actor or
+   *  other inputs (migration 0230; spec REQ-UI-03 (7); T-STATE02-08). fromPostgres reads it from the SQLSTATE of the refusal
+   *  (REQUEST_ID_REUSED_SQLSTATE), never from its words, because `core:invariant` is the code of many refusals. The route layer
+   *  sends it as `conflict`. It is unset otherwise. */
+  conflict?: typeof REQUEST_ID_REUSED;
   constructor(public readonly code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE" | "UNAUTHENTICATED" | "UNAVAILABLE", message?: string) {
     super(message ?? code);
     const off = /^\[module:([a-z_]+):off\]/.exec(message ?? "");
@@ -128,12 +133,20 @@ const VALUE_CODES = new Set(["22P02", "22007", "22008", "22003", "22P05"]);   //
  *  - a value that the database cannot read (VALUE_CODES: for example a path id that is no UUID or a malformed time) is a malformed
  *    value: 422 `core:input_shape` (REC-AUDIT-005 domain-1#2). Another data exception (SQLSTATE class 22, for example a division
  *    by zero) is a fault of the server: the route layer answers 500 and logs it;
- *  - a second insert of one request id (request_log_pkey) means that the first call with that id still runs. The second call wrote
- *    nothing. A retry gets the stored answer: 503 `core:request_in_progress` (REC-AUDIT-005 db-discovery-ai-4#2). */
+ *  - a second insert of one request id is 503 `core:request_in_progress` (REC-AUDIT-005 db-discovery-ai-4#2): the clash is on
+ *    request_log_pkey, or on the `<table>_request_id_key` of the record that the function writes before its stored answer. The
+ *    second call wrote nothing. A retry gets the stored answer, or 409 when the id belongs to another request. In one case a retry
+ *    gets this 503 each time: a GOD act deleted the stored answer and the record stays. god_acts_run_request_id_key holds an id
+ *    that the database makes, not the id of a request, so a clash on it is a fault of the server. */
 function untaggedRefusal(message: string, code: string | undefined): DomainError | null {
   if (VALUE_CODES.has(code ?? "")) return new DomainError("UNPROCESSABLE", "[core:input_shape] a value in the request is malformed");
-  return message.includes("request_log_pkey") ? serviceRefusal("core:request_in_progress") : null;
+  return /"(request_log_pkey|(?!god_acts_run_)[a-z0-9_]+_request_id_key)"/.test(message) ? serviceRefusal("core:request_in_progress") : null;
 }
+
+/** The `conflict` of the answer to a request id used again with other inputs, and the SQLSTATE that the database gives it
+ *  (migration 0230). */
+export const REQUEST_ID_REUSED = "request_id_reused";
+export const REQUEST_ID_REUSED_SQLSTATE = "CY409";
 
 /** Map Postgres raise-exception messages from the transition functions to domain errors. Only ERR_-tagged messages are client
  *  errors, with the two exceptions of untaggedRefusal; anything else (a constraint, a missing relation, a server fault) is returned as a plain Error, which the route
@@ -153,7 +166,11 @@ export function fromPostgres(err: { message?: string; code?: string } | null): D
   if (tag === "MAINTENANCE") return new DomainError("UNAVAILABLE", text);
   if (tag === "FORBIDDEN") return new DomainError("FORBIDDEN", text || undefined);
   if (tag === "NOT_FOUND") return new DomainError("NOT_FOUND");
-  if (tag === "CONFLICT") return new DomainError("CONFLICT", text);
+  if (tag === "CONFLICT") {
+    const e = new DomainError("CONFLICT", text);
+    if (err?.code === REQUEST_ID_REUSED_SQLSTATE) e.conflict = REQUEST_ID_REUSED;
+    return e;
+  }
   if (tag === "STALE") return new DomainError("STALE", text);
   // an off module's refusal from the database (the record-kind trigger, 0144) is worded as the route's guard words it, so a
   // person reads one module-off sentence wherever the refusal came from (review round 1, L3)

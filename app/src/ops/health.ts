@@ -26,15 +26,23 @@
 // left out when the database keeps no record of applied migrations (a local test database). It fails when the read is refused
 // because the function is missing or the role may not run it. It is left out on any other error of the read. The `database`
 // check reports a database that does not answer. The body names ok or fail only.
+// The request hash (replay-args-hash, review M-2 of 3d3851524; migration 0230): the `request_hash` check sends a random hash
+// through the server's database client, as each write request does, and reads it back from SQL (ops_request_hash). It fails when
+// the answer is not that hash: a proxy, a client or a PostgREST setting that drops the header would else make every replay keep
+// the old rule (the operation and the actor), with no sign. It fails when the read is refused because the function is missing
+// or the role may not run it. It is left out on any other error of the read; the `database` check reports a database that does
+// not answer. A failure makes /api/v1/health answer 503, so the release check of the runbook (section 0 step 2) and the uptime
+// monitor see it, and the scheduled health check sends its alert.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseOrigin } from "@/config/installation";
 import { schedulerSecretState, type Alert } from "./alerts";
 import { SCHEMA_MIGRATION } from "@/domain/export";
+import { runWithHash } from "@/db/requestHash";
 
 export type CheckState = "ok" | "fail";
 /** A check that resolves "skip" does not apply to this deployment and is left out of the result. */
 export type ProbeChecks = { database: () => Promise<void>; auth: () => Promise<void>; export?: () => Promise<void | "skip">; scheduler_secret?: () => Promise<void | "skip">;
-  schema?: () => Promise<void | "skip"> };
+  schema?: () => Promise<void | "skip">; request_hash?: () => Promise<void | "skip"> };
 export type ProbeResult = { status: CheckState; checks: { app: CheckState } & Partial<Record<keyof ProbeChecks, CheckState>>; at: string };
 export const EXPORT_MAX_AGE_MINUTES = 45;
 export const MAINTENANCE_ALERT_HOURS = 4;
@@ -92,10 +100,20 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
     if (data === null || data === undefined) return "skip";
     if (data !== SCHEMA_MIGRATION) throw new Error(`the database's newest applied migration is ${String(data)}; this application is built for ${SCHEMA_MIGRATION}`);
   };
+  const requestHash = async (): Promise<void | "skip"> => {
+    const sent = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+    let r: { data: unknown; error: { code?: string } | null };
+    try { r = await runWithHash(sent, false, async () => client().rpc("ops_request_hash", {})); }
+    catch { return "skip"; }   // the database check reports a database that does not answer
+    if (r.error && SCHEMA_READ_FAULTS.includes(String(r.error.code))) throw new Error(`the request hash read is refused (${String(r.error.code)})`);
+    if (r.error) return "skip";
+    if (r.data !== sent) throw new Error("the request hash header does not reach the database: a reused request id with other inputs is not refused");
+  };
   return {
     export: exportCheck,
     scheduler_secret: schedulerSecret,
     schema,
+    request_hash: requestHash,
     database: async () => {
       const { error } = await client().from("projects").select("id").eq("id", NIL).maybeSingle();
       if (error) throw new Error(error.message);

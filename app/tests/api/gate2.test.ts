@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
+import { storedRefusal } from "@/ui/outcomes";
 import { POST as acceptPost } from "@/app/api/v1/submissions/[submissionId]/accept/route";
 import { POST as reviewPost } from "@/app/api/v1/submissions/[submissionId]/reviews/route";
 
@@ -49,6 +50,8 @@ describe("Gate 2 routes", () => {
     as(U.stephen); expect((await accept({ submissionSha256: "f".repeat(64) })).status).toBe(412);
     const ok = await accept(); expect(ok.status).toBe(200); expect(ok.body.status).toBe("accepted");
     const again = await accept(); expect(again.status).toBe(409); expect(again.body.decision_id).toBe(ok.body.decision_id);
+    // already_decided is stored under the id, and the screen reads it so (T-STATE02-08, review of 3892c33f5, L-2)
+    expect(storedRefusal({ ok: false, status: again.status, data: again.body })).toBe(true);
     as(null); expect((await accept()).status).toBe(401);
   });
 });
