@@ -1,7 +1,7 @@
 "use client";
 import { useAction } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
-import { sha as fingerprint } from "@/ui/Shell";
+import { sha as fingerprint } from "@/ui/Panel";
 // Evidence that opens (T-PILOT01-06, AC-52, REQ-J05-07): the signed link is asked for at the click, so it is fresh; it is valid
 // 60 s and signed as a download (objectAccess), and membership is re-checked on every request, so a non-member gets a refusal.
 // The result is announced through the shared live regions (T-QUAL01-06). The request goes through the shared action hook, in

@@ -105,14 +105,26 @@ export function writeBuildOutput(files, links, dir) {
   return out;
 }
 
-/** The deployment URL the CLI prints (its last https URL), or null. */
-export const deploymentUrl = (output) => String(output).match(/https:\/\/[A-Za-z0-9.-]+\.vercel\.app\b/g)?.pop() ?? null;
+/** The deployment URL the CLI prints, or null: the vercel.app URL of its "Production:" line, else its first vercel.app URL. A line
+ *  that names an alias is never read, because an alias such as <project>.vercel.app can still serve the earlier deployment
+ *  (drill-d1-lows L1). */
+export const deploymentUrl = (output) => {
+  const url = (line) => line.match(/https:\/\/[A-Za-z0-9.-]+\.vercel\.app\b/)?.[0] ?? null;
+  const lines = String(output).split("\n").filter((l) => !/alias/i.test(l) && url(l));
+  return url(lines.find((l) => /^\W*Production:/.test(l)) ?? lines[0] ?? "");
+};
 
-/** The step detail of a deploy that production serves. */
-export const deployedDetail = (d) => `deployed to production (${d.url}), served at ${d.domains.join(", ")}`;
+/** The step detail of a deploy that production serves; it names the state, as the report of a refused deploy does (L4). */
+export const deployedDetail = (d) => `deployed to production (${d.url}), ${PRODUCTION.SERVED}: served at ${d.domains.join(", ")}`;
 
 /** What production serves after a deploy (DEC-248: declared once; the deploy step, its refusals and the tests read these). */
 export const PRODUCTION = Object.freeze({ SERVED: "production-served", NOT_PROMOTED: "production-not-promoted", UNVERIFIED: "production-unverified" });
+
+/** The waits, in milliseconds, before each read again of what production serves when a read does not show it served: Vercel can
+ *  assign the production domains a few seconds after the CLI ends (drill-d1-lows L2). */
+export const REREAD_MS = Object.freeze([5000, 10000]);
+/** The most pages of the project's production domains read, 100 a page; a project with more is unverified (L3). */
+export const DOMAIN_PAGES = 20;
 
 /** The outcome words for a deploy the CLI made that production was not read back as serving: one text per state, for
  *  install, upgrade and restore alike. */
@@ -141,13 +153,25 @@ export async function productionState({ url, values, fetch, timeoutMs = 15000 })
     const project = encodeURIComponent(values.VERCEL_PROJECT_ID);
     const id = (await get(`/v13/deployments/${encodeURIComponent(new URL(url).hostname)}`))?.id;
     if (typeof id !== "string") return unverified("the deployment could not be read");
-    const list = (await get(`/v9/projects/${project}/domains`, "production=true&redirects=false&limit=100"))?.domains;
-    const domains = Array.isArray(list) ? list.filter((d) => typeof d?.name === "string" && !d.redirect && !d.gitBranch && !d.customEnvironmentId && d.verified !== false).map((d) => d.name) : [];
+    // every page of the list (L3): each answer names the next page's start in pagination.next, until it names none
+    const domains = [];
+    for (let page = 0, until = null; ; page++) {
+      if (page === DOMAIN_PAGES) return unverified(`the project has more than ${DOMAIN_PAGES * 100} production domains`);
+      const body = await get(`/v9/projects/${project}/domains`, `production=true&redirects=false&limit=100${until === null ? "" : `&until=${until}`}`);
+      if (!Array.isArray(body?.domains)) return unverified("the project's production domains could not be read");
+      domains.push(...body.domains.filter((d) => typeof d?.name === "string" && !d.redirect && !d.gitBranch && !d.customEnvironmentId && d.verified !== false).map((d) => d.name));
+      until = body.pagination?.next;
+      if (!Number.isSafeInteger(until)) break;
+    }
     if (!domains.length) return unverified("the project's production domains could not be read");
     const other = [];
     for (const name of domains) {
       const alias = await get(`/v4/aliases/${encodeURIComponent(name)}`, `projectId=${project}`);
       if (alias === null || (alias !== NOT_FOUND && typeof alias?.deploymentId !== "string")) return unverified(`what ${name} serves could not be read`);
+      // a domain that another project's deployment serves is not this project's to promote (L5)
+      if (alias !== NOT_FOUND && typeof alias.projectId === "string" && alias.projectId !== values.VERCEL_PROJECT_ID) {
+        return unverified(`${name} is assigned to another Vercel project`);
+      }
       if (alias === NOT_FOUND || alias.deploymentId !== id) other.push(name);
     }
     return { state: other.length ? PRODUCTION.NOT_PROMOTED : PRODUCTION.SERVED, domains, other };
@@ -158,10 +182,11 @@ export async function productionState({ url, values, fetch, timeoutMs = 15000 })
 
 /**
  * Deploy the release's application build to production. `runVercel(args, {cwd, env})` runs the pinned CLI → {status,
- * signal, error, stdout}; `fetch` reads back what production serves. Returns {url, domains} once every production domain
- * serves the deployment; throws DeployError otherwise, its message led by the PRODUCTION state. The working directory is removed afterwards.
+ * signal, error, stdout}; `fetch` reads back what production serves, again after each wait of REREAD_MS (`wait`; the tests give
+ * one that does not wait) while it does not show it served. Returns {url, domains} once every production domain serves the
+ * deployment; throws DeployError otherwise, its message led by the PRODUCTION state. The working directory is removed afterwards.
  */
-export async function deployBuild({ files, links, values, runVercel, fetch, ambient = process.env, log = () => {} }) {
+export async function deployBuild({ files, links, values, runVercel, fetch, ambient = process.env, log = () => {}, wait = (ms) => new Promise((r) => globalThis.setTimeout(r, ms)) }) {
   let dir;
   try {
     // any failure here (a full disk, a refused path) is a deploy failure: nothing reached production
@@ -174,7 +199,13 @@ export async function deployBuild({ files, links, values, runVercel, fetch, ambi
     if (r.status !== 0) throw new DeployError(r.error ? `the CLI did not complete (${String(r.error).replace(/[^A-Z0-9_]/gi, "")})` : r.signal ? `the CLI was stopped (${r.signal})` : `the CLI exited ${r.status}`);
     // the CLI succeeded; production moved only if the production domains serve the deployment (drill-d1)
     const url = deploymentUrl(r.stdout);
-    const p = await productionState({ url, values, fetch });
+    let p = await productionState({ url, values, fetch });
+    for (const ms of REREAD_MS) {   // read again before a refusal (L2); a CLI that printed no URL gives nothing to read again
+      if (p.state === PRODUCTION.SERVED || !url) break;
+      log(`  production: ${p.state}; read again in ${ms / 1000} s`);
+      await wait(ms);
+      p = await productionState({ url, values, fetch });
+    }
     if (p.state === PRODUCTION.NOT_PROMOTED) throw new DeployError(`${p.state}: ${p.other.join(", ")} still serve${p.other.length > 1 ? "" : "s"} another deployment, `
       + `so the project's automatic promotion is off (an Instant Rollback turns it off); promote ${url} (Vercel dashboard: Deployments, the deployment's menu, `
       + `Promote; or \`vercel promote ${url}\`), which turns it back on, then check ${p.other[0]} shows the new release`, p.state);

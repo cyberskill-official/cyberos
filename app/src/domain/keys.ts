@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { InstallationConfigError, providerKeyEncryptionKeys, type ProviderKeks } from "@/config/installation";
 import { DomainError, fromPostgres } from "./errors";
 import { coreReasonCode, coreRefusalAnswer, type GodCoreCode } from "./god";
+import { adapterOf } from "./providers/registry";
 
 /** A slot's states as every screen shows them (REQ-KEY-07): none and removed are the absence of a row (removed has its history). */
 export const SLOT_STATES = ["none", "saved", "invalid", "removed"] as const;
@@ -72,8 +73,11 @@ export function unseal(sealed: Sealed, s: SlotIdentity, kek: Buffer): string | n
 }
 
 /** The configured key-encryption keys, or null: none configured, or a malformed value (reported by its name only, never its value).
- *  Null makes every key action answer core:key_unavailable while the application serves (REQ-KEY-07). A save and a removal check the
- *  authority first (sm2 C-8, DEC-416). */
+ *  Null makes a save and a removal of a key answer core:key_unavailable while the application serves (REQ-KEY-07); they check the
+ *  authority first (sm2 C-8, DEC-416). A request that would use a key is refused sdd:key_unavailable (providers/index.ts
+ *  answerWithoutKeks). S's member-key permission encrypts and decrypts no key, so it does not need one: S can
+ *  allow member keys and withdraw them, which removes the stored member keys (tests/api/keys_authority). REQ-KEY-07 and ADR-010 point 2
+ *  say "every key action"; that clause is open for the next revision of the approved text (review of N2b, M-2). */
 export function configuredKeks(env: Record<string, string | undefined> = process.env): ProviderKeks | null {
   try { return providerKeyEncryptionKeys(env); }
   catch (e) {
@@ -82,11 +86,23 @@ export function configuredKeks(env: Record<string, string | undefined> = process
   }
 }
 
-/** A key's shape as it arrives (REQ-KEY-08): one line of printable ASCII without spaces, 20 to 512 characters. The adapter may ask
- *  more. The value is never echoed in the error. */
+/** A key's shape as it arrives (REQ-KEY-08): one line of printable ASCII without spaces, 20 to 512 characters. The profile's adapter
+ *  asks more in saveKey (requireAdapterShape). The value is never echoed in the error. */
 export function requireKeyShape(v: unknown): string {
-  if (typeof v !== "string" || !/^[\x21-\x7e]{20,512}$/.test(v)) throw new DomainError("UNPROCESSABLE", "key must be one line of 20 to 512 printable characters without spaces");
+  if (typeof v !== "string" || !/^[\x21-\x7e]{20,512}$/.test(v)) throw new DomainError("UNPROCESSABLE", "[core:input_shape] key must be one line of 20 to 512 printable characters without spaces");
   return v;
+}
+/** The shape that the profile's adapter asks of a key (ADR-010 point 3; keys01-review-lows L9), so that a password or a key
+ *  of a clearly different form is refused here, before it is stored and sent to the provider. The rule is a loose one: a key of
+ *  another provider that has the same first characters passes, and the provider then refuses it. The error names the rule, never the value. An
+ *  unknown profile, a profile without a known adapter and an actor who is not admitted go on to save_provider_key, which refuses
+ *  them: only an admitted person learns the rule of the profile's provider. */
+async function requireAdapterShape(db: SupabaseClient, a: { profileId: string; key: string; actorId: string }): Promise<void> {
+  const { data: p, error } = await db.from("profiles").select("adapter").eq("id", a.profileId).maybeSingle();
+  if (error) throw fromPostgres(error);
+  const rule = adapterOf(p?.adapter)?.keyShape;
+  if (!rule || rule.pattern.test(a.key) || !(await admitted(db, a.actorId))) return;
+  throw new DomainError("UNPROCESSABLE", `[core:input_shape] key must be a key of this profile's provider: ${rule.words}`);
 }
 
 // ---------- the slot functions (0113) ----------
@@ -103,6 +119,7 @@ export type SaveKeyResult = { status: "saved" | "replaced"; state: "saved"; save
 export async function saveKey(db: SupabaseClient, a: { profileId: string; ownerKind: OwnerKind; key: string; actorId: string; requestId: string },
                               keks: ProviderKeks | null = configuredKeks()): Promise<SaveKeyResult> {
   if (!keks) return (await saveAuthority(db, a)) ?? { status: "refused", reason: "core:key_unavailable" };
+  await requireAdapterShape(db, a);
   const keyId = randomUUID();
   const sealed = seal(a.key, { keyId, profileId: a.profileId, ownerKind: a.ownerKind, ownerUser: a.ownerKind === "member" ? a.actorId : null, kekVersion: keks.current }, keks.keys.get(keks.current)!);
   return call<SaveKeyResult>(db, "save_provider_key", { p_key_id: keyId, p_profile: a.profileId, p_owner_kind: a.ownerKind, p_ciphertext: sealed.ciphertext,
@@ -127,7 +144,7 @@ async function admitted(db: SupabaseClient, actorId: string): Promise<boolean> {
 }
 export type RemoveKeyResult = { status: "removed"; state: "removed"; removed_at: string } | { status: "none"; state: "none" } | KeyRefused;
 /** Removes a slot's key: by its owner (removed_by_owner) or, for one member's key, by S (removed_by_s). With no key-encryption key
- *  every key action is unavailable (REQ-KEY-07; ADR-010 point 2), so the removal answers core:key_unavailable. But the authority comes
+ *  the removal is unavailable, as a save is (REQ-KEY-07; ADR-010 point 2), and it answers core:key_unavailable. But the authority comes
  *  first (DEC-416): the application checks it in the order of remove_provider_key, and a person without the authority gets the 403. */
 export async function removeKey(db: SupabaseClient, a: { profileId: string; ownerKind: OwnerKind; ownerUser: string | null; cause: "removed_by_owner" | "removed_by_s"; actorId: string; requestId: string },
                                 keks: ProviderKeks | null = configuredKeks()): Promise<RemoveKeyResult> {

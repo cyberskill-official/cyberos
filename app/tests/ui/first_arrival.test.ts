@@ -131,6 +131,10 @@ describe("arrival on the screens (PGlite)", () => {
     const device = (await q("pair_device", [(await q("create_pairing_code", [U.demo, rid()])).code, "arrival-mac", h("token-arrival")])).device_id;
     expect(await states()).toEqual(["done", "done", "to do"]);
     expect((await page()).match(/data-primary-action/g)).toHaveLength(1);   // the attestation of the paired device
+    // pr566 review: the device's id is folded in its record detail, never shown in the line itself
+    const paired = await page();
+    expect(paired).toContain(`<details class="app-inline-block"><summary>device record</summary>device <code>${device}</code></details>`);
+    expect(paired.replace(/<details[^>]*>[\s\S]*?<\/details>/g, "").replace(/<[^>]*>/g, " ")).not.toContain(device);   // shown text only
     const statements = Object.fromEntries((await state.db!.query<{ k: string[] }>(`select attestation_statements('ollama') as k`)).rows[0].k.map((k) => [k, true]));
     const att = (await q("record_attestation", [device, "ollama", h("cfg-arrival"), JSON.stringify(statements), null, U.demo, rid()])).attestation_id;
     expect(await states()).toEqual(["done", "done", "done"]);

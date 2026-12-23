@@ -22,7 +22,7 @@ export const E2E = {
   serviceKey: mode === "local" ? local.serviceKey : need("E2E_SUPABASE_SERVICE_ROLE_KEY"),
   // installation configuration the app is started with in local mode; in staging mode, the values the operator started it with
   organizationName: mode === "local" ? "Example Organization" : need("E2E_ORGANIZATION_NAME"),
-  signInDomain: "example.org",
+  signInDomain: mode === "local" ? "example.org" : need("E2E_SIGN_IN_DOMAIN"),
   syntheticPassword: process.env.E2E_SYNTHETIC_PASSWORD ?? "e2e-synthetic-users-only-1",
   commit, dirty,
   evidence: process.env.E2E_EVIDENCE !== "0",

@@ -20,6 +20,9 @@ import type { QueueView } from "../src/ui/steps";
 const CONTENT = { spec_set: { title: "First day", text: "Synthetic first-day walk (SYNTHETIC)." }, policy_version: "CONST-SDD-001 v0.4", adr_refs: [],
   plan: { text: "p" }, tasks: [{ id: "T-1", title: "t", criteria: ["AC-1"] }], criteria: [{ id: "AC-1", text: "renders", check: "Playwright smoke" }] };
 
+// a failed walk leaves its person waiting: admit them after the test, so the next run's admission queue does not hold them (open low 7)
+test.afterEach(async ({ harness }) => { await harness.admitIfWaiting("firstday"); });
+
 test("walk-first-day each role's first act from My work, no guide", async ({ page, harness }, info) => {
   test.setTimeout(300_000);
   const problems: Array<{ who: string; state: string; structure: string[]; wording: string[] }> = [];
@@ -72,7 +75,7 @@ test("walk-first-day each role's first act from My work, no guide", async ({ pag
 
   // the evidence reviewer: the first open assessment in one
   await startOnMyWork("reviewer");
-  await page.getByRole("link", { name: /^Assess the delivery: First day delivery/ }).first().click();
+  await page.locator("ul.app-queue li").filter({ hasText: /^Assess the delivery: First day delivery/ }).first().getByRole("link").first().click();
   await page.waitForURL(/\/deliveries\//);
   await expect(page.locator("[data-primary-action]").first()).toBeVisible();
   const reviewer = steps("reviewer");
@@ -80,7 +83,7 @@ test("walk-first-day each role's first act from My work, no guide", async ({ pag
 
   // the approver: a waiting decision in one
   await startOnMyWork("approver");
-  await page.getByRole("link", { name: /^Decide on the plan: First day decision/ }).first().click();
+  await page.locator("ul.app-queue li").filter({ hasText: /^Decide on the plan: First day decision/ }).first().getByRole("link").first().click();
   await page.waitForURL(/\/revisions\//);
   await expect(page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ })).toBeVisible();
   const approver = steps("approver");

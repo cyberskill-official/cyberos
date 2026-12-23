@@ -9,7 +9,7 @@ const src = (...p: string[]) => readFileSync(join(__dirname, "..", "..", "src", 
 describe("an action that navigates stays busy until the new page opens (UI-4)", () => {
   it("the hook: busy includes the leaving state, set on a success with leaves or by leave(), released after LEAVE_MS", () => {
     const s = src("ui", "announce.tsx");
-    expect(s).toMatch(/busy: pending \|\| s\.refreshing \|\| leaving/);
+    expect(s).toMatch(/busy: busyOf\(\{ pending, refreshing: s\.refreshing, leaving \}\)/);   // busyOf: the rule, tested by its behaviour (c7b8e57a9)
     expect(s).toMatch(/if \(r\.ok\) \{ if \(opt\.leaves\) leave\(\); opt\.onOk\?\.\(r\);/);
     expect(s).toMatch(/const \{ leaving, leave \} = useLeaving\(\);/);
     expect(s).toMatch(/useEffect\(\(\) => \{ if \(!leaving\) return; const t = setTimeout\(\(\) => setLeaving\(false\), LEAVE_MS\); return \(\) => clearTimeout\(t\); \}, \[leaving\]\);/);

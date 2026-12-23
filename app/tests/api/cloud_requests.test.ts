@@ -103,6 +103,32 @@ describe("the source and the cap (REQ-KEY-01, REQ-KEY-05; AC-KEY-02)", () => {
   });
 });
 
+describe("no key-encryption key (REQ-KEY-07; keys01-review-lows L3)", () => {
+  it("a request on a cloud profile is refused sdd:key_unavailable in the answer: nothing is sent, the reservation is released, a repeat answers the same", async () => {
+    const p = await cloud(); await save(p, ORG, U.stephen, "organization"); await capRoom(1000);
+    for (const k of Object.keys(KEK)) delete process.env[k];
+    try {
+      stub.requests.length = 0; const requestId = randomUUID();
+      // more open reservations than one answer of the Data API holds (review of N2b, L-4)
+      await q(`insert into allowance_reservations (period, amount_usd, status, request_id, created_by) select current_period(), 0.001, 'reserved', gen_random_uuid(), $1 from generate_series(1, 1500)`, [U.stephen]);
+      const reserved = async () => Number((await q<{ n: string }>(`select coalesce(sum(amount_usd), 0) as n from allowance_reservations where status = 'reserved' and period = current_period()`)).rows[0].n);
+      const before = await reserved();
+      const r = await ask(MEMBER2, p, { requestId });
+      expect([Number(r.body.allowance.reserved_usd), await reserved()]).toEqual([before, before]);   // the answer's budget is the database's
+      expect(r).toMatchObject({ status: 423, body: { status: "refused", reason: "sdd:key_unavailable" } });
+      expect(deferred).toHaveLength(0);
+      expect(stub.requests).toHaveLength(0);
+      expect(await job(r.body.job_id)).toMatchObject({ status: "refused", refusal_reason: "key_unavailable" });
+      expect((await reservations(r.body.job_id)).map((x) => x.status)).toEqual(["released"]);
+      const again = await res(requestRoute(req("POST", { conversationId: r.body.request.conversation_id, profileId: p, requestId })));
+      expect(again).toMatchObject({ status: 423, body: { status: "refused", reason: "sdd:key_unavailable", job_id: r.body.job_id } });
+      expect((await q(`select 1 from provider_keys where profile_id = $1 and state = 'saved'`, [p])).rows).toHaveLength(1);   // the saved key stays
+      as(U.pending);   // the database's own checks come first: a person who is not a member learns nothing
+      expect((await res(requestRoute(req("POST", { conversationId: r.body.request.conversation_id, profileId: p, requestId: randomUUID() })))).status).toBe(404);
+    } finally { Object.assign(process.env, KEK); }
+  });
+});
+
 describe("isolation (REQ-KEY-01, REQ-KEY-06; AC-KEY-04)", () => {
   it("member B never uses member A's key: B has none and the organization has none, so B is refused; with the organization's, B uses that", async () => {
     const p = await cloud(); await allow(p);
@@ -113,6 +139,20 @@ describe("isolation (REQ-KEY-01, REQ-KEY-06; AC-KEY-04)", () => {
     stub.scenario = "success"; stub.requests.length = 0;
     await sendNow(r.body.job_id);
     expect(sentKeys()).toEqual([ORG]);
+  });
+  it("member A and member B both have a key: each request is sent with its own member's key (keys01-delivery-lows EV1-09)", async () => {
+    const p = await cloud(); await allow(p);
+    await save(p, ORG, U.stephen, "organization"); await save(p, DEMO, U.demo, "member"); await save(p, OTHER, MEMBER2, "member");
+    stub.scenario = "success";
+    for (const [who, key] of [[MEMBER2, OTHER], [U.demo, DEMO]] as const) {
+      const r = await ask(who, p);
+      expect(r).toMatchObject({ status: 202, body: { key_source: "member" } });
+      stub.requests.length = 0;
+      expect(await sendNow(r.body.job_id)).toMatchObject({ status: "stored" });
+      expect(stub.requests).toHaveLength(1);
+      expect(sentKeys()[0] === key, `the key of ${who === MEMBER2 ? "member B" : "member A"}`).toBe(true);
+      expect(await job(r.body.job_id)).toMatchObject({ key_source: "member", key_owner: who });
+    }
   });
   it("a request names a profile, never a key, provider, model or endpoint: extra fields are ignored; a disabled or unselected profile is refused whatever keys exist", async () => {
     const p = await cloud(); await save(p, ORG, U.stephen, "organization");

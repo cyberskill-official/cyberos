@@ -84,7 +84,7 @@ describe("a team refusal keeps its code (REQ-TEAM-10)", () => {
     expect((fromPostgres({ message: "ERR_NOT_FOUND" }) as DomainError).reason).toBeUndefined();
   });
   it("the screen shows the declared sentence and who clears it, the code in the detail", () => {
-    const r = { ok: false, status: 403, data: { error: "FORBIDDEN", reason: "team:not_owner", message: "[team:not_owner] Only the organization owner (S) turns \"Require full separation\" on or off." } };
+    const r = { ok: false, status: 403, data: { error: "FORBIDDEN", reason: "team:not_owner", message: `[team:not_owner] ${TEAM_CODES.not_owner.sentence}` } };   // the database's form (team01-wording-lows: no role letter)
     expect(refusalSentence(r)).toBe(`${TEAM_CODES.not_owner.sentence} ${TEAM_CODES.not_owner.clears}`);
     expect(refusalDetail(r)).toContain("[team:not_owner]");
     const plain = { ok: false, status: 403, data: { error: "FORBIDDEN", message: "only the organization owner designates the evidence reviewer" } };

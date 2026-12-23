@@ -1,6 +1,6 @@
 // Project-scoped reads and per-retrieval attachment access (architecture §4; spec §7 rule 4; REQ-J01-01; AC-02).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DomainError, fromPostgres } from "./errors";
+import { DomainError, fromPostgres, serviceRefusal } from "./errors";
 
 export const EVIDENCE_BUCKET = process.env.SUPABASE_EVIDENCE_BUCKET ?? "evidence";
 export const ACCESS_URL_SECONDS = 60;
@@ -18,6 +18,26 @@ export const storageUnavailable = (e: { name?: string; status?: unknown; statusC
     && (e.status === 404 || (e.status === 400 && (e.code === "NoSuchKey" || e.statusCode === "404" || /object not found/i.test(msg))));
   return !absent;
 };
+
+const LEFT_OUT = "message left out: it can contain a credential";
+const CREDENTIAL_SIGN = /eyJ|sb_|https?[^\w\s]|:\\*\/\\*\/|%(?:25)*(?:3A|2F)|token|bearer|basic|authorization|signature|secret|password|key|credential/i;
+/** Whole messages of the store that have a sign and no value. */
+const SAFE_MESSAGES = /^(?:invalid key|the specified key does not exist|invalid api key|invalid signature|signature verification failed|no token returned by api)\.?$/i;
+
+/** A message for the server log: one line, cut after 200 characters, or one fixed sentence when the message has a sign of a
+ *  credential or an address. A credential with none of these signs stays in the message. */
+export function loggableMessage(text: string): string {
+  const line = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  if (CREDENTIAL_SIGN.test(line) && !SAFE_MESSAGES.test(line)) return LEFT_OUT;
+  return line.length > 200 ? `${line.slice(0, 200)}...` : line;
+}
+
+/** The storage's failure for the server log: the act, the error's name and status, and its message as loggableMessage gives it.
+ *  A refusal to the person never holds them. */
+export function logStorageError(what: string, e: { name?: string; status?: unknown; message?: string } | null): void {
+  const message = loggableMessage(e?.message ?? "no data");
+  console.error(`storage failed: ${what}: ${e?.name ?? "no error name"}, status ${String(e?.status ?? "none")}: ${message}`);
+}
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -40,7 +60,11 @@ export async function objectAccess(db: SupabaseClient, a: { sha: string; project
   if (!d.allowed) throw new DomainError("NOT_FOUND");   // a non-member and an unbound sha alike: no existence probe (DEC-160)
   // signed as a download (Content-Disposition: attachment), so the bytes are never rendered inline on the storage origin
   const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUrl(d.storage_path, ACCESS_URL_SECONDS, { download: true });
-  if (error || !data) throw new DomainError("UNPROCESSABLE", `could not sign URL: ${error?.message ?? "unknown"}`);
+  // the storage failed, not the request (REC-AUDIT-005 domain-1#1)
+  if (error || !data) {
+    logStorageError("signed download address", error);
+    throw serviceRefusal("core:storage_unavailable", "It gave no download address; try again later.");
+  }
   return { url: data.signedUrl, expires_in_seconds: ACCESS_URL_SECONDS, mime: d.mime, size_bytes: d.size_bytes };
 }
 

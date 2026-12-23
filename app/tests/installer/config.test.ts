@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { installationConfig } from "@/config/installation";
 import { main } from "../../installer/cli.mjs";
-import { ConfigError, FIELDS, loadConfig, parseConfigFile, readConfigFile, verifyConfig } from "../../installer/config.mjs";
+import { ConfigError, FIELDS, loadConfig, parseConfigFile, readConfigFile, secretValues, verifyConfig } from "../../installer/config.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
 import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world } from "./_world";
 
@@ -264,6 +264,20 @@ describe("no secret in stdout or stderr", () => {
     w.io.connect = () => { throw new Error(`auth failed with ${DB_PASSWORD}`); };
     const r = await runAll(w);
     expect(r.out).not.toContain(DB_PASSWORD);
+  });
+  // pr369-review-lows L-2: the test above passes without the password in the filter, because verifyConfig prints no error
+  // message. Here the password reaches the output: the Supabase CLI quotes it alone, and the output filter masks it
+  it("when the Supabase CLI quotes the database password alone, the output filter masks it", async () => {
+    const w = world();
+    const run = w.io.runCli!;
+    w.io.runCli = async (args, o) => {
+      const r = await run(args, o);
+      return { ...r, stdout: `${r.stdout ?? ""}\nnotice: connected with password ${DB_PASSWORD}` };
+    };
+    const r = await runAll(w);
+    expect(r.out).toContain("supabase: notice: connected with password [secret]");
+    expect(r.out).not.toContain(DB_PASSWORD);
+    expect(secretValues(values())).toContain(DB_PASSWORD);   // the filter's list holds the password alone, not only the URL
   });
   it("plan §6 DIST-02: every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
     const s = scanReports();
