@@ -117,17 +117,17 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   const openItems = v.reviews.filter((r) => r.subject_sha256 === subject)
     .flatMap((r) => r.items.filter((f) => f.severity === "blocking" && !f.resolution).map((f) => ({ ...f, key: `${r.id}:${f.seq}` })));
   // the first one that this person can resolve is their primary act: the approver's, and the act of the member who raised it
-  // (REQ-UI-03 (3), REQ-J01-06, AC-66)
-  const firstOpen = rev.status === "ready" && !rev.out_of_date && openCount > 0 ? openItems.find((f) => f.can_resolve)?.key : undefined;
+  // (REQ-UI-03 (3), REQ-J01-06, AC-66). A draft with a readiness override can be decided too, and its finding is resolved first
+  const firstOpen = decidable && openCount > 0 ? openItems.find((f) => f.can_resolve)?.key : undefined;
   // this person can resolve none: the screen says who does, and names the member who raised one only while such a member can
   const askResolver = decidable && openCount > 0 && !firstOpen;
   const raiserCan = openItems.some((f) => f.raiser_can_resolve);
   // Approve is primary only where the verdict can be recorded. The revision is decidable and has no open blocking finding:
   // the view counts them as gate1_approve does. There are not two overrides, and no own-contribution review is missing.
-  const approveIsPrimary = decides && decidable && openCount === 0 && !twoOverrides && (!needsReview || reviewOverride !== null);
+  const approveIsPrimary = decides && decidable && v.unresolved_blocking_findings === 0 && !twoOverrides && (!needsReview || reviewOverride !== null);
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
-  const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary;
+  const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary && !firstOpen;
   const declareIsPrimary = blocked && v.contributions.length === 0;
   const newRevisionIsPrimary = blocked && !declareIsPrimary;
   return (
@@ -137,7 +137,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       <section><h3>Readiness</h3><p>Mark ready needs every readiness check to pass. The checks are not a gate of their own.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
-        {member && rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
+        {member && rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary && !firstOpen ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
           // a 422 (blocked) is recorded under the request id: it ends the intent, so a click after a fix sends a new request (R2-L2)
           settled: (x) => x.ok || x.status === 422 }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
@@ -158,7 +158,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
             {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${when(f.resolution.at)}: ${f.resolution.text}`}</span>
               : <strong>{f.severity === "blocking" ? "open (blocks plan approval, Gate 1)" : "open"}</strong>}
-            {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
+            {!f.resolution && f.can_resolve && (decidable || rev.status === "ready") && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
               <button {...(key === firstOpen ? PRIMARY : {})} disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
