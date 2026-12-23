@@ -254,7 +254,25 @@ class SecretScan(unittest.TestCase):   # pr369-review-lows, PR #371 review L2: a
     def test_a_key_is_found_at_each_place_of_a_long_line(self):   # gitleaks reads a file in blocks of about 100 kB
         for at in (ae.PIECE - 20, ae.PIECE - ae.PIECE_OVERLAP - 20, 99_980, 124_980, 200_000):
             with self.subTest(at=at): self.assertTrue(ae.scan_bytes(b"x " * (at // 2) + self.key.encode() + b" " + b"y " * 60_000))
+        two = b"\n" * 9 + self.key.encode() + b"\n" + b"line\n" * 9_000 + b"token " + self.key.encode() + b"\n"
+        self.assertEqual([l for l, _, _ in ae.scan_bytes(two)], [10, 9_011])   # each finding with its own line
         self.assertEqual({l for l, _, _ in ae.scan_bytes(b"line\n" * 30_000 + self.key.encode() + b"\n")}, {30_001})   # the line of the whole text
+
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {ae.GITLEAKS_VERSION} is not available")
+    def test_no_start_of_a_text_stops_the_scan(self):   # review 2 of D1, M-2: gitleaks skips a file of an application type
+        title = lambda word: json.dumps({"testResults": [{"title": "t" * 229 + word, "message": self.key}]}).encode()
+        self.assertEqual(title("ustar").index(b"ustar"), 257)   # where a tar file has this word
+        for word in ("ustar", "ustaR"):
+            self.report.write_bytes(title(word))
+            with self.subTest(word), self.assertRaisesRegex(SystemExit, "secret_found"): ae.secret_scan(self.report)
+        for start in (b"MZ", b"%PDF", b"PK\x03\x04", b"BZh", b"%!PS", b"{\\rtf", b"SQLi", b"Cr24", b"FWS", b"CWS", b"Rar!\x1a\x07\x00",
+                      b"7z\xbc\xaf\x27\x1c", b"\x1f\x8b\x08", b"\x7fELF", b"\x00asm\x01\x00\x00\x00", b"!<arch>\ndebian-binary", b"\xfd7zXZ\x00",
+                      b"MSCF", b"LZIP", b"\x1f\x9d", b"\xed\xab\xee\xdb", b"\xd0\xcf\x11\xe0", b"\x28\xb5\x2f\xfd"):
+            for at in (0, ae.PIECE - ae.PIECE_OVERLAP):   # the first piece and the second piece
+                data = b"\n" * at + start + b" " * 30 + b"\n" + self.key.encode() + b"\n"
+                with self.subTest(start=start, at=at): self.assertEqual([l for l, _, _ in ae.scan_bytes(data)], [data.count(b"\n")])
+        data = b" " * 32_769 + b"CD001 \n" + self.key.encode() + b"\n"   # where a disc image has this word
+        self.assertEqual([l for l, _, _ in ae.scan_bytes(data)], [2])
 
 
 if __name__ == "__main__":

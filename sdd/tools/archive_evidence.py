@@ -151,7 +151,11 @@ GITLEAKS_VERSION = "8.30.1"
 # gitleaks reads a file in blocks of about 100 kB and can miss a secret that lies across two blocks of one long line. A
 # Vitest report is one line. So the scan gives it pieces that are smaller than a block. Each piece repeats the last
 # PIECE_OVERLAP bytes of the one before it, so a secret of that length or less is whole in one piece.
-PIECE, PIECE_OVERLAP = 64 << 10, 8 << 10
+# gitleaks also skips a file, with no message, when the bytes at some places look like an application type: `ustar` at byte
+# 257 (tar), `CD001` at byte 32769 (a disc image), and signatures at the start. The text of a report decides these bytes. So
+# each piece starts with PIECE_START, which has only spaces and no line end, and a piece ends before the disc-image place.
+PIECE, PIECE_OVERLAP = 24 << 10, 8 << 10
+PIECE_START = b" " * 512
 
 
 class ScanUnavailable(Exception):
@@ -193,7 +197,7 @@ def scan_bytes(data):
         src = Path(t, "src"); src.mkdir()
         before = {}   # a piece's file name -> the count of the lines before the piece
         for n, at in enumerate(range(0, max(len(data) - PIECE_OVERLAP, 1), PIECE - PIECE_OVERLAP)):
-            name = f"piece-{n}.txt"; (src / name).write_bytes(data[at:at + PIECE]); before[name] = data.count(b"\n", 0, at)
+            name = f"piece-{n}.txt"; (src / name).write_bytes(PIECE_START + data[at:at + PIECE]); before[name] = data.count(b"\n", 0, at)
         cfg = Path(t, "rules.toml"); cfg.write_bytes(rules)   # the bytes checked above, not the path read again
         report = Path(t, "report.json")
         try:
