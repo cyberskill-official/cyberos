@@ -109,12 +109,18 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
-  // the first open blocking finding stops Gate 1 (REQ-J03-06), so to resolve it is the approver's primary act (REQ-J01-06, AC-66)
-  const firstOpen = decides && decidable && rev.status === "ready"
-    ? v.reviews.filter((r) => r.subject_sha256 === subject).flatMap((r) => r.items.filter((f) => f.severity === "blocking" && !f.resolution && f.can_resolve).map((f) => `${r.id}:${f.seq}`))[0] : undefined;
+  // an open blocking finding on this content stops Gate 1 for every person (REQ-J03-06): the items of revision_view, with the condition
+  // of unresolved_blocking_findings, which gate1_approve calls. The view gives no count yet (revision-view-blocking-count)
+  const resolvable = (f: { can_resolve: boolean; resolution: unknown }) => !f.resolution && f.can_resolve && member;   // resolve_review_finding refuses a person who is no member
+  const openBlocking = v.reviews.filter((r) => r.subject_sha256 === subject)
+    .flatMap((r) => r.items.filter((f) => f.severity === "blocking" && !f.resolution).map((f) => ({ key: `${r.id}:${f.seq}`, mine: resolvable(f) })));
+  // the first one that this person can resolve is their primary act, where they decide (REQ-J01-06, AC-66)
+  const firstOpen = decides && decidable && rev.status === "ready" ? openBlocking.find((f) => f.mine)?.key : undefined;
+  // this person can resolve none: the screen says who does
+  const askResolver = decidable && openBlocking.length > 0 && !openBlocking.some((f) => f.mine);
   // Approve is primary only where the verdict can be recorded: decidable, no open blocking finding, not two overrides, and no
   // own-contribution review missing
-  const approveIsPrimary = decides && decidable && !firstOpen && !twoOverrides && (!needsReview || reviewOverride !== null);
+  const approveIsPrimary = decides && decidable && openBlocking.length === 0 && !twoOverrides && (!needsReview || reviewOverride !== null);
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
   const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary;
@@ -148,7 +154,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
             {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${when(f.resolution.at)}: ${f.resolution.text}`}</span>
               : <strong>{f.severity === "blocking" ? "open (blocks plan approval, Gate 1)" : "open"}</strong>}
-            {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
+            {resolvable(f) && rev.status === "ready" && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
               <button {...(key === firstOpen ? PRIMARY : {})} disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
@@ -172,6 +178,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{verdictText(d.verdict)}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /><TeamLabel view={d.team_label} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.for_owner && decidable && <p>You act for the organization owner, who is the approver here. You record this verdict for the owner, and the decision names the owner and you.</p>}
+        {askResolver && <p>{openBlocking.length === 1 ? "1 unresolved blocking finding stops this plan approval: ask the project approver or the member who raised it to resolve it."
+          : `${openBlocking.length} unresolved blocking findings stop this plan approval: ask the project approver or the member who raised each finding to resolve it.`}</p>}
         {decides && decidable && (
           <p>{needsReview && !reviewOverride && <span>{oneCase ? "No independent review of this exact content is recorded: record one first." : "You contributed to this content: a review by another member is required first."} </span>}
             {needsReview && reviewOverride && !twoOverrides && <span>{oneCase ? "No independent review of this exact content" : "You contributed to this content; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
