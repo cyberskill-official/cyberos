@@ -4,7 +4,7 @@ ledger must pass. Runs against a throw-away clone, never the working repository.
 
   python3 -m unittest sdd/tools/test_status.py
 """
-import atexit, contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, zlib
+import atexit, contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, unittest.mock, zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -2102,6 +2102,47 @@ class StatusCheck(unittest.TestCase):
             lines = dec.read_text(encoding="utf-8").split("\n")
             dec.write_text("\n".join(lines[:3] + lines[4:]), encoding="utf-8")
             self.assertFails(self.CHANGED)
+
+    def test_one_merged_row_takes_one_masked_text_and_no_other_edit(self):   # DEC-549, DEC-550
+        """The check runs from a copy of the tools whose two hashes name a fixture edit of DEC-058, so the test needs no
+        address. The last case holds the real hashes to the real row, by its hash only."""
+        dec = self.root / "sdd/records/decisions.md"
+        sha = lambda s: hashlib.sha256(s.encode("utf-8")).hexdigest()
+        row = lambda i: next(x for x in dec.read_text(encoding="utf-8").split("\n") if x.startswith(f"| {i} |"))
+        edit = lambda x: x.replace("**", "**[masked] ", 1)
+        put = lambda old, new: dec.write_text(dec.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+        src = TOOL.read_text(encoding="utf-8")
+        real = re.search(r'(?m)^MASKED_ROW = \("([0-9a-f]{64})", "([0-9a-f]{64})"\)$', src)
+        self.assertIsNotNone(real)
+        old, other = row("DEC-058"), row("DEC-057"); new = edit(old)
+        self.assertNotEqual(new, old); self.assertNotEqual(edit(other), other)
+        def tools(pair):
+            d = Path(tempfile.mkdtemp(dir=self.tmp)) / "tools"
+            shutil.copytree(TOOL.parent, d, ignore=shutil.ignore_patterns("__pycache__"))
+            (d / "status.py").write_text(src.replace(real[0], f'MASKED_ROW = ("{pair[0]}", "{pair[1]}")'), encoding="utf-8")
+            return unittest.mock.patch.object(sys.modules[__name__], "TOOL", d / "status.py")
+        with self.god_on_base() as (g, _), tools((sha(old), sha(new))):
+            with self.subTest("the one edit passes"):
+                put(old, new)
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+            for name, a, b in (("one more character in the masked row", new, new + " "), ("the same change in another row", other, edit(other)),
+                               ("the masked row in another place", new + "\n", ""), ("the masked row two times", new, new + "\n" + new)):
+                with self.subTest(name):
+                    kept = dec.read_text(encoding="utf-8")
+                    put(a, b)
+                    if not b: dec.write_text(dec.read_text(encoding="utf-8").replace(other, new + "\n" + other), encoding="utf-8")
+                    self.assertNotEqual(dec.read_text(encoding="utf-8"), kept)
+                    code, out = run(self.root)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"{self.CHANGED}|FAIL — sdd/records/decisions\.md:\d+: DEC-058 is added before line")
+                    dec.write_text(kept, encoding="utf-8")
+        self.tearDown(); self.setUp()
+        with self.subTest("the reverse edit fails"), self.god_on_base(), tools((sha(new), sha(old))):
+            put(old, new)   # the base holds the text that the pair names as the masked one
+            self.assertFails(self.CHANGED)
+        with self.subTest("the real hashes name the real row"):
+            self.assertIn(sha(next(x for x in (REPO / "sdd/records/decisions.md").read_text(encoding="utf-8").split("\n") if x.startswith("| DEC-058 |"))), real.groups())
 
     def test_decision_numbers_rise_through_the_added_rows(self):   # review rounds 11 and 12, H-1 (1), (4); L-2
         for idc, needles in (("DEC-1", [r"DEC-1 does not follow DEC-\d{3}", r"DEC-1 is not written DEC-001", r"DEC-1 is added below the cut-over"]),

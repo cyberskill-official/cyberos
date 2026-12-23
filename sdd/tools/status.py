@@ -1801,6 +1801,16 @@ def changes_of(hist):
         elif cur and ln.startswith("-| DEC-"): cur[1].append(ln[1:])
         elif cur and ln.startswith("+| DEC-"): cur[2].append(ln[1:])
     return out
+# The one permitted edit of a merged row (DEC-549, DEC-550): DEC-058 as merged, and the same row with an address masked.
+# Only these hashes name the two texts. No other edit gets an entry here without a decision of the approver.
+MASKED_ROW = ("782d39b1856765b3ca8deb7369add28345eec5885a1b704d92441c034372df30", "b5c775ba251bee76c50339ae4b9ffa4c75bc7c873c5c5249e4d7a954bccb8a56")
+def with_masked_row(base_lines, lines):
+    """`base_lines` with the merged row of MASKED_ROW in its masked text, when `lines` holds that text. So the append-only
+    rule sees no change in that one row at its own place, and sees every other change."""
+    before, after = MASKED_ROW
+    masked = next((ln for ln in lines if sha256(ln.encode("utf-8")) == after), None)
+    if base_lines is None or masked is None: return base_lines
+    return [masked if sha256(ln.encode("utf-8")) == before else ln for ln in base_lines]
 def added_lines(base_lines, lines):
     """(the indices of `lines` a change adds to `base_lines`, [(base index, base line)] it changes or removes); every
     index when there is no base (None)."""
@@ -1838,7 +1848,7 @@ if GOD_RISKS and not GOD_CREATION:
         and, in a replayed push, for that push (review round 27)."""
         rows_at = [(n, int(m[1]), m[1]) for n, ln in enumerate(all_lines) if (m := DEC_START.match(ln))]
         cut_line = next((n for n, v, _ in rows_at if v >= GOD_RISKS), rows_at[-1][0] + 1 if rows_at else len(all_lines))
-        add, gone = added_lines(base_lines, all_lines)
+        add, gone = added_lines(with_masked_row(base_lines, all_lines), all_lines)
         if key_on_base:   # R1: once the base holds the key, every line it holds stays byte for byte
             for k, ln in gone:
                 fail(f"{rel_dec}: line {k + 1} of the base {base_c[:12]} ({short(ln, 30)!r}) is changed or removed: once the base"
