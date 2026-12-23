@@ -21,7 +21,8 @@
 // database records as applied. The other is this application's SCHEMA_MIGRATION. The check fails when they differ, in either
 // direction. An application older than the schema fails it (a rollback of the application only, drill finding D2). A migration
 // not yet applied fails it too. The versions have four digits, as the migration files do, because the database compares them as
-// text. A failure of `schema` alone is expected after an Instant Rollback and during an upgrade (runbook section 2). The check is
+// text. A failure of `schema` alone is expected only after an Instant Rollback (runbook section 2) and during an upgrade (runbook
+// section 0). At any other time it is a fault, for example a missing function or a lost grant. The check is
 // left out when the database keeps no record of applied migrations (a local test database). It fails when the read is refused
 // because the function is missing or the role may not run it. It is left out on any other error of the read. The `database`
 // check reports a database that does not answer. The body names ok or fail only.

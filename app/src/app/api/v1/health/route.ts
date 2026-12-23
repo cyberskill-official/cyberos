@@ -2,8 +2,8 @@
 // the app, the database and Supabase Auth answer, 503 otherwise. Its `scheduler_secret` check (revision v0.26.2; ADR-016 point
 // 1a) fails, and the probe answers 503, when CRON_SECRET is shorter than 16 characters or starts with the service credential's
 // prefix, and is left out when none is set; it never names the value. Its `schema` check (drill-lows D2, 0223) fails when the database's
-// newest applied migration is not the application's. A `schema` failure alone is expected after a rollback and during an
-// upgrade (runbook section 2). The check is left out when the database keeps no such record. The body names each check's ok/fail and the time only; it
+// newest applied migration is not the application's. A `schema` failure alone is expected only after a rollback (runbook
+// section 2) and during an upgrade (runbook section 0). At any other time it is a fault. The check is left out when the database keeps no such record. The body names each check's ok/fail and the time only; it
 // never alerts (anyone may call it): the scheduled /api/v1/ops/health-check does. Security headers come from the middleware.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

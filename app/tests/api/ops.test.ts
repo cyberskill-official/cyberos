@@ -157,7 +157,7 @@ describe("alert test (T-PLAN02-08 deciding evidence): a seeded failure alerts th
       expect(r).toMatchObject({ status: 503, body: { status: "fail", alerted: true } });
     });
     expect(posted).toHaveLength(1);
-    expect(posted[0].body.text).toMatch(/CyberOS ALERT \[critical\] health-probe: schema failed \(expected alone after a rollback and during an upgrade: runbook section 2\)/);
+    expect(posted[0].body.text).toMatch(/CyberOS ALERT \[critical\] health-probe: schema failed \(expected alone only after a rollback, runbook section 2, or during an upgrade, runbook section 0; at any other time it is a fault: for example a missing function or a lost grant \(see the server log\)\)/);
   });
   it("journal-check: a decision row changed behind its trigger sends one critical alert listing the break", async () => {
     let r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
