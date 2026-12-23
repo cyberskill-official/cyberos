@@ -17,7 +17,8 @@ hand-edited JSON file.
 - A Supabase Cloud project, new and empty, used for nothing else.
 - A Vercel project, new, used for nothing else, with a Blob store connected to it (for the automatic exports, section 7), on a
   Vercel plan that runs scheduled jobs more often than once a day and functions for up to 800 seconds (Pro or higher): the
-  export runs every 30 minutes and the health check every 15 minutes.
+  AI requests run every minute (`/api/v1/cron/inference`, in every installation), the export every 30 minutes and the health
+  check every 15 minutes.
 
 **A machine to run the installer on** (macOS or Linux), with:
 
@@ -119,11 +120,11 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `ALERT_WEBHOOK_URL` | optional: an https address that receives alerts as JSON `{text}` (a chat webhook); without it alerts reach only the function log |
    | `BLOB_READ_WRITE_TOKEN` | set by Vercel when you connected the Blob store in step 4 |
    | `PROVIDER_KEY_ENCRYPTION_KEY_V1` | optional, only when your organization will save AI provider keys: 32 random bytes in base64, the output of `openssl rand -base64 32` (Type Secret); never in the database, never pasted anywhere else (section 9) |
-   | `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT` | optional, with the one above: the version new keys are saved under, `1` at first; without both, every AI key action answers that keys are unavailable and nothing else changes |
+   | `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT` | optional, with the one above: the version new keys are saved under, `1` at first; without both, each save, each removal and each use of an AI key answers that keys are unavailable, and nothing else changes |
    | `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM` | optional, all five or none: your mail provider for email notices (section 13); `NOTICE_SMTP_PASSWORD` Type Secret |
    | `ENTITLEMENT_ENDPOINT` | optional, no default: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15); without it the fetch sends nothing |
 
-   The application refuses to start a page with a missing or malformed value and names it; it has no defaults.
+   The application refuses to start a page with a missing or malformed value and names it; it has no defaults. The optional key-encryption values are the exception: when they are absent or malformed, AI keys are unavailable, and nothing else changes. For a malformed value, the log names the variable. For an absent value, the log says nothing.
 
 ## 3. The configuration file
 
@@ -227,17 +228,17 @@ says which steps), or `failed: …`. A `failed:` line means either the report co
 or its directory is the cause) or an unexpected error stopped the installer before it printed any step: then nothing tells
 you how far it got, and install refuses a database that already holds migrations, so before running it again ask for
 support with the diagnostics of section 8. Exit code 2
-means the command line was wrong; the usage is printed.
+means the command line was wrong; the usage is printed. Some refusals start with a code, for example `[installer:target_not_release]`. Give this code to support.
 
 **When production does not serve the deploy.** After the deploy, install, upgrade and restore read back from Vercel that
-every production domain of the project serves the deployment just made; the deploy step fails otherwise, its line starting
-with a code. `production-not-promoted` means the deployment exists but the production domains still serve an older one: an
+every production domain of the project serves the deployment just made. When a read does not show it served, they read again after 5 and then 10 seconds, because Vercel can assign the domains a few seconds after its CLI ends. The deploy step fails if the last read does not show it served, its line starting
+with a code; a deploy step that succeeds says `production-served` and names the domains. `production-not-promoted` means the deployment exists but the production domains still serve an older one: an
 **Instant Rollback** on the project (Vercel → Deployments → Instant Rollback) switches off the automatic assignment of the
 production domains to new deployments, and it stays off until a deployment is promoted. The line names the deployment:
 promote it (Vercel → Deployments → that deployment's menu → **Promote**, or `vercel promote <its URL>`), which also switches
 the automatic assignment back on, and check that your address shows the new release. The installer does not promote it
 itself, because promoting undoes a rollback someone made on purpose. `production-unverified` means the installer could not
-read what production serves (the Vercel API did not answer, or the CLI printed no deployment URL): check the address
+read what production serves (the Vercel API did not answer, the CLI printed no deployment URL, or a production domain is assigned to another Vercel project, which the installer does not promote for you): check the address
 yourself and promote the deployment if it is not the one serving. Only domains whose ownership Vercel has verified count; one
 still waiting for its ownership check is left out. Install and restore then end with `not installed: deployed, not serving (…)`
 or `not installed: deployed, serving not confirmed (…)` (restore: `not restored: restored and verified; deployed, …`) and exit
@@ -269,7 +270,7 @@ application was never deployed onto that database), and in the Supabase project 
 
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
 sign-in makes that person the organization's administrator (the role the application calls S) and records it; the step then
-closes for good, and later administrators are appointed in the application. Go to Organization (People tab), admit the
+closes for good, and later administrators are appointed in the application. The step accepts only an account whose one way in is Google: an account of that address that was made with a password, or that ever signed in with a magic link or a one-time code on this Supabase project, is refused, the person signs in without the role, and the application log names the cause, `first-owner step refused: god:not_owner (other-identity)`. That is why step 3 of section 2 turns the Email provider off before the first owner signs in. Go to Organization (People tab), admit the
 people who have signed in. When an entitlement file that names SDD is installed (section 15), open the Projects tab and create the first project with its approver. Keep the install report with your records.
 
 **When no owner can sign in (owner recovery).** The organization owner passes the role on in the application (Organization (People tab) →
@@ -360,9 +361,32 @@ domain if the URL uses one), in lower case:
 printf 'supabase:%s' "<host of NEXT_PUBLIC_SUPABASE_URL>" | shasum -a 256 | cut -c1-16
 ```
 
-In the folder of the project you are restoring, open the export (named by its start time; take the newest complete one before
-the incident: it has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and
-every table file in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place.
+Open the folder of the project that you are restoring. The name of each export is its start time. Use the newest complete export from before the incident. A complete export has a `manifest.json`. Download the export and keep its layout. Put `manifest.json` at the top of a local directory. Put every table file in the `tables/` subfolder of that directory. The restore refuses a file that is missing or in another place.
+
+The Browser downloads one file at a time. An export has one file for each table (75 in the 2026-11-13 drill). The script below downloads all the files.
+
+1. Go to an empty directory. The script installs Vercel's `@vercel/blob` package there.
+2. Set `BLOB_READ_WRITE_TOKEN` to the read-write token of the store.
+3. In the script, replace `<folder>/<export>` with the folder of the export.
+4. Run the script. If it stops with an error, the export in `export/` is not complete. Delete `export/` and run the script again.
+
+```bash
+npm install @vercel/blob@2.9.0 && node --input-type=module -e '
+import { list, get } from "@vercel/blob"; import { mkdirSync, writeFileSync } from "node:fs"; import { dirname } from "node:path";
+const prefix = "exports/<folder>/<export>/", token = process.env.BLOB_READ_WRITE_TOKEN;
+for (let cursor; ;) {
+  const page = await list({ prefix, cursor, limit: 1000, token });
+  for (const b of page.blobs) {
+    const r = await get(b.pathname, { access: "private", useCache: false, token });
+    if (!r?.stream) { console.error("The store returned no content for " + b.pathname + ". The export is not complete."); process.exit(1); }
+    const rel = "export/" + b.pathname.slice(prefix.length);
+    mkdirSync(dirname(rel), { recursive: true }); writeFileSync(rel, Buffer.from(await new Response(r.stream).arrayBuffer())); console.log(rel);
+  }
+  if (!page.hasMore) break; cursor = page.cursor;
+}'
+```
+
+The export is then in `export/`. A file that you upload to the store again by hand gets the content type `binary/octet-stream`. The Browser then downloads it without its `.ndjson` or `.txt` name ending. Give the file its name ending again. The restore finds each file by its path and reads only the bytes. The content type does not change the restore.
 
 **What a restore brings back.** No AI provider key: an export and a backup leave the key table out, so after a restore every
 saved key reads none and its owner saves it again (section 9). A Supabase platform backup does hold the keys, those of people
@@ -373,8 +397,8 @@ node installer/cli.mjs keys reset --cause restored --config restore.env
 ```
 
 The database's tables; each person's sign-in account, re-created with the same identity and
-email, which their next Google sign-in with that email is expected to reach (not yet proven on a live project: rehearse it in
-a drill before you rely on it); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
+email, which their next Google sign-in with that email reaches (shown on a live project in the 2026-11-13 recovery drill, check
+6.1: two members signed in to the restored project with clean data); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
 restore uses them by itself; a file storage could not give back intact is named in the stored files step's line and in the backup's
 `objects-unreadable.txt`, and you supply it with `--objects` as for an export. For an export, download the Blob store's `objects/` folder (the attachment mirror: one file per attachment,
 named by its SHA-256) into a local directory and name it with `--objects DIR`. Before it writes anything, the restore checks
@@ -489,10 +513,11 @@ retention settings of members' own provider accounts. Requests on the organizati
 requests on a member's key are paid by that member and reserve nothing. A request never moves to another key, member or profile.
 A saved key is never shown again, to anyone: the screens show only that it exists, its provider, its state and when it was saved.
 
-**The key-encryption key.** Saved keys are stored encrypted on the server under a key-encryption key that lives only in Vercel
-(section 2 step 5): `PROVIDER_KEY_ENCRYPTION_KEY_V1`, 32 random bytes in base64 (`openssl rand -base64 32`, Type Secret), and
+**The key-encryption key.** Saved keys are stored encrypted on the server under a key-encryption key that is never in the
+database: it lives in Vercel (section 2 step 5) and in your configuration file (section 3): `PROVIDER_KEY_ENCRYPTION_KEY_V1`, 32 random bytes in base64 (`openssl rand -base64 32`, Type Secret), and
 `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=1`. Set them only when your organization will save AI keys; without them the application
-serves as before and every key action answers that keys are unavailable. The values are optional in the configuration file
+serves as before, and each save, each removal and each use of an AI key answers that keys are unavailable. The administrator
+can still allow or withdraw member keys. The values are optional in the configuration file
 (section 3) too: the installer checks each one's length when present, never prints it and leaves it out of every report. Keep
 the value in your password manager; never paste it into a ticket, a chat or a pull request.
 

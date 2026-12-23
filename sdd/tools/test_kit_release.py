@@ -81,8 +81,13 @@ class Release(unittest.TestCase):
             subprocess.run(["git", "-C", str(clone), "rm", "-q", "--cached", "sdd/tools/kit-signer.pub"], env=GIT_ENV, check=True)
             subprocess.run(["git", "-C", str(clone), "commit", "-q", "-m", "fixture: the signer key leaves git"], env=GIT_ENV, check=True)
         key.write_text(self.pub + "\n")   # present in the working tree, not in git
-        # the clone declares the next kit build in this month (T-VER01-02); no kit release in this form is published yet
-        utc = kit_release.now(); version = f"{utc.year}.{utc.month}.1"
+        # the clone declares the next kit build in the build's month (T-VER01-02); no kit release in this form is published yet. The
+        # clone's tool runs in its own process with its own clock: its now() is fixed, so a run at a month's end cannot read one
+        # month here and the next there (ver01-review-lows N-4)
+        tool = clone / "sdd/tools/kit_release.py"; text = tool.read_text(); clock = "    return datetime.now(timezone.utc)\n"
+        self.assertEqual(text.count(clock), 1, "kit_release.now() changed: fix its replacement here")
+        tool.write_text(text.replace(clock, "    return datetime(2027, 2, 1, 2, tzinfo=timezone.utc)\n"))
+        version = "2027.2.1"
         (clone / "sdd/tools/kit-version").write_text(version + "\n")
         subprocess.run(["git", "-C", str(clone), "commit", "-q", "-am", "fixture: the next kit build"], env=GIT_ENV, check=True)
         (self.tmp / "published").write_text("kit-v0.2.0\n"); (self.tmp / "message").write_text("Operator action: none.\n")

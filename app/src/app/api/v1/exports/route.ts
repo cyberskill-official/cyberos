@@ -11,7 +11,7 @@ import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
 import { exportProjectArchive, exportReviewBundle, exportTaskBundle, requireKind } from "@/domain/exports";
 import { requireUuid } from "@/domain/membership";
-import { runtimeEnv } from "@/config/installation";
+import { supabaseOrigin } from "@/config/installation";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
 import { installationIdentity, godAnchor, requireArchiveRight } from "@/ops/godRecord";
 import { actor, handle, json } from "../../_lib";
@@ -32,7 +32,7 @@ async function projectArchive(projectId: string, actorId: string, requestId: str
   const db = transitionClient();
   await requireArchiveRight(db, { projectId, actorId });
   const configured = mirrorConfigured();
-  const godAnchorRead = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? installationIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null, { cached: true });
+  const godAnchorRead = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? installationIdentity(supabaseOrigin()) : null, { cached: true });
   return exportProjectArchive(db, { projectId, actorId, requestId, godAnchor: godAnchorRead });
 }
 /** The review bundle's subject: exactly one of scope.revisionId (a revision in any status) and scope.submissionId (a delivery version). */

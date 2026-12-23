@@ -43,7 +43,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const pf = await loadView<{ is_approver: boolean; profiles: ProfileRow[] }>("project_profiles_view", { p_project: projectId });   // AI profiles (0100)
   // the override record's entries in this project, for its members, read for the Records tab only (T-GOD02-06, 0149)
   const ge = tab === "records" ? await loadView<GodProjectEntries>("god_entries_for_project", { p_project: projectId }) : null;
-  // each package's stage, read for the Work tab only (three views per package; ponytail: one project-level read if projects grow many packages)
+  // each package's stage, read for the Work tab only
+  // shortcut: up to four views for each package (loadPackageStage); upgrade when projects have many packages (one read for the project)
   const stages = tab === "work" ? await Promise.all(v.packages.map((p) => loadPackageStage(p.id))) : v.packages.map(() => undefined);
   return (
     <Shell frame={frame} trail={[{ href: base, label: v.project.name }]}>
@@ -81,7 +82,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <p data-purpose>What is recorded for the whole project: its rule overrides and its complete archive.</p>
         <p>Rule overrides recorded: <strong>{v.override_count}</strong>{v.is_god ? " · you may record rule overrides" : ""}</p>
         <OverrideList overrides={v.overrides} title="Rule overrides in this project" />
-        {ge && "data" in ge && <GodEntryList entries={ge.data.entries} title="Override record entries in this project" empty="No override act has touched this project." />}
+        {ge && "data" in ge && <GodEntryList entries={ge.data.entries} title="Override record entries" empty="No override act has touched this project." />}
         {v.is_approver && <Panel title="Complete project archive"><ArchiveExport projectId={projectId} /></Panel>}
       </div>
     </Shell>

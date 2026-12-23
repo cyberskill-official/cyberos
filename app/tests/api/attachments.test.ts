@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import NewDeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/new/page";
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
+import { loggableMessage, logStorageError } from "@/domain/readpaths";
 import { POST as stagePost } from "@/app/api/v1/projects/[projectId]/attachments/route";
 import { POST as bindPost } from "@/app/api/v1/attachments/[uploadId]/bind/route";
 import { POST as deliveriesPost } from "@/app/api/v1/packages/[packageId]/deliveries/route";
@@ -48,6 +49,55 @@ describe("stage → upload → bind → submit → retrieve", () => {
     expect((await stage({}, randomUUID())).status).toBe(404);   // an unknown project is refused like a foreign one (no existence probe)
     as(U.outsider); expect((await stage()).status).toBe(404);
     as(null); expect((await stage()).status).toBe(401);
+  });
+
+  it("a storage that does not answer is 503 core:storage_unavailable, not a fault of the request; nothing is bound (REC-AUDIT-005 domain-1#1, db-storage-ops-1#1)", async () => {
+    as(U.demo);
+    const down = async <T,>(f: () => Promise<T>) => { state.storageDown = true; try { return await f(); } finally { state.storageDown = false; } };
+    const refused = { status: 503, body: { error: "UNAVAILABLE", reason: "core:storage_unavailable" } };
+    expect(await down(() => stage())).toMatchObject(refused);
+    const bytes = new TextEncoder().encode("outage\n"); const sha = createHash("sha256").update(bytes).digest("hex");
+    const s = (await stage({ sha256: sha, size: bytes.byteLength })).body;
+    state.blobs.set(`evidence/${s.storage_path}`, bytes); state.blobTypes.set(`evidence/${s.storage_path}`, "text/plain");
+    expect(await down(() => bind(s.upload_id))).toMatchObject(refused);
+    expect((await bind(s.upload_id)).status).toBe(200);   // the upload is kept: the same bind passes when the storage answers
+    expect(await down(() => res(accessPost(req("POST", { projectId: state.project }), ctx({ sha }))))).toMatchObject(refused);
+  });
+  it("the server log gets the storage's error name, status and message at each of the three calls, and never an address or a token (review of N2b, L-2)", async () => {
+    as(U.demo); const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const bytes = new TextEncoder().encode("logged\n"); const sha = createHash("sha256").update(bytes).digest("hex");
+      const s = (await stage({ sha256: sha, size: bytes.byteLength })).body;
+      state.blobs.set(`evidence/${s.storage_path}`, bytes); state.blobTypes.set(`evidence/${s.storage_path}`, "text/plain");
+      state.storageDown = true;
+      await stage(); await bind(s.upload_id); state.storageDown = false; await bind(s.upload_id); state.storageDown = true;
+      await res(accessPost(req("POST", { projectId: state.project }), ctx({ sha })));
+      const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("storage failed: "));
+      expect(lines).toEqual(["signed upload address", "read of an uploaded file", "signed download address"].map((w) => `storage failed: ${w}: StorageUnknownError, status none: fetch failed`));
+      log.mockClear();
+      logStorageError("test", { name: "StorageApiError", status: 500, message: "failed https://s.test/o/x?token=abc and token=def" });
+      expect(log.mock.calls).toEqual([["storage failed: test: StorageApiError, status 500: message left out: it can contain a credential"]]);
+    } finally { state.storageDown = false; log.mockRestore(); }
+  });
+  it("a storage message with a sign of a credential or an address is left out as a whole (reviews 2 and 3 of N2b)", () => {
+    const v = "v4lue-of-the-t0ken"; const part = Buffer.from('{"alg":"HS256"}').toString("base64url"); const jwt = [part, part, "c2lnbmF0dXJl"].join(".");
+    const url = `https://s.test/o?t=${v}`; const enc = encodeURIComponent;
+    const forms = [
+      `access_token=${v}&a=1`, `upload_token=${v}`, `{"token":"${v}","a":1}`, `{\\"token\\":\\"${v}\\"}`, `{'token': '${v}'}`, `token: ${v}`, `token%3D${v}`,
+      `apikey=${v}`, `api key ${v}`, `X-Amz-Signature=${v}`, `client_secret=${v}`, `password ${v}`, `Credential=${v}`, `AUTHORIZATION: ${v}`,
+      `Bearer ${v}`, `Basic ${v}`, `Bearer "${v}"`, `Bearer\n${v}`, `"token":"${v.slice(0, 9)}\n${v.slice(9)}"`, `"token":"${v}`, enc(`{"token":"${v}"}`), enc(enc(`{"a":"${v}"}`)),
+      jwt, `${part}.`, "sb_" + "secret_" + v, "sb_" + "publishable_" + v,
+      url, enc(url), enc(enc(url)), url.replaceAll("/", "\\/"), url.replaceAll("/", "\\\\/"), url.replaceAll("/", "\\u002f"), `postgres://u:${v}@h/d`, `Invalid key: ${v}`, `${v} Invalid key`,
+    ];
+    for (const [i, f] of forms.entries()) for (const text of [f, `x ${f} y`, `${"x ".repeat(300)}${f}`]) expect(loggableMessage(text), `form ${i}`).toBe("message left out: it can contain a credential");
+  });
+  it("an ordinary storage message stays readable: one line, cut after 200 characters (review 3 of N2b)", () => {
+    for (const plain of ["The resource was not found", "Object not found", "Bucket not found", "fetch failed", "HTTP 502 error", "Bad Gateway", "The resource already exists", "The object exceeded the maximum allowed size",
+      "new row violates row-level security policy", "jwt expired", "Invalid Compact JWS", "This operation was aborted", "connect ECONNREFUSED 127.0.0.1:54321",
+      "Invalid key", "The specified key does not exist.", "Invalid API key", "Invalid Signature", "signature verification failed", "No token returned by API"]) expect(loggableMessage(plain)).toBe(plain);
+    expect(loggableMessage("Bucket\r\n not\u2028found\u001b\n")).toBe("Bucket not found");
+    expect(loggableMessage("x".repeat(200))).toBe("x".repeat(200)); expect(loggableMessage("x".repeat(201))).toBe(`${"x".repeat(200)}...`);
+    expect(loggableMessage("wrong value 4f2a")).toBe("wrong value 4f2a");   // the limit that the comment names
   });
 
   it("bind: 422 before the bytes are stored and when they differ; 200 once the stored bytes match; then the sha is submittable and retrievable", async () => {

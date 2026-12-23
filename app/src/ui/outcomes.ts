@@ -13,7 +13,7 @@ export type AiReason = "profile_unavailable" | "cap" | "paused" | null;
 export function aiRefusalText(reason: AiReason | string, pausedReason: string | null): string | null {
   reason = reason === "sdd:ai_paused" ? "paused" : reason === "sdd:allowance_cap" ? "cap" : reason === "sdd:profile_unavailable" ? "profile_unavailable" : reason;
   if (reason === "paused") return `AI assistance is paused by the project's approver${pausedReason ? `: ${pausedReason}` : " (no reason given)"}`;
-  if (reason === "cap") return "the shared allowance cap would be exceeded";
+  if (reason === "cap") return "the shared allowance cap would be exceeded; wait for the next period, or ask the organization owner for a larger allowance";
   if (reason === "profile_unavailable") return "no enabled profile is eligible for this project";
   return null;
 }
@@ -189,6 +189,21 @@ export type ScopeRun = { id: string; contract_id: string; contract_sha256: strin
   all_checks_passed: boolean; source_matches: boolean; named: boolean; to_acknowledge: boolean; recorded_by: string; out_of_scope_tasks: string[];
   assessment: { verdict: string; assessor: string; at: string } | null };
 
+/** A run in a sentence or an option: its kind and who recorded it, never its identifier (REQ-UI-05 (4); ux01-04-review-lows). */
+export const runName = (r: Pick<ScopeRun, "kind" | "recorded_by">) => `${r.kind} run recorded by ${r.recorded_by}`;
+/** A run in a list: its place number first, then its name (review M-4 and L-3 of N2), so runs of the same kind and recorder differ. */
+export const placedRun = (r: Pick<ScopeRun, "kind" | "recorded_by">, i: number) => `${i + 1}. ${runName(r)}`;
+/** One number for each run of a version (review R-2 of N2): its place in the first list, then the runs of the later lists that are
+ *  not in it. Every list and sentence of one screen uses this number. The delivery page starts from generated_scope.runs. The submit
+ *  form starts from its own list, newest first. */
+export function runPlaces(...lists: Array<Array<{ id: string }>>): (id: string) => number {
+  const m = new Map<string, number>();
+  for (const l of lists) for (const r of l) if (!m.has(r.id)) m.set(r.id, m.size);
+  return (id) => m.get(id) ?? m.size;
+}
+/** One regeneration run offered for the proof: its place in the list, what recorded it, its output and its assessment. */
+export const runOption = (r: Pick<ScopeRun, "kind" | "recorded_by" | "output_commit" | "assessment">, i: number) =>
+  `${placedRun(r, i)} → ${r.output_commit ?? "no output commit"}${r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}`;
 /** What the generated-scope proof would refuse for the attached contract and run, so the approver sees it before deciding
  *  (release-readiness-lows: with both attached the panel treated the proof as present even when it would fail). Mirrors
  *  generated_scope_proof and gate2_accept's run checks (0026, 0079); the database decides. */

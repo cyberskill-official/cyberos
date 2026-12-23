@@ -5,7 +5,10 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import { boot, as, ctx, req, res, serverMock } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
-import { DomainError, fromPostgres } from "@/domain/errors";
+import { randomUUID } from "node:crypto";
+import { DomainError, fromPostgres, SERVICE_CODES, serviceRefusal, type ServiceCode } from "@/domain/errors";
+import { refusalSentence } from "@/ui/refusal";
+import { POST as revisionApprove } from "@/app/api/v1/revisions/[revisionId]/approve/route";
 import { handle } from "@/app/api/_lib";
 import { GET as handoffGet } from "@/app/api/v1/handoffs/[handoffId]/route";
 import { GET as verifyGet } from "@/app/api/v1/handoffs/[handoffId]/verify/route";
@@ -22,6 +25,23 @@ describe("untagged database errors are 500 without the raw text (audit4-F038)", 
     expect(fromPostgres({ message: "ERR_FORBIDDEN: only the requester cancels its request" })).toMatchObject({ code: "FORBIDDEN", message: "only the requester cancels its request" });
     expect(fromPostgres({ message: "ERR_FORBIDDEN" })).toMatchObject({ code: "FORBIDDEN", message: "FORBIDDEN" });
     expect(fromPostgres({ message: "ERR_NOT_FOUND: no such job" })).toMatchObject({ code: "NOT_FOUND", message: "NOT_FOUND" });   // DEC-160: never a reason
+  });
+  it("a malformed value is 422 core:input_shape with a fixed text (REC-AUDIT-005 domain-1#2)", async () => {
+    const e = fromPostgres({ code: "22P02", message: 'invalid input syntax for type uuid: "secret-value"' });
+    expect(e).toMatchObject({ code: "UNPROCESSABLE", status: 422, reason: "core:input_shape", message: "[core:input_shape] a value in the request is malformed" });
+    for (const code of ["22007", "22008", "22003", "22P05"]) expect(fromPostgres({ code, message: "x" }), code).toMatchObject({ status: 422, reason: "core:input_shape" });
+    // another data exception (a division by zero, a null in an aggregate) and another class stay a server fault
+    for (const code of ["22012", "22004", "22023", "23505"]) expect(fromPostgres({ code, message: "x" }), code).not.toBeInstanceOf(DomainError);
+    as(U.stephen);
+    const r = await res(revisionApprove(req("POST", { subjectSha256: "a".repeat(64), requestId: randomUUID() }), ctx({ revisionId: "abc" })));
+    expect(r).toMatchObject({ status: 422, body: { error: "UNPROCESSABLE", reason: "core:input_shape" } });
+    expect(JSON.stringify(r.body)).not.toMatch(/uuid|abc/);   // no database text
+  });
+  it("a second call with a request id that still runs is 503 core:request_in_progress (REC-AUDIT-005 db-discovery-ai-4#2)", () => {
+    expect(fromPostgres({ code: "23505", message: 'duplicate key value violates unique constraint "request_log_pkey"' }))
+      .toMatchObject({ code: "UNAVAILABLE", status: 503, reason: "core:request_in_progress" });
+    for (const [c, s] of Object.entries(SERVICE_CODES)) expect(refusalSentence({ ok: false, status: 503, data: { error: "UNAVAILABLE", reason: c, message: serviceRefusal(c as ServiceCode).message } })).toBe(
+      c === "core:request_in_progress" ? s : `${s.slice(0, -1)}; try again later.`);   // plain words, no code, one remedy
   });
   it("a route answering an untagged error returns 500 INTERNAL and does not echo the database text", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);

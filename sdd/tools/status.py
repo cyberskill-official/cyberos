@@ -2804,6 +2804,26 @@ for i, c, l in prg:
 g2 = [v for v in verdicts if v[1] == "2"]
 print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")
 
+SHORTCUTS = CFG["enforcement"]["shortcut_paths"]   # [] is off, so a project without the key is checked as before
+SHORTCUT_LEAD = r"(#|//|/\*|<!--|--|^[[:space:]]*\*)[[:space:]]*shortcut:"   # the mark starts a comment, so prose about it is no mark
+SHORTCUT = re.compile(SHORTCUT_LEAD.replace("[[:space:]]", r"\s") + r"\s*(.*?)\s*(?:\*/\}?|-->)?\s*$")
+if SHORTCUTS:
+    h("Shortcut marks")
+    try:
+        r = subprocess.run(["git", "grep", "-nIzE", "--no-column", "--no-color", "-e", SHORTCUT_LEAD, "--", *SHORTCUTS],
+                           cwd=ROOT, capture_output=True, timeout=60, env=ENV)
+        code, out, err = r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+    except Exception as e:
+        code, out, err = -1, "", str(e)
+    if code not in (0, 1): fail(f"the shortcut marks cannot be listed (enforcement.shortcut_paths): {short(err.strip() or f'git grep exited {code}')}")
+    marks_ = [ln.split("\0", 2) for ln in out.split("\n") if ln.count("\0") >= 2]; bare_ = 0
+    for path_, at_, text_ in marks_:
+        said = SHORTCUT.search(text_.rstrip("\r")).group(2)
+        print(f"  {path_}:{at_}: {short(said, 200)}")
+        if not re.fullmatch(r"\S.*?;\s*upgrade when\s+\S.*", said):
+            bare_ += 1; fail(f"{path_}:{at_}: a shortcut mark gives its limit and its upgrade condition on one line: \"shortcut: <limit>; upgrade when <condition>\"")
+    print(f"  {len(marks_)} mark(s), {bare_} without a limit or a condition")
+
 h("Rules for this session")
 for r in ("Status is what the logs say; there is no handoff file. Append DEC-/PRG- rows; never edit a merged row. You can correct a row in place before its first merge; a row of the same branch then states the correction (DEC-178). A literal '|' in a cell is written \\|.",
           "Approved subject paths are immutable; propose changes as a new revision for a new Gate 1.",

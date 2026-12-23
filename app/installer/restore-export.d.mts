@@ -9,6 +9,8 @@ export declare class RestoreRefused extends Error {}
 export type ExportSource = { read(rel: string): Promise<Uint8Array | null>; dir?: string };
 import type { ReceiptFields, WritableStore } from "./god-anchor.mjs";
 export type QueryDb = { query(sql: string, params?: unknown[]): Promise<{ rows: any[] }> };   // eslint-disable-line @typescript-eslint/no-explicit-any -- pg and PGlite rows
+export declare function replicaRoleAllowed(db: QueryDb): Promise<boolean>;
+export declare function brokenForeignKeys(db: QueryDb): Promise<string[]>;
 export type RestoreTimings = { verify_ms: number; target_check_ms: number; load_ms: number; check_ms: number; total_ms: number;
   tables: Record<string, { rows: number; ms: number }> };
 export declare function renderRows(rows: Array<Array<string | null>>): Uint8Array;

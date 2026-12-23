@@ -198,7 +198,7 @@ class StatusCheck(unittest.TestCase):
                 kind = next((k for k in ("analyst", "implementer") if f"{k} session" in row[2]), "other")
                 f.write(f"| PRG-{n:03d} | {last} | session:end - {kind} session, started {row[1]}: test copy closes {marks[-1][0]}"
                         f" | reported complete | Claude{'' if kind == 'other' else f' ({kind})'} | {nxt} |\n")
-            elif live:   # ponytail: max() of "YYYY-MM-DD HH:MM +07" strings, so the lock is read only in that zone
+            elif live:   # shortcut: max() compares the times as text, so the lock is read only at +07; upgrade when the lock can have another zone
                 f.write(f"| PRG-{n:03d} | {max(last, live[2])} | session:end - {live[1]} session, started {live[2]}: test copy closes the live session"
                         f" | reported complete | Claude{'' if live[1] == 'other' else f' ({live[1]})'} | {nxt} |\n")
         # DEC-155's opt-in keys are set by the tests of them; every other fixture writes rows in the format before the
@@ -1027,6 +1027,45 @@ class StatusCheck(unittest.TestCase):
         self.assertEqual(text.count("\n[enforcement]\n"), 1)
         for k in kv: text = re.sub(rf"(?m)^{k}\s*=.*\n", "", text)   # a key the file sets already is replaced, not repeated (review round 2, M-b)
         cfg.write_text(text.replace("\n[enforcement]\n", "\n[enforcement]\n" + "".join(f"{k} = {v}\n" for k, v in kv.items())), encoding="utf-8")
+
+    def shortcut_marks(self, text, **kv):
+        """(exit code, output) of status.py --check on the copy with a tracked file marks.txt that holds `text`."""
+        f = self.root / "docs/marks.txt"; f.write_text(text, encoding="utf-8")
+        try:
+            subprocess.run(["git", "add", "-N", "docs/marks.txt"], cwd=self.root, check=True)
+            self.set_enforcement(**{"shortcut_paths": '["docs/marks.txt"]', **kv})
+            return run(self.root)
+        finally:
+            subprocess.run(["git", "rm", "-q", "--cached", "docs/marks.txt"], cwd=self.root, check=True); f.unlink()
+
+    MARK_ = "short" + "cut:"   # in two parts, so that this file holds no mark of its own
+
+    def test_shortcut_marks_with_a_condition_are_listed_in_each_comment_style(self):
+        said = f"{self.MARK_} one zone; upgrade when a second zone is used"
+        lines = [f"# {said}", f"x = 1   # {said}", f"// {said}", f"/* {said} */", f"  {{/* {said} */}}", f" * {said} */", f"<!-- {said} -->", f"-- {said}",
+                 f"Prose that names `{self.MARK_} <limit>` is no mark.", f"a {self.MARK_} b", f"{self.MARK_} at the start of a line with no comment"]
+        code, out = self.shortcut_marks("\n".join(lines) + "\n")
+        self.assertEqual(code, 0, out[-3000:])
+        for n in range(1, 9):   # the end of the comment is no part of the condition
+            self.assertRegex(out, rf"(?m)^  docs/marks\.txt:{n}: one zone; upgrade when a second zone is used$")
+        self.assertIn("8 mark(s), 0 without a limit or a condition", out)
+
+    def test_a_shortcut_mark_with_no_limit_or_no_condition_fails(self):
+        bad = ["one zone", "one zone; use a setting later", "one zone; upgrade when", "one zone; upgrade when */", "; upgrade when a second zone is used", ""]
+        code, out = self.shortcut_marks("".join(f"/* {self.MARK_} {b}\n" for b in bad) + f"// {self.MARK_} one zone; upgrade when used\n")
+        self.assertEqual(code, 1, out[-3000:])
+        for n in range(1, len(bad) + 1): self.assertIn(f"FAIL: docs/marks.txt:{n}: a shortcut mark gives its limit", out)
+        self.assertNotIn(f"FAIL: docs/marks.txt:{len(bad) + 1}:", out)
+        self.assertIn(f"{len(bad) + 1} mark(s), {len(bad)} without a limit or a condition", out)
+
+    def test_shortcut_marks_off_an_excluded_path_and_a_bad_pathspec(self):
+        bad = f"# {self.MARK_} one zone\n"
+        code, out = self.shortcut_marks(bad, shortcut_paths="[]")
+        self.assertEqual(code, 0, out[-3000:]); self.assertNotIn("== Shortcut marks ==", out)
+        code, out = self.shortcut_marks(bad, shortcut_paths='["docs", ":(exclude)docs/marks.txt", ":(exclude)docs/visual/cyberos-sdd.html"]')
+        self.assertEqual(code, 0, out[-3000:]); self.assertIn("0 mark(s), 0 without a limit or a condition", out)
+        code, out = self.shortcut_marks(bad, shortcut_paths='[":(nosuch)docs"]')   # never read as "no mark"
+        self.assertEqual(code, 1, out[-3000:]); self.assertIn("the shortcut marks cannot be listed", out)
 
     def archive_records(self, progress=True, standing=False):
         """Move records into sdd/records/archive with records_archive.py, as DEC-155 (a) and (d) do: the progress rows of
@@ -5062,6 +5101,78 @@ def load_tests(loader, tests, pattern):
     spec = os.environ.get("SDD_TEST_SHARD", "")
     if spec: print(f"test_status.py: only the slice SDD_TEST_SHARD={spec}", file=sys.stderr)   # never silent (review 3 N2)
     return shard(tests, spec)
+
+
+def always_read(root):
+    """{path: text} of the files that an agent reads in each session, without the generated status block of AGENTS.md. That
+    block grows with each gate verdict, and nobody writes it by hand."""
+    files = [root / "AGENTS.md", root / "CLAUDE.md", root / "docs/guide/agent.md", *sorted((root / ".claude/agents").glob("*.md"))]
+    return {p.relative_to(root).as_posix(): re.sub(r"(?s)<!-- BEGIN GENERATED STATUS.*?<!-- END GENERATED STATUS -->", "", p.read_text(encoding="utf-8")) for p in files}
+
+
+def repeated_sentences(texts, longer_than=60):
+    """The sentences longer than `longer_than` characters that two or more of the texts hold: {sentence: [path, ...]}. A
+    wrapped line is joined first, and a list marker is not part of a sentence."""
+    found = {}
+    for path, text in texts.items():
+        text = re.sub(r"\n[ \t]+(?![ \t]|[-*] |\d+\. )", " ", text)
+        for line in text.split("\n"):
+            for s in re.split(r"(?<=[.!?;:])\s+", re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", line)):
+                if len(s.strip()) > longer_than: found.setdefault(s.strip(), set()).add(path)
+    return {s: sorted(p) for s, p in found.items() if len(p) > 1}
+
+
+def dead_paths(texts, root):
+    """The repository paths that the texts quote in backticks and that `root` does not hold: [(file, path), ...]. A path
+    starts with a folder below. A path with a slot (`<name>`, YYYY) is no path. A `*` is a pattern that must find a file."""
+    dead = []
+    for name, text in texts.items():
+        for quoted in re.findall(r"`([^`\n]+)`", text):
+            for word in re.findall(r"(?<!\S)(?:sdd|docs|app|\.github|\.claude)/[^\s,;:'\"]*", quoted):
+                word = word.rstrip("/.)")
+                if re.search(r"[<>]|YYYY", word) or word in ABSENT_PATHS: continue
+                if not (any(root.glob(word)) if "*" in word else (root / word).exists()): dead.append((name, word))
+    return dead
+
+
+# the quoted paths that a clone does not hold, each with the reason
+ABSENT_PATHS = {".claude/settings.local.json",   # git-ignored: it holds the token of one machine
+                "sdd/kit.py"}                    # only a project that installs the kit has it
+
+
+class AlwaysReadText(unittest.TestCase):
+    """The text that an agent reads in each session costs each session. So its size has a limit, each constraint is in one
+    place, and each path that it quotes exists."""
+    # bytes without the generated block, as they were before the agent rules of 2026-12-23. To raise the limit, change it in
+    # the commit that adds the text, and give the reason in the message of that commit
+    LIMIT = 63225
+
+    def test_the_size_stays_under_the_limit(self):
+        size = {p: len(t.encode("utf-8")) for p, t in always_read(REPO).items()}
+        self.assertIn(".claude/agents/sdd-implementer.md", size)
+        self.assertLessEqual(sum(size.values()), self.LIMIT, f"take text out, or raise LIMIT and give the reason: {size}")
+
+    def test_no_sentence_is_in_two_files(self):
+        self.assertEqual(repeated_sentences(always_read(REPO)), {}, "keep each sentence in one file, and name that file in the other")
+
+    def test_each_quoted_path_exists(self):
+        self.assertEqual(dead_paths(always_read(REPO), REPO), [])
+
+    def test_the_detectors_on_fixtures(self):
+        long = "A sentence that is longer than the limit of sixty characters, in two files."
+        self.assertEqual(len(long[:60]), 60)
+        texts = {"a": f"- {long} Short.\n", "b": "1. Another. " + long.replace("limit of", "limit\n  of") + "\n", "c": "Short.\n"}
+        self.assertEqual(repeated_sentences(texts), {long: ["a", "b"]})   # the wrapped copy is found; the short one is not
+        self.assertEqual(repeated_sentences({"a": f"{long} {long}\n", "c": "x" * 60 + "\n", "d": "x" * 60 + "\n"}), {})   # one file; 60 is not over 60
+        self.assertEqual(len(repeated_sentences({"c": "x" * 61, "d": "x" * 61})), 1)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); (root / "docs/guide").mkdir(parents=True); (root / "docs/guide/a.md").write_text("x", encoding="utf-8")
+            text = ("`docs/guide/a.md` `docs/guide/` `docs/**` `python3 docs/guide/a.md --check` `docs/<name>.md` `docs/YYYY.md` `impl/x` docs/none.md "
+                    "`sdd/kit.py` `docs/gone.md` `docs/*.py` `run docs/old.sh now`")
+            self.assertEqual(dead_paths({"f": text}, root), [("f", "docs/gone.md"), ("f", "docs/*.py"), ("f", "docs/old.sh")])
+            for p, t in (("AGENTS.md", "one <!-- BEGIN GENERATED STATUS x -->long<!-- END GENERATED STATUS --> two"), ("CLAUDE.md", ""), ("docs/guide/agent.md", "")):
+                (root / p).write_text(t, encoding="utf-8")
+            self.assertEqual(always_read(root)["AGENTS.md"], "one  two")
 
 
 class ShardSplit(unittest.TestCase):

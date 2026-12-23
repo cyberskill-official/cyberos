@@ -68,6 +68,7 @@ test("walk-first-arrival: sign-in, waiting for admission, My workstation in thre
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
   await expect(page.getByText("waits for admission")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^First arrival project / }).first()).toBeVisible();
+  expect(await structure(page, false)).toEqual([]);   // NB-6: each state shot is checked (nothing is your turn yet: no primary)
   await harness.shot(page, "admitted-my-work");
 
   // My workstation: three steps with their states
@@ -93,11 +94,13 @@ test("walk-first-arrival: sign-in, waiting for admission, My workstation in thre
   await form.getByRole("button", { name: `Record the attestation of ${name}` }).click();
   await expect.poll(() => stepStates(page)).toEqual(["done", "done", "done"]);
   await expect(page.locator("[data-primary-action]")).toHaveCount(0);
+  expect(await structure(page, false)).toEqual([]);   // NB-6: each state shot is checked
   await harness.shot(page, "workstation-confirmed");
   await page.getByRole("button", { name: `Revoke the attestation of ${name}` }).click();
   await expect.poll(() => stepStates(page)).toEqual(["done", "done", "to do"]);
   await page.getByRole("button", { name: `Revoke device ${name}` }).click();
   await expect.poll(() => stepStates(page)).toEqual(["to do", "to do", "to do"]);
+  expect(await structure(page, true)).toEqual([]);   // NB-6: each state shot is checked (step 1 is to do again)
   await harness.shot(page, "workstation-revoked");
 
   // a discovery screen where AI is unavailable names the missing step and who takes it
@@ -107,6 +110,7 @@ test("walk-first-arrival: sign-in, waiting for admission, My workstation in thre
   const banner = page.locator("aside", { hasText: "AI assistance unavailable" });
   await expect(banner).toContainText(/Missing step: .+(takes it|yours as the)/);
   await expect(page.getByRole("navigation", { name: "Trail" }).getByRole("link")).toHaveText([/^First arrival project /, "Arrival draft", "Discovery: arrival"]);
+  expect(await structure(page, false, true)).toEqual([]);   // NB-6: each state shot is checked (the missing step is no button here)
   await harness.shot(page, "discovery-missing-step");
 
   // AI made available: a local profile in the catalog, enabled by the organization owner, the project's default by its approver
@@ -150,6 +154,7 @@ test("walk-first-arrival: sign-in, waiting for admission, My workstation in thre
     await expect(primary).toHaveText("Apply to draft");
     await primary.click();
     await expect(page.getByText(/^Applied to the draft as version \d+\. Approval is unaffected\.$/)).toBeVisible();
+    expect(await structure(page, true, true)).toEqual([]);   // NB-6: each state shot is checked
     await harness.shot(page, "discovery-ai-proposal-applied");
 
     // an attestation with an expiry seconds away: confirmed, then lapsed, and step 3 is to do again

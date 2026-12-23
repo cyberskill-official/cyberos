@@ -23,7 +23,8 @@ const parse = (path: string, b: Uint8Array): unknown => {
   catch { throw new DomainError("UNPROCESSABLE", `${path} is not UTF-8 JSON`); }
 };
 
-/** The zip's entries → the archive the import function checks. A damaged zip, or a file that is not JSON, is refused here. */
+/** The zip's entries → the archive the import function checks. A damaged zip, a file that is not JSON, or object bytes that no
+ *  attachment of the manifest lists, is refused here (the database refuses an unlisted record file; PR #363 review, finding 8). */
 export function readArchive(zipBytes: Uint8Array): RecoveryArchive {
   let entries: Map<string, Uint8Array>;
   try { entries = unzip(zipBytes); } catch (e) { throw new DomainError("UNPROCESSABLE", `archive refused: ${(e as Error).message}`); }
@@ -43,6 +44,10 @@ export function readArchive(zipBytes: Uint8Array): RecoveryArchive {
     if (path.startsWith("objects/")) objects[path] = createHash("sha256").update(bytes).digest("hex");
     else files[path] = parse(path, bytes);
   }
+  const attachments = (manifest as { attachments?: unknown }).attachments;
+  const listed = new Set((Array.isArray(attachments) ? attachments : []).map((a: unknown) => (a as { path?: unknown } | null)?.path));
+  const unlisted = Object.keys(objects).filter((p) => !listed.has(p)).length;
+  if (unlisted) throw new DomainError("UNPROCESSABLE", `[sdd:input_shape] archive refused: ${unlisted} file${unlisted === 1 ? "" : "s"} under objects/ ${unlisted === 1 ? "is" : "are"} not listed in the manifest's attachments`);
   return { manifest: manifest as Record<string, unknown>, files, history, objects };
 }
 

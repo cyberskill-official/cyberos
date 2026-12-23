@@ -1,7 +1,7 @@
 // T-AIPORT01-02 deciding evidence, workstation side (app/connector; architecture §7; spec REQ-AI-04, REQ-AI-09, REQ-AI-11,
 // AC-27; plan §4.6 negative tests): endpoint restriction, protected credential store, request validation before dispatch,
 // stateless allow-listed runtime bodies with no tool fields, and tool-call rejection on the way back.
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
-import { pollLoop, stopOnSignals } from "../connector/worker.ts";
+import { execute, pollLoop, runJob, stopOnSignals } from "../connector/worker.ts";
 import { resultRefusal } from "../connector/refusal.ts";
 import { DeviceRefused, ServerError, type Claimed, type ClaimResponse, type ServerClient } from "../connector/server.ts";
 import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, parseProposal, postJson, proposalShapeIssues, readChatResponse, runtimeFetch, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
@@ -74,6 +74,26 @@ describe("protected credential store (architecture §7, REQ-AI-04)", () => {
     await expect(macKeychain(recorder(1).run).set("a", TOKEN)).rejects.toThrow(/keychain write failed/);
     await expect(memoryStore().set("a", "password123")).rejects.toThrow(/not a device token/);
     await expect(macKeychain(recorder().run).set("a", "cyb_x\nadd-generic-password evil")).rejects.toThrow(/not a device token/);
+  });
+});
+
+// REC-AUDIT-005 db-discovery-ai-3#6: a locked or missing store read as "not paired", and `forget` reported a removal that did not happen
+describe("a store that does not answer is not an empty store", () => {
+  const answers = (code: number, stderr = ""): Exec => async () => ({ code, stdout: "", stderr });
+  it("macOS: exit 44 is not found; any other failure is refused with the tool's reason", async () => {
+    expect(await macKeychain(answers(44, "The specified item could not be found in the keychain.")).get("a")).toBeNull();
+    await expect(macKeychain(answers(44)).remove("a")).resolves.toBeUndefined();
+    const locked = macKeychain(answers(36, "User interaction is not allowed."));
+    await expect(locked.get("a")).rejects.toThrow(CredentialStoreUnavailable);
+    await expect(locked.get("a")).rejects.toThrow("keychain read failed (exit 36): User interaction is not allowed.");
+    await expect(locked.remove("a")).rejects.toThrow(/keychain removal failed \(exit 36\)/);
+  });
+  it("Linux: exit 1 with no error text is not found; exit 1 with a reason is refused", async () => {
+    expect(await secretService(answers(1)).get("a")).toBeNull();
+    await expect(secretService(answers(1)).remove("a")).resolves.toBeUndefined();
+    const down = secretService(answers(1, "secret-tool: Cannot autolaunch D-Bus without X11"));
+    await expect(down.get("a")).rejects.toThrow(CredentialStoreUnavailable);
+    await expect(down.remove("a")).rejects.toThrow(/secret service removal failed/);
   });
 });
 
@@ -277,6 +297,42 @@ describe("one job's error does not stop the poll loop; only a refused claim does
       async () => ({ status: "failed" }));
     await expect(loop(server, logs)).rejects.toBeInstanceOf(DeviceRefused);
     expect(logs.filter((m) => /unexpected/.test(m))).toHaveLength(1);
+  });
+  it("a normal answer ends a run of odd answers: a later odd answer is logged again (sm-batch-a review)", async () => {
+    let claims = 0; const logs: string[] = [];
+    const answers: ClaimResponse[] = [{} as ClaimResponse, {} as ClaimResponse, { status: "none" }, {} as ClaimResponse];
+    const server = client(async () => { claims++; const a = answers.shift(); if (a) return a; throw new DeviceRefused("server refused the device (401)"); },
+      async () => ({ status: "failed" }));
+    await expect(loop(server, logs)).rejects.toBeInstanceOf(DeviceRefused);
+    expect(claims).toBe(5);
+    expect(logs.filter((m) => /unexpected/.test(m))).toHaveLength(2);
+  });
+});
+
+// REC-AUDIT-005 connector-1#4: a claim with no lease_seconds gave setInterval a NaN delay, which renews about each millisecond, and a
+// claim with no expires_in_seconds gave the runtime call a NaN time limit
+describe("a claim that names no lease or no expiry gets the default times", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  it("the renewal timer and the time limit are never NaN", async () => {
+    const every = vi.spyOn(globalThis, "setInterval"); const limit = vi.spyOn(AbortSignal, "timeout");
+    const job = { status: "claimed", job_id: "j1", claim_id: "c1", request: { schema: "not-a-neutral-request" }, request_sha256: "x", material: null } as unknown as Claimed;
+    const server = { fail: async () => ({ status: "failed" }), renew: async () => {} } as unknown as ServerClient;
+    expect((await runJob(job, { server, runtime: RT, fetchFn: fetch, sleep: async () => {} })).kind).toBe("failed");
+    expect(every.mock.calls.map((c) => c[1])).toEqual([20_000]);
+    expect(limit.mock.calls.map((c) => c[0])).toEqual([600_000]);
+  });
+});
+
+// REC-AUDIT-005 connector-1#10: a forgotten runtime token was reported as "the model is not local"
+describe("a runtime that enforces a token while none is stored", () => {
+  it("is refused runtime_error with the command to run, not route_not_local", async () => {
+    const seen: string[] = [];
+    const locked = (async (u: RequestInfo | URL) => { seen.push(new URL(String(u)).pathname); return new Response("{}", { status: 401 }); }) as typeof fetch;
+    const e = await execute({ request: neutral(), material: { source_draft: {}, selected_context: [] } }, { fetchFn: locked, runtime: RT, runtimeToken: null, signal: AbortSignal.timeout(5_000) }).then(() => null, (x: unknown) => x);
+    expect(e).toBeInstanceOf(JobRefused);
+    expect((e as JobRefused).reason).toBe("runtime_error");
+    expect((e as JobRefused).message).toMatch(/none is stored: run `connector runtime-token`/);
+    expect(seen).not.toContain("/v1/chat/completions");   // nothing was sent
   });
 });
 

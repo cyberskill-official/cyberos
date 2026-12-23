@@ -11,9 +11,11 @@ import { loadPackageStage } from "@/ui/stage";
 import { RevisionForm } from "./RevisionForm";
 import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
 import { when } from "@/ui/ItemList";
+import { revisionStatusText } from "@/ui/revisionStatus";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
+import { verdictText } from "@/ui/verdict";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
@@ -38,7 +40,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
   const deliveries = "data" in dl ? dl.data : [];
   const ho = await loadView<HandoffRow[]>("package_handoffs", { p_package: packageId });
   const src = v.package.current_approved_revision ? await loadView<{ revision: { content: { tasks?: Array<{ id: string; title?: string }> } } }>("handoff_source", { p_revision: v.package.current_approved_revision }) : null;
-  // ponytail: one revision_view read per revision for the predecessor pre-fill; a content-only read when packages grow many revisions.
+  // shortcut: one revision_view read for each revision, for the predecessor pre-fill; upgrade when packages have many revisions (one read of the contents only)
   const contents = await Promise.all(v.revisions.map((r) => loadView<{ content: unknown }>("revision_view", { p_revision: r.id })));
   const pv = await loadView<{ drafts: Array<{ draft_id: string; title: string }> }>("project_view", { p_project: projectId });
   // REQ-SRC-07 (5): a progress report loaded from the records shows where it came from (0101 gives package_view the row ids)
@@ -64,7 +66,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
         <Panel title="Revisions">
           <p>Each revision is fixed: every edit is a new revision.</p>
           <table><thead><tr><th>rev</th><th>status</th><th>fingerprint</th><th>predecessor</th><th>rule overrides</th></tr></thead><tbody>
-            {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{r.status}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision={r.status} o={r.decision_override} /><TeamLabel view={r.team_label} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
+            {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{revisionStatusText(r.status)}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision="approved" o={r.decision_override} /><TeamLabel view={r.team_label} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
           </tbody></table>
         </Panel>
         {/* a failed optional read is said, never shown as an empty list (REC-AUDIT-005 ui-server-1#4) */}
@@ -94,7 +96,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
       </div>
       <div data-tab-panel role="region" aria-label="History tab" hidden={tab !== "history"}>
         {/* each verdict with its team-size label (REQ-TEAM-06); a verdict with no label is shown as before */}
-        <Panel title="Verdicts"><ul>{v.verdicts.map((d) => <li key={d.id}><Term offered={OWN_MODULE_SCREEN}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}</Term> of {d.subject}: <strong>{d.verdict}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>
+        <Panel title="Verdicts"><ul>{v.verdicts.map((d) => <li key={d.id}><Term offered={OWN_MODULE_SCREEN}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}</Term> of {d.subject}: <strong>{verdictText(d.verdict)}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>
           {v.verdicts.length === 0 && <p>No verdict is recorded yet.</p>}</Panel>
         <Panel title="External work history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state === "active" ? "allowed" : a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
         <Panel title="Exports"><p>Each export is identified; external copies cannot be recalled.</p><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul></Panel>
