@@ -303,9 +303,10 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
   it("the screen selects the findings that stop Gate 1 by blocks_gate1 only", () => {
     const src = readFileSync(join(__dirname, "../../src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx"), "utf8");
     expect(src).toContain("const openItems = v.reviews.flatMap((r) => r.items.filter((f) => f.blocks_gate1).map(");
-    // the only use of the severity of a finding is its display; a comparison in any order, or a destructured field, is a copy
-    expect(src).toContain("f.severity.replace(");
-    expect(src.replaceAll("f.severity.replace(", "")).not.toMatch(/\.\s*severity\b|\[\s*["'`]severity|\bseverity\s*[,}]/);
+    // "severity" is in the file four times: the type of an item, the two values that the review form sends (blocking and
+    // non_blocking), and the display of a finding. The display is the one use that reads it, so a fifth use is a copy of the rule.
+    expect(src).toContain('[{f.severity.replace("_", "-")}]');
+    expect(src.match(/severity/g)).toHaveLength(4);
   });
   // review L-1 of 4ce620677: resolve_review_finding has no condition on the status, so the screen offers it wherever Gate 1 can be decided
   it.each([["complete", content, "Mark ready for plan approval (Gate 1)"], ["with readiness blockers", JSON.stringify({ policy_version: "p1" }), "Write a new revision"]])(
