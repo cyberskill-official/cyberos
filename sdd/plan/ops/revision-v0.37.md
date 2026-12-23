@@ -274,6 +274,8 @@ Package candidate 5: commit 1ab39a873813014c81fc647df87add4ff7acc2ac. It held th
 
 Package candidate 6: commit 18e0bb2e0aa2b9cc3a4aa439f67b6f7ec4ce4c07. It held the texts of candidate 6, on top of 92f05873d, which held the fixes of review 5 without the correction of `connector_replay`; candidate 7 replaces it as the subject.
 
+Package candidate 7: commit 0c9066244d4fb36179fe8cf2fcdc0cc43bbd7bc1. It holds the texts of section 2 and this manifest; it is the subject for the Gate 1 question after the review.
+
 ## 10. The Gate 1 question (Vietnamese, as Stephen will see it)
 
 Header: Gate 1 v0.37. The commit in the first sentence is the package commit of section 9. Question:
