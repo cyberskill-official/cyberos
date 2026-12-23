@@ -1028,15 +1028,18 @@ class StatusCheck(unittest.TestCase):
         for k in kv: text = re.sub(rf"(?m)^{k}\s*=.*\n", "", text)   # a key the file sets already is replaced, not repeated (review round 2, M-b)
         cfg.write_text(text.replace("\n[enforcement]\n", "\n[enforcement]\n" + "".join(f"{k} = {v}\n" for k, v in kv.items())), encoding="utf-8")
 
-    def shortcut_marks(self, text, **kv):
-        """(exit code, output) of status.py --check on the copy with a tracked file marks.txt that holds `text`."""
-        f = self.root / "docs/marks.txt"; f.write_text(text, encoding="utf-8")
+    def shortcut_marks(self, text, attributes="", **kv):
+        """(exit code, output) of status.py --check on the copy with a tracked file marks.txt that holds `text` (text or
+        bytes). `attributes` is the text of a .gitattributes file beside it."""
+        f = self.root / "docs/marks.txt"; f.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+        a = self.root / "docs/.gitattributes"; self.assertFalse(a.exists())
         try:
+            if attributes: a.write_text(attributes, encoding="utf-8")
             subprocess.run(["git", "add", "-N", "docs/marks.txt"], cwd=self.root, check=True)
             self.set_enforcement(**{"shortcut_paths": '["docs/marks.txt"]', **kv})
             return run(self.root)
         finally:
-            subprocess.run(["git", "rm", "-q", "--cached", "docs/marks.txt"], cwd=self.root, check=True); f.unlink()
+            subprocess.run(["git", "rm", "-q", "--cached", "docs/marks.txt"], cwd=self.root, check=True); f.unlink(); a.unlink(missing_ok=True)
 
     MARK_ = "short" + "cut:"   # in two parts, so that this file holds no mark of its own
 
@@ -1057,6 +1060,18 @@ class StatusCheck(unittest.TestCase):
         for n in range(1, len(bad) + 1): self.assertIn(f"FAIL: docs/marks.txt:{n}: a shortcut mark gives its limit", out)
         self.assertNotIn(f"FAIL: docs/marks.txt:{len(bad) + 1}:", out)
         self.assertIn(f"{len(bad) + 1} mark(s), {len(bad)} without a limit or a condition", out)
+
+    def test_an_attribute_does_not_hide_a_shortcut_mark(self):   # review 4 of D1, L-1
+        for attribute in ("binary", "-diff"):
+            with self.subTest(attribute):
+                code, out = self.shortcut_marks(f"# {self.MARK_} one zone\n", attributes=f"*.txt {attribute}\n")
+                self.assertEqual(code, 1, out[-3000:]); self.assertIn("FAIL: docs/marks.txt:1: a shortcut mark gives its limit", out)
+        # a real binary file with a mark: listed too, and each character that a terminal cannot show is replaced
+        mark = f"# {self.MARK_} one zone; upgrade when used".encode()
+        code, out = self.shortcut_marks(b"\x89PNG\r\n\x1a\n\x00\xff\x00" + mark + b"\x00\x1b[31m\xfe\x07\n\x00\x01")
+        self.assertEqual(code, 0, out[-3000:]); self.assertIn("1 mark(s), 0 without a limit or a condition", out)
+        line = next(l for l in out.split("\n") if l.startswith("  docs/marks.txt:3: "))
+        self.assertTrue(line.startswith("  docs/marks.txt:3: one zone; upgrade when used")); self.assertTrue(line.isprintable(), ascii(line))
 
     def test_shortcut_marks_off_an_excluded_path_and_a_bad_pathspec(self):
         bad = f"# {self.MARK_} one zone\n"

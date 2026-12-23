@@ -2809,17 +2809,17 @@ SHORTCUT_LEAD = r"(#|//|/\*|<!--|--|^[[:space:]]*\*)[[:space:]]*shortcut:"   # t
 SHORTCUT = re.compile(SHORTCUT_LEAD.replace("[[:space:]]", r"\s") + r"\s*(.*?)\s*(?:\*/\}?|-->)?\s*$")
 if SHORTCUTS:
     h("Shortcut marks")
-    try:
-        r = subprocess.run(["git", "grep", "-nIzE", "--no-column", "--no-color", "-e", SHORTCUT_LEAD, "--", *SHORTCUTS],
-                           cwd=ROOT, capture_output=True, timeout=60, env=ENV)
+    try:   # -a: each file is read as text, so an attribute (`binary`, `-diff`) hides no mark. LC_ALL=C: a byte that is not UTF-8 hides none
+        r = subprocess.run(["git", "grep", "-nazE", "--no-column", "--no-color", "-e", SHORTCUT_LEAD, "--", *SHORTCUTS],
+                           cwd=ROOT, capture_output=True, timeout=60, env={**ENV, "LC_ALL": "C"})
         code, out, err = r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
     except Exception as e:
         code, out, err = -1, "", str(e)
     if code not in (0, 1): fail(f"the shortcut marks cannot be listed (enforcement.shortcut_paths): {short(err.strip() or f'git grep exited {code}')}")
     marks_ = [ln.split("\0", 2) for ln in out.split("\n") if ln.count("\0") >= 2]; bare_ = 0
     for path_, at_, text_ in marks_:
-        said = SHORTCUT.search(text_.rstrip("\r")).group(2)
-        print(f"  {path_}:{at_}: {short(said, 200)}")
+        said = SHORTCUT.search(text_.rstrip("\r")); said = said.group(2) if said else ""
+        print(f"  {path_}:{at_}: {short(''.join(c if c.isprintable() else chr(0xfffd) for c in said), 200)}")   # a line of a binary file too
         if not re.fullmatch(r"\S.*?;\s*upgrade when\s+\S.*", said):
             bare_ += 1; fail(f"{path_}:{at_}: a shortcut mark gives its limit and its upgrade condition on one line: \"shortcut: <limit>; upgrade when <condition>\"")
     print(f"  {len(marks_)} mark(s), {bare_} without a limit or a condition")
