@@ -20,7 +20,7 @@ export const proofCall = (runId: string, verdict: string, notes: string, units: 
 
 // Regeneration proof on the delivery page (REQ-J05-08, AC-61; T-STATE01-05): verdict, notes and the generated coverage units the
 // proof covers, beside one run the version names.
-export function ProofActions({ run, place, generatedUnits, primary = false }: { run: NamedRun; place: number; generatedUnits: string[]; primary?: boolean }) {
+export function ProofActions({ run, place, generatedUnits, primary = false }: { run: NamedRun; place: number | null; generatedUnits: string[]; primary?: boolean }) {
   const router = useRouter(); const s = useActionStatus(router);
   const [verdict, setVerdict] = useState("pass"); const [notes, setNotes] = useState(""); const [units, setUnits] = useState<string[]>([]);
   const [busy, setBusy] = useState(false); const sendIntent = useIntentSend();

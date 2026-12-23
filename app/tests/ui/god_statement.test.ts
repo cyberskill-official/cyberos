@@ -14,6 +14,7 @@ import { join } from "node:path";
 import type { ReactElement } from "react";
 import { boot, as, state, serverMock } from "../api/_harness";
 import { U } from "../db";
+import { groupQueue, type QueueView } from "@/ui/steps";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 // a god_act_view row the test sets stands for the server's answer, for a statement the database would not write (review round 12, L5)
@@ -69,6 +70,30 @@ beforeAll(async () => {
 }, 120_000);
 
 describe("the statement screen (PGlite)", () => {
+  it("review 1a M-1: an act that is out of date shows no approval text, only the line to cancel it; My work says to decide on it, true in both states", async () => {
+    const [{ name: before }] = (await state.db!.query<{ name: string }>(`select name from projects where id = $1`, [state.project])).rows;
+    const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
+    const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, sub, "{}", null, null, U.stephen, randomUUID()]);
+    // the sentence that My work shows (groupQueue), not the view's label (review 2 M-1 of batch D2; AC-66: the act is the primary action)
+    const item = async () => groupQueue(await rpc("resume_view", [U.stephen]) as unknown as QueueView, () => "")["your turn"]
+      .find((w) => w.href === `/god/acts/${d.act_id}`);
+    try {
+      const fresh = await page(d.act_id);
+      expect(fresh).toContain('data-act-approval-state="waits"');
+      expect(fresh).not.toContain("data-act-stale");
+      expect(await item()).toMatchObject({ act: "Decide on the override act", sentence: expect.stringMatching(/^Decide on the override act: /) });
+      await state.db!.query(`update projects set name = $1 where id = $2`, [`${before} renamed`, state.project]);
+      const stale = unescape(await page(d.act_id));
+      expect(stale).not.toContain("data-act-approval-state");
+      expect(stale).not.toContain("It waits for your approval");
+      expect(stale).toContain("data-act-stale");
+      expect(stale).toContain("Cancel the act and propose it again.");
+      expect(await item()).toMatchObject({ act: "Decide on the override act", sentence: expect.stringMatching(/^Decide on the override act: /) });
+    } finally {
+      await state.db!.query(`update projects set name = $1 where id = $2`, [before, state.project]);
+      await rpc("cancel_god_act", [d.act_id, U.stephen, randomUUID()]);
+    }
+  });
   // each name bounded by the quoting the database wrote, never by its glyphs (review round 11, B-L1 and B-L2)
   it("a right-to-left project name and member name render in their stored order, each inside <bdi> in its own bounded span; a quote lookalike stays inside its span", async () => {
     const hebrewProject = "\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8", hebrewMember = "\u05d3\u05e0\u05d4";

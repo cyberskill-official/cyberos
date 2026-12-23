@@ -126,6 +126,28 @@ describe("Assessments and proofs, one person (AC-TEAM-01, REQ-TEAM-04)", () => {
     await t.independentReview(project, sub, A, "Reviewer Bot 2.1", "delivery");
     const a = await t.accept(sub, A, { contract: k.contract_id, run: named });
     expect(a).toMatchObject({ status: "accepted", override_id: null, generated_scope: { condition: "proof", proof_id: p.proof_id } });
+    // counted-proof-decided (0220): a later fail of the run does not replace the proof that the decided version's decision counted
+    await new Promise((r) => setTimeout(r, 2));
+    const later = await t.prove(named, A, "fail");
+    expect(later.status).toBe("fail");
+    expect(await t.counted(named, sub)).toBe(p.proof_id);
+    expect(await view()).toMatchObject({ proof: { verdict: "pass" } });
+  });
+  it("review 1b M-2: a decided version that names a run offers no proof control, also when its decision counted no proof", async () => {
+    let k = { contract_id: "", contract_sha256: "" };
+    const { project, sub } = await delivered(async ({ project, rev }) => { k = await t.generated(project, rev, A); return [await t.run(k, rev, A)]; });
+    const named = (await t.one<{ r: string }>(`select run_manifest_id as r from submission_runs where submission_id = $1`, [sub.id])).r;
+    const view = async () => (await t.rpc("delivery_view", [sub.delivery, A])).submissions[0].named_runs[0];
+    await t.assess(sub, A);
+    await t.independentReview(project, sub, A, "Reviewer Bot 2.1", "delivery");
+    const a = await t.accept(sub, A);   // generated scope not applicable: the decision counts no proof
+    expect(a).toMatchObject({ status: "accepted" });
+    expect(await view()).toMatchObject({ id: named, can_prove: false, proof: null });
+    // a later proof does not count for the decided version, and the control does not come back
+    expect((await t.prove(named, A)).status).toBe("pass");
+    expect(await t.counted(named, sub)).toBeNull();
+    expect(await view()).toMatchObject({ can_prove: false, proof: null });
+    expect(await t.one(`select proof_offered($1, $2, $3) as o`, [named, sub.id, A])).toEqual({ o: false });
   });
 });
 

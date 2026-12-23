@@ -194,4 +194,11 @@ describe("a criterion to assess, from the blocker sentences", () => {
     expect(f(["[team:assessor_not_allowed] The case of this package does not allow this person to record its assessments. Criterion AC-1: the person the case names assesses it again."]).criterionOpen).toBe(true);
     expect(f(["criterion AC-1 assessed as not satisfied"]).criterionOpen).toBe(false);
   });
+  it("review 1b L-7: a scope blocker is sorted by the scope_blockers field: an address with the word contributor does not make it the submitter's", () => {
+    const b = "1. clean-regeneration run recorded by contributor.synthetic@example.test worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)";
+    const facts = deliveryFacts("d", { revision_id: "r", is_latest: true, blockers: [], acceptance_blockers: [b], scope_blockers: [b], decision: null });
+    expect(facts).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: true });
+    // without the field, the sentence alone would match the submitter's pattern
+    expect(f([b]).blockedOnSubmitter).toBe(true);
+  });
 });

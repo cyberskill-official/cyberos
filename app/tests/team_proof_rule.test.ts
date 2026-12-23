@@ -24,7 +24,9 @@ const canProve = async (delivery: string, run: string, actor: string) => {
 const proofItem = async (project: string, run: string, actor: string) => {
   const v = await t.rpc("resume_view", [actor]);
   const waiting = (v.projects as Array<{ project_id: string; waiting: Array<{ kind: string; detail: string }> }>).find((p) => p.project_id === project)?.waiting ?? [];
-  return waiting.some((w) => w.kind === "proof" && w.detail.includes(run.slice(0, 8)));
+  // the item names the run as the delivery page does, never by its id (0224): run_name of the run for a version that names it
+  const names = (await db.query<{ n: string }>(`select run_name($1, sr.submission_id) as n from submission_runs sr where sr.run_manifest_id = $1`, [run])).rows.map((r) => r.n);
+  return waiting.some((w) => w.kind === "proof" && names.some((n) => w.detail.startsWith(n)) && !w.detail.includes(run.slice(0, 8)));
 };
 
 describe("one rule for who may prove a run now (M-1)", () => {

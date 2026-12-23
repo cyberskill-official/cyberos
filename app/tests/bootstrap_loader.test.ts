@@ -203,6 +203,9 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
       expect((await db.query<{ n: number }>(`select unresolved_blocking_findings($1, $2) as n`, [x[0].rev, x[0].sha])).rows[0].n).toBe(0);
       const p = (await db.query<Json>(`select source_ref, original_actor, original_at from bootstrap_provenance where row_table = 'review_finding_resolutions' and row_id = $1`, [x[0].rid])).rows[0];
       expect(p).toMatchObject({ source_ref: "DEC-904", original_actor: U.stephen }); expect(new Date(p.original_at as string).toISOString()).toBe("2026-10-02T05:30:00.000Z");
+      // review 1b M-5 (0227): revision_view gives the id of the resolution, so the revision page shows its provenance line
+      const rv = (await db.query<{ r: { reviews: Array<{ items: Array<{ resolution: { id: string } | null }> }> } }>(`select revision_view($1, $2) as r`, [x[0].rev, U.demo])).rows[0].r;
+      expect(rv.reviews.flatMap((v) => v.items.flatMap((f) => (f.resolution ? [f.resolution.id] : [])))).toEqual([x[0].rid]);
     });
     // a non-blocking finding may be resolved after the approval, as resolve_review_finding allows (local review low 3)
     const later = withBlocker([res(), res({ seq: 2, at: "2026-10-03T00:00:00Z", source: "DEC-907" })]);
@@ -349,6 +352,26 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(outsider).toBeNull();
   });
 
+  it("pr427-provenance-rest (0226): one read gives the provenance of many rows; the reader rule and the shape check of the single read", async () => {
+    const pid = (await db.query<{ id: string }>(`select id from projects where name = 'SYNTHETIC seed project'`)).rows[0].id;
+    const d = (await db.query<{ id: string }>(`select id from decisions where project_id = $1 and gate = 2`, [pid])).rows[0].id;
+    const sub = (await db.query<{ id: string }>(`select s.id from submissions s where s.project_id = $1 limit 1`, [pid])).rows[0].id;
+    const many = async (rows: unknown, who: string) => (await db.query<{ r: Record<string, Json> }>(`select bootstrap_provenances_of($1, $2::jsonb, $3) as r`, [pid, JSON.stringify(rows), who])).rows[0].r;
+    const r = await many([{ table: "decisions", id: d }, { table: "submissions", id: sub }, { table: "decisions", id: randomUUID() }], U.demo);
+    expect(Object.keys(r).sort()).toEqual([d, sub].sort());
+    for (const [t, id] of [["decisions", d], ["submissions", sub]] as const)
+      expect(r[id]).toEqual((await db.query<{ r: Json }>(`select bootstrap_provenance_of($1, $2, $3, $4) as r`, [pid, t, id, U.demo])).rows[0].r);
+    expect(await many([{ table: "submissions", id: d }], U.demo)).toEqual({});   // the table must match too
+    expect(await many([{ table: "decisions", id: d }], U.outsider)).toEqual({});
+    for (const bad of [{}, [{ table: "decisions" }], [{ table: 1, id: d }], Array.from({ length: 501 }, () => ({ table: "decisions", id: d }))])
+      await expect(many(bad, U.demo)).rejects.toThrow(/\[sdd:input_shape\]/);
+    const page = readFileSync(join(__dirname, "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "revisions", "[revisionId]", "page.tsx"), "utf8");
+    expect(page).toContain(`...v.reviews.map((r) => ["reviews", r.id] as const), ...resolutions.map((x) => ["review_finding_resolutions", x.id] as const),`);
+    expect(page).toContain(`...v.contributions.map((c) => ["contributions", c.id] as const)`);
+    expect(page).toContain("<Provenance p={x.p} />");
+    expect(page).not.toContain("loadProvenance(projectId");
+  });
+
   it("PR #427 L4 (0101): the delivery page and the progress list show provenance per submission, evidence item, assessment and progress report", async () => {
     const pid = (await db.query<{ id: string }>(`select id from projects where name = 'SYNTHETIC seed project'`)).rows[0].id;
     const del = (await db.query<{ id: string; package_id: string }>(`select id, package_id from deliveries where project_id = $1`, [pid])).rows[0];
@@ -368,11 +391,26 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     // the pages ask for exactly these rows and render them with Provenance (src/ui/Provenance.tsx)
     const page = (...p: string[]) => readFileSync(join(__dirname, "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", ...p), "utf8");
     const delivery = page("deliveries", "[deliveryId]", "page.tsx");
-    expect(delivery).toMatch(/\["submissions", s\.id\], \.\.\.s\.evidence\.map\(\(e\) => \["evidence_items", e\.id\]\), \.\.\.s\.assessments\.map\(\(a\) => \["assessments", a\.id\]\)/);
+    expect(delivery).toContain(`["submissions", s.id] as const, ...s.evidence.map((e) => ["evidence_items", e.id] as const), ...s.assessments.map((a) => ["assessments", a.id] as const)`);
+    expect(delivery).toContain("loadProvenances(projectId, ");   // one read for the page (pr427-provenance-rest, 0226)
+    expect(delivery).not.toContain("loadProvenance(projectId");
     for (const x of ["provOf(s.id)", "provOf(e.id)", "provOf(a.id)"]) expect(delivery).toContain(`<Provenance p={${x}} />`);
     const revision = page("revisions", "[revisionId]", "page.tsx");
-    for (const x of [`...v.decisions.map((d) => ["decisions", d.id, `, `...v.contributions.map((x) => ["contributions", x.id, `, `...v.reviews.map((x) => ["reviews", x.id, `, "<Provenance p={x.p} />"]) expect(revision).toContain(x);
+    // the labels of N2 on the lines of D2's one read (merge of v0.36): a line for each decision, declared contribution, review and resolution
+    for (const x of ["...v.decisions.map((d) => [d.id, `", "...v.contributions.map((x) => [x.id, `Contribution declared by ", "...v.reviews.map((x) => [x.id, `Review of ",
+      "...resolutions.map((x) => [x.id, `Resolution of finding ", ".map(([id, label]) => ({ id, label, p: provs.get(id) ?? null }))", "<Provenance p={x.p} />"]) expect(revision).toContain(x);
     const pkg = page("page.tsx");
-    expect(pkg).toContain(`loadProvenance(projectId, "progress_reports", p.id)`); expect(pkg).toContain("<Provenance p={progressProv[i]} />");
+    // review 1b M-5: one read for the progress reports
+    expect(pkg).toContain(`loadProvenances(projectId, v.progress.map((p) => ["progress_reports", p.id] as const))`); expect(pkg).toContain("<Provenance p={progressProv[i]} />");
+    expect(pkg).not.toContain("loadProvenance(projectId");
+    // review 1b M-5 (0227): delivery_view gives the ids of the declarations and the reviews, and the page shows their lines
+    const decl = (await db.query<{ id: string }>(`select d.id from submission_declarations d where d.submission_id = $1`, [s.id])).rows.map((x) => x.id).sort();
+    expect((s as unknown as { declarations: Array<{ id: string }> }).declarations.map((d) => d.id).sort()).toEqual(decl);
+    for (const id of decl) expect(await prov("submission_declarations", id)).toMatchObject({ source_ref: "DEC-920" });
+    const revs = (await db.query<{ id: string }>(`select id from submission_reviews where submission_id = $1`, [s.id])).rows.map((x) => x.id).sort();
+    expect((s as unknown as { reviews: Array<{ id: string }> }).reviews.map((r) => r.id).sort()).toEqual(revs);
+    for (const id of revs) expect(await prov("submission_reviews", id)).not.toBeNull();
+    expect(delivery).toContain(`...s.declarations.map((d) => ["submission_declarations", d.id] as const), ...s.reviews.map((r) => ["submission_reviews", r.id] as const)`);
+    for (const x of ["provOf(d.id)", "provOf(r.id)"]) expect(delivery).toContain(`<Provenance p={${x}} />`);
   });
 });

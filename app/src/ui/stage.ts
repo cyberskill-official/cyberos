@@ -7,7 +7,7 @@ import type { TeamLabelView } from "@/ui/TeamLabel";
 import type { TeamCase } from "@/domain/team";
 import { when } from "@/ui/ItemList";
 
-type Sub = { revision_id: string; is_latest: boolean; blockers: string[]; acceptance_blockers: string[]; decision: { verdict: string; team_label?: TeamLabelView | null } | null };
+type Sub = { revision_id: string; is_latest: boolean; blockers: string[]; acceptance_blockers: string[]; scope_blockers?: string[]; decision: { verdict: string; team_label?: TeamLabelView | null } | null };
 /** `submitter`: the viewer may submit a new version of the latest delivery (the delivery view's can_add_version). */
 export type PackageFacts = { facts: StageFacts; isApprover: boolean; isEvidenceReviewer: boolean; submitter: boolean };
 
@@ -18,16 +18,18 @@ const SUBMITTER = /assessed as not satisfied|has no evidence|no passing evidence
 /** A team-size blocker (`[team:<code>]`, migration 0126) is sorted by its code, never by its sentence: none is the submitter's (the
  *  case's assessor records it again, or S designates the evidence reviewer), so each keeps the delivery in review. */
 const TEAM = /^\[team:[a-z_]+\]/;
-const bySubmitter = (b: string, own: Set<string>) => !TEAM.test(b) && (own.has(b) || SUBMITTER.test(b));
+/** A scope blocker (delivery_view's scope_blockers) is sorted by that field, never by its sentence: its sentence names the run by
+ *  its recorder's address (0224), and an address can hold a word of SUBMITTER (review 1b L-7). None is the submitter's. */
+const bySubmitter = (b: string, own: Set<string>, scope: Set<string>) => !TEAM.test(b) && !scope.has(b) && (own.has(b) || SUBMITTER.test(b));
 /** The latest version's blockers, split by who clears them: the submitter (SUBMITTER, and every one of the submission's own blockers)
  *  or else the evidence reviewer (a criterion not yet assessed or to reassess, an open blocking finding, a generated-scope proof). A
  *  blocker no pattern names counts as the evidence reviewer's, never as nothing left: the stage never says "decide" while Gate 2
  *  would still refuse.
- *  shortcut: read from the sentences that acceptance_blockers writes; upgrade when one of those sentences changes (a code for each blocker) */
+ *  shortcut: each blocker but a scope or team blocker is read from its sentence; upgrade when a sentence of acceptance_blockers_unscoped changes (a code for each blocker) */
 export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["delivery"]> {
-  const own = new Set(s.blockers ?? []);
+  const own = new Set(s.blockers ?? []); const scope = new Set(s.scope_blockers ?? []);
   const all = [...new Set([...(s.acceptance_blockers ?? []), ...own])];
-  const submitter = all.filter((b) => bySubmitter(b, own));
+  const submitter = all.filter((b) => bySubmitter(b, own, scope));
   return { id, revisionId: s.revision_id, accepted: s.decision?.verdict === "accept",
     blockedOnSubmitter: submitter.length > 0, assessmentOpen: all.length > submitter.length,
     // a criterion not yet assessed (acceptance_blockers' sentence): the delivery is in review until every one is (T-DAY01-09)

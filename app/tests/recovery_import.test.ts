@@ -168,6 +168,7 @@ describe("integrity and completeness refusals (nothing written)", () => {
   it("accepted: a record declared missing imports as 'missing' and the import as incomplete; an attachment held here by hash is 'held'; archived bytes that match are 'bytes-verified'", async () => {
     const held = "d".repeat(64); const carried = "e".repeat(64);
     await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 3, 'text/plain', $2, $3)`, [held, `evidence/${project}/${held}`, U.stephen]);
+    await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [held, project, U.stephen]);   // held by this project (0212)
     const a = unrecorded(archiveOf(e)); const gone = e.manifest.records[0];
     delete a.files[gone.path];
     a.manifest.attachments = [{ sha256: held, path: `objects/${held}`, size: 3, present: true }, { sha256: carried, path: `objects/${carried}`, size: 3, present: true }];
@@ -178,6 +179,8 @@ describe("integrity and completeness refusals (nothing written)", () => {
     expect(out.records.missing).toBe(1);
     const c = (await db.query<Json>(`select kind, status from recovery_claims where import_id = $1 and (status in ('missing', 'bytes-verified') or kind = 'attachment') order by kind, status`, [out.import_id])).rows;
     expect(c).toEqual([{ kind: "attachment", status: "bytes-verified" }, { kind: "attachment", status: "held" }, { kind: "record", status: "missing" }]);
+    // the binding ends again, so the project's later exports list no attachment whose bytes this test never stored
+    await db.query(`update object_bindings set tombstoned_at = now() where sha256 = $1 and project_id = $2`, [held, project]);
   });
   it("an event listed twice refuses (duplicate event); an event whose request id this installation logged as another operation refuses", async () => {
     const a = archiveOf(e); a.history.push(a.history[0]);
@@ -377,6 +380,146 @@ describe("PR #363 review: no relabelled identities, one spelling per id, archive
       const out = await importArchive(db, { archive: archiveOf(e) });
       expect(out.provenance).toBe("recorded-export");
       expect(out.records).toMatchObject({ differs: 0, held: e.manifest.records.length });
+    });
+  });
+});
+
+// pr363-review-lows parts 5, 7, 9, 11, 12, L1, L2 (PR #363 reviews 6446387074 and 6446725506; migration 0212)
+describe("the open review findings of PR #363 (0212)", () => {
+  let e: Json; let before: Json;
+  beforeAll(async () => { e = await rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]); });
+  const refuses = async (a: Json, re: RegExp, origin: string | null = "by hand") => {
+    before = await footprint();
+    await expect(importArchive(db, { archive: a, origin })).rejects.toThrow(re);
+    expect(await footprint()).toEqual(before);
+  };
+  /** An edited record file with its manifest digest made again, under an export id never recorded here. */
+  const edited = async (edit: (body: Json) => void) => {
+    const a = unrecorded(archiveOf(e)); const dec = a.manifest.records.find((r: Json) => r.type === "decision");
+    edit(a.files[dec.path]); dec.sha256 = await sha(a.files[dec.path]);
+    return a;
+  };
+  it("5: an event that this installation logged for another project or for no project is refused, not counted present", async () => {
+    // review 1a H-1: the log names the project of each request. A request of another project, and an organization request
+    // (grant_god, with no project), are refused.
+    const elsewhere = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('Logged elsewhere', $1) returning id`, [U.stephen])).rows[0].id;
+    const ofOther = rid(); const ofOrg = rid();
+    await db.query(`insert into request_log (request_id, operation, actor_id, project_id, response) values ($1, 'create_package', $2, $3, '{}'), ($4, 'grant_god', $2, null, '{}')`,
+      [ofOther, U.stephen, elsewhere, ofOrg]);
+    expect((await db.query(`select request_id::text, project_id::text from request_log where request_id in ($1, $2) order by operation`, [ofOther, ofOrg])).rows)
+      .toEqual([{ request_id: ofOther, project_id: elsewhere }, { request_id: ofOrg, project_id: null }]);
+    for (const [operation, request_id] of [["create_package", ofOther], ["grant_god", ofOrg]]) {
+      const a = unrecorded(archiveOf(e));
+      a.history.push({ at: "2026-10-01T10:00:00Z", operation, actor_id: U.stephen, request_id });
+      await refuses(a, /ERR_UNPROCESSABLE: .*event .* is a request of this installation outside this project/);
+    }
+  });
+  it("5 (review 1a H-1): a request of this project is present, also when no draft version or decision names it", async () => {
+    const own = rid(); await rpc("create_package", [project, "Logged here", U.stephen, own]);
+    await withRollback(db, async () => {
+      const a = unrecorded(archiveOf(e));
+      a.history.push({ at: "2026-10-01T10:00:00Z", operation: "create_package", actor_id: U.stephen, request_id: own });
+      const out = await importArchive(db, { archive: a, origin: "by hand" });
+      expect(out.events).toMatchObject({ present: e.history.length + 1, claim: 0 });
+    });
+  });
+  it("5 (review 1a H-1): after a deletion of a draft version, the recorded export of the project still imports, with the event present", async () => {
+    await withRollback(db, async () => {
+      const d = (await rpc("create_draft", [project, "Deleted later", U.demo, rid()])).draft_id;
+      const saved = rid(); await rpc("save_draft", [project, d, 0, JSON.stringify({ goal: "deleted" }), U.demo, saved]);
+      const x = await rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]);
+      expect(x.history.map((h: Json) => h.request_id)).toContain(saved);
+      // as a GOD act on drafts deletes it: the draft_versions row is gone, the request_log row stays
+      await db.exec(`alter table draft_versions disable trigger all; delete from draft_versions where request_id = '${saved}'; alter table draft_versions enable trigger all;`);
+      const out = await importArchive(db, { archive: archiveOf(x) });
+      expect(out).toMatchObject({ status: "imported", provenance: "recorded-export" });
+      expect(out.events).toEqual({ present: x.history.length, claimed_before: 0, claim: 0 });
+    });
+  });
+  it("7: an archive larger than 32 MiB of JSON is refused before any check", async () => {
+    const a = unrecorded(archiveOf(e)); a.manifest.padding = "x".repeat(32 * 1024 * 1024);
+    await refuses(a, /ERR_UNPROCESSABLE: .*larger than 33554432 bytes of JSON/);
+  });
+  it("9: an object that only another project holds is not held here: without its bytes the attachment is refused", async () => {
+    const s = "f".repeat(64);
+    const elsewhere = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('Elsewhere', $1) returning id`, [U.stephen])).rows[0].id;
+    await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 3, 'text/plain', $2, $3)`, [s, `evidence/${elsewhere}/${s}`, U.stephen]);
+    await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [s, elsewhere, U.stephen]);
+    const a = unrecorded(archiveOf(e)); a.manifest.attachments = [{ sha256: s, path: `objects/${s}`, size: 3, present: true }];
+    await refuses(a, /attachment .* missing and not declared missing/);
+  });
+  it("11: the trace and the history keep the names the export writes; a manifest cannot exempt another file", async () => {
+    const a = unrecorded(archiveOf(e)); a.manifest.trace = "records/decisions/extra.json"; a.files["records/decisions/extra.json"] = { gate: 1 };
+    await refuses(a, /names its trace trace.json and its history history.ndjson/);
+    const b = unrecorded(archiveOf(e)); b.manifest.history = "records/decisions/other.ndjson";
+    await refuses(b, /names its trace trace.json and its history history.ndjson/);
+  });
+  it("12: an extension whose required is the string \"true\" (or any value but false) is required", async () => {
+    for (const required of ["true", 1, "yes"]) {
+      const a = archiveOf(e); a.manifest.extensions = { "x-signature": { required, value: "abc" } };
+      await refuses(a, /required extension x-signature/);
+    }
+  });
+  it("L1: a decision of this project whose file has a key its row lacks is 'differs', not a new claim", async () => {
+    const out = await importArchive(db, { archive: await edited((b) => { b.extra_key = "x"; }), origin: "by hand, an extra key" });
+    expect(out.records.claim).toBe(0); expect(out.records.differs).toBeGreaterThanOrEqual(1);
+  });
+  it("L2: a record body whose actor is not a lower-case id is refused", async () => {
+    // the seeded ids are digits only, so an upper-case spelling is written out
+    await refuses(await edited((b) => { b.actor_id = "ABCDEF00-0000-4000-8000-0000000000AA"; }), /names its actor by a value that is not a lower-case id/);
+    await refuses(await edited((b) => { b.actor_id = "someone"; }), /names its actor by a value that is not a lower-case id/);
+  });
+  // review 2 L-1 of batch D2: one window query finds the first repeated item of each list. The loop raises it at that item,
+  // after its shape check. Thus the codes and the order of the refusals stay as they were before 0212.
+  describe("L-1 (review 2): the duplicate checks keep the old codes and order, and a short message", () => {
+    const message = async (a: Json) => {
+      before = await footprint();
+      const m = await importArchive(db, { archive: a, origin: "by hand" }).then(() => "imported", (err: Error) => err.message);
+      expect(await footprint()).toEqual(before);
+      return m;
+    };
+    it("a long repeated value is refused by its shape, and the message gives at most 200 characters of it", async () => {
+      const a = unrecorded(archiveOf(e)); const long = `records/decisions/${"a".repeat(5000)}.json`;
+      a.manifest.records.push({ ...a.manifest.records[0], path: long }, { ...a.manifest.records[0], path: long });
+      const m = await message(a);
+      expect(m).toMatch(/ERR_UNPROCESSABLE: .*a manifest record is not/);
+      expect(m.length).toBeLessThan(600);
+      const h = archiveOf(e); const id = "b".repeat(5000);
+      h.history.push({ ...h.history[0], request_id: id }, { ...h.history[0], request_id: id });
+      const hm = await message(h);
+      expect(hm).toMatch(/ERR_UNPROCESSABLE: .*a history event is not/);
+      expect(hm.length).toBeLessThan(600);
+    });
+    it("a long file name or a long missing item: the message gives at most 200 characters of it (review 2 of 0211 to 0217)", async () => {
+      const long = `records/decisions/${"c".repeat(5000)}.json`;
+      const f = unrecorded(archiveOf(e)); f.files[long] = { gate: 1 };
+      const fm = await message(f);
+      expect(fm).toMatch(/ERR_UNPROCESSABLE: .*file records\/decisions\/c+ is not listed in the manifest/);
+      expect(fm.length).toBeLessThan(600);
+      const c = unrecorded(archiveOf(e)); c.manifest.completeness = { complete: false, missing: [long], externalOnly: [] };
+      const cm = await message(c);
+      expect(cm).toMatch(/ERR_UNPROCESSABLE: .*the completeness report lists records\/decisions\/c+ as missing/);
+      expect(cm.length).toBeLessThan(600);
+    });
+    it("two repeated items: the refusal names the first repeat by its place in the list", async () => {
+      const a = unrecorded(archiveOf(e)); const [r0, r1] = a.manifest.records;
+      a.manifest.records.push(r1, r0);
+      expect(await message(a)).toMatch(new RegExp(`ERR_CONFLICT: .*record ${r1.path.replace(/[.]/g, "\\.")} is listed twice`));
+      const h = archiveOf(e); const [e0, e1] = h.history;
+      h.history.push(e1, e0);
+      expect(await message(h)).toMatch(new RegExp(`ERR_CONFLICT: .*event ${e1.request_id} is listed twice`));
+    });
+    it("a repeated item with a bad shape is refused by its shape (422), not as a duplicate (409)", async () => {
+      const h = archiveOf(e); h.history.push({ ...h.history[0], operation: "" });
+      expect(await message(h)).toMatch(/ERR_UNPROCESSABLE: .*a history event is not/);
+      const a = unrecorded(archiveOf(e)); a.manifest.records.push({ ...a.manifest.records[0], sha256: "not a digest" });
+      expect(await message(a)).toMatch(/ERR_UNPROCESSABLE: .*a manifest record is not/);
+    });
+    it("a repeated item after an earlier bad digest: the digest is refused first", async () => {
+      const a = unrecorded(archiveOf(e)); const [r0, r1] = a.manifest.records;
+      r0.sha256 = "0".repeat(64);
+      a.manifest.records.push(r1);
+      expect(await message(a)).toMatch(/ERR_UNPROCESSABLE: .*does not match its manifest digest/);
     });
   });
 });

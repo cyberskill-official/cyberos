@@ -8,7 +8,7 @@ import { RevisionActions, type RevisionView } from "./RevisionActions";
 import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 import { TraceView, type Trace } from "@/ui/TraceView";
 import { when } from "@/ui/ItemList";
-import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { Provenance, loadProvenances } from "@/ui/Provenance";
 import { offScreen } from "@/ui/ModuleOff";
 import { SpecFields, valueText } from "@/ui/SpecFields";
 import { revisionStatusText } from "@/ui/revisionStatus";
@@ -24,13 +24,20 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   const pj = await loadView<ProjectionsView>("revision_projections", { p_revision: revisionId });
   const tr = await loadView<Trace>("trace_revision", { p_revision: revisionId });
   const trNames = await loadView<Record<string, string>>("trace_label_names", { p_revision: revisionId });
-  const prov = await loadProvenance(projectId, "package_revisions", revisionId);
-  // where each loaded record of the revision came from (AC-19): its decisions, its declared contributions and its reviews
-  const recordProv = (await Promise.all([
-    ...v.decisions.map((d) => ["decisions", d.id, `${d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} decision`] as const),
-    ...v.contributions.map((x) => ["contributions", x.id, `Contribution declared by ${x.email}`] as const),
-    ...v.reviews.map((x) => ["reviews", x.id, `Review of ${when(x.at)}`] as const),
-  ].map(async ([table, id, label]) => ({ id, label, p: await loadProvenance(projectId, table, id) })))).filter((x) => x.p);
+  // one read for the page (pr427-provenance-rest; 0226). It covers the revision, its decisions, its declared contributions and
+  // its reviews (AC-19). It also covers the resolutions of the findings: 0227 gives their ids.
+  const resolutions = v.reviews.flatMap((r) => r.items.flatMap((f) => (f.resolution ? [{ id: f.resolution.id, seq: f.seq, at: r.at }] : [])));
+  const provs = await loadProvenances(projectId, [["package_revisions", revisionId] as const, ...v.decisions.map((d) => ["decisions", d.id] as const),
+    ...v.reviews.map((r) => ["reviews", r.id] as const), ...resolutions.map((x) => ["review_finding_resolutions", x.id] as const),
+    ...v.contributions.map((c) => ["contributions", c.id] as const)]);
+  const prov = provs.get(revisionId) ?? null;
+  // the label of each line, as the base wrote it (batch N2), and one line for each resolution (review 1b M-5)
+  const recordProv = [
+    ...v.decisions.map((d) => [d.id, `${d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} decision`] as const),
+    ...v.contributions.map((x) => [x.id, `Contribution declared by ${x.email}`] as const),
+    ...v.reviews.map((x) => [x.id, `Review of ${when(x.at)}`] as const),
+    ...resolutions.map((x) => [x.id, `Resolution of finding ${x.seq} in the review of ${when(x.at)}`] as const),
+  ].map(([id, label]) => ({ id, label, p: provs.get(id) ?? null })).filter((x) => x.p);
   const names = await trailNames(projectId, packageId);
   const st = await loadPackageStage(packageId);   // the package's stage, the same statement as on the package screen (REQ-UI-03 (5))
   return (

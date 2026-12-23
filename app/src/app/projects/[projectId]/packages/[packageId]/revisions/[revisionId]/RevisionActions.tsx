@@ -32,10 +32,12 @@ export type RevisionView = {
   for_owner?: boolean; reader_member?: boolean;
   /** 0132 (review M-1): the own-contribution review condition as gate1_approve applies it by the case (review_condition_met) */
   review_condition_met: boolean;
+  /** the open blocking findings on the current content, as gate1_approve counts them (unresolved_blocking_findings; 0218) */
+  unresolved_blocking_findings: number;
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
-  reviews: Array<{ id: string; reviewer_id: string; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string;
-    items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; resolution: { text: string; by: string; at: string } | null }> }>;
-  decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null; team_label: TeamLabelView | null }>;
+  reviews: Array<{ id: string; reviewer_id: string; reviewer_email: string | null; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string;
+    items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; raiser_can_resolve: boolean; blocks_gate1: boolean; resolution: { id: string; text: string; by: string; at: string } | null }> }>;
+  decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; actor_email: string | null; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null; team_label: TeamLabelView | null }>;
   overrides: Override[]; override_rules: string[];
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
   team_case: TeamCase; independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
@@ -109,8 +111,9 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
-  // Approve is primary only where the verdict can be recorded: decidable, not two overrides, and no own-contribution review missing
-  const approveIsPrimary = decides && decidable && !twoOverrides && (!needsReview || reviewOverride !== null);
+  // Approve is primary only where the verdict can be recorded. The revision is decidable and has no open blocking finding:
+  // the view counts them as gate1_approve does. There are not two overrides, and no own-contribution review is missing.
+  const approveIsPrimary = decides && decidable && v.unresolved_blocking_findings === 0 && !twoOverrides && (!needsReview || reviewOverride !== null);
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
   const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary;
@@ -139,11 +142,11 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       </section>
       <section><h3>Review</h3><p>By a member other than the project approver, on this exact content.</p>
         {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact content.</p>}
-        <ul>{v.reviews.map((r) => { const who = v.members.find((m) => m.user_id === r.reviewer_id)?.email ?? r.reviewer_id; return <li key={r.id}>{who}: examined "{r.examined}" — blocking findings {r.blocking_count} on {sha(r.subject_sha256)}{r.subject_sha256 !== subject ? " (different subject)" : ""}
+        <ul>{v.reviews.map((r) => { const who = r.reviewer_email ?? r.reviewer_id; return <li key={r.id}>{who}: examined "{r.examined}" — blocking findings {r.blocking_count} on {sha(r.subject_sha256)}{r.subject_sha256 !== subject ? " (different subject)" : ""}
           {/* the review's findings with their resolution; the raiser or the approver resolves a finding once (REQ-J03-06, AC-50) */}
           {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
             {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${when(f.resolution.at)}: ${f.resolution.text}`}</span>
-              : <strong>{f.severity === "blocking" ? "open (blocks plan approval, Gate 1)" : "open"}</strong>}
+              : <strong>{f.blocks_gate1 ? "open (blocks plan approval, Gate 1)" : "open"}</strong>}
             {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
@@ -165,7 +168,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         <p>The project approver&apos;s plan approval (Gate 1) of this exact content.</p>
 
         {v.decisions.length === 0 && <p>No plan approval (Gate 1) decision is recorded yet. The project approver decides on this exact content once it is ready.</p>}
-        <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{verdictText(d.verdict)}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
+        <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{verdictText(d.verdict)}</strong> by {d.actor_email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /><TeamLabel view={d.team_label} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.for_owner && decidable && <p>You act for the organization owner, who is the approver here. You record this verdict for the owner, and the decision names the owner and you.</p>}
         {decides && decidable && (

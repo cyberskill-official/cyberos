@@ -34,7 +34,7 @@ export function supabaseJournalStore(db: SupabaseClient): JournalStore {
       const keys = KEY_COLUMNS.filter((k) => cols.includes(k));
       return all<DecisionRow>((a, z) => keys.reduce((q, k) => q.order(k), db.from("decisions").select("*")).range(a, z));
     },
-    entries: () => all<JournalEntry>((a, z) => db.from("journal").select("seq, decision_id, format, row_sha256, prev_sha256, chain_sha256").order("seq").range(a, z)),
+    entries: () => all<JournalEntry>((a, z) => db.from("journal").select("seq, decision_id, format, row_sha256, prev_sha256, chain_sha256, incident_ref, from_seq, recorded_at").order("seq").range(a, z)),
     maintenanceOpen: async () => {
       const { data, error } = await db.from("maintenance_windows").select("id").is("ended_at", null).limit(1);
       if (error) throw new Error(`journal store: ${error.message}`);

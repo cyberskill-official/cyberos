@@ -2805,7 +2805,13 @@ g2 = [v for v in verdicts if v[1] == "2"]
 print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")
 
 SHORTCUTS = CFG["enforcement"]["shortcut_paths"]   # [] is off, so a project without the key is checked as before
-SHORTCUT = re.compile(r"(?:#|//|/\*|<!--|--|^\s*\*)\s*shortcut:")   # the mark starts a comment, so prose about it is no mark
+SHORTCUT = re.compile(r"(?:(?:#|//|/\*|<!--|--)[*!:]*|^\s*\*)\s*shortcut:")   # the mark starts a comment (a documentation comment too: /** /*! //! #:), so prose about it is no mark
+def shortcut_text(line, m):
+    """What the mark at match `m` says: the text up to the end of the comment. Text after that end is code, not the mark."""
+    head, said = re.sub(r'"[^"\s]*"|\'[^\'\s]*\'', "", line[:m.end()]), line[m.end():]   # a quoted text before the mark opens no comment: glob("app/*"). It has no space, so two apostrophes in prose are no quote
+    if (head.lstrip().startswith("*") and "*/" not in head) or head.rfind("/*") > head.rfind("*/"): said = said.split("*/", 1)[0]
+    if head.rfind("<!--") > head.rfind("-->"): said = said.split("-->", 1)[0]
+    return said.strip()
 if SHORTCUTS:
     h("Shortcut marks")
     try:   # -a: each file is read as text, so an attribute (`binary`, `-diff`) hides no mark. A fixed text in the C locale is fast, and a byte that is not UTF-8 hides none
@@ -2816,9 +2822,9 @@ if SHORTCUTS:
         code, out, err = -1, "", str(e)
     if code not in (0, 1): fail(f"the shortcut marks cannot be listed (enforcement.shortcut_paths): {short(err.strip() or f'git grep exited {code}')}")
     found_ = [ln.split("\0", 2) for ln in out.split("\n") if ln.count("\0") >= 2]; bare_ = 0
-    marks_ = [(p, n, t[m.end():].strip()) for p, n, t in found_ if (m := SHORTCUT.search(t))]
+    marks_ = [(p, n, shortcut_text(t, m)) for p, n, t in found_ if (m := SHORTCUT.search(t))]
     for path_, at_, said in marks_:
-        said = next((said[:-len(e)].rstrip() for e in ("*/}", "*/", "-->") if said.endswith(e)), said)   # the end of the comment
+        said = next((said[:-len(e)].rstrip() for e in ("*/}", "*/", "-->") if said.endswith(e)), said)   # the end of a comment that started on an earlier line
         print(f"  {path_}:{at_}: {short(''.join(c if c.isprintable() else chr(0xfffd) for c in said), 200)}")   # a line of a binary file too
         if not re.fullmatch(r"\S.*?;\s*upgrade when\s+\S.*", said):
             bare_ += 1; fail(f"{path_}:{at_}: a shortcut mark gives its limit and its upgrade condition on one line: \"shortcut: <limit>; upgrade when <condition>\"")

@@ -97,7 +97,7 @@ describe("separate values on every item (AC-66)", () => {
     const of = async (actor: string, kind: string, pkgTitle: string | null) => (await here(actor))!.waiting.filter((w) => w.kind === kind && w.package === pkgTitle);
     const one = async (actor: string, kind: string, pkgTitle: string | null) => { const xs = await of(actor, kind, pkgTitle); expect(xs, `${kind} on ${pkgTitle}`).toHaveLength(1); return xs[0]; };
     expect(await one(R, "assess", "Assess values")).toMatchObject({ subject: "Assess delivery — version 1", detail: "1 of 1 criteria not assessed" });
-    expect(await one(R, "proof", "Assess values")).toMatchObject({ subject: "Assess delivery — version 1", detail: `clean-regeneration run ${run.slice(0, 8)} for deadbeef` });
+    expect(await one(R, "proof", "Assess values")).toMatchObject({ subject: "Assess delivery — version 1", detail: expect.stringMatching(/^1\. clean-regeneration run recorded by \S+@\S+ for deadbeef$/) });   // run_name (0224)
     expect(await one(U.demo, "assessment", "Accept values")).toMatchObject({ subject: "Accept delivery — version 1", detail: "AC-66: satisfied — checked" });
     expect(await one(U.demo, "finding", "Accept values")).toMatchObject({ subject: "Accept delivery — version 1", detail: expect.stringMatching(/^F-1, non-blocking, \w+: values finding$/) });
     expect(await one(U.stephen, "accept", "Accept values")).toMatchObject({ subject: "Accept delivery — version 1", detail: null });

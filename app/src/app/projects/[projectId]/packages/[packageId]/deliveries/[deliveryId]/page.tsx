@@ -15,7 +15,7 @@ import { noNamedRun, placedRun, runPlaces, runStanding } from "@/ui/outcomes";
 import { RunId } from "@/ui/RunId";
 import { Plain, findingLabel } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
-import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { Provenance, loadProvenances } from "@/ui/Provenance";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
 import { TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamCase } from "@/domain/team";
@@ -28,12 +28,12 @@ import { PRIMARY } from "@/ui/primary";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
-  declarations: Array<{ email: string; role: string; agent_label: string | null }>;
+  declarations: Array<{ id: string; email: string; role: string; agent_label: string | null }>;
   evidence: Array<{ id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
   /** 0132 (review H-1): the own-contribution review condition as the gate applies it by the case (review_condition_met) */
   review_condition_met: boolean;
-  reviews: Array<{ reviewer: string; examined: string; at: string }>;
+  reviews: Array<{ id: string; reviewer: string; examined: string; at: string }>;
   independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
   decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null; team_label: TeamLabelView | null } | null;
   generated_scope: GeneratedScopeContext;
@@ -84,7 +84,6 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const moduleOff = await offScreen("/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, packageId, deliveryId } = await params;
   const l = await loadView<View>("delivery_view", { p_delivery: deliveryId });
-  const prov = await loadProvenance(projectId, "deliveries", deliveryId);
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
@@ -92,8 +91,12 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const ge = await loadView<GodProjectEntries>("god_entries_for_project", { p_project: v.delivery.project_id });
   const godEntries: GodEntry[] = "data" in ge ? ge.data.entries : [];
   // REQ-SRC-07 (5): each loaded submission, evidence item and assessment shows where it came from (0101 gives delivery_view the row ids)
-  const provs = new Map(await Promise.all(v.submissions.flatMap((s) => [["submissions", s.id], ...s.evidence.map((e) => ["evidence_items", e.id]), ...s.assessments.map((a) => ["assessments", a.id])])
-    .map(async ([table, id]) => [id, await loadProvenance(projectId, table, id)] as const)));
+  // one read for the page (pr427-provenance-rest; 0226). It covers the delivery and each submission, evidence item and
+  // assessment. It also covers each declaration and review: 0227 gives their ids.
+  const provs = await loadProvenances(projectId, [["deliveries", deliveryId] as const,
+    ...v.submissions.flatMap((s) => [["submissions", s.id] as const, ...s.evidence.map((e) => ["evidence_items", e.id] as const), ...s.assessments.map((a) => ["assessments", a.id] as const),
+      ...s.declarations.map((d) => ["submission_declarations", d.id] as const), ...s.reviews.map((r) => ["submission_reviews", r.id] as const)])]);
+  const prov = provs.get(deliveryId) ?? null;
   const provOf = (id: string) => provs.get(id) ?? null;
   // one derived state per version: Gate 2 can still decide it (the latest version, on the current approved revision, undecided)
   const decidableOf = (s: Sub) => s.is_latest && s.is_current_revision && !s.decision;
@@ -142,6 +145,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
+          {s.declarations.filter((d) => provOf(d.id)).map((d) => <div key={d.id}><small>Declaration of {d.email} ({d.role}): </small><Provenance p={provOf(d.id)} /></div>)}
+          {s.reviews.filter((r) => provOf(r.id)).map((r) => <div key={r.id}><small>Review by {r.reviewer}: </small><Provenance p={provOf(r.id)} /></div>)}
           {!assessFirst && evidenceOf(s)}
           {s.findings.length > 0 && <><h3>Findings</h3><ul>{s.findings.map((f) => (
             <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
@@ -154,8 +159,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               <ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>}
           <GeneratedScopeInfo gs={s.generated_scope} decided={s.decision?.generated_scope ?? null} outputRef={s.output_ref} />
           {/* REQ-J05-08 (AC-61): the runs this version names; beside each without a proof by the evidence reviewer, the proof control for that reviewer */}
-          {/* each run keeps the number it has in the version's run list above (review R-2) */}
-          {s.named_runs.length > 0 && <><h3>Runs and proofs</h3><ul>{s.named_runs.map((r) => { const i = runPlaces(s.generated_scope.runs, s.named_runs)(r.id); return (
+          {/* each run keeps the number it has in the version's run list above (review R-2); a run of another output has none, as in run_name */}
+          {s.named_runs.length > 0 && <><h3>Runs and proofs</h3><ul>{s.named_runs.map((r) => { const i = runPlaces(s.generated_scope.runs)(r.id); return (
             <li key={r.id}>{placedRun(r, i)} <RunId id={r.id} />{r.output_commit ? `, for ${r.output_commit}` : ""}:{" "}
               {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by {prover} {r.proof.assessor} ({when(r.proof.at)})</>
                 : r.uncounted_proof ? <>proof <strong>{r.uncounted_proof.verdict}</strong> by {prover} {r.uncounted_proof.assessor} ({when(r.uncounted_proof.at)}) <em>{UNCOUNTED_PROOF_TEXT.lead}{r.uncounted_proof.reason ? `: ${UNCOUNTED_PROOF_TEXT.reasons[r.uncounted_proof.reason]}` : ""}.</em></>

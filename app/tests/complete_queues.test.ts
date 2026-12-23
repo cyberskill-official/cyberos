@@ -75,7 +75,9 @@ describe("AC-47 complete queues", () => {
     expect(await ofKind(R, "proof")).toEqual([]);                        // a run no delivery names is not listed
     const named = await deliver(null, "Proof delivery", "deadbeef", [run.run_manifest_id]);
     const [w] = await ofKind(R, "proof");
-    expect(w.label).toContain(run.run_manifest_id.slice(0, 8));
+    // the item names the run by run_name (0224; review 1b M-1 of batch D2), never by its id
+    expect(w.label).toMatch(/^Run awaiting a proof: 1\. clean-regeneration run recorded by \S+@\S+ for deadbeef /);
+    expect(w.label).not.toContain(run.run_manifest_id.slice(0, 8));
     expect(w.href).toBe(`/projects/${project}/packages/${pkg}/deliveries/${named.delivery_id}`);
     expect(await ofKind(U.demo, "proof")).toEqual([]);                   // the run's creator cannot prove it
     await rpc("record_proof", [run.run_manifest_id, "pass", null, "[]", U.stephen, rid()]);
@@ -128,7 +130,11 @@ describe("AC-47 complete queues", () => {
     const deliver = (title: string, output: string, run: string) => rpc("submit_delivery", [pkg, null, title, rev.revision_id, rev.content_sha256, output, null, "Claude Code",
       JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-47", result: "pass", summary: "ok" }, { criterion_id: "AC-36", result: "pass", summary: "ok" }]),
       null, U.demo, rid(), JSON.stringify([run])]);
-    const listed = async (actor: string, run: string) => (await ofKind(actor, "proof")).filter((w) => w.label.includes(run.slice(0, 8)));
+    // the item names the run by run_name (0224), so it is found by the output commit of the run, which each test gives once
+    const listed = async (actor: string, run: string) => {
+      const output = (await db.query<{ o: string }>(`select output_commit as o from run_manifests where id = $1`, [run])).rows[0].o;
+      return (await ofKind(actor, "proof")).filter((w) => w.label.includes(` for ${output} `));
+    };
     beforeAll(async () => {
       contract = await rpc("create_generation_contract", [project, null, "gen-q2", "f".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
         "{}", "{}", "[]", JSON.stringify([{ check: "c", criterion: "AC-47" }]), U.demo, rid()]);

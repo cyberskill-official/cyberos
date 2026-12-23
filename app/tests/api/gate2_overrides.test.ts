@@ -45,7 +45,10 @@ describe("Gate 2 with a GOD override", () => {
     const accept = async (b: Record<string, unknown> = {}) => res(acceptPost(req("POST", { submissionSha256: sub.content_sha256, requestId: rid(), generatedScope: await notApplicable(), ...b }), ctx({ submissionId: sub.submission_id })));
     as(U.stephen); expect((await accept()).status).toBe(422);                       // AC-16 not yet assessed
     as(U.demo); expect((await override()).status).toBe(403);                        // not a GOD holder
+    // sm2-god-batch C-2: the proposal itself answers 412 for a digest that is not the subject's, and no act stays proposed
+    const actsBefore = Number((await state.db!.query<{ n: string }>(`select count(*) as n from god_acts`)).rows[0].n);
     as(U.stephen); expect((await override({ subjectSha256: "f".repeat(64) })).status).toBe(412);
+    expect(Number((await state.db!.query<{ n: string }>(`select count(*) as n from god_acts`)).rows[0].n)).toBe(actsBefore);
     expect((await override({ rule: "C-14" })).status).toBe(422);                   // integrity rule
     const o = await override(); expect(o.status).toBe(200); expect(o.body.result.rule_id).toBe("C-12");
     expect((await accept({ overrideId: "nope" })).status).toBe(422);
@@ -128,6 +131,6 @@ describe("Gate 2 with a GOD override", () => {
     } } as unknown as Parameters<typeof proposeOverride>[0];
     await expect(proposeOverride(stub, { projectId: state.project, rule: "C-12", subjectKind: "delivery", subjectId: sub.submission_id,
       subjectSha256: sub.content_sha256, rationale: "r", actorId: U.outsider, requestId: rid() })).rejects.toThrow();
-    expect(calls).toEqual(["god_subject_digest", "is_current_member"]);
+    expect(calls).toEqual(["is_current_god", "god_subject_digest", "is_current_member"]);   // the subject check asks first (C-2); the stub's caller holds no GOD
   });
 });
