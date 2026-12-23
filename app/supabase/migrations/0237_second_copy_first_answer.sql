@@ -7,8 +7,8 @@
 -- that waits finds nothing.
 -- No table changes and no data changes. There is no new kind of lock. Each new lock statement (point 3) takes a lock that the same
 -- function, or a function that it calls, took a few statements later before this migration. The mode of the lock and the order of the
--- locks stay. A call that is refused can now take that lock first. Each body is a copy of the body in the schema snapshot of migration
--- 0236, with only these changes.
+-- locks stay. A call that the function refuses can now take that lock first. Each body is a copy of the body in the schema snapshot of
+-- migration 0236, with only these changes.
 
 -- 1. An advisory lock that both copies take: the stored answer is read directly after it.
 
@@ -2041,7 +2041,7 @@ begin
     get stacked diagnostics v_key = constraint_name;
     v_resp := replay(p_request_id, 'create_generation_contract', p_actor); if v_resp is not null then return v_resp; end if;
     if v_key is distinct from 'generation_contracts_project_id_name_version_key' then raise; end if;
-    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: another contract of this name was made at the same time; reload and try again' using errcode = 'P0001';
+    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: another request made a contract of this name at the same time; reload and try again' using errcode = 'P0001';
   end;
   return log_and_return(p_request_id, 'create_generation_contract', p_actor, jsonb_build_object('status', 'frozen', 'contract_id', v_id, 'version', v_version, 'contract_sha256', v_sha));
 end $function$;

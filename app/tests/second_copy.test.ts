@@ -544,7 +544,7 @@ describe("the calls of the two-session tests are correct calls: a copy that arri
 });
 
 /** Runs the call as a second copy whose first `looks` looks came before the end of the first copy: a stand-in for replay() finds nothing
- *  that number of times. All else in the call reads what the first copy left. Everything is rolled back. */
+ *  that number of times. All else in the call reads what the first copy left. The test rolls back everything. */
 async function lateCopy(looks: number, call: () => Promise<Json>, on: Db = db): Promise<{ ok: true; r: Json } | { ok: false; message: string; code?: string }> {
   let out: Awaited<ReturnType<typeof lateCopy>> | undefined;
   await withRollback(on, async () => {

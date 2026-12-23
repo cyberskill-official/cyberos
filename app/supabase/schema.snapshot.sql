@@ -5240,7 +5240,7 @@ begin
     get stacked diagnostics v_key = constraint_name;
     v_resp := replay(p_request_id, 'create_generation_contract', p_actor); if v_resp is not null then return v_resp; end if;
     if v_key is distinct from 'generation_contracts_project_id_name_version_key' then raise; end if;
-    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: another contract of this name was made at the same time; reload and try again' using errcode = 'P0001';
+    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: another request made a contract of this name at the same time; reload and try again' using errcode = 'P0001';
   end;
   return log_and_return(p_request_id, 'create_generation_contract', p_actor, jsonb_build_object('status', 'frozen', 'contract_id', v_id, 'version', v_version, 'contract_sha256', v_sha));
 end $function$;

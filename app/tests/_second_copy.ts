@@ -7,6 +7,7 @@
 // first copy is either done, and its answer was given, or it did not start its work. A wait on a shared lock does not make a path safe,
 // because the other copy can have the same shared lock. A path ends where the function stores its answer or a row with the request id:
 // there the second copy stops on the unique key (503 core:request_in_progress), and its next copy gets the stored answer.
+// The exclusive wait for the owner lock has a time limit, so it can refuse before the look: see core:owner_lock_busy in the limits.
 //
 // Three waits have their refusal in the same statement: a helper that locks and refuses, an update that ends a range on a row that is
 // ended already (the trigger range_end_guard refuses it), and an insert whose unique_violation is handled. Each is late on a path that
@@ -18,6 +19,12 @@
 // It sees another answer only where the return statement builds it. A body that the reader cannot read to its last word is an error,
 // never a pass.
 //
+// It does not see a refusal that comes in place of the wait. The exclusive wait for the owner lock (the helper owner_lock) has a limit of
+// 0.8 seconds. When the first copy does not end in that time, the second copy gets core:owner_lock_busy before it looks. The same
+// refusal comes, with no wait, from propose_god_act for set_maintenance and from approve_god_act, when they find too late that they
+// need the exclusive mode of the owner lock or of the maintenance window's lock. The refusal says that nothing changed and to try again
+// in a moment. The next copy gets the first answer. This is approved behaviour (ADR-015 point 2, T-OWNER01-03).
+//
 // It does not count an insert as a wait when nothing handles its unique_violation, or when it says "on conflict". Such an insert waits
 // for the first copy on any unique key. On the request id the second copy gets 503 core:request_in_progress. On another key it gets a
 // 500, and that is a fault. Migration 0237 repaired the two functions that had it: create_generation_contract and set_runner. In each
@@ -25,7 +32,7 @@
 //
 // It does not see a check that runs before the first exclusive wait, or in a function that has no such wait. The first copy can be done
 // between the look and that check. A scan for this kind gave about 30 false results and did not see recover_owner, so no test looks for
-// it. The bodies were read by hand for migration 0237. Read this list again when a function gets a new check:
+// it. An agent read the bodies by hand for migration 0237. Read this list again when a function gets a new check:
 // - repaired, the look now comes directly before the refusal: propose_god_act (an identity that runs unattended), first_owner,
 //   recover_owner, approve_god_act (with a used act), set_entitlement_fetch (no lock);
 // - no fault, the check reads what is written one time and stays: answer_question, apply_proposal, discard_proposal, create_revision,
