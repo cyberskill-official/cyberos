@@ -2718,7 +2718,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (544 names, 558 signatures): final definitions after all migrations
+-- Functions (545 names, 559 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -5675,7 +5675,7 @@ begin
                            and a.version = (select max(m.version) from assessments m where m.submission_id = s.id and m.criterion_id = a.criterion_id)), '[]'::jsonb),
         'findings', coalesce((select jsonb_agg(jsonb_build_object('id', fi.id, 'code', 'F-' || fi.seq, 'severity', fi.severity, 'criterion_id', fi.criterion_id, 'text', fi.text,
                           'raised_by', (select email from users where id = fi.raised_by), 'at', fi.created_at, 'status', finding_status(fi.id),
-                          'can_resolve', is_current_approver(fi.project_id, p_actor) or fi.raised_by = p_actor,
+                          'can_resolve', cardinality(finding_resolver_refusals(fi.project_id, fi.raised_by, p_actor)) = 0,
                           'history', coalesce((select jsonb_agg(jsonb_build_object('version', fr.version, 'status', fr.status, 'rationale', fr.rationale,
                                        'by', (select email from users where id = fr.actor_id), 'at', fr.created_at) order by fr.version)
                                        from finding_resolutions fr where fr.finding_id = fi.id), '[]'::jsonb)) order by fi.seq)
@@ -6714,6 +6714,19 @@ begin
   return v_resp;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.fail_held_job(p_job uuid, p_failure jsonb, p_actor uuid, p_op text, p_request_id uuid)
+
+-- finding_resolver_refusals
+CREATE OR REPLACE FUNCTION public.finding_resolver_refusals(p_project uuid, p_raiser uuid, p_actor uuid)
+ RETURNS text[]
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select array_remove(array[
+    case when not coalesce(is_current_member(p_project, p_actor), false) then 'C-06-membership' end,
+    case when not (coalesce(is_current_approver(p_project, p_actor), false) or coalesce(p_raiser = p_actor, false)) then 'sdd:not_resolver' end], null)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.finding_resolver_refusals(p_project uuid, p_raiser uuid, p_actor uuid)
 
 -- finding_status
 CREATE OR REPLACE FUNCTION public.finding_status(p_finding uuid)
@@ -15087,15 +15100,16 @@ CREATE OR REPLACE FUNCTION public.resolve_finding(p_finding uuid, p_status text,
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; f findings; v_current text; v_version integer; v_id uuid; v_package uuid;
+declare v_resp jsonb; f findings; v_current text; v_version integer; v_id uuid; v_package uuid; v_why text[];
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'resolve_finding', p_actor); if v_resp is not null then return v_resp; end if;
   select * into f from findings where id = p_finding;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(f.project_id, p_actor) then if not god_set_aside('C-06-membership', 'findings', p_finding) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  v_why := finding_resolver_refusals(f.project_id, f.raised_by, p_actor);   -- the rule that delivery_view's can_resolve reads (DEC-248 clause 2)
+  if 'C-06-membership' = any(v_why) then if not god_set_aside('C-06-membership', 'findings', p_finding) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   -- REQ-ACC-07: a finding is resolved (or reopened) by the approver or by the member who raised it
-  if not (is_current_approver(f.project_id, p_actor) or f.raised_by = p_actor) then
+  if 'sdd:not_resolver' = any(v_why) then
     if not god_set_aside('sdd:not_resolver', 'findings', p_finding) then raise exception 'ERR_FORBIDDEN: [sdd:not_resolver] This is refused because only the approver or the member who raised a finding resolves it. Ask one of them. Detail: only the approver or the member who raised F-% resolves it (REQ-ACC-07)', f.seq using errcode = 'P0001'; end if;
   end if;
   if coalesce(p_status, '') not in ('resolved', 'reopened') then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: status must be resolved or reopened' using errcode = 'P0001'; end if;
@@ -15142,7 +15156,7 @@ CREATE OR REPLACE FUNCTION public.resolve_review_finding(p_review uuid, p_seq in
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; rv reviews; v_package uuid; v_id uuid;
+declare v_resp jsonb; rv reviews; v_package uuid; v_id uuid; v_why text[];
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'resolve_review_finding', p_actor); if v_resp is not null then return v_resp; end if;
@@ -15152,10 +15166,11 @@ begin
   select package_id into v_package from package_revisions where id = rv.revision_id;
   perform 1 from projects where id = rv.project_id for no key update;             -- orders the authority checks with appointment and removal (F-089)
   perform 1 from packages where id = v_package for share;                         -- ordered with a Gate 1 deciding this package
-  if not is_current_member(rv.project_id, p_actor) then if not god_set_aside('C-06-membership', 'reviews', p_review) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;   -- under the lock (review4)
+  v_why := finding_resolver_refusals(rv.project_id, rv.reviewer_id, p_actor);   -- the rule that revision_view's can_resolve reads (DEC-248 clause 2)
+  if 'C-06-membership' = any(v_why) then if not god_set_aside('C-06-membership', 'reviews', p_review) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;   -- under the lock (review4)
   if not exists (select 1 from review_findings_of(p_review) f where f.seq = p_seq) then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   -- REQ-ACC-07: a finding is resolved by the approver or by the member who raised it (the reviewer)
-  if not (is_current_approver(rv.project_id, p_actor) or rv.reviewer_id = p_actor) then
+  if 'sdd:not_resolver' = any(v_why) then
     if not god_set_aside('sdd:not_resolver', 'reviews', p_review) then raise exception 'ERR_FORBIDDEN: [sdd:not_resolver] This is refused because only the approver or the member who raised a finding resolves it. Ask one of them. Detail: only the approver or the member who raised finding % resolves it (REQ-ACC-07)', p_seq using errcode = 'P0001'; end if;
   end if;
   if nullif(btrim(coalesce(p_resolution, '')), '') is null then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a resolution states what resolved the finding' using errcode = 'P0001'; end if;
@@ -15641,10 +15656,12 @@ begin
     'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', rv.id, 'reviewer_id', rv.reviewer_id, 'reviewer_email', (select email from users where id = rv.reviewer_id), 'examined', rv.examined, 'findings', rv.findings, 'blocking_count', rv.blocking_count, 'subject_sha256', rv.subject_sha256, 'at', rv.created_at,
         -- 0083 (REQ-J03-06): the review's findings, each with its resolution and whether this viewer may resolve it
         'items', coalesce((select jsonb_agg(jsonb_build_object('seq', f.seq, 'severity', f.severity, 'text', f.body,
-                   'can_resolve', is_current_approver(v_project, p_actor) or rv.reviewer_id = p_actor,
+                   'can_resolve', cr.can_resolve,   -- the one rule, once for each review (finding_resolver_refusals)
                    'resolution', (select jsonb_build_object('id', x.id, 'text', x.resolution, 'by', (select email from users where id = x.actor_id), 'at', x.created_at)
                                     from review_finding_resolutions x where x.review_id = rv.id and x.seq = f.seq)) order by f.seq)
-                   from review_findings_of(rv.id) f), '[]'::jsonb)) order by rv.created_at) from reviews rv where rv.revision_id = p_revision), '[]'::jsonb),
+                   from review_findings_of(rv.id) f), '[]'::jsonb)) order by rv.created_at) from reviews rv
+        cross join lateral (select cardinality(finding_resolver_refusals(v_project, rv.reviewer_id, p_actor)) = 0 as can_resolve offset 0) cr   -- offset 0: the subquery stays one call for each review
+       where rv.revision_id = p_revision), '[]'::jsonb),
     'decisions', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'gate', gate, 'verdict', verdict, 'actor_id', actor_id, 'actor_email', (select u.email from users u where u.id = decisions.actor_id), 'decided_at', decided_at, 'subject_sha256', subject_sha256, 'override_id', override_id, 'override', decision_override(id), 'rationale', rationale,
                     'team_label', team_label_view(id))) from decisions where revision_id = p_revision), '[]'::jsonb),
     'overrides', overrides_for_subject('revision', p_revision),

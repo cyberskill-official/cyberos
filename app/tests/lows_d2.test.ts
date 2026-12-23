@@ -129,6 +129,61 @@ describe("db-gates-2 #2: the revision page names past reviewers and deciders by 
   });
 });
 
+describe("blocking-count-reader: one rule says who resolves a finding (finding_resolver_refusals; migration 0227)", () => {
+  const F = "00000000-0000-4000-8000-0000000000f1";   // a member who raises findings and stays
+  const X = "00000000-0000-4000-8000-0000000000f2";   // a member who raises a finding and is then removed
+  const G = "00000000-0000-4000-8000-0000000000f3";   // a GOD holder who is not a member
+  const refusals = async (raiser: string, actor: string) =>
+    (await db.query<{ r: string[] }>(`select finding_resolver_refusals($1, $2, $3) as r`, [project, raiser, actor])).rows[0].r;
+  it("the view's can_resolve, the refusals and resolve_review_finding agree for the approver, the raiser, another member, a former member and a GOD holder", async () => {
+    await db.query(`insert into users (id, email, admitted_at) values ($1, 'raiser.synthetic@example.test', now()), ($2, 'former.synthetic@example.test', now()),
+      ($3, 'holder.synthetic@example.test', now())`, [F, X, G]);
+    for (const u of [F, X]) await rpc("add_member", [project, u, U.stephen, rid()]);
+    await db.query(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [G, U.stephen]);
+    const r = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: { t: "frr" }, policy_version: "CONST-SDD-001 v0.1", criteria: [{ id: "AC-1", text: "t", check: "c" }], plan: { t: "p" }, tasks: [{ id: "T-1", criteria: ["AC-1"] }] }), U.demo, rid()]);
+    await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await rpc("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+    const review = async (by: string, sha: string, n: number) => (await db.query<{ id: string }>(`insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, findings, blocking_count, examined)
+      values ($1, $2, $3, $4, $5, $6, 'all') returning id`, [r.revision_id, project, by, sha, JSON.stringify(Array.from({ length: n }, (_, i) => ({ severity: "blocking", text: `finding ${i + 1}` }))), n])).rows[0].id;
+    const byF = await review(F, r.content_sha256, 2);
+    const byX = await review(X, r.content_sha256, 1);
+    await review(F, "f".repeat(64), 1);   // a review of an old text: not in the count of the current text
+    expect((await rpc("remove_member", [project, X, U.stephen, rid()])).status).toBe("removed");
+    expect((await rpc("revision_view", [r.revision_id, U.stephen])).unresolved_blocking_findings).toBe(3);
+    const canResolve = async (viewer: string) => Object.fromEntries((await rpc("revision_view", [r.revision_id, viewer])).reviews
+      .map((x: Json) => [x.reviewer_id === F ? (x.subject_sha256 === r.content_sha256 ? "F" : "F-old") : "X", x.items.every((i: Json) => i.can_resolve)]));
+    expect(await canResolve(U.stephen)).toEqual({ F: true, "F-old": true, X: true });     // the approver resolves each
+    expect(await canResolve(F)).toEqual({ F: true, "F-old": true, X: false });           // the raiser resolves their own only
+    expect(await canResolve(U.demo)).toEqual({ F: false, "F-old": false, X: false });    // another member resolves none
+    expect(await refusals(X, X)).toEqual(["C-06-membership"]);                           // the former member who raised it
+    expect(await refusals(F, G)).toEqual(["C-06-membership", "sdd:not_resolver"]);      // the GOD holder who is no member
+    expect(await refusals(F, U.stephen)).toEqual([]);
+    expect(await refusals(F, F)).toEqual([]);
+    expect(await refusals(F, U.demo)).toEqual(["sdd:not_resolver"]);
+    // the operation refuses as the refusals say, and resolves where they are empty
+    await expect(rpc("resolve_review_finding", [byX, 1, "fixed", X, rid()])).rejects.toThrow(/\[C-06-membership\]/);
+    await expect(rpc("resolve_review_finding", [byF, 1, "fixed", G, rid()])).rejects.toThrow(/\[C-06-membership\]/);
+    await expect(rpc("resolve_review_finding", [byF, 1, "fixed", U.demo, rid()])).rejects.toThrow(/\[sdd:not_resolver\]/);
+    expect((await rpc("resolve_review_finding", [byF, 1, "fixed by the raiser", F, rid()])).status).toBe("resolved");
+    expect((await rpc("resolve_review_finding", [byX, 1, "fixed by the approver", U.stephen, rid()])).status).toBe("resolved");
+    expect((await rpc("revision_view", [r.revision_id, U.stephen])).unresolved_blocking_findings).toBe(1);
+    // the operations and the views read the one function; nobody but the owner runs it
+    const def = async (f: string) => (await db.query<{ d: string }>(`select pg_get_functiondef($1::regprocedure) d`, [f])).rows[0].d;
+    expect(await def("revision_view(uuid, uuid, text)")).toContain("cross join lateral (select cardinality(finding_resolver_refusals(v_project, rv.reviewer_id, p_actor)) = 0 as can_resolve offset 0) cr");
+    expect(await def("delivery_view(uuid, uuid, text)")).toContain("'can_resolve', cardinality(finding_resolver_refusals(fi.project_id, fi.raised_by, p_actor)) = 0");
+    expect(await def("resolve_review_finding(uuid, integer, text, uuid, uuid)")).toContain("finding_resolver_refusals(rv.project_id, rv.reviewer_id, p_actor)");
+    expect(await def("resolve_finding(uuid, text, text, uuid, uuid)")).toContain("finding_resolver_refusals(f.project_id, f.raised_by, p_actor)");
+    for (const f of ["revision_view(uuid, uuid, text)", "delivery_view(uuid, uuid, text)"]) expect(await def(f)).not.toMatch(/'can_resolve', is_current_approver/);
+    const grants = (await db.query<{ r: string }>(`select grantee as r from information_schema.routine_privileges where routine_name = 'finding_resolver_refusals'
+      and grantee <> (select rolname from pg_roles r join pg_proc p on p.proowner = r.oid where p.proname = 'finding_resolver_refusals')`)).rows;
+    expect(grants).toEqual([]);
+    // the screen reads the count of the view: Approve is not the primary act while a blocking finding is open
+    const { readFileSync } = await import("node:fs");
+    const screen = readFileSync(new URL("../src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx", import.meta.url), "utf8");
+    expect(screen).toContain("const approveIsPrimary = decides && decidable && v.unresolved_blocking_findings === 0 && ");
+  });
+});
+
 describe("review of N2b, L-4: one function adds the amounts of the shared AI budget (migration 0222)", () => {
   it("allowance_sum is the sum that allowance_status, reserve_allowance and shared_ai_budget_reached read; only service_role runs it", async () => {
     const period = (await db.query<{ p: string }>(`select current_period() as p`)).rows[0].p;

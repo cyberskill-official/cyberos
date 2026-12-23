@@ -32,6 +32,8 @@ export type RevisionView = {
   for_owner?: boolean; reader_member?: boolean;
   /** 0132 (review M-1): the own-contribution review condition as gate1_approve applies it by the case (review_condition_met) */
   review_condition_met: boolean;
+  /** the open blocking findings on the current content, as gate1_approve counts them (unresolved_blocking_findings; 0218) */
+  unresolved_blocking_findings: number;
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
   reviews: Array<{ id: string; reviewer_id: string; reviewer_email: string | null; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string;
     items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; resolution: { id: string; text: string; by: string; at: string } | null }> }>;
@@ -109,8 +111,9 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
-  // Approve is primary only where the verdict can be recorded: decidable, not two overrides, and no own-contribution review missing
-  const approveIsPrimary = decides && decidable && !twoOverrides && (!needsReview || reviewOverride !== null);
+  // Approve is primary only where the verdict can be recorded: decidable, no open blocking finding (the view's count, as
+  // gate1_approve counts), not two overrides, and no own-contribution review missing
+  const approveIsPrimary = decides && decidable && v.unresolved_blocking_findings === 0 && !twoOverrides && (!needsReview || reviewOverride !== null);
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
   const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary;
