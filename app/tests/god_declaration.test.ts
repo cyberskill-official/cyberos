@@ -981,6 +981,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "connector_result#1": "devices",
       "create_generation_contract#1": "package_revisions",
       "create_generation_contract#2": "generation_contracts",   // the deciding checks it would store (review of 29e77c747, M4)
+      "create_generation_contract#3": "generation_contracts",   // another contract of this name and version (0237)
       "create_inference_request#1": "conversations",
       "create_revision#1": "packages",
       "create_revision#2": "package_revisions",
@@ -1201,7 +1202,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "create_work_item#1": "work_items", "create_work_item#2": "work_items", "report_runner_spend#1": "runner_spend",
       "report_runner_spend#2": "work_items", "report_work_item#1": "work_items", "report_work_item#2": "work_items",
       "runner_of_actor#1": "runners", "runner_refuse#1": "runners", "set_runner#1": "service_identities", "set_runner#2": "runners",
-      "set_runner#3": "profiles", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
+      "set_runner#3": "profiles", "set_runner#4": "runners", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
       "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
       "owner_lock#1": "org_admins", "approve_god_act#2": "org_admins",   // T-OWNER01-03
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
