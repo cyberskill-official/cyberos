@@ -2720,7 +2720,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (545 names, 559 signatures): final definitions after all migrations
+-- Functions (546 names, 560 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -11945,6 +11945,19 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.object_guard() TO service_role;
 
+-- open_blocking_findings
+CREATE OR REPLACE FUNCTION public.open_blocking_findings(p_revision uuid, p_sha text)
+ RETURNS TABLE(review_id uuid, seq integer)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select rv.id, f.seq from reviews rv cross join lateral review_findings_of(rv.id) f
+   where rv.revision_id = p_revision and rv.subject_sha256 = p_sha and f.severity = 'blocking'
+     and not exists (select 1 from review_finding_resolutions x where x.review_id = rv.id and x.seq = f.seq)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.open_blocking_findings(p_revision uuid, p_sha text)
+
 -- ops_freshness
 CREATE OR REPLACE FUNCTION public.ops_freshness()
  RETURNS jsonb
@@ -15640,13 +15653,17 @@ CREATE OR REPLACE FUNCTION public.revision_view(p_revision uuid, p_actor uuid, p
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_owner uuid; v_project uuid; v_package uuid; v_content jsonb;
+declare v_owner uuid; v_project uuid; v_package uuid; v_content jsonb; v_sha text; v_open jsonb; v_open_n integer;
 begin
-  select project_id, package_id, content into v_project, v_package, v_content from package_revisions where id = p_revision;
+  select project_id, package_id, content, content_sha256 into v_project, v_package, v_content, v_sha from package_revisions where id = p_revision;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   -- S, when the reader is a current GOD holder and S is the approver: the holder records S's verdict here (D-083; 0185)
   v_owner := approver_owner_for(v_project, p_actor, p_channel);
   if not is_current_member(v_project, p_actor) and v_owner is null then if not god_set_aside_record('C-06-membership', 'package_revisions', p_revision) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  -- the open blocking findings of the current text, read one time: the count and blocks_gate1 of each item come from this list.
+  -- The list is a jsonb object with one key "review id:seq" for each finding, so each item finds its key by a lookup.
+  select count(*)::integer, coalesce(jsonb_object_agg(o.review_id::text || ':' || o.seq, true), '{}'::jsonb) into v_open_n, v_open
+    from open_blocking_findings(p_revision, v_sha) o;
   return jsonb_build_object(
     'revision', (select jsonb_build_object('id', id, 'package_id', package_id, 'project_id', project_id, 'rev', rev, 'status', status, 'predecessor_id', predecessor_id, 'content_sha256', content_sha256, 'ready_at', ready_at, 'created_at', created_at, 'created_by', created_by, 'out_of_date', revision_out_of_date(id)) from package_revisions where id = p_revision),
     'content', v_content,
@@ -15657,19 +15674,20 @@ begin
     'review_condition_met', review_condition_met('revision', p_revision, coalesce(v_owner, p_actor), team_case(v_package)->>'case')
       and holder_review_condition_met('revision', p_revision, case when v_owner is not null and v_owner <> p_actor then p_actor end),   -- 0132 (M-1): the gate's condition
     'readiness_blockers', readiness_blockers(v_content, p_revision),
-    'unresolved_blocking_findings', unresolved_blocking_findings(p_revision, (select content_sha256 from package_revisions where id = p_revision)),
+    'unresolved_blocking_findings', v_open_n,   -- the count of unresolved_blocking_findings: the rows of open_blocking_findings
     'contributions', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'human_id', c.human_id, 'email', u.email, 'kind', c.kind, 'agent_label', c.agent_label)) from contributions c join users u on u.id = c.human_id where c.revision_id = p_revision), '[]'::jsonb),
     'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', rv.id, 'reviewer_id', rv.reviewer_id, 'reviewer_email', (select email from users where id = rv.reviewer_id), 'examined', rv.examined, 'findings', rv.findings, 'blocking_count', rv.blocking_count, 'subject_sha256', rv.subject_sha256, 'at', rv.created_at,
         -- 0083 (REQ-J03-06): the review's findings, each with its resolution and whether this viewer may resolve it
         'items', coalesce((select jsonb_agg(jsonb_build_object('seq', f.seq, 'severity', f.severity, 'text', f.body,
-                   'can_resolve', cr.can_resolve,   -- the one rule (finding_resolver_refusals), once for each different raiser
+                   'can_resolve', cr.can_resolve,   -- the one rule (finding_resolver_refusals), for each different raiser
                    'raiser_can_resolve', cr.raiser_can_resolve,   -- whether the raiser may resolve it now (the same rule, the raiser as actor)
+                   'blocks_gate1', v_open ? (rv.id::text || ':' || f.seq),   -- the finding stops Gate 1 of the current text (open_blocking_findings)
                    'resolution', (select jsonb_build_object('id', x.id, 'text', x.resolution, 'by', (select email from users where id = x.actor_id), 'at', x.created_at)
                                     from review_finding_resolutions x where x.review_id = rv.id and x.seq = f.seq)) order by f.seq)
                    from review_findings_of(rv.id) f), '[]'::jsonb)) order by rv.created_at) from reviews rv
         join (select d.reviewer_id, cardinality(finding_resolver_refusals(v_project, d.reviewer_id, p_actor)) = 0 as can_resolve,
                      cardinality(finding_resolver_refusals(v_project, d.reviewer_id, d.reviewer_id)) = 0 as raiser_can_resolve
-                from (select distinct x.reviewer_id from reviews x where x.revision_id = p_revision) d offset 0) cr   -- offset 0: one call for each raiser
+                from (select distinct x.reviewer_id from reviews x where x.revision_id = p_revision) d offset 0) cr   -- offset 0: two calls for each raiser, one for the reader and one for the raiser
           on cr.reviewer_id is not distinct from rv.reviewer_id
        where rv.revision_id = p_revision), '[]'::jsonb),
     'decisions', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'gate', gate, 'verdict', verdict, 'actor_id', actor_id, 'actor_email', (select u.email from users u where u.id = decisions.actor_id), 'decided_at', decided_at, 'subject_sha256', subject_sha256, 'override_id', override_id, 'override', decision_override(id), 'rationale', rationale,
@@ -17935,9 +17953,7 @@ CREATE OR REPLACE FUNCTION public.unresolved_blocking_findings(p_revision uuid, 
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select count(*)::integer from reviews rv cross join lateral review_findings_of(rv.id) f
-   where rv.revision_id = p_revision and rv.subject_sha256 = p_sha and f.severity = 'blocking'
-     and not exists (select 1 from review_finding_resolutions x where x.review_id = rv.id and x.seq = f.seq);
+  select count(*)::integer from open_blocking_findings(p_revision, p_sha);
 $function$;
 GRANT EXECUTE ON FUNCTION public.unresolved_blocking_findings(p_revision uuid, p_sha text) TO service_role;
 

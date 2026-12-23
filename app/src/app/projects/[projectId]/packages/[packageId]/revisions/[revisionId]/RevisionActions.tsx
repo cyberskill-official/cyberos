@@ -36,7 +36,7 @@ export type RevisionView = {
   unresolved_blocking_findings: number;
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
   reviews: Array<{ id: string; reviewer_id: string; reviewer_email: string | null; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string;
-    items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; raiser_can_resolve: boolean; resolution: { id: string; text: string; by: string; at: string } | null }> }>;
+    items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; raiser_can_resolve: boolean; blocks_gate1: boolean; resolution: { id: string; text: string; by: string; at: string } | null }> }>;
   decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; actor_email: string | null; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null; team_label: TeamLabelView | null }>;
   overrides: Override[]; override_rules: string[];
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
@@ -111,11 +111,11 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
-  // The view counts the open blocking findings on this content as gate1_approve does (REQ-J03-06). The list below only says which
-  // one this person opens first, and whether a person who raised one can still resolve it.
+  // The view counts the open blocking findings on this content as gate1_approve does, and says which findings they are
+  // (blocks_gate1; REQ-J03-06). The list below gives the one that this person resolves first, and whether a member who raised one
+  // can still resolve it.
   const openCount = v.unresolved_blocking_findings;
-  const openItems = v.reviews.filter((r) => r.subject_sha256 === subject)
-    .flatMap((r) => r.items.filter((f) => f.severity === "blocking" && !f.resolution).map((f) => ({ ...f, key: `${r.id}:${f.seq}` })));
+  const openItems = v.reviews.flatMap((r) => r.items.filter((f) => f.blocks_gate1).map((f) => ({ ...f, key: `${r.id}:${f.seq}` })));
   // the first one that this person can resolve is their primary act: the approver's, and the act of the member who raised it
   // (REQ-UI-03 (3), REQ-J01-06, AC-66). A draft with a readiness override can be decided too, and its finding is resolved first
   const firstOpen = decidable && openCount > 0 ? openItems.find((f) => f.can_resolve)?.key : undefined;
@@ -157,7 +157,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           {/* the review's findings with their resolution; the raiser or the approver resolves a finding once (REQ-J03-06, AC-50) */}
           {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
             {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${when(f.resolution.at)}: ${f.resolution.text}`}</span>
-              : <strong>{f.severity === "blocking" ? "open (blocks plan approval, Gate 1)" : "open"}</strong>}
+              : <strong>{f.blocks_gate1 ? "open (blocks plan approval, Gate 1)" : "open"}</strong>}
             {!f.resolution && f.can_resolve && (decidable || rev.status === "ready") && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}

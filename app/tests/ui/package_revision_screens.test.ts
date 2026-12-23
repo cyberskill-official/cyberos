@@ -4,6 +4,8 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ReactElement } from "react";
 import { boot, as, state, serverMock } from "../api/_harness";
 import { U } from "../db";
@@ -194,7 +196,7 @@ describe("package and revision screens (PGlite)", () => {
 });
 
 // review M-2 of 5e54b4d33 (REQ-J03-06): the Gate 1 approval is the primary act only while the guard has no open blocking finding. The
-// screen reads the count of revision_view; the view, the guard and the queue call unresolved_blocking_findings. Each case holds them together.
+// screen reads the count of revision_view; the view, the guard and the queue read open_blocking_findings. Each case holds them together.
 describe("open blocking findings on the revision screen agree with Gate 1", () => {
   const FORMER = "00000000-0000-4000-8000-0000000000e8";   // raised a finding, then left the project
   const OTHER = "00000000-0000-4000-8000-0000000000e9";    // a member who raised nothing and does not approve
@@ -225,8 +227,8 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
   /** The screen of one person, held against the guard (the count and the verdict) and the approver's queue. */
   const screen = async (r: Ready, person: string, open: number) => {
     const html = await (async () => { as(person); return renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: r.pkg, revisionId: r.id }) })); })();
-    const view = await q("revision_view", [r.id, person]) as { unresolved_blocking_findings: number; revision: { content_sha256: string }; reviews: Array<{ subject_sha256: string; items: Array<{ severity: string; resolution: unknown }> }> };
-    const listed = view.reviews.filter((x) => x.subject_sha256 === view.revision.content_sha256).flatMap((x) => x.items).filter((f) => f.severity === "blocking" && !f.resolution).length;
+    const view = await q("revision_view", [r.id, person]) as { unresolved_blocking_findings: number; reviews: Array<{ items: Array<{ blocks_gate1: boolean }> }> };
+    const listed = view.reviews.flatMap((x) => x.items).filter((f) => f.blocks_gate1).length;
     expect((await db().query<{ n: number }>("select unresolved_blocking_findings($1, $2) as n", [r.id, r.sha])).rows[0].n).toBe(open);
     expect([view.unresolved_blocking_findings, listed]).toEqual([open, open]);
     const answer = await verdict(r, person);
@@ -297,6 +299,12 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
     expect(await screen(r, OTHER, 1)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 1 });
   });
 
+  // review M-1 of 4ce620677 (DEC-248 clause 2): open_blocking_findings is the one rule; the screen has no copy of its conditions
+  it("the screen selects the findings that stop Gate 1 by blocks_gate1 only", () => {
+    const src = readFileSync(join(__dirname, "../../src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx"), "utf8");
+    expect(src).toContain("const openItems = v.reviews.flatMap((r) => r.items.filter((f) => f.blocks_gate1).map(");
+    expect(src).not.toMatch(/f\.severity\s*[!=]==/);
+  });
   // review L-1 of 4ce620677: resolve_review_finding has no condition on the status, so the screen offers it wherever Gate 1 can be decided
   it.each([["complete", content, "Mark ready for plan approval (Gate 1)"], ["with readiness blockers", JSON.stringify({ policy_version: "p1" }), "Write a new revision"]])(
     "a draft %s that can be decided by a readiness override: who can resolve a finding has that one primary act and never reads whom to ask", async (_name, body, memberAct) => {

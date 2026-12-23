@@ -125,7 +125,9 @@ describe("db-gates-2 #2: the revision page names past reviewers and deciders by 
     expect((await rpc("revision_view", [clear.revision_id, U.stephen])).unresolved_blocking_findings).toBe(0);
     await rpc("gate1_approve", [clear.revision_id, clear.content_sha256, U.stephen, rid()]);
     const src = (await db.query<{ d: string }>(`select pg_get_functiondef('revision_view(uuid, uuid, text)'::regprocedure) d`)).rows[0].d;
-    expect(src).toContain("unresolved_blocking_findings(p_revision, (select content_sha256 from package_revisions where id = p_revision))");
+    // the view counts the rows of open_blocking_findings, as unresolved_blocking_findings does (migration 0227)
+    expect(src).toContain("into v_open_n, v_open\n    from open_blocking_findings(p_revision, v_sha) o");
+    expect(src).toContain("'unresolved_blocking_findings', v_open_n,");
   });
 });
 
@@ -190,6 +192,72 @@ describe("blocking-count-reader: one rule says who resolves a finding (finding_r
     const { readFileSync } = await import("node:fs");
     const screen = readFileSync(new URL("../src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx", import.meta.url), "utf8");
     expect(screen).toContain("const approveIsPrimary = decides && decidable && v.unresolved_blocking_findings === 0 && ");
+  });
+});
+
+describe("blocking-count-reader: one rule says which findings stop Gate 1 (open_blocking_findings; migration 0227)", () => {
+  // the rule as it was before open_blocking_findings: the old body of unresolved_blocking_findings, to compare the counts
+  const OLD = `select count(*)::integer as n from reviews rv cross join lateral review_findings_of(rv.id) f
+   where rv.revision_id = $1 and rv.subject_sha256 = $2 and f.severity = 'blocking'
+     and not exists (select 1 from review_finding_resolutions x where x.review_id = rv.id and x.seq = f.seq)`;
+  it("blocks_gate1 of each item, the count, the queue and gate1_approve agree: older text, non-blocking, resolved, more than one review", async () => {
+    const pk = (await rpc("create_package", [project, "Open blocking findings", U.stephen, rid()])).package_id;
+    const r = await rpc("create_revision", [pk, null, JSON.stringify({ spec_set: { t: "obf" }, policy_version: "CONST-SDD-001 v0.1", criteria: [{ id: "AC-1", text: "t", check: "c" }], plan: { t: "p" }, tasks: [{ id: "T-1", criteria: ["AC-1"] }] }), U.demo, rid()]);
+    await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await rpc("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+    const review = async (by: string, sha: string, items: Array<[string, string]>, blocking: number) => (await db.query<{ id: string }>(`insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, findings, blocking_count, examined)
+      values ($1, $2, $3, $4, $5, $6, 'all') returning id`, [r.revision_id, project, by, sha, JSON.stringify(items.map(([severity, text]) => ({ severity, text }))), blocking])).rows[0].id;
+    const a = await review(U.stephen, r.content_sha256, [["blocking", "a1"], ["non_blocking", "a2"], ["blocking", "a3"]], 2);
+    const b = await review(U.demo, r.content_sha256, [["blocking", "b1"]], 1);
+    const old = await review(U.demo, "e".repeat(64), [["blocking", "an older text"]], 1);   // a review of an older text stops nothing
+    const minor = await review(U.demo, r.content_sha256, [["blocking", "marked blocking, but the review counts none"]], 0);   // non-blocking for review_findings_of
+    await rpc("resolve_review_finding", [a, 3, "a3 fixed", U.stephen, rid()]);
+    const href = `/projects/${project}/packages/${pk}/revisions/${r.revision_id}`;
+    const state = async () => {
+      const v = await rpc("revision_view", [r.revision_id, U.demo]);
+      const blocks = Object.fromEntries(v.reviews.map((x: Json) => [x.id, x.items.map((i: Json) => i.blocks_gate1)]));
+      const marked = v.reviews.flatMap((x: Json) => x.items.filter((i: Json) => i.blocks_gate1)).length;
+      const fn = (await db.query<{ n: number }>(`select unresolved_blocking_findings($1, $2) as n`, [r.revision_id, r.content_sha256])).rows[0].n;
+      const before = (await db.query<{ n: number }>(OLD, [r.revision_id, r.content_sha256])).rows[0].n;
+      const rows = (await db.query(`select * from open_blocking_findings($1, $2)`, [r.revision_id, r.content_sha256])).rows.length;
+      const queue = ((await rpc("resume_view", [U.stephen])).projects.find((p: Json) => p.project_id === project)?.waiting ?? []).filter((w: Json) => w.href === href && ["blocked", "decide"].includes(w.kind));   // the Gate 1 items of the queue
+      return { blocks, marked, view: v.unresolved_blocking_findings, fn, before, rows, queue };
+    };
+    const s1 = await state();
+    expect(s1.blocks).toEqual({ [a]: [true, false, false], [b]: [true], [old]: [false], [minor]: [false] });
+    // the number of items with blocks_gate1 is the view's count, the count of the function, its rows and the old rule's count
+    expect([s1.marked, s1.view, s1.fn, s1.rows, s1.before]).toEqual([2, 2, 2, 2, 2]);
+    expect(s1.queue.map((w: Json) => [w.kind, w.label.match(/\d+ unresolved blocking findings?/)?.[0]])).toEqual([["blocked", "2 unresolved blocking findings"]]);
+    await expect(rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid()])).rejects.toThrow(/\[C-10\]/);
+    await rpc("resolve_review_finding", [a, 1, "a1 fixed", U.stephen, rid()]);
+    const s2 = await state();
+    expect(s2.blocks[a]).toEqual([false, false, false]);
+    expect([s2.marked, s2.view, s2.fn, s2.rows, s2.before]).toEqual([1, 1, 1, 1, 1]);
+    expect(s2.queue.map((w: Json) => w.label.match(/\d+ unresolved blocking findings?/)?.[0])).toEqual(["1 unresolved blocking finding"]);
+    await expect(rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid()])).rejects.toThrow(/\[C-10\]/);
+    await rpc("resolve_review_finding", [b, 1, "b1 fixed", U.stephen, rid()]);
+    const s3 = await state();
+    expect(Object.values(s3.blocks).flat().every((x) => x === false)).toBe(true);
+    expect([s3.marked, s3.view, s3.fn, s3.rows, s3.before]).toEqual([0, 0, 0, 0, 0]);
+    expect(s3.queue.map((w: Json) => w.kind)).toEqual(["decide"]);
+    expect((await rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid()])).status).toBe("approved");
+  });
+  it("revision_view reads open_blocking_findings one time; unresolved_blocking_findings counts its rows; only the owner runs it", async () => {
+    const def = async (f: string) => (await db.query<{ d: string }>(`select pg_get_functiondef($1::regprocedure) d`, [f])).rows[0].d;
+    const view = await def("revision_view(uuid, uuid, text)");
+    expect(view.match(/open_blocking_findings\(/g)).toHaveLength(1);
+    expect(view).toContain("'unresolved_blocking_findings', v_open_n,");
+    expect(view).toContain("'blocks_gate1', v_open ? (rv.id::text || ':' || f.seq)");
+    expect(await def("unresolved_blocking_findings(uuid, text)")).toContain("select count(*)::integer from open_blocking_findings(p_revision, p_sha);");
+    const grants = async (fn: string) => (await db.query<{ r: string }>(`select grantee as r from information_schema.routine_privileges where routine_name = $1
+      and grantee <> (select rolname from pg_roles r join pg_proc p on p.proowner = r.oid where p.proname = $1)`, [fn])).rows.map((x) => x.r);
+    expect(await grants("open_blocking_findings")).toEqual([]);
+    expect(await grants("unresolved_blocking_findings")).toEqual(["service_role"]);
+    // the screen labels a finding from blocks_gate1, not from its severity
+    const { readFileSync } = await import("node:fs");
+    const screen = readFileSync(new URL("../src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx", import.meta.url), "utf8");
+    expect(screen).toContain(`{f.blocks_gate1 ? "open (blocks plan approval, Gate 1)" : "open"}`);
+    expect(screen).not.toContain(`f.severity === "blocking" ? "open (blocks plan approval`);
   });
 });
 
