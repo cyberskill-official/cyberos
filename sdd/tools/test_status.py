@@ -70,7 +70,9 @@ def unset_god_key(root):
     of them keep their ids, so the gate commits, the custody tags and the baselines do not change. Every rewritten
     commit, and every ref that holds one, gets a new id. The old commits stay readable in the copy by their old ids.
     Commit and tag signatures are taken out of the rewritten objects. No status check reads them.
-    It returns True when HEAD names another commit afterwards, else False.
+    A record that names a rewritten commit then names a commit that is not in the copy's history. carry_commit_ids()
+    corrects that, from the map that this function returns: {old id: new id} of each rewritten commit, empty when HEAD
+    names the same commit as before.
 
     Known limits. (1) Ancestry: only the parents of the first commit that sets the key are excluded. A commit can set the
     key on a line that does not descend from that commit. Then the export goes back along that line to the excluded
@@ -81,23 +83,23 @@ def unset_god_key(root):
     (4) A blob that the stream names by its id, not by a mark, is not rewritten: the function fails when such a blob at
     sdd/sdd.toml holds the line. (5) Cost: the export, the filter and the import run once for each test class in each
     process, so once in each of the gate's slices. Their time grows with the commits after the first one that sets the
-    key; with a few commits after it, it is about a second."""
+    key: about a second with a few commits, 40 seconds with 1842 commits on a busy developer machine (2026-12-24)."""
     def git(*a, **k):
         return subprocess.run(["git", *a], cwd=root, capture_output=True, check=True, **k).stdout
     setters = git("log", "--all", "--reverse", "--format=%H", "-G", r"^god_risks_from_dec[[:space:]]*=", "--",
                   "sdd/sdd.toml").decode().split()
-    if not setters: return False
+    if not setters: return {}
     old_head = git("rev-parse", "HEAD").decode().strip()
     head_ref = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
     tmp = "refs/heads/fx-unset-god-key-head"
     git("update-ref", tmp, "HEAD")
     refs = sorted({r for s in setters for r in git("for-each-ref", "--format=%(refname)", "--contains", s).decode().split()})
-    if not refs: git("update-ref", "-d", tmp); return False
+    if not refs: git("update-ref", "-d", tmp); return {}
     wk = working_ref(root)   # rewritten in the same stream, so the merge-base with HEAD does not go back (PR 2 review H4)
     if subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=root, capture_output=True).returncode == 0:
         refs = sorted(set(refs) | {wk})
     exclude = [f"^{p}" for p in git("rev-list", "--no-walk", "--parents", setters[0]).decode().split()[1:]]
-    export = ["git", "fast-export", "--reference-excluded-parents", "--signed-tags=strip", *refs, *exclude]
+    export = ["git", "fast-export", "--reference-excluded-parents", "--show-original-ids", "--signed-tags=strip", *refs, *exclude]
     r = subprocess.run(export[:2] + ["--signed-commits=strip"] + export[2:], cwd=root, capture_output=True)
     if r.returncode != 0 and b"signed-commits" in r.stderr:   # a git before 2.48 drops commit signatures anyway
         r = subprocess.run(export, cwd=root, capture_output=True)
@@ -112,23 +114,105 @@ def unset_god_key(root):
         elif GOD_KEY_LINE.search(git("cat-file", "blob", m[1].decode())):
             raise RuntimeError(f"fast-export names the sdd/sdd.toml blob {m[1].decode()} by its id, and it sets the key")
     # pass 2: write the stream again, each of those blobs without the key's line
-    out, kind, mark = [], b"", None
+    out, kind, mark, old_ids = [], b"", None, {}
     for line, data in items:
         if data is not None:
             if kind == b"blob" and mark in marks: data = GOD_KEY_LINE.sub(b"", data)
             out.append(b"data %d\n" % len(data) + data + b"\n")
             continue
         if line.startswith(b"mark "): mark = line[5:]
-        elif line and not line.startswith(b"original-oid "): kind, mark = line.split(b" ", 1)[0], None
+        elif line.startswith(b"original-oid "):
+            if kind == b"commit": old_ids[mark.decode()] = line[13:].decode()
+        elif line: kind, mark = line.split(b" ", 1)[0], None
         out.append(line + b"\n")
-    r = subprocess.run(["git", "fast-import", "--force", "--quiet"], cwd=root, input=b"".join(out), capture_output=True)
-    if r.returncode != 0: raise RuntimeError(r.stderr.decode("utf-8", "replace"))   # git's own message (PR 2 review M3)
+    with tempfile.TemporaryDirectory(prefix="sdd-marks-") as d:
+        marks_file = Path(d) / "marks"
+        r = subprocess.run(["git", "fast-import", "--force", "--quiet", f"--export-marks={marks_file}"], cwd=root, input=b"".join(out), capture_output=True)
+        if r.returncode != 0: raise RuntimeError(r.stderr.decode("utf-8", "replace"))   # git's own message (PR 2 review M3)
+        new_ids = dict(line.split() for line in marks_file.read_text(encoding="ascii").splitlines())
     new_head = git("rev-parse", tmp).decode().strip()
     if head_ref: git("symbolic-ref", "HEAD", head_ref)   # the branch was rewritten with the others
     else: git("update-ref", "--no-deref", "HEAD", new_head)
     git("update-ref", "-d", tmp)
     git("reset", "-q")   # the index follows the rewritten HEAD; the working tree is the copy's own
-    return git("rev-parse", "HEAD").decode().strip() != old_head
+    if git("rev-parse", "HEAD").decode().strip() == old_head: return {}
+    return {old: new_ids[m] for m, old in old_ids.items()}
+
+
+# the texts that carry_commit_ids() changes; the archived logs come first, because the two others after them hold their digests
+CARRIED = re.compile(r"sdd/records/(archive/progress-[^/]+\.md|archive/MANIFEST\.md|progress\.md|evidence/ci/MANIFEST\.md)")
+REPORT_DIR = re.compile(r"(sdd/records/evidence/(?:ci|staging)/)([0-9a-f]{40})(?=/|$)")
+
+
+def carry_commit_ids(root, ids):
+    """Give the records of the copy at `root` the new ids of the commits that unset_god_key() rewrote. `ids` is its map.
+
+    status.py accepts a stored test report only when its commit is in the history of HEAD and holds each commit that the
+    task row binds. In the copy, a commit after the first one that sets the key has a new id. Without this function, a row
+    that cites the report of such a commit fails in the copy, although it passes in the repository.
+
+    What it changes: the name of each folder of a stored report, the ids in the manifest of the reports, and the ids of
+    the `commit:` tokens in the progress log and its archive. The digest of a changed archive file is changed where the
+    records name it. A short id keeps its length, or gets the next length that names one object.
+    It changes the working tree, and it changes the tree of HEAD in the same way, so a test that resets the copy gets the
+    same records. HEAD gets a new id, with the same parents, message and dates, and so does each branch that names it.
+
+    Known limits. (1) Only the tree of HEAD is changed: an older commit, and the base when it is not HEAD, keeps the old
+    ids in its files. (2) decisions.md is not changed, because its rows are append-only. Its ids name commits that the copy can
+    still read."""
+    if not ids: return
+    env = {**os.environ, "GIT_INDEX_FILE": str(Path(root) / ".git/fx-carry-index")}
+    def git(*a, **k):
+        return subprocess.run(["git", *a], cwd=root, capture_output=True, check=True, env=env, **k).stdout
+    by_start, short = {}, {}
+    for old in ids: by_start.setdefault(old[:7], []).append(old)
+    def new_id(old):
+        known = [o for o in by_start.get(old[:7], ()) if o.startswith(old)]
+        if len(known) != 1: return old   # not a rewritten commit
+        new = ids[known[0]]
+        if len(old) == 40: return new
+        if len(old) not in short:   # git gives each short id of this length, longer when two objects start with it
+            lines = git("log", "--no-walk=unsorted", "--stdin", f"--abbrev={len(old)}", "--format=%H %h",
+                        input="".join(n + "\n" for n in ids.values()).encode()).decode().split("\n")
+            short[len(old)] = dict(ln.split() for ln in lines if ln)
+        return short[len(old)][new]
+    def new_texts(texts):   # {path: bytes} of the paths CARRIED names, in the order of the files that change first
+        out, digests = {}, {}
+        for path, data in sorted(texts.items(), key=lambda x: "/archive/progress-" not in x[0]):
+            before = rb"(?<![\w-])" if path.endswith("ci/MANIFEST.md") else rb"\bcommit:"   # the manifest: each id; a log: tokens only
+            new = re.sub(rb"(" + before + rb")([0-9a-f]{7,40})\b", lambda m: m[1] + new_id(m[2].decode()).encode(), data)
+            for a, b in digests.items(): new = new.replace(a, b)
+            if "/archive/progress-" in path and new != data:
+                digests[hashlib.sha256(data).hexdigest().encode()] = hashlib.sha256(new).hexdigest().encode()
+            out[path] = new
+        return out
+    new_path = lambda path: REPORT_DIR.sub(lambda m: m[1] + new_id(m[2]), path)
+    # the tree of HEAD, through an index of its own
+    head = git("rev-parse", "HEAD").decode().strip()
+    git("read-tree", head)
+    changes, held = [], {}
+    for entry in git("ls-tree", "-r", "-z", head, "--", "sdd/records").decode("utf-8", "surrogateescape").split("\0")[:-1]:
+        (mode, _, oid), path = entry.split("\t", 1)[0].split(), entry.split("\t", 1)[1]
+        if CARRIED.fullmatch(path): held[path] = git("cat-file", "blob", oid)
+        elif new_path(path) != path: changes += [f"0 {'0' * 40}\t{path}\0", f"{mode} {oid}\t{new_path(path)}\0"]
+    for path, new in new_texts(held).items():
+        changes.append(f"100644 {git('hash-object', '-w', '--stdin', input=new).decode().strip()}\t{path}\0")
+    git("update-index", "-z", "--index-info", input="".join(changes).encode("utf-8", "surrogateescape"))
+    tree = git("write-tree"); (Path(root) / ".git/fx-carry-index").unlink()
+    text = re.sub(rb"\Atree [0-9a-f]+\n", lambda _: b"tree " + tree, git("cat-file", "commit", head))
+    new_head = git("hash-object", "-t", "commit", "-w", "--stdin", input=text).decode().strip()
+    for ref in git("for-each-ref", "--format=%(objectname) %(refname) %(symref)", "refs/heads", "refs/remotes").decode().splitlines():
+        at, name, target = ref.split(" ")
+        if at == head and not target: git("update-ref", name, new_head)   # a symbolic ref follows its target
+    git("update-ref", "HEAD", new_head)
+    subprocess.run(["git", "reset", "-q"], cwd=root, check=True)   # the copy's own index follows
+    ids.update({old: new_head for old, new in ids.items() if new == head}); short.clear()
+    # the working tree, with its uncommitted rows and reports
+    files = {p.relative_to(root).as_posix(): p for p in (Path(root) / "sdd/records").rglob("*.md")}
+    for path, new in new_texts({n: p.read_bytes() for n, p in files.items() if CARRIED.fullmatch(n)}).items(): files[path].write_bytes(new)
+    for d in [d for kind in ("ci", "staging") for d in (Path(root) / "sdd/records/evidence" / kind).glob("*")]:
+        rel = d.relative_to(root).as_posix()
+        if new_path(rel) != rel: d.rename(Path(root) / new_path(rel))
 
 
 def without_commit_subjects(out):
@@ -160,7 +244,9 @@ class StatusCheck(unittest.TestCase):
         wk = working_ref(cls.root)
         src = subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=REPO, capture_output=True, text=True).stdout.strip()
         if src: subprocess.run(["git", "fetch", "-q", str(REPO), f"+{wk}:{wk}"], cwd=cls.root, check=True)
-        if unset_god_key(cls.root):   # the copy never sets the repository's own key; a test that needs the key sets it
+        ids = unset_god_key(cls.root)   # the copy never sets the repository's own key; a test that needs the key sets it
+        if ids:
+            carry_commit_ids(cls.root, ids)   # a report of a recent commit stays valid in the copy
             cls.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
         # A decision row with override: that HEAD adds and the base does not hold is history for the fixtures. Their own
         # cut-over comes after it, and an added override line before the cut-over fails 8c. So the copy's base moves to
@@ -604,9 +690,8 @@ class StatusCheck(unittest.TestCase):
         rows = re.findall(r"^\| `([0-9a-f]{7,40})` \| yes \| [^|]+ \| \d+ \| \d+ \| `([0-9a-f]{64})` \|", (self.root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"), re.M)
         rows = [(self.git_("rev-parse", c), d) for c, d in rows]
         if not newest: return rows[0]
-        # unset_god_key() rewrites each commit of the copy after the god_risks_from_dec adoption. So the commit of a newer row
-        # (for example ecea6d891, stored on a branch) is not an ancestor of the copy's HEAD. status.py refuses such a report.
-        # Only a row whose commit is in HEAD's history can stand for a passing report (PR #719 CI, run 49846847037).
+        # a report can be of a commit that is not in the history of HEAD, for example of a branch that was not merged.
+        # status.py refuses such a report, so only a row whose commit is in that history can stand for a passing one
         ancestor = lambda c: subprocess.run(["git", "merge-base", "--is-ancestor", c, self.head], cwd=self.root, capture_output=True).returncode == 0
         return next((c, d) for c, d in reversed(rows) if len(self.git_("rev-list", "--parents", "-n", "1", c).split()) == 3 and ancestor(c))
 
@@ -673,6 +758,26 @@ class StatusCheck(unittest.TestCase):
         commit, digest = self.stored_report()   # a merge commit; its second parent is the pull request's head
         head_of_pr = subprocess.run(["git", "rev-parse", f"{commit}^2"], cwd=self.root, capture_output=True, text=True).stdout.strip()
         self.v04_completion(f"report-sha256:{digest}", head_of_pr)
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_a_report_of_a_commit_after_the_god_key_passes(self):   # the CI of pull request 734: 17 failures
+        """The fixture gives a new id to each commit after the first one that sets god_risks_from_dec. A stored report of
+        such a commit, and a row that cites it, get the new id too, in the working tree and in HEAD (carry_commit_ids)."""
+        repo = lambda *a: subprocess.run(["git", *a], cwd=REPO, capture_output=True, text=True)
+        key = repo("log", "--reverse", "--format=%H", "-G", r"^god_risks_from_dec[[:space:]]*=", "HEAD", "--", "sdd/sdd.toml").stdout.split()[0]
+        held = lambda a, b: repo("merge-base", "--is-ancestor", a, b).returncode == 0
+        rows = re.findall(r"^\| `([0-9a-f]{40})` \| yes \| [^|]+ \| \d+ \| \d+ \| `([0-9a-f]{64})` \|", (REPO / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"), re.M)
+        merges = [(c, d) for c, d in rows if held(key, c) and held(c, "HEAD") and repo("rev-parse", "-q", "--verify", f"{c}^2").returncode == 0]
+        self.assertTrue(merges, "no stored report of a merge commit after the key")
+        old, digest = merges[-1]
+        for text in ((self.root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"), self.git_("show", "HEAD:sdd/records/evidence/ci/MANIFEST.md")):
+            (new,) = re.findall(rf"^\| `([0-9a-f]{{40}})` \|.*{digest}", text, re.M)
+            self.assertNotEqual(new, old)
+            self.assertTrue(self.git_("ls-tree", "-r", "--name-only", "HEAD", "--", f"sdd/records/evidence/ci/{new}"))
+        self.assertTrue((self.root / f"sdd/records/evidence/ci/{new}").is_dir())
+        self.assertFalse((self.root / f"sdd/records/evidence/ci/{old}").exists())
+        self.v04_completion(f"report-sha256:{digest}", self.git_("rev-parse", f"{new}^2"))
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
@@ -5301,6 +5406,43 @@ class AlwaysReadText(unittest.TestCase):
             for p, t in (("AGENTS.md", "one <!-- BEGIN GENERATED STATUS x -->long<!-- END GENERATED STATUS --> two"), ("CLAUDE.md", ""), ("docs/guide/agent.md", "")):
                 (root / p).write_text(t, encoding="utf-8")
             self.assertEqual(always_read(root)["AGENTS.md"], "one  two")
+
+
+class CarryCommitIds(unittest.TestCase):
+    def test_the_records_of_a_small_copy_get_the_new_ids(self):
+        """carry_commit_ids on a small repository: the reports, the log and its archive name the new ids, in the working tree
+        and in HEAD, and the digests of the archive stay true. Other text and an unknown id stay as they are."""
+        with tempfile.TemporaryDirectory(prefix="sdd-carry-") as d:
+            root = Path(d); rec = root / "sdd/records"
+            def g(*a, **k): return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=root, capture_output=True, text=True, check=True, **k).stdout.strip()
+            g("init", "-q", "-b", "work")
+            g("commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "old"); old = g("rev-parse", "HEAD")
+            g("commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "new"); new = g("rev-parse", "HEAD")
+            other = "f" * 9
+            (rec / f"evidence/ci/{old}").mkdir(parents=True); (rec / "archive").mkdir()
+            (rec / f"evidence/ci/{old}/vitest.json").write_text("{}", encoding="utf-8")
+            digest = lambda t: hashlib.sha256(t.encode()).hexdigest()
+            archived = lambda c: f"| PRG-001 | commit:{c[:9]} commit:{other} |\n"
+            log = lambda c: f"| PRG-002 | commit:{c[:8]} commit:{c} {digest(archived(c))} and {old[:9]} in prose |\n"
+            texts = lambda c: {"archive/progress-2026-12.md": archived(c), "archive/MANIFEST.md": f"| progress-2026-12.md | {digest(archived(c))} |\n",
+                               "progress.md": log(c), "evidence/ci/MANIFEST.md": f"| `{c}` | yes | `{digest('{}')}` |\n"}
+            for p, t in texts(old).items(): (rec / p).write_text(t, encoding="utf-8")
+            g("add", "-A"); g("commit", "-q", "--no-gpg-sign", "-m", "records"); head = g("rev-parse", "HEAD")
+            g("update-ref", "refs/remotes/origin/work", head)
+            with open(rec / "progress.md", "a", encoding="utf-8") as f: f.write(f"| PRG-003 | commit:{head[:9]} |\n")   # not committed
+            ids = {old: new, "e" * 40: head}
+            ids[head] = head   # a rewritten commit that is HEAD gets the id that HEAD has at the end
+            carry_commit_ids(root, ids)
+            at = g("rev-parse", "HEAD"); self.assertNotEqual(at, head)
+            self.assertEqual([g("rev-parse", r) for r in ("refs/heads/work", "refs/remotes/origin/work", "HEAD^")], [at, at, new])
+            self.assertEqual(g("log", "-1", "--format=%s %an %ae %ad %cd", at), g("log", "-1", "--format=%s %an %ae %ad %cd", head))
+            for p, t in texts(new).items():
+                self.assertEqual(g("show", f"HEAD:sdd/records/{p}") + "\n", t, p)
+                self.assertEqual((rec / p).read_text(encoding="utf-8"), t + (f"| PRG-003 | commit:{at[:9]} |\n" if p == "progress.md" else ""), p)
+            self.assertEqual([p.name for p in (rec / "evidence/ci").iterdir() if p.is_dir()], [new])
+            self.assertEqual(g("status", "--short"), "M sdd/records/progress.md")
+            self.assertEqual(g("ls-tree", "-r", "--name-only", "HEAD", "--", "sdd/records/evidence/ci").split("\n"),
+                             sorted(["sdd/records/evidence/ci/MANIFEST.md", f"sdd/records/evidence/ci/{new}/vitest.json"]))
 
 
 class ShardSplit(unittest.TestCase):
