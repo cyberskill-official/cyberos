@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-547)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-555)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 351 quy tắc, 3 bảo mật, 150 ghi nhận, 43 kỹ thuật nội bộ. 222 mục còn hiệu lực, 199 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 354 quy tắc, 6 bảo mật, 152 ghi nhận, 43 kỹ thuật nội bộ. 227 mục còn hiệu lực, 201 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3556,6 +3556,78 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
+### DEC-548 - Sáu câu trả lời cho bản sửa đổi v0.37
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản có hiệu lực khi Gate 1 của v0.37 duyệt; phần xây theo sau)
+- Chuyện gì: Ngày 23/12 từ 11:52 đến 11:53, bạn trả lời sáu câu về bản sửa đổi v0.37. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: (1) Khi bạn ngừng một tài khoản agent hoặc thu quyền GOD của ai đó, các việc AI đang chờ mà không thể chạy được nữa kết thúc ngay và ngân sách được trả lại. Đây là phương án bạn chọn, không phải phương án đề xuất. Lý do mới "quyền GOD đã bị thu lại" chỉ hiện cho việc của tài khoản agent. Với một người, chỉ các việc trong dự án mà người đó không phải thành viên mới kết thúc; việc trong dự án của chính họ giữ nguyên. (2) Khi chủ đang được đổi (bàn giao hoặc khôi phục), mọi việc ghi dữ liệu chờ một lát, rồi mới kiểm tra quyền; nếu một việc dài đang chạy, việc đổi chủ có thể bị từ chối với lời mời thử lại. (3) Sau khi người vận hành xác nhận một chỗ đứt của nhật ký quyết định, kiểm tra hằng đêm vẫn so các quyết định cũ và cảnh báo từng chỗ khác. (4) Chỉ người vận hành, bằng mật khẩu cơ sở dữ liệu, mới xác nhận được chỗ đứt. (5) Bản kế hoạch đã lỗi thời không đánh dấu sẵn sàng được nữa và không có nút chính. (6) Mỗi biểu mẫu giữ một mã yêu cầu cho việc của nó, cho đến khi máy chủ ghi câu trả lời cho việc đó (thành công, hoặc một lần từ chối mà máy chủ lưu lại; một chuỗi nhiều bước kết thúc ở bước cuối), hoặc đến khi bị từ chối vì xung đột. Khi một biểu mẫu đã sửa (kể cả khi chọn đối tượng khác) được gửi lại sau khi lần đầu đã lưu, hệ thống từ chối, nói rằng lần gửi đầu đã lưu, và mời tải lại trang.
+- Rủi ro: câu (1) thêm một lý do từ chối mà người dùng đọc, và một PR nguy hiểm cần bạn approve; câu (2) và (4) mỗi câu cần một thay đổi cơ sở dữ liệu; câu (3) có thể lặp lại một cảnh báo mỗi đêm; câu (6) bắt người dùng nhập lại phần vừa sửa.
+- Nếu muốn đổi: Ghi một DEC mới trước Gate 1 của v0.37. Lợi: đổi khi chưa xây. Hại: thêm một vòng soạn và review.
+- Nên xem lại: không
+
+### DEC-549 - Bốn câu về vận hành: duyệt phát hành, công cụ Vercel, chạy thử quy tắc agent, email trong DEC-058
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (mỗi phần có người làm và thời điểm riêng)
+- Chuyện gì: Ngày 23/12 lúc 11:53 và 11:54, bạn trả lời bốn câu về vận hành. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: (7) Mỗi lần phát hành dừng lại chờ bạn bấm duyệt trên GitHub, ngoài quy tắc tạo thẻ hiện có. Bạn đã bật lúc 12:33 ngày 23/12, và cài đặt đã được đọc lại; quản trị viên vẫn được phép bỏ qua bước này (chưa có quyết định về điểm đó). Các văn bản phát hành còn ghi "không có người duyệt" sẽ được sửa trước thẻ phát hành sau. (8) Agent được tải một lần từ npmjs, chỉ cho việc này, để khoá công cụ Vercel và mọi thư viện con của nó; mỗi lần nâng phiên bản thì cập nhật danh sách khoá. (9) Chưa chạy thử có trả tiền; agent soạn việc mẫu và ước tính chi phí rồi hỏi bạn trước. Đây là phương án bạn chọn, không phải phương án đề xuất. (10) Địa chỉ email cá nhân trong DEC-058 sẽ được che, chỉ cho lần sửa này. Không tệp nào khác trong kho mã có địa chỉ đó. Công cụ kiểm tra sổ quyết định hiện từ chối mọi sửa đổi trên một dòng đã merge, nên việc che chờ ngoại lệ của DEC-550.
+- Rủi ro: thêm một lần bấm cho mỗi bản phát hành; một lần tải ngoài JFrog; chưa có số đo cho quy tắc agent; lịch sử kho mã vẫn giữ địa chỉ cũ, và việc che cần sửa một công cụ kiểm tra.
+- Nếu muốn đổi: Ghi một DEC mới cho phần muốn đổi. Lợi: đổi riêng từng phần. Hại: phần đó làm muộn hơn.
+- Nên xem lại: không
+
+### DEC-550 - Che email trong DEC-058 bằng một ngoại lệ cho đúng một lần sửa
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (xây trong PR công cụ kế tiếp)
+- Chuyện gì: Ngày 23/12 lúc 12:28, sau khi công cụ kiểm tra chặn việc che địa chỉ trong DEC-058, bạn chọn thêm một ngoại lệ cho đúng dòng này. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: Công cụ kiểm tra sổ quyết định cho phép đúng một lần sửa dòng DEC-058, khớp chính xác nội dung trước và sau. Công cụ chỉ ghi mã băm SHA-256 của hai nội dung, không bao giờ ghi địa chỉ. Mọi sửa đổi khác trên một dòng đã merge vẫn bị chặn. Đây là phương án bạn chọn, không phải phương án đề xuất (đề xuất là để nguyên và đóng mục).
+- Rủi ro: thêm một PR nguy hiểm cần bạn approve; một ngoại lệ trong công cụ kiểm tra là chỗ mà một thay đổi sau có thể nới rộng; lịch sử kho mã vẫn giữ địa chỉ.
+- Nếu muốn đổi: Ghi một DEC mới trước PR công cụ kế tiếp. Lợi: không phải sửa công cụ. Hại: địa chỉ vẫn hiện ở một dòng.
+- Nên xem lại: không
+
+### DEC-551 - Gate 1 duyệt bản sửa đổi v0.37
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.37 đưa vào văn bản sáu câu trả lời của bạn sáng 23/12 (DEC-548) và sửa vài chỗ văn bản chưa khớp với mã. Review độc lập chạy qua tám bản. Lần review cuối còn một lỗi nhỏ, nằm trong chính câu hỏi Gate 1, và câu hỏi bạn đọc đã có bản sửa. Câu hỏi nêu sáu điều người dùng sẽ thấy, trong đó có điểm: với một người, phương án bạn chọn làm thêm rất ít so với phương án đề xuất. Câu hỏi không kể riêng từng lựa chọn của người phân tích trong mục 6 của bản kê; các lựa chọn đó nằm trong gói bạn duyệt.
+- Đã quyết: Ngày 23/12 lúc 13:52, bạn duyệt Gate 1 trên commit bca1f7e45 (chế độ một người), nên spec v0.46, plan v0.51 và tasks v0.51 có hiệu lực. Còn năm việc xây: T-GOD03-11 và T-OWNER01-03 (hai PR nguy hiểm có migration, cần bạn approve, lệnh đẩy lên production cần bạn cho phép riêng), T-PLAN02-10 sau đợt D2, T-PILOT01-13 sau phần xây của v0.36, và T-STATE02-08 sau bản sửa cho mã yêu cầu dùng lại.
+- Rủi ro: mọi việc ghi chờ một lát khi đổi chủ và khi dùng GOD sửa hoặc xoá thẳng dữ liệu; người dùng đôi khi phải tải lại trang và nhập lại; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-552 - Chạy thử quy tắc agent: 4 lần trước, trần 25 USD
+- Loại: Quy tắc
+- Trạng thái: Đã được DEC-555 thay (đợt chạy thử đã xong)
+- Chuyện gì: Ngày 23/12 lúc 14:09, bạn chọn chạy thử nhỏ trước khi chạy đủ bài so quy tắc mới và cũ của agent. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: Chạy 4 lần: 2 việc mẫu (ghi sổ tiến độ, và tìm dấu "chỗ làm tạm" trong công cụ kiểm tra), mỗi việc một lần với quy tắc cũ và một lần với quy tắc mới. Trần cứng 25 USD, hoặc phần hạn mức tương đương nếu chạy bằng gói thuê bao. Người điều phối chạy từng lần một; sau mỗi lần, người phân tích cộng chi phí thật. Sau 4 lần, mình báo bạn chi phí đo được và hỏi lại trước khi chạy thêm.
+- Rủi ro: tốn đến 25 USD mà chưa có câu trả lời về quy tắc; thêm một câu hỏi cho bạn.
+- Nếu muốn đổi: Ghi một DEC mới. Lợi: đổi số lần hoặc trần. Hại: phải hỏi lại.
+- Nên xem lại: không
+
+### DEC-553 - Gate 1 duyệt bản sửa đổi v0.38
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.38 sửa những chỗ văn bản v0.37 mà người xây thấy sai hoặc thiếu: lời trên màn hình khi gửi lại một biểu mẫu đã sửa, cách tính ngân sách cho việc AI đã gửi, thứ tự khoá khi bật bảo trì bằng GOD, đăng nhập không phải chờ, và câu trên màn hình không dùng chữ GOD. Review độc lập chạy qua ba bản. Lần đầu hỏi, câu hỏi quá dài nên công cụ không hiện; câu hỏi bạn đọc là bản rút gọn, bỏ vài chi tiết (chương trình gọi API, "mọi biểu mẫu nhưng hiếm", "không có thay đổi cơ sở dữ liệu mới"); bản dài nằm trong bản kê.
+- Đã quyết: Ngày 23/12 lúc 16:16, bạn duyệt Gate 1 trên commit 710a93734 (chế độ một người), nên spec v0.47 và tasks v0.52 có hiệu lực. Không có việc xây mới; các sửa đổi đi vào bốn việc của v0.37 (T-STATE02-08, T-PILOT01-13, T-OWNER01-03, T-GOD03-11).
+- Rủi ro: đôi khi một người vừa được trao quyền bị từ chối một lần; bật bảo trì bằng GOD chờ một việc ghi dài, và việc ghi mới chờ phía sau; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+
+### DEC-554 - Quang thành chủ sở hữu tổ chức trên GitHub
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (đã quyết, chưa làm xong)
+- Chuyện gì: Ngày 23/12 lúc 16:22 bạn viết "add this one as third owner" kèm hình tài khoản quang-luu-cyberskill. Lúc 16:24 bạn trả lời bằng lời của mình: "Chủ sở hữu tổ chức, cùng cấp với Ryan và Justin".
+- Đã quyết: Quang thành chủ sở hữu tổ chức cyberskill-official, cùng cấp với Ryan và Justin. Theo cách hiểu của Claude (đã báo bạn): Quang cũng là người duyệt các thay đổi nhạy cảm (quy trình kiểm tra tự động) ở repo cyberos và repo .github, là người thứ tư tính cả bạn. Bạn tự nâng quyền trên GitHub; agent không đổi cài đặt nào của GitHub, chỉ thêm tên Quang vào danh sách người duyệt của repo cyberos. Việc chỉ xong khi đọc lại thấy đúng.
+- Rủi ro: chủ sở hữu tổ chức sửa được mọi luật bảo vệ và danh sách được vượt luật, và gộp được PR bằng quyền vượt của tổ chức; nếu tài khoản này bị lộ thì có thêm một đường để đổi quy trình kiểm tra. Quang không mở cổng duyệt nào và không duyệt thay bạn: PR nguy hiểm của agent vẫn cần bạn duyệt.
+- Nếu muốn đổi: Ghi một DEC mới và hạ quyền trên GitHub. Lợi: bớt một người giữ quyền cao. Hại: các PR nhạy cảm lại chỉ trông vào bạn, Justin và Ryan.
+- Nên xem lại: có, sau lần đọc lại
+
+### DEC-555 - Chạy đủ 70 lần ngay, trần 250 USD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (đến khi chạy xong)
+- Chuyện gì: Sau đợt chạy thử, câu hỏi đầu (16:26) nói sai rằng cả hai bộ quy tắc đều không đạt ở việc khó, và bạn chọn dừng. Câu hỏi sửa lại (16:30) nói đúng: việc dễ thì cả hai đều đạt; việc khó thì quy tắc cũ đạt, quy tắc mới không đạt; mỗi ô chỉ có một lần chạy. Lúc 16:37 bạn trả lời: "Chạy đủ luôn bây giờ đi". Câu trả lời này thay câu trả lời "dừng" dựa trên số liệu sai.
+- Đã quyết: Chạy đủ 70 lần mới ngay bây giờ (4 lần chạy thử không tính vào, vì bài chạy đủ cần đủ 7 việc mẫu cố định và thứ tự xáo trộn). Trần cứng 250 USD, tính cả 7,90 USD đã tiêu; ước tính khoảng 140 USD (60 tới 220 USD). Trước khi chạy, một agent mới làm phần việc mẫu T2, T3, T4, T6 và T7. Quy tắc mới vẫn giữ như đã duyệt trong lúc chạy.
+- Rủi ro: tốn đến 250 USD hoặc phần hạn mức gói tương đương; máy bận hơn trong lúc làm SDD; khác biệt dưới khoảng 30 điểm phần trăm vẫn không thấy được.
+- Nếu muốn đổi: Ghi một DEC mới để dừng giữa chừng. Lợi: không tốn thêm. Hại: kết quả không đủ để kết luận.
+- Nên xem lại: có, khi chạy xong
 ### Chi tiêu AI và runner
 
 Runner là máy chạy việc AI cho một tài khoản agent. Mỗi runner có hạn mức chi tiêu theo ngày và theo tháng, và có nút dừng.

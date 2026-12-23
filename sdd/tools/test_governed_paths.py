@@ -1734,7 +1734,7 @@ class RequiredWorkflowCopy(unittest.TestCase):
 
     def test_codeowners_names_the_required_workflows_folder(self):
         lines = (REPO / ".github/CODEOWNERS").read_text(encoding="utf-8").splitlines()
-        self.assertIn(f"/{gp.REQUIRED_WORKFLOWS}/ @zintaen @Justin-CyberSkill @Ryan-LT", lines)
+        self.assertIn(f"/{gp.REQUIRED_WORKFLOWS}/ @zintaen @Justin-CyberSkill @Ryan-LT @quang-luu-cyberskill", lines)
 
     def test_the_review_evidence_copy_has_the_text_of_review_evidence_yml(self):   # T-MERGE01-15 review round 13, L8
         def text(path, copy):

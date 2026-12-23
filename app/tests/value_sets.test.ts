@@ -1,8 +1,8 @@
 // The state rule, clause 1 (DEC-248; REC-AUDIT-005 section 5, first class): a value set is declared once, and every other layer
 // imports that declaration or is tested against it. The database declares its sets in check constraints, in override_rules()
 // and in a function's own `not in (...)` list; the lists named in PINNED below are pinned to them here, so the two cannot drift
-// apart unseen. Sets the app still copies by hand elsewhere (evidence result, adapter names) are not pinned yet:
-// REC-AUDIT-005 section 5, open item sm-audit-lows.
+// apart unseen. Sets the app still copies by hand elsewhere (adapter names) are not pinned yet: REC-AUDIT-005 section 5, open item
+// sm-audit-lows.
 // The snapshot is the generated current schema, kept current by the gate (npm run schema:check).
 // To pin another set: export its list from the domain module that wraps the table and add one line to PINNED.
 import { describe, it, expect, beforeAll } from "vitest";
@@ -17,6 +17,7 @@ import { PROPOSAL_STATUSES } from "@/domain/discovery";
 import { HANDOVER_REFUSALS, INSTALLATION_DECISION_METHODS } from "@/domain/membership";
 import { KEY_EVENTS, KEY_REFUSALS, OWNER_KINDS, REMOVAL_CAUSES, SLOT_STATES, STORED_STATES } from "@/domain/keys";
 import { REVIEWER_KINDS } from "@/domain/independentReviews";
+import { RESULTS } from "@/handoff/result";
 import { open, type Db } from "./db";
 
 const snapshot = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
@@ -57,6 +58,7 @@ const PINNED: Array<[string, readonly string[]]> = [
   ["provider_key_events_cause_check", REMOVAL_CAUSES],   // REQ-KEY-07: the causes of a removal
   ["inference_jobs_key_source_check", OWNER_KINDS],   // REQ-KEY-05: a request's key source (0117)
   ["independent_reviews_reviewer_kind_check", REVIEWER_KINDS],   // sm2 C-6: who made an independent review (0123)
+  ["evidence_items_result_check", RESULTS.map((r) => r.stored)],   // DEC-546: the result of a check (T-PILOT01-11)
 ];
 
 describe("a value set is declared once: the app's lists equal the database's (DEC-248 clause 1)", () => {

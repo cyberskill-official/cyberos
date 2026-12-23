@@ -488,6 +488,16 @@ email, a prompt or a configured value, and it is scanned for secrets before it i
 which release is deployed, so name the release you believe is installed: the migrations check shows whether the database
 matches it. Exit code 0 means every check passed. You choose what to send; nothing is sent by the tool.
 
+After an upgrade, also give its report with `--upgrade-report`:
+
+```bash
+node installer/cli.mjs diagnostics --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --upgrade-report upgrade-report.json --config install.env
+```
+
+`upgrade_report` then gives the outcome of that report, word for word, and the time when the upgrade finished. It says that the report is still the last known change of the installation only when four conditions hold: the release of the report is the release you named, the database's last migration is the schema version of the report, the configuration digest is the digest of the report, and the recovery flag is as the report left it. If not, it names each condition that fails. A report that is out of date is not refused, and it does not change the exit code. A file that is not an upgrade report of this installer is refused with the reason.
+
+The diagnostics cannot see which application your hosting serves now, with a report or without one, and `serving_application` says so. A promotion or a rollback that you do by hand in the hosting leaves no trace in the database. Look in your hosting to see which deployment serves.
+
 The check "GOD record" runs whenever the release you named has the GOD record (its migrations include 0146 or a later one), whatever the database says about itself, and a failure to read the record's rows fails it ("could not run"). It verifies the record's chain and, with `BLOB_READ_WRITE_TOKEN` in the environment, reads the Blob store and checks every backup, restore and receipt rule as the nightly check does (section 7, "The GOD record check"), under this installation's identity, derived from the project reference in `NEXT_PUBLIC_SUPABASE_URL` (`https://<ref>.supabase.co`). Without the token the check passes when the chain verifies, and its detail says that no backup, restore or receipt rule was checked. With the token, a store that cannot be read, or a `NEXT_PUBLIC_SUPABASE_URL` that names no project reference (a custom domain), fails the check and says why; the nightly check raises its critical alert in both cases.
 
 ## 9. AI assistance

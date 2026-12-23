@@ -111,12 +111,23 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
+  // The view counts the open blocking findings on this content as gate1_approve does, and says which findings they are
+  // (blocks_gate1; REQ-J03-06). The list below gives the one that this person resolves first, and whether a member who raised one
+  // can still resolve it.
+  const openCount = v.unresolved_blocking_findings;
+  const openItems = v.reviews.flatMap((r) => r.items.filter((f) => f.blocks_gate1).map((f) => ({ ...f, key: `${r.id}:${f.seq}` })));
+  // the first one that this person can resolve is their primary act: the approver's, and the act of the member who raised it
+  // (REQ-UI-03 (3), REQ-J01-06, AC-66). A draft with a readiness override can be decided too, and its finding is resolved first
+  const firstOpen = decidable && openCount > 0 ? openItems.find((f) => f.can_resolve)?.key : undefined;
+  // this person can resolve none: the screen says who does, and names the member who raised one only while such a member can
+  const askResolver = decidable && openCount > 0 && !firstOpen;
+  const raiserCan = openItems.some((f) => f.raiser_can_resolve);
   // Approve is primary only where the verdict can be recorded. The revision is decidable and has no open blocking finding:
   // the view counts them as gate1_approve does. There are not two overrides, and no own-contribution review is missing.
   const approveIsPrimary = decides && decidable && v.unresolved_blocking_findings === 0 && !twoOverrides && (!needsReview || reviewOverride !== null);
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
-  const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary;
+  const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary && !firstOpen;
   const declareIsPrimary = blocked && v.contributions.length === 0;
   const newRevisionIsPrimary = blocked && !declareIsPrimary;
   return (
@@ -126,7 +137,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       <section><h3>Readiness</h3><p>Mark ready needs every readiness check to pass. The checks are not a gate of their own.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
-        {member && rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
+        {member && rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary && !firstOpen ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
           // a 422 (blocked) is recorded under the request id: it ends the intent, so a click after a fix sends a new request (R2-L2)
           settled: (x) => x.ok || x.status === 422 }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
@@ -147,16 +158,16 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
             {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${when(f.resolution.at)}: ${f.resolution.text}`}</span>
               : <strong>{f.blocks_gate1 ? "open (blocks plan approval, Gate 1)" : "open"}</strong>}
-            {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
+            {!f.resolution && f.can_resolve && (decidable || rev.status === "ready") && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
-              <button disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
+              <button {...(key === firstOpen ? PRIMARY : {})} disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
                 () => setResolutions((cur) => ({ ...cur, [key]: "" })))}>Resolve the finding</button></>}</li>; })}</ul>}</li>; })}</ul>
         {canReview && <div className="app-fields">
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />
           <label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
           <label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label>
-          <button {...(!reviewedOnSubject ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
+          <button {...(!reviewedOnSubject && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
             () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></div>}
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
@@ -171,6 +182,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{verdictText(d.verdict)}</strong> by {d.actor_email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /><TeamLabel view={d.team_label} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.for_owner && decidable && <p>You act for the organization owner, who is the approver here. You record this verdict for the owner, and the decision names the owner and you.</p>}
+        {askResolver && <p>{openCount === 1 ? `1 unresolved blocking finding stops this plan approval: ask the project approver${raiserCan ? " or the member who raised it" : ""} to resolve it.`
+          : `${openCount} unresolved blocking findings stop this plan approval: ask the project approver to resolve each finding${raiserCan ? ", or a member who raised one to resolve that one" : ""}.`}</p>}
         {decides && decidable && (
           <p>{needsReview && !reviewOverride && <span>{oneCase ? "No independent review of this exact content is recorded: record one first." : "You contributed to this content: a review by another member is required first."} </span>}
             {needsReview && reviewOverride && !twoOverrides && <span>{oneCase ? "No independent review of this exact content" : "You contributed to this content; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}

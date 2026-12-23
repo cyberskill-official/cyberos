@@ -27,10 +27,15 @@
 // why (`first_bad_seq_bound` when the entry is only a bound), the warnings an operator must see (backups by name, counts;
 // retention_pinned included, with the retention's default settings, as the nightly job raises it), and the count of backups made
 // before migration 0149, which the check skips; never an entry's content. null only when the release named has no GOD record.
+// The operator's upgrade report (T-DIST01-13; revision v0.36, DEC-544): with --upgrade-report, the diagnostics print the outcome of the
+// report word for word with its finished_at. They say whether the report is still the last known change, or name each condition that
+// fails (reportConditions). They never say which application serves now: they do not read the hosting, and a promotion or a rollback by
+// hand leaves no trace in the database.
 import { readAppliedMigrations } from "./apply.mjs";
 import { breakText, checkGodRecord, warningText } from "./god-anchor.mjs";
 import { mailStatusText } from "./notices.mjs";
-import { configDigest, secretFindings } from "./report.mjs";
+import { releaseName } from "./preflight.mjs";
+import { REPORT_FORMAT, configDigest, secretFindings } from "./report.mjs";
 import { verifyDatabase } from "./verify.mjs";
 
 export const DIAGNOSTICS_FORMAT = "cyberos/sdd-diagnostics/v1";
@@ -43,8 +48,40 @@ export class DiagnosticsError extends Error {
   constructor(message) { super(`diagnostics: ${message}`); this.name = "DiagnosticsError"; }
 }
 
+/** What the diagnostics say about the application that serves, with a report and without one. */
+export const SERVING_APPLICATION = "not known: diagnostics cannot see which application the hosting serves now";
+
+/** The upgrade report in `text`; throws DiagnosticsError with the reason when it is not an upgrade report of this installer. A field
+ *  that only a condition reads may be missing (a report of an older installer): that condition then fails. */
+export function parseUpgradeReport(text) {
+  const refuse = (why) => { throw new DiagnosticsError(`--upgrade-report is not an upgrade report of this installer: ${why}`); };
+  let r;
+  try { r = JSON.parse(text); } catch { refuse("the file is not JSON"); }
+  if (!r || typeof r !== "object" || Array.isArray(r)) refuse("the file does not hold one JSON object");
+  if (r.format !== REPORT_FORMAT) refuse(`its format is not ${REPORT_FORMAT}`);
+  if (r.mode !== "upgrade") refuse("its mode is not upgrade");
+  for (const f of ["outcome", "finished_at"]) if (typeof r[f] !== "string" || !r[f]) refuse(`it has no ${f}`);
+  return r;
+}
+
+/** The four conditions under which a report is still the last known change (plan section 6, DIST-04), each with the sentence for its
+ *  failure. `now` is what this run read: {release, schemaVersion, configurationDigest, recoveryFlagOn}. */
+const reportConditions = (report, now) => [
+  { ok: Boolean(report.release?.version) && releaseName(report.release) === now.release, fails: `the release of the report is not the release named (${now.release})` },
+  { ok: report.schema_version === now.schemaVersion, fails: `the last migration of the database (${now.schemaVersion}) is not the schema version of the report` },
+  { ok: report.configuration_digest === now.configurationDigest, fails: "the configuration digest is not the digest of the report" },
+  { ok: report.recovery_flag_on === now.recoveryFlagOn, fails: `the recovery flag is ${now.recoveryFlagOn ? "on" : "off"}, not as the report left it` },
+];
+
+/** What the diagnostics print of an upgrade report. */
+function upgradeReportView(report, now) {
+  const failed = reportConditions(report, now).filter((c) => !c.ok).map((c) => c.fails);
+  return { outcome: report.outcome, finished_at: report.finished_at, last_known_change: failed.length === 0,
+    statement: failed.length === 0 ? "this report is still the last known change of the installation" : `this report is not the last known change of the installation: ${failed.join("; ")}` };
+}
+
 /** The diagnostics object, from `db` (inside readOnly for a live database) and the release the installation runs. */
-export async function diagnose(db, { manifest, migrations, catalog, values, signIn, godStore, godIdentity }) {
+export async function diagnose(db, { manifest, migrations, catalog, values, signIn, godStore, godIdentity, upgradeReport = null }) {
   const applied = await readAppliedMigrations(db);
   const checks = await verifyDatabase(db, { migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL, firstOwnerRequired: false });
   const enabled = Number((await db.query(`select count(*)::int as n from public.profiles where enabled`)).rows[0]?.n ?? 0);
@@ -70,6 +107,9 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
   const ownerRecovery = hasRecovery ? (await db.query(`select public.owner_recovery_status() as s`)).rows[0]?.s ?? null : null;
   const hasMail = (await db.query(`select to_regprocedure('public.mail_status()') is not null as present`)).rows[0]?.present;
   const emailNotices = hasMail ? mailStatusText((await db.query(`select public.mail_status() as s`)).rows[0]?.s) : null;
+  const schemaVersion = applied.length ? applied[applied.length - 1].version : "none";
+  const configurationDigest = configDigest(values);
+  const recoveryFlagOn = upgradeReport ? Number((await db.query(`select count(*)::int as n from public.maintenance_windows where ended_at is null`)).rows[0]?.n ?? 0) > 0 : null;
   let godRecord = null;
   let r = null;
   if (releaseHasGodRecord(migrations)) {
@@ -115,8 +155,10 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
     format: DIAGNOSTICS_FORMAT,
     release_named: { version: manifest.version, candidate: Boolean(manifest.candidate), ...(manifest.candidate ? { candidate_number: manifest.candidate_number } : {}), schema_version: manifest.schema_version },
     installed_release: "not recorded by the installation; the migrations check compares the database with the release named",
-    schema_version: applied.length ? applied[applied.length - 1].version : "none",
-    configuration_digest: configDigest(values),
+    schema_version: schemaVersion,
+    configuration_digest: configurationDigest,
+    serving_application: SERVING_APPLICATION,
+    upgrade_report: upgradeReport ? upgradeReportView(upgradeReport, { release: releaseName(manifest), schemaVersion, configurationDigest, recoveryFlagOn }) : null,
     checks,
     owner_recovery: ownerRecovery,
     email_notices: emailNotices,

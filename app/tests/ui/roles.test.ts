@@ -42,7 +42,7 @@ describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
   // REQ-DAY-07 (review of PR #593, L-5): help's words for a role are the declared acts, by screen, and nothing else
   it("what a role does is built from the primary-action table, the stages and the other acts: each act and each screen named is declared", () => {
     const acts = (id: string) => ROLES.find((r) => r.id === id)!.does;
-    expect(acts("project-approver")).toBe("On Revision: Approve this plan. On Delivery: Accept this delivery. On Capabilities and releases: Record the reconciliation. On Package: Open the revision to decide; Resume external work; Open the delivery to decide; Pause external work. On Project: Add or remove members and pause AI assistance.");
+    expect(acts("project-approver")).toBe("On Revision: Approve this plan; Resolve the finding. On Delivery: Accept this delivery. On Capabilities and releases: Record the reconciliation. On Package: Open the revision to decide; Resume external work; Open the delivery to decide; Pause external work. On Project: Add or remove members and pause AI assistance.");
     expect(acts("organization-owner")).toBe("On Capabilities and releases: Record a release. On Organization: Admit the first person waiting; Create a project and choose its approver; Designate the evidence reviewer.");
     expect(acts("evidence-reviewer")).toBe("On Delivery: Record the next assessment or proof. On Package: Open the delivery.");
     expect(acts("approver-work-reviewer")).toBe("On Revision: Record the review. On Delivery: Record review.");
@@ -52,6 +52,7 @@ describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
       }
     for (const r of ROLES.filter((x) => x.id !== "rule-override")) expect(r.does, r.id).toMatch(/^On [A-Z]/);
     for (const s of Object.values(STAGES)) if (s.action) expect(ROLES.map((r) => r.does).join(" ")).toContain(s.action);
+    expect(acts("member")).toContain("Record the review; Resolve the finding; Export the handoff.");   // the finding that the member raised
     expect(acts("member")).toMatch(/On Package: Write the first revision; Open the revision; Submit a delivery; Submit a new version\./);
     for (const r of ROLES) expect(r.does, r.id).not.toMatch(/The next step of the stage/);   // the row's words point to the list; a role names the acts
     expect(PRIMARY_ACTIONS.filter((r) => /STAGES|\([A-Z]+\)/.test(r.action ?? ""))).toEqual([]);   // help shows the row to a person

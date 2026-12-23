@@ -90,6 +90,8 @@ function stageOnly(f: StageFacts): StageStatement {
   return d.assessmentOpen ? review() : at("delivery-acceptance", { screen: "delivery", id: d.id });
 }
 
+/** The package's Work tab, where the approver resumes external work: the one place that knows its address (targetHref, groupQueue). */
+const workTab = (packageHref: string) => `${packageHref}?tab=work`;
 /** The address of a stage's target on the package's screens (the new-revision form and the work are parts of the package screen). */
 export function targetHref(projectId: string, packageId: string, t: Target): string {
   const base = `/projects/${projectId}/packages/${packageId}`;
@@ -98,7 +100,7 @@ export function targetHref(projectId: string, packageId: string, t: Target): str
     case "delivery": return `${base}/deliveries/${t.id}`;
     case "new-delivery": return `${base}/deliveries/new`;
     case "new-revision": return `${base}#new-revision`;
-    case "work": return `${base}?tab=work`;
+    case "work": return workTab(base);
   }
 }
 
@@ -123,14 +125,15 @@ export const QUEUE_KINDS = {
   proposal: { group: "your turn", act: "Apply or discard the proposal" },
   blockers: { group: "your turn", act: "Clear the readiness blockers" },
   admission: { group: "your turn", act: "Admit the person waiting" },
+  // revision v0.35 (DEC-541, REQ-J01-06): the project approver resumes the work, or resolves what stops the plan approval
+  paused: { group: "your turn", act: "Resume external work" },
+  blocked: { group: "your turn", act: "Resolve the blocking findings" },
   // revision v0.26.8 (REQ-GOD-09, REQ-J01-06): an override act that waits for this person's approval; it names no project
   god_act: { group: "your turn", act: "Decide on the override act" },   // true also for an act that is out of date (review 2 M-1 of batch D2)
   deliver: { group: "in progress", act: "Hand off or deliver the approved work" },
   review_recorded: { group: "for your information", act: "A review was recorded" },
   assessment: { group: "for your information", act: "An assessment was recorded" },
   finding: { group: "for your information", act: "A finding was raised" },
-  paused: { group: "for your information", act: "External work was paused" },
-  blocked: { group: "for your information", act: "Work is blocked" },
 } as const satisfies Record<string, { group: QueueGroup; act: string }>;
 export type QueueKind = keyof typeof QUEUE_KINDS;
 /** The detail of an admission item whose person's admission ended (DB1-9; markEndedAdmissions in @/domain/membership sets it). */
@@ -169,7 +172,9 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
     const k = QUEUE_KINDS[w.kind as QueueKind];
     if (!k) { out["for your information"].push({ kind: w.kind, href: w.href, at: w.at, act: w.label, sentence: w.label }); return; }
     const b = w as QueueItem & Partial<Building>;
-    out[k.group].push({ kind: w.kind, href: w.href, at: w.at, act: queueAct(w.kind as QueueKind, w.detail), subject: w.subject ?? w.label,
+    // work can be paused in every stage, and only the Work tab marks Resume as primary in every stage (AC-66)
+    const href = w.kind === "paused" && w.href ? workTab(w.href) : w.href;
+    out[k.group].push({ kind: w.kind, href, at: w.at, act: queueAct(w.kind as QueueKind, w.detail), subject: w.subject ?? w.label,
       sentence: queueSentence(w.kind as QueueKind, { subject: w.subject ?? w.label, project, since: since(w.at), detail: w.detail }),
       ...(w.team_case ? { team_case: w.team_case } : {}),
       // the "deliver" item during "Approved, being built": the latest handoff and progress report (REQ-DAY-03; 0136)
@@ -225,11 +230,14 @@ export const PRIMARY_ACTIONS: PrimaryRow[] = [
   { screen: "discovery", viewer: "member", when: "no question is open, a proposal waits", action: "Apply to draft, else load the newest AI proposal, else discard the first" },
   { screen: "package", viewer: "member", when: "the stage's actor", action: "The next step of the stage, as the list of stages says" },
   { screen: "package", viewer: "member", when: "another person takes the next step", action: null },
+  { screen: "package", viewer: "project approver", when: "external work is paused, on the Work tab", action: "Resume external work" },
   { screen: "revision", viewer: "member", when: "draft", action: "Mark ready for plan approval" },
   { screen: "revision", viewer: "member", when: "draft, no contribution declared", action: "Declare the contribution" },
   { screen: "revision", viewer: "member", when: "draft, content missing", action: "Write a new revision" },
   { screen: "revision", viewer: "member", when: "ready, no review recorded on this content", action: "Record the review" },
-  { screen: "revision", viewer: "project approver", when: "ready", action: "Approve this plan" },
+  { screen: "revision", viewer: "member", when: "ready, or a draft whose readiness checks are overridden, and a blocking finding that you raised is open", action: "Resolve the finding" },
+  { screen: "revision", viewer: "project approver", when: "ready, or a draft whose readiness checks are overridden", action: "Approve this plan" },
+  { screen: "revision", viewer: "project approver", when: "ready, or a draft whose readiness checks are overridden, and a blocking finding is open", action: "Resolve the finding" },
   // Gate 1 refuses while the approver's own contribution has no review by another member: the screen says so and marks nothing
   { screen: "revision", viewer: "project approver", when: "ready, you contributed and no other member reviewed it", action: null },
   { screen: "revision", viewer: "member", when: "approved (the project approver included)", action: "Export the handoff" },

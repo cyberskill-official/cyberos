@@ -23,6 +23,10 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await page.getByLabel("Delivered version (commit id or other exact reference)").fill("impl/first-wave@e2e0005");
   await page.getByLabel("Tool used (recorded, never attribution)").fill("synthetic tool");
   for (const [i, c] of ["AC-1", "AC-2"].entries()) await page.getByPlaceholder("what was observed").nth(i).fill(`${c} observed in the smoke`);
+  // no result is chosen for the person (DEC-546): a summary with no result is refused, and the person chooses each one
+  await page.getByRole("button", { name: "Submit the delivery" }).click();
+  await expect(page.getByText("Not submitted: choose a result for AC-1, AC-2.")).toBeVisible();
+  for (const c of ["AC-1", "AC-2"]) await page.getByLabel(`result for ${c}`, { exact: true }).selectOption("pass");
   await harness.shot(page, "result-form-filled");
   await page.getByRole("button", { name: "Submit the delivery" }).click();   // T-UX01-07
   await expect(page.getByRole("heading", { level: 1, name: "Smoke delivery" })).toBeVisible();

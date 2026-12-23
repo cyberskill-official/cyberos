@@ -34,8 +34,9 @@ describe("home: complete queues (AC-47)", () => {
     expect(html).toContain("approved a plan (");
     expect(html).not.toMatch(/gate1[ _]approve|submit_delivery/);
     // one sentence per item, composed from the view's values (T-UX01-04, REQ-J01-06)
-    expect(html).toContain('<a href="/projects/p1/packages/k1/revisions/r1">Work is blocked: P — revision #1 (1 unresolved blocking finding; the raiser or you resolve each) in Project.</a>');
+    expect(html).toContain('<a href="/projects/p1/packages/k1/revisions/r1">Resolve the blocking findings: P — revision #1 (1 unresolved blocking finding; the raiser or you resolve each) in Project.</a>');
     expect(html).not.toContain("Ready for your Gate 1 decision");
+    expect(html).not.toContain("<h2>For your information</h2>");   // the blocked revision waits in "your turn" (revision v0.35)
   });
   it("links a run awaiting a proof to the delivery page that names it (REQ-J05-08)", async () => {
     const html = renderToStaticMarkup(await Home({}));

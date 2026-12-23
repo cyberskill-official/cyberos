@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
   declarations: Array<{ id: string; email: string; role: string; agent_label: string | null }>;
-  evidence: Array<{ id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
+  evidence: Array<{ id: string; criterion_id: string; result: string; result_schema?: number | null; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
   /** 0132 (review H-1): the own-contribution review condition as the gate applies it by the case (review_condition_met) */
   review_condition_met: boolean;

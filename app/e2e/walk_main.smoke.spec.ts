@@ -124,6 +124,7 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await page.getByLabel("Delivered version (commit id or other exact reference)").fill("impl/ux-round@walk0001");
   await page.getByLabel("Tool used (recorded, never attribution)").fill("synthetic tool");
   for (const [i, c] of ids.entries()) await page.getByPlaceholder("what was observed").nth(i).fill(`${c} observed in the walk-through`);
+  for (const c of ids) await page.getByLabel(`result for ${c}`, { exact: true }).selectOption("pass");   // the form chooses none (DEC-546)
   await observe(page, "developer", "submit-form-filled", true);
   await page.getByRole("button", { name: "Submit the delivery" }).click();   // T-UX01-07
   await expect(page.getByRole("heading", { level: 1, name: "Walk delivery" })).toBeVisible();

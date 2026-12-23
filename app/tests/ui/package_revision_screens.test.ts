@@ -4,6 +4,8 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ReactElement } from "react";
 import { boot, as, state, serverMock } from "../api/_harness";
 import { U } from "../db";
@@ -11,7 +13,9 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
+import { QUEUE_KINDS, STAGES, groupQueue, primaryAction, type QueueView } from "@/ui/steps";
 import { REVISION_STATUSES, revisionStatusText, type RevisionStatus } from "@/ui/revisionStatus";
+import { overrideByAct } from "../god-override-step";
 import { wordingProblems } from "../../e2e/support/wording";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -77,6 +81,76 @@ describe("package and revision screens (PGlite)", () => {
     expect(primaries(html)).toEqual(["Record review"]);
   });
 
+  it("a ready revision with open blocking findings: the approver's primary action resolves the first one, then Approve (revision v0.35, AC-66)", async () => {
+    const findings = JSON.stringify([{ severity: "non_blocking", text: "a typo" }, { severity: "blocking", text: "no tests" }, { severity: "blocking", text: "no plan" }]);
+    const rv = await q("record_review", [rev.revision_id, rev.content_sha256, "read it", findings, 2, U.demo, rid()]);
+    // the control marked primary is the one beside this finding
+    const marked = (html: string) => /<li>(\d+)\. \[blocking\] (?:(?!<li>).)*data-primary-action="true"/.exec(html)?.[1];
+    as(U.stephen);
+    let html = await revisionPage();
+    expect(primaries(html)).toEqual(["Resolve the finding"]);
+    expect(marked(html)).toBe("2");
+    expect(html).toMatch(/Approve this plan .* \(Gate 1\)<\/button>/);   // still on the screen, not primary: the gate refuses it now
+    await q("resolve_review_finding", [rv.review_id, 2, "tests added", U.stephen, rid()]);
+    html = await revisionPage();
+    expect(primaries(html)).toEqual(["Resolve the finding"]);
+    expect(marked(html)).toBe("3");
+    await q("resolve_review_finding", [rv.review_id, 3, "plan added", U.stephen, rid()]);
+    expect(primaries(await revisionPage())).toEqual([expect.stringMatching(/^Approve this plan .* \(Gate 1\)$/)]);   // the open non-blocking one stops nothing
+  });
+
+  it("a paused package with no delivery: the approver's primary action resumes external work on both tabs (revision v0.35, AC-66)", async () => {
+    const other = (await q("create_package", [state.project, "Paused package", U.demo, rid()])).package_id as string;
+    const r = await q("create_revision", [other, null, content, U.demo, rid()]);
+    await q("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await q("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+    await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), null]);
+    await q("set_authorization", [other, "paused", "quiet", U.stephen, rid()]);
+    as(U.stephen);
+    for (const tab of [undefined, "work"]) {
+      const html = renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: other }), searchParams: Promise.resolve({ tab }) }));
+      expect(primaries(html)).toEqual([STAGES.paused.action]);
+    }
+  });
+
+  // review H-1 of 5e54b4d33: a pause is possible in every stage, so the item opens the Work tab, and Resume is its one primary act
+  it("a paused package in another stage: the paused item opens the Work tab, and Resume is its one primary action", async () => {
+    const R = "00000000-0000-4000-8000-0000000000e7";
+    await state.db!.exec(`insert into users (id, email, admitted_at) values ('${R}', 'paused.reviewer@example.test', now())`);
+    await q("add_member", [state.project, R, U.stephen, rid()]);
+    await q("designate_evidence_reviewer", [state.project, R, U.stephen, rid()]);
+    const paused = async (title: string, stage: "drafting" | "plan-approval" | "delivery-review") => {
+      const id = (await q("create_package", [state.project, title, U.demo, rid()])).package_id as string;
+      const r = await q("create_revision", [id, null, content, U.demo, rid()]);
+      if (stage !== "drafting") {
+        await q("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+        await q("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+      }
+      if (stage === "delivery-review") {
+        await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), null]);
+        await q("submit_delivery", [id, null, "Paused delivery", r.revision_id, r.content_sha256, "commit h1", null, "tool", JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+          JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok" }]), null, U.demo, rid()]);
+      }
+      await q("set_authorization", [id, "paused", "quiet", U.stephen, rid()]);
+      return id;
+    };
+    for (const stage of ["drafting", "plan-approval", "delivery-review"] as const) {
+      const id = await paused(`Paused in ${stage}`, stage);
+      const items = groupQueue(await q("resume_view", [U.stephen]) as QueueView, () => "")["your turn"];
+      const url = new URL(items.find((x) => x.kind === "paused" && x.subject === `Paused in ${stage}`)!.href!, "http://app");
+      expect(url.pathname).toBe(`/projects/${state.project}/packages/${id}`);
+      const screen = async (tab?: string) => renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: id }), searchParams: Promise.resolve({ tab }) }));
+      as(U.stephen);
+      const html = await screen(url.searchParams.get("tab") ?? undefined);
+      expect(stageOf(html)?.[0], stage).toBe(stage);
+      expect(primaries(html), stage).toEqual([QUEUE_KINDS.paused.act]);
+      expect(html).toMatch(/aria-label="Work tab">/);   // the tab with the control is the one shown
+      // another person keeps the act of the stage, also on the Work tab
+      as(stage === "delivery-review" ? R : U.demo);
+      expect(primaries(await screen("work")), stage).toEqual({ drafting: ["Open the revision"], "plan-approval": [], "delivery-review": ["Open the delivery"] }[stage]);
+    }
+  });
+
   it("an approved revision: the stage moves on everywhere, and exporting the handoff is the member's primary action", async () => {
     await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), null]);
     as(U.demo);
@@ -117,6 +191,165 @@ describe("package and revision screens (PGlite)", () => {
     for (const status of REVISION_STATUSES) {
       expect(seen[status], status).toContain(heading(status, status === "superseded" ? 1 : n));
       expect(h1Words(seen[status]), status).toEqual([]);
+    }
+  });
+});
+
+// review M-2 of 5e54b4d33 (REQ-J03-06): the Gate 1 approval is the primary act only while the guard has no open blocking finding. The
+// screen reads the count of revision_view; the view, the guard and the queue read open_blocking_findings. Each case holds them together.
+describe("open blocking findings on the revision screen agree with Gate 1", () => {
+  const FORMER = "00000000-0000-4000-8000-0000000000e8";   // raised a finding, then left the project
+  const OTHER = "00000000-0000-4000-8000-0000000000e9";    // a member who raised nothing and does not approve
+  const APPROVE = /^Approve this plan .* \(Gate 1\)$/;
+  const db = () => state.db!;
+  beforeAll(async () => {
+    await boot();
+    await db().exec(`insert into users (id, email, admitted_at) values ('${FORMER}', 'former.reviewer@example.test', now()), ('${OTHER}', 'other.member@example.test', now())`);
+    await q("add_member", [state.project, OTHER, U.stephen, rid()]);
+    // GOD holders who are not the approver: each records the verdict for the organization owner, who is the approver (D-083)
+    for (const h of [U.outsider, FORMER]) await db().query(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [h, U.stephen]);
+  });
+  const two = [{ severity: "blocking", text: "no tests" }, { severity: "blocking", text: "no plan" }];
+  const ready = async (title: string) => {
+    const pkg = (await q("create_package", [state.project, title, U.demo, rid()])).package_id as string;
+    const r = await q("create_revision", [pkg, null, content, U.demo, rid()]);
+    await q("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await q("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+    return { pkg, title, id: r.revision_id as string, sha: r.content_sha256 as string };
+  };
+  type Ready = Awaited<ReturnType<typeof ready>>;
+  const review = async (r: Ready, findings: unknown[], by: string = U.demo) => (await q("record_review", [r.id, r.sha, "read it", JSON.stringify(findings), 0, by, rid()])).review_id as string;
+  /** What the guard answers this person now; the verdict is rolled back. */
+  const verdict = async (r: Ready, person: string, override: string | null = null): Promise<string> => {
+    await db().exec("begin");
+    try { return await q("gate1_approve", [r.id, r.sha, person, rid(), override]).then(() => "approved", (e: Error) => e.message); } finally { await db().exec("rollback"); }
+  };
+  /** The screen of one person, held against the guard (the count and the verdict) and the approver's queue. */
+  const screen = async (r: Ready, person: string, open: number) => {
+    const html = await (async () => { as(person); return renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: r.pkg, revisionId: r.id }) })); })();
+    const view = await q("revision_view", [r.id, person]) as { unresolved_blocking_findings: number; reviews: Array<{ items: Array<{ blocks_gate1: boolean }> }> };
+    const listed = view.reviews.flatMap((x) => x.items).filter((f) => f.blocks_gate1).length;
+    expect((await db().query<{ n: number }>("select unresolved_blocking_findings($1, $2) as n", [r.id, r.sha])).rows[0].n).toBe(open);
+    expect([view.unresolved_blocking_findings, listed]).toEqual([open, open]);
+    const answer = await verdict(r, person);
+    expect(primaries(html).some((p) => APPROVE.test(p)), answer).toBe(answer === "approved");
+    if (open > 0 && person !== U.demo && person !== OTHER) expect(answer).toContain(`[C-10]`);
+    const queue = groupQueue(await q("resume_view", [U.stephen]) as QueueView, () => "")["your turn"].filter((x) => x.href?.endsWith(`/revisions/${r.id}`) && (x.kind === "blocked" || x.kind === "decide"));
+    expect(queue.map((x) => x.kind)).toEqual([open > 0 ? "blocked" : "decide"]);
+    expect(primaries(html).length, "at most one primary mark").toBeLessThanOrEqual(1);
+    return { primary: primaries(html), ask: /<p>(\d+ unresolved blocking[^<]*)<\/p>/.exec(html)?.[1] ?? null, resolves: html.split(">Resolve the finding</button>").length - 1 };
+  };
+  const ask = (n: number, raiserHere = true) => (n === 1 ? "1 unresolved blocking finding stops this plan approval: ask the project approver" + (raiserHere ? " or the member who raised it" : "") + " to resolve it."
+    : `${n} unresolved blocking findings stop this plan approval: ask the project approver to resolve each finding` + (raiserHere ? ", or a member who raised one to resolve that one." : "."));
+
+  it("two open findings: a GOD holder who is not the approver sees no primary act, and one sentence says who resolves them", async () => {
+    const r = await ready("Two open"); const rv = await review(r, two);
+    expect(await screen(r, U.outsider, 2)).toEqual({ primary: [], ask: ask(2), resolves: 0 });
+    await expect(q("resolve_review_finding", [rv, 1, "tests added", U.outsider, rid()])).rejects.toThrow(/C-06-membership/);
+    // another member reads the same sentence, and the server refuses that person for the reason that it gives
+    expect(await screen(r, OTHER, 2)).toEqual({ primary: [], ask: ask(2), resolves: 0 });
+    await expect(q("resolve_review_finding", [rv, 1, "tests added", OTHER, rid()])).rejects.toThrow(/only the approver or the member who raised a finding resolves it/);
+    // the first one is the primary act of the approver, and of the person who raised them, who gives no verdict (REQ-UI-03 (3))
+    expect(await screen(r, U.stephen, 2)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 2 });
+    expect(await screen(r, U.demo, 2)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 2 });
+    expect(primaryAction("revision", "member", "ready, or a draft whose readiness checks are overridden, and a blocking finding that you raised is open")).toBe("Resolve the finding");
+    await q("resolve_review_finding", [rv, 1, "tests added", U.demo, rid()]);
+    expect(await screen(r, U.outsider, 1)).toEqual({ primary: [], ask: ask(1), resolves: 0 });
+    await q("resolve_review_finding", [rv, 2, "plan added", U.stephen, rid()]);
+    for (const person of [U.outsider, U.stephen]) expect(await screen(r, person, 0)).toEqual({ primary: [expect.stringMatching(APPROVE)], ask: null, resolves: 0 });
+    expect(await screen(r, U.demo, 0)).toEqual({ primary: [], ask: null, resolves: 0 });
+  });
+
+  it("a finding on an older text stops nothing", async () => {
+    const r = await ready("Older text");
+    await db().query(`insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, findings, blocking_count, examined) values ($1, $2, $3, $4, $5, 1, 'the older text')`,
+      [r.id, state.project, U.demo, "0".repeat(64), JSON.stringify([two[0]])]);
+    for (const person of [U.outsider, U.stephen]) expect((await screen(r, person, 0))).toMatchObject({ primary: [expect.stringMatching(APPROVE)], ask: null });
+  });
+
+  it("the person who raised a finding and is no longer a member cannot resolve it, and the screen says so", async () => {
+    const r = await ready("Former member");
+    await q("add_member", [state.project, FORMER, U.stephen, rid()]);
+    const rv = await review(r, [two[0]], FORMER);
+    await q("remove_member", [state.project, FORMER, U.stephen, rid()]);
+    await expect(q("resolve_review_finding", [rv, 1, "tests added", FORMER, rid()])).rejects.toThrow(/C-06-membership/);
+    // the sentence names no person who left: only the approver can resolve this one
+    for (const person of [FORMER, U.outsider, OTHER]) expect(await screen(r, person, 1)).toEqual({ primary: [], ask: ask(1, false), resolves: 0 });
+    // a second finding, by a current member: each part of the sentence is true, and the member resolves their own finding only
+    const own = await review(r, [two[1]]);
+    expect(await screen(r, U.outsider, 2)).toEqual({ primary: [], ask: ask(2), resolves: 0 });
+    expect(await screen(r, U.demo, 2)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 1 });
+    await q("resolve_review_finding", [own, 1, "plan added", U.demo, rid()]);
+    expect(await screen(r, U.demo, 1)).toEqual({ primary: [], ask: ask(1, false), resolves: 0 });
+  });
+
+  it("two findings of a person who left: the sentence names the approver only", async () => {
+    const r = await ready("Two of a former member");
+    await q("add_member", [state.project, FORMER, U.stephen, rid()]);
+    await review(r, two, FORMER);
+    await q("remove_member", [state.project, FORMER, U.stephen, rid()]);
+    expect(await screen(r, U.outsider, 2)).toEqual({ primary: [], ask: ask(2, false), resolves: 0 });
+  });
+
+  it("a GOD holder who is a member and can record the verdict has one primary mark, Approve, also with no review recorded", async () => {
+    const r = await ready("Holder and member");
+    await db().query(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [OTHER, U.stephen]);
+    expect(await screen(r, OTHER, 0)).toEqual({ primary: [expect.stringMatching(APPROVE)], ask: null, resolves: 0 });
+    await review(r, [two[0]], OTHER);
+    expect(await screen(r, OTHER, 1)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 1 });
+  });
+
+  // review M-1 of 4ce620677 (DEC-248 clause 2): open_blocking_findings is the one rule; the screen has no copy of its conditions
+  it("the screen selects the findings that stop Gate 1 by blocks_gate1 only", () => {
+    const src = readFileSync(join(__dirname, "../../src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx"), "utf8");
+    expect(src).toContain("const openItems = v.reviews.flatMap((r) => r.items.filter((f) => f.blocks_gate1).map(");
+    // "severity" is in the file four times: the type of an item, the two values that the review form sends (blocking and
+    // non_blocking), and the display of a finding. The display is the one use that reads it, so a fifth use is a copy of the rule.
+    expect(src).toContain('[{f.severity.replace("_", "-")}]');
+    expect(src.match(/severity/g)).toHaveLength(4);
+  });
+  // review L-1 of 4ce620677: resolve_review_finding has no condition on the status, so the screen offers it wherever Gate 1 can be decided
+  it.each([["complete", content, "Mark ready for plan approval (Gate 1)"], ["with readiness blockers", JSON.stringify({ policy_version: "p1" }), "Write a new revision"]])(
+    "a draft %s that can be decided by a readiness override: who can resolve a finding has that one primary act and never reads whom to ask", async (_name, body, memberAct) => {
+    const pkg = (await q("create_package", [state.project, `Draft ${_name}`, U.demo, rid()])).package_id as string;
+    const d = await q("create_revision", [pkg, null, body, U.demo, rid()]);
+    const r: Ready = { pkg, title: `Draft ${_name}`, id: d.revision_id, sha: d.content_sha256 };
+    await q("declare_contribution", [r.id, U.demo, "authored", null, U.demo, rid()]);
+    if (!(await db().query(`select 1 from god_holders where user_id = $1 and effective_to is null`, [U.stephen])).rows.length) await q("grant_god", [U.stephen, U.stephen, rid()]);
+    const override = (await overrideByAct(q, [state.project, "C-10", "revision", r.id, r.sha, "readiness waived for the test", U.stephen, rid()])).override_id as string;
+    // a review of a draft exists only through an override act on the status; the row is what such an act leaves
+    const rv = (await db().query<{ id: string }>(`insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, findings, blocking_count, examined) values ($1, $2, $3, $4, $5, 1, 'the draft') returning id`,
+      [r.id, state.project, U.demo, r.sha, JSON.stringify([two[0]])])).rows[0].id;
+    const seen = async (person: string) => { as(person);
+      const html = renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: r.pkg, revisionId: r.id }) }));
+      expect(primaries(html).some((x) => APPROVE.test(x)) || primaries(html).some((x) => /^Approve this plan .* citing the override/.test(x))).toBe((await verdict(r, person, override)) === "approved");
+      return { primary: primaries(html), ask: /<p>(\d+ unresolved blocking[^<]*)<\/p>/.exec(html)?.[1] ?? null, resolves: html.split(">Resolve the finding</button>").length - 1 }; };
+    expect(await verdict(r, U.stephen, override)).toContain("[C-10]");
+    // help's table names the draft with the ready revision for these acts (review L-2 of b5fdd5bfc; REQ-DAY-07)
+    const when = "ready, or a draft whose readiness checks are overridden";
+    expect(primaryAction("revision", "project approver", `${when}, and a blocking finding is open`)).toBe("Resolve the finding");
+    expect(primaryAction("revision", "member", `${when}, and a blocking finding that you raised is open`)).toBe("Resolve the finding");
+    expect(primaryAction("revision", "project approver", when)).toBe("Approve this plan");
+    for (const person of [U.stephen, U.demo]) expect(await seen(person)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 1 });
+    expect(await seen(OTHER)).toEqual({ primary: [memberAct], ask: ask(1), resolves: 0 });
+    await q("resolve_review_finding", [rv, 1, "tests added", U.stephen, rid()]);
+    expect(await seen(U.stephen)).toEqual({ primary: [expect.stringMatching(/^Approve this plan .* citing the override/)], ask: null, resolves: 0 });
+    expect(await seen(U.demo)).toEqual({ primary: [memberAct], ask: null, resolves: 0 });
+  });
+
+  it("an out-of-date revision: the person who raised a finding has no primary mark on it", async () => {
+    const r = await ready("Out of date"); await review(r, [two[0]]);
+    const newer = await q("create_revision", [r.pkg, null, content, U.demo, rid()]);
+    await q("declare_contribution", [newer.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await q("mark_ready", [newer.revision_id, newer.content_sha256, U.demo, rid()]);
+    await q("gate1_approve", [newer.revision_id, newer.content_sha256, U.stephen, rid(), null]);
+    expect((await q("revision_view", [r.id, U.demo])).revision).toMatchObject({ out_of_date: true, status: "ready" });
+    for (const person of [U.demo, U.stephen, U.outsider]) {
+      as(person);
+      const html = renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: r.pkg, revisionId: r.id }) }));
+      expect(primaries(html)).toEqual([]);
+      expect(html).not.toContain("unresolved blocking");
+      expect(html).toContain("This revision cannot be approved");
     }
   });
 });

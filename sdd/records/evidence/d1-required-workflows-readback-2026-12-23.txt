@@ -1,0 +1,13 @@
+Read-back of d1-required-workflows-copy (PRG-4359), 2026-12-23 16:50:14 +07, source: GitHub API, run by the coordinator session.
+Command: gh api "repos/cyberskill-official/.github/contents/.github/workflows/<file>?ref=<ref>" -q .sha
+Output (file, ref, blob SHA):
+gate.yml e27b21ef2c5cf376f7a8af30b8b42254a9abc0d0 5ce0e12d06f67c4e959b76ededa8ff67bf10df3b
+gate.yml main 5ce0e12d06f67c4e959b76ededa8ff67bf10df3b
+review-evidence.yml e27b21ef2c5cf376f7a8af30b8b42254a9abc0d0 41a3d6f55a05c6a612a399d45956bbfd3771b699
+review-evidence.yml main 41a3d6f55a05c6a612a399d45956bbfd3771b699
+main of that repository = e27b21ef2c5cf376f7a8af30b8b42254a9abc0d0, 2026-12-23T09:27:18Z
+
+Compared with cyberos 051609fd0 by the implementer, command: git ls-tree -r 051609fd0 -- sdd/required-workflows
+sdd/required-workflows/gate.yml 5ce0e12d06f67c4e959b76ededa8ff67bf10df3b
+sdd/required-workflows/review-evidence.yml 41a3d6f55a05c6a612a399d45956bbfd3771b699
+Result: both files are equal.

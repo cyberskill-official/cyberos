@@ -8,13 +8,23 @@ import { Panel, sha } from "@/ui/Panel";
 import { refusal } from "@/ui/refusal";
 import { normCommit, placedRun, putStored, runPlaces, sameCommit } from "@/ui/outcomes";
 import { RunId } from "@/ui/RunId";
-import { parseResultFile, type ResultFill } from "@/handoff/result";
+import { RESULTS, parseResultFile, type ResultFill, type StoredResult } from "@/handoff/result";
 import { ZONE, badTimeRefusal, fromZoneInput, when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
-type Ev = { criterion_id: string; result: "pass" | "fail" | "not_run"; summary: string; check_ref: string; object_sha256: string; performer: string; observed_at: string };
+/** An evidence row of the form. result is "" until the person chooses one (DEC-546). */
+type Ev = { criterion_id: string; result: StoredResult | ""; summary: string; check_ref: string; object_sha256: string; performer: string; observed_at: string };
+/** What to do before the evidence can be submitted, or null: a summary needs a result (DEC-546) and a result needs a summary. A row
+ *  with neither is not submitted. */
+export function incompleteEvidence(ev: ReadonlyArray<Pick<Ev, "criterion_id" | "result" | "summary">>): string | null {
+  const noResult = ev.filter((e) => e.summary.trim() && !e.result).map((e) => e.criterion_id);
+  const noSummary = ev.filter((e) => e.result && !e.summary.trim()).map((e) => e.criterion_id);
+  const todo = [...(noResult.length ? [`choose a result for ${noResult.join(", ")}`] : []),
+    ...(noSummary.length ? [`write a summary for ${noSummary.join(", ")}, or clear ${noSummary.length === 1 ? "its result" : "their results"}`] : [])];
+  return todo.length === 0 ? null : `${todo.join("; ")}.`;
+}
 export function SubmitForm({ projectId, packageId, revisionId, revisionSha, criteria, members, runs, actorId, delivery }: {
   projectId: string; packageId: string; revisionId: string; revisionSha: string; criteria: Array<{ id: string; text: string; check?: string }>;
   members: Array<{ user_id: string; email: string }>; runs: RunCandidate[]; actorId: string; delivery: { id: string; title: string; nextVersion: number } | null;
@@ -22,7 +32,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const router = useRouter();
   const [title, setTitle] = useState(""); const [outputRef, setOutputRef] = useState(""); const [outputSha, setOutputSha] = useState(""); const [tool, setTool] = useState(""); const [note, setNote] = useState("");
   const [decls, setDecls] = useState<Decl[]>([{ human_id: actorId, role: "contributor", agent_label: "" }]);
-  const [ev, setEv] = useState<Ev[]>(criteria.map((c) => ({ criterion_id: c.id, result: "pass", summary: "", check_ref: c.check ?? "", object_sha256: "", performer: "", observed_at: "" })));
+  const [ev, setEv] = useState<Ev[]>(criteria.map((c) => ({ criterion_id: c.id, result: "", summary: "", check_ref: c.check ?? "", object_sha256: "", performer: "", observed_at: "" })));
   const s = useActionStatus(router); const [sending, setSending] = useState(false); const send = useIntentSend();
   // busy also while the delivery page opens after a success, or LEAVE_MS at most (REC-AUDIT-006 review round 1, Q8)
   const { leaving, leave } = useLeaving(); const busy = sending || leaving;
@@ -54,7 +64,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
     setNamed(listed); setExtra(f.runs.filter((id) => !listed.includes(id)).join(", "));
     setEv((cur) => cur.map((e) => { const x = f.evidence.find((y) => y.criterion_id === e.criterion_id); return x ? { ...e, result: x.result, summary: x.summary } : e; }));
     setFileAtts(Object.fromEntries(f.evidence.filter((x) => x.attachments.length > 0).map((x) => [x.criterion_id, x.attachments])));
-    setImported(`Filled from ${file.name}. Check every field, declare who is accountable, attach the files it names (with performer and observation time), then submit.`);
+    const incomplete = incompleteEvidence(f.evidence);
+    setImported(`Filled from ${file.name}. Check every field, declare who is accountable, attach the files it names (with performer and observation time), then submit.${incomplete ? ` Before you submit: ${incomplete}` : ""}`);
   }
   const toggleRun = (id: string, on: boolean) => setNamed((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)));
   // Stage → upload → bind (spec section 7 steps 1-2; REC-AUDIT-004 F-052): the digest is computed here, the bytes go straight to
@@ -85,6 +96,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   }
   async function submit() {
     s.begin();
+    const incomplete = incompleteEvidence(ev);
+    if (incomplete) { s.fail(`Not submitted: ${incomplete}`); return; }
     const badTime = ev.find((e) => e.summary.trim() && e.observed_at && !fromZoneInput(e.observed_at));
     if (badTime) { s.fail(badTimeRefusal(badTime.criterion_id)); return; }
     setSending(true);
@@ -148,7 +161,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
           {ev.map((e, i) => (
             <tr key={e.criterion_id}>
               <td title={criteria[i]?.text}>{e.criterion_id}</td>
-              <td><select aria-label={`result for ${e.criterion_id}`} value={e.result} onChange={(x) => setE(i, { result: x.target.value as Ev["result"] })}><option value="pass">pass</option><option value="fail">fail</option><option value="not_run">not run</option></select></td>
+              <td><select aria-label={`result for ${e.criterion_id}`} value={e.result} onChange={(x) => setE(i, { result: x.target.value as Ev["result"] })}><option value="">choose a result</option>{RESULTS.map((r) => <option key={r.stored} value={r.stored}>{r.words}</option>)}</select></td>
               <td><input aria-label={`summary for ${e.criterion_id}`} value={e.summary} onChange={(x) => setE(i, { summary: x.target.value })} placeholder="what was observed" /></td>
               <td><input aria-label={`check for ${e.criterion_id}`} value={e.check_ref} onChange={(x) => setE(i, { check_ref: x.target.value })} /></td>
               <td>
@@ -163,7 +176,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
               </td>
             </tr>))}
         </tbody></table>
-        <p><small>Rows without a summary are not submitted; a criterion without evidence stays listed as a blocker.</small></p>
+        <p><small>Give each criterion both a result and a summary, or neither. A row with neither is not submitted; to clear a result, select &quot;choose a result&quot;. A criterion without evidence stays listed as a blocker.</small></p>
       </Panel>
       <Panel title="5. Note and submit">
         <textarea aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} className="app-w-full" />
