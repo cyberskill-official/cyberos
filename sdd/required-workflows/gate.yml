@@ -274,7 +274,7 @@ jobs:
             echo "app=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the app checks"; exit 0
           fi
           # shellcheck disable=SC2337 # this step does not set pipefail
-          if git diff --ignore-submodules=none --name-only "$base" HEAD | grep -qE '^(app/|sdd/required-workflows/gate\.yml$)'; then
+          if git diff --ignore-submodules=none --no-renames --name-only "$base" HEAD | grep -qE '^"?(app/|sdd/required-workflows/gate\.yml"?$)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"; echo "skipped: no app/ change since $base"

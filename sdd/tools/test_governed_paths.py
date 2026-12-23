@@ -1651,7 +1651,7 @@ def gate_text(text, copy):
             if line == "# No concurrency group (plan §31 item 1)." or line == SKIP_DOTGITHUB:
                 continue
             line = line.replace("if: always() && github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself",
-                                "if: always()").replace(r"sdd/required-workflows/gate\.yml$", r"\.github/workflows/sdd-gate\.yml$")
+                                "if: always()").replace(r'sdd/required-workflows/gate\.yml"?$', r'\.github/workflows/sdd-gate\.yml"?$')
         out.append(line)
     return out
 
@@ -1670,6 +1670,33 @@ class RequiredWorkflowCopy(unittest.TestCase):
         copy = self.COPY.read_text(encoding="utf-8")
         self.assertNotEqual(gate_text(copy, True), gate_text(src.replace("timeout-minutes:", "timeout-minutes: 1 #", 1), False))
         self.assertNotEqual(gate_text(copy.replace(SKIP_DOTGITHUB + "\n", "", 1) + "    if: false\n", True), gate_text(src, False))
+
+    def test_the_app_checks_run_for_each_change_of_app(self):   # review 2 of D1, M-1
+        """The step that decides if the app checks run, as each workflow writes it, over a commit in a test repository."""
+        for path, own in ((self.SRC, ".github/workflows/sdd-gate.yml"), (self.COPY, "sdd/required-workflows/gate.yml")):
+            step = path.read_text(encoding="utf-8").split("- name: Did the change touch app/ or this workflow?\n", 1)[1]
+            lines = step.split("        run: |\n", 1)[1].split("\n")
+            script = "\n".join(l[10:] for l in lines[:next(i for i, l in enumerate(lines) if l and not l.startswith(" " * 10))])
+            with tempfile.TemporaryDirectory(prefix="sdd-gate-scope-") as d:
+                root = Path(d)
+                git(root, "init", "-q", "-b", "main")
+                for rel in ("app/lib/a.ts", "app/lib/\u00e9.ts", "docs/b.md", own):
+                    (root / rel).parent.mkdir(parents=True, exist_ok=True); (root / rel).write_text(f"{rel}\n" * 9, encoding="utf-8")
+                commit = lambda m: (git(root, "add", "-A"), git(root, "commit", "-q", "-m", m))
+                commit("base"); base = git(root, "rev-parse", "HEAD")
+                for name, change, want in (
+                        ("a move out of app/", lambda: git(root, "mv", "app/lib/a.ts", "docs/a.ts"), "true"),
+                        ("a move into app/", lambda: git(root, "mv", "docs/b.md", "app/b.md"), "true"),
+                        ("a name outside ASCII", lambda: (root / "app/lib/\u00e9.ts").write_text("x\n", encoding="utf-8"), "true"),
+                        ("the workflow itself", lambda: (root / own).write_text("x\n"), "true"),
+                        ("a document only", lambda: (root / "docs/b.md").write_text("x\n"), "false"),
+                        ("a document with a name outside ASCII", lambda: (root / "docs/\u00e9.md").write_text("x\n"), "false")):
+                    with self.subTest(name, workflow=path.name):
+                        git(root, "reset", "-q", "--hard", base); git(root, "clean", "-qfd"); change(); commit(name)
+                        out = root / ".git/out"; out.write_text("")
+                        subprocess.run(["bash", "-e", "-c", script], cwd=root, check=True, capture_output=True,
+                                       env={**os.environ, "EVENT": "pull_request", "PR_BASE": base, "PUSH_BEFORE": "", "GITHUB_OUTPUT": str(out)})
+                        self.assertEqual(out.read_text().strip(), f"app={want}")
 
     def test_each_job_of_the_copy_skips_the_dotgithub_repository(self):
         copy = self.COPY.read_text(encoding="utf-8")
