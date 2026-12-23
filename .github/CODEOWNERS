@@ -5,10 +5,10 @@
 # nothing until the ruleset protect-impl-first-wave requires code-owner review (REV-SDD-008 section 2 step 3, with its
 # DEC row first and a read-back after, DEC-122). From then, a pull request that changes /.github/ or
 # /sdd/required-workflows/ needs an approval by a code owner other than its author. The agent sessions' pull requests,
-# opened by cyberskill-agent, need Stephen's approval (Justin's or Ryan's as backup). Stephen's own pull requests need
-# Justin's or Ryan's (DEC-362).
-# Org owners Justin and Ryan are listed too, so a /.github/ or /sdd/required-workflows/ change is never blocked on
-# one account.
+# opened by cyberskill-agent, need Stephen's approval (Justin's, Ryan's or Quang's as backup). Stephen's own pull
+# requests need Justin's, Ryan's or Quang's (DEC-362).
+# Org owners Justin, Ryan and Quang (quang-luu-cyberskill, DEC-554) are listed too, so a /.github/ or
+# /sdd/required-workflows/ change is never blocked on one account.
 # Everywhere else review-evidence alone decides (sdd/sdd.toml [review]). cyberskill-agent is the agent account ([roles]
 # agent_account) and an exempt author. Its pull request passes review-evidence with no approval only when it is not
 # dangerous and each commit is its own signed commit (REQ-MERGE-01, REQ-MERGE-02). Each /.github/ path is dangerous, and
@@ -38,5 +38,5 @@
 # bypass list. GitHub does not stop that, and the grant's standing statement names the risk (baseline v0.11 R-74). The
 # scheduled alert of T-MERGE01-20 opens an issue for Stephen for each change of the rulesets, the owners, the members
 # and the repositories.
-/.github/ @zintaen @Justin-CyberSkill @Ryan-LT
-/sdd/required-workflows/ @zintaen @Justin-CyberSkill @Ryan-LT
+/.github/ @zintaen @Justin-CyberSkill @Ryan-LT @quang-luu-cyberskill
+/sdd/required-workflows/ @zintaen @Justin-CyberSkill @Ryan-LT @quang-luu-cyberskill

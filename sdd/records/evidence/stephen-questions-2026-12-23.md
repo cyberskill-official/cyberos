@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-553)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-555)
 
-This file gives nineteen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen). The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives twenty-two questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label, then two questions after the pilot of the paid runs in two more calls (the first gave a wrong result for run 4; the second corrected it, and Stephen answered it in his own words). The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -248,3 +248,47 @@ Options:
 - Từ chối: Lợi: văn bản v0.37 giữ nguyên. Hại: màn hình vẫn có thể nói sai "đã lưu"; văn bản vẫn trái với cách tính ngân sách AI đang xây, nên phải sửa mã theo văn bản (chi tiêu AI có thể vượt trần) hoặc dừng; lỗi hai bên chờ nhau vẫn còn.
 
 Answer: Duyệt (Recommended)
+
+## AskUserQuestion toolu_01BE6LFPoCu8kYmbz4itMpWq: shown 16:23:20, answered 16:24:03 +07 (09:23:20 and 09:24:03 UTC)
+
+Before it, at 16:22:00 +07, Stephen wrote "add this one as third owner" with a picture of the GitHub account quang-luu-cyberskill.
+
+### Question (Quang): DEC-554
+
+Bạn muốn quang-luu-cyberskill làm "owner thứ ba" theo nghĩa nào? Hiện nay danh sách người được duyệt các thay đổi nhạy cảm (quy trình kiểm tra tự động, ở repo cyberos và repo .github) đã có đủ ba người: bạn, Justin và Ryan. Vì vậy Quang sẽ là người thứ tư, trừ khi thay cho Ryan. Trên repo cyberos, tài khoản này đang chỉ có quyền Triage, và GitHub chỉ tính lượt duyệt của người có quyền Write trở lên, nên bạn cũng phải nâng quyền cho tài khoản đó. Lựa chọn nào cũng cần một lượt duyệt của Justin, Ryan hoặc bạn thì mới có hiệu lực, nên không tự gỡ chặn cho PR số 35 đang chờ.
+
+Options:
+
+- Thêm làm người thứ tư (Recommended): Quang được duyệt các thay đổi nhạy cảm, cùng với bạn, Justin và Ryan. Lợi: PR của bạn ít bị kẹt hơn khi Justin và Ryan bận; không ai mất quyền. Hại: thêm một tài khoản có quyền ghi vào repo cyberos; nếu tài khoản đó bị lộ thì có thêm một đường để duyệt thay đổi quy trình kiểm tra.
+- Thay cho Ryan: Danh sách vẫn có ba người: bạn, Justin và Quang. Lợi: số người giữ quyền này không tăng. Hại: Ryan không còn duyệt được các thay đổi này; Ryan vẫn giữ quyền admin trên repo cho đến khi bạn đổi riêng.
+- Chủ sở hữu tổ chức: Quang thành Owner của cả tổ chức cyberskill-official trên GitHub, việc này chỉ bạn làm được. Lợi: Quang quản lý được mọi repo và người dùng khi bạn vắng. Hại: rủi ro cao nhất, vì Owner sửa được mọi luật bảo vệ, xem và xoá được mọi repo, và thêm bớt được người. Riêng quyền này chưa đưa Quang vào danh sách duyệt.
+
+Answer (his own words): Chủ sở hữu tổ chức, cùng cấp với Ryan và Justin
+
+## AskUserQuestion toolu_01ApM7gvFA3YQGkvJ7qz1kay: shown 16:26:49, answered 16:28:06 +07 (09:26:49 and 09:28:06 UTC)
+
+### Question (Chạy tiếp, first): DEC-555 (this answer rested on a wrong result of run 4 and is replaced by the next one)
+
+Đợt chạy thử nhỏ để so quy tắc mới và cũ của agent đã xong: 4 lần chạy, tốn 7,90 USD theo giá API, trong trần 25 USD. Việc dễ: cả hai bộ quy tắc đều đạt (0,94 USD với quy tắc mới, 0,79 USD với quy tắc cũ). Việc khó: cả hai đều không đạt (3,17 và 3,01 USD). Mỗi ô chỉ có một lần chạy, nên chưa kết luận được quy tắc nào tốt hơn. Từ giá đo được, chạy đủ 70 lần tốn khoảng 140 USD (từ 60 tới 220 USD, tuỳ 5 việc mẫu chưa đo dễ hay khó), thấp hơn ước tính cũ là 160 tới 380 USD. Bài chạy đủ chỉ thấy được khác biệt lớn, khoảng 30 điểm phần trăm trở lên. Bạn muốn làm gì tiếp?
+
+Options:
+
+- Dừng ở đây (Recommended): Giữ quy tắc mới đã duyệt và không chạy thêm. Lợi: không tốn thêm tiền hoặc hạn mức gói; máy và agent dành cho việc hoàn thành SDD. Hại: không có số liệu chứng minh quy tắc mới tốt hơn quy tắc cũ.
+- Chạy đủ, để sau: Chạy 70 lần sau khi SDD xong, trần cứng 250 USD. Lợi: có câu trả lời cho các khác biệt lớn, không làm chậm SDD. Hại: tốn khoảng 140 USD; nếu quy tắc chỉ giúp ít thì kết quả vẫn là "chưa thấy".
+- Chạy đủ ngay: Chạy 70 lần từ bây giờ, trần cứng 250 USD. Lợi: có câu trả lời sớm nhất. Hại: tốn khoảng 140 USD, và làm chậm việc SDD vì máy đang tải rất nặng.
+
+Answer: Dừng ở đây (Recommended)
+
+## AskUserQuestion toolu_015hM8AYpCtE8PYpPkKuU5uM: shown 16:30:00, answered 16:37:11 +07 (09:30:00 and 09:37:11 UTC)
+
+### Question (Chạy tiếp, corrected): DEC-555
+
+Mình phải sửa một số liệu sai trong câu hỏi về đợt chạy thử, rồi hỏi lại bạn. Mình đã nói cả hai bộ quy tắc đều không đạt ở việc khó. Thực ra mình đã chấm lần chạy thứ tư quá sớm, trước khi nó kết thúc. Kết quả đúng: việc dễ thì cả hai đều đạt; việc khó thì quy tắc cũ đạt, quy tắc mới không đạt. Mỗi ô vẫn chỉ có một lần chạy, nên khác biệt này có thể là ngẫu nhiên. Chi phí không đổi: đã tốn 7,90 USD, chạy đủ 70 lần khoảng 140 USD. Trước đó bạn chọn dừng. Với kết quả đúng, bạn muốn làm gì?
+
+Options:
+
+- Vẫn dừng (Recommended): Giữ quy tắc mới đã duyệt và không chạy thêm. Lợi: không tốn thêm; người review độc lập vẫn xem mọi thay đổi. Hại: có một dấu hiệu yếu là quy tắc mới có thể kém hơn ở việc khó, và mình sẽ không biết chắc.
+- Chạy thêm việc khó: Chạy thêm 8 lần việc khó, 4 lần cho mỗi bộ quy tắc, sau khi SDD xong; khoảng 25 USD, trần 45 USD. Lợi: biết dấu hiệu này có lặp lại không, rẻ hơn chạy đủ. Hại: tốn tiền, và 8 lần chỉ thấy được khác biệt rất lớn.
+- Chạy đủ, để sau: Chạy 70 lần sau khi SDD xong, trần cứng 250 USD. Lợi: có câu trả lời tốt nhất trong các lựa chọn. Hại: tốn khoảng 140 USD, và vẫn chỉ thấy khác biệt khoảng 30 điểm phần trăm trở lên.
+
+Answer (his own words): Chạy đủ luôn bây giờ đi
