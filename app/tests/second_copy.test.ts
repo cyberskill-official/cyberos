@@ -155,6 +155,8 @@ describe("the source: after its last look for the stored answer, no function wai
     expect(late(`${look} if a then ${lock} else null; end if; a := true; if a then ${no} end if;`)).toEqual(["sdd:x"]);
     expect(late(`${look} if a = 1 then ${lock} return v; end if; ${no}`)).toEqual([]);
     expect(late(`${look} ${lock} raise notice 'x'; ${save}`)).toEqual([]);
+    expect(late(`${look} ${lock} update t set a = case when b then 1 else case c when 1 then 2 end end; if a then ${no} end if;`)).toEqual(["sdd:x"]);   // a case expression is no block
+    expect(late(`${look} case a when 1 then ${lock} else null; end case; ${no}`)).toEqual(["sdd:x"]);
     expect(() => late(`${look} if a then ${no}`)).toThrow(/did not come to the end/);   // a body that the reader cannot read is no pass
     // a function that does not look for a stored answer, and a trigger, are not read
     expect([...lateRefusals([...helpers, f("y", `begin ${lock} ${no} end`), f("z", `begin ${look} ${lock} ${no} end`, true)], new Set()).keys()]).toEqual([]);

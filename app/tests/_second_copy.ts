@@ -105,10 +105,13 @@ export function lateRefusals(fns: Fn[], once: ReadonlySet<string>): Map<string, 
     const given = (p: Path[], v: string, sign: "+" | "-") =>
       p.filter((x) => !x.facts.includes(`${sign === "+" ? "-" : "+"}${v}`)).map((x) => (x.facts.includes(`${sign}${v}`) ? x : { ...x, facts: [...x.facts, `${sign}${v}`].sort() }));
     const open: Block[] = [];
+    let cases = 0;   // the open case expressions: their `end` closes no block
     for (let i = Math.max(0, t.findIndex((x) => x.v === "begin")); i < t.length; i++) {
       if (at(t, i) === ";") { if (ending) paths = []; ending = false; continue; }
       if (t[i].k !== "word") continue;
       const w = t[i].v; const n = at(t, i + 1); const b = open.at(-1);
+      if (w === "case" && (cases || !starts(t, i))) { cases++; continue; }
+      if (w === "end" && cases) { cases--; continue; }
       if (w === "begin" && (!open.length || starts(t, i))) { open.push({ kind: "begin", before: paths, ends: [], start: i, handler: false, otherwise: false }); continue; }
       if (w === "if" && starts(t, i)) {
         const v = at(t, i + 2) === "then" ? n : undefined;
