@@ -352,4 +352,34 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
       expect(html).toContain("This revision cannot be approved");
     }
   });
+
+  it("an out-of-date draft: Mark ready is refused with Gate 1's own code and stores nothing, and the screen marks no primary act (T-PILOT01-13)", async () => {
+    const pkg = (await q("create_package", [state.project, "Out-of-date drafts", U.demo, rid()])).package_id as string;
+    const make = async (declared: boolean) => {
+      const r = await q("create_revision", [pkg, null, content, U.demo, rid()]);
+      if (declared) await q("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+      return { id: r.revision_id as string, sha: r.content_sha256 as string };
+    };
+    const clear = await make(true), blockedDraft = await make(false), unreviewed = await make(true), current = await make(true);
+    await q("mark_ready", [unreviewed.id, unreviewed.sha, U.demo, rid()]);
+    await q("mark_ready", [current.id, current.sha, U.demo, rid()]);
+    const show = async (r: { id: string }, person: string) => { as(person);
+      return renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, revisionId: r.id }) })); };
+    // before a newer one is approved, each has its primary act for the member
+    expect(primaries(await show(clear, U.demo))).toEqual(["Mark ready for plan approval (Gate 1)"]);
+    expect(primaries(await show(blockedDraft, U.demo))).toEqual(["Declare the contribution"]);
+    expect(primaries(await show(unreviewed, U.demo))).toEqual(["Record review"]);
+    await q("gate1_approve", [current.id, current.sha, U.stephen, rid(), null]);
+    const stored = async () => (await db().query(`select to_jsonb(r) as r, (select count(*)::int from request_log) as n from package_revisions r where id = $1`, [clear.id])).rows;
+    const before = await stored();
+    const gate1 = await q("gate1_approve", [unreviewed.id, unreviewed.sha, U.stephen, rid(), null]).then(() => "approved", (e: Error) => e.message);
+    expect(gate1).toMatch(/^ERR_STALE: \[sdd:/);
+    expect(await q("mark_ready", [clear.id, clear.sha, U.demo, rid()]).then(() => "ready", (e: Error) => e.message)).toBe(gate1);
+    expect(await stored()).toEqual(before);
+    for (const r of [clear, blockedDraft, unreviewed]) for (const person of [U.demo, OTHER, U.stephen]) {
+      const html = await show(r, person);
+      expect(primaries(html)).toEqual([]);
+      expect(html).toContain(`<a href="/projects/${state.project}/packages/${pkg}">package page</a>`);
+    }
+  });
 });

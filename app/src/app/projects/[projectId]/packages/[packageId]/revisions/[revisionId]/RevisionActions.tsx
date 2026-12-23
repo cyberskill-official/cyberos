@@ -127,7 +127,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   const approveIsPrimary = decides && decidable && v.unresolved_blocking_findings === 0 && !twoOverrides && (!needsReview || reviewOverride !== null);
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
-  const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary && !firstOpen;
+  // (an out-of-date revision has no primary act: mark_ready and Gate 1 refuse it; the way on is the package page, T-PILOT01-13)
+  const blocked = !rev.out_of_date && rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary && !firstOpen;
   const declareIsPrimary = blocked && v.contributions.length === 0;
   const newRevisionIsPrimary = blocked && !declareIsPrimary;
   return (
@@ -137,7 +138,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       <section><h3>Readiness</h3><p>Mark ready needs every readiness check to pass. The checks are not a gate of their own.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
-        {member && rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary && !firstOpen ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
+        {member && rev.status === "draft" && <button {...(!rev.out_of_date && v.readiness_blockers.length === 0 && !approveIsPrimary && !firstOpen ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
           // a 422 (blocked) is recorded under the request id: it ends the intent, so a click after a fix sends a new request (R2-L2)
           settled: (x) => x.ok || x.status === 422 }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
@@ -167,7 +168,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />
           <label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
           <label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label>
-          <button {...(!reviewedOnSubject && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
+          <button {...(!rev.out_of_date && !reviewedOnSubject && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
             () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></div>}
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}

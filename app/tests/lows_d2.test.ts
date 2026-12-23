@@ -142,7 +142,9 @@ describe("blocking-count-reader: one rule says who resolves a finding (finding_r
       ($3, 'holder.synthetic@example.test', now())`, [F, X, G]);
     for (const u of [F, X]) await rpc("add_member", [project, u, U.stephen, rid()]);
     await db.query(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [G, U.stephen]);
-    const r = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: { t: "frr" }, policy_version: "CONST-SDD-001 v0.1", criteria: [{ id: "AC-1", text: "t", check: "c" }], plan: { t: "p" }, tasks: [{ id: "T-1", criteria: ["AC-1"] }] }), U.demo, rid()]);
+    // built on the current approved revision: mark_ready refuses an out-of-date one (T-PILOT01-13)
+    const approved = (await db.query<{ r: string | null }>(`select current_approved_revision as r from packages where id = $1`, [pkg])).rows[0].r;
+    const r = await rpc("create_revision", [pkg, approved, JSON.stringify({ spec_set: { t: "frr" }, policy_version: "CONST-SDD-001 v0.1", criteria: [{ id: "AC-1", text: "t", check: "c" }], plan: { t: "p" }, tasks: [{ id: "T-1", criteria: ["AC-1"] }] }), U.demo, rid()]);
     await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
     await rpc("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
     const review = async (by: string, sha: string, n: number) => (await db.query<{ id: string }>(`insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, findings, blocking_count, examined)
