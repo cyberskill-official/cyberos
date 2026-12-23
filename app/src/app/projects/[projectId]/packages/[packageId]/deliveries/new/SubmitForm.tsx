@@ -101,8 +101,10 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
     const badTime = ev.find((e) => e.summary.trim() && e.observed_at && !fromZoneInput(e.observed_at));
     if (badTime) { s.fail(badTimeRefusal(badTime.criterion_id)); return; }
     setSending(true);
-    // one intent for the submission (key "submission"): a retry keeps the first open intent's id until the server answers it, also
-    // when the person edited the form after a lost answer, so the server replays what it recorded (review round 1, L-4)
+    // one intent for the submission (key "submission"): a retry keeps the first open intent's id until the server answers it
+    // (review round 1, L-4). A retry of the same form gets the server's first answer. A retry after the person edited the form,
+    // when the server recorded the first form, is refused (409, core:invariant; migration 0230): the server does not answer an
+    // edited form with the answer of another one. The intent stays open, so a reload shows what the server recorded.
     const r = await send({ url: `/api/v1/packages/${packageId}/deliveries`, key: "submission", body: {
       deliveryId: delivery?.id ?? null, title: delivery ? null : title, revisionId, revisionSha256: revisionSha, outputRef, outputSha256: outputSha || null, toolLabel: tool || null, note: note || null,
       declarations: decls.map((d) => ({ human_id: d.human_id, role: d.role, agent_label: d.agent_label.trim() || null })),

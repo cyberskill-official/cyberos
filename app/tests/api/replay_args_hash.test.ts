@@ -5,7 +5,8 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
-import { REQUEST_SHA256_HEADER, requestSha256 } from "@/db/requestHash";
+import { REQUEST_SHA256_HEADER } from "@/db/requestHash";
+import { requestSha256 } from "@/db/requestHashInputs";
 vi.mock("@/db/server", () => serverMock());
 import { POST as packagesRoute } from "@/app/api/v1/projects/[projectId]/packages/route";
 

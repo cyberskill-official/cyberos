@@ -1116,7 +1116,10 @@ export async function capRequest(r, self) {
       await r.api.raise({ kind: "spending", projectId: null, subject: { amount_usd: amount, runner: self.id, [unit]: value },
         reason: `The runner ${self.name ?? self.id} reached its ${unit === "day" ? "daily" : "monthly"} spending cap for ${value} (UTC).`,
         ifGranted: `The runner may spend ${amount} USD more in ${value}.`, ifDeclined: `The runner spends nothing more in ${value}.` },
-      (r.ids[key] ??= randomUUID()));
+      // the id of this raise: one for each period, amount and count of the earlier requests of the period, so a retry after a
+      // lost answer sends the same body with the same id, and a changed amount or a new cap after a grant gets a new id (the
+      // server refuses an id used again with other inputs, migration 0230; review L-2 of 3d3851524)
+      (r.ids[`${key}:${amount}:${mine.length}`] ??= randomUUID()));
       code = "spending_request_raised";
     }
     sayOnce(r, key, code, `(${unit} ${value})`);

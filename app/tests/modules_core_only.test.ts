@@ -181,7 +181,7 @@ describe.each([
     // L-3), so the remedy leads with SDD's switch, since appointing a replacement alone could be refused; said as unread, never as
     // off (review round 10, L2)
     const db = state.db!; const query = db.query.bind(db);
-    db.query = (async (sql: string, p?: unknown[]) => /^select module_state\(p_module => \$1\) as r$/.test(sql) ? Promise.reject(new Error("connection terminated unexpectedly")) : query(sql, p)) as typeof db.query;
+    db.query = (async (sql: string, p?: unknown[]) => /^with h as materialized \(select set_config\('request\.headers', \$2, true\) as s\) select module_state\(p_module => \$1\) as r from h$/.test(sql) ? Promise.reject(new Error("connection terminated unexpectedly")) : query(sql, p)) as typeof db.query;
     try {
       const unread = await end();
       expect(unread).toMatchObject({ status: 409, body: { status: "refused", reason: "core:person_is_approver" } });

@@ -1,17 +1,19 @@
-// replay-args-hash (migration 0230, app/src/db/requestHash.ts; review 6130228167 low, PRG-809, SDD-SEC-01): the API layer hashes
+// replay-args-hash (migration 0230, app/src/db/requestHash.ts and requestHashInputs.ts; review 6130228167 low, PRG-809, SDD-SEC-01): the API layer hashes
 // what the client sent, once for each write request, and each database call of that request carries the hash in a header that
 // PostgREST gives to SQL as request.headers. A request id used again with other inputs is refused with the conflict that exists
 // (core:invariant) and changes nothing. A correct retry gets the first answer, also when the server computes other values (a
 // report, a probe, a projection) the second time. A row or a call with no hash keeps the rule of the operation and the actor.
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { randomUUID } from "node:crypto";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { open, seed, withRollback, U, type Db } from "./db";
 import { ADAPTER_VERSIONS, type VersionRegistry } from "@/adapters";
 import { speckit } from "@/adapters/speckit";
 import { projectRevision, setAdapterConfig } from "@/domain/projections";
 import { applyMigration, dryRunMigration, rollbackMigration } from "@/domain/adapterMigration";
-import { KEY_ROUTE_FIELDS, REQUEST_SHA256_HEADER, canonicalJson, requestSha256, requireKeyLeftOut, runWithRequestHash, withRequestHash } from "@/db/requestHash";
+import { REQUEST_SHA256_HEADER, currentRequestSha256, requireKeyLeftOut, withRequestHash } from "@/db/requestHash";
+import { probeChecks, runProbe } from "@/ops/health";
+import { HASH_FORM, KEY_ROUTE_FIELDS, canonicalJson, requestSha256, runWithRequestHash } from "@/db/requestHashInputs";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
@@ -93,6 +95,49 @@ describe("the database compares the request's hash", () => {
       expect([await logged(r), await logged(s)]).toEqual([A, null]);
     });
   });
+
+  it("connector_replay has the same rule, and keeps its rule of the job (review M-3)", async () => {
+    const r = randomUUID(), job = randomUUID(), old = randomUUID();
+    const resp = { status: "stored", job_id: job };
+    await db.query(`with h as materialized (select set_config('request.headers', $4, true) as s)
+      insert into request_log (request_id, operation, actor_id, response) select $1, 'connector_result', $2, $3::jsonb from h`, [r, U.stephen, JSON.stringify(resp), HDR(A)]);
+    expect(await logged(r)).toBe(A);
+    expect(await call("connector_replay", [r, "connector_result", U.stephen, job], HDR(A))).toEqual(resp);
+    expect(await call("connector_replay", [r, "connector_result", U.stephen, job])).toEqual(resp);   // a call with no hash
+    await expect(call("connector_replay", [r, "connector_result", U.stephen, job], HDR(B))).rejects.toThrow(
+      /ERR_CONFLICT: \[core:invariant\] .*request id already used for another operation/);
+    await expect(call("connector_replay", [r, "connector_result", U.stephen, randomUUID()], HDR(A))).rejects.toThrow(/ERR_CONFLICT/);
+    await db.query(`insert into request_log (request_id, operation, actor_id, response) values ($1, 'connector_result', $2, $3::jsonb)`, [old, U.stephen, JSON.stringify(resp)]);
+    expect(await call("connector_replay", [old, "connector_result", U.stephen, job], HDR(B))).toEqual(resp);   // a row with no hash
+  });
+});
+
+describe("the health probe's request_hash check (review M-2)", () => {
+  it("ok when the hash reaches SQL through the database client", async () => {
+    expect(await runProbe({ database: async () => undefined, auth: async () => undefined, request_hash: probeChecks(client, {}).request_hash }))
+      .toMatchObject({ status: "ok", checks: { request_hash: "ok" } });
+  });
+  it("fail when the header is lost or the read is refused; left out on another error of the read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const check = (rpc: () => Promise<{ data: unknown; error: { code?: string; message: string } | null }>) =>
+      runProbe({ database: async () => undefined, auth: async () => undefined, request_hash: probeChecks(() => ({ rpc }) as never, {}).request_hash });
+    expect(await check(async () => ({ data: null, error: null }))).toMatchObject({ status: "fail", checks: { request_hash: "fail" } });   // a lost header
+    expect(await check(async () => ({ data: A, error: null }))).toMatchObject({ status: "fail", checks: { request_hash: "fail" } });      // another hash
+    for (const code of ["PGRST202", "42883", "42501"]) {
+      expect(await check(async () => ({ data: null, error: { code, message: "refused" } })), code).toMatchObject({ status: "fail", checks: { request_hash: "fail" } });
+    }
+    expect((await check(async () => ({ data: null, error: { message: "connection refused" } }))).checks).not.toHaveProperty("request_hash");
+    // the hash the check sends is the one that the database client puts on its call
+    let seen: string | null = null;
+    expect(await check(async () => { seen = currentRequestSha256(); return { data: seen, error: null }; })).toMatchObject({ status: "ok" });
+    expect(seen).toMatch(/^[0-9a-f]{64}$/);
+    expect(currentRequestSha256()).toBeNull();
+  });
+  it("ops_request_hash runs for service_role only", async () => {
+    const acl = (await db.query<{ r: string }>(`select array_to_string(proacl, ',') as r from pg_proc where proname = 'ops_request_hash'`)).rows[0].r;
+    expect(acl).toMatch(/service_role=X/);
+    expect(acl).not.toMatch(/(^|,)(anon|authenticated)=|(^|,)=X/);
+  });
 });
 
 describe("the request's hash (requestSha256)", () => {
@@ -109,6 +154,25 @@ describe("the request's hash (requestSha256)", () => {
     expect(h({ a: 1 }, "http://x/u", "GET")).toBeNull();
     expect(canonicalJson({ b: 1, a: undefined, c: null })).toBe('{"b":1,"c":null}');
   });
+
+  it("holds the version of its form, so that a later form gives other hashes (review L-6)", () => {
+    expect(HASH_FORM).toBe("cyberos-request-v1");
+    const v1 = createHash("sha256").update(canonicalJson([HASH_FORM, "POST", "/api/v1/p", [], { a: 1 }])).digest("hex");
+    expect(h({ a: 1 }, "http://x/api/v1/p")).toBe(v1);
+  });
+
+  it("reads the path as the router serves it, so an encoded spelling is the same request (review L-3)", () => {
+    expect(h({ a: 1 }, "http://x/api/v1/p/%31/q")).toBe(h({ a: 1 }, "http://x/api/v1/p/1/q"));
+  });
+
+  it("counts a body too deep for the canonical form by its bytes, and does not throw (review L-5)", () => {
+    const deep = new TextEncoder().encode("[".repeat(20000) + "]".repeat(20000));
+    const deep2 = new TextEncoder().encode("[".repeat(20001) + "]".repeat(20001));
+    const a = requestSha256("POST", "http://x/api/v1/p", deep);
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(requestSha256("POST", "http://x/api/v1/p", deep)).toBe(a);
+    expect(requestSha256("POST", "http://x/api/v1/p", deep2)).not.toBe(a);
+  });
 });
 
 describe("key routes (ADR-010 point 6): the hash holds no key", () => {
@@ -120,6 +184,16 @@ describe("key routes (ADR-010 point 6): the hash holds no key", () => {
         .toBe(requestSha256("POST", `http://x${path}`, enc({ profileId: p, key: "sk-two" })));
     }
     expect(requestSha256("POST", "http://x/api/v1/other", enc({ key: "sk-one" }))).not.toBe(requestSha256("POST", "http://x/api/v1/other", enc({ key: "sk-two" })));
+    // an encoded spelling of a key route is that route (servedPath), so its key is also left out (review L-3)
+    expect(requestSha256("POST", "http://x/api/v1/%6Beys", enc({ key: "sk-one" }))).toBe(requestSha256("POST", "http://x/api/v1/keys", enc({ key: "sk-two" })));
+  });
+
+  it("a body of a key route that is not a JSON object gives no hash, because its bytes would hold the key (review L-3)", () => {
+    const bytes = (s: string) => new TextEncoder().encode(s);
+    for (const b of ["sk-raw-key", '["sk-in-an-array"]', '"sk-a-string"', "[".repeat(20000) + "]".repeat(20000)]) {
+      expect(requestSha256("POST", "http://x/api/v1/keys", bytes(b)), b.slice(0, 20)).toBeNull();
+    }
+    expect(requestSha256("POST", "http://x/api/v1/keys", new Uint8Array())).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("KEY_ROUTE_FIELDS names every route that saves a key", () => {

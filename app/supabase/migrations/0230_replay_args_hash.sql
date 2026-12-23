@@ -5,27 +5,35 @@
 -- Before: replay(request id, operation, actor) refused a request id only when the operation or the actor was different. With the
 -- same operation and actor and other inputs, it gave the first answer and did nothing with the new inputs. So a client that used
 -- an id again by mistake got a success for an act that was not done.
--- Now: the inputs are what the client sent. The API layer computes one SHA-256 for each write request (the method, the path, the
--- query and the body, without the request id; app/src/db/requestHash.ts) and sends it with each database call of that request,
--- in the header x-cyberos-request-sha256. PostgREST gives the headers to SQL as current_setting('request.headers').
+-- Now: the inputs are what the client sent. The API layer computes one SHA-256 for each write request (a version of the form, the
+-- method, the served path, the query and the body, without the request id; app/src/db/requestHashInputs.ts) and sends it with
+-- each database call of that request, in the header x-cyberos-request-sha256 (app/src/db/requestHash.ts). PostgREST gives the
+-- headers to SQL as current_setting('request.headers').
 --   request_sha256() reads that hash. A value that is not 64 lower-case hexadecimal characters counts as none.
 --   The trigger request_log_args writes it to request_log.args_sha256 on each insert. A value that the insert gives is replaced.
---   replay refuses a request id whose row has another hash, with the conflict refusal that exists (core:invariant, the same
---   words). Then nothing changes: replay runs before each writer does its work.
+--   One rule for the three replay functions: replay, attachment_replay (it calls replay) and connector_replay refuse a request
+--   id whose row has another hash, each with the conflict refusal that it has now (core:invariant, the same words). Then nothing
+--   changes: the replay runs before each writer does its work. connector_replay also keeps its rule of the job.
+--   connector_replay serves the results and failures of the workstation (connector/worker.ts) and of the cloud send
+--   (src/domain/providers/index.ts). Each version of the workstation in the history of this repository, from 19287166a, makes one
+--   request id for each job and sends the same body again on each retry. The cloud send makes its id in the server, inside one
+--   request. So a correct retry has the same hash.
 --   The cases with no hash: a row from before this migration, or a row of a write that no API request made (a script, the
---   sign-in callback), has no hash. A call with no hash (no API request runs) against a row with a hash gets the rule of the
---   operation and the actor only, as before: such a caller cannot state its inputs, and it is the server's own code.
+--   sign-in callback, a scheduled job), has no hash. A call with no hash (no API request runs) against a row with a hash gets the
+--   rule of the operation and the actor only, as before: such a caller cannot state its inputs, and it is the server's own code.
 --   Server values (a token, a time, a computed report or projection) do not count: a correct retry gets the first answer.
 --   Key routes (ADR-010 point 6: a key route writes its request body nowhere): the fields that hold a key are not in the hash, so
---   the hash is not a value made from a key (KEY_ROUTE_FIELDS in requestHash.ts; saveKey refuses to run in a write request that
---   is not on that list).
+--   the hash is not a value made from a key (KEY_ROUTE_FIELDS; saveKey refuses to run in a write request that is not on that
+--   list). A body of a key route that is not a JSON object gives no hash.
+--   Limit: on a key route the same request id with another key gets the first answer, and the key stays as it was. The screens
+--   make a new id for each save.
+--   Limit: a change of the form of the hash (its version, a path, KEY_ROUTE_FIELDS) makes a correct retry across that deploy a
+--   conflict, for as long as a client keeps an id (a browser tab, a runner process). See requestHashInputs.ts.
+-- ops_request_hash() gives the hash of the call back, for the health probe: its `request_hash` check fails when the header does
+-- not reach SQL (a proxy or a client that drops it), because then every replay would keep the old rule with no sign.
 -- The signatures and the bodies of the writers do not change.
--- Not here: connector_replay (the 6 functions of the connector and cloud results) keeps its rule: the operation, the actor and
--- the job. Its rows get the hash, but it does not compare it. Reason: the workstation program that sends these results is not in
--- this repository, and installed workstations of earlier versions also send them. No one can show here that such a program
--- sends the same body when it sends again. If it does not, a result that was recorded would then get a refusal in place of its
--- first answer. connector_replay already binds each of these request ids to one job.
--- Privileges: replay keeps its grant. The new functions are for the owner only.
+-- Privileges: replay and connector_replay keep their grants. ops_request_hash is for service_role, as the probe's other reads.
+-- The other new functions are for the owner only.
 
 alter table request_log add column args_sha256 text
   constraint request_log_args_sha256_shape check (args_sha256 ~ '^[0-9a-f]{64}$');
@@ -66,3 +74,26 @@ begin
   end if;
   return v_log.response;
 end $function$;
+
+-- connector_replay: as migration 0156, and a row with a hash is refused for a request with another hash
+create or replace function connector_replay(p_request_id uuid, p_op text, p_user uuid, p_job uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $function$
+declare v_log record; v_sha text;
+begin
+  select * into v_log from request_log where request_id = p_request_id;
+  if not found then return null; end if;
+  v_sha := request_sha256();
+  if v_log.operation <> p_op or v_log.actor_id <> p_user or v_log.response->>'job_id' is distinct from p_job::text
+     or (v_log.args_sha256 is not null and v_sha is not null and v_log.args_sha256 <> v_sha) then
+    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another operation' using errcode = 'P0001';
+  end if;
+  return v_log.response;
+end $function$;
+
+-- ops_request_hash: the request hash of this call, or null; the health probe sends one and compares
+create or replace function ops_request_hash() returns text
+language sql stable security definer set search_path = public as $function$
+  select request_sha256()
+$function$;
+revoke execute on function ops_request_hash() from public, anon, authenticated;
+grant execute on function ops_request_hash() to service_role;

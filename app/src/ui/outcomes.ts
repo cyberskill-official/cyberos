@@ -126,7 +126,9 @@ export function intentIds(fresh: () => string) {
  *  successes. A call that can come back to the same body after a change (`stateful`) adds the page's read id.
  *  A call gives its own version only when one intent spans more than one success (a chain).
  *  `key`: what names the intent in place of the body. Give it when the body changes for one intent (a form that a person edits
- *  after a lost answer) or when the body is too large to keep (an archive: a digest of it). */
+ *  after a lost answer) or when the body is too large to keep (an archive: a digest of it). The server compares the inputs of
+ *  each request with those that it recorded for the id (migration 0230): the same inputs get its first answer; other inputs,
+ *  when it recorded a request, get a refusal (409, core:invariant), and nothing changes. */
 export type IntentCall = { url: string; body: Record<string, unknown>; method?: string; idIn?: "query";
   settled?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean; version?: number | string; key?: string };
 

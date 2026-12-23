@@ -2723,7 +2723,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (548 names, 562 signatures): final definitions after all migrations
+-- Functions (549 names, 563 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -4829,11 +4829,13 @@ CREATE OR REPLACE FUNCTION public.connector_replay(p_request_id uuid, p_op text,
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_log record;
+declare v_log record; v_sha text;
 begin
   select * into v_log from request_log where request_id = p_request_id;
   if not found then return null; end if;
-  if v_log.operation <> p_op or v_log.actor_id <> p_user or v_log.response->>'job_id' is distinct from p_job::text then
+  v_sha := request_sha256();
+  if v_log.operation <> p_op or v_log.actor_id <> p_user or v_log.response->>'job_id' is distinct from p_job::text
+     or (v_log.args_sha256 is not null and v_sha is not null and v_log.args_sha256 <> v_sha) then
     raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: request id already used for another operation' using errcode = 'P0001';
   end if;
   return v_log.response;
@@ -11973,6 +11975,17 @@ AS $function$
     'maintenance_open_since', (select started_at from maintenance_windows where ended_at is null))
 $function$;
 GRANT EXECUTE ON FUNCTION public.ops_freshness() TO service_role;
+
+-- ops_request_hash
+CREATE OR REPLACE FUNCTION public.ops_request_hash()
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select request_sha256()
+$function$;
+GRANT EXECUTE ON FUNCTION public.ops_request_hash() TO service_role;
 
 -- ops_schema_migration
 CREATE OR REPLACE FUNCTION public.ops_schema_migration()
