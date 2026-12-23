@@ -159,8 +159,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               <ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>}
           <GeneratedScopeInfo gs={s.generated_scope} decided={s.decision?.generated_scope ?? null} outputRef={s.output_ref} />
           {/* REQ-J05-08 (AC-61): the runs this version names; beside each without a proof by the evidence reviewer, the proof control for that reviewer */}
-          {/* each run keeps the number it has in the version's run list above (review R-2) */}
-          {s.named_runs.length > 0 && <><h3>Runs and proofs</h3><ul>{s.named_runs.map((r) => { const i = runPlaces(s.generated_scope.runs, s.named_runs)(r.id); return (
+          {/* each run keeps the number it has in the version's run list above (review R-2); a run of another output has none, as in run_name */}
+          {s.named_runs.length > 0 && <><h3>Runs and proofs</h3><ul>{s.named_runs.map((r) => { const i = runPlaces(s.generated_scope.runs)(r.id); return (
             <li key={r.id}>{placedRun(r, i)} <RunId id={r.id} />{r.output_commit ? `, for ${r.output_commit}` : ""}:{" "}
               {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by {prover} {r.proof.assessor} ({when(r.proof.at)})</>
                 : r.uncounted_proof ? <>proof <strong>{r.uncounted_proof.verdict}</strong> by {prover} {r.uncounted_proof.assessor} ({when(r.uncounted_proof.at)}) <em>{UNCOUNTED_PROOF_TEXT.lead}{r.uncounted_proof.reason ? `: ${UNCOUNTED_PROOF_TEXT.reasons[r.uncounted_proof.reason]}` : ""}.</em></>

@@ -255,8 +255,19 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const v = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
     const runs = v.generated_scope.runs as Array<{ id: string; kind: string; recorded_by: string | null }>;
     expect(runs.map((r) => r.id)).toEqual([q1, q2, q3].map((x) => x.run_manifest_id));
-    const place = runPlaces(runs, v.named_runs);   // the numbers of the delivery page
+    const place = runPlaces(runs);   // the numbers of the delivery page
     for (const r of [...runs, ...v.named_runs]) expect(placedRun(r, place(r.id))).toBe(await rn(r.id, s.submission_id));
+    // a named run of another output (only through an act that sets aside sdd:run_output_mismatch; here a row written by the test,
+    // in a transaction that is rolled back): no number on the screen and none in run_name (review L-1 of fb9de509f)
+    const other = await runFor(contract, "commit Q-other", ["T-GUI01-03"]);
+    await withRollback(db, async () => {
+      await db.query(`insert into submission_runs (submission_id, project_id, run_manifest_id) values ($1, $2, $3)`, [s.submission_id, project, other.run_manifest_id]);
+      const w = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
+      const o = w.named_runs.find((x: { id: string }) => x.id === other.run_manifest_id);
+      expect(runPlaces(w.generated_scope.runs)(o.id)).toBeNull();
+      expect(placedRun(o, runPlaces(w.generated_scope.runs)(o.id))).toBe(await rn(o.id, s.submission_id));
+      expect(await rn(o.id, s.submission_id)).toMatch(/^clean-regeneration run recorded by /);
+    });
     // a removed account: the view gives null, the screen and run_name give the same words
     expect(runName({ kind: "clean-regeneration", recorded_by: null })).toBe("clean-regeneration run recorded by a removed account");
     expect((await db.query<{ d: string }>(`select pg_get_functiondef('run_name(uuid, uuid)'::regprocedure) d`)).rows[0].d)

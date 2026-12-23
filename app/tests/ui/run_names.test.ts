@@ -21,5 +21,9 @@ describe("a run on the delivery screen", () => {
     // the second run keeps number 2 in a list that holds it alone
     expect([b].map((r) => placedRun(run, place(r.id)))).toEqual(["2. clean-regeneration run recorded by demo@example.test"]);
     expect(runOption(run, place("c"))).toMatch(/^3\. /);
+    // a run in none of the lists has no number, and its name stands alone (review L-1 of fb9de509f: as run_name gives it)
+    expect(runPlaces([a, b])("c")).toBeNull();
+    expect(placedRun(run, null)).toBe("clean-regeneration run recorded by demo@example.test");
+    expect(runOption(run, null)).toMatch(/^clean-regeneration run recorded by /);
   });
 });
