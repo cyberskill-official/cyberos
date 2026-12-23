@@ -921,8 +921,9 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # added, and the progress rows dated at or after the cut-over row's time, or whose time cell does not parse, are judged
 # (the rows before it are history). The cut-over line is the first decision row numbered the cut-over or later, past the
 # last row when none is (the cut-over row not written yet).
-# - Once the base holds the key, every line of the decision log the base holds stays byte for byte, and every added line
-#   is blank or a row starting exactly "| DEC-<ASCII digits> |", numbered the cut-over or later, above every row before
+# - Once the base holds the key, every line of the decision log the base holds stays byte for byte (one exception:
+#   MASKED_ROW, DEC-550), and every added line is blank or a row starting exactly "| DEC-<ASCII digits> |", numbered
+#   the cut-over or later, above every row before
 #   it in the file and every row after it that the change does not add, its number in the form DEC-{n:03d}. The log is
 #   append-only (the append-only rule, review rounds 14 and 15, AO, L-a): every added line, a blank one too, comes after
 #   the last line (not blank) the base holds; a blank line is empty or holds only spaces and tabs. From the cut-over

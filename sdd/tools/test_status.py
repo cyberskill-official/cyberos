@@ -2138,6 +2138,10 @@ class StatusCheck(unittest.TestCase):
                     self.assertRegex(out, rf"{self.CHANGED}|FAIL — sdd/records/decisions\.md:\d+: DEC-058 is added before line")
                     dec.write_text(kept, encoding="utf-8")
         self.tearDown(); self.setUp()
+        with self.subTest("a row before with another text fails"), self.god_on_base(), tools((sha(other), sha(new))):
+            put(old, new)
+            self.assertFails(self.CHANGED)
+        self.tearDown(); self.setUp()
         with self.subTest("the reverse edit fails"), self.god_on_base(), tools((sha(new), sha(old))):
             put(old, new)   # the base holds the text that the pair names as the masked one
             self.assertFails(self.CHANGED)
@@ -4254,7 +4258,7 @@ class StatusCheck(unittest.TestCase):
             with self.subTest("f5: the batch read and the one-by-one fallback cannot read the off commit's sdd.toml"):
                 (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" --batch-check "*) exit 1;; *" -e {b1}:sdd/sdd.toml "*) exit 1;; esac\nexec "{real}" "$@"\n', encoding="utf-8")
                 (d / "git").chmod(0o755)
-                # with no batch read, this run starts one git process for each object: it passed 300 s on a busy machine (PRG-4454)
+                # with no batch read, this run starts one git process for each object: it took more than 300 s on a busy machine (PRG-4454)
                 code, out = self.rp_push(g, b1, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"}, timeout=900)
                 self.assertEqual(code, 1, out[-3000:])
                 self.assertRegex(out, rf"FAIL — the kit's state at commit {b1[:12]} cannot be read")
