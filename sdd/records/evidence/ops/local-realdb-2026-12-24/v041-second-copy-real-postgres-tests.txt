@@ -203,3 +203,12 @@ only the result line of each test of second_copy in command 1, and the failures 
  × tests/ui/stored_refusal.test.ts > the schema scan of stored refusals (H-1) > each stored refusal has a row that gives its form, and each row is still in the schema 312ms
  Test Files  3 failed (3)
       Tests  3 failed | 96 passed (99)
+---- after the review of 2077db0f2: the three tests of command 3 that failed for another reason, repaired
+commit tested: 7d6beeeb92dbdbb9f2ab8f9f0d3f5200318182e1; a new throwaway stack of the same form and version, removed afterwards
+command 5: the 41 files of command 3 again, in one run
+Test Files 40 passed | 1 skipped (41); Tests 738 passed | 18 skipped (756)
+command 6: tests/god_set_aside_sdd.test.ts before and after the repair, one after the other. Before the run, one entry was added to god_record by hand (an act on org_admins), so that owner_role_by_god_act() is true. The file that left such an entry in the first run is not identified
+before the repair (2bc960bb6): Tests 1 failed | 51 passed (52); the cancel answered god:recovery_cancel_not_owner
+after the repair: Tests 52 passed (52)
+command 7, before the commit, with the same code: tests/god_set_aside_sdd.test.ts tests/recovery_import.test.ts tests/ui/stored_refusal.test.ts tests/second_copy.test.ts
+Tests 268 passed | 1 skipped (269)
