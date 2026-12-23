@@ -215,7 +215,7 @@ begin
   select f into k from jsonb_object_keys(v_files) f
     where f <> 'trace.json' and f not in (select x ->> 'path' from jsonb_array_elements(m -> 'records') x where x ->> 'path' is not null) limit 1;
   if found then
-    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: file % is not listed in the manifest', k using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: file % is not listed in the manifest', left(k, 200) using errcode = 'P0001';
   end if;
 
   -- attachments: held here by hash, or carried with matching bytes, or declared missing
@@ -254,7 +254,7 @@ begin
       and x not in (select y ->> 'path' from jsonb_array_elements(m -> 'records') y where y ->> 'path' is not null)
       and x not in (select y ->> 'id' from jsonb_array_elements(m -> 'records') y where y ->> 'id' is not null) limit 1;
   if found then
-    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: the completeness report lists % as missing, which the manifest does not list', k using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: the completeness report lists % as missing, which the manifest does not list', left(k, 200) using errcode = 'P0001';
   end if;
 
   -- history: each event once, agreeing with this installation's log and with earlier imports

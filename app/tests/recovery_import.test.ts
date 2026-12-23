@@ -469,8 +469,8 @@ describe("the open review findings of PR #363 (0212)", () => {
     await refuses(await edited((b) => { b.actor_id = "ABCDEF00-0000-4000-8000-0000000000AA"; }), /names its actor by a value that is not a lower-case id/);
     await refuses(await edited((b) => { b.actor_id = "someone"; }), /names its actor by a value that is not a lower-case id/);
   });
-  // review 2 L-1 of batch D2: one window query finds the first repeated item of each list, and the loop raises it at that item,
-  // after its shape check, so the codes and the order of the refusals stay as they were before 0212
+  // review 2 L-1 of batch D2: one window query finds the first repeated item of each list. The loop raises it at that item,
+  // after its shape check. Thus the codes and the order of the refusals stay as they were before 0212.
   describe("L-1 (review 2): the duplicate checks keep the old codes and order, and a short message", () => {
     const message = async (a: Json) => {
       before = await footprint();
@@ -489,6 +489,17 @@ describe("the open review findings of PR #363 (0212)", () => {
       const hm = await message(h);
       expect(hm).toMatch(/ERR_UNPROCESSABLE: .*a history event is not/);
       expect(hm.length).toBeLessThan(600);
+    });
+    it("a long file name or a long missing item: the message gives at most 200 characters of it (review 2 of 0211 to 0217)", async () => {
+      const long = `records/decisions/${"c".repeat(5000)}.json`;
+      const f = unrecorded(archiveOf(e)); f.files[long] = { gate: 1 };
+      const fm = await message(f);
+      expect(fm).toMatch(/ERR_UNPROCESSABLE: .*file records\/decisions\/c+ is not listed in the manifest/);
+      expect(fm.length).toBeLessThan(600);
+      const c = unrecorded(archiveOf(e)); c.manifest.completeness = { complete: false, missing: [long], externalOnly: [] };
+      const cm = await message(c);
+      expect(cm).toMatch(/ERR_UNPROCESSABLE: .*the completeness report lists records\/decisions\/c+ as missing/);
+      expect(cm.length).toBeLessThan(600);
     });
     it("two repeated items: the refusal names the first repeat by its place in the list", async () => {
       const a = unrecorded(archiveOf(e)); const [r0, r1] = a.manifest.records;
