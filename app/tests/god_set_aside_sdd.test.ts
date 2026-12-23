@@ -664,14 +664,20 @@ describe("the status-form refusals answer declared codes (DEC-398, DEC-403)", ()
     // start_owner_recovery's current-owner cause reads auth.users: tests/first_owner.test.ts checks it
   });
   it("facts and malformed inputs are not a rule (start_owner_recovery, shell_handover_take, shell_handover_issue, cancel_owner_recovery)", async () => {
-    await run(async () => {
+    // The owner got the role by an own act: on a shared database the GOD record of another test file can say that a GOD act gave it, and
+    // then the cancel answers god:recovery_cancel_not_owner first (owner_role_by_god_act). The row comes before the act, because a GOD act
+    // adds no such row.
+    await withRollback(db, async () => {
+      await q(`insert into installation_decisions (method, actor_id, email, decided_at, request_id)
+               values ('owner-recovery-sign-in', $1, 'fixture@example.test', clock_timestamp(), $2)`, [U.stephen, rid()]);
+      await applyingAct(every(), "installation", "00000000-0000-0000-0000-000000000000");
       expect(await status(`select start_owner_recovery('not an address', 'op', 'why', $1) as r`, [rid()])).toEqual({ status: "refused", reason: "core:input_shape", cause: "malformed-email" });
       expect(await status(`select start_owner_recovery('a@b.example', '', 'why', $1) as r`, [rid()])).toEqual({ status: "refused", reason: "core:input_shape", cause: "malformed-operator" });
       expect(await status(`select start_owner_recovery('a@b.example', 'op', '', $1) as r`, [rid()])).toEqual({ status: "refused", reason: "core:input_shape", cause: "malformed-reason" });
       expect(await status(`select shell_handover_take($1, 'c') as r`, ["f".repeat(64)])).toEqual({ status: "refused", reason: "core:handover_unknown" });
       expect(await status(`select shell_handover_issue($1, 'c', $2) as r`, [randomUUID(), "e".repeat(64)])).toEqual({ status: "refused", reason: "core:user_row_missing" });
       expect(await status(`select cancel_owner_recovery($1, $2, $3) as r`, [U.stephen, randomUUID(), rid()])).toEqual({ status: "refused", reason: "core:record_missing" });
-    }, [every(), "installation", "00000000-0000-0000-0000-000000000000"]);
+    });
     // core:never_owned needs an installation with no S ever: tests/first_owner.test.ts checks it
   });
   it("the sign-in handover's used, lapsed and foreign codes are on the never list", async () => {

@@ -35,10 +35,10 @@ const SRC = join(__dirname, "../../src");
 const REFUSAL_WORDS = ["already_decided", "blocked", "conflict", "failed", "refused", "stale"];
 /** The status words of answers that are not refusals. A new word must go in one of the two lists. */
 const ANSWER_WORDS = ["accepted", "added", "admitted", "already-loaded", "already_bound", "answered", "applied", "appointed", "approved",
-  "assessed", "attested", "bound", "cancelled", "changed", "claimed", "cleared", "configured", "created", "declared", "deleted",
+  "assessed", "attested", "bound", "busy", "cancelled", "changed", "claimed", "cleared", "configured", "created", "declared", "deleted",
   "designated", "discarded", "ended", "exported", "frozen", "granted", "imported", "issued", "issued_before", "loaded", "none", "nothing",
-  "paired", "proposed", "published", "queued", "raised", "ready", "reconciled", "recorded", "removed", "renewed", "reported", "reserved",
-  "resolved", "retired", "reviewed", "revoked", "rolled_back", "rotated", "saved", "selected", "set", "staged", "started", "stopped",
+  "paired", "proposed", "published", "queued", "raised", "ready", "reconciled", "recorded", "registered", "removed", "renewed", "reported",
+  "reserved", "resolved", "retired", "reviewed", "revoked", "rolled_back", "rotated", "saved", "selected", "set", "staged", "started", "stopped",
   "stored", "submitted", "unchanged", "withdrawn"];
 
 /** Each stored refusal: the form in which a screen gets it ("status": a string status and no error; a code of
@@ -73,12 +73,17 @@ const DYNAMIC: Record<string, string> = {
   settle_reservation: "a reservation state; not a screen", staged_attachment: "a field of a read row", trace_revision: "a field of a read row",
 };
 
+/** The source of each function name. The sources of the overloads of one name are joined, because the database gives them in any order.
+ *  With one source for each name, the scan read one overload of connector_claim on PGlite and the other one on a real Postgres. So it
+ *  did not read `busy` on PGlite (the call hands out no job, because one is active). It read `registered` (register_service_identity)
+ *  on neither of them. */
 let funcs: Record<string, string> = {};
 beforeAll(async () => {
   await boot();
   const r = await state.db!.query<{ name: string; src: string }>(
     `select p.proname as name, p.prosrc as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`);
-  funcs = Object.fromEntries(r.rows.map((x) => [x.name, x.src]));
+  funcs = {};
+  for (const x of r.rows) funcs[x.name] = x.name in funcs ? `${funcs[x.name]};\n${x.src}` : x.src;
 });
 
 function storing(): Set<string> {
