@@ -59,7 +59,7 @@ export function resultUnknown(r: { ok?: boolean; status?: number; data?: unknown
 }
 /** What the screen says on that result (spec REQ-UI-03 (7), AC-93; revision v0.40). RESULT_UNKNOWN is for a form whose next press
  *  sends the same id: it asks only for that press, which gets the first answer. RESULT_UNKNOWN_RELOAD is for a call whose next press
- *  can be a new request (a stateful call, a promise as the key saves send, the cancel of an AI request): it asks only for a reload. */
+ *  can be a new request (a stateful call, a promise call such as a key save, the cancel of an AI request): it asks only for a reload. */
 export const RESULT_UNKNOWN = "The server's answer did not arrive in full, so the result is not known; press the button again.";
 export const RESULT_UNKNOWN_RELOAD = "The server's answer did not arrive in full, so the result is not known; reload the page to see the current state.";
 
