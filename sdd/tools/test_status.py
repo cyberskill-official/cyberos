@@ -13,15 +13,15 @@ CLOCK = "2099-01-01 12:00 +07"   # the run's time the fixtures inject (review ro
 COPY = ["sdd", "docs", "README.md", "AGENTS.md", "CLAUDE.md", "app/README.md", "app/supabase/migrations", ".github"]
 
 
-def run(root, env=None):
+def run(root, env=None, timeout=300):
     """status.py --check on the fixture as a local run: the gate's GITHUB_* variables are dropped, so a test run under CI
     judges the fixture as it does on a person's machine; `env` adds variables (a simulated gate run, review round 4), and
-    a variable it gives as None is dropped."""
+    a variable it gives as None is dropped. `timeout` is the limit of the run in seconds."""
     base = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
     # the fixtures' rows are dated 2099: the run's time for the GOD rows' upper date bound is injected (review round 16,
     # L2); a test passes SDD_CHECK_NOW "" for the clock
     env_ = {k: v for k, v in {**base, "SDD_ROOT": str(root), "SDD_CHECK_NOW": CLOCK, **(env or {})}.items() if v is not None}
-    r = subprocess.run([sys.executable, str(TOOL), "--check"], env=env_, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, str(TOOL), "--check"], env=env_, capture_output=True, text=True, timeout=timeout)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -4089,10 +4089,10 @@ class StatusCheck(unittest.TestCase):
     # the replay of a span the kit was off (review rounds 23 to 28): shared steps of the tests below
     OFF = "\n[kit]\noff = true\n"
 
-    def rp_push(self, g, before, env=None):
+    def rp_push(self, g, before, env=None, timeout=300):
         """The push run of the fixture's HEAD with github.event.before `before`: (exit code, output)."""
         with self.working_branch_at(g, "HEAD"):
-            return run(self.root, {**self.gate("push", before=before), **(env or {})})
+            return run(self.root, {**self.gate("push", before=before), **(env or {})}, timeout)
 
     def rp_key(self, g, *texts):
         """Commit A: an analyst session with a GOD row (and `texts`), the key set at it; returns its rows."""
@@ -4254,7 +4254,8 @@ class StatusCheck(unittest.TestCase):
             with self.subTest("f5: the batch read and the one-by-one fallback cannot read the off commit's sdd.toml"):
                 (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" --batch-check "*) exit 1;; *" -e {b1}:sdd/sdd.toml "*) exit 1;; esac\nexec "{real}" "$@"\n', encoding="utf-8")
                 (d / "git").chmod(0o755)
-                code, out = self.rp_push(g, b1, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"})
+                # with no batch read, this run starts one git process for each object: it passed 300 s on a busy machine (PRG-4454)
+                code, out = self.rp_push(g, b1, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"}, timeout=900)
                 self.assertEqual(code, 1, out[-3000:])
                 self.assertRegex(out, rf"FAIL — the kit's state at commit {b1[:12]} cannot be read")
             with self.subTest("an inner run that does not complete (killed by its first git call) fails, named by the push"):
