@@ -5,6 +5,7 @@ import { EvidenceLink } from "@/ui/EvidenceLink";
 import { Plain } from "@/ui/refusal";
 import { resultWords } from "@/handoff/result";
 import { PRIMARY } from "@/ui/primary";
+import { ASSESSMENT_VERDICTS, assessmentText } from "@/ui/verdict";
 // One table per version: each criterion with its claim, its attachment, its assessment and the assess control in its row (T-UX01-07;
 // plan §16 "Delivery"; REQ-UI-04). The assess control is the evidence reviewer's (REQ-ACC-07): the same request as before, naming
 // the exact submission digest; for anyone else the row says why they do not assess (assessment_refusal). The first criterion not yet
@@ -20,7 +21,7 @@ function AssessControl({ projectId, submissionId, submissionSha, criterion, atta
   // one stack of fields in the narrow Assess column; the rationale field fills the column, so its placeholder is not cut (N2 shots)
   return (
     <div className="app-fields">
-      <select aria-label={`Verdict on ${criterion}`} value={verdict} onChange={(e) => setVerdict(e.target.value)}><option value="satisfied">satisfied</option><option value="not_satisfied">not satisfied</option></select>{" "}
+      <select aria-label={`Verdict on ${criterion}`} value={verdict} onChange={(e) => setVerdict(e.target.value)}>{ASSESSMENT_VERDICTS.map((v) => <option key={v} value={v}>{assessmentText(v)}</option>)}</select>{" "}
       <input aria-label={`Rationale for ${criterion}`} value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" className="app-w-full" />{" "}
       <button {...(primary ? PRIMARY : {})} disabled={busy || !rationale.trim()}
         onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/assessments`, body: { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale } }, "Assessment recorded.", { onOk: () => setRationale("") })}>Record the assessment of {criterion}</button>
@@ -44,7 +45,7 @@ export function CriterionTable({ projectId, submissionId, submissionSha, criteri
           return <tr key={c}><td>{c}</td>
             <td>{ev.length === 0 ? <em>no evidence</em> : ev.map((e) => <div key={e.id}>{resultWords(e.result, e.result_schema)} — {e.summary}{e.check_ref ? <> · check {e.check_ref}</> : null}{provenance[e.id]}</div>)}</td>
             <td>{ev.filter((e) => e.object_sha256).length === 0 ? <em>no attachment</em> : ev.filter((e) => e.object_sha256).map((e) => <EvidenceLink key={e.id} projectId={projectId} sha={e.object_sha256!} criterion={c} />)}</td>
-            <td>{a ? <>{a.verdict.replace("_", " ")} — {a.rationale} <small>({a.assessor}, version {a.version} of {a.versions})</small>{provenance[a.id]}</> : <em>not yet assessed</em>}</td>
+            <td>{a ? <>{assessmentText(a.verdict)} — {a.rationale} <small>({a.assessor}, version {a.version} of {a.versions})</small>{provenance[a.id]}</> : <em>not yet assessed</em>}</td>
             {!assessmentRefusal ? <td>{criteria.includes(c) && <AssessControl projectId={projectId} submissionId={submissionId} submissionSha={submissionSha} criterion={c} primary={c === primaryCriterion}
               attachments={ev.map((e) => e.object_sha256).filter((x): x is string => !!x)} />}</td> : null}</tr>; })}
       </tbody></table>

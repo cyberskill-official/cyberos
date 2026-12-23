@@ -11,8 +11,8 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
 import CapabilitiesPage from "@/app/projects/[projectId]/capabilities/page";
-import type { Trace } from "@/ui/TraceView";
-import { verdictText } from "@/ui/verdict";
+import { TraceView, type Trace } from "@/ui/TraceView";
+import { assessmentText, verdictText } from "@/ui/verdict";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the tests read its documented fields
@@ -56,7 +56,7 @@ function expectMatchesTrace(html: string, trace: Trace) {
     expect(row).toContain(esc(c.check ?? ""));
     expect(row).toContain(`${esc(d.title)} v${s.version}`);
     for (const e of c.evidence) { expect(row).toContain(esc(e.summary ?? "")); expect(row).toContain(e.result); }
-    expect(row).toContain(c.assessment!.verdict);
+    expect(row).toContain(assessmentText(c.assessment!.verdict));
     expect(row).toContain(verdictText(s.decision!.verdict));   // the shown word of the verdict (ui/verdict.ts)
   }
 }
@@ -74,5 +74,13 @@ describe("trace view (T-PILOT01-08, AC-54)", () => {
     const html = renderToStaticMarkup(await CapabilitiesPage({ params: Promise.resolve({ projectId: state.project }) }));
     expect(html).toContain("CAP-TRACE");
     expectMatchesTrace(html, trace);
+  });
+
+  it("an assessment of not_satisfied shows in the words of the delivery screen (review of b9a22db5a)", async () => {
+    const trace = await q("trace_revision", [rev, U.stephen]) as Trace;
+    trace.deliveries[0].submissions![0].criteria[0].assessment!.verdict = "not_satisfied";
+    const html = renderToStaticMarkup(TraceView({ trace, projectId: state.project }));
+    expect(html).toContain("<td>not satisfied (v1)</td>");
+    expect(html).not.toContain("not_satisfied");
   });
 });
