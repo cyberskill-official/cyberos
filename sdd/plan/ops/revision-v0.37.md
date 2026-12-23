@@ -237,6 +237,8 @@ All answered on 2026-12-23 by DEC-548; the questions and options as Stephen saw 
 
 Package candidate 1: commit 81e43887de7182dfeab7f062797d75f93f28d6bf. It held the texts of candidate 1; candidate 2 replaces it as the subject.
 
+Package candidate 2: commit 0081650e987012880ec665fdd35c720cb214457a. It holds the texts of section 2 and this manifest; it is the subject for the Gate 1 question after the review. The records commit before it (ae3239786) also took the approved files back to e689710a3 by mistake (the index held them); the package commit applies all texts again, so the package commit is complete on its own.
+
 ## 10. The Gate 1 question (Vietnamese, as Stephen will see it)
 
 Header: Gate 1 v0.37. Question:
