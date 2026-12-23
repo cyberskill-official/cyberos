@@ -5,6 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
+import { noAnswer } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 import { attestationStatements, type Runtime } from "@/ui/attestation";
 import { when } from "@/ui/ItemList";
@@ -79,7 +80,7 @@ export function PairingCode({ primary = false, open = null, paired = null, readI
   async function issue() {
     s.begin(); setBusy(true);
     const sentAt = Date.now(); firstSent.current ??= sentAt;
-    const r = await sendIntent({ url: "/api/v1/devices/pairing-codes", body: {} });
+    const r = await sendIntent({ url: "/api/v1/devices/pairing-codes", key: "pairing-code", body: {} });
     // a replay of the same request answers issued_before with no code (connector.ts PairingCodeIssue; migration 0193): the intent ends
     if (r.ok && r.data.status === "issued_before") { firstSent.current = null; s.say("This request got its code before. A code shows only once. Get a new code."); }
     else if (r.ok) {
@@ -87,7 +88,9 @@ export function PairingCode({ primary = false, open = null, paired = null, readI
       setCode({ code: r.data.code as string, deadline: codeDeadline(from, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
       s.say("Pairing code issued, valid for 10 minutes.", { refresh: true });
     } else {
-      if (r.status !== 0) firstSent.current = null;   // an answered refusal: the next send is a new code, so it counts anew (round 2, L-1)
+      // an answered refusal: a later code counts from its own send (round 2, L-1). In doubt the next send has the same id, and its
+      // replay gives issued_before with no code (review of a64cd8a33, L-5)
+      if (!noAnswer(r)) firstSent.current = null;
       s.fail(refusal(r, "No code: "));
     }
     setBusy(false);
@@ -124,7 +127,7 @@ export function AttestForm({ deviceId, name, current, primary = false }: { devic
   const ready = !busy && /^[0-9a-f]{64}$/.test(digest) && statements.every(([k]) => ticked[k]);
   async function send() {
     s.begin(); setBusy(true);
-    const r = await sendIntent({ url: `/api/v1/devices/${deviceId}/attestations`, body: { runtime, configSha256: digest, statements: Object.fromEntries(statements.map(([k]) => [k, true])) } });
+    const r = await sendIntent({ url: `/api/v1/devices/${deviceId}/attestations`, key: `attestation:${deviceId}`, body: { runtime, configSha256: digest, statements: Object.fromEntries(statements.map(([k]) => [k, true])) } });
     if (r.ok) { setTicked({}); setDigest(""); setOpen(false); s.say(`${name} attested; valid for 30 days while its configuration stays the same.`, { refresh: true }); } else s.fail(refusal(r, "Not attested: "));
     setBusy(false);
   }

@@ -11,7 +11,7 @@ const LEAD = { lead: "Not recorded: " };
 export function ReconcileForm({ projectId, capabilityId, stateSha, candidates, primary = false }: { projectId: string; capabilityId: string; stateSha: string; candidates: Opt[]; primary?: boolean }) {
   const [picked, setPick] = useState(candidates[0]?.id ?? ""); const pick = selectedDraft(picked, candidates); const [rationale, setRationale] = useState("");
   const { run, busy, region } = useAction(LEAD);   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
-  const submit = () => run({ url: `/api/v1/projects/${projectId}/capabilities/${encodeURIComponent(capabilityId)}/reconciliations`,
+  const submit = () => run({ url: `/api/v1/projects/${projectId}/capabilities/${encodeURIComponent(capabilityId)}/reconciliations`, key: `reconciliation:${capabilityId}`,
     body: { stateSha256: stateSha, acceptedSubmissionId: candidates.length ? pick : null, rationale } }, (r) => `Reconciled (v${r.data.version}).`,
   { onOk: () => setRationale(""), fail: (r) => (r.status === 412 ? "The capability changed since you loaded it. Nothing was recorded; reload and reconcile the current state." : null) });
   return (
@@ -29,7 +29,7 @@ export function ReleaseForm({ projectId, accepted, primary = false }: { projectI
   const [f, setF] = useState({ versionLabel: "", deployedRef: "", schemaVersion: "", configSha256: "", note: "" });
   const [sel, setSel] = useState<string[]>([]); const { run, busy, region } = useAction(LEAD);   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-  const submit = () => run({ url: `/api/v1/projects/${projectId}/releases`, body: { ...f, note: f.note || null, submissionIds: sel } }, (r) => `Release #${r.data.seq} recorded.`,
+  const submit = () => run({ url: `/api/v1/projects/${projectId}/releases`, key: "release-create", body: { ...f, note: f.note || null, submissionIds: sel } }, (r) => `Release #${r.data.seq} recorded.`,
     { onOk: () => { setSel([]); setF({ versionLabel: "", deployedRef: "", schemaVersion: "", configSha256: "", note: "" }); } });
   return (
     <div className="app-divided">

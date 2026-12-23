@@ -16,7 +16,7 @@ export type NamedRun = { id: string; kind: string; output_commit: string | null;
 
 /** The request the control sends: the existing proof route of that run (REQ-J05-08; who may record is record_proof's rule). */
 export const proofCall = (runId: string, verdict: string, notes: string, units: string[]) =>
-  ({ url: `/api/v1/run-manifests/${runId}/proofs`, body: { verdict, notes: notes.trim() || null, units } });
+  ({ url: `/api/v1/run-manifests/${runId}/proofs`, key: `proof:${runId}`, body: { verdict, notes: notes.trim() || null, units } });
 
 // Regeneration proof on the delivery page (REQ-J05-08, AC-61; T-STATE01-05): verdict, notes and the generated coverage units the
 // proof covers, beside one run the version names.

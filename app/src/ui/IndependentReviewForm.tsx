@@ -36,7 +36,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
     status.begin(); setReport({ state: "uploading" });
     try {
       const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
-      const s = await act.send({ url: `/api/v1/projects/${projectId}/attachments`, body: { sha256, size: file.size, mime: file.type || "application/octet-stream" } });
+      const s = await act.send({ url: `/api/v1/projects/${projectId}/attachments`, key: `report-upload:${sha256}`, body: { sha256, size: file.size, mime: file.type || "application/octet-stream" } });
       if (!s.ok) { setReport({ state: "none" }); status.fail(refusal(s, "Report not attached: ")); return; }
       if (s.data.status !== "staged") {
         // Already bound in this project. If the person's own upload bound it (for example before a reload, L-9), the server returns
@@ -50,19 +50,19 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
       }
       const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
       if (!putStored(put)) { setReport({ state: "none" }); status.fail(`Report not attached: upload failed (${put.status})`); return; }
-      const b = await act.send({ url: `/api/v1/attachments/${s.data.upload_id}/bind`, body: {} });
+      const b = await act.send({ url: `/api/v1/attachments/${s.data.upload_id}/bind`, key: `report-bind:${s.data.upload_id}`, body: {} });
       if (!b.ok) { setReport({ state: "none" }); status.fail(refusal(b, "Report not attached: ")); return; }
       setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size });
       status.say("Report attached and verified.");   // its fingerprint is beside the field (AC-70)
     } catch (e) { setReport({ state: "none" }); status.fail(`Report not attached: ${e instanceof Error ? e.message : "network error"}`); }
   });
-  const record = () => act.run({ url: `/api/v1/${kind === "revision" ? "revisions" : "submissions"}/${subjectId}/independent-reviews`, body: { subjectSha256: subjectSha, reviewerKind, identity, examined, uploadId: report.state === "bound" ? report.uploadId : null } },
+  const record = () => act.run({ url: `/api/v1/${kind === "revision" ? "revisions" : "submissions"}/${subjectId}/independent-reviews`, key: "independent-review", body: { subjectSha256: subjectSha, reviewerKind, identity, examined, uploadId: report.state === "bound" ? report.uploadId : null } },
     "Independent review recorded.", { onOk: () => { setIdentity(""); setExamined(""); setReport({ state: "none" }); } });
 
   // The review bundle (DEC-314, Q7; ADR-013 point 7): only this exact subject, its digest and the package's count, to hand the reviewer.
   const download = () => act.guard(async () => {
     status.begin();
-    const r = await act.send({ url: `/api/v1/exports`, body: { kind: "review-bundle", scope: kind === "revision" ? { revisionId: subjectId } : { submissionId: subjectId } } });
+    const r = await act.send({ url: `/api/v1/exports`, key: "review-bundle-export", body: { kind: "review-bundle", scope: kind === "revision" ? { revisionId: subjectId } : { submissionId: subjectId } } });
     if (!r.ok) { status.fail(refusal(r, "Not exported: ")); return; }
     downloadZip(`review-bundle-${r.data.export_id}`, r.data); status.say("Review bundle exported.");
   });

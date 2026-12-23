@@ -43,7 +43,7 @@ export function CorrectionForm({ seq }: { seq: number }) {
       <p><label>Reason <textarea value={reason} maxLength={20000} onChange={(e) => setReason(e.target.value)} /></label></p>
       <ul>{GOD_CORRECTION_FIELDS.map((f) => <li key={f}><label>{FIELD_LABEL[f]} <input value={values[f] ?? ""} autoComplete="off"
         onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))} /></label></li>)}</ul>
-      <button disabled={busy || !reason.trim()} onClick={() => void run({ url: "/api/v1/god/record/corrections", body: { seq, reason, fields: correctionBody(values) } },
+      <button disabled={busy || !reason.trim()} onClick={() => void run({ url: "/api/v1/god/record/corrections", key: "correction", body: { seq, reason, fields: correctionBody(values) } },
         `The correction of entry ${seq} is recorded as a new entry.`, { onOk: () => { setReason(""); setValues({}); } })}>Record the correction</button>
       {region}
     </details>

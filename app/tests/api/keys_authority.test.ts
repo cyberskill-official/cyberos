@@ -22,8 +22,9 @@ const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) =>
 const n = async (sql: string, p: unknown[] = []) => (await q<{ n: number }>(`select count(*)::int as n from ${sql}`, p))[0].n;
 const cloud = async () => (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256) values ($1, 'cloud:anthropic', 'cloud', 'm', repeat('a', 64)) returning id`, [`c-${randomUUID()}`]))[0].id;
 const statementSha = async () => (await q<{ s: string }>(`select encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex') as s`))[0].s;
-const orgKey = (p: string, body: unknown, method = "POST", url?: string) => res((method === "POST" ? OrgKey.POST : OrgKey.DELETE)(req(method, body, url), ctx({ profileId: p })));
-const memberKeys = (p: string, body: unknown) => res(MemberKeys.POST(req("POST", body), ctx({ profileId: p })));
+// each request to its route's own address: a key is saved only in a request whose hash left the key out (KEY_ROUTE_FIELDS, 0230)
+const orgKey = (p: string, body: unknown, method = "POST", url = `http://test.local/api/v1/admin/profiles/${p}/organization-key`) => res((method === "POST" ? OrgKey.POST : OrgKey.DELETE)(req(method, body, url), ctx({ profileId: p })));
+const memberKeys = (p: string, body: unknown) => res(MemberKeys.POST(req("POST", body, "http://test.local/api/v1/keys"), ctx({ profileId: p })));
 const counts = async () => [await n("provider_keys"), await n("provider_key_events"), await n(`installation_decisions where profile_id is not null`)];
 
 beforeAll(async () => {

@@ -41,7 +41,7 @@ import { GET as requestRoute } from "@/app/api/v1/requests/[requestId]/route";
 import { POST as withdrawalRoute } from "@/app/api/v1/requests/[requestId]/withdrawal/route";
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
 import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, newReadOnlyFile, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
-  REVIEW_DIFF_MAX, reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
+  reportIdKey, REVIEW_DIFF_MAX, reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
 import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, gitSafe, grantCovers, kitJudge, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
 import { checkKillAll, dotGit, exportTree, godList, KILL_CHECK_MARK, mergeTree, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, REVIEW_LIMITS, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
@@ -1022,6 +1022,15 @@ describe("review round of bb06f8cb6: the agent's process group, report ids, deli
     expect(() => process.kill(pid, 0)).toThrow();
   });
 
+  it("L-4 of fd579988a: the id of a report follows its text: the same text gets the same id, another text of the same step a new one", () => {
+    const a = reportIdKey("not_pushed", 3, "[runner:not_pushed] Auto-merge is still on for a failed required check.");
+    expect(reportIdKey("not_pushed", 3, "[runner:not_pushed] Auto-merge is still on for a failed required check.")).toBe(a);
+    expect(reportIdKey("not_pushed", 3, "[runner:not_pushed] Auto-merge is still on for a head with no clean review.")).not.toBe(a);
+    expect(reportIdKey("open_only", 3, "[runner:open_only] False: no_kit_function.")).not.toBe(reportIdKey("open_only", 3, "[runner:open_only] False: login_not_agent_account."));
+    expect(reportIdKey("not_pushed", 4, "[runner:not_pushed] Auto-merge is still on for a failed required check.")).not.toBe(a);
+    expect(readFileSync(join(__dirname, "..", "..", "cli", "runner.mjs"), "utf8")).toMatch(/idFor\(h, reportIdKey\(step, h\.reportSeq, progress\)\)/);
+  });
+
   it("M-2: a step reported again after another step is a new write (A, B, A gives three reports)", async () => {
     const s = await setup();
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
@@ -1960,6 +1969,26 @@ describe("state audit of 598bb4c6f and guide reviews: the item read before each 
     const step = await mergeStep({ host, repo: "o/r", pr: 1, cond, head: pr.head, base: "main", agentAccount: null, mayWrite: async () => null,
       raised: async () => [], review: async () => ({}), update: async () => ({ step: "base_updated" }) });
     expect(step).toMatchObject({ step: "not_pushed", why: expect.stringMatching(/still on/) });
+  });
+
+  it("review L-2 of 3d3851524: a spending request keeps its id for a retry of the same body, and gets a new id for another amount", async () => {
+    const s = await setup();
+    s.r.say = () => {};
+    const base = { id: s.a.runner, agent_account: s.a.id, write_refusal: "agent:runner_cap_reached", write_refusals: ["agent:runner_cap_reached"], daily_cap_usd: 10,
+      caps_reached: { day: true, month: false }, spending: { day: "2026-12-16", month: "2026-12", daily_cap_usd: 10, monthly_cap_usd: 100 } };
+    const ids: string[] = [];
+    const real = s.r.api.raise;
+    s.r.api.raise = async (_o: unknown, requestId: string) => { ids.push(requestId); throw new Error("the answer was lost"); };
+    try {
+      await expect(capRequest(s.r, base)).rejects.toThrow(/lost/);
+      await expect(capRequest(s.r, base)).rejects.toThrow(/lost/);
+      await expect(capRequest(s.r, { ...base, daily_cap_usd: 20 })).rejects.toThrow(/lost/);
+    } finally { s.r.api.raise = real; }
+    expect(ids[0]).toBe(ids[1]);
+    expect(ids[2]).not.toBe(ids[0]);
+    // the server records the retry of the same body once; the body with the other amount is a new request
+    expect(await capRequest(s.r, base)).toEqual(["spending_request_raised"]);
+    expect((await q<{ n: number }>(`select count(*)::int as n from approval_requests where raised_by = $1 and kind = 'spending'`, [s.a.id]))[0].n).toBe(1);
   });
 
   it("L-1: the runner takes the period of its spending request from the server's caps_reached and computes nothing", async () => {

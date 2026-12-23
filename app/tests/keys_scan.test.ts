@@ -145,7 +145,7 @@ beforeAll(async () => {
   expect((await answer("member keys allowed", MemberKeys.POST(req("POST", { allowed: true, statementSha256: statement, requestId: rid() }), ctx({ profileId: profile })))).body).toMatchObject({ status: "allowed" });
   for (const who of [U.demo, MEMBER3]) {
     as(who);
-    expect((await answer("member key saved", OwnKey.POST(req("POST", { profileId: profile, key: KEY_MEMBER, requestId: rid() })))).body).toMatchObject({ status: "saved" });
+    expect((await answer("member key saved", OwnKey.POST(req("POST", { profileId: profile, key: KEY_MEMBER, requestId: rid() }, "http://test.local/api/v1/keys")))).body).toMatchObject({ status: "saved" });
   }
   await keepCiphertexts();
 
@@ -159,7 +159,7 @@ beforeAll(async () => {
   as(U.demo);
   expect((await answer("not_owner", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "core:not_owner" });
   expect((await answer("own key in the address", OwnKey.POST(req("POST", { profileId: profile, key: KEY_MEMBER, requestId: rid() }, `http://test.local/api/v1/keys?key=${KEY_MEMBER}`)))).status).toBe(422);
-  expect((await answer("own key, bad shape", OwnKey.POST(req("POST", { profileId: profile, key: ` ${KEY_MEMBER}`, requestId: rid() })))).status).toBe(422);
+  expect((await answer("own key, bad shape", OwnKey.POST(req("POST", { profileId: profile, key: ` ${KEY_MEMBER}`, requestId: rid() }, "http://test.local/api/v1/keys")))).status).toBe(422);
   expect((await answer("removal of another's key, not S", MemberKey.DELETE(req("DELETE", { requestId: rid() }), ctx({ profileId: profile, userId: MEMBER3 })))).status).toBe(403);
   as(null);
   expect((await answer("signed out", orgKey({ key: KEY_ORG, requestId: rid() }))).status).toBe(401);

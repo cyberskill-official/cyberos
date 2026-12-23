@@ -12,6 +12,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
 import { configuredAppOrigin, runtimeEnv, supabaseOrigin } from "@/config/installation";
 import { withChannel } from "./channel";
+import { requestHashFetch } from "./requestHash";
 
 /** Idle bound: a session unused this long needs a new sign-in (DEC-072, AC-37). */
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
@@ -79,10 +80,11 @@ export async function sessionClient(): Promise<SupabaseClient> {
 }
 
 /** The service role's client for the transition functions. Each call of a function that takes the channel carries the request
- *  reader's channel (withChannel; ADR-017 point 4). */
+ *  reader's channel (withChannel; ADR-017 point 4). Each call also carries the hash of the write request that runs now, which
+ *  replay compares (requestHashFetch; migration 0230). */
 export function transitionClient(): SupabaseClient {
   return withChannel(createClient(supabaseUrl(), process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
+    auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: requestHashFetch },
   }));
 }
 

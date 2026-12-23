@@ -13,7 +13,7 @@ import type { ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Panel";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
-import { Plain, refusal, ruleName } from "@/ui/refusal";
+import { Plain, idUsedAgain, refusal, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 import { when } from "@/ui/ItemList";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
@@ -74,18 +74,18 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
 
   const approve = (overrideId: string | null = null) => act.guard(async () => {
     s.begin(); setStale(null); setDecided(null);
-    const r = await act.send({ url: `/api/v1/revisions/${rev.id}/approve`, body: { subjectSha256: subject, overrideId, rationale: gateRationale } });
+    const r = await act.send({ url: `/api/v1/revisions/${rev.id}/approve`, key: "approve", body: { subjectSha256: subject, overrideId, rationale: gateRationale } });
     if (r.status === 412) {   // stale client: show the current subject, do not substitute
       const cur = await api(`/api/v1/revisions/${rev.id}/trace`);
       setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); s.fail("Not approved: your view is out of date (see below)."); return;
     }
-    if (r.status === 409) { setDecided(r.data); s.fail("Not approved: already decided (see below)."); return; }
+    if (r.status === 409 && !idUsedAgain(r)) { setDecided(r.data); s.fail("Not approved: already decided (see below)."); return; }
     if (!r.ok) { s.fail(refusal(r, "Not approved: ")); return; }
     s.say(`Plan approval (Gate 1): approved, on this exact content.${r.data.override_rule ? ` ${ruleName(r.data.override_rule)} is overridden by the recorded override.` : ""}`, { refresh: true });
   });
   const exportBundle = () => act.guard(async () => {
     s.begin();
-    const r = await act.send({ url: `/api/v1/exports`, body: { kind: "task-bundle", scope: { revisionId: rev.id } } });
+    const r = await act.send({ url: `/api/v1/exports`, key: "task-bundle-export", body: { kind: "task-bundle", scope: { revisionId: rev.id } } });
     if (!r.ok) { s.fail(refusal(r, "Not exported: ")); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     downloadZip(`task-bundle-${r.data.export_id}`, r.data); s.say("Task bundle exported; its contents are listed above.", { refresh: true });
@@ -138,9 +138,10 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       <section><h3>Readiness</h3><p>Mark ready needs every readiness check to pass. The checks are not a gate of their own.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
-        {member && rev.status === "draft" && <button {...(!rev.out_of_date && v.readiness_blockers.length === 0 && !approveIsPrimary && !firstOpen ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
-          // a 422 (blocked) is recorded under the request id: it ends the intent, so a click after a fix sends a new request (R2-L2)
-          settled: (x) => x.ok || x.status === 422 }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
+        {member && rev.status === "draft" && <button {...(!rev.out_of_date && v.readiness_blockers.length === 0 && !approveIsPrimary && !firstOpen ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, key: "ready", body: { subjectSha256: subject } },
+          // a 422 (blocked) is a refusal that the server stores under the id: it ends the intent, also after a lost answer, so a click
+          // after a fix sends a new request (R2-L2; review of a64cd8a33, H-1)
+          "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
       </section>
       <section><h3>Accountable contributors</h3><p>Humans only: an agent&apos;s identity is not attribution.</p>
@@ -150,7 +151,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <select aria-label="Accountable human" value={human} onChange={(e) => setHuman(e.target.value)}>{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
           <select aria-label="Contribution kind" value={kind} onChange={(e) => setKind(e.target.value)}><option>authored</option><option>applied</option><option>directed</option></select>{" "}
           <input aria-label="Agent used (optional)" value={agent} onChange={(e) => setAgent(e.target.value)} placeholder="Agent used (optional)" />{" "}
-          <button disabled={busy} {...(declareIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/contributions`, body: { humanId: human, kind, agentLabel: agent || null } }, "Contribution declared.")}>Declare the contribution</button></p>}
+          <button disabled={busy} {...(declareIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/contributions`, key: "contribution", body: { humanId: human, kind, agentLabel: agent || null } }, "Contribution declared.")}>Declare the contribution</button></p>}
       </section>
       <section><h3>Review</h3><p>By a member other than the project approver, on this exact content.</p>
         {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact content.</p>}
@@ -162,13 +163,13 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
             {!f.resolution && f.can_resolve && (decidable || rev.status === "ready") && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
-              <button {...(key === firstOpen ? PRIMARY : {})} disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
+              <button {...(key === firstOpen ? PRIMARY : {})} disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, key: `finding-resolution:${key}`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
                 () => setResolutions((cur) => ({ ...cur, [key]: "" })))}>Resolve the finding</button></>}</li>; })}</ul>}</li>; })}</ul>
         {canReview && <div className="app-fields">
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />
           <label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
           <label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label>
-          <button {...(!rev.out_of_date && !reviewedOnSubject && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
+          <button {...(!rev.out_of_date && !reviewedOnSubject && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, key: "review-record", body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
             () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></div>}
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
@@ -216,7 +217,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <p>This control offers the gate rules: the readiness condition, the review by another member and evidence sufficiency. Set aside another rule by an override act. The application records an override, and then shows it, only after the act's approver approves the statement of the risks of the act, never silently.</p>
           <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.filter((r) => gateRules("revision").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
             <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" className="app-w-md" />{" "}
-            <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/overrides`, body: { projectId, rule, subjectSha256: subject, rationale } }, (r) => overrideProposed(rule, subject, r.data.act_id), () => setRationale(""))} data-shown-value="subject to override">Propose override on this content {subject.slice(0, 12)}…</button></p>
+            <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/overrides`, key: "override-record", body: { projectId, rule, subjectSha256: subject, rationale } }, (r) => overrideProposed(rule, subject, r.data.act_id), () => setRationale(""))} data-shown-value="subject to override">Propose override on this content {subject.slice(0, 12)}…</button></p>
           <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered here. An override act sets them aside.</small>
           <details><summary>Rules</summary><small>Readiness condition C-10, review by another member C-11, evidence sufficiency C-12 (SDD-GUI-04); integrity rules C-08, C-14, C-17, C-30; the override right is the GOD role (C-32).</small></details>
         </details>)}

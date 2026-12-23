@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { intentIds } from "@/ui/outcomes";
 
+const OK = { ok: true, status: 200, data: {} };
 const ids = () => { let n = 0; return intentIds(() => `id-${++n}`); };
 
 describe("one request id per intent in an action area", () => {
@@ -19,19 +20,20 @@ describe("one request id per intent in an action area", () => {
   it("the success of B does not drop A's id: the retry of an unanswered A is replayed", () => {
     const i = ids();
     const a = i.id("A");             // no answer, but committed
-    i.id("B"); i.answered("B", true);
+    i.settle("B", i.id("B"), OK);
     expect(i.id("A")).toBe(a);
   });
   it("the success of A drops A's id: A again is a new request", () => {
     const i = ids();
     const a = i.id("A");
-    i.answered("A", true);
+    i.settle("A", a, OK);
     expect(i.id("A")).not.toBe(a);
   });
-  it("a refusal keeps the id", () => {
+  it("after no answer, a refusal keeps the id", () => {
     const i = ids();
     const a = i.id("A");
-    i.answered("A", false);
+    i.settle("A", a, { ok: false, status: 0, data: null });
+    i.settle("A", a, { ok: false, status: 422, data: { error: "X" } });
     expect(i.id("A")).toBe(a);
   });
   it("the action hook sends each call with its intent's id and drops it only on that call's success", () => {

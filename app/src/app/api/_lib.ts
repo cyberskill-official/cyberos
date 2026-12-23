@@ -18,6 +18,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { NextResponse } from "next/server";
 import { currentUserId, transitionClient } from "@/db/server";
 import { runWithChannel, setChannel } from "@/db/channel";
+import { runWithRequestHash } from "@/db/requestHashInputs";
 import { channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { AGENT_CODES, isAgentCode, RUNNER_SPENDING_REQUEST_REFUSALS, type RequestKind } from "@/domain/agents";
@@ -247,9 +248,10 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
 
 /** Every route's wrapper: the sign-in by a bearer, the runner check, the module guard, then the route, its errors answered with the fixed codes. The
  *  route runs with the reader's channel (`session` unless a bearer signed the request in). Every call of a channel function
- *  carries it to the database (app/src/db/channel.ts). */
+ *  carries it to the database (app/src/db/channel.ts). Every database call of a write request also carries the hash of its
+ *  inputs, which replay compares (app/src/db/requestHash.ts; migration 0230). */
 export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<NextResponse> {
-  return runWithChannel("session", () => signedIn.run({}, async () => { await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); })).catch((e: unknown) => {
+  return runWithChannel("session", () => runWithRequestHash(req, () => signedIn.run({}, async () => { await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); }))).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       const reason = e.reason ? { reason: e.reason } : {};   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
@@ -258,7 +260,9 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
       const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
       // agent:lease_lost: the work item's state and the membership (state audit L-2 of 598bb4c6f)
       const held = e.workItemState ? { work_item_state: e.workItemState, current_member: e.currentMember } : {};
-      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...entitlement, ...token, ...held, ...extra }, { status: e.status });
+      // a request id used again with other inputs (migration 0230; T-STATE02-08): the screen ends the form's intent on it
+      const conflict = e.conflict ? { conflict: e.conflict } : {};
+      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...entitlement, ...token, ...held, ...conflict, ...extra }, { status: e.status });
     }
     // the address without the flow's parameters (REQ-CH-08); the bearer's header is never logged and was removed by bearerActor
     console.error(`internal error: ${req.method} ${loggableUrl(req.url)}`, e);

@@ -63,11 +63,11 @@ export function RunnerList({ runners, owner }: { runners: Runner[]; owner: boole
               ? <ul data-current-work>{r.current_work.map((w) => <li key={w.id}>{w.task_ref}{w.light ? " (light)" : ""}: {workItemStateWords(w.state)}, lease until {when(w.lease_until)}</li>)}</ul>
               : <p>No current work.</p>}
             {r.stop_set_at === null
-              ? <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop`, body: {} },
+              ? <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop`, key: `runner-stop:${r.id}`, stateful: true, body: {} },
                   (x) => doneWords(x, `The stop switch of ${r.name} is set. It may not claim work or write until the organization owner clears it. It still reports that it lives and what it spends, and it keeps its work items.`))}>Set the stop switch</button>
               : <p>The stop switch is set, {when(r.stop_set_at)}.{owner ? "" : " Only the organization owner clears it."}</p>}
             {owner && r.stop_set_at !== null ? <>{" "}
-              <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop/clearance`, body: {} },
+              <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop/clearance`, key: `runner-stop-clearance:${r.id}`, stateful: true, body: {} },
                 (x) => doneWords(x, `The stop switch of ${r.name} is cleared.`))}>Clear the stop switch</button></> : null}
           </li>);
       })}</ul>
@@ -117,7 +117,7 @@ export function RunnerSet({ accounts, profiles, runners }: Pick<RunnersView, "pr
       {profile !== "" ? <p><label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I confirm that the
         provider&apos;s own spending limit on this runner&apos;s key is no higher than the daily cap.</label></p> : null}
       <button disabled={busy || !account || !shown.trim() || daily === "" || monthly === "" || (profile !== "" && !confirmed)}
-        onClick={() => void run({ url: "/api/v1/runners", body: runnerBody({ agentAccount: account, name: shown, profileId: profile, daily, monthly, confirmed }) },
+        onClick={() => void run({ url: "/api/v1/runners", key: "runner-register", body: runnerBody({ agentAccount: account, name: shown, profileId: profile, daily, monthly, confirmed }) },
           (x) => (x.data as { status?: string } | null)?.status === "created" ? `The runner ${shown.trim()} is set.` : `The runner ${shown.trim()} is changed.`,
           { onOk: () => { setName(""); setConfirmed(false); } })}>{existing ? "Change the runner" : "Set the runner"}</button>
       {region}
@@ -155,7 +155,7 @@ export function WorkItemForm({ projects }: { projects: RunnersView["projects"] }
       <p><label>Instructions <textarea value={instructions} maxLength={16000} onChange={(e) => setInstructions(e.target.value)} /></label></p>
       <p><label><input type="checkbox" checked={light} onChange={(e) => setLight(e.target.checked)} /> Light: a runner may take it while it
         holds a heavy work item</label></p>
-      <button disabled={busy || !ready} onClick={() => void run({ url: "/api/v1/work-items",
+      <button disabled={busy || !ready} onClick={() => void run({ url: "/api/v1/work-items", key: "work-item-create",
         body: workItemBody({ projectId: project.id, agentAccount: accountId, repository, baseBranch, taskRef, instructions, light }) },
         `The work item for ${taskRef.trim()} is queued.`, { onOk: () => { setTaskRef(""); setInstructions(""); } })}>Make the work item</button>
       {region}
@@ -179,7 +179,7 @@ export function WorkItemList({ items, projects, runners = [] }: { items: WorkIte
           <p>{w.repository}, from {w.base_branch}. Made {when(w.created_at)}.</p>
           {w.progress ? <p>Progress: {w.progress}</p> : null}
           {w.state !== "done" && w.state !== "stopped" ? <button disabled={busy} aria-describedby={`work-${w.id}`}
-            onClick={() => void run({ url: `/api/v1/work-items/${w.id}/stop`, body: {} },
+            onClick={() => void run({ url: `/api/v1/work-items/${w.id}/stop`, key: `work-item-stop:${w.id}`, body: {} },
               (x) => doneWords(x, `The work item ${w.task_ref} is stopped. Its runner no longer holds it.`))}>Stop this work item</button> : null}
         </li>))}</ul>
       {region}

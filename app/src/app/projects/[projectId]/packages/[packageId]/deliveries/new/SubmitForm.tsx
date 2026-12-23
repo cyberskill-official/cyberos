@@ -70,6 +70,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const toggleRun = (id: string, on: boolean) => setNamed((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)));
   // Stage → upload → bind (spec section 7 steps 1-2; REC-AUDIT-004 F-052): the digest is computed here, the bytes go straight to
   // the private bucket through the signed upload URL, and the server verifies them before binding them to the project.
+  // The file input stays enabled while its row uploads (REQ-UI-01: focus). So the same file picked again on a row while its first
+  // send is in flight sends the same request id twice at the same time: the limit of intentIds.settle (review of 3892c33f5, L-5).
   async function attach(i: number, file: File | undefined) {
     if (!file) return;
     const pick = (picks.current[i] = (picks.current[i] ?? 0) + 1);
@@ -79,13 +81,13 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
     try {
       say("computing SHA-256…");
       const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
-      const s = await send({ url: `/api/v1/projects/${projectId}/attachments`, body: { sha256, size: file.size, mime: file.type || "application/octet-stream" } });
+      const s = await send({ url: `/api/v1/projects/${projectId}/attachments`, key: `evidence-upload:${i}:${sha256}`, body: { sha256, size: file.size, mime: file.type || "application/octet-stream" } });
       if (!s.ok) { say(refusal(s, "Not attached: ")); return; }
       if (s.data.status === "staged") {
         say("uploading…");
         const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
         if (!putStored(put)) { say(`Not attached: upload failed (${put.status})`); return; }
-        const b = await send({ url: `/api/v1/attachments/${s.data.upload_id}/bind`, body: {} });
+        const b = await send({ url: `/api/v1/attachments/${s.data.upload_id}/bind`, key: `evidence-bind:${s.data.upload_id}`, body: {} });
         if (!b.ok) { say(refusal(b, "Not attached: ")); return; }
       }
       if (!current()) return;
@@ -101,8 +103,10 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
     const badTime = ev.find((e) => e.summary.trim() && e.observed_at && !fromZoneInput(e.observed_at));
     if (badTime) { s.fail(badTimeRefusal(badTime.criterion_id)); return; }
     setSending(true);
-    // one intent for the submission (key "submission"): a retry keeps the first open intent's id until the server answers it, also
-    // when the person edited the form after a lost answer, so the server replays what it recorded (review round 1, L-4)
+    // one intent for the submission (key "submission"): a retry keeps the first open intent's id until the server answers it
+    // (review round 1, L-4). A retry of the same form gets the server's first answer. A retry after the person edited the form,
+    // when the server recorded the first form, is refused (409; migration 0230). That conflict ends the intent, and the screen
+    // says that the server already answered the first request and asks for a reload (idUsedAgain, T-STATE02-08).
     const r = await send({ url: `/api/v1/packages/${packageId}/deliveries`, key: "submission", body: {
       deliveryId: delivery?.id ?? null, title: delivery ? null : title, revisionId, revisionSha256: revisionSha, outputRef, outputSha256: outputSha || null, toolLabel: tool || null, note: note || null,
       declarations: decls.map((d) => ({ human_id: d.human_id, role: d.role, agent_label: d.agent_label.trim() || null })),

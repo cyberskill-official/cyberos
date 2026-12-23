@@ -20,7 +20,7 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
   const [seen, setSeen] = useState(handoffs[0]?.id);
   if (handoffs[0]?.id !== seen) { setSeen(handoffs[0]?.id); setPrev(handoffs[0]?.id ?? ""); }
   const { run, guard, busy, region, s } = useAction();   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
-  const create = () => run({ url: `/api/v1/revisions/${revisionId}/handoffs`, body: { taskIds: sel, baseRef: base, patchRef: patch || null, fromAgent: from || null, toAgent: to || null, previousId: prev || null } },
+  const create = () => run({ url: `/api/v1/revisions/${revisionId}/handoffs`, key: "handoff-create", body: { taskIds: sel, baseRef: base, patchRef: patch || null, fromAgent: from || null, toAgent: to || null, previousId: prev || null } },
     (r) => `Handoff exported (${r.data.files} files). Download it below.`, { lead: "Not exported: " });
   const download = (id: string) => guard(async () => {
     s.begin();

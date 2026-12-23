@@ -126,6 +126,8 @@ const STATEFUL = [
   "app/projects/[projectId]/packages/[packageId]/PackageActions.tsx `/api/v1/packages/${packageId}/authorization`",
   "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ReviewActions.tsx `/api/v1/findings/${finding}/resolutions`",
   "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`",
+  "app/runners/RunnerList.tsx `/api/v1/runners/${r.id}/stop`",
+  "app/runners/RunnerList.tsx `/api/v1/runners/${r.id}/stop/clearance`",
   "ui/NoticeSetting.tsx \"/api/v1/me/notices\"",
 ];
 
@@ -186,14 +188,14 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
       expect(readFileSync(join(SRC, rel), "utf8"), rel).toMatch(/\/\/ This save uses the promise form and a new request id for each save, by design \(spec REQ-UI-03 \(7\), AC-93\)\.[^\n]*\n[^\n]*\n\s*const save = \(\) => \{ const k = key; setKey\(""\);/);
     }
     expect(readFileSync(join(SRC, "app/keys/KeyActions.tsx"), "utf8")).toMatch(/run\(\{ url: "\/api\/v1\/keys", stateful: true, body: \{ profileId \}, method: "DELETE" \}/);
-    expect(readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8")).toMatch(/run\(\{ url: `\/api\/v1\/admin\/profiles\/\$\{profileId\}\/organization-key`, stateful: true, body: \{\}, method: "DELETE" \}/);
+    expect(readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8")).toMatch(/run\(\{ url: `\/api\/v1\/admin\/profiles\/\$\{profileId\}\/organization-key`, key: `organization-key-remove:\$\{profileId\}`, stateful: true, body: \{\}, method: "DELETE" \}/);
   });
-  it("every send of useAction has a default version: the area's successes, and the page's read id for a stateful call (round 4, M-1)", () => {
+  it("every send of useAction has a default version (defaultVersion): the area's successes, and the page's read id for a stateful call; none for a keyed call that is not stateful (round 4, M-1; review of ee682482c, H-1)", () => {
     const hook = readFileSync(join(SRC, "ui/announce.tsx"), "utf8");
-    expect(hook).toMatch(/const send = useCallback\(\(\{ stateful, \.\.\.c \}: ActionCall\) => sendIntent\(\{ \.\.\.c, version: c\.version \?\? areaVersion\(stateful \? readId : null, changed\.n\) \}\)/);
+    expect(hook).toMatch(/const send = useCallback\(async \(\{ stateful, \.\.\.c \}: ActionCall\)[^\n]*\n\s*const r = await sendIntent\(\{ \.\.\.c, version: c\.version \?\? defaultVersion\(c, stateful, readId, changed\.n\) \}\)/);
     expect(hook).toMatch(/const readId = useContext\(PageReadContext\);/);
     expect(hook).toMatch(/if \(r\.ok\) \{ if \(opt\.leaves\) leave\(\); opt\.onOk\?\.\(r\); changed\.n \+= 1;/);
-    expect(hook).toMatch(/const r = c instanceof Promise \? await c : await send\(c\);/);
+    expect(hook).toMatch(/const r: ApiResult & \{ reloadOnly\?: boolean \} = c instanceof Promise \? await c : await send\(c\);/);
     expect(hook).toMatch(/export function useIntentSend\(\)[\s\S]*intentSender\(intentIds\(rid\), api\)/);
     // the Shell and the home page give a new read id at each server read of the page
     expect(readFileSync(join(SRC, "ui/Shell.tsx"), "utf8")).toMatch(/<PageRead id=\{crypto\.randomUUID\(\)\}><PageStatus>\{children\}<\/PageStatus><\/PageRead>/);
@@ -311,8 +313,8 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
   });
   it("a lost apply does not refresh the page; after a refresh with a new read id the retry still sends the same id (round 3, H-1)", async () => {
     const d = readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx"), "utf8");
-    expect(d).toMatch(/if \(!a\?\.ok\) \{ s\.fail\(refused\("Not applied", a\)\); if \(!c\.propose && a\?\.status !== 0\) router\.refresh\(\); return; \}/);
-    expect(d).toMatch(/else \{ s\.fail\(refused\("Not discarded", r\)\); if \(r\.status !== 0\) router\.refresh\(\); \}/);
+    expect(d).toMatch(/if \(!a\?\.ok\) \{ s\.fail\(refused\("Not applied", a\)\); if \(!c\.propose && !keep\) router\.refresh\(\); return; \}/);
+    expect(d).toMatch(/else \{ s\.fail\(refused\("Not discarded", r\)\); if \(!noAnswer\(r\)\) router\.refresh\(\); \}/);
     const ids: string[] = []; let lose = true;
     const fetcher = async (_url: string, body?: unknown) => { ids.push((body as { requestId: string }).requestId); if (lose) { lose = false; return { ok: false, status: 0, data: null }; } return { ok: true, status: 200, data: { version: 2 } }; };
     let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), fetcher);

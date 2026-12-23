@@ -11,8 +11,8 @@ import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest, type ContextSelection, type OpenJob } from "./ContextAndRequest";
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
-import { applyDisabled, type Resp } from "@/ui/outcomes";
-import { refusal } from "@/ui/refusal";
+import { applyDisabled, noAnswer, readAnswer, storedRefusal, type Resp } from "@/ui/outcomes";
+import { idUsedAgain, refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
 
@@ -31,8 +31,24 @@ export const applyCall = (aiId: string | null, content: Record<string, unknown>)
 /** The AI proposal that "Apply to draft" sends by id: the one loaded into the box, while the page still lists it; else none, and the
  *  text is filed as a manual proposal (sm-h3 review). */
 export const loadedToApply = (loaded: string | null, listed: Array<{ id: string }>) => (loaded && listed.some((x) => x.id === loaded) ? loaded : null);
-/** Whether the loaded id stays after an apply: only when the apply got no answer, so the retry replays the same apply (round 3, H-1). */
-export const keepsLoaded = (answer: { status: number } | null | undefined) => !answer || answer.status === 0;
+/** The refusals that say the loaded proposal is no longer open: it is applied, discarded or conflicted, or it does not exist. */
+const PROPOSAL_CLOSED = ["sdd:proposal_decided", "sdd:record_missing"];
+/** Does the answer of an apply decide the loaded AI proposal? Only these do: a success; the draft conflict, which the server
+ *  stores under the id (storedRefusal); a refusal that the proposal is no longer open (PROPOSAL_CLOSED). Then the screen drops the
+ *  loaded proposal and reads the page again, and the next press files the text as a manual proposal. Each other answer of the
+ *  apply route keeps it, and the next press applies the same proposal by its id, so the screen never files a manual copy of an act
+ *  that the server can still record (round 3, H-1; review of 3892c33f5, M-1):
+ *  - no answer (status 0, 5xx, a cut body): the same id, so the server replays what it did;
+ *  - 401 (signed out), 403, 404 C-06-membership, 423 (maintenance), 429, a 422 on the content, the 409 of an id used again: a
+ *    new id. When the person cannot apply it at all, the refusal words say why, and "Discard" or a reload of the page ends it. */
+export const applyDecided = (a: { ok?: boolean; status?: number; data?: unknown } | null | undefined): boolean => {
+  if (!a) return false;
+  if (a.ok || storedRefusal(a)) return true;
+  const reason = a.data && typeof a.data === "object" ? (a.data as { reason?: unknown }).reason : undefined;
+  return typeof reason === "string" && PROPOSAL_CLOSED.includes(reason);
+};
+/** Whether the loaded id stays after an apply: while the answer does not decide that proposal (applyDecided). */
+export const keepsLoaded = (a: { ok?: boolean; status?: number; data?: unknown } | null | undefined) => !applyDecided(a);
 
 export function Discovery({ conversationId, draftId, draftVersion, aiState, missing = null, pausedReason = null, selections = [], proposals = [], openJob = null }: {
   conversationId: string; draftId: string; draftVersion: number;
@@ -65,7 +81,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
 
   // re-reads the conversation and returns the response; the caller says what it means (a failed load is not an action's result)
   const refresh = useCallback(async () => {
-    const r = await call(`/api/v1/conversations/${conversationId}`);
+    const r = readAnswer(await call(`/api/v1/conversations/${conversationId}`));
     if (r?.ok) setState(r.data as CurrentQuestion);
     return r;
   }, [conversationId]);
@@ -86,22 +102,22 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   const submitAnswer = () => guard(async () => {
     if (!loaded?.question) return;
     s.begin();
-    const r = await send({ url: `/api/v1/questions/${loaded.question.question_id}/answer`, body: { text: answer } });
+    const r = await send({ url: `/api/v1/questions/${loaded.question.question_id}/answer`, key: `answer:${loaded.question.question_id}`, body: { text: answer } });
     if (r.ok) { setAnswer(""); await done("Answer recorded."); } else s.fail(refused("Not recorded", r));
   });
   const queueQuestion = () => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/conversations/${conversationId}/questions`, body: { text: newQ, source: "manual" } });
+    const r = await send({ url: `/api/v1/conversations/${conversationId}/questions`, key: "question-add", body: { text: newQ, source: "manual" } });
     if (r.ok) { setNewQ(""); await done("Question queued."); } else s.fail(refused("Question not queued", r));
   });
   const addAssumption = () => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/conversations/${conversationId}/assumptions`, body: { text: newA, source: "manual" } });
+    const r = await send({ url: `/api/v1/conversations/${conversationId}/assumptions`, key: "assumption-add", body: { text: newA, source: "manual" } });
     if (r.ok) { setNewA(""); await done("Assumption added."); } else s.fail(refused("Assumption not recorded", r));
   });
   const setAssumption = (id: string, status: "confirmed" | "retracted") => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/assumptions/${id}`, stateful: true, body: { status }, method: "PATCH" });
+    const r = await send({ url: `/api/v1/assumptions/${id}`, key: `assumption:${id}:${status}`, stateful: true, body: { status }, method: "PATCH" });
     if (r.ok) await done(`Assumption ${status}.`); else s.fail(refused(`Assumption not ${status}`, r));
   });
   // the button that loads disables itself (the box now holds text), so focus goes to the box and the result is announced (REQ-UI-01)
@@ -130,28 +146,29 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     const c = applyCall(loadedToApply(aiLoaded, aiProposals), content);
     let id = c.proposalId;
     if (c.propose) {
-      const p = await send({ url: `/api/v1/conversations/${conversationId}/proposals`, body: { baseVersion: base, content, source: "manual" },
+      const p = await send({ url: `/api/v1/conversations/${conversationId}/proposals`, key: "proposal", body: { baseVersion: base, content, source: "manual" },
         version: decided.current, settled: () => false });
       if (!p?.ok) { s.fail(refused("Not proposed", p)); return; }
       id = (p.data as { proposal_id: string }).proposal_id;
     }
-    const a = await send({ url: `/api/v1/proposals/${id}/apply`, body: c.body, settled: (x) => x.ok || x.status === 409 });
-    // an apply the server answered has ended an AI proposal whatever the answer (applied, conflicted or refused): the id is dropped
-    // and the page reads the list again; an apply that got no answer keeps it, so the retry replays the same apply
-    if (!keepsLoaded(a)) setAiLoaded(null);
-    if (a?.ok || a?.status === 409) decided.current += 1;
-    if (a?.status === 409) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); s.fail("Not applied: someone saved a newer draft version (both are shown below)."); if (!c.propose) router.refresh(); return; }
-    // only an answer refreshes the page: no answer keeps the page's read, so a retry sends the same id (round 3, H-1)
-    if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose && a?.status !== 0) router.refresh(); return; }
+    const a = await send({ url: `/api/v1/proposals/${id}/apply`, key: `proposal-apply:${id}`, body: c.body });
+    // an answer that decides the AI proposal drops the loaded id, and the page reads the list again; each other answer keeps it, so
+    // the next press applies the same proposal (keepsLoaded)
+    const keep = keepsLoaded(a);
+    if (!keep) { setAiLoaded(null); decided.current += 1; }
+    // a request id used again with other inputs is not a draft conflict: it ends the chain and gives the reload words (T-STATE02-08)
+    if (a?.status === 409 && !idUsedAgain(a)) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); s.fail("Not applied: someone saved a newer draft version (both are shown below)."); if (!c.propose) router.refresh(); return; }
+    // only an answer that decides the proposal refreshes the page (round 3, H-1; review of 3892c33f5, M-1)
+    if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose && !keep) router.refresh(); return; }
     const v = (a.data as { version: number }).version;
     setVersion(v); setConflict(null); s.say(`Applied to the draft as version ${v}. Approval is unaffected.`, { refresh: !c.propose });
   }
   // REQ-J02-07: the refreshed page no longer lists it, so focus goes to the message announcing the result (REQ-UI-01)
   const discard = (x: ListedProposal) => guard(async () => {
     s.begin();
-    const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, body: {} });
+    const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, key: `proposal-discard:${x.id}`, body: {} });
     if (r.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
-    else { s.fail(refused("Not discarded", r)); if (r.status !== 0) router.refresh(); }   // only an answer refreshes (H-1)
+    else { s.fail(refused("Not discarded", r)); if (!noAnswer(r)) router.refresh(); }   // only an answer refreshes (H-1; review of a64cd8a33, L-2)
   });
 
   // the one primary act (REQ-UI-04; F-UX-01): an open question's answer first (the queue's question item); else the proposal waiting:

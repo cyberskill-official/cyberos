@@ -34,11 +34,17 @@ describe("one request id per intent (UI-1)", () => {
     expect((await f.send(Q)).ok).toBe(true);
     expect(idOf(f.sent[1])).toBe(idOf(f.sent[0]));
   });
-  it("a refusal keeps the id for the retry; a success ends the intent, so the same text sent again is a new request", async () => {
-    const f = fake([REFUSED, OK, OK]);
-    await f.send(Q); await f.send(Q); await f.send(Q);
+  it("no answer puts the intent in doubt: a later refusal keeps the id, and only a success ends it (review of 828bbf16a, H-1)", async () => {
+    const f = fake([NO_ANSWER, REFUSED, OK, OK]);
+    await f.send(Q); await f.send(Q); await f.send(Q); await f.send(Q);
     expect(idOf(f.sent[1])).toBe(idOf(f.sent[0]));
-    expect(idOf(f.sent[2])).not.toBe(idOf(f.sent[1]));
+    expect(idOf(f.sent[2])).toBe(idOf(f.sent[1]));
+    expect(idOf(f.sent[3])).not.toBe(idOf(f.sent[2]));
+  });
+  it("an intent not in doubt ends on a refusal that arrived, so the same text sent again is a new request (review of ee682482c, H-2)", async () => {
+    const f = fake([REFUSED, OK]);
+    await f.send(Q); await f.send(Q);
+    expect(idOf(f.sent[1])).not.toBe(idOf(f.sent[0]));
   });
   it("another body, route or method is another intent", async () => {
     const f = fake([NO_ANSWER]);
@@ -81,8 +87,8 @@ describe("the discovery screen sends through the shared hook (UI-1)", () => {
   it("ContextAndRequest: add, remove, request and cancel go through send; remove sends its id in the query", () => {
     const s = src(...DISC, "ContextAndRequest.tsx");
     for (const fn of ["add", "remove", "request", "cancel"]) expect(s, fn).toMatch(new RegExp(`const ${fn} = \\([^)]*\\) => guard\\(async \\(\\) => \\{`));
-    expect(s).toMatch(/send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/context\/\$\{x\}`, stateful: true, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
-    expect(s).toMatch(/cancel: \(id\) => send\(\{ url: `\/api\/v1\/inference\/jobs\/\$\{id\}\/cancel`, body: \{\} \}\)/);
+    expect(s).toMatch(/send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/context\/\$\{x\}`, key: `context-remove:\$\{x\}`, stateful: true, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
+    expect(s).toMatch(/cancel: \(id\) => send\(\{ url: `\/api\/v1\/inference\/jobs\/\$\{id\}\/cancel`, key: `job-cancel:\$\{id\}`, body: \{\} \}\)/);
   });
 });
 
@@ -112,7 +118,7 @@ describe("a refusal the server stored under the request id ends the intent (revi
   });
   it("the AI request section passes that test to send", () => {
     const code = src("app", "projects", "[projectId]", "discovery", "[conversationId]", "ContextAndRequest.tsx");
-    expect(code).toMatch(/url: `\/api\/v1\/inference\/requests`, body: \{ conversationId, profileId: null \},\s*settled: \(x\) => inferenceSettled\(x as Resp\) \}/);
+    expect(code).toMatch(/url: `\/api\/v1\/inference\/requests`, key: "inference-request", body: \{ conversationId, profileId: null \},\s*settled: \(x\) => inferenceSettled\(x as Resp\) \}/);
   });
   // R2-L3: the one test, directly
   it("inferenceSettled: a success or a captured refusal is settled; no answer, a 409 or an uncaptured refusal is not", () => {
@@ -127,18 +133,46 @@ describe("a refusal the server stored under the request id ends the intent (revi
   });
 });
 
-// R2-L2: mark_ready records a 422 (blocked) under its request id, so the 422 ends the intent; a click after the fix sends a new id.
+// R2-L2: mark_ready records a 422 (blocked) under its request id. A refusal that the server stores ends the intent, also in doubt
+// (storedRefusal; review of a64cd8a33, H-1), so a click after the fix sends a new id.
 describe("Mark ready: a blocked answer ends the intent (R2-L2)", () => {
-  const R = { url: "/api/v1/revisions/r1/ready", body: { subjectSha256: "s" },
-    settled: (x: { ok: boolean; status?: number }) => x.ok || x.status === 422 };
+  const R = { url: "/api/v1/revisions/r1/ready", body: { subjectSha256: "s" } };
+  const BLOCKED: Res = { ok: false, status: 422, data: { status: "blocked", blockers: ["no contribution"] } };
   it("a 422 then a new id; no answer keeps the id", async () => {
-    const f = fake([{ ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "blocked" } }, NO_ANSWER, { ok: true, status: 200, data: {} }]);
+    const f = fake([BLOCKED, NO_ANSWER, { ok: true, status: 200, data: {} }]);
     await f.send(R); await f.send(R); await f.send(R);
     expect(idOf(f.sent[1])).not.toBe(idOf(f.sent[0]));
     expect(idOf(f.sent[2])).toBe(idOf(f.sent[1]));
   });
-  it("RevisionActions passes that test to send", () => {
+  it("in doubt, the stored 422 ends the intent; a 422 that is not stored (an error) keeps the id (H-1)", async () => {
+    const f = fake([NO_ANSWER, BLOCKED, OK, NO_ANSWER, REFUSED, OK]);
+    for (let i = 0; i < 6; i++) await f.send(R);
+    expect(f.sent.map(idOf)).toEqual(["id-1", "id-1", "id-2", "id-3", "id-3", "id-3"]);
+  });
+  it("RevisionActions sends it with the default rule of the hook", () => {
     const code = src("app", "projects", "[projectId]", "packages", "[packageId]", "revisions", "[revisionId]", "RevisionActions.tsx");
-    expect(code).toMatch(/url: `\/api\/v1\/revisions\/\$\{rev\.id\}\/ready`, body: \{ subjectSha256: subject \},[^}]*settled: \(x\) => x\.ok \|\| x\.status === 422 \}/);
+    expect(code).toMatch(/url: `\/api\/v1\/revisions\/\$\{rev\.id\}\/ready`, key: "ready", body: \{ subjectSha256: subject \} \}/);
+    expect(code).not.toMatch(/settled:/);
+  });
+});
+
+describe("the rule of intentIds.settle: late answers and a new intent on one key (review of a64cd8a33, L-3 and L-4)", () => {
+  it("a late answer for an earlier id does not end the intent of a later id", async () => {
+    const sent: string[] = []; const wait: Array<(r: Res) => void> = []; let n = 0;
+    const send = intentSender(intentIds(() => `id-${++n}`), (_u: string, b?: unknown) => {
+      sent.push((b as { requestId: string }).requestId); return new Promise<Res>((done) => wait.push(done));
+    });
+    const a = send(Q); const b = send(Q);
+    wait[1]({ ok: false, status: 401, data: { error: "UNAUTHENTICATED" } }); await b;   // B's answer ends the intent
+    const d = send(Q);
+    wait[0](OK); await a;                    // the late answer of A, for id-1
+    wait[2](NO_ANSWER); await d;             // D is lost: its intent stays
+    const e = send(Q); wait[3](OK); await e;
+    expect(sent).toEqual(["id-1", "id-1", "id-2", "id-2"]);
+  });
+  it("an ended intent leaves no doubt: a new intent on the same key ends on a plain 422", async () => {
+    const f = fake([NO_ANSWER, OK, REFUSED, OK]);
+    for (let i = 0; i < 4; i++) await f.send(Q);
+    expect(f.sent.map(idOf)).toEqual(["id-1", "id-1", "id-2", "id-3"]);
   });
 });
