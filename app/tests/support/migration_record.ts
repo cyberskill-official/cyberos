@@ -3,8 +3,10 @@
 import type { Db } from "../db";
 
 /** Sets the record of applied migrations to `versions`, or takes the record away (null). Use it inside withRollback only: the rollback
- *  brings the record of the database back. */
+ *  brings the record of the database back. The first statement is a savepoint, which the database refuses outside a transaction. So a
+ *  call outside a transaction changes nothing (tests/migration_record.test.ts). */
 export async function setMigrationRecord(db: Db, versions: string[] | null): Promise<void> {
+  await db.exec(`savepoint migration_record`);   // a call of its own, before each change
   await db.exec(`create schema if not exists supabase_migrations;
     alter table if exists supabase_migrations.schema_migrations rename to schema_migrations_before_test`);
   if (versions === null) return;
