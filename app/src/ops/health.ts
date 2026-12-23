@@ -17,11 +17,14 @@
 // 16 characters or starts with a service credential's prefix (cronAuthorized then authorizes nothing, so every job route answers
 // 401 and no job runs), and is left out when none is set, so an installation without a scheduler stays healthy. It never names the
 // value; the public /api/v1/health shows it, so an operator sees a secret the scheduled probe itself could never report.
-// The schema (drill-lows D2; migration 0223): the `schema` check fails when the newest migration that the database records as
-// applied is not this application's SCHEMA_MIGRATION, in either direction: an application older than the schema (a rollback of
-// the application only, drill finding D2) or a migration not yet applied. It is left out when the database keeps no record of
-// applied migrations (ops_schema_migration answers null: a local test database), or when that read fails: the `database`
-// check then reports the failure, so one fault gives one failed check. The body names ok or fail only.
+// The schema (drill-lows D2; migration 0223): the `schema` check compares two versions. One is the newest migration that the
+// database records as applied. The other is this application's SCHEMA_MIGRATION. The check fails when they differ, in either
+// direction. An application older than the schema fails it (a rollback of the application only, drill finding D2). A migration
+// not yet applied fails it too. The versions have four digits, as the migration files do, because the database compares them as
+// text. A failure of `schema` alone is expected after an Instant Rollback and during an upgrade (runbook section 2). The check is
+// left out when the database keeps no record of applied migrations (a local test database). It fails when the read is refused
+// because the function is missing or the role may not run it. It is left out on any other error of the read. The `database`
+// check reports a database that does not answer. The body names ok or fail only.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { schedulerSecretState, type Alert } from "./alerts";
 import { SCHEMA_MIGRATION } from "@/domain/export";
@@ -54,6 +57,8 @@ export async function maintenanceAlert(client: SupabaseClient, env: Record<strin
 }
 
 const NIL = "00000000-0000-0000-0000-000000000000";
+/** The error codes of the schema read that fail the `schema` check: no such function, or no right to run it (review 1b L-4). */
+const SCHEMA_READ_FAULTS = ["PGRST202", "42883", "42501"];
 
 /** The deployed checks; `client` is called inside the database check, so a missing configuration fails that check alone. */
 export function probeChecks(client: () => SupabaseClient, env: Record<string, string | undefined> = process.env, timeoutMs = 5000): ProbeChecks {
@@ -75,9 +80,13 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
     if (state === "prefixed") throw new Error("CRON_SECRET starts with a service credential's prefix (cron_secret_service_prefix)");
   };
   const schema = async (): Promise<void | "skip"> => {
-    let data: unknown;
-    try { const r = await client().rpc("ops_schema_migration", {}); if (r.error) return "skip"; data = r.data; }
+    let r: { data: unknown; error: { code?: string } | null };
+    try { r = await client().rpc("ops_schema_migration", {}); }
     catch { return "skip"; }   // the database check reports a database that does not answer
+    // a missing function (PostgREST PGRST202, Postgres 42883) or a missing right (42501) is a fault of this check: it fails
+    if (r.error && SCHEMA_READ_FAULTS.includes(String(r.error.code))) throw new Error(`the schema read is refused (${String(r.error.code)})`);
+    if (r.error) return "skip";
+    const data = r.data;
     if (data === null || data === undefined) return "skip";
     if (data !== SCHEMA_MIGRATION) throw new Error(`the database's newest applied migration is ${String(data)}; this application is built for ${SCHEMA_MIGRATION}`);
   };

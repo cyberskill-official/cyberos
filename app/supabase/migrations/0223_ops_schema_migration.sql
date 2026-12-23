@@ -3,9 +3,11 @@
 -- provisional: the merge gives it the next free number.
 --
 -- ops_schema_migration() returns text
---          the version of the newest migration that the database records as applied (supabase_migrations.schema_migrations, as
---          the Supabase CLI and the installer write it), or null when the database keeps no such record (a local test
---          database). It reads no other data. Granted to service_role, as ops_freshness, the probe's other database read.
+--          the version of the newest migration that the database records as applied. The record is
+--          supabase_migrations.schema_migrations, as the Supabase CLI and the installer write it. The answer is null when the
+--          database keeps no such record (a local test database). The versions have four digits, as the migration files do,
+--          because max() compares them as text. The function reads no other data. It is granted to service_role, as
+--          ops_freshness, the probe's other database read.
 
 create or replace function ops_schema_migration()
 returns text language plpgsql stable security definer set search_path = public as $$
