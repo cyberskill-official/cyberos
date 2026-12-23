@@ -247,10 +247,17 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const s = await assessed("Delivery another member raced", "commit P");
     expect((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b).toEqual([]);
     const ack = async (runs?: string[]) => JSON.stringify({ ...JSON.parse(await notApplicable()), ...(runs ? { acknowledged_runs: runs } : {}) });
-    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await ack()]))
-      .rejects.toThrow(new RegExp(`run\\(s\\) ${poison.run_manifest_id} of the delivered output .* the approver acknowledges each to accept \\(DEC-136\\)`));
-    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await ack([poison.run_manifest_id, runIn.run_manifest_id])]))
-      .rejects.toThrow(/need no acknowledgement/);
+    // review 1b L-6 of batch D2 (0229): each refusal names the run as the screens do (run_name), never by its id
+    const nameOf = async (run: string) => (await db.query<{ n: string }>(`select run_name($1, $2) as n`, [run, s.submission_id])).rows[0].n;
+    const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const poisonName = await nameOf(poison.run_manifest_id);
+    expect(poisonName).toMatch(/^\d+\. \S+ run recorded by \S+@\S+$/);
+    const outOfScope = rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await ack()]);
+    await expect(outOfScope).rejects.toThrow(new RegExp(`these runs of the delivered output .* the approver acknowledges each to accept \\(DEC-136\\): ${esc(poisonName)}`));
+    await expect(outOfScope).rejects.not.toThrow(poison.run_manifest_id);
+    const notNeeded = rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await ack([poison.run_manifest_id, runIn.run_manifest_id])]);
+    await expect(notNeeded).rejects.toThrow(/need no acknowledgement/);
+    await expect(notNeeded).rejects.not.toThrow(runIn.run_manifest_id);
     await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, JSON.stringify({ ...JSON.parse(await ack()), acknowledged_runs: "all" })]))
       .rejects.toThrow(/acknowledged_runs is a list of run manifest ids/);
     const v0 = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
@@ -498,7 +505,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
         const o = await overrideByAct(rpc, [project, rule, "delivery", s.submission_id, s.content_sha256, `test: ${rule} on an unacknowledged run`, U.stephen, randomUUID()]);
         await db.exec("savepoint a");
         await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), o.override_id, await notApplicable()]))
-          .rejects.toThrow(new RegExp(`run\\(s\\) ${foreign.run_manifest_id} of the delivered output .*\\(DEC-136\\)`));
+          .rejects.toThrow(/these runs of the delivered output .*\(DEC-136\): /);   // named by run_name (0229)
         await db.exec("rollback to savepoint a");
       }
     });

@@ -1,9 +1,9 @@
--- CyberOS SDD - schema v0, part 225: two refusal texts name the organization owner by the declared term (batch N2, PRG-4245;
--- REQ-UI-05 (1): one term per thing). The number is provisional: the merge gives it the next free number. These sentences are
--- not approved text: they are in no specification, plan or task, only in the code (god_rule_texts and REFUSAL_SENTENCES in
--- app/src/domain/god.ts, which mirrors it).
+-- CyberOS SDD - schema v0, part 225: two refusal texts name the organization owner by the declared term (item n2-owner-term of
+-- batch N2; REQ-UI-05 (1): one term for each thing). The number is provisional: the merge gives it the next free number. These
+-- sentences are not approved text. No specification, plan or task has them. They are only in the code: god_rule_texts, and
+-- REFUSAL_SENTENCES in app/src/domain/god.ts, which mirrors it.
 --
--- god_rule_texts          as before, but sdd:profile_not_enabled says "Ask the organization owner to enable it." and
+-- god_rule_texts          as before, but sdd:profile_not_enabled says "Ask the organization owner to enable it.", and
 --                         sdd:allowance_cap says "ask the organization owner for a larger allowance."
 -- select_project_profile  as before, but its [sdd:profile_not_enabled] refusal says "Ask the organization owner to enable it."
 -- Privileges: as before. No signature changes.

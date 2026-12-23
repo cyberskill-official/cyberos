@@ -1,15 +1,16 @@
 -- CyberOS SDD - schema v0, part 224: the database names a run as the screens do, never by its identifier (REQ-UI-05 (4), AC-70;
--- batch N2, PRG-4245). The number is provisional: the merge gives it the next free number.
+-- item n2-run-names of batch N2). The number is provisional: the merge gives it the next free number.
 --
 -- run_name(run, submission)  "<place>. <kind> run recorded by <address>", as the delivery page names a run (placedRun in
---                            app/src/ui/outcomes.ts). The place is the run's place in delivery_generated_scope's runs of that
---                            version, counted from 1; a run that is not in that list has no place. Owner only.
--- delivery_generated_scope   as before, but its runs are in order of created_at, then id, so two runs recorded at the same time
---                            keep one order and run_name's place is the place on the page.
+--                            app/src/ui/outcomes.ts). placedRun comes with batch N2, so batch D2 merges after N2. The place is
+--                            the run's place in the runs of that version in delivery_generated_scope, counted from 1. A run
+--                            that is not in that list has no place. Owner only.
+-- delivery_generated_scope   as before, but its runs are in order of created_at, then id. So two runs recorded at the same
+--                            time keep one order, and the place of run_name is the place on the page.
 -- scope_blockers             as before, but each text names the run by run_name, not by its id.
 -- generated_scope_proof      as before, but the "another configuration" text names the run by run_name.
--- resume_view                as before (0216), but the evidence reviewer's "Run awaiting a proof" item names the run by run_name
---                            in its label and its detail, not by the first 8 characters of its id.
+-- resume_view                as before (0216), but the evidence reviewer's item "Run awaiting a proof" uses run_name. Its
+--                            label and its detail name the run so. They no longer use the first 8 characters of the id.
 -- Privileges: as before. No signature changes.
 
 create or replace function run_name(p_run uuid, p_submission uuid)
