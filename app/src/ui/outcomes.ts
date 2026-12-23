@@ -190,9 +190,13 @@ export type ScopeRun = { id: string; contract_id: string; contract_sha256: strin
   assessment: { verdict: string; assessor: string; at: string } | null };
 
 /** A run in a sentence or an option: its kind and who recorded it, never its identifier (REQ-UI-05 (4); ux01-04-review-lows). */
-export const runName = (r: Pick<ScopeRun, "kind" | "recorded_by">) => `${r.kind} run recorded by ${r.recorded_by}`;
-/** A run in a list: its place number first, then its name (review M-4 and L-3 of N2), so runs of the same kind and recorder differ. */
-export const placedRun = (r: Pick<ScopeRun, "kind" | "recorded_by">, i: number) => `${i + 1}. ${runName(r)}`;
+/** A run's name. The database's run_name (0224) gives the same words, and "a removed account" when the recorder's account is gone
+ *  (the views give null then). tests/exports.test.ts compares the two (placedRun of batch N2 and run_name of batch D2). */
+export const runName = (r: { kind: string; recorded_by: string | null }) => `${r.kind} run recorded by ${r.recorded_by ?? "a removed account"}`;
+/** A run in a list: its place number first, then its name (review M-4 and L-3 of N2), so runs of the same kind and recorder differ.
+ *  On the delivery page the place is the run's place in generated_scope.runs. That list has the order and the runs of run_name's
+ *  place, so the screen and the database give one name to a run. */
+export const placedRun = (r: { kind: string; recorded_by: string | null }, i: number) => `${i + 1}. ${runName(r)}`;
 /** One number for each run of a version (review R-2 of N2): its place in the first list, then the runs of the later lists that are
  *  not in it. Every list and sentence of one screen uses this number. The delivery page starts from generated_scope.runs. The submit
  *  form starts from its own list, newest first. */

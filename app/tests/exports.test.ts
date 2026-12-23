@@ -6,6 +6,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withRollback, type Db } from "./db";
 import { overrideByAct } from "./god-override-step";
+import { placedRun, runName, runPlaces } from "@/ui/outcomes";
 
 let db: Db; let project: string; let pkg: string; let rev: any;
 // a run as the blocker texts name it (0224, REQ-UI-05): its place, kind and recorder, never its id
@@ -245,6 +246,22 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     return s;
   };
 
+  // placedRun (batch N2) and run_name (0224, batch D2) give one name to a run: the screen's and the database's words agree
+  it("the delivery page's name of each run is the name that run_name gives (one rule for the screen and the database)", async () => {
+    const q1 = await runFor(contract, "commit Q", ["T-GUI01-03"]);
+    const q2 = await runFor(contract, "commit Q", ["T-GUI01-04"], R);
+    const q3 = await runFor(contract, "commit Q", ["T-GUI01-03"], U.demo);
+    const s = await submit("Runs named as the database names them", "commit Q", [q3.run_manifest_id, q1.run_manifest_id]);
+    const v = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
+    const runs = v.generated_scope.runs as Array<{ id: string; kind: string; recorded_by: string | null }>;
+    expect(runs.map((r) => r.id)).toEqual([q1, q2, q3].map((x) => x.run_manifest_id));
+    const place = runPlaces(runs, v.named_runs);   // the numbers of the delivery page
+    for (const r of [...runs, ...v.named_runs]) expect(placedRun(r, place(r.id))).toBe(await rn(r.id, s.submission_id));
+    // a removed account: the view gives null, the screen and run_name give the same words
+    expect(runName({ kind: "clean-regeneration", recorded_by: null })).toBe("clean-regeneration run recorded by a removed account");
+    expect((await db.query<{ d: string }>(`select pg_get_functiondef('run_name(uuid, uuid)'::regprocedure) d`)).rows[0].d)
+      .toContain("' run recorded by ' || coalesce((select email from users where id = rm.created_by), 'a removed account')");
+  });
   it("a run recorded by a member the delivery does not declare cannot block it (0077), but the approver acknowledges it to accept (DEC-136)", async () => {
     const poison = await runFor(contract, "commit P", ["T-ELSEWHERE-02"], R);   // R is a member, but neither contributor nor operator of the delivery
     const s = await assessed("Delivery another member raced", "commit P");
