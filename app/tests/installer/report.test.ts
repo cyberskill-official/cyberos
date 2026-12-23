@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "../../installer/report.mjs";
 import { release } from "./_release";
-import { DB_PASSWORD, HAS_GITLEAKS, jwt, scanReports, tmp, values } from "./_world";
+import { DB_PASSWORD, HAS_GITLEAKS, jwt, scanReports, tmp, values, FIXTURE_DOMAIN } from "./_world";
 
 const base = () => {
   const r = release();
@@ -34,7 +34,7 @@ describe("the report's fields (AC-DIST-02)", () => {
   it("the configuration digest changes with a non-secret value and not with a secret one", () => {
     const d = configDigest(values());
     expect(configDigest(values())).toBe(d);
-    expect(configDigest({ ...values(), APP_ORIGIN: "https://other.example.org" })).not.toBe(d);
+    expect(configDigest({ ...values(), APP_ORIGIN: `https://other.${FIXTURE_DOMAIN}` })).not.toBe(d);
     expect(configDigest({ ...values(), SUPABASE_SERVICE_ROLE_KEY: "sb_secret_differentvalue" })).toBe(d);
     expect(configDigest({ ...values(), GOOGLE_OAUTH_CLIENT_SECRET: "another-client-secret" })).toBe(d);
   });
@@ -53,7 +53,7 @@ describe("secret scan before the write", () => {
     ["the database password", () => DB_PASSWORD, /the value of password/],
     ["a JWT", () => jwt({ role: "service_role", ref: "unconfigured" }), /a JWT/],
     ["a Supabase secret key", () => ["sb", "secret", "abcdefghijklmnop"].join("_"), /a Supabase secret key/],
-    ["a database URL with a password", () => `postgresql://someone:${"pw" + "1234"}@db.example.org/postgres`, /a database URL with a password/],
+    ["a database URL with a password", () => `postgresql://someone:${"pw" + "1234"}@db.${FIXTURE_DOMAIN}/postgres`, /a database URL with a password/],
     ["a private key", () => `-----BEGIN ${"PRIVATE"} KEY-----\nMIIB\n-----END ${"PRIVATE"} KEY-----`, /a private key/],
     ["a Google OAuth client secret", () => ["GOCSPX", "abcdefghijklmn"].join("-"), /a Google OAuth client secret/],
   ];

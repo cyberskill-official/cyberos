@@ -190,19 +190,24 @@ export type ScopeRun = { id: string; contract_id: string; contract_sha256: strin
   assessment: { verdict: string; assessor: string; at: string } | null };
 
 /** A run in a sentence or an option: its kind and who recorded it, never its identifier (REQ-UI-05 (4); ux01-04-review-lows). */
-export const runName = (r: Pick<ScopeRun, "kind" | "recorded_by">) => `${r.kind} run recorded by ${r.recorded_by}`;
-/** A run in a list: its place number first, then its name (review M-4 and L-3 of N2), so runs of the same kind and recorder differ. */
-export const placedRun = (r: Pick<ScopeRun, "kind" | "recorded_by">, i: number) => `${i + 1}. ${runName(r)}`;
+/** A run's name. The database's run_name (0224) gives the same words, and "a removed account" when the recorder's account is gone
+ *  (the views give null then). tests/exports.test.ts compares the two (placedRun of batch N2 and run_name of batch D2). */
+export const runName = (r: { kind: string; recorded_by: string | null }) => `${r.kind} run recorded by ${r.recorded_by ?? "a removed account"}`;
+/** A run in a list: its place number first, then its name (review M-4 and L-3 of N2), so runs of the same kind and recorder differ.
+ *  A run with no place (null) has its name only. On the delivery page the place is the run's place in generated_scope.runs: the
+ *  runs of the delivered output, in the order of run_name. A named run of another output is not in that list, and run_name gives
+ *  it no number. So the screen gives it no number either, and the screen and the database give one name to each run. */
+export const placedRun = (r: { kind: string; recorded_by: string | null }, i: number | null) => (i === null ? runName(r) : `${i + 1}. ${runName(r)}`);
 /** One number for each run of a version (review R-2 of N2): its place in the first list, then the runs of the later lists that are
- *  not in it. Every list and sentence of one screen uses this number. The delivery page starts from generated_scope.runs. The submit
- *  form starts from its own list, newest first. */
-export function runPlaces(...lists: Array<Array<{ id: string }>>): (id: string) => number {
+ *  not in it. A run in none of the lists has no number (null). Every list and sentence of one screen uses this number. The delivery
+ *  page and its review panel number generated_scope.runs only. The submit form starts from its own list, newest first. */
+export function runPlaces(...lists: Array<Array<{ id: string }>>): (id: string) => number | null {
   const m = new Map<string, number>();
   for (const l of lists) for (const r of l) if (!m.has(r.id)) m.set(r.id, m.size);
-  return (id) => m.get(id) ?? m.size;
+  return (id) => m.get(id) ?? null;
 }
 /** One regeneration run offered for the proof: its place in the list, what recorded it, its output and its assessment. */
-export const runOption = (r: Pick<ScopeRun, "kind" | "recorded_by" | "output_commit" | "assessment">, i: number) =>
+export const runOption = (r: Pick<ScopeRun, "kind" | "recorded_by" | "output_commit" | "assessment">, i: number | null) =>
   `${placedRun(r, i)} → ${r.output_commit ?? "no output commit"}${r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}`;
 /** What the generated-scope proof would refuse for the attached contract and run, so the approver sees it before deciding
  *  (release-readiness-lows: with both attached the panel treated the proof as present even when it would fail). Mirrors

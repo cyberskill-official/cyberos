@@ -10,8 +10,8 @@ vi.mock("@/db/server", () => {
       waiting: [{ kind: "blocked", label: "Blocked — 1 unresolved blocking finding (the raiser or you resolve each): P — revision #1", href: "/projects/p1/packages/k1/revisions/r1", at: null,
         subject: "P — revision #1", package: "P", detail: "1 unresolved blocking finding; the raiser or you resolve each" },
         // T-STATE01-05 (REQ-J05-08, AC-61): a run awaiting a proof opens the delivery page whose latest undecided version names it
-        { kind: "proof", label: "Run awaiting a proof: clean-regeneration run 1234abcd for c1 — D — version 1", href: "/projects/p1/packages/k1/deliveries/d2", at: null,
-          subject: "D — version 1", package: "P", detail: "clean-regeneration run 1234abcd for c1" }],
+        { kind: "proof", label: "Run awaiting a proof: 1. clean-regeneration run recorded by evidence.synthetic@example.test for c1 — D — version 1", href: "/projects/p1/packages/k1/deliveries/d2", at: null,
+          subject: "D — version 1", package: "P", detail: "1. clean-regeneration run recorded by evidence.synthetic@example.test for c1" }],
       recent: [{ operation: "submit_delivery", at: "2026-10-18T00:00:00Z", href: "/projects/p1/packages/k1/deliveries/d1" }, { operation: "old_operation", at: "2026-10-17T00:00:00Z" }, { operation: "gate1_approve", at: "2026-10-16T00:00:00Z" }] }] },
   };
   const client = {
@@ -40,6 +40,6 @@ describe("home: complete queues (AC-47)", () => {
   });
   it("links a run awaiting a proof to the delivery page that names it (REQ-J05-08)", async () => {
     const html = renderToStaticMarkup(await Home({}));
-    expect(html).toContain('<a href="/projects/p1/packages/k1/deliveries/d2">Record a proof of the run: D — version 1 (clean-regeneration run 1234abcd for c1) in Project.</a>');
+    expect(html).toContain('<a href="/projects/p1/packages/k1/deliveries/d2">Record a proof of the run: D — version 1 (1. clean-regeneration run recorded by evidence.synthetic@example.test for c1) in Project.</a>');
   });
 });

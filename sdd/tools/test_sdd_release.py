@@ -65,7 +65,7 @@ class Builder(unittest.TestCase):
             self.assertIsNotNone(sdd_release.path_refusal(bad), bad)
         with mock.patch.dict(os.environ, clear=False) as env:
             env.pop("GITHUB_ACTIONS", None)
-            with self.assertRaisesRegex(ReleaseError, "built on CI"): self.build(candidate=False)
+            with self.assertRaisesRegex(ReleaseError, r"^\[sdd-release:not_on_ci\] .*built on CI"): self.build(candidate=False)
 
     def test_the_archive_list_equals_the_allow_list_and_release_json(self):
         files, data = self.build()
@@ -166,6 +166,43 @@ class Builder(unittest.TestCase):
         self.assertIsNone(sdd_release.value_refusal(b"a fictitious organization on example.org; CyberSkill names the publisher", "licence-notice.md"))
         # an escape that is not one value (\u002e followed by hex) or beyond U+10FFFF is read as written, never a crash
         self.assertIsNone(sdd_release.value_refusal(b"x \\u002eab \\u{110000} \\ud800 y"))
+        # pr367-review-lows: an HTML numeric character reference, hex or decimal, with or without its ";", hides no value
+        for data in (b"ykjpbrmk&#113;ikzgddcccir", b"ykjpbrmk&#x71;ikzgddcccir", b"ykjpbrmk&#X071ikzgddcccir", b"ykjpbrmk&#0113ikzgddcccir"):
+            with self.subTest(data=data): self.assertEqual(sdd_release.value_refusal(data, "licence-notice.md"), "ykjpbrmkqikzgddcccir")
+        self.assertIsNone(sdd_release.value_refusal(b"&#9999999; &#x110000; &#xd800; ok"))   # beyond U+10FFFF or a surrogate: read as written
+
+    def test_a_mail_address_or_a_known_postal_address_fails_in_every_document(self):   # DEC-540 Q3, pr367-review-lows
+        # fictitious postal address; the real list holds only digests (DENY_POSTAL_SHA256), never the text
+        postal = (5, sdd_release.deny_digest("postal", "12B Example Road, \u0110\u1ed1ng \u0110a"))
+        with mock.patch.object(sdd_release, "DENY_POSTAL_SHA256", (postal,)):
+            for name, data in (("postal", "at 12b example road, \u0111\u1ed1ng \u0111a ward".encode()), ("postal plain", b"12B  Example-Road Dong Da"),
+                               ("postal utf16", "12B Example Road Dong Da".encode("utf-16-le"))):
+                for doc in ("app/static/a.js", "licence-notice.md"):
+                    with self.subTest(name=name, doc=doc):
+                        why = sdd_release.value_refusal(data, doc)
+                        self.assertIn("hashed deny list", why or ""); self.assertNotIn("example", (why or "").lower())
+            for data in (b"12B Example Road", b"13B Example Road Dong Da", b"Example Road Dong Da 12B"):
+                with self.subTest(other=data): self.assertIsNone(sdd_release.value_refusal(data, "app/static/a.js"))
+        # every mail address outside the reserved example domains is refused, in every form, and only its domain is named
+        for name, data in (("plain", b"write to someone@mail-host.net today"), ("upper", b"<SOMEONE@MAIL-HOST.NET>"),
+                           ("escaped", b"someone\\u0040mail-host.net"), ("utf16", "someone@mail-host.net".encode("utf-16-le"))):
+            for doc in ("app/static/a.js", "guide/operator.md"):
+                with self.subTest(name=name, doc=doc):
+                    why = sdd_release.value_refusal(data, doc) or ""
+                    self.assertIn("a mail address at mail-host.net", why); self.assertNotIn("someone", why)
+        for data in (b"owner@example.com", b"a@sub.example.org", b"x@host.test", b"x@mail.example", b"see example@email.com in node_modules/@supabase/auth-js/dist/module/GoTrueClient.js",
+                     b"vercel@58.5.1", b"@cyberskill/design", b"user@localhost"):
+            with self.subTest(allowed=data): self.assertIsNone(sdd_release.value_refusal(data, "app/static/a.js"))
+        for data in (b"example@email.com", b"other@email.com in node_modules/@supabase/auth-js/x.js"):   # a sample needs its library
+            with self.subTest(sample=data): self.assertIn("a mail address at email.com", sdd_release.value_refusal(data, "app/static/a.js") or "")
+        # the shipped list holds digests only: a word count and 64 hex characters
+        for n, h in sdd_release.DENY_POSTAL_SHA256: self.assertGreater(n, 0); self.assertRegex(h, r"^[0-9a-f]{64}$")
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdout", out): self.assertEqual(sdd_release.main(["deny-hash", "--postal", "12B Example Road, \u0110\u1ed1ng \u0110a"]), 0)
+        self.assertIn(f'({postal[0]}, "{postal[1]}")', out.getvalue())
+        err = io.StringIO()
+        with mock.patch.object(sys, "stderr", err): self.assertEqual(sdd_release.main(["deny-hash", "--postal", "Example Road 12B"]), 1)
+        self.assertIn("[sdd-release:postal_form]", err.getvalue())
 
     def test_a_provider_key_or_a_set_key_encryption_key_fails_the_build(self):
         # T-KEYS01-07 (REQ-KEY-08, ADR-010 point 6): a seeded key in plain, escaped, UTF-16, gzip or base64 form, an Anthropic key's
@@ -380,6 +417,26 @@ class Builder(unittest.TestCase):
         finally:
             sdd_release.git = real
 
+    def test_a_file_that_only_a_local_exclude_rule_hides_fails_the_build(self):   # pr367-review-lows
+        real = sdd_release.git
+        try:
+            local = {"--exclude-standard": "app/.next/\napp/.vercel/\n", "--exclude-per-directory=.gitignore": "app/.next/\n"}
+            def g(*a):
+                j = " ".join(a)
+                if j == "status --porcelain --untracked-files=all": return ""
+                if j == "ls-files -v": return "H app/package.json\n"
+                if j.startswith("ls-files --others --ignored --directory "): return local[a[-1]]
+                if j.startswith("ls-files --others"): return ""
+                return real(*a)
+            sdd_release.git = g
+            self.assertRegex(sdd_release.clean_checkout(), r"^[0-9a-f]{40}$")   # the unpacked build alone: allowed
+            for hidden in ("app/src/app/extra/page.tsx", "app/src/", "app/.vercel-x/"):
+                with self.subTest(hidden=hidden):
+                    local["--exclude-standard"] = f"app/.next/\napp/.vercel/\n{hidden}\n"
+                    with self.assertRaisesRegex(ReleaseError, r"^\[sdd-release:locally_ignored\] .*" + re.escape(hidden)): sdd_release.clean_checkout()
+        finally:
+            sdd_release.git = real
+
     def test_only_a_candidate_may_lack_the_installer_and_operator_guide(self):
         ci = mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}); ci.start(); self.addCleanup(ci.stop)
         self.build(candidate=False)   # both committed (T-DIST01-08): a release builds
@@ -441,8 +498,11 @@ class Signing(unittest.TestCase):
                 files["release.json"] = json.dumps(manifest).encode()
                 forged = rebuild(files, {"app/functions/b.func": "a.func"})
                 sig = sign(self.d, self.key, forged, sdd_release.NAMESPACE)
-                expected = {"None": "without its candidate_number", "0": "writes candidate_number as 0; write it as an integer from 1 to 999999",
-                            "'1'": 'writes candidate_number as "1"; write it as an integer'}.get(repr(edit.get("candidate_number", "-")), "candidate")
+                # DEC-540 Q4: each refusal begins with its code
+                expected = {"None": r"^\[sdd-release:no_candidate_number\] .*without its candidate_number",
+                            "0": r"^\[sdd-release:bad_candidate_number\] .*writes candidate_number as 0; write it as an integer from 1 to 999999",
+                            "'1'": r'^\[sdd-release:bad_candidate_number\] .*writes candidate_number as "1"; write it as an integer'}.get(
+                    repr(edit.get("candidate_number", "-")), r"^\[sdd-release:[a-z_]+\] .*candidate")
                 with self.assertRaisesRegex(ReleaseError, expected): sdd_release.verify(forged, sig, self.signer)
 
     def test_a_changed_byte_another_key_or_the_kit_namespace_is_refused(self):
@@ -497,25 +557,28 @@ class Signing(unittest.TestCase):
             finally: sys.stdout = old
         finally: sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes, sdd_release.now = real
         self.assertEqual(rc, 0)
-        data = (out / "sdd-2027.1.1.tar.gz").read_bytes()
+        # candidate-numbering-lows: one archive name for each tag; a candidate's names its number, as the workflow's archive job does
+        self.assertEqual(sorted(p.name for p in out.iterdir()), ["sdd-2027.1.1-candidate.12.tar.gz"])
+        data = (out / "sdd-2027.1.1-candidate.12.tar.gz").read_bytes()
+        self.assertIn("sdd-2027.1.1-candidate.12.tar.gz sha256 ", buf.getvalue())
         with tarfile.open(fileobj=io.BytesIO(data)) as t:   # T-VER01-03: the notes begin with the tag's operator-action line
             self.assertTrue(t.extractfile("release-notes.md").read().startswith(b"Operator action: none; no migration.\n\n"))
         self.assertIn(hashlib.sha256(data).hexdigest(), buf.getvalue())
         sig = self.d / "a.sig"; sig.write_bytes(sign(self.d, self.key, data, sdd_release.NAMESPACE))
         pub = self.d / "signer.pub"; pub.write_text("# the pinned signer, commented as app/installer/signer.pub is\n" + self.signer + "\n")
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1-candidate.12.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("verified sdd 2027.1.1-candidate.12 release candidate", r.stdout)
         pub.write_text(self.signer + "\n" + self.other_signer + "\n")   # two key lines: which one is meant is not guessed
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1-candidate.12.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1); self.assertIn("exactly one key line", r.stderr)
         pub.write_text("\ufeff# saved with a byte-order mark, as some editors do\n" + self.signer + "\n", encoding="utf-8")
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1-candidate.12.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         pub.write_text("# only comments\n")
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1-candidate.12.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1); self.assertIn("no key line", r.stderr)
 
@@ -540,6 +603,12 @@ class Signing(unittest.TestCase):
                     self.assertEqual(rc, 1); self.assertIn(why, err.getvalue())
             with self.assertRaisesRegex(ReleaseError, "--published"): sdd_release.name_refusal("2027.2.2", False, str(self.d / "none"))
             sdd_release.name_refusal("2027.2.2", 1, str(published))   # the next build, in the build's month: no refusal
+            # ver01-review-lows N-1: --at, the clock the workflow read once for the name check, replaces now()
+            sdd_release.name_refusal("2027.1.2", 1, str(published), "2027-01-31T23:59:59Z")
+            with self.assertRaisesRegex(ReleaseError, re.escape("[release:wrong_month]")):
+                sdd_release.name_refusal("2027.2.2", 1, str(published), "2027-01-31T23:59:59Z")
+            with self.assertRaisesRegex(ReleaseError, re.escape("[release:bad_at]")):
+                sdd_release.name_refusal("2027.2.2", 1, str(published), "2027-02-01")
         finally: sdd_release.clean_checkout, sdd_release.now = real
 
     def test_candidate_number_takes_no_leading_zero(self):   # pr500-review-lows
@@ -654,7 +723,8 @@ class Workflow(unittest.TestCase):
         for job in (n, b, self.archive): self.assertIn("persist-credentials: false", job)
         # the full ref, so a tag named origin/<branch> cannot shadow the branch; the branch is the repository's default
         # branch, and the tagged commit's sdd.toml lists it (DEC-453)
-        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"', n)
+        # pr493-review-lows L-1: the commit is on the branch's first-parent line, so a commit merged in from another branch is refused
+        self.assertIn('git rev-list --first-parent "refs/remotes/origin/$DEFAULT_BRANCH" | grep -Fx -- "$GITHUB_SHA" >/dev/null', n)
         self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", n)
         self.assertIn('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c', n)
         self.assertNotIn("sdd/tools/sdd_config.py", n)
@@ -668,6 +738,9 @@ class Workflow(unittest.TestCase):
         self.assertIn("tags=$(git tag -l 'sdd-v*' --merged \"$GITHUB_SHA^\" --sort=-v:refname)\n", n)   # its own assignment: a failure fails
         self.assertNotIn("|| echo ef1722a7", n); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", n); self.assertNotIn("head -n", n)
         self.assertIn('flag=; if [ -n "$CANDIDATE" ]; then flag="--candidate $CANDIDATE"; fi', a)
+        # candidate-numbering-lows: the job names the archive as sdd_release.py main writes it
+        self.assertIn('file="sdd-$VERSION.tar.gz"; if [ -n "$CANDIDATE" ]; then file="sdd-$VERSION-candidate.$CANDIDATE.tar.gz"; fi', a)
+        self.assertIn('sha256sum "$RUNNER_TEMP/release/$file"', a); self.assertIn("file: ${{ steps.archive.outputs.file }}", a)
 
     def test_the_archive_job_runs_no_application_code_before_the_catalog(self):   # review round 2 of the catalog, M-2
         """vercel build runs the application's source, an ordinary change. It runs in build, which passes only a tar of
@@ -685,7 +758,10 @@ class Workflow(unittest.TestCase):
         self.assertLess(n.index("release_names.py check"), n.index("id: inputs"))
         for out in ("version", "candidate", "notes_from", "inputs_sha256"): self.assertIn(f"      {out}: ${{{{ steps.", n)
         self.assertIn("INPUTS: ${{ needs.names.outputs.inputs_sha256 }}", a)
-        for key in ("VERSION", "CANDIDATE", "NOTES_FROM"): self.assertIn(f"{key}: ${{{{ needs.names.outputs.", a)
+        for key in ("VERSION", "CANDIDATE", "NOTES_FROM", "AT"): self.assertIn(f"{key}: ${{{{ needs.names.outputs.", a)
+        # ver01-review-lows N-1: one clock, read once in names, for the name check and the build
+        self.assertEqual(self.rel.count("date -u"), 1); self.assertIn("      at: ${{ steps.tag.outputs.at }}", n)
+        self.assertIn('--message "$RUNNER_TEMP/tag-message.txt" --at "$AT"', n); self.assertIn('--at "$AT"', a)
         # build checks that vercel build left the checkout clean (review of f49a6da75, M-2)
         self.assertLess(b.index("vercel@58.5.1 build"), b.index("git status --porcelain --untracked-files=all"))
         self.assertLess(b.index("git ls-files --others --ignored --exclude-standard"), b.index("app-build.tar"))
@@ -709,20 +785,43 @@ class Workflow(unittest.TestCase):
 
     def test_the_notes_start_at_the_newest_release_tag_never_a_candidate_or_stray_tag(self):
         b = self.names
-        script = b[b.index("tags=$(git tag -l"):b.index('          { echo "version=$v"')]
+        script = b[b.index("tags=$(git tag -l"):b.index('          echo "notes_from=$from"')]
         repo = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, repo)
+        temp = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, temp)
         g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True).stdout.strip()
         g("init", "-q"); g("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "--allow-empty", "-m", "a")
-        def start(*tags):
+        def run(published, cwd):
+            (temp / "published.txt").write_text("".join(f"{t}\n" for t in published))
+            env = {**os.environ, "GITHUB_SHA": g("rev-parse", "HEAD"), "RUNNER_TEMP": str(temp)}
+            return subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$from"'], cwd=cwd, env=env, capture_output=True, text=True)
+        def start(*tags, published=None):
             for t in tags: g("tag", "-f", t)
             g("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "--allow-empty", "-m", "b")
-            env = {**os.environ, "GITHUB_SHA": g("rev-parse", "HEAD")}
-            r = subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$from"'], cwd=repo, env=env, capture_output=True, text=True)
+            r = run(tags if published is None else published, repo)
             self.assertEqual(r.returncode, 0, r.stderr); return r.stdout.strip()
         self.assertEqual(start(), "ef1722a7d2c1215abf018820ae602317807ddab4")   # no release yet
         self.assertEqual(start("sdd-v1.0.0-candidate.1", "sdd-v1.0.0-candidate", "sdd-v1.0.0-rc1", "sdd-v1.0"), "ef1722a7d2c1215abf018820ae602317807ddab4")
         self.assertEqual(start("sdd-v1.0.0"), "sdd-v1.0.0")
-        self.assertEqual(start("sdd-v1.0.10", "sdd-v1.0.9", "sdd-v1.1.0-candidate.2"), "sdd-v1.0.10")
+        self.assertEqual(start("sdd-v1.0.10", "sdd-v1.0.9", "sdd-v1.1.0-candidate.2", published=("sdd-v1.0.0", "sdd-v1.0.10", "sdd-v1.0.9")), "sdd-v1.0.10")
+        # candidate-numbering-lows, ver01-review-lows L-3: a stray or refused tag with a higher number (no successful run)
+        # never starts the notes; the newest published release does
+        self.assertEqual(start("sdd-v1.0.99", published=("sdd-v1.0.0", "sdd-v1.0.10", "sdd-v1.0.9")), "sdd-v1.0.10")
+        # a failed tag listing fails the step (its own assignment): never the Gate 1 subject fallback
+        r = run(("sdd-v1.0.10",), temp)   # not a git repository: git tag -l exits 128
+        self.assertNotEqual(r.returncode, 0); self.assertNotIn("ef1722a7d2c1215abf018820ae602317807ddab4", r.stdout)
+
+    def test_the_verify_job_reads_the_signer_line_as_the_installer_does(self):   # pr493-review-lows N-1
+        v = self.verify
+        script = v[v.index("n=$(/usr/bin/grep -c -v"):v.index('allowed="$RUNNER_TEMP/allowed_signers"')] + 'printf "%s|" "$keys"\n'
+        d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, d); (d / "app/installer").mkdir(parents=True)
+        def keys(text):
+            (d / "app/installer/signer.pub").write_text(text)
+            r = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=d, capture_output=True, text=True)
+            return r.stdout if r.returncode == 0 else None
+        self.assertEqual(keys("# the pinned signer\n  ssh-ed25519 AAAA key  \n"), "ssh-ed25519 AAAA key|")
+        self.assertEqual(keys("   # an indented comment\n\n\tssh-ed25519 AAAA key\t\n"), "ssh-ed25519 AAAA key|")
+        for text in ("# only comments\n", "ssh-ed25519 A one\nssh-ed25519 B two\n", ""):
+            with self.subTest(text=text): self.assertIsNone(keys(text))
 
     def test_the_tag_names_a_release_or_a_numbered_candidate(self):
         # DEC-247: sdd-vX.Y.Z or sdd-vX.Y.Z-candidate.N (N 1 to 999999, no leading zero); the step's own parsing, run
@@ -754,7 +853,9 @@ class Workflow(unittest.TestCase):
         self.assertIn('--published "$RUNNER_TEMP/inputs/published.txt"', self.archive[self.archive.index("sdd_release.py build"):])
         self.assertIn("GH_TOKEN: ${{ github.token }}", b); self.assertNotIn("github.token", self.sign)
         step = b[b.rindex("      - name:", 0, b.index(check)):b.index(check)]   # L-9: the step running the tagged commit's code has no token
-        self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
+        self.assertNotIn("GH_TOKEN", step)   # its env holds the clock of the run (AT) only, no token or secret
+        self.assertNotIn("github.token", step); self.assertNotIn("secrets.", step)
+        if "env:" in step: self.assertEqual(re.findall(r"^ {10}([A-Z_]+):", step, re.M), ["AT"])
 
     def test_the_tag_message_is_read_from_the_annotated_tag_and_passed_to_the_notes(self):   # T-VER01-03
         b = self.names

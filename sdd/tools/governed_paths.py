@@ -98,8 +98,10 @@ KIT_COPY = ".sdd/kit/"
 GATE_TOOLS = ("governed_paths.py", "sdd_config.py", "records_grammar.py", "review_evidence.py", "kit.py", "status.py",
               "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py")
 TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
-# the files outside a tools directory that a tool runs (DEC-477). The release checks read the privilege catalog, so a change
-# to it changes what a required check judges. sdd_release.py runs app/scripts/privilege-catalog-json.mjs. That script loads
+# the files outside a tools directory that a tool runs (DEC-477; the reason is the one of revision v0.28.1 Q6). C-37 does not
+# require them: no required check runs sdd_release.py with the catalog, and gate runs the catalog only in its tests, as it runs
+# every test file. They are dangerous because sdd_release.py, a tool, runs them in the release workflow before the release key
+# signs the archive (plan section 31, ADR-008 point 5). sdd_release.py runs app/scripts/privilege-catalog-json.mjs. That script loads
 # app/scripts/privilege-catalog.mjs, and that script runs the catalog app/supabase/privilege-catalog.ts. This occurs before
 # the release key signs the archive. The comparison is casefolded. TOOL_RUN_SCRIPTS holds the folder and the start and the end
 # of the file's name, so a new app/scripts/privilege-catalog-x.mjs counts too. The application's source that `vercel build`
@@ -297,6 +299,7 @@ def indent(line):
 
 GATE_JOB, PATHS_JOB = "gate", "governed-paths"   # the required check, and the job that runs the check alone
 PREFLIGHT_JOB = "secret-preflight"   # the secret scan; every job that runs the repository's code needs it
+RECORDS_JOB = "records"   # the records check, and the step that refuses the kit's off setting in this repository (kitoff04-l4)
 REQUIRED = ("gate", "review-evidence")   # the contexts ruleset protect-impl-first-wave requires from GitHub Actions (DEC-070)
 WORKFLOWS = ".github/workflows/"
 
@@ -322,11 +325,13 @@ def workflow_jobs(text):
 
 
 def gate_prelude(text):
-    """(top-level settings, the governed-paths job, how gate requires it, the secret-preflight job) of a workflow text,
+    """(top-level settings, the governed-paths job, how gate requires it, the secret-preflight job, the records job) of a workflow text,
     each None when absent: the units whose change is an enforcement change (review 6138206684 M1). Top-level: every key
     but jobs (env, defaults, permissions, on). The governed-paths job: the whole job, its keys and every step, since the
     check runs there alone and nothing else shares its runner. The secret-preflight job: the whole job too, since every
-    job that runs the repository's code waits for it (its own keys alone would let the scan be emptied). How gate
+    job that runs the repository's code waits for it (its own keys alone would let the scan be emptied). The records job:
+    the whole job, since its steps are the records check and the refusal of the kit's off setting, and a pull request that
+    drops or weakens one of them changes what gate enforces (kitoff04-l4). How gate
     requires it: gate's own keys (if, needs, env and the rest) and its steps up to and including the first that reads
     needs.governed-paths (all of them when none does), so moving, weakening or removing that requirement, or putting a
     step before it, is seen. Comment and blank lines are dropped. This reads the
@@ -345,7 +350,8 @@ def gate_prelude(text):
         n = next((i for i, s in enumerate(steps) if any(f"needs.{PATHS_JOB}" in x for x in s)), len(steps) - 1)
         gate = unit(keys, steps[:n + 1])
     preflight = unit(*jobs[PREFLIGHT_JOB]) if PREFLIGHT_JOB in jobs else None
-    return "\n".join(top), paths, gate, preflight
+    records = unit(*jobs[RECORDS_JOB]) if RECORDS_JOB in jobs else None
+    return "\n".join(top), paths, gate, preflight, records
 
 
 def enforcement_changes(root, base, head="HEAD"):
@@ -367,7 +373,7 @@ def enforcement_changes(root, base, head="HEAD"):
     # L-1, security review of 355f9ede)
     j0 = {j: tuple(k) for j, (k, _) in workflow_jobs(wf0).items()}
     j1 = {j: tuple(k) for j, (k, _) in workflow_jobs(wf1).items()}
-    for job in sorted((set(j0) | set(j1)) - {GATE_JOB, PATHS_JOB, PREFLIGHT_JOB}):
+    for job in sorted((set(j0) | set(j1)) - {GATE_JOB, PATHS_JOB, PREFLIGHT_JOB, RECORDS_JOB}):
         if j0.get(job) != j1.get(job):
             what = "added" if job not in j0 else "removed" if job not in j1 else "keys changed"
             out.append(f"{WORKFLOW}: job {job} {what} (a job's name decides which required check it reports: {', '.join(REQUIRED)})")
@@ -381,7 +387,8 @@ def enforcement_changes(root, base, head="HEAD"):
     for i, what in enumerate(("top-level settings (env, defaults, permissions, on)",
                               f"{PATHS_JOB} job (its keys and every step)",
                               f"{GATE_JOB} job (if, needs, env and its other keys, and its steps up to the one that requires the {PATHS_JOB} job)",
-                              f"{PREFLIGHT_JOB} job (its keys and every step)")):
+                              f"{PREFLIGHT_JOB} job (its keys and every step)",
+                              f"{RECORDS_JOB} job (its keys and every step)")):
         if p0[i] != p1[i]: out.append(f"{WORKFLOW}: {what} " + ("removed" if p1[i] is None else "added" if p0[i] is None else "changed"))
     if text_at(root, base, CONFIG) != text_at(root, head, CONFIG):
         (t0, _), (t1, _) = toml_at(root, base), toml_at(root, head)
@@ -411,7 +418,7 @@ DANGER_KINDS = {
     "approved-text": "an approved text, by [approved] paths of the base branch",
     "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
-    "gate-input": "a file that decides what the gate job runs. A tracked file under a node_modules folder is such a file. A package or lock file in the root, app/ or app/scripts/ is such a file too. So is each file under sdd/required-workflows/",
+    "gate-input": "a file that decides what the gate job runs. A tracked file under a node_modules folder is such a file. In the root, app/ or app/scripts/, a package or lock file, a Yarn settings file (.yarnrc, .yarnrc.yml), a Yarn Plug'n'Play file (.pnp.cjs, .pnp.loader.mjs) and pnpm-workspace.yaml are such files too. So is each file under sdd/required-workflows/",
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API; or a "

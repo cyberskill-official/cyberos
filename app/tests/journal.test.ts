@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { asRole, open, seed, withRollback, U, type Db } from "./db";
-import { CURRENT_FORMAT, DECISION_COLUMNS, FORMATS, GENESIS, HEADS_PREFIX, KEY_COLUMNS, blobHeadStore, canonicalTime, chainHash, checkJournal, decisionHash, extendJournal, headIdentity, runJournalCheck,
+import { ANCHOR_FORMAT, CURRENT_FORMAT, DECISION_COLUMNS, FORMATS, GENESIS, HEADS_PREFIX, KEY_COLUMNS, blobHeadStore, canonicalTime, chainHash, anchorHash, checkJournal, decisionHash, extendJournal, headIdentity, runJournalCheck,
   type DecisionRow, type JournalEntry, type JournalStore } from "@/ops/journal";
 import { MemoryStore } from "./mirror-fakes";
 import { alertText, type Alert, type Notifier } from "@/ops/alerts";
@@ -38,7 +38,7 @@ const store: JournalStore = {
     const order = KEY_COLUMNS.filter((k) => cols.includes(k)).map((k) => `d.${k}`).join(", ");
     return (await db.query<{ r: DecisionRow }>(`select to_jsonb(d) as r from decisions d${order ? ` order by ${order}` : ""}`)).rows.map((x) => x.r);
   }),
-  entries: () => svc(async () => (await db.query<JournalEntry>(`select seq::int as seq, decision_id, format, row_sha256, prev_sha256, chain_sha256 from journal order by seq`)).rows),
+  entries: () => svc(async () => (await db.query<JournalEntry>(`select seq::int as seq, decision_id, format, row_sha256, prev_sha256, chain_sha256, incident_ref, from_seq::int as from_seq, recorded_at::text as recorded_at from journal order by seq`)).rows),
   maintenanceOpen: () => svc(async () => (await db.query(`select 1 from maintenance_windows where ended_at is null`)).rows.length > 0),
   append: (es) => svc(async () => {
     for (const e of es) await db.query(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256) values ($1, $2, $3, $4, $5, $6)`,
@@ -528,5 +528,121 @@ describe("T-GOD03-10: the format cyberos/decision/v4", () => {
       await tamperAll(`update decisions set holder_id = '${U.demo}' where id = '${ds[1].id}'`);
       expect((await runJournalCheck(store, recorder().n)).breaks).toEqual([{ kind: "row_changed", seq: 2, decision_id: ds[1].id }]);
     });
+  });
+});
+
+describe("T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor settles a break", () => {
+  const settle = (ref: string, from: number) => svc(async () => (await db.query<{ r: Record<string, unknown> }>(`select settle_journal_break($1, $2) as r`, [ref, from])).rows[0].r);
+  const later = (min: number) => () => new Date(Date.now() + min * 60_000);
+  const lastSeq = async () => (await db.query<{ n: number }>(`select coalesce(max(seq), 0)::int as n from journal`)).rows[0].n;
+  it("only service_role runs settle_journal_break; a wrong reference or entry is refused and writes nothing", async () => {
+    await runJournalCheck(store, recorder().n);
+    const n = await lastSeq();
+    for (const role of ["anon", "authenticated"] as const) {
+      await expect(asRole(db, role, () => db.query(`select settle_journal_break('INC-1', 0)`))).rejects.toThrow(/permission denied/);
+    }
+    await expect(settle("", 0)).rejects.toThrow(/\[sdd:input_shape\].*incident reference/);
+    await expect(settle("INC 1", 0)).rejects.toThrow(/\[sdd:input_shape\]/);
+    await expect(settle("INC-1", n + 1)).rejects.toThrow(/\[sdd:input_shape\].*starts again/);
+    await expect(settle("INC-1", -1)).rejects.toThrow(/\[sdd:input_shape\]/);
+    expect(await lastSeq()).toBe(n);
+  });
+  it("a changed decision row is a break; the anchor settles it: no alert, the anchor listed, the decisions since journaled from it", async () => {
+    await runJournalCheck(store, recorder().n);
+    await withRollback(db, async () => {
+      const [first] = await store.decisions();
+      await tamper(`update decisions set verdict = 'reject' where id = '${first.id}'`);
+      const broken = await runJournalCheck(store, recorder().n);
+      expect(broken.breaks).toEqual([{ kind: "row_changed", seq: 1, decision_id: first.id }]);
+      const n = await lastSeq();
+      const a = await settle("INC-2026-12-23-01", n);
+      expect(a).toMatchObject({ status: "anchored", seq: n + 1, from_seq: n, row_sha256: anchorHash("INC-2026-12-23-01", n) });
+      const row = (await db.query(`select format, decision_id, incident_ref, from_seq::int as from_seq from journal where seq = $1`, [n + 1])).rows[0];
+      expect(row).toEqual({ format: ANCHOR_FORMAT, decision_id: null, incident_ref: "INC-2026-12-23-01", from_seq: n });
+      await decide("Journal after the anchor");
+      const { sent, n: notifier } = recorder();
+      const r = await runJournalCheck(store, notifier);
+      expect(r).toMatchObject({ ok: true, breaks: [], appended: 1, head: { seq: n + 2 }, anchors: [{ seq: n + 1, incident_ref: "INC-2026-12-23-01", from_seq: n }] });
+      expect(sent.map((x) => x.severity)).toEqual(["info"]);
+      expect(sent[0].details).toMatchObject({ anchors: [{ seq: n + 1, incident_ref: "INC-2026-12-23-01" }] });
+      // the chain after the anchor is verified: a later change is a break again
+      const added = (await store.entries()).at(-1)!;
+      await tamper(`update decisions set rationale = 'changed' where id = '${added.decision_id}'`);
+      expect((await runJournalCheck(store, recorder().n)).breaks).toEqual([{ kind: "row_changed", seq: n + 2, decision_id: added.decision_id }]);
+    });
+  });
+  it("a restore that leaves the stored head ahead of the journal: an anchor settles it, and the heads stored after it are the reference", async () => {
+    await runJournalCheck(store, recorder().n);
+    await withRollback(db, async () => {
+      const blob = new MemoryStore(); const heads = blobHeadStore(blob, headIdentity("https://abcdefghijklmnopqrst.supabase.co"));
+      const n = await lastSeq();
+      await runJournalCheck(store, recorder().n, later(-60), heads);   // the head stored before the incident
+      await db.exec(`alter table journal disable trigger ${TRIGGERS}; delete from journal where seq = ${n}; alter table journal enable trigger ${TRIGGERS};`);
+      expect((await runJournalCheck(store, recorder().n, later(-30), heads)).breaks).toEqual([{ kind: "head_truncated", seq: n, decision_id: null }]);
+      await settle("INC-2026-12-23-02", n - 1);
+      const { sent, n: notifier } = recorder();
+      const r = await runJournalCheck(store, notifier, later(1), heads);
+      expect(r).toMatchObject({ ok: true, breaks: [], previous_head: null, appended: 1, anchors: [{ seq: n, from_seq: n - 1 }] });
+      expect(r.anchor_restarted).toBeUndefined();
+      expect(sent.map((x) => x.severity)).toEqual(["info"]);
+      expect(await heads.latest(new Date(Date.now()).toISOString())).toMatchObject({ seq: n + 1 });
+      // the next run checks against the head stored after the anchor
+      expect(await runJournalCheck(store, recorder().n, later(2), heads)).toMatchObject({ ok: true, previous_head: { seq: n + 1 } });
+    });
+  });
+  it("review 1b L-2: service_role cannot insert an anchor directly; settle_journal_break still writes one", async () => {
+    await runJournalCheck(store, recorder().n);
+    const n = await lastSeq();
+    const last = (await store.entries()).at(-1)!;
+    const row = anchorHash("INC-5", n);
+    await expect(svc(() => db.query(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256, incident_ref, from_seq) values ($1, null, $2, $3, $4, $5, 'INC-5', $6)`,
+      [n + 1, ANCHOR_FORMAT, row, last.chain_sha256, chainHash(last.chain_sha256, row), n]))).rejects.toThrow(/\[sdd:invariant\].*only settle_journal_break writes an anchor/);
+    expect(await lastSeq()).toBe(n);
+    await withRollback(db, async () => { expect(await settle("INC-5", n)).toMatchObject({ status: "anchored", seq: n + 1 }); });
+  });
+  it("review 1b L-3: the entries before the newest anchor are settled, not checked; the heartbeat gives their number", async () => {
+    await runJournalCheck(store, recorder().n);
+    await withRollback(db, async () => {
+      const n = await lastSeq();
+      await settle("INC-6", n);
+      await decide("Journal after anchor six");
+      const { sent, n: notifier } = recorder();
+      const r = await runJournalCheck(store, notifier);
+      expect(r).toMatchObject({ ok: true, checked: 1, settled: n, appended: 1 });
+      expect(sent[0].summary).toMatch(new RegExp(`^heartbeat: journal verified from the anchor at seq ${n + 1} \\(${n} settled entr(y|ies) not verified\\), head seq ${n + 2}`));
+      expect(sent[0].details).toMatchObject({ checked: 1, settled: n });
+    });
+  });
+  it("review 1b M-3: an anchor does not hide lost heads: with entries after it and no head stored since it, the anchor restarts (lost heads, restore)", async () => {
+    await runJournalCheck(store, recorder().n);
+    await withRollback(db, async () => {
+      const blob = new MemoryStore(); const heads = blobHeadStore(blob, headIdentity("https://abcdefghijklmnopqrst.supabase.co"));
+      const n = await lastSeq();
+      await settle("INC-7", n);
+      await runJournalCheck(store, recorder().n, later(1), heads);   // stores a head after the anchor
+      await decide("Journal after anchor seven");
+      expect(await runJournalCheck(store, recorder().n, later(2), heads)).toMatchObject({ ok: true, appended: 1, previous_head: { seq: n + 1 } });
+      // the stored heads are lost: the same identity, an empty store
+      const lost = blobHeadStore(new MemoryStore(), headIdentity("https://abcdefghijklmnopqrst.supabase.co"));
+      const a = recorder();
+      const r = await runJournalCheck(store, a.n, later(3), lost);
+      expect(r).toMatchObject({ anchor_restarted: true, previous_head: null, anchors: [{ seq: n + 1 }] });
+      expect(a.sent.find((x) => x.severity === "critical")?.summary).toMatch(new RegExp(`anchor restarted: no stored head for this database while the journal is at seq ${n + 2}`));
+      // review 2 L-1: the heartbeat says that the head is the first one stored since the anchor
+      expect(a.sent.find((x) => x.summary.startsWith("heartbeat:"))?.summary).toMatch(/; first stored head since the anchor$/);
+      // a restore to a new project: a new identity in the same store has no head
+      const restored = blobHeadStore(blob, headIdentity("https://zyxwvutsrqponmlkjihg.supabase.co"));
+      expect(await runJournalCheck(store, recorder().n, later(4), restored)).toMatchObject({ anchor_restarted: true, previous_head: null });
+    });
+  });
+  it("an anchor that does not hold is a break: its link must be the stored chain hash of its from_seq entry", () => {
+    const e1 = { seq: 1, decision_id: "d1", format: CURRENT_FORMAT, row_sha256: "a".repeat(64), prev_sha256: GENESIS, chain_sha256: chainHash(GENESIS, "a".repeat(64)) };
+    const row = anchorHash("INC-3", 1);
+    const good = { seq: 2, decision_id: null, format: ANCHOR_FORMAT, row_sha256: row, prev_sha256: e1.chain_sha256, chain_sha256: chainHash(e1.chain_sha256, row), incident_ref: "INC-3", from_seq: 1 };
+    expect(checkJournal([e1, good], []).breaks).toEqual([]);   // e1 is settled: its row is not verified again
+    const wrongLink = { ...good, prev_sha256: GENESIS, chain_sha256: chainHash(GENESIS, row) };
+    expect(checkJournal([e1, wrongLink], []).breaks.map((b) => b.kind)).toEqual(["prev_mismatch"]);
+    const wrongRef = { ...good, incident_ref: "INC-4" };
+    expect(checkJournal([e1, wrongRef], []).breaks.map((b) => b.kind)).toEqual(["row_changed"]);
   });
 });

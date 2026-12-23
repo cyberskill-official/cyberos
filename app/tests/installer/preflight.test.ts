@@ -14,7 +14,7 @@ import { main } from "../../installer/cli.mjs";
 import { MAX_MEMBER, PreflightError, RELEASE_NAME, compareMigrations, readArchive, releaseName, verifyRelease, type Manifest } from "../../installer/preflight.mjs";
 import { SignatureError, pinnedSigner, verifySshsig } from "../../installer/signature.mjs";
 import { archiveOf, makeSigner, release, sshsig, tarGz, type Release, type Signer } from "./_release";
-import { configFile, scanReports, tmp, values, world } from "./_world";
+import { configFile, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const SIGNER = makeSigner();
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -40,7 +40,7 @@ async function run(argvFor: (a: string, s: string, c: string) => string[], archi
 }
 const install = (a: string, s: string, c: string) => ["install", "--archive", a, "--signature", s, "--config", c, "--operator", "Test Operator",
   "--report", join(dirname(a), "install-report.json")];
-const upgrade = (a: string, s: string, c: string) => ["upgrade", "--archive", a, "--signature", s, "--config", c, "--operator", "owner@example.org",
+const upgrade = (a: string, s: string, c: string) => ["upgrade", "--archive", a, "--signature", s, "--config", c, "--operator", `owner@${FIXTURE_DOMAIN}`,
   "--target", "1.0.0-candidate.1", "--backup", join(dirname(a), "backup"), "--report", join(dirname(a), "upgrade-report.json")];
 
 function refusedWithoutConnection(r: { code: number; w: ReturnType<typeof world>; out: string }, reason: RegExp) {
@@ -99,8 +99,8 @@ describe("AC-DIST-05: refused before any connection", () => {
     refusedWithoutConnection(await run(install, archiveOf(r)), /symlinks differ/);
   });
   it.each([
-    ["DATABASE_URL", "postgresql://u:p@db.example.org/postgres", /DATABASE_URL is set/],
-    ["PGHOST", "db.example.org", /PGHOST is set/],
+    ["DATABASE_URL", `postgresql://u:p@db.${FIXTURE_DOMAIN}/postgres`, /DATABASE_URL is set/],
+    ["PGHOST", `db.${FIXTURE_DOMAIN}`, /PGHOST is set/],
     ["PGSSLMODE", "dis" + "able", /PGSSLMODE is set/],
     ["PGPASSWORD", "x", /PGPASSWORD is set/],
     ["NODE_TLS_REJECT_UNAUTHORIZED", "0", /NODE_TLS_REJECT_UNAUTHORIZED turns off certificate verification/],

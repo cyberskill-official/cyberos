@@ -120,6 +120,13 @@ class Release(unittest.TestCase):
                                  ("2027.2.2-candidate.1", "builds no candidates"), ("0.3.0", "old X.Y.Z form")):
                 with self.subTest(version=version), self.assertRaisesRegex(SystemExit, re.escape(why)):
                     kit_release.name_refusal(version, str(pub))
+            # ver01-review-lows N-1: --at, the clock the workflow read once for the name check, replaces now()
+            kit_release.name_refusal("2027.1.2", str(pub), "2027-01-31T23:59:59Z")
+            with self.assertRaisesRegex(SystemExit, re.escape("[release:wrong_month]")):
+                kit_release.name_refusal("2027.2.2", str(pub), "2027-01-31T23:59:59Z")
+            for bad in ("2027-02-01T02:00:00", "not a time"):
+                with self.subTest(at=bad), self.assertRaisesRegex(SystemExit, re.escape("[release:bad_at]")):
+                    kit_release.name_refusal("2027.2.2", str(pub), bad)
         finally: kit_release.now = real
 
     def test_the_kit_release_carries_notes_beginning_with_the_operator_action_line(self):   # T-VER01-02, -03; plan §6 VER-02
@@ -354,7 +361,7 @@ class Release(unittest.TestCase):
                 script = block(path, "The tag names a version and a commit of the working branch")
                 # no code of the repository runs in the step, and the names are read only after the ancestor check
                 self.assertNotIn("sdd/tools/", script)
-                self.assertLess(script.index("merge-base --is-ancestor"), script.index('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c'))
+                self.assertLess(script.index("git rev-list --first-parent"), script.index('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c'))
                 end = script.index("\n", script.index("fi\n", script.index("grep -Fqx -- \"$DEFAULT_BRANCH\"")))
                 script = script[:end + 1] + "echo CHECKED\n"
                 for default, refs, sha, ok in (
@@ -374,6 +381,18 @@ class Release(unittest.TestCase):
                                "DEFAULT_BRANCH": default, "GITHUB_OUTPUT": str(Path(d) / "out")}
                         r = subprocess.run(["bash", "-c", script], cwd=d, env=env, capture_output=True, text=True)
                         self.assertEqual((r.returncode, "CHECKED" in r.stdout), (0, True) if ok else (1, False), (r.stdout, r.stderr))
+                # pr493-review-lows L-1: a commit that the branch reaches only through a merge's second parent (a commit of
+                # the merged branch, not the merge itself) is refused; the merge commit is taken
+                g("checkout", "-q", "-f", "--detach", narrow); g("merge", "-q", "--no-ff", "--no-edit", off); merged = g("rev-parse", "HEAD")
+                g("update-ref", "refs/remotes/origin/impl/first-wave", merged)   # narrow's sdd.toml names only this branch
+                for sha, ok in ((off, False), (merged, True)):
+                    with self.subTest(path, merge={off: "second parent", merged: "merge"}[sha]):
+                        g("checkout", "-q", "-f", "--detach", sha)
+                        env = {"PATH": os.environ["PATH"], "HOME": d, "GITHUB_REF_NAME": tag, "GITHUB_SHA": sha,
+                               "DEFAULT_BRANCH": "impl/first-wave", "GITHUB_OUTPUT": str(Path(d) / "out")}
+                        r = subprocess.run(["bash", "-c", script], cwd=d, env=env, capture_output=True, text=True)
+                        self.assertEqual((r.returncode, "CHECKED" in r.stdout), (0, True) if ok else (1, False), (r.stdout, r.stderr))
+                        if not ok: self.assertIn("is not on the first-parent line of impl/first-wave", r.stdout)
 
     def test_the_job_holding_the_signing_key_runs_no_repository_code(self):   # H-1, review 6086357463
         rel = (HERE.parents[1] / ".github/workflows/kit-release.yml").read_text()
@@ -394,7 +413,7 @@ class Release(unittest.TestCase):
         self.assertNotIn("git fetch", build); self.assertIn("fetch-depth: 0", build)   # run 37976777960: no credentials to fetch
         # the full ref, so a tag named origin/<branch> cannot shadow the branch (review 6087815755, M-1); the branch is
         # the repository's default branch, and the tagged commit's sdd.toml lists it (DEC-453)
-        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"', build)
+        self.assertIn('git rev-list --first-parent "refs/remotes/origin/$DEFAULT_BRANCH" | grep -Fx -- "$GITHUB_SHA" >/dev/null', build)
         self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", build)
         self.assertIn('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c', build)
 
@@ -436,25 +455,37 @@ class Release(unittest.TestCase):
         self.assertIn("      actions: read", build)
         self.assertIn('actions/workflows/kit-release.yml/runs?event=push&status=success"', build)
         check = ('python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt"'
-                 ' --message "$RUNNER_TEMP/tag-message.txt"')
+                 ' --message "$RUNNER_TEMP/tag-message.txt" --at "$AT"')
         self.assertIn(check, build); self.assertLess(build.index(check), build.index("kit_release.py build"))   # the name before the build
         step = build[build.rindex("      - name:", 0, build.index(check)):build.index(check)]   # L-9: no token beside the tagged commit's code
-        self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
+        for absent in ("GH_TOKEN", "github.token", "secrets."): self.assertNotIn(absent, step)
+        self.assertIn("        env:\n          AT: ${{ steps.tag.outputs.at }}\n        run: |", step)   # the clock only
+        # ver01-review-lows N-1: one clock, read once in the tag step, for the name check and the build
+        self.assertEqual(build.count("date -u"), 1); self.assertIn('at=$(date -u +%Y-%m-%dT%H:%M:%SZ)', build)
+        self.assertIn("AT: ${{ steps.tag.outputs.at }}", build[build.index("id: build"):])
         self.assertIn('git/ref/tags/$GITHUB_REF_NAME', build); self.assertIn("is not an annotated tag", build)
         self.assertIn('if [ "$target" != "commit $GITHUB_SHA" ]', build)
         cmd = build[build.index("kit_release.py build"):]
-        for arg in ('--published "$RUNNER_TEMP/published.txt"', '--tag-message "$RUNNER_TEMP/tag-message.txt"', '--notes-from "$NOTES_FROM"'):
+        for arg in ('--published "$RUNNER_TEMP/published.txt"', '--tag-message "$RUNNER_TEMP/tag-message.txt"', '--notes-from "$NOTES_FROM"', '--at "$AT"'):
             self.assertIn(arg, cmd)
         self.assertNotIn("github.token", jobs[jobs.index("\n  sign:\n"):jobs.index("\n  publish:\n")])
-        # the notes start at the newest kit-vX.Y.Z tag of either form on this history, run as the step runs it
-        script = build[build.index("tags=$(git tag -l 'kit-v*'"):build.index('          { echo "version=$v"')]
+        # the notes start at the newest published kit-vX.Y.Z tag of either form on this history, run as the step runs it;
+        # a stray or refused tag with a higher number, whose run did not succeed, never starts them (ver01-review-lows L-3)
+        self.assertLess(build.index('> "$RUNNER_TEMP/published.txt"'), build.index("tags=$(git tag -l 'kit-v*'"))
+        self.assertIn("NOTES_FROM: ${{ steps.notes.outputs.notes_from }}", build)
+        script = build[build.index("tags=$(git tag -l 'kit-v*'"):build.index('          echo "notes_from=$from"')]
         repo = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, repo)
         g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True, env=GIT_ENV).stdout.strip()
         g("init", "-q"); g("commit", "-q", "--allow-empty", "-m", "a"); g("tag", "kit-v0.2.0"); g("tag", "kit-v2027.1.1-rc")
-        g("commit", "-q", "--allow-empty", "-m", "b"); g("tag", "kit-v2027.1.1"); g("commit", "-q", "--allow-empty", "-m", "c")
-        r = subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$from"'], cwd=repo, capture_output=True, text=True,
-                           env={**os.environ, "GITHUB_SHA": g("rev-parse", "HEAD")})
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, "kit-v2027.1.1"), r.stderr)
+        g("commit", "-q", "--allow-empty", "-m", "b"); g("tag", "kit-v2027.1.1"); g("tag", "kit-v2027.1.9")
+        g("commit", "-q", "--allow-empty", "-m", "c")
+        tmp = repo / ".runner"; tmp.mkdir()
+        for published, want in (("kit-v0.2.0\nkit-v2027.1.1\n", (0, "kit-v2027.1.1")), ("kit-v0.2.0\n", (0, "kit-v0.2.0")), ("", (1, "::error::no earlier published kit-vX.Y.Z release on this history to start the notes from"))):
+            with self.subTest(published=published):
+                (tmp / "published.txt").write_text(published)
+                r = subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$from"'], cwd=repo, capture_output=True, text=True,
+                                   env={**os.environ, "GITHUB_SHA": g("rev-parse", "HEAD"), "RUNNER_TEMP": str(tmp)})
+                self.assertEqual((r.returncode, r.stdout.strip()), want, r.stderr)
 
     def test_the_job_that_can_write_packages_runs_only_the_verified_release(self):   # audit4-F067
         root = HERE.parents[1]

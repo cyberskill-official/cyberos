@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and publish a release of the SDD kit (DEC-105, DEC-107, DEC-108). CyberOS only: projects never run this.
 
-  python3 sdd/tools/kit_release.py build --version X.Y.Z --published FILE --tag-message FILE --notes-from REV [--out DIR]
+  python3 sdd/tools/kit_release.py build --version X.Y.Z --published FILE --tag-message FILE --notes-from REV [--at ISO] [--out DIR]
       write DIR/sdd-kit-X.Y.Z.tar.gz (default DIR: .sdd-release) and print its SHA-256. The archive is reproducible:
       the same commit and inputs give the same bytes: files come from git at HEAD, never the working tree (sorted members, fixed times and owners, gzip without a timestamp).
       X.Y.Z is YEAR.MONTH.BUILD (spec §22, T-VER01-02): release_names.name_problems checks it against the published
@@ -105,11 +105,13 @@ def now():
     return datetime.now(timezone.utc)
 
 
-def name_refusal(version, published):
+def name_refusal(version, published, at=None):
     """Refuse a kit release name that is not the next kit build in this build's month (release_names.name_problems)."""
     try: tags = release_names.read_lines(published)
     except (OSError, UnicodeDecodeError) as e: raise SystemExit(f"--published {published}: {e}") from None
-    problems = release_names.name_problems("kit", version, tags, now())
+    try: built_at = release_names.parse_at(at) if at else now()
+    except ValueError as e: raise SystemExit(str(e)) from None
+    problems = release_names.name_problems("kit", version, tags, built_at)
     if problems: raise SystemExit("; ".join(problems))
 
 
@@ -147,6 +149,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build"); b.add_argument("--out", default=".sdd-release")
     for k in ("--version", "--published", "--tag-message", "--notes-from"): b.add_argument(k, required=True)
+    b.add_argument("--at", help="the build's clock, ISO 8601 with an offset, as the workflow read it once for the name check too (default: now)")
     p = sub.add_parser("push"); p.add_argument("--version", required=True); p.add_argument("--archive", required=True)
     p.add_argument("--signature", required=True); p.add_argument("--package", default=PACKAGE); p.add_argument("--revision", default="")
     a = ap.parse_args(argv)
@@ -154,7 +157,7 @@ def main(argv=None):
     declared = declared_version()
     if a.version != declared:   # audit4-F129: the tag names the release the reviewed tree prepares, nothing else
         raise SystemExit(f"--version {a.version} is not the version this tree declares ({DECLARED}: {declared})")
-    if a.cmd == "build": name_refusal(a.version, a.published)
+    if a.cmd == "build": name_refusal(a.version, a.published, a.at)
     # the signer key comes from git like every other member, never from the working tree (nit-c-R, review 6078274992)
     key = tracked([f"sdd/tools/{SIGNER}"]).get(f"sdd/tools/{SIGNER}")
     if key is None: raise SystemExit(f"sdd/tools/{SIGNER} is not committed: commit the release signer's public key first")

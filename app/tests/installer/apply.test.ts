@@ -12,7 +12,7 @@ import { cliResult, main } from "../../installer/cli.mjs";
 import { ApplyError, cliTarget, listedFiles, stageMigrations } from "../../installer/apply.mjs";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
-import { CA_FILE, DB_PASSWORD, configFile, scanReports, tmp, values, world, type World } from "./_world";
+import { CA_FILE, DB_PASSWORD, configFile, scanReports, tmp, values, world, type World, FIXTURE_DOMAIN } from "./_world";
 import { RELEASE_MIGRATIONS, installed } from "./_installed";
 
 const SIGNER = makeSigner();
@@ -38,7 +38,7 @@ describe("apply on an empty database", () => {
       "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "first owner", "deploy"]);
     expect(r.report.steps.every((s: { result: string }) => s.result === "ok")).toBe(true);
     expect(w.state.applied.map((m) => m.version)).toEqual(["0001", "0002", "0003"]);
-    expect(w.state.firstOwner).toBe("owner@example.org");
+    expect(w.state.firstOwner).toBe(`owner@${FIXTURE_DOMAIN}`);
   });
   it("gives the CLI a password-free URL with verify-full and the CA, and the password only in PGPASSWORD", async () => {
     const w = world();

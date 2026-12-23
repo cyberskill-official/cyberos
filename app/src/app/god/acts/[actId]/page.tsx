@@ -30,8 +30,9 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
       <h1>Statement of the risks</h1>
       <p data-purpose>An override act sets aside the rules named below. Read what it changes, whether it can be undone, who it affects and what the override record keeps; nothing changes until its approver approves this statement.</p>
       <p data-act-state={a.state}><strong>{isActState(a.state) ? ACT_STATE_TEXT[a.state] : `State: ${a.state}`}</strong></p>
-      {/* The server gives the approval state of a proposed act for this reader (review round 1, M-1). */}
-      {ACT_APPROVAL_STATE_TEXT[a.approval_state] && <p data-act-approval-state={a.approval_state}>{ACT_APPROVAL_STATE_TEXT[a.approval_state]}</p>}
+      {/* The server gives the approval state of a proposed act for this reader (review round 1, M-1). An act that is out of date
+          cannot be approved, so the line below about the change replaces this text (review 1a M-1 of batch D2). */}
+      {a.stale_reason === null && ACT_APPROVAL_STATE_TEXT[a.approval_state] && <p data-act-approval-state={a.approval_state}>{ACT_APPROVAL_STATE_TEXT[a.approval_state]}</p>}
       {/* The server gives the use state of an applied act that a later request uses (state audit of T-GOD02-08, M-1). */}
       {ACT_USE_STATE_TEXT[a.use_state] && <p data-act-use-state={a.use_state}>{ACT_USE_STATE_TEXT[a.use_state]}{a.used_at ? ` (${when(a.used_at)})` : ""}</p>}
       {/* who acts is plain lines of the statement's head, with no box of its own, so the five parts of REQ-GOD-04 are the screen's
@@ -58,6 +59,7 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
           </Panel>
         );
       })}
+      {a.stale_reason !== null && a.state === "proposed" && <p data-act-stale>Something this act depends on changed since it was proposed, so approving it would only mark it out of date. Cancel the act and propose it again.</p>}
       {missing.length > 0 && <p data-statement-incomplete>This statement lacks: {missing.join(", ")}. Do not approve it; cancel the act and propose it again.</p>}
       <p>Statement fingerprint: <code data-shown-value="subject to approve" data-statement-digest>{a.statement_sha256}</code></p>
       {(a.can_approve || a.can_cancel) && missing.length === 0 && (

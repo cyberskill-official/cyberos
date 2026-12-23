@@ -1,4 +1,4 @@
--- CyberOS SDD - schema v0, part 211: the result not_applicable apart from not_run (T-PILOT01-11; revision v0.36, DEC-546; plan
+-- CyberOS SDD - schema v0, part 229: the result not_applicable apart from not_run (T-PILOT01-11; revision v0.36, DEC-546; plan
 -- section 11 and section 6 row 51; AC-51). The number is provisional: the merge gives it the next free number.
 --
 -- evidence_items_result_check   also allows not_applicable. Before this migration, a result file's not-applicable was stored as
@@ -9,8 +9,8 @@
 -- submit_delivery               its check of the value also accepts not_applicable.
 -- delivery_view, trace_submission  also return result_schema of each evidence item, so that the screens can name an old not_run
 --                               as either value.
--- Each function is the definition in force before this migration (0156 for submit_delivery; 0163 with the changes of 0185 and 0190
--- for delivery_view; 0127 for trace_submission) with only that change. Readers that do not change: export_snapshot takes each
+-- Each function is the definition in force before this migration (0156 for submit_delivery; 0227 for delivery_view; 0127 for
+-- trace_submission) with only that change. Readers that do not change: export_snapshot takes each
 -- column; bootstrap_load stores its rows with the default 2; review_bundle_file keeps its fields, because its digest is computed
 -- again at each download. submission_blockers does not change: only pass is passing evidence (C-12).
 -- Privileges: the signatures do not change, so each function keeps its grants.
@@ -179,7 +179,7 @@ begin
         'output_ref', s.output_ref, 'output_sha256', s.output_sha256, 'tool_label', s.tool_label, 'note', s.note,
         'submitter', (select email from users where id = s.submitter_id), 'content_sha256', s.content_sha256, 'at', s.created_at,
         'criteria', to_jsonb(revision_criteria(s.revision_id)),
-        'declarations', coalesce((select jsonb_agg(jsonb_build_object('email', u.email, 'role', dd.role, 'agent_label', dd.agent_label) order by dd.role, u.email)
+        'declarations', coalesce((select jsonb_agg(jsonb_build_object('id', dd.id, 'email', u.email, 'role', dd.role, 'agent_label', dd.agent_label) order by dd.role, u.email)
                           from submission_declarations dd join users u on u.id = dd.human_id where dd.submission_id = s.id), '[]'::jsonb),
         'evidence', coalesce((select jsonb_agg(jsonb_build_object('id', ei.id, 'criterion_id', ei.criterion_id, 'result', ei.result, 'result_schema', ei.result_schema, 'summary', ei.summary, 'check_ref', ei.check_ref,
                           'object_sha256', ei.object_sha256, 'performer', ei.performer, 'observed_at', ei.observed_at) order by ei.criterion_id)
@@ -191,16 +191,20 @@ begin
                            and a.version = (select max(m.version) from assessments m where m.submission_id = s.id and m.criterion_id = a.criterion_id)), '[]'::jsonb),
         'findings', coalesce((select jsonb_agg(jsonb_build_object('id', fi.id, 'code', 'F-' || fi.seq, 'severity', fi.severity, 'criterion_id', fi.criterion_id, 'text', fi.text,
                           'raised_by', (select email from users where id = fi.raised_by), 'at', fi.created_at, 'status', finding_status(fi.id),
-                          'can_resolve', is_current_approver(fi.project_id, p_actor) or fi.raised_by = p_actor,
+                          'can_resolve', fr.can_resolve,   -- the one rule (finding_resolver_refusals), once for each different raiser
                           'history', coalesce((select jsonb_agg(jsonb_build_object('version', fr.version, 'status', fr.status, 'rationale', fr.rationale,
                                        'by', (select email from users where id = fr.actor_id), 'at', fr.created_at) order by fr.version)
                                        from finding_resolutions fr where fr.finding_id = fi.id), '[]'::jsonb)) order by fi.seq)
-                          from findings fi where fi.submission_id = s.id), '[]'::jsonb),
+                          from findings fi
+                          join (select d.raised_by, cardinality(finding_resolver_refusals(s.project_id, d.raised_by, p_actor)) = 0 as can_resolve
+                                  from (select distinct x.raised_by from findings x where x.submission_id = s.id) d offset 0) fr
+                            on fr.raised_by is not distinct from fi.raised_by
+                         where fi.submission_id = s.id), '[]'::jsonb),
         'approver_contributed', approver_contributed_to(s.id),
         'review_present', own_review_present(s.id),   -- 0109: the review Gate 2 counts (C-11)
         'review_condition_met', review_condition_met('delivery', s.id, coalesce(v_owner, p_actor), v_case)
           and holder_review_condition_met('delivery', s.id, case when v_owner is not null and v_owner <> p_actor then p_actor end),   -- 0132 (H-1): the gate's condition, by its case
-        'reviews', coalesce((select jsonb_agg(jsonb_build_object('reviewer', (select email from users where id = sr.reviewer_id), 'examined', sr.examined, 'at', sr.created_at,
+        'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', sr.id, 'reviewer', (select email from users where id = sr.reviewer_id), 'examined', sr.examined, 'at', sr.created_at,
                           'subject_sha256', sr.subject_sha256) order by sr.created_at) from submission_reviews sr where sr.submission_id = s.id), '[]'::jsonb),
         'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined,
                           'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),

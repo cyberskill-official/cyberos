@@ -129,7 +129,7 @@ export const QUEUE_KINDS = {
   paused: { group: "your turn", act: "Resume external work" },
   blocked: { group: "your turn", act: "Resolve the blocking findings" },
   // revision v0.26.8 (REQ-GOD-09, REQ-J01-06): an override act that waits for this person's approval; it names no project
-  god_act: { group: "your turn", act: "Approve or cancel the override act" },
+  god_act: { group: "your turn", act: "Decide on the override act" },   // true also for an act that is out of date (review 2 M-1 of batch D2)
   deliver: { group: "in progress", act: "Hand off or deliver the approved work" },
   review_recorded: { group: "for your information", act: "A review was recorded" },
   assessment: { group: "for your information", act: "An assessment was recorded" },

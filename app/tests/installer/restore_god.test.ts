@@ -19,7 +19,7 @@ import { confirmPending } from "../../installer/restore-export.mjs";
 import { checkGodRecord, installationIdentity, receiptPath } from "../../installer/god-anchor.mjs";
 import { APP, RELEASE_MIGRATIONS } from "./_installed";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
-import { configFile, DB_PASSWORD, REF, tmp, values, world, type World } from "./_world";
+import { configFile, DB_PASSWORD, REF, tmp, values, world, type World, FIXTURE_DOMAIN } from "./_world";
 
 const SIGNER = makeSigner();
 const MIG = join(APP, "supabase", "migrations");
@@ -126,7 +126,7 @@ describe("the installer's restore and the GOD record's receipt (review round 1 o
     expect((await target.query(`select to_regclass('public.god_record') as t`)).rows).toEqual([{ t: null }]);
     // restore() itself, the configuration's check bypassed: refused at "check target", nothing opened or applied
     const touched: string[] = [];
-    for (const vals of [other, { ...values(), NEXT_PUBLIC_SUPABASE_URL: "https://sdd.example.org" }]) {
+    for (const vals of [other, { ...values(), NEXT_PUBLIC_SUPABASE_URL: `https://sdd.${FIXTURE_DOMAIN}` }]) {
       const r = await restore({ release: { migrations: [], files: new Map(), links: [] } as never, values: vals, catalog: [] as never,
         connect: (() => { touched.push("connect"); throw new Error("no"); }) as never, runCli: (async () => { touched.push("cli"); return { status: 1, stdout: "" }; }) as never,
         runVercel: (async () => { touched.push("vercel"); return { status: 1, stdout: "" }; }) as never, fetch: (async () => { touched.push("fetch"); return new Response(""); }) as never,

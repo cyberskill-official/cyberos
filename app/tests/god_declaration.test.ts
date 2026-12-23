@@ -1046,6 +1046,11 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "import_project_archive#34": "recovery_imports",
       "import_project_archive#35": "recovery_imports",
       "import_project_archive#36": "recovery_imports",
+      "import_project_archive#37": "recovery_imports",   // 0212 (pr363-review-lows)
+      "import_project_archive#38": "recovery_imports",   // 0212 (pr363-review-lows)
+      "import_project_archive#39": "recovery_imports",   // 0212 (pr363-review-lows)
+      "import_project_archive#40": "recovery_imports",   // 0212 (pr363-review-lows)
+      "import_project_archive#41": "recovery_imports",   // 0212 (review 1a L-1 of batch D2)
       "job_held#1": "inference_jobs",
       "job_held#2": "inference_jobs",
       "job_held#3": "inference_jobs",
@@ -1096,6 +1101,13 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "record_projection#5": "projections",
       "record_proof#1": "run_manifests",
       "record_proof#2": "proofs",
+      "record_lesson#1": "packages",   // 0211 (sm-audit-lows class 4): the package named is not of the project
+      "record_lesson#2": "package_revisions",   // 0211: the revision named is not of the project or the package
+      "bootstrap_provenances_of#1": "bootstrap_provenance",   // 0226 (pr427-provenance-rest): the rows asked for
+      "settle_journal_break#1": "journal",   // 0221 (DEC-540 Q1): the incident reference
+      "settle_journal_break#2": "journal",   // 0221: the entry from which the chain starts again
+      "settle_journal_break#3": "journal",   // 0221: no entry has the seq given
+      "journal_anchor_writer#1": "journal",   // 0221 (review 1b L-2): an anchor that a role of the API inserts directly
       "record_release#1": "releases",
       "record_release#2": "releases",
       "record_release#3": "releases",

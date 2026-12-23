@@ -509,7 +509,7 @@ export const GOD_SDD_CODES = {
   finding_state: "This is refused because the finding is already in that state, and a resolution is never changed. Reload the finding.",
   override_other_subject: "This is refused because the override was recorded on another subject. Record an override on this subject.",
   override_not_for_gate: "This is refused because the override's rule does not apply to this gate. Use a rule this gate honours.",
-  profile_not_enabled: "This is refused because only a profile the organization owner has enabled is selected. Ask the owner to enable it.",
+  profile_not_enabled: "This is refused because only a profile the organization owner has enabled is selected. Ask the organization owner to enable it.",
   job_ended: "This is refused because the AI job already ended. Nothing needs to be done.",
   request_in_flight: "This is refused because an AI request for this conversation is already waiting or running. Cancel it, or wait for it to finish.",
   archive_imported: "This is refused because this archive was already imported into this project. Nothing needs to be done.",
@@ -520,7 +520,7 @@ export const GOD_SDD_CODES = {
   ai_paused: "This is refused because AI is paused for this project. Ask the approver to resume it.",
   profile_unavailable: "This is refused because the AI profile is not enabled or not selected for this project. Choose an enabled profile of the project.",
   key_invalid: "This is refused because the provider refused the stored key. Save a new key.",
-  allowance_cap: "This is refused because the period's AI allowance would be exceeded. Wait for the next period, or ask the owner for a larger allowance.",
+  allowance_cap: "This is refused because the period's AI allowance would be exceeded. Wait for the next period, or ask the organization owner for a larger allowance.",
 } as const;
 export type GodSddCode = keyof typeof GOD_SDD_CODES;
 const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
@@ -1327,13 +1327,13 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token"],
   owner: ["cancel_owner_recovery"],
-  read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",
+  read: ["adapter_config", "allowance_sum", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "bootstrap_provenances_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
     "is_current_evidence_reviewer", "is_admitted", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
     "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_paired_credentials", "my_projects", "my_provider_keys_view",
-    "notice_mail_settings", "notice_setting_view", "ops_freshness", "org_admin_view", "owner_recovery_view", "package_deliveries",
+    "notice_mail_settings", "notice_setting_view", "ops_freshness", "ops_schema_migration", "org_admin_view", "owner_recovery_view", "package_deliveries",
     "package_handoffs", "package_view", "paired_credentials_admin_view", "paired_credential_id", "pairing_code_matches", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
     "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",
     "projection_files", "projection_source", "provider_keys_admin_view", "recovery_imports_view", "replay",

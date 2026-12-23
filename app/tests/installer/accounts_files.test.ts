@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { recreateAccounts, restoreFiles, saveFiles } from "../../installer/accounts-files.mjs";
-import { tmp, values, world } from "./_world";
+import { tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const bytes = Buffer.from("stored file\n");
 const file = { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, mime: "text/plain", path: "evidence/p1/x" };
@@ -35,8 +35,8 @@ describe("stored files and sign-in accounts", () => {
     const dup = (async () => Response.json({ statusCode: "409", error: "Duplicate", message: "The resource already exists" }, { status: 400 })) as typeof fetch;
     expect(await restoreFiles({ values: values(), fetch: dup, files: [file], dirs: [null, dir] })).toEqual({ uploaded: 0, present: 1, missing: 0, failed: 0 });
     const refuse = (async (u: string | URL) => String(u).includes("/admin/users/") ? Response.json({}, { status: 404 })
-      : Response.json({ code: 422, error_code: "email_exists", msg: "a@example.org is taken" }, { status: 422 })) as typeof fetch;
-    const a = await recreateAccounts({ values: values(), fetch: refuse, people: [{ id: "id-1", email: "a@example.org" }] });
+      : Response.json({ code: 422, error_code: "email_exists", msg: `a@${FIXTURE_DOMAIN} is taken` }, { status: 422 })) as typeof fetch;
+    const a = await recreateAccounts({ values: values(), fetch: refuse, people: [{ id: "id-1", email: `a@${FIXTURE_DOMAIN}` }] });
     expect(a).toEqual({ created: 0, existing: 0, failed: 1, reasons: ["422 email_exists"] });
   });
   it("a transfer or account call that throws is counted with a reason, never an unexpected stop", async () => {
@@ -44,12 +44,12 @@ describe("stored files and sign-in accounts", () => {
     const dir = tmp(); writeFileSync(join(dir, file.sha256), bytes);
     expect(await saveFiles({ values: values(), fetch: boom, files: [file, file], dir: join(tmp(), "objects") })).toEqual({ saved: 0, unreadable: [file.sha256] });
     expect(await restoreFiles({ values: values(), fetch: boom, files: [file], dirs: [dir] })).toEqual({ uploaded: 0, present: 0, missing: 0, failed: 1 });
-    expect(await recreateAccounts({ values: values(), fetch: boom, people: [{ id: "id-1", email: "a@example.org" }] })).toEqual({ created: 0, existing: 0, failed: 1, reasons: ["not reachable"] });
+    expect(await recreateAccounts({ values: values(), fetch: boom, people: [{ id: "id-1", email: `a@${FIXTURE_DOMAIN}` }] })).toEqual({ created: 0, existing: 0, failed: 1, reasons: ["not reachable"] });
   });
   it("re-creates accounts with their ids and leaves existing ones", async () => {
-    const w = world(); w.state.accounts.set("id-1", "a@example.org");
-    expect(await recreateAccounts({ values: values(), fetch: w.io.fetch!, people: [{ id: "id-1", email: "a@example.org" }, { id: "id-2", email: "b@example.org" }] }))
+    const w = world(); w.state.accounts.set("id-1", `a@${FIXTURE_DOMAIN}`);
+    expect(await recreateAccounts({ values: values(), fetch: w.io.fetch!, people: [{ id: "id-1", email: `a@${FIXTURE_DOMAIN}` }, { id: "id-2", email: `b@${FIXTURE_DOMAIN}` }] }))
       .toEqual({ created: 1, existing: 1, failed: 0, reasons: [] });
-    expect(w.state.accounts.get("id-2")).toBe("b@example.org");
+    expect(w.state.accounts.get("id-2")).toBe(`b@${FIXTURE_DOMAIN}`);
   });
 });

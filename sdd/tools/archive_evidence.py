@@ -19,6 +19,11 @@ when a task of a package listed in [evidence] packages (sdd/sdd.toml) is reporte
   archive_evidence.py verify
         re-verifies every manifest digest against the stored bytes; every stored file must have a manifest row
 
+Before a report is stored, gitleaks scans its bytes (pr369-review-lows, PR #371 review L2: a failure message can carry a
+fixture or a secret). A finding refuses the report, and so does a scanner that is missing or that cannot run: the store
+is in the repository, so it fails closed. GITLEAKS names the binary (default: gitleaks on PATH); the repository's
+.github/gitleaks.toml is its configuration when it exists.
+
 Archived files are never edited: archiving the same commit again with identical bytes is a no-op when the manifest
 lists the file under that digest (otherwise it adds the missing row, creating the manifest if needed: the repair of a
 run stopped after the copy), with different bytes it is refused (a correction is a new file and a new manifest row, by hand, with the reason). Paths come from
@@ -135,6 +140,22 @@ def insert_row(manifest, kind, row):
     manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def secret_scan(report, root=None, gitleaks=None):
+    """Refuse (SystemExit) unless gitleaks finds no secret in the bytes of `report`. A missing scanner, or one that exits
+    with another code than 0 (clean) or 1 (a finding), refuses too: the scan did not run."""
+    root = Path(root) if root else sdd_config.ROOT
+    exe = gitleaks or os.environ.get("GITLEAKS") or shutil.which("gitleaks")
+    if not exe: raise SystemExit("[archive-evidence:no_scanner] gitleaks is not installed, so the report is not scanned for secrets and is not stored; run sdd/tools/setup_scanners.sh, or set GITLEAKS")
+    cmd = [exe, "stdin", "--no-banner", "--redact", "--exit-code", "1"]
+    config = root / ".github" / "gitleaks.toml"
+    if config.is_file(): cmd += ["--config", str(config)]
+    try: r = subprocess.run(cmd, input=Path(report).read_bytes(), capture_output=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise SystemExit(f"[archive-evidence:scan_failed] gitleaks did not run ({type(e).__name__}), so the report is not stored") from None
+    if r.returncode == 1: raise SystemExit(f"[archive-evidence:secret_found] gitleaks finds a secret in {report} (the value is redacted); the report is not stored")
+    if r.returncode != 0: raise SystemExit(f"[archive-evidence:scan_failed] gitleaks exited {r.returncode}, so the report is not stored")
+
+
 def archive(kind, commit, report, *, root=None, run_id="", artifact_id="", run_created="", head_matches="yes", run="", progress=""):
     """Copy the report byte-exact to <dir>/<kind>/<commit>/vitest.json and add its manifest row. Returns (path, digest, added)."""
     if kind not in ("ci", "staging"): raise SystemExit("--kind must be ci or staging")
@@ -162,6 +183,7 @@ def archive(kind, commit, report, *, root=None, run_id="", artifact_id="", run_c
             raise SystemExit(f"{dest}: a manifest row names this file under another digest — custody is broken; "
                              "fix the record by hand before archiving again")
     tests, passed, failed, success = counts(report)
+    secret_scan(report, root)   # before the copy and the row: a report with a secret is never stored
     if not stored:
         dest.parent.mkdir(parents=True, exist_ok=True)
         try: shutil.copyfile(report, dest)

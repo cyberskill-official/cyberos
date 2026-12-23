@@ -47,7 +47,7 @@ describe("the three groups (REQ-J01-06)", () => {
       "Admit the person waiting: a@example.test in the organization, since 2026-11-03.",
       "Resume external work: Export in Pilot, since 2026-11-03.",
       "Resolve the blocking findings: Billing — revision #2 (1 unresolved blocking finding; the raiser or you resolve each) in Pilot, since 2026-11-03.",
-      "Approve or cancel the override act: add member on P, since 2026-11-03."]);
+      "Decide on the override act: add member on P, since 2026-11-03."]);
     expect(g["for your information"]).toEqual([]);
     expect(g["your turn"].map((x) => x.href)).toEqual(["/r/admission", "/r/paused?tab=work", "/r/blocked", "/r/god_act"]);   // Resume is on the Work tab
   });

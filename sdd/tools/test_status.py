@@ -333,19 +333,23 @@ class StatusCheck(unittest.TestCase):
         self.assertFails(r"task:T-GUI01-01 status 'Reported complete' is not one of not started / in progress / blocked / reported complete \(the status values of sdd/tasks/tasks\.md\)")
 
     def test_task_status_words_are_the_ones_agents_md_declares(self):   # one declaration: AGENTS.md's task-row line (DEC-248 clause 1)
-        line = next(l for l in (REPO / "AGENTS.md").read_text(encoding="utf-8").splitlines() if l.startswith("- Task rows carry"))
+        # next(..., None) and a named failure, not a StopIteration error, when a line is gone (sm-batch-a-review-lows nit)
+        line = next((l for l in (REPO / "AGENTS.md").read_text(encoding="utf-8").splitlines() if l.startswith("- Task rows carry")), None)
+        self.assertIsNotNone(line, "AGENTS.md has no line starting '- Task rows carry'")
         said = re.search(r"\(`([^`]+)`\)", line).group(1).split(" / ")
         used = re.search(r'^TASK_STATUS = re\.compile\(r"\(([^)]+)\)', (REPO / "sdd/tools/status.py").read_text(encoding="utf-8"), re.M).group(1).split("|")
         self.assertEqual(used, said)
         self.assertEqual(len(said), 4)
         # REC-AUDIT-006 TOOL-11: the failure names the tasks file, and every file a project reads them in lists the same
         # words: CyberOS's tasks.md and the kit's templates of tasks.md and progress.md (the kit's AGENTS.md has none)
-        tasks_line = lambda p: next(l for l in p.read_text(encoding="utf-8").splitlines() if l.startswith("- **Status values:**"))
+        tasks_line = lambda p: next((l for l in p.read_text(encoding="utf-8").splitlines() if l.startswith("- **Status values:**")), "")
         for p in (REPO / "sdd/tasks/tasks.md", REPO / "sdd/tools/templates/tasks.md"):
             with self.subTest(p=p.name, where=p.parent.name):
                 self.assertEqual(re.findall(r"`([a-z ]+)`", tasks_line(p)), said)
-        progress = next(l for l in (REPO / "sdd/tools/templates/progress.md").read_text(encoding="utf-8").splitlines() if l.startswith("- Columns:"))
-        self.assertEqual(re.search(r"status \(([^)]+)\)", progress).group(1).split(" / "), said)
+        progress = next((l for l in (REPO / "sdd/tools/templates/progress.md").read_text(encoding="utf-8").splitlines() if l.startswith("- Columns:")), "")
+        m = re.search(r"status \(([^)]+)\)", progress)
+        self.assertIsNotNone(m, "the kit's progress.md template has no '- Columns:' line with the status words")
+        self.assertEqual(m.group(1).split(" / "), said)
 
     def test_files_must_exist_in_git(self):
         self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)",
@@ -4939,7 +4943,7 @@ class Precheck(unittest.TestCase):
         out = verdict("yes", '"semgrep"')
         self.assertIn("partial: semgrep,app typecheck and tests (--skip-app) not run here", out)
         out = verdict("no")   # the app step stubbed out: nothing skipped is the full pass
-        self.assertIn("STEP app: typecheck + tests (PGlite)", out); self.assertIn("precheck passed — the sdd gate should pass on GitHub too.", out)
+        self.assertIn("STEP app: typecheck + tests (PGlite)", out); self.assertIn("precheck passed - every step of the gate that runs here passed. The gate on GitHub can still fail on what it alone reads (no local session lock, the base branch).", out); self.assertNotIn("should pass on GitHub too", out)
         # governed paths (review round 1 L-11): run precheck.sh's own lines with no merge base. git finds none, and an
         # echo stub stands in for python3. The notice comes first, then governed_paths runs with the empty base.
         lines = pre[pre.index('names="$('):pre.index('python3 sdd/tools/governed_paths.py --base "$base"')]

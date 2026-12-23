@@ -110,7 +110,10 @@ describe("pr315 lows: old reviews and the resolution lock order", () => {
     const pkgLock = s.search(/from packages where id = v_package for share/);
     expect(project).toBeGreaterThanOrEqual(0);
     expect(pkgLock).toBeGreaterThan(project);
-    expect(s.slice(pkgLock).search(/is_current_member\(rv\.project_id, p_actor\)/)).toBeGreaterThan(0);   // re-checked under the lock
+    // re-checked under the lock: membership and authority come from finding_resolver_refusals (0227, blocking-count-reader)
+    expect(s.slice(pkgLock).search(/v_why := finding_resolver_refusals\(rv\.project_id, rv\.reviewer_id, p_actor\)/)).toBeGreaterThan(0);
+    const rule = (await state.db!.query<{ s: string }>(`select prosrc as s from pg_proc where proname = 'finding_resolver_refusals'`)).rows[0].s;
+    expect(rule).toContain("is_current_member(p_project, p_actor)");
     expect(s.slice(0, pkgLock).search(/is_current_approver/)).toBe(-1);                                     // authority only under the lock
   });
 });

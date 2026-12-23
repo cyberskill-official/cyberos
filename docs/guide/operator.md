@@ -113,7 +113,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the Supabase public key |
    | `SUPABASE_SERVICE_ROLE_KEY` | the Supabase service-role or secret key (Type Secret) |
    | `APP_ORIGIN` | the application's origin from step 3, `https://<host>` with no path |
-   | `GOOGLE_WORKSPACE_DOMAIN` | your Workspace domain, e.g. `example.org` |
+   | `GOOGLE_WORKSPACE_DOMAIN` | your Workspace domain, the part after @ in your work addresses; the installer refuses the reserved example names (`example.org` and the like, RFC 2606 and RFC 6761) |
    | `ORGANIZATION_NAME` | your organization's name as people should see it |
    | `FIRST_OWNER_EMAIL` | the work email of the person who becomes the organization's first owner (section 5) |
    | `CRON_SECRET` | a random value of at least 16 characters, for example the output of `openssl rand -hex 32` (Type Secret); Vercel's scheduler presents it to the scheduled jobs (export, attachment mirror, AI requests, email notices, health check, nightly journal check) |
@@ -281,7 +281,7 @@ their account) do you, the operator, start an owner recovery with the same confi
 node installer/cli.mjs recover-owner --email new.owner@example.org --operator "Your Name" --reason "The owner left on 2026-11-01; their account is closed" --config install.env
 ```
 
-`--email` is the new owner's address, inside `GOOGLE_WORKSPACE_DOMAIN`; `--operator` is your name, recorded as given; `--reason`
+`--email` is the new owner's address, inside `GOOGLE_WORKSPACE_DOMAIN` (the example.org address above shows the form only: the installer refuses it); `--operator` is your name, recorded as given; `--reason`
 says why, because the command cannot check that the owner is lost. `--report FILE` names the report (default
 `recover-owner-report.json`; never overwritten). It takes no release, so it checks no archive or signature and no tool versions;
 before it connects it checks that the installer's dependencies are installed, that no ambient variable would change the database
@@ -308,7 +308,7 @@ email. It grants nothing else: the people who may record rule overrides keep tha
 Upgrades are forward-only and happen only when you run them: nothing updates itself. Read the new release's notes first:
 their first line says whether you must act before upgrading, after upgrading or not at all, and why; the rest lists the
 migrations, configuration changes and security fixes. The person who runs it is the organization's administrator, named by
-email, and names the target version, which must be the release given (a release candidate, for CyberSkill's own and
+email (admin@example.org below shows the form only), and names the target version, which must be the release given (a release candidate, for CyberSkill's own and
 test installations only, is named with its number, `YEAR.MONTH.BUILD-candidate.N`, as its tag and the preflight line name it):
 
 ```bash
@@ -612,7 +612,7 @@ password or key. The provider receives each recipient's address and the time of 
 
 1. Put the five values in your configuration file (section 3): `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`,
    `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM`.
-2. Send one test message to an address you can read:
+2. Send one test message to an address you can read (in place of you@example.org, which the installer refuses):
 
    ```sh
    node installer/cli.mjs notices verify --to you@example.org --config install.env

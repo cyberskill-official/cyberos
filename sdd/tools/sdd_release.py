@@ -3,7 +3,7 @@
 CyberOS only: an installation never runs this.
 
   python3 sdd/tools/sdd_release.py build --version X.Y.Z --app-build DIR --notes-from REV --published FILE --tag-message FILE
-                                          [--candidate N] [--out DIR]
+                                          [--candidate N] [--at ISO] [--out DIR]
       write DIR/sdd-X.Y.Z.tar.gz (default DIR: .sdd-release) from HEAD and print its SHA-256. X.Y.Z is YEAR.MONTH.BUILD
       (spec §22): before anything else, release_names.name_problems checks it, with the candidate suffix, against the
       published sdd-v* releases FILE lists (one tag name per line, as release_names.py says) and this build's clock in
@@ -53,7 +53,7 @@ CyberSkill's own and test installations only, DEC-245). Signing
 is the workflow's step, by the kit's procedure: ssh-keygen -Y sign -n sdd-release with a key held in a protected
 environment. Standard library only.
 """
-import argparse, base64, gzip, hashlib, io, json, os, posixpath, re, subprocess, sys, tarfile, zlib
+import argparse, base64, gzip, hashlib, io, json, os, posixpath, re, subprocess, sys, tarfile, unicodedata, zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -105,6 +105,69 @@ DENY = (b"cyberskill", b"cyberskill.world", b"ykjpbrmkqikzgddcccir", b"prkbpllel
 
 
 NAMED = ("licence-notice.md", "release-notes.md", "guide/operator.md")
+# The known postal addresses of CyberSkill (DEC-540 Q3, pr367-review-lows), refused in every document, NAMED ones included.
+# The repository is public, so each is held as a salted SHA-256 only, never as text; `deny-hash` prints the entry for an
+# address. It is matched as its first WORDS words (deny_words: no accents, lower case, letters and digits only), starting at
+# a word with a digit (the house number). A salted hash of a short value can be confirmed by a person who guesses the
+# value: this is accepted for a business address only, so no personal address goes on the list.
+DENY_SALT = b"sdd-release deny v1\0"
+DENY_POSTAL_SHA256 = (    # (WORDS, hex digest): the house number and the street of each address, so the street's type word and the
+    (4, "50873972021ed17db39215de18e8bbccd8a9c3479abaae49711b503540fe900e"),   # rest may vary; the office (DEC-540 Q3)
+)
+# Mail addresses need no list (DEC-540 Q3): every mail address in a release is refused, except one on a reserved example
+# domain (RFC 2606, RFC 6761) and a sample address of a bundled library (MAIL_SAMPLES). A
+# refusal names the domain only, never the whole address, since the build log is public.
+MAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@((?:[A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63})\b")
+MAIL_EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")
+MAIL_EXAMPLE_SUFFIXES = (".example", ".test", ".invalid", ".localhost")
+# The sample addresses that a bundled library prints in its own documentation comments, each allowed only in a document
+# that also names the source path of that library (a source map lists it). One exact address each, never a domain: a new
+# address in a later build fails the check until it is added here with its library.
+MAIL_SAMPLES = {
+    "example@email.com": "@supabase/auth-js/",   # GoTrueClient and GoTrueAdminApi comments
+    "email@email.com": "@supabase/auth-js/",
+    "user@email.com": "@supabase/auth-js/",
+    "new@email.com": "@supabase/auth-js/",
+}
+
+
+def mail_refusal(text):
+    """The domain of the first mail address in `text` that a release may not carry, or None."""
+    for m in MAIL.finditer(text):
+        address, domain = m.group(0).lower(), m.group(1).lower()
+        if domain.endswith(MAIL_EXAMPLE_SUFFIXES): continue
+        if any(domain == d or domain.endswith("." + d) for d in MAIL_EXAMPLE_DOMAINS): continue
+        if address in MAIL_SAMPLES and MAIL_SAMPLES[address] in text: continue
+        return domain
+    return None
+
+
+def deny_words(text):
+    """The words of `text` as the postal deny list compares them: no accents (d for the Vietnamese d with stroke), lower case."""
+    text = unicodedata.normalize("NFKD", text.replace("\u0111", "d").replace("\u0110", "D"))
+    return re.findall(r"[a-z0-9]+", "".join(c for c in text if not unicodedata.combining(c)).lower())
+
+
+def deny_digest(kind, text):
+    """The deny-list digest of the words of a postal address (kind `postal`)."""
+    return hashlib.sha256(DENY_SALT + kind.encode() + b"\0" + " ".join(deny_words(text)).encode()).hexdigest()
+
+
+def address_refusal(data, postal=None):
+    """Which address the text `data` carries that a release may not (a mail address, by mail_refusal; a known postal
+    address, by DENY_POSTAL_SHA256), or None; never the whole address."""
+    postal = DENY_POSTAL_SHA256 if postal is None else postal
+    text = data.decode("utf-8", "ignore")
+    domain = mail_refusal(text)
+    if domain: return f"a mail address at {domain} (only reserved example domains may appear)"
+    if postal:
+        words, sizes, want = deny_words(text), {n for n, _ in postal}, {h for _, h in postal}
+        for i, w in enumerate(words):
+            if any(c.isdigit() for c in w):
+                for n in sizes:
+                    if i + n <= len(words) and hashlib.sha256(DENY_SALT + b"postal\0" + " ".join(words[i:i + n]).encode()).hexdigest() in want:
+                        return "a known CyberSkill postal address (hashed deny list)"
+    return None
 # Provider keys no release may carry (T-KEYS01-07; REQ-KEY-08, ADR-010 point 6), apart from DENY, which stays in step with the source
 # check: a key-encryption key's configuration name with a value set (an empty one, as in app/.env.example, is allowed), an Anthropic
 # API key's shape, and the seeded key pattern of the scan test (app/tests/keys_scan.test.ts). Matched in every form DENY is.
@@ -138,11 +201,14 @@ def path_refusal(path):
     return None
 
 
-_ESC = re.compile(rb"\\u\{0*([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})")
+# the escapes a value can hide behind: \\u{...}, \\uXXXX, \\xXX, %XX, and an HTML numeric character reference in hex
+# (&#x2e;) or in decimal (&#46;, the last group), with or without its ";" (pr367-review-lows)
+_ESC = re.compile(rb"\\u\{0*([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})|&#[xX]0*([0-9a-fA-F]{1,6});?|&#0*([0-9]{1,7});?")
 
 
 def _unescape(m):
-    cp = int(next(g for g in m.groups() if g is not None), 16)
+    g = m.groups()
+    cp = int(g[5], 10) if g[5] is not None else int(next(x for x in g[:5] if x is not None), 16)
     return chr(cp).encode("utf-8", "ignore") if cp <= 0x10FFFF and not 0xD800 <= cp <= 0xDFFF else b""
 _B64 = re.compile(rb"[A-Za-z0-9+/_-]{16,}={0,2}")
 
@@ -201,6 +267,8 @@ def value_refusal(data, name=""):
             if v: return f"{v} (base64)"
             k = next((why for rx, why in KEY_PATTERNS if rx.search(raw)), None)
             if k: return f"{k} (base64)"
+        h = address_refusal(t)
+        if h: return h
     return None
 
 
@@ -471,6 +539,13 @@ def clean_checkout():
     envs = [l for l in git("ls-files", "--others", "--ignored", "--exclude-standard").splitlines()
             if "node_modules" not in l.split("/") and any(x.lower().startswith(".env") for x in l.split("/"))]
     if envs: raise ReleaseError(f"the checkout holds ignored .env files the build would read: {', '.join(envs[:5])}")
+    # a file that only a local rule ignores (.git/info/exclude or core.excludesFile, which no commit holds) is not shown
+    # by the status above, and the build can read it. Only the unpacked application build (app/.vercel/, which the
+    # archive job excludes this way and app_output checks on its own) may be ignored by a local rule alone (pr367-review-lows)
+    ignored = lambda rule: set(git("ls-files", "--others", "--ignored", "--directory", rule).splitlines())
+    local = sorted(p for p in ignored("--exclude-standard") - ignored("--exclude-per-directory=.gitignore")
+                   if p.rstrip("/") != "app/.vercel" and not p.startswith("app/.vercel/"))
+    if local: raise ReleaseError(f"[sdd-release:locally_ignored] the checkout holds files that only a local exclude rule (.git/info/exclude or core.excludesFile) hides: {', '.join(local[:5])}")
     return git("rev-parse", "--verify", "HEAD^{commit}").strip()
 
 
@@ -516,12 +591,14 @@ def now():
     return datetime.now(timezone.utc)
 
 
-def name_refusal(version, candidate, published):
+def name_refusal(version, candidate, published, at=None):
     """Refuse a release name that is not the next sdd build (release_names.name_problems), before anything is built."""
     name = version + (f"-candidate.{candidate}" if candidate is not False else "")
     try: tags = release_names.read_lines(published)
     except (OSError, UnicodeDecodeError) as e: raise ReleaseError(f"--published {published}: {e}") from None
-    problems = release_names.name_problems("sdd", name, tags, now())
+    try: built_at = release_names.parse_at(at) if at else now()
+    except ValueError as e: raise ReleaseError(str(e)) from None
+    problems = release_names.name_problems("sdd", name, tags, built_at)
     if problems: raise ReleaseError("; ".join(problems))
 
 
@@ -535,7 +612,7 @@ def members(version, rev, app_build, catalog, notes, candidate=False, not_before
     every check. `catalog` and `notes` are the generated bytes."""
     if not kit.VERSION_RE.fullmatch(version): raise ReleaseError(f"{version!r} is not X.Y.Z")
     if candidate is not False and not candidate_number_ok(candidate):
-        raise ReleaseError(f"candidate {candidate!r} is not a candidate number (1 to 999999, DEC-247)")
+        raise ReleaseError(f"[sdd-release:bad_candidate] candidate {candidate!r} is not a candidate number (1 to 999999, DEC-247)")
     src = tracked_at([MIGRATIONS, "app/supabase/schema.snapshot.sql", release_notes.KIT_VERSION, GUIDE, LICENCE, INSTALLER], rev)
     files = {}
     in_dir = sorted(n for n in src if n.startswith(MIGRATIONS + "/"))
@@ -565,7 +642,7 @@ def members(version, rev, app_build, catalog, notes, candidate=False, not_before
     # the output names the directory it was built in: a release (not a candidate) is built on CI, never on a person's
     # machine, so it carries the runner's path rather than someone's home directory (dist01-09-build-host)
     if not candidate and os.environ.get("GITHUB_ACTIONS") != "true":
-        raise ReleaseError("a release that is not a candidate is built on CI (GITHUB_ACTIONS=true), not on a person's machine")
+        raise ReleaseError("[sdd-release:not_on_ci] a release that is not a candidate is built on CI (GITHUB_ACTIONS=true), not on a person's machine")
     files.update(app)
     files.update(traced_files(app_build, ((n, d) for n, (d, _) in app.items())))
     check(files, links)   # before the manifest, so a refused file never gets a digest
@@ -614,11 +691,11 @@ def verify(archive, signature, signer):
         raise ReleaseError(f"release.json is not a {FORMAT} manifest with a version")
     # a candidate names its number, a release names none (DEC-247)
     if manifest.get("candidate") is True:
-        if "candidate_number" not in manifest: raise ReleaseError("release.json marks a candidate without its candidate_number")
+        if "candidate_number" not in manifest: raise ReleaseError("[sdd-release:no_candidate_number] release.json marks a candidate without its candidate_number")
         if not candidate_number_ok(manifest["candidate_number"]):
-            raise ReleaseError(f"release.json writes candidate_number as {json.dumps(manifest['candidate_number'])}; write it as an integer from 1 to 999999")
+            raise ReleaseError(f"[sdd-release:bad_candidate_number] release.json writes candidate_number as {json.dumps(manifest['candidate_number'])}; write it as an integer from 1 to 999999")
     elif manifest.get("candidate") is not False or "candidate_number" in manifest:
-        raise ReleaseError("release.json is neither a release nor a numbered candidate")
+        raise ReleaseError("[sdd-release:not_release_or_candidate] release.json is neither a release nor a numbered candidate")
     entries = manifest.get("files")
     if not isinstance(entries, list) or any(not isinstance(f, dict) or not isinstance(f.get("path"), str) for f in entries):
         raise ReleaseError("release.json lists no files")
@@ -747,22 +824,34 @@ def main(argv=None):
     b = sub.add_parser("build")
     for k in ("--version", "--app-build", "--notes-from", "--published", "--tag-message"): b.add_argument(k, required=True)
     b.add_argument("--candidate", type=candidate_number, default=False, metavar="N"); b.add_argument("--out", default=".sdd-release")
+    b.add_argument("--at", help="the build's clock, ISO 8601 with an offset, as the workflow read it once for the name check too (default: now)")
     u = sub.add_parser("unpack-app")
     for k in ("--tar", "--project"): u.add_argument(k, required=True)
     v = sub.add_parser("verify")
     for k in ("--archive", "--signature", "--signer"): v.add_argument(k, required=True)
+    h = sub.add_parser("deny-hash", help="print the deny-list entry of a known postal address (the address itself is never stored)")
+    h.add_argument("--postal", required=True)
     a = ap.parse_args(argv)
+    if a.cmd == "deny-hash":
+        words = deny_words(a.postal)
+        if not words or not any(c.isdigit() for c in words[0]):
+            print("sdd_release: [sdd-release:postal_form] a postal address starts with its house number (a word with a digit)", file=sys.stderr); return 1
+        print(f'({len(words)}, "{deny_digest("postal", a.postal)}"),   # add to DENY_POSTAL_SHA256')
+        return 0
     try:
         if a.cmd == "build":
-            name_refusal(a.version, a.candidate, a.published)
+            name_refusal(a.version, a.candidate, a.published, a.at)
             operator = operator_line(a.tag_message)
             head = clean_checkout()
             since = int(git("show", "-s", "--format=%ct", head).strip())
             files, links = members(a.version, head, a.app_build, generated_catalog(), generated_notes(a.notes_from, head, operator), a.candidate, since)
             data = archive_bytes(files, links)
             out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-            (out / f"sdd-{a.version}.tar.gz").write_bytes(data)
-            print(f"sdd-{a.version}.tar.gz sha256 {hashlib.sha256(data).hexdigest()}")
+            # one archive name for each tag (candidate-numbering-lows): sdd-X.Y.Z.tar.gz for a release and
+            # sdd-X.Y.Z-candidate.N.tar.gz for candidate N, as the workflow's archive job names it
+            name = f"sdd-{a.version}" + (f"-candidate.{a.candidate}" if a.candidate is not False else "") + ".tar.gz"
+            (out / name).write_bytes(data)
+            print(f"{name} sha256 {hashlib.sha256(data).hexdigest()}")
         elif a.cmd == "unpack-app":
             print(f"unpacked {unpack_app(a.tar, a.project)} members of the application build into {a.project}")
         else:

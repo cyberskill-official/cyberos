@@ -12,7 +12,7 @@ import { RevisionForm } from "./RevisionForm";
 import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
 import { when } from "@/ui/ItemList";
 import { revisionStatusText } from "@/ui/revisionStatus";
-import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { Provenance, loadProvenances } from "@/ui/Provenance";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
 import { verdictText } from "@/ui/verdict";
@@ -44,7 +44,9 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
   const contents = await Promise.all(v.revisions.map((r) => loadView<{ content: unknown }>("revision_view", { p_revision: r.id })));
   const pv = await loadView<{ drafts: Array<{ draft_id: string; title: string }> }>("project_view", { p_project: projectId });
   // REQ-SRC-07 (5): a progress report loaded from the records shows where it came from (0101 gives package_view the row ids)
-  const progressProv = await Promise.all(v.progress.map((p) => loadProvenance(projectId, "progress_reports", p.id)));
+  // one read for the progress reports (pr427-provenance-rest; review 1b M-5), not one read for each
+  const progressProvs = await loadProvenances(projectId, v.progress.map((p) => ["progress_reports", p.id] as const));
+  const progressProv = v.progress.map((p) => progressProvs.get(p.id) ?? null);
   const handoffTasks = src && "data" in src ? (src.data.revision.content.tasks ?? []).filter((x) => typeof x?.id === "string") : [];
   const names = await trailNames(projectId);
   // the stage and next step (REQ-UI-03 (5)), from stageOf() as on every screen that shows it; its link is the primary action for

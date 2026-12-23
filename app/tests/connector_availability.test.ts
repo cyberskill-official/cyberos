@@ -233,3 +233,18 @@ describe("a pause reaches requests under way (REQ-AI-13, AC-57)", () => {
     await rpc("cancel_inference_job", [next, U.demo, randomUUID()]);
   });
 });
+
+// db-discovery-ai-2 #5 (0219): last, so that its window and its job touch no other case
+describe("the reason during a maintenance window", () => {
+  it("during a maintenance window the unavailable reason names the recovery, not a missing workstation (db-discovery-ai-2 #5, 0219)", async () => {
+    const job = await queue();
+    // the claim is refused during the window, so the requester's workstations go unseen
+    await db.query(`update devices set last_seen_at = now() - interval '1 hour' where user_id = $1`, [U.demo]);
+    await rpc("set_maintenance", [true, "restore drill", U.stephen, randomUUID()]);
+    try {
+      expect(await view(job)).toMatchObject({ status: "queued", state: "unavailable", reason: "recovery in progress; the request waits and is never sent elsewhere" });
+    } finally { await rpc("set_maintenance", [false, null, U.stephen, randomUUID()]); }
+    expect((await view(job)).reason).not.toBe("recovery in progress; the request waits and is never sent elsewhere");
+    await rpc("cancel_inference_job", [job, U.demo, randomUUID()]);
+  });
+});

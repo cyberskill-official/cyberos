@@ -166,6 +166,17 @@ describe("alert test (T-PLAN02-08 deciding evidence): a seeded failure alerts th
     expect(posted[0].body.text).toMatch(/CyberOS ALERT \[critical\] health-probe: database failed/);
     expect(posted[0].body.text).toMatch(/Runbook: sdd\/plan\/ops\/runbook\.md section 1/);
   });
+  it("health-check (review 1b M-4): a schema mismatch alone sends one alert that says it is expected after a rollback and during an upgrade", async () => {
+    const db = state.db!;
+    await withRollback(db, async () => {   // one connection: the record of applied migrations never commits
+      await db.exec(`create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, name text);
+        insert into supabase_migrations.schema_migrations (version, name) values ('0001', 'older')`);
+      const r = await res(healthCheck(get("/api/v1/ops/health-check", SECRET)));
+      expect(r).toMatchObject({ status: 503, body: { status: "fail", alerted: true } });
+    });
+    expect(posted).toHaveLength(1);
+    expect(posted[0].body.text).toMatch(/CyberOS ALERT \[critical\] health-probe: schema failed \(expected alone only after a rollback, runbook section 2, or during an upgrade, runbook section 0; at any other time it is a fault: for example a missing function or a lost grant \(see the server log\)\)/);
+  });
   it("journal-check: a decision row changed behind its trigger sends one critical alert listing the break", async () => {
     let r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
     expect(r).toMatchObject({ status: 200, body: { ok: true, appended: 1, breaks: [], head: { seq: 1 } } });
