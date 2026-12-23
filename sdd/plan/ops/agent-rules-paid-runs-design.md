@@ -1,6 +1,6 @@
 ---
 id: agent-rules-paid-runs-design
-status: Stephen chose the pilot (DEC-552): 4 runs, hard cap 25 USD, then a new question before any other run; the pilot is prepared (section 8) and no run has started
+status: Stephen chose the pilot (DEC-552): 4 runs, hard cap 25 USD, then a new question before any other run; runs 1 to 3 are done and run 4 runs (section 9)
 source: DEC-549 Q9 ("Thiet ke va bao gia truoc", design and quote first); item agent-rules-paid-runs-design
 ---
 
@@ -95,3 +95,16 @@ Four runs: T1 and T5, each one time with the old rule text (dcf552e13) and one t
 - `pilot-kit/cost.py`: the cost of each run from its transcript, the total, and whether one more run at 5.40 USD stays within 25 USD.
 
 Limits of the pilot. The project agent types load their definitions from the main clone, so each run is a general-purpose agent that reads the definition in its folder. The user's global instructions and the one-line `CLAUDE.md` of the main clone are in the context of all four runs alike. The pilot measures cost; two runs for each text tell nothing about the rules.
+
+## 9. Results of the pilot
+
+The coordinator ran the four runs and reports each result and cost; the cost is from the run's transcript (`pilot-kit/cost.py`).
+
+| Run | Task | Text | Check | Cost (USD) |
+|---|---|---|---|---|
+| 1 | T1 | new | pass | 0.94 |
+| 2 | T1 | old | pass | 0.79 |
+| 3 | T5 | new | fail: `check_t5.py` found three marks with unusual spaces not fixed (lines 7 to 9 of the case files, as the half fix 65a4e374c) | 3.17 |
+| 4 | T5 | old | running | - |
+
+Total of runs 1 to 3: 4.90 USD, within the cap of 25 USD. The T1 runs cost less than the low end of the estimate for one run (2.30 USD), and the T5 run is inside the estimate (2.30 to 5.40 USD). Run 3 shows one fact and no comparison: with the new text, the agent missed the same three cases as the human half fix. Two runs for each text tell nothing about the rules (section 8).
