@@ -119,11 +119,10 @@ SECTIONS = ("repository", "implementation", "kit", "roles", "review", "enforceme
 
 
 def git(root, *args):
-    """stdout of a git command in `root`, or None when it fails. Bytes that are not UTF-8 come back as surrogates, which
-    sdd_config.repo_path refuses, so a name is never decoded into something it is not."""
-    r = subprocess.run(["git", "--no-replace-objects", "-C", str(root), *args], capture_output=True,
-                       encoding="utf-8", errors="surrogateescape")
-    return r.stdout if r.returncode == 0 else None
+    """stdout of a git command in `root`, or None when it fails (sdd_config.run_git and git_text: safe options, no line
+    end changed, and a byte that is not UTF-8 as a surrogate, which sdd_config.repo_path refuses)."""
+    r = sdd_config.run_git(root, *args)
+    return sdd_config.git_text(r.stdout) if r.returncode == 0 else None
 
 
 def must(root, *args):
@@ -288,8 +287,9 @@ def changed(root, base):
 
 
 def gate_step(text):
-    """The governed-paths step of a workflow text, from its `- name:` line to the next step; None when absent."""
-    m = re.search(r"(?m)^( *)- name: Governed paths\b.*\n(?:\1  .*\n|[ \t]*\n)*", text or "")
+    """The governed-paths step of a workflow text, from its `- name:` line to the next step; None when absent. YAML ends
+    a line at a "\\r" too, so this function and workflow_lines read the lines as YAML does, not as git does."""
+    m = re.search(r"(?m)^( *)- name: Governed paths\b.*\n(?:\1  .*\n|[ \t]*\n)*", re.sub(r"\r\n?", "\n", text or ""))
     return m.group(0).rstrip() if m else None
 
 
@@ -304,11 +304,23 @@ REQUIRED = ("gate", "review-evidence")   # the contexts ruleset protect-impl-fir
 WORKFLOWS = ".github/workflows/"
 
 
+# The other characters that str.splitlines() reads as a line end. YAML readers do not agree on U+0085, U+2028 and U+2029:
+# YAML 1.1 (libyaml, go-yaml) ends a line there, and YAML 1.2 does not. libyaml and go-yaml refuse the control characters.
+OTHER_LINE_END = re.compile("[\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def workflow_lines(text):
+    """The lines of a workflow text without its comment and blank lines. A line ends at "\\r\\n", "\\r" or "\\n". A line that
+    holds an OTHER_LINE_END is kept whole, a comment too, because a part of it can be a setting or a command."""
+    return [l if OTHER_LINE_END.search(l) else l.rstrip() for l in re.split(r"\r\n|\r|\n", text or "")
+            if OTHER_LINE_END.search(l) or (l.strip() and not l.lstrip().startswith("#"))]
+
+
 def workflow_jobs(text):
     """{job id: (key lines, [step lines, ...])} of a workflow text, read by indentation (two spaces per level, as this
     repository writes it), not with a YAML parser. Comment and blank lines are dropped; key lines are everything of the
     job but its steps."""
-    lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    lines = workflow_lines(text)
     jobs, section, job, in_steps = {}, None, None, False
     for l in lines:
         if indent(l) == 0: section, job = l.split(":", 1)[0].strip(), None; continue
@@ -326,18 +338,22 @@ def workflow_jobs(text):
 
 def gate_prelude(text):
     """(top-level settings, the governed-paths job, how gate requires it, the secret-preflight job, the records job) of a workflow text,
-    each None when absent: the units whose change is an enforcement change (review 6138206684 M1). Top-level: every key
-    but jobs (env, defaults, permissions, on). The governed-paths job: the whole job, its keys and every step, since the
-    check runs there alone and nothing else shares its runner. The secret-preflight job: the whole job too, since every
-    job that runs the repository's code waits for it (its own keys alone would let the scan be emptied). The records job:
-    the whole job, since its steps are the records check and the refusal of the kit's off setting, and a pull request that
-    drops or weakens one of them changes what gate enforces (kitoff04-l4). How gate
-    requires it: gate's own keys (if, needs, env and the rest) and its steps up to and including the first that reads
-    needs.governed-paths (all of them when none does), so moving, weakening or removing that requirement, or putting a
-    step before it, is seen. Comment and blank lines are dropped. This reads the
-    YAML by indentation; it cannot stop a pull request's own workflow, which is what runs (the module docstring)."""
-    lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
-    top, section = [], None
+    each None when absent: the units whose change is an enforcement change (review 6138206684 M1).
+    - Top-level: every key but jobs (env, defaults, permissions, on), and each line that holds an OTHER_LINE_END, at every
+      place of the file, because such a line can start a job or a key that this function does not see.
+    - The governed-paths job: the whole job, its keys and every step. The check runs there alone, and nothing else shares
+      its runner.
+    - The secret-preflight job: the whole job. Every job that runs the repository's code waits for it. Its keys alone would
+      not show a scan that a pull request made empty.
+    - The records job: the whole job (kitoff04-l4). Its steps are the records check and the refusal of the kit's off
+      setting. A pull request that drops or weakens one of them changes what gate enforces.
+    - How gate requires the governed-paths job: gate's own keys (if, needs, env and the rest), and its steps up to and
+      including the first that reads needs.governed-paths (all of them when none does). So the function sees a requirement
+      that is moved, weakened or removed, and a step that is put before it.
+    Comment and blank lines are dropped. This reads the YAML by indentation. It cannot stop a pull request's own workflow,
+    which is what runs (the module docstring)."""
+    lines = workflow_lines(text)
+    top, section = [l for l in lines if OTHER_LINE_END.search(l)], None
     for l in lines:
         if indent(l) == 0: section = l.split(":", 1)[0].strip()
         if section != "jobs": top.append(l)
@@ -486,15 +502,14 @@ def merge_pairs(root, base, head):
     tip = must(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").strip()
     one = must(root, "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}").strip()
     try:
-        r = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "merge-tree", "--write-tree", tip, one],
-                           capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=300)
+        r = sdd_config.run_git(root, "merge-tree", "--write-tree", tip, one, timeout=300)
     except (OSError, subprocess.SubprocessError) as e:
         raise SystemExit(f"governed paths: git merge-tree failed ({e}); failing closed")
     if r.returncode == 0:
-        tree = r.stdout.split("\n", 1)[0].strip()
+        tree = sdd_config.git_text(r.stdout).split("\n", 1)[0].strip()
         must(root, "cat-file", "-e", f"{tree}^{{tree}}")
         return tip, [(tip, tree)]
-    if r.returncode == 128 and r.stderr.strip().startswith("fatal: unknown rev --write-tree"):
+    if sdd_config.no_write_tree(r.returncode, sdd_config.git_text(r.stderr)):
         bases = must(root, "merge-base", "--all", tip, one).split()
         if not bases: raise SystemExit("governed paths: no merge base of the base and the head; failing closed")
         return tip, [(mb, one) for mb in bases]
@@ -504,9 +519,9 @@ def merge_pairs(root, base, head):
 def diff_lines(root, old, new, *pathspec):
     """(removed, added): the lines that old..new removes and adds, in the files of `pathspec` (every file when none).
     Read from `git diff -U0 --text` by the line counts of each hunk header, so a content line that looks like a header
-    is still content; --text, so a .gitattributes line cannot hide a file's lines as binary."""
-    out = must(root, "diff", "-U0", "--text", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", old, new,
-               "--", *pathspec)
+    is still content; --text, so a .gitattributes line cannot hide a file's lines as binary. Only "\n" ends a line, so a
+    line that holds a "\r" stays whole and each part of it is judged."""
+    out = must(root, "diff", "-U0", "--text", "--no-renames", old, new, "--", *pathspec)
     removed, added, left = [], [], (0, 0)
     for line in out.split("\n"):
         if left != (0, 0):
@@ -518,6 +533,12 @@ def diff_lines(root, old, new, *pathspec):
         if m: left = (int(m.group(1) or "1"), int(m.group(2) or "1"))
     if left != (0, 0): raise SystemExit("governed paths: git diff ended inside a hunk; failing closed")
     return removed, added
+
+
+def line_parts(lines):
+    """Each line of `lines`, and each part of a line that holds another line end ("\\r", U+2028 and the rest of
+    str.splitlines()). Markdown shows such a part as a line of its own, so a row in it is judged too."""
+    return [x for line in lines for x in ([line] if len(line.splitlines()) < 2 else [line, *line.splitlines()])]
 
 
 def _table(data, name):
@@ -662,7 +683,7 @@ def _decision_rows(root, rev, rel):
     def lookup(dec_id):
         if "text" not in rows:
             rows["text"] = text_at(root, rev, rel) or ""
-        return [l for l in rows["text"].splitlines() if l.lstrip().startswith("|") and sdd_config.raw_cells(l)[0] == dec_id]
+        return [l for l in line_parts(rows["text"].split("\n")) if l.lstrip().startswith("|") and sdd_config.raw_cells(l)[0] == dec_id]
     return lookup
 
 
@@ -694,7 +715,7 @@ def dangerous_changes(root, base, head):
             if rel not in names: continue
             removed, added = diff_lines(root, old, new, rel)
             for sign, lines in (("-", removed), ("+", added)):
-                for line in lines:
+                for line in line_parts(lines):
                     act = records_act(key, line, people, approver, holders, decision)
                     if not act: continue
                     why, kept = act

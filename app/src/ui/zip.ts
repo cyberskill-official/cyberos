@@ -1,7 +1,7 @@
 // Zip downloads (T-PILOT01-04; REQ-HND-04; AC-53): a handoff, task bundle, project archive or projection downloads as a zip of its
 // ordinary files plus manifest.json, built from the same JSON form the API returns, so the files and digests match it.
 // A store-only (uncompressed) zip writer: no dependency, runs in the browser, deterministic bytes (fixed 1980-01-01 timestamps).
-// ponytail: store-only, no compression; these are small text files. Use CompressionStream("deflate-raw") if sizes ever matter.
+// shortcut: no compression, because these are small text files; upgrade when the size of a download matters (CompressionStream("deflate-raw"))
 export type ZipEntry = { path: string; data: string | Uint8Array };
 
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });

@@ -1,9 +1,11 @@
 """status.py answers object existence through one `git cat-file --batch-check` per batch (exists/prefetch); each answer
 must equal what `git cat-file -e <spec>` says, including missing, ambiguous and wrong-type specs."""
-import ast, hashlib, os, re, subprocess, tempfile, unittest
+import ast, hashlib, os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent / "status.py"
+sys.path.insert(0, str(SRC.parent))
+import sdd_config
 NAMES = {"git", "_objects", "_oids", "_fallback", "FOUND", "prefetch", "exists", "_holds", "_graph", "_ancestors", "ancestors", "holds"}
 
 def helpers(root):
@@ -11,7 +13,7 @@ def helpers(root):
     tree = ast.parse(SRC.read_text())
     keep = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in NAMES)
             or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in NAMES for x in n.targets for t in ast.walk(x)))]
-    ns = {"re": re, "subprocess": subprocess, "ROOT": root, "ENV": {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}}
+    ns = {"re": re, "subprocess": subprocess, "ROOT": root, "ENV": sdd_config.git_env(), "sdd_config": sdd_config}
     exec(compile(ast.Module(body=keep, type_ignores=[]), str(SRC), "exec"), ns)
     return ns
 

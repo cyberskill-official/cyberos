@@ -20,7 +20,8 @@ The version a release may carry is declared in sdd/tools/kit-version (as committ
 the tag kit-vX.Y.Z and the tree agree. Bump that file in the pull request that prepares the next release.
 
 The archive holds the tools, their templates, the approval workflows, the signer's public key, docs/guide/kit.md and
-the gate's secret-scan rules .github/gitleaks.toml (sdd_note.py scans notes with them);
+the gate's secret-scan rules .github/gitleaks.toml (archive_evidence.py scans a report with them before it stores it, and
+sdd_note.py scans a note);
 never CyberOS's records, plans or implementation (DEC-103). Standard library only; the registry client and the
 manifest format come from kit.py, so release and install cannot disagree.
 """
@@ -37,7 +38,7 @@ from datetime import datetime, timezone
 
 PACKAGE = "ghcr.io/cyberskill-official/sdd-kit"
 SOURCE = "https://github.com/cyberskill-official/cyberos"
-# the secret-scan rules of the gate, shipped at the same path so that sdd_note.py in a project scans a note with them
+# the secret-scan rules of the gate, shipped at the same path so that archive_evidence.py and sdd_note.py in a project scan with them
 # (plan section 26: the rules exported once into the release; T-NOTE01-02 review M1)
 RULES = ".github/gitleaks.toml"
 

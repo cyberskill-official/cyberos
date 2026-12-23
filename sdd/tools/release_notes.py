@@ -30,7 +30,7 @@ operator-action line, which the tag holder writes in the tag's message (DEC-112,
     where they are already recorded; nothing new is stored.
 Read-only; standard library only (Python 3.10+). Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT).
 """
-import argparse, hashlib, json, os, re, subprocess, sys
+import argparse, hashlib, json, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_config, records_grammar
@@ -58,11 +58,13 @@ def shown_id(rid, form=None):
     return rid if form.fullmatch(rid) else ("(an id that is not DEC-nnn)" if form is DEC_ID else "(an id that is not DEC-nnn or PRG-nnn)")
 
 
-def git(*args, check=True):
-    r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+def git(*args, check=True, raw=False):
+    """stdout of a git command: a text whose line ends git wrote, or its bytes when `raw` is true."""
+    r = sdd_config.run_git(ROOT, *args)
     if check and r.returncode != 0:
-        raise SystemExit(f"git {' '.join(args)} failed: {r.stderr.strip()}")
-    return r.stdout if r.returncode == 0 else None
+        raise SystemExit(f"git {' '.join(args)} failed: {sdd_config.git_text(r.stderr, 'replace').strip()}")
+    if r.returncode != 0: return None
+    return r.stdout if raw else sdd_config.git_text(r.stdout, "replace")   # "replace": the note is printed
 
 
 def resolve(rev):
@@ -74,7 +76,7 @@ def read_at(rev, path):
     """File text at a revision; None = the working tree; '' when the file does not exist there."""
     if rev is None:
         p = ROOT / path
-        return p.read_text(encoding="utf-8") if p.exists() else ""
+        return sdd_config.git_text(p.read_bytes()) if p.exists() else ""
     out = git("show", f"{rev}:{path}", check=False)
     return out if out is not None else ""
 
@@ -83,14 +85,14 @@ def progress_at(rev):
     """progress.md at a revision with the rows records_archive.py moved before it, in MANIFEST.md order (DEC-155 (a));
     a revision without the archive (older ones) reads progress.md alone."""
     arch = Path(PROGRESS).parent / "archive"
-    names = [sdd_config.cells(l)[0] for l in read_at(rev, (arch / "MANIFEST.md").as_posix()).splitlines() if l.startswith("| ") and not l.startswith("| File ")]
+    names = [sdd_config.cells(l)[0] for l in sdd_config.git_lines(read_at(rev, (arch / "MANIFEST.md").as_posix())) if l.startswith("| ") and not l.startswith("| File ")]
     return "\n".join([read_at(rev, (arch / n).as_posix()) for n in names if re.fullmatch(r"progress-\d{4}-\d\d\.md", n)] + [read_at(rev, PROGRESS)])
 
 
 def table_rows(text, prefix):
     """{id: cells} for Markdown table rows starting '| <prefix>-' (cells split on unescaped pipes), in file order."""
     out = {}
-    for line in text.splitlines():
+    for line in sdd_config.git_lines(text):
         if line.startswith(f"| {prefix}-"):
             cells = sdd_config.cells(line)   # surplus cells of a DEC or PRG row joined into the last (F-106)
             out.setdefault(cells[0], (cells, line))
@@ -105,7 +107,7 @@ def clip(text, width=TITLE_WIDTH):
 def task_titles(text):
     """{task id: task cell} from the tables of tasks.md (first cell is the id, second the task as written)."""
     out = {}
-    for line in text.splitlines():
+    for line in sdd_config.git_lines(text):
         m = re.match(r"\|\s*(" + TASK_ID + r")\s*\|", line)
         if m:
             cells = sdd_config.cells(line)
@@ -121,7 +123,7 @@ def tested_set(rev):
     kit = read_at(rev, KIT_VERSION).strip() or None
     prefix = release_names.PREFIX["apps"]
     shells = []
-    for tag in (git("tag", "-l", prefix + "*", "--merged", rev, check=False) or "").splitlines():
+    for tag in sdd_config.git_lines(git("tag", "-l", prefix + "*", "--merged", rev, check=False)):
         p = release_names.parse(tag.strip()[len(prefix):])
         if p and p[3] is None: shells.append((p[:3], tag.strip()))
     return {"kit": kit, "shells": max(shells)[1] if shells else None}
@@ -133,7 +135,7 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
     a, b = resolve(start), resolve(end)
     if not a: raise SystemExit(f"unknown revision: {start}")
     if not b: raise SystemExit(f"unknown revision: {end}")
-    commits = [l.split(" ", 1) for l in git("log", "--format=%H %s", f"{a}..{b}").splitlines() if l]
+    commits = [l.split(" ", 1) for l in sdd_config.git_lines(git("log", "--format=%H %s", f"{a}..{b}")) if l]
     in_range = {sha: subj for sha, subj in commits}
 
     # ledgers: rows added in the range (end minus start) and the binding ledger (working tree or --ledger)
@@ -188,8 +190,8 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
 
     migs = []
     if MIGRATIONS:
-        for path in sorted(p for p in git("diff", "--diff-filter=A", "--name-only", a, b, "--", MIGRATIONS).splitlines() if p.endswith(".sql")):
-            migs.append((path, hashlib.sha256(git("show", f"{b}:{path}").encode("utf-8")).hexdigest()))
+        for path in sorted(p for p in git("diff", "--no-renames", "--diff-filter=A", "--name-only", "-z", a, b, "--", MIGRATIONS).split("\0") if p.endswith(".sql")):
+            migs.append((path, hashlib.sha256(git("cat-file", "blob", f"{b}:{path}", raw=True)).hexdigest()))
     snap = read_at(b, SNAPSHOT) if SNAPSHOT else ""
 
     o = [release_names.operator_line(operator), ""] if operator is not None else []

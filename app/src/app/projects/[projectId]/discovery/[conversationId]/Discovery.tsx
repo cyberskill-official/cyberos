@@ -156,7 +156,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
 
   // the one primary act (REQ-UI-04; F-UX-01): an open question's answer first (the queue's question item); else the proposal waiting:
   // the conflict's way on, apply what the box holds, load the newest AI proposal, or discard the first that can no longer apply.
-  // ponytail: a question and a proposal open at once share this screen, so the proposal item lands behind the answer
+  // shortcut: an open question and a waiting proposal share this screen, so the proposal item lands behind the answer; upgrade when each queue item opens its own place
   const openQuestion = state !== "loading" && state !== "failed" && !!state.question;
   const waiting = proposals ?? [];
   const firstAi = waiting.find((x) => x.source === "ai" && x.status === "proposed");
