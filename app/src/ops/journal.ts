@@ -345,7 +345,8 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     const { seq, chain_sha256 } = result.head ?? { seq: 0, chain_sha256: GENESIS };
     const p = result.previous_head;
     const anchor = !heads ? "no external head store (BLOB_READ_WRITE_TOKEN unset): compare with the previous heartbeat by hand (runbook section 1)"
-      : p ? `passes through the stored head seq ${p.seq} of ${p.at}` : "first stored head";
+      : p ? `passes through the stored head seq ${p.seq} of ${p.at}`
+      : result.anchors?.length ? "first stored head since the anchor" : "first stored head";   // review 2 L-1 of batch D2
     const from = result.anchors?.length ? ` from the anchor at seq ${result.anchors.at(-1)!.seq} (${result.settled} settled entr${result.settled === 1 ? "y" : "ies"} not verified)` : "";
     await notifier.notify(alert(`heartbeat: journal verified${from}, head seq ${seq}; ${anchor}`, { head_seq: seq, head_chain_sha256: chain_sha256, checked: result.checked,
       appended: result.appended, pending: result.pending, ...(result.skipped ? { skipped: result.skipped } : {}), anchor: heads ? "blob" : "none",

@@ -628,6 +628,8 @@ describe("T-PLAN02-08, revision v0.35 (DEC-540 Q1; migration 0221): a new anchor
       const r = await runJournalCheck(store, a.n, later(3), lost);
       expect(r).toMatchObject({ anchor_restarted: true, previous_head: null, anchors: [{ seq: n + 1 }] });
       expect(a.sent.find((x) => x.severity === "critical")?.summary).toMatch(new RegExp(`anchor restarted: no stored head for this database while the journal is at seq ${n + 2}`));
+      // review 2 L-1: the heartbeat says that the head is the first one stored since the anchor
+      expect(a.sent.find((x) => x.summary.startsWith("heartbeat:"))?.summary).toMatch(/; first stored head since the anchor$/);
       // a restore to a new project: a new identity in the same store has no head
       const restored = blobHeadStore(blob, headIdentity("https://zyxwvutsrqponmlkjihg.supabase.co"));
       expect(await runJournalCheck(store, recorder().n, later(4), restored)).toMatchObject({ anchor_restarted: true, previous_head: null });
