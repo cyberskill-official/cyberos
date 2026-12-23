@@ -1,4 +1,4 @@
-commit tested: 78a5cbd5d80e8452976ef28087aff39fb2683610
+commit tested: 9a0254b3808f4b7995384ed19c472eb13a138c4a
 date: 2026-12-24 (+07)
 database: throwaway local Supabase stack project_id cyberos-v41-throwaway, database service only, 127.0.0.1:58432, marked cyberos.throwaway in pg_db_role_setting; its container, volume and network were removed afterwards
 server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
@@ -6,147 +6,406 @@ image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b
 migrations applied: 237 (0001..0237)
 supabase CLI: 3.5.0; OrbStack
 paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+commands 2 to 4 and the mutations ran at 1995530416f38999fa284ad12bf623d8a981b226: the later commit changes only tests/god_declaration.test.ts
 command: STAGING_DATABASE_URL=<127.0.0.1:58432> THROWAWAY_DATABASE=127.0.0.1:58432 npx --no-install vitest run --reporter=verbose tests/second_copy.test.ts
-method: each mutation replaces the functions on the stack, all in one time, the tests run, then the functions of migration 0237 are put back. The rows give what the second copy got in the two-session test of the function; each one is a test that failed
-mutation 1 "old": the 34 bodies of migration 0236 of the 31 functions: 34 failed, 67 passed
-mutation 2 "gone": the bodies of 0237 without the second look for the stored answer: 33 failed, 68 passed
-mutation 3 "early": the bodies of 0237 with the second look before the statement that waits (add_catalog_profile is not in it: its look is in the handler of the insert): 32 failed, 69 passed
-with the functions of 0237 again: 101 passed
+method: each mutation replaces the functions on the stack, all in one time, the tests run, then the functions of migration 0237 are put back. A row gives a test that failed and what the second copy got in it. "stand-in" is one session with a stand-in for replay() that finds nothing; "two sessions" is two or three real sessions
+mutation 1 "old2": the bodies of migration 0236 of the 37 functions: 76 failed | 93 passed | 1 skipped (170)
+mutation 2 "gone": the bodies of 0237 without each new look for the stored answer: 73 failed | 96 passed | 1 skipped (170)
+mutation 3 "early": the bodies of 0237 with the look before the statement that waits (29 functions; not the look in the handler of an insert, and not a look before a check with no wait): 32 failed | 137 passed | 1 skipped (170)
+mutation 4 "check": without the looks directly before a check that has no wait before it (propose_god_act, first_owner, recover_owner, approve_god_act, set_entitlement_fetch): 7 failed | 162 passed | 1 skipped (170)
+mutation 5 "key": create_generation_contract and set_runner without the line that raises the clash of another unique key again: 2 failed | 167 passed | 1 skipped (170)
+with the functions of 0237 again: 169 passed, 1 skipped
+the skipped test is that of first_owner and recover_owner: it has a PGlite of its own. Its two mutations are at the end
 ----
-end_admission
-  old: answers refused
-  gone: answers refused
-  early: answers refused
-set_full_separation
-  old: answers unchanged
-  gone: answers unchanged
-  early: answers unchanged
-set_module_state
-  old: answers unchanged
-  gone: answers unchanged
-  early: answers unchanged
-reconcile_capability
-  old: refused: ERR_UNPROCESSABLE: [sdd:nothing_to_reconcile]
-  gone: refused: ERR_UNPROCESSABLE: [sdd:nothing_to_reconcile]
-  early: refused: ERR_UNPROCESSABLE: [sdd:nothing_to_reconcile]
-import_project_archive
-  old: refused: ERR_CONFLICT: [sdd:archive_imported]
-  gone: refused: ERR_CONFLICT: [sdd:archive_imported]
-  early: refused: ERR_CONFLICT: [sdd:archive_imported]
-set_adapter_config
-  old: answers unchanged
-  gone: answers unchanged
-  early: answers unchanged
-apply_adapter_migration
-  old: refused: ERR_UNPROCESSABLE: [sdd:dry_run_missing]
-  gone: refused: ERR_UNPROCESSABLE: [sdd:dry_run_missing]
-  early: refused: ERR_UNPROCESSABLE: [sdd:dry_run_missing]
-rollback_adapter_migration
-  old: refused: ERR_UNPROCESSABLE: [sdd:no_migration]
-  gone: refused: ERR_UNPROCESSABLE: [sdd:no_migration]
-  early: refused: ERR_UNPROCESSABLE: [sdd:no_migration]
-stage_attachment, the 20th open upload
-  old: refused: ERR_UNPROCESSABLE: [sdd:upload_limit]
-  gone: refused: ERR_UNPROCESSABLE: [sdd:upload_limit]
-  early: refused: ERR_UNPROCESSABLE: [sdd:upload_limit]
-resolve_finding
-  old: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
-  gone: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
-  early: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
-resolve_review_finding
-  old: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
-  gone: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
-  early: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
-record_handoff
-  old: refused: ERR_STALE: [sdd:handoff_continued]
-  gone: refused: ERR_STALE: [sdd:handoff_continued]
-  early: refused: ERR_STALE: [sdd:handoff_continued]
-answer_question
-  old: refused: ERR_UNPROCESSABLE: [sdd:question_not_current]
-  gone: refused: ERR_UNPROCESSABLE: [sdd:question_not_current]
-  early: refused: ERR_UNPROCESSABLE: [sdd:question_not_current]
-select_context
-  old: answers unchanged
-  gone: answers unchanged
-  early: answers unchanged
-apply_proposal
-  old: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
-  gone: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
-  early: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
-discard_proposal
-  old: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
-  gone: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
-  early: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
-create_inference_request
-  old: refused: ERR_CONFLICT: [sdd:request_in_flight]
-  gone: refused: ERR_CONFLICT: [sdd:request_in_flight]
-  early: refused: ERR_CONFLICT: [sdd:request_in_flight]
-cancel_inference_job
-  old: refused: ERR_STALE: [sdd:job_ended]
-  gone: refused: ERR_STALE: [sdd:job_ended]
-  early: refused: ERR_STALE: [sdd:job_ended]
-cloud_result
-  old: refused: ERR_STALE: [sdd:record_missing]
-  gone: refused: ERR_STALE: [sdd:record_missing]
-  early: refused: ERR_STALE: [sdd:record_missing]
-cloud_fail
-  old: refused: ERR_STALE: [sdd:record_missing]
-  gone: refused: ERR_STALE: [sdd:record_missing]
-  early: refused: ERR_STALE: [sdd:record_missing]
-connector_result of a workstation
-  old: refused: ERR_STALE: [sdd:record_missing]
-  gone: refused: ERR_STALE: [sdd:record_missing]
-  early: refused: ERR_STALE: [sdd:record_missing]
-connector_result of an identity
-  old: refused: ERR_STALE: [sdd:record_missing]
-  gone: refused: ERR_STALE: [sdd:record_missing]
-  early: refused: ERR_STALE: [sdd:record_missing]
-connector_fail of a workstation
-  old: refused: ERR_STALE: [sdd:record_missing]
-  gone: refused: ERR_STALE: [sdd:record_missing]
-  early: refused: ERR_STALE: [sdd:record_missing]
-connector_fail of an identity
-  old: refused: ERR_STALE: [sdd:record_missing]
-  gone: refused: ERR_STALE: [sdd:record_missing]
-  early: refused: ERR_STALE: [sdd:record_missing]
-revoke_device
-  old: refused: ERR_NOT_FOUND: [sdd:not_device_owner]
-  gone: refused: ERR_NOT_FOUND: [sdd:not_device_owner]
-  early: refused: ERR_NOT_FOUND: [sdd:not_device_owner]
-revoke_attestation
-  old: refused: ERR_UNPROCESSABLE: [core:range_ended_once]
-  gone: refused: ERR_NOT_FOUND: [sdd:record_missing]
-  early: refused: ERR_NOT_FOUND: [sdd:record_missing]
-settle_reservation
-  old: refused: ERR_NOT_FOUND: [sdd:invariant]
-  gone: refused: ERR_NOT_FOUND: [sdd:invariant]
-  early: refused: ERR_NOT_FOUND: [sdd:invariant]
-report_work_item
-  old: refused: ERR_CONFLICT: [agent:lease_lost]
-  gone: refused: ERR_CONFLICT: [agent:lease_lost]
-  early: refused: ERR_CONFLICT: [agent:lease_lost]
-add_catalog_profile
-  old: refused: ERR_CONFLICT: [core:invariant]
-  gone: refused: ERR_CONFLICT: [core:invariant]
-  early: PASSED
-cancel_god_act
-  old: refused: ERR_CONFLICT: [god:act_not_proposed]
-  gone: refused: ERR_CONFLICT: [god:act_not_proposed]
-  early: refused: ERR_CONFLICT: [god:act_not_proposed]
-propose_god_act of an unattended identity
-  old: refused: ERR_STALE: [god:subject_stale]
-  gone: refused: ERR_STALE: [god:subject_stale]
-  early: refused: ERR_STALE: [god:subject_stale]
-create_direction_token with a used act
-  old: refused: ERR_FORBIDDEN: [god:act_not_usable]
-  gone: refused: ERR_FORBIDDEN: [god:act_not_usable]
-  early: refused: ERR_FORBIDDEN: [god:act_not_usable]
----- the other tests that failed
-old: each late refusal in the database is an exception by name with its reason, and each exception is there
-old: a GOD act that sets agent:account_not_current aside answers unchanged and adds no second row; before 0237 this was a 500
-gone: each late refusal in the database is an exception by name with its reason, and each exception is there
-early: each late refusal in the database is an exception by name with its reason, and each exception is there
----- the application (adapterMigration.ts), PGlite: the second look taken out of applyMigration and of rollbackMigration, one at a time
+---- old2
+the source: after its last look for the stored answer, no function waits and then refuses because of its own first copy > each late refusal in the database is an exception by name with its reason, and each exception is there
+  AssertionError: expected { …(74) } to deeply equal { add_member: [ …(4) ], …(45) }
+add_member: a membership that is current stays one membership, also when the account is not current > a GOD act that sets agent:account_not_current aside answers unchanged and adds no second row; before 0237 this was a 500
+  error: duplicate key value violates unique constraint "memberships_one_current"
+stand-in > end_admission
+  answers refused
+stand-in > set_full_separation
+  answers unchanged
+stand-in > set_module_state
+  answers unchanged
+stand-in > reconcile_capability
+  AssertionError: expected Error: [sdd:nothing_to_reconcile] This is… { …(8) } to match object { status: 503, …(1) }
+stand-in > import_project_archive
+  AssertionError: expected Error: [sdd:archive_imported] This is ref… { …(8) } to match object { status: 503, …(1) }
+stand-in > set_adapter_config
+  answers unchanged
+stand-in > apply_adapter_migration
+  AssertionError: expected Error: [sdd:dry_run_missing] This is refu… { …(8) } to match object { status: 503, …(1) }
+stand-in > rollback_adapter_migration
+  AssertionError: expected Error: [sdd:no_migration] This is refused… { …(8) } to match object { status: 503, …(1) }
+stand-in > stage_attachment, the 20th open upload
+  AssertionError: expected Error: [sdd:upload_limit] This is refused… { …(8) } to match object { status: 503, …(1) }
+stand-in > resolve_finding
+  AssertionError: expected Error: [sdd:finding_state] This is refuse… { …(8) } to match object { status: 503, …(1) }
+stand-in > resolve_review_finding
+  AssertionError: expected Error: [sdd:finding_state] This is refuse… { …(8) } to match object { status: 503, …(1) }
+stand-in > record_handoff
+  AssertionError: expected Error: [sdd:handoff_continued] This is re… { …(8) } to match object { status: 503, …(1) }
+stand-in > answer_question
+  AssertionError: expected Error: [sdd:question_not_current] This is… { …(8) } to match object { status: 503, …(1) }
+stand-in > select_context
+  answers unchanged
+stand-in > apply_proposal
+  AssertionError: expected Error: [sdd:proposal_decided] This is ref… { …(8) } to match object { status: 503, …(1) }
+stand-in > discard_proposal
+  AssertionError: expected Error: [sdd:proposal_decided] This is ref… { …(8) } to match object { status: 503, …(1) }
+stand-in > create_inference_request
+  AssertionError: expected Error: [sdd:request_in_flight] This is re… { …(8) } to match object { status: 503, …(1) }
+stand-in > cancel_inference_job
+  AssertionError: expected Error: [sdd:job_ended] This is refused be… { …(8) } to match object { status: 503, …(1) }
+stand-in > cloud_result
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > cloud_fail
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > connector_result of a workstation
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > connector_result of an identity
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > connector_fail of a workstation
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > connector_fail of an identity
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > revoke_device
+  AssertionError: expected Error: NOT_FOUND { …(8) } to match object { status: 503, …(1) }
+stand-in > revoke_attestation
+  AssertionError: expected Error: NOT_FOUND { …(8) } to match object { status: 503, …(1) }
+stand-in > settle_reservation
+  AssertionError: expected Error: NOT_FOUND { …(8) } to match object { status: 503, …(1) }
+stand-in > report_work_item
+  AssertionError: expected Error: [agent:lease_lost] This is refused… { …(8) } to match object { status: 503, …(1) }
+stand-in > add_catalog_profile
+  AssertionError: expected Error: [core:invariant] This would break … { …(8) } to match object { status: 503, …(1) }
+stand-in > cancel_god_act
+  AssertionError: expected Error: [god:act_not_proposed] Only a prop… { …(8) } to match object { status: 503, …(1) }
+stand-in > create_direction_token with a used act
+  AssertionError: expected Error: [god:act_not_usable] This GOD act … { …(8) } to match object { status: 503, …(1) }
+stand-in > approve_god_act with a used act
+  AssertionError: expected Error: [god:act_not_usable] This GOD act … { …(8) } to match object { status: 503, …(1) }
+stand-in > set_entitlement_fetch
+  answers unchanged
+stand-in > propose_god_act: the act changes its subject (god:subject_stale)
+  refused: ERR_STALE: [god:subject_stale]
+stand-in > propose_god_act: the act deletes its subject (core:record_missing)
+  refused: ERR_NOT_FOUND: [core:record_missing]
+stand-in > propose_god_act: the act ends the GOD of its holder (god:not_god_holder, the check with no lock)
+  refused: ERR_FORBIDDEN: [god:not_god_holder]
+two sessions > end_admission
+  answers refused
+two sessions > set_full_separation
+  answers unchanged
+two sessions > set_module_state
+  answers unchanged
+two sessions > reconcile_capability
+  refused: ERR_UNPROCESSABLE: [sdd:nothing_to_reconcile]
+two sessions > import_project_archive
+  refused: ERR_CONFLICT: [sdd:archive_imported]
+two sessions > set_adapter_config
+  answers unchanged
+two sessions > apply_adapter_migration
+  refused: ERR_UNPROCESSABLE: [sdd:dry_run_missing]
+two sessions > rollback_adapter_migration
+  refused: ERR_UNPROCESSABLE: [sdd:no_migration]
+two sessions > stage_attachment, the 20th open upload
+  refused: ERR_UNPROCESSABLE: [sdd:upload_limit]
+two sessions > resolve_finding
+  refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+two sessions > resolve_review_finding
+  refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+two sessions > record_handoff
+  refused: ERR_STALE: [sdd:handoff_continued]
+two sessions > answer_question
+  refused: ERR_UNPROCESSABLE: [sdd:question_not_current]
+two sessions > select_context
+  answers unchanged
+two sessions > apply_proposal
+  refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+two sessions > discard_proposal
+  refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+two sessions > create_inference_request
+  refused: ERR_CONFLICT: [sdd:request_in_flight]
+two sessions > cancel_inference_job
+  refused: ERR_STALE: [sdd:job_ended]
+two sessions > cloud_result
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > cloud_fail
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_result of a workstation
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_result of an identity
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_fail of a workstation
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_fail of an identity
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > revoke_device
+  refused: ERR_NOT_FOUND: [sdd:not_device_owner]
+two sessions > revoke_attestation
+  refused: ERR_UNPROCESSABLE: [core:range_ended_once]
+two sessions > settle_reservation
+  refused: ERR_NOT_FOUND: [sdd:invariant]
+two sessions > report_work_item
+  refused: ERR_CONFLICT: [agent:lease_lost]
+two sessions > add_catalog_profile
+  refused: ERR_CONFLICT: [core:invariant]
+two sessions > cancel_god_act
+  refused: ERR_CONFLICT: [god:act_not_proposed]
+two sessions > propose_god_act of an unattended identity
+  refused: ERR_STALE: [god:subject_stale]
+two sessions > create_direction_token with a used act
+  refused: ERR_FORBIDDEN: [god:act_not_usable]
+two sessions > create_generation_contract
+  refused: duplicate key value violates unique constraint \"generation_contracts_project_id_name_version_key\"
+two sessions > set_runner of a new runner
+  refused: duplicate key value violates unique constraint \"runners_agent_account_key\"
+two sessions > create_generation_contract: another request that clashes with the first one is refused with a rule code, and it can be sent again
+  refused: database error: duplicate key value violates unique constraint \"generation_contracts_project_id_name_version_
+two sessions > set_runner: another request that clashes with the first one is refused with a rule code, and it can be sent again
+  refused: database error: duplicate key value violates unique constraint \"runners_agent_account_key\"
+two sessions > set_entitlement_fetch: the first copy ends between the second copy's look and its check of the state
+  answers unchanged
+two sessions > propose_god_act of an unattended identity: the first copy ends between the second copy's look and its check of the state
+  error: ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: the subject fingerprint does not match t
+---- gone
+the source: after its last look for the stored answer, no function waits and then refuses because of its own first copy > each late refusal in the database is an exception by name with its reason, and each exception is there
+  AssertionError: expected { …(76) } to deeply equal { add_member: [ …(4) ], …(45) }
+stand-in > end_admission
+  answers refused
+stand-in > set_full_separation
+  answers unchanged
+stand-in > set_module_state
+  answers unchanged
+stand-in > reconcile_capability
+  AssertionError: expected Error: [sdd:nothing_to_reconcile] This is… { …(8) } to match object { status: 503, …(1) }
+stand-in > import_project_archive
+  AssertionError: expected Error: [sdd:archive_imported] This is ref… { …(8) } to match object { status: 503, …(1) }
+stand-in > set_adapter_config
+  answers unchanged
+stand-in > apply_adapter_migration
+  AssertionError: expected Error: [sdd:dry_run_missing] This is refu… { …(8) } to match object { status: 503, …(1) }
+stand-in > rollback_adapter_migration
+  AssertionError: expected Error: [sdd:no_migration] This is refused… { …(8) } to match object { status: 503, …(1) }
+stand-in > stage_attachment, the 20th open upload
+  AssertionError: expected Error: [sdd:upload_limit] This is refused… { …(8) } to match object { status: 503, …(1) }
+stand-in > resolve_finding
+  AssertionError: expected Error: [sdd:finding_state] This is refuse… { …(8) } to match object { status: 503, …(1) }
+stand-in > resolve_review_finding
+  AssertionError: expected Error: [sdd:finding_state] This is refuse… { …(8) } to match object { status: 503, …(1) }
+stand-in > record_handoff
+  AssertionError: expected Error: [sdd:handoff_continued] This is re… { …(8) } to match object { status: 503, …(1) }
+stand-in > answer_question
+  AssertionError: expected Error: [sdd:question_not_current] This is… { …(8) } to match object { status: 503, …(1) }
+stand-in > select_context
+  answers unchanged
+stand-in > apply_proposal
+  AssertionError: expected Error: [sdd:proposal_decided] This is ref… { …(8) } to match object { status: 503, …(1) }
+stand-in > discard_proposal
+  AssertionError: expected Error: [sdd:proposal_decided] This is ref… { …(8) } to match object { status: 503, …(1) }
+stand-in > create_inference_request
+  AssertionError: expected Error: [sdd:request_in_flight] This is re… { …(8) } to match object { status: 503, …(1) }
+stand-in > cancel_inference_job
+  AssertionError: expected Error: [sdd:job_ended] This is refused be… { …(8) } to match object { status: 503, …(1) }
+stand-in > cloud_result
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > cloud_fail
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > connector_result of a workstation
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > connector_result of an identity
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > connector_fail of a workstation
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > connector_fail of an identity
+  AssertionError: expected Error: [sdd:record_missing] The record na… { …(8) } to match object { status: 503, …(1) }
+stand-in > revoke_device
+  AssertionError: expected Error: NOT_FOUND { …(8) } to match object { status: 503, …(1) }
+stand-in > revoke_attestation
+  AssertionError: expected Error: NOT_FOUND { …(8) } to match object { status: 503, …(1) }
+stand-in > settle_reservation
+  AssertionError: expected Error: NOT_FOUND { …(8) } to match object { status: 503, …(1) }
+stand-in > report_work_item
+  AssertionError: expected Error: [agent:lease_lost] This is refused… { …(8) } to match object { status: 503, …(1) }
+stand-in > add_catalog_profile
+  AssertionError: expected Error: [core:invariant] This would break … { …(8) } to match object { status: 503, …(1) }
+stand-in > cancel_god_act
+  AssertionError: expected Error: [god:act_not_proposed] Only a prop… { …(8) } to match object { status: 503, …(1) }
+stand-in > create_direction_token with a used act
+  AssertionError: expected Error: [god:act_not_usable] This GOD act … { …(8) } to match object { status: 503, …(1) }
+stand-in > approve_god_act with a used act
+  AssertionError: expected Error: [god:act_not_usable] This GOD act … { …(8) } to match object { status: 503, …(1) }
+stand-in > set_entitlement_fetch
+  answers unchanged
+stand-in > propose_god_act: the act changes its subject (god:subject_stale)
+  refused: ERR_STALE: [god:subject_stale]
+stand-in > propose_god_act: the act deletes its subject (core:record_missing)
+  refused: ERR_NOT_FOUND: [core:record_missing]
+stand-in > propose_god_act: the act ends the GOD of its holder (god:not_god_holder, the check with no lock)
+  refused: ERR_FORBIDDEN: [god:not_god_holder]
+two sessions > end_admission
+  answers refused
+two sessions > set_full_separation
+  answers unchanged
+two sessions > set_module_state
+  answers unchanged
+two sessions > reconcile_capability
+  refused: ERR_UNPROCESSABLE: [sdd:nothing_to_reconcile]
+two sessions > import_project_archive
+  refused: ERR_CONFLICT: [sdd:archive_imported]
+two sessions > set_adapter_config
+  answers unchanged
+two sessions > apply_adapter_migration
+  refused: ERR_UNPROCESSABLE: [sdd:dry_run_missing]
+two sessions > rollback_adapter_migration
+  refused: ERR_UNPROCESSABLE: [sdd:no_migration]
+two sessions > stage_attachment, the 20th open upload
+  refused: ERR_UNPROCESSABLE: [sdd:upload_limit]
+two sessions > resolve_finding
+  refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+two sessions > resolve_review_finding
+  refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+two sessions > record_handoff
+  refused: ERR_STALE: [sdd:handoff_continued]
+two sessions > answer_question
+  refused: ERR_UNPROCESSABLE: [sdd:question_not_current]
+two sessions > select_context
+  answers unchanged
+two sessions > apply_proposal
+  refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+two sessions > discard_proposal
+  refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+two sessions > create_inference_request
+  refused: ERR_CONFLICT: [sdd:request_in_flight]
+two sessions > cancel_inference_job
+  refused: ERR_STALE: [sdd:job_ended]
+two sessions > cloud_result
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > cloud_fail
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_result of a workstation
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_result of an identity
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_fail of a workstation
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_fail of an identity
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > revoke_device
+  refused: ERR_NOT_FOUND: [sdd:not_device_owner]
+two sessions > revoke_attestation
+  refused: ERR_NOT_FOUND: [sdd:record_missing]
+two sessions > settle_reservation
+  refused: ERR_NOT_FOUND: [sdd:invariant]
+two sessions > report_work_item
+  refused: ERR_CONFLICT: [agent:lease_lost]
+two sessions > add_catalog_profile
+  refused: ERR_CONFLICT: [core:invariant]
+two sessions > cancel_god_act
+  refused: ERR_CONFLICT: [god:act_not_proposed]
+two sessions > propose_god_act of an unattended identity
+  refused: ERR_STALE: [god:subject_stale]
+two sessions > create_direction_token with a used act
+  refused: ERR_FORBIDDEN: [god:act_not_usable]
+two sessions > create_generation_contract
+  refused: ERR_CONFLICT: [sdd:invariant]
+two sessions > set_runner of a new runner
+  refused: ERR_CONFLICT: [core:invariant]
+two sessions > set_entitlement_fetch: the first copy ends between the second copy's look and its check of the state
+  answers unchanged
+two sessions > propose_god_act of an unattended identity: the first copy ends between the second copy's look and its check of the state
+  error: ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: the subject fingerprint does not match t
+---- early
+the source: after its last look for the stored answer, no function waits and then refuses because of its own first copy > each late refusal in the database is an exception by name with its reason, and each exception is there
+  AssertionError: expected { add_member: [ …(4) ], …(72) } to deeply equal { add_member: [ …(4) ], …(45) }
+two sessions > end_admission
+  answers refused
+two sessions > set_full_separation
+  answers unchanged
+two sessions > set_module_state
+  answers unchanged
+two sessions > reconcile_capability
+  refused: ERR_UNPROCESSABLE: [sdd:nothing_to_reconcile]
+two sessions > import_project_archive
+  refused: ERR_CONFLICT: [sdd:archive_imported]
+two sessions > set_adapter_config
+  answers unchanged
+two sessions > apply_adapter_migration
+  refused: ERR_UNPROCESSABLE: [sdd:dry_run_missing]
+two sessions > rollback_adapter_migration
+  refused: ERR_UNPROCESSABLE: [sdd:no_migration]
+two sessions > stage_attachment, the 20th open upload
+  refused: ERR_UNPROCESSABLE: [sdd:upload_limit]
+two sessions > resolve_finding
+  refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+two sessions > resolve_review_finding
+  refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+two sessions > record_handoff
+  refused: ERR_STALE: [sdd:handoff_continued]
+two sessions > answer_question
+  refused: ERR_UNPROCESSABLE: [sdd:question_not_current]
+two sessions > select_context
+  answers unchanged
+two sessions > apply_proposal
+  refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+two sessions > discard_proposal
+  refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+two sessions > create_inference_request
+  refused: ERR_CONFLICT: [sdd:request_in_flight]
+two sessions > cancel_inference_job
+  refused: ERR_STALE: [sdd:job_ended]
+two sessions > cloud_result
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > cloud_fail
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_result of a workstation
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_result of an identity
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_fail of a workstation
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > connector_fail of an identity
+  refused: ERR_STALE: [sdd:record_missing]
+two sessions > revoke_device
+  refused: ERR_NOT_FOUND: [sdd:not_device_owner]
+two sessions > revoke_attestation
+  refused: ERR_NOT_FOUND: [sdd:record_missing]
+two sessions > settle_reservation
+  refused: ERR_NOT_FOUND: [sdd:invariant]
+two sessions > report_work_item
+  refused: ERR_CONFLICT: [agent:lease_lost]
+two sessions > cancel_god_act
+  refused: ERR_CONFLICT: [god:act_not_proposed]
+two sessions > propose_god_act of an unattended identity
+  refused: ERR_STALE: [god:subject_stale]
+two sessions > create_direction_token with a used act
+  refused: ERR_FORBIDDEN: [god:act_not_usable]
+---- check
+stand-in > approve_god_act with a used act
+  AssertionError: expected Error: [god:act_not_usable] This GOD act … { …(8) } to match object { status: 503, …(1) }
+stand-in > set_entitlement_fetch
+  answers unchanged
+stand-in > propose_god_act: the act changes its subject (god:subject_stale)
+  refused: ERR_STALE: [god:subject_stale]
+stand-in > propose_god_act: the act deletes its subject (core:record_missing)
+  refused: ERR_NOT_FOUND: [core:record_missing]
+stand-in > propose_god_act: the act ends the GOD of its holder (god:not_god_holder, the check with no lock)
+  refused: ERR_FORBIDDEN: [god:not_god_holder]
+two sessions > set_entitlement_fetch: the first copy ends between the second copy's look and its check of the state
+  answers unchanged
+two sessions > propose_god_act of an unattended identity: the first copy ends between the second copy's look and its check of the state
+  error: ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: the subject fingerprint does not match t
+---- key
+a clash on a unique key that is not the request id > set_runner: the clash of a key that it does not know stays the error that it is
+  AssertionError: expected [Function] to throw error matching /^duplicate key value violates unique …/ but got 'ERR_CONFLICT: [core:invariant] This w…'
+a clash on a unique key that is not the request id > create_generation_contract: the clash of a key that it does not know stays the error that it is
+  AssertionError: expected [Function] to throw error matching /^duplicate key value violates unique …/ but got 'ERR_CONFLICT: [sdd:invariant] This wo…'
+---- first_owner and recover_owner, PGlite: the look before the check with no lock taken out of the migration, one at a time
+first_owner: 1 failed; the second copy answers refused
+recover_owner: 1 failed; the second copy answers nothing
+---- the application (adapterMigration.ts), PGlite, first round at 78a5cbd5d: the second look taken out of applyMigration and of rollbackMigration, one at a time
 == the look taken out of applyMigration
      × apply and rollback answer with the first copy's stored answer; another request is refused as before 88ms
 Error: the revisions, adapters or configuration changed since the dry-run; dry-run again

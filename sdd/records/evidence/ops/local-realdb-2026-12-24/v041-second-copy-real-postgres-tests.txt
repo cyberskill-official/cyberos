@@ -1,4 +1,4 @@
-commit tested: 78a5cbd5d80e8452976ef28087aff39fb2683610
+commit tested: 9a0254b3808f4b7995384ed19c472eb13a138c4a
 date: 2026-12-24 (+07)
 database: throwaway local Supabase stack project_id cyberos-v41-throwaway, database service only, 127.0.0.1:58432, marked cyberos.throwaway in pg_db_role_setting; its container, volume and network were removed afterwards
 server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
@@ -6,114 +6,200 @@ image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b
 migrations applied: 237 (0001..0237)
 supabase CLI: 3.5.0; OrbStack
 paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
-command 1: STAGING_DATABASE_URL=<127.0.0.1:58432> THROWAWAY_DATABASE=127.0.0.1:58432 npx --no-install vitest run --reporter=verbose tests/second_copy.test.ts
+commands 2 to 4 and the mutations ran at 1995530416f38999fa284ad12bf623d8a981b226: the later commit changes only tests/god_declaration.test.ts
+command 1: STAGING_DATABASE_URL=<127.0.0.1:58432> THROWAWAY_DATABASE=127.0.0.1:58432 npx --no-install vitest run --reporter=verbose tests/second_copy.test.ts tests/god_declaration.test.ts
 command 2: the same with tests/admission_end_locks.test.ts tests/api/owner_handover.test.ts tests/api/paired_credentials.test.ts tests/approval_requests_locks.test.ts tests/audit4_races.test.ts tests/db/module_record_guard.test.ts tests/first_owner.test.ts tests/god_acts.test.ts tests/god_record.test.ts tests/identical_second_press.test.ts tests/logical_export.test.ts tests/module_events.test.ts (each test file that has a test with two sessions)
-result: 101 passed; 397 passed, 47 skipped (the tests that need another host or PGlite), 0 failed
-only the result line of each test of command 1, and the counts of command 2, are kept here
+command 3: the same with tests/god_read.test.ts tests/god_set_aside_sdd.test.ts tests/audit4_maintenance.test.ts tests/exports.test.ts tests/god_without.test.ts tests/source.test.ts tests/modules_core_only.test.ts tests/keys_export_denylist.test.ts tests/god_used_act.test.ts tests/service_actor.test.ts tests/god_declaration.test.ts tests/god_owner_act_review.test.ts tests/god_grants.test.ts tests/recovery_import.test.ts tests/god_identity_inference.test.ts tests/home_queue_values.test.ts tests/complete_queues.test.ts tests/coverage_order.test.ts tests/gate2.test.ts tests/agent_membership.test.ts tests/god_agent_acts.test.ts tests/god_act_entries.test.ts tests/god_set_aside_core.test.ts tests/ui/god_badges.test.ts tests/ui/stored_refusal.test.ts tests/ui/delivery_proof.test.ts tests/mcp/local.test.ts tests/db/module_core_writes.test.ts tests/api/agent_accounts.test.ts tests/api/first_owner.test.ts tests/api/admission_end.test.ts tests/api/cron_entitlement.test.ts tests/api/runners.test.ts tests/api/work_items.test.ts tests/api/slice_proof_rejections.test.ts tests/api/approval_requests.test.ts tests/api/gate2.test.ts tests/api/owner_recovery.test.ts tests/installer/recover_owner.test.ts tests/installer/upgrade.test.ts tests/installer/diagnostics.test.ts (each other test file that opens this database and names one of the six functions that the review round added)
+command 4: the three files of command 3 that failed for another reason, with the bodies of migration 0236 of the 37 functions
+result: 208 passed, 1 skipped; 397 passed, 47 skipped, 0 failed; 734 passed, 18 skipped, 4 failed; 96 passed, 3 failed
+the 4 of command 3: god_declaration found that its table did not name the two new refusals (repaired in 9a0254b38, passed in command 1). The other three also fail with the bodies of 0236 (command 4), so this change is not the cause: a system trigger that the role postgres cannot disable, a state of the owner role that the shared database keeps, and a word in a scan. The three files pass on PGlite
+only the result line of each test of second_copy in command 1, and the failures and the counts of commands 2 to 4, are kept here
 ----
- ✓ tests/second_copy.test.ts > the source: after its last look for the stored answer, no function waits and then refuses because of its own first copy > the reader finds the wait and the refusal, and a look between them, on each path 12ms
- ✓ tests/second_copy.test.ts > the source: after its last look for the stored answer, no function waits and then refuses because of its own first copy > each late refusal in the database is an exception by name with its reason, and each exception is there 103ms
- ✓ tests/second_copy.test.ts > the source: after its last look for the stored answer, no function waits and then refuses because of its own first copy > the bodies before migration 0237 fail this test: each repaired function has a late refusal that is no exception 657ms
- ✓ tests/second_copy.test.ts > add_member: a membership that is current stays one membership, also when the account is not current > a GOD act that sets agent:account_not_current aside answers unchanged and adds no second row; before 0237 this was a 500 33ms
- ✓ tests/second_copy.test.ts > add_member: a membership that is current stays one membership, also when the account is not current > without the act the same call is refused as before, and a person who is not a member is added 17ms
+ ✓ tests/second_copy.test.ts > the source: after its last look for the stored answer, no function waits and then refuses because of its own first copy > the reader finds the wait and the refusal, and a look between them, on each path 13ms
+ ✓ tests/second_copy.test.ts > the source: after its last look for the stored answer, no function waits and then refuses because of its own first copy > each late refusal in the database is an exception by name with its reason, and each exception is there 117ms
+ ✓ tests/second_copy.test.ts > the source: after its last look for the stored answer, no function waits and then refuses because of its own first copy > the bodies before migration 0237 fail this test: each repaired function has a late refusal that is no exception 741ms
+ ✓ tests/second_copy.test.ts > add_member: a membership that is current stays one membership, also when the account is not current > a GOD act that sets agent:account_not_current aside answers unchanged and adds no second row; before 0237 this was a 500 16ms
+ ✓ tests/second_copy.test.ts > add_member: a membership that is current stays one membership, also when the account is not current > without the act the same call is refused as before, and a person who is not a member is added 8ms
  ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > each repaired function has a case 0ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > end_admission 59ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > set_full_separation 53ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > set_module_state 54ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > reconcile_capability 207ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > import_project_archive 180ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > set_adapter_config 100ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > apply_adapter_migration 74ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > rollback_adapter_migration 71ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > stage_attachment, the 20th open upload 878ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > resolve_finding 78ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > resolve_review_finding 83ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > record_handoff 91ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > answer_question 85ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > select_context 72ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > apply_proposal 90ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > discard_proposal 69ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > create_inference_request 92ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > cancel_inference_job 76ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > cloud_result 98ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > cloud_fail 95ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > connector_result of a workstation 101ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > connector_result of an identity 104ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > connector_fail of a workstation 94ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > connector_fail of an identity 87ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > revoke_device 49ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > revoke_attestation 66ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > settle_reservation 60ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > report_work_item 131ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > add_catalog_profile 42ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > cancel_god_act 116ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > propose_god_act of an unattended identity 135ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > create_direction_token with a used act 126ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > add_member 57ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > remove_member 79ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > remove_member_by_owner 64ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > appoint_approver 71ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > grant_god 66ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > revoke_god 52ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > retire_service_identity 61ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > revoke_direction_token 56ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > mark_ready 70ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > gate1_approve 88ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > gate2_accept 125ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > save_draft 59ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > select_project_profile 118ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > withdraw_request 84ms
- ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > decline_request 80ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > end_admission 95ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > set_full_separation 86ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > set_module_state 69ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > reconcile_capability 186ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > import_project_archive 154ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > set_adapter_config 97ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > apply_adapter_migration 83ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > rollback_adapter_migration 117ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > stage_attachment, the 20th open upload 213ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > resolve_finding 304ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > resolve_review_finding 211ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > record_handoff 365ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > answer_question 154ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > select_context 117ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > apply_proposal 108ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > discard_proposal 95ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > create_inference_request 117ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > cancel_inference_job 125ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > cloud_result 163ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > cloud_fail 130ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > connector_result of a workstation 139ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > connector_result of an identity 141ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > connector_fail of a workstation 132ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > connector_fail of an identity 181ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > revoke_device 102ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > revoke_attestation 92ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > settle_reservation 92ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > report_work_item 174ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > add_catalog_profile 70ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > cancel_god_act 120ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > propose_god_act of an unattended identity 172ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > create_direction_token with a used act 138ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: add_member answers that the request runs, and the next copy gets the first answer 81ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: remove_member answers that the request runs, and the next copy gets the first answer 109ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: remove_member_by_owner answers that the request runs, and the next copy gets the first answer 327ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: appoint_approver answers that the request runs, and the next copy gets the first answer 250ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: grant_god answers that the request runs, and the next copy gets the first answer 127ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: revoke_god answers that the request runs, and the next copy gets the first answer 117ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: retire_service_identity answers that the request runs, and the next copy gets the first answer 246ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: revoke_direction_token answers that the request runs, and the next copy gets the first answer 202ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: mark_ready answers that the request runs, and the next copy gets the first answer 296ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: gate1_approve answers that the request runs, and the next copy gets the first answer 101ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: gate2_accept answers that the request runs, and the next copy gets the first answer 168ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: save_draft answers that the request runs, and the next copy gets the first answer 129ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: select_project_profile answers that the request runs, and the next copy gets the first answer 368ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: withdraw_request answers that the request runs, and the next copy gets the first answer 198ms
- ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: decline_request answers that the request runs, and the next copy gets the first answer 293ms
- ✓ tests/second_copy.test.ts > the application's check before an adapter migration: the first copy ends between its look and its check > apply and rollback answer with the first copy's stored answer; another request is refused as before 132ms
- Test Files  1 passed (1)
-      Tests  101 passed (101)
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > end_admission 211ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > set_full_separation 120ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > set_module_state 88ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > reconcile_capability 284ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > import_project_archive 199ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > set_adapter_config 311ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > apply_adapter_migration 295ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > rollback_adapter_migration 170ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > stage_attachment, the 20th open upload 404ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > resolve_finding 137ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > resolve_review_finding 401ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > record_handoff 258ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > answer_question 169ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > select_context 348ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > apply_proposal 195ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > discard_proposal 67ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > create_inference_request 138ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > cancel_inference_job 212ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > cloud_result 509ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > cloud_fail 159ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > connector_result of a workstation 204ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > connector_result of an identity 243ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > connector_fail of a workstation 137ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > connector_fail of an identity 339ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > revoke_device 308ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > revoke_attestation 167ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > settle_reservation 79ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > report_work_item 233ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > add_catalog_profile 101ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > cancel_god_act 296ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > propose_god_act of an unattended identity 348ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > create_direction_token with a used act 128ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > create_generation_contract 162ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > set_runner of a new runner 67ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > approve_god_act with a used act 526ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > add_member 98ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > remove_member 148ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > remove_member_by_owner 91ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > appoint_approver 95ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > grant_god 68ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > revoke_god 81ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > retire_service_identity 65ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > revoke_direction_token 91ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > mark_ready 113ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > gate1_approve 110ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > gate2_accept 374ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > save_draft 422ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > select_project_profile 369ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > set_entitlement_fetch 85ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > withdraw_request 137ms
+ ✓ tests/second_copy.test.ts > the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer > decline_request 103ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > end_admission 75ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > set_full_separation 14ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > set_module_state 110ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > reconcile_capability 420ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > import_project_archive 183ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > set_adapter_config 181ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > apply_adapter_migration 78ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > rollback_adapter_migration 179ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > stage_attachment, the 20th open upload 320ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > resolve_finding 63ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > resolve_review_finding 529ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > record_handoff 307ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > answer_question 152ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > select_context 502ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > apply_proposal 1011ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > discard_proposal 329ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > create_inference_request 146ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > cancel_inference_job 72ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > cloud_result 91ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > cloud_fail 105ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > connector_result of a workstation 124ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > connector_result of an identity 79ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > connector_fail of a workstation 103ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > connector_fail of an identity 112ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > revoke_device 32ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > revoke_attestation 37ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > settle_reservation 67ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > report_work_item 544ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > add_catalog_profile 22ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > cancel_god_act 185ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > propose_god_act of an unattended identity 177ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > create_direction_token with a used act 103ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > create_generation_contract 175ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > set_runner of a new runner 40ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > approve_god_act with a used act 334ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > add_member 65ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > remove_member 214ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > remove_member_by_owner 73ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > appoint_approver 145ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > grant_god 59ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > revoke_god 26ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > retire_service_identity 124ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > revoke_direction_token 74ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > mark_ready 38ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > gate1_approve 176ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > gate2_accept 436ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > save_draft 475ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > select_project_profile 212ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > set_entitlement_fetch 15ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > withdraw_request 86ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > decline_request 49ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > propose_god_act: the act changes its subject (god:subject_stale) 101ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > propose_god_act: the act deletes its subject (core:record_missing) 417ms
+ ✓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > propose_god_act: the act ends the GOD of its holder (god:not_god_holder, the check with no lock) 183ms
+ ↓ tests/second_copy.test.ts > a second copy whose first look came before the end of the first copy: no state of the first copy refuses it > first_owner and recover_owner on a new installation: the check with no lock reads what the first copy made
+ ✓ tests/second_copy.test.ts > a clash on a unique key that is not the request id > set_runner: the clash of a key that it does not know stays the error that it is 26ms
+ ✓ tests/second_copy.test.ts > a clash on a unique key that is not the request id > create_generation_contract: the clash of a key that it does not know stays the error that it is 228ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > end_admission 108ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > set_full_separation 156ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > set_module_state 127ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > reconcile_capability 366ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > import_project_archive 826ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > set_adapter_config 224ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > apply_adapter_migration 211ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > rollback_adapter_migration 317ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > stage_attachment, the 20th open upload 352ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > resolve_finding 391ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > resolve_review_finding 222ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > record_handoff 438ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > answer_question 159ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > select_context 150ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > apply_proposal 111ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > discard_proposal 249ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > create_inference_request 509ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > cancel_inference_job 283ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > cloud_result 517ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > cloud_fail 272ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > connector_result of a workstation 254ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > connector_result of an identity 213ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > connector_fail of a workstation 297ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > connector_fail of an identity 481ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > revoke_device 163ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > revoke_attestation 135ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > settle_reservation 164ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > report_work_item 450ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > add_catalog_profile 127ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > cancel_god_act 312ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > propose_god_act of an unattended identity 501ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > create_direction_token with a used act 214ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > create_generation_contract 179ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > set_runner of a new runner 203ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > approve_god_act with a used act 394ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > create_generation_contract: another request that clashes with the first one is refused with a rule code, and it can be sent again 142ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > set_runner: another request that clashes with the first one is refused with a rule code, and it can be sent again 146ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > set_entitlement_fetch: the first copy ends between the second copy's look and its check of the state 174ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > propose_god_act of an unattended identity: the first copy ends between the second copy's look and its check of the state 460ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: add_member answers that the request runs, and the next copy gets the first answer 219ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: remove_member answers that the request runs, and the next copy gets the first answer 310ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: remove_member_by_owner answers that the request runs, and the next copy gets the first answer 192ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: appoint_approver answers that the request runs, and the next copy gets the first answer 202ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: grant_god answers that the request runs, and the next copy gets the first answer 128ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: revoke_god answers that the request runs, and the next copy gets the first answer 114ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: retire_service_identity answers that the request runs, and the next copy gets the first answer 179ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: revoke_direction_token answers that the request runs, and the next copy gets the first answer 177ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: mark_ready answers that the request runs, and the next copy gets the first answer 400ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: gate1_approve answers that the request runs, and the next copy gets the first answer 334ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: gate2_accept answers that the request runs, and the next copy gets the first answer 352ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: save_draft answers that the request runs, and the next copy gets the first answer 275ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: select_project_profile answers that the request runs, and the next copy gets the first answer 351ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: set_entitlement_fetch answers that the request runs, and the next copy gets the first answer 154ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: withdraw_request answers that the request runs, and the next copy gets the first answer 175ms
+ ✓ tests/second_copy.test.ts > two sessions: the second copy waits for the first copy and gets its answer; nothing is recorded two times (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > an exception of the source test: decline_request answers that the request runs, and the next copy gets the first answer 186ms
+ ✓ tests/second_copy.test.ts > the application's check before an adapter migration: the first copy ends between its look and its check > apply and rollback answer with the first copy's stored answer; another request is refused as before 207ms
+ Test Files  2 passed (2)
+      Tests  208 passed | 1 skipped (209)
 ---- command 2
  Test Files  12 passed (12)
       Tests  397 passed | 47 skipped (444)
+---- command 3
+ × tests/god_set_aside_sdd.test.ts > the status-form refusals answer declared codes (DEC-398, DEC-403) > facts and malformed inputs are not a rule (start_owner_recovery, shell_handover_take, shell_handover_issue, cancel_owner_recovery) 9ms
+ × tests/recovery_import.test.ts > the open review findings of PR #363 (0212) > 5 (review 1a H-1): after a deletion of a draft version, the recorded export of the project still imports, with the event present 85ms
+ × tests/god_declaration.test.ts > the schema scan (DEC-385 S1 and S3; T-GOD02-04a) > each raise declared not a rule is qualified by the module owning the table it is about (REQ-GOD-11; review rounds 3 and 4) 24ms
+ × tests/ui/stored_refusal.test.ts > the schema scan of stored refusals (H-1) > each stored refusal has a row that gives its form, and each row is still in the schema 335ms
+ Test Files  4 failed | 36 passed | 1 skipped (41)
+      Tests  4 failed | 734 passed | 18 skipped (756)
+---- command 4
+ × tests/god_set_aside_sdd.test.ts > the status-form refusals answer declared codes (DEC-398, DEC-403) > facts and malformed inputs are not a rule (start_owner_recovery, shell_handover_take, shell_handover_issue, cancel_owner_recovery) 13ms
+ × tests/recovery_import.test.ts > the open review findings of PR #363 (0212) > 5 (review 1a H-1): after a deletion of a draft version, the recorded export of the project still imports, with the event present 89ms
+ × tests/ui/stored_refusal.test.ts > the schema scan of stored refusals (H-1) > each stored refusal has a row that gives its form, and each row is still in the schema 312ms
+ Test Files  3 failed (3)
+      Tests  3 failed | 96 passed (99)
