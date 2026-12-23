@@ -391,11 +391,12 @@ def repo_path(entry):
 
 # How a tool of the gate calls git and reads its output. The tool decides from that output, so a setting of a user, of a
 # checkout or of a committed .gitmodules file must not hide a line of it, and no byte of it may be lost.
-# Three tools call git themselves. They print no diff:
+# Four tools call git themselves. They print no diff:
 # - kit.py is one standard-library file that is committed alone into a project, so it cannot import this module.
 # - install_contract.py lists the names of the files in a work tree. It does not read their content from git.
 # - kit_release.py reads the files of one commit as bytes, with --no-replace-objects.
-# GIT_CONFIG sets the one setting that has no option: a log lists the change of the first commit too.
+# - status.py calls `cat-file --batch` and its replay commands itself, with git_env().
+# GIT_CONFIG makes a log list the change of the first commit too.
 # - GIT_DIFF holds the options of each command that prints a diff. A change of a submodule is always listed. No external
 #   program, no text conversion and no color changes the text. A hunk joins no other hunk, and each path counts from the
 #   top of the repository. The two names in the header of a file start with a/ and b/.

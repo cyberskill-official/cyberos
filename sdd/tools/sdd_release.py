@@ -254,8 +254,8 @@ def path_refusal(path):
 
 # the escapes a value can hide behind: \\u{...}, \\uXXXX, \\xXX, %XX, and an HTML numeric character reference in hex
 # (&#x2e;) or in decimal (&#46;), with or without its ";" (pr367-review-lows), and the named references of the two
-# characters that a mail address needs (&commat; and &period;), and an escaped line break, tab or other space (\\n), which
-# comes directly before a word in the text of a script
+# characters that a mail address needs (&commat; and &period;). An escaped control character (\n, \r, \t, \b, \f, \v) is
+# read as a space. In the text of a script it can come directly before an address.
 _ESC = re.compile(rb"\\u\{0*([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})|&#[xX]0*([0-9a-fA-F]{1,6});?|&#0*([0-9]{1,7});?|&(commat|period);|\\([bfnrtv])")
 
 
