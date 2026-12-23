@@ -1,23 +1,24 @@
 -- CyberOS SDD - schema v0, part 217: the act page does not offer Approve on an act that approval makes stale (sm2-god-batch
--- DB2-1, with C-9; audit-2026-12-06-state-machines.md DB2-1; DEC-248 clauses 2 and 4), and the corrected sentence of migration
--- 0148's header (god03-r13-lows L-d). The number is provisional: the merge gives it the next free number. Security-sensitive (GOD
--- acts, an access rule): review it at high effort.
+-- DB2-1, with C-9; audit-2026-12-06-state-machines.md DB2-1; DEC-248 clauses 2 and 4). It also states how to read the sentence
+-- of migration 0148's header (god03-r13-lows L-d). The number is provisional: the merge gives it the next free number.
+-- Security-sensitive (GOD acts, an access rule): review it at high effort.
 --
--- god_act_stale_reason  new: the condition of approve_god_act (0151, 0177) that makes an act stale, in one function. It answers
---                       'statement_stale' when the holding, the subject's digest, the operation's input, who is S or the statement
---                       differ from the proposal, else null. It writes nothing. Granted to no role.
--- approve_god_act       as before; it calls god_act_stale_reason under its locks, in place of its own condition. Behaviour does not
---                       change: the act becomes stale and the answer is statement_stale (412 at the route).
+-- god_act_stale_reason  new: the condition of approve_god_act (0151, 0177) that makes an act stale, in one function. It
+--                       compares the holding, the subject's digest, the operation's input, who is S and the statement with the
+--                       proposal. It answers 'statement_stale' when one differs, else null. It writes nothing. It is granted to
+--                       no role.
+-- approve_god_act       as before. It calls god_act_stale_reason under its locks, in place of its own condition. The behaviour
+--                       does not change: the act becomes stale, and the answer is statement_stale (412 at the route).
 -- god_act_view          as before, and it answers stale_reason (null, or statement_stale). It reads the reason only when the act
---                       waits for this actor's approval, and then can_approve is false when the reason is not null. The stored state
---                       stays proposed until an approval or a cancel, as the spec's state model says. The view takes none of the
---                       approval's locks, so a change in the moment between the view and the approval still ends in a 412.
---                       god_operation_input can read records the viewer cannot read otherwise; only the comparison leaves the
---                       function, so nothing is disclosed (the audit's break-check).
--- The header of 0148 (applied, so not edited) says of approve_god_act: "A refusal raised by the operation rolls everything back:
--- the act stays proposed." That is true of a refusal the operation raises. An operation that refuses by its answer (a status
--- refused, such as end_admission's or hand_over_org_admin's) raises nothing: god_apply_act then applies the act, and the answer
--- is the act's result. Read the 0148 sentence with this one (god03-r13-lows L-d).
+--                       waits for this actor's approval. Then can_approve is false when the reason is not null. The stored state
+--                       stays proposed until an approval or a cancel, as the spec's state model says. The view takes none of
+--                       the approval's locks. So a change between the view and the approval still ends in a 412.
+--                       god_operation_input can read records that the viewer cannot read otherwise. Only the comparison leaves
+--                       the function, so nothing is disclosed (the audit's break-check).
+-- The header of 0148 says of approve_god_act: "A refusal raised by the operation rolls everything back: the act stays
+-- proposed." That sentence is true for both forms of refusal. No correction is necessary (review 1a M-2 of batch D2). An operation can refuse by its answer
+-- (a status refused, as end_admission or hand_over_org_admin can). god_run_operation then raises that refusal in its ERR_ form
+-- (since 0150). So nothing that the operation did stays, no entry is written, and the act stays proposed (god03-r13-lows L-d).
 -- Privileges: as before for approve_god_act and god_act_view; the signatures do not change.
 
 -- whether a proposed act is stale for this approver now, and why (null when it is current): the holding, the subject, the

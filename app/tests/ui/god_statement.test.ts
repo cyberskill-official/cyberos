@@ -69,6 +69,30 @@ beforeAll(async () => {
 }, 120_000);
 
 describe("the statement screen (PGlite)", () => {
+  it("review 1a M-1: an act that is out of date shows no approval text, only the line to cancel it; its home item asks only to cancel it", async () => {
+    const [{ name: before }] = (await state.db!.query<{ name: string }>(`select name from projects where id = $1`, [state.project])).rows;
+    const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
+    const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, sub, "{}", null, null, U.stephen, randomUUID()]);
+    const item = async () => ((await rpc("resume_view", [U.stephen])).god_acts as Array<{ href: string; label: string; detail: string | null }> ?? [])
+      .find((w) => w.href === `/god/acts/${d.act_id}`);
+    try {
+      const fresh = await page(d.act_id);
+      expect(fresh).toContain('data-act-approval-state="waits"');
+      expect(fresh).not.toContain("data-act-stale");
+      expect(await item()).toMatchObject({ label: expect.stringMatching(/^Approve or cancel the override act: /), detail: null });
+      await state.db!.query(`update projects set name = $1 where id = $2`, [`${before} renamed`, state.project]);
+      const stale = unescape(await page(d.act_id));
+      expect(stale).not.toContain("data-act-approval-state");
+      expect(stale).not.toContain("It waits for your approval");
+      expect(stale).toContain("data-act-stale");
+      expect(stale).toContain("Cancel the act and propose it again.");
+      expect(await item()).toMatchObject({ label: expect.stringMatching(/^Cancel the override act, which is out of date: /),
+        detail: "Something it depends on changed since it was proposed. Cancel it, and propose it again if it is still needed." });
+    } finally {
+      await state.db!.query(`update projects set name = $1 where id = $2`, [before, state.project]);
+      await rpc("cancel_god_act", [d.act_id, U.stephen, randomUUID()]);
+    }
+  });
   // each name bounded by the quoting the database wrote, never by its glyphs (review round 11, B-L1 and B-L2)
   it("a right-to-left project name and member name render in their stored order, each inside <bdi> in its own bounded span; a quote lookalike stays inside its span", async () => {
     const hebrewProject = "\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8", hebrewMember = "\u05d3\u05e0\u05d4";
