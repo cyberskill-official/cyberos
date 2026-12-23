@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-555)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-557)
 
-This file gives twenty-two questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label, then two questions after the pilot of the paid runs in two more calls (the first gave a wrong result for run 4; the second corrected it, and Stephen answered it in his own words). The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives twenty-four questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label, then two questions after the pilot of the paid runs in two more calls (the first gave a wrong result for run 4; the second corrected it, and Stephen answered it in his own words), then two questions in one more call: a second press after a new read of the page, and two more checks with no lock (shown 20:19:05 +07, which is 13:19:05 UTC on 2026-12-23; the exact time of the answer is not recorded: between 20:19 and 20:46 +07). The other times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -292,3 +292,28 @@ Options:
 - Chạy đủ, để sau: Chạy 70 lần sau khi SDD xong, trần cứng 250 USD. Lợi: có câu trả lời tốt nhất trong các lựa chọn. Hại: tốn khoảng 140 USD, và vẫn chỉ thấy khác biệt khoảng 30 điểm phần trăm trở lên.
 
 Answer (his own words): Chạy đủ luôn bây giờ đi
+
+## AskUserQuestion toolu_01CdhmJYFe4ykUSmqaqpGT6w: shown 20:19:05 +07 (13:19:05 UTC); answered between 20:19 and 20:46 +07, exact time not recorded
+
+### Question (Bấm lại): DEC-556
+
+Đôi khi mạng mất đúng lúc: máy chủ đã ghi việc của bạn nhưng bạn không thấy câu trả lời. Nếu trang được đọc lại rồi bạn bấm lần nữa, 8 nút vẫn có thể gây nhầm. Trường hợp này hiếm. (1) Hai nút ghi trùng: lưu cấu hình công cụ ngoài, và thêm tài liệu vào ngữ cảnh AI. Hậu quả: AI nhận một tài liệu hai lần và tốn tiền hơn, hoặc một lần xuất dữ liệu đang chạy bị hỏng. (2) Ba nút đổi sang việc ngược lại, ví dụ tạm dừng thành tiếp tục, nên bấm theo thói quen sẽ ghi việc ngược lại. (3) Ba nút báo từ chối dù việc đã xong, không có dữ liệu sai. Văn bản đã duyệt nói không được ghi hai lần và không nêu ngoại lệ. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Sửa hai nút ghi trùng (Recommended): Máy chủ thấy cấu hình hoặc tài liệu đã có thì trả lời bằng bản đã có, không ghi thêm. Văn bản ghi rõ nhóm 2 và 3 là chấp nhận được. Lợi: hết ghi trùng ở hai chỗ gây tốn tiền hoặc hỏng việc xuất, kể cả khi dùng máy khác; việc nhỏ. Hại: cần thêm một thay đổi cơ sở dữ liệu mà bạn phải duyệt; nhóm 2 và 3 vẫn có thể xảy ra, người dùng sửa bằng một lần bấm hoặc tải lại trang.
+- Sửa cả ba nhóm: Thêm vào cách trên: màn hình gửi kèm trạng thái mà người dùng đã thấy, máy chủ từ chối nếu trạng thái đã khác, và trả lời đúng khi việc đã xong. Lợi: văn bản không còn ngoại lệ nào. Hại: việc lớn gấp vài lần và làm chậm các việc khác, trong khi nhóm 2 và 3 không làm sai dữ liệu một cách âm thầm.
+- Chỉ ghi ngoại lệ vào văn bản: Không sửa mã, văn bản nêu tên 8 nút này. Lợi: không tốn công, không thêm rủi ro mới. Hại: hai nút ở nhóm 1 vẫn ghi trùng, nên AI có thể nhận một tài liệu hai lần cho tới khi có người gỡ bớt, và một lần xuất dữ liệu có thể hỏng.
+
+Answer: Sửa hai nút ghi trùng (Recommended)
+
+### Question (Từ chối ngay): DEC-557
+
+Bản v0.38 cho phép từ chối ngay một yêu cầu không có quyền làm việc GOD, để mọi người khác không phải chờ. Bạn đã duyệt một danh sách đóng các trường hợp này. Khi xây, có thêm hai trường hợp ngoài danh sách. (1) Yêu cầu duyệt kèm một việc GOD không còn dùng được: mã đã từ chối ngay, nhưng văn bản không nêu. (2) Một tài khoản agent có quyền GOD nhưng không có lệnh cho phép của người phụ trách mà lại đề xuất xoá dữ liệu: hiện nó chờ khoảng 0,8 giây rồi được mời thử lại, và trong lúc đó các việc ghi khác phải chờ. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Thêm cả hai (Recommended): Văn bản nêu thêm hai trường hợp, và mã từ chối ngay cả trường hợp 2. Lợi: không ai phải chờ vì một yêu cầu không có quyền, và agent nhận đúng lý do. Hại: người vừa được cấp quyền đúng lúc đó có thể bị từ chối một lần và phải thử lại, như các trường hợp bạn đã duyệt; thêm một thay đổi nhỏ của cơ sở dữ liệu mà bạn phải duyệt.
+- Giữ danh sách như cũ: Mã bỏ việc từ chối sớm ở trường hợp 1, và trường hợp 2 vẫn chờ. Lợi: danh sách ngắn hơn, ít ngoại lệ phải nhớ. Hại: mỗi yêu cầu như vậy làm các việc ghi khác chờ tới khoảng 1 giây và báo sai lý do; một agent cấu hình sai mà thử lại liên tục có thể làm chậm cả hệ thống.
+
+Answer: Thêm cả hai (Recommended)

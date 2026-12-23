@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-555)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-557)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 354 quy tắc, 6 bảo mật, 152 ghi nhận, 43 kỹ thuật nội bộ. 227 mục còn hiệu lực, 201 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 356 quy tắc, 6 bảo mật, 152 ghi nhận, 43 kỹ thuật nội bộ. 229 mục còn hiệu lực, 201 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3628,6 +3628,24 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Rủi ro: tốn đến 250 USD hoặc phần hạn mức gói tương đương; máy bận hơn trong lúc làm SDD; khác biệt dưới khoảng 30 điểm phần trăm vẫn không thấy được.
 - Nếu muốn đổi: Ghi một DEC mới để dừng giữa chừng. Lợi: không tốn thêm. Hại: kết quả không đủ để kết luận.
 - Nên xem lại: có, khi chạy xong
+### DEC-556 - Bấm lại sau khi trang được đọc lại: sửa hai nút ghi trùng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (đã quyết, chưa xây xong)
+- Chuyện gì: Khi câu trả lời của máy chủ bị mất rồi trang được đọc lại, lần bấm sau là một yêu cầu mới. Có 8 nút gây nhầm: hai nút ghi trùng (lưu cấu hình công cụ ngoài, thêm tài liệu vào ngữ cảnh AI), ba nút có thể ghi việc ngược lại, ba nút có thể báo từ chối dù việc đã xong. Ngày 23/12, trong khoảng 20:19 đến 20:46 (không ghi giờ chính xác), bạn chọn "Sửa hai nút ghi trùng (Recommended)".
+- Đã quyết: Máy chủ thấy cấu hình hoặc tài liệu đã có thì trả lời bằng bản đã có và không ghi thêm. Văn bản nêu tên sáu nút còn lại là chấp nhận được. Bản sửa đổi v0.39 ghi văn bản; việc xây mới T-STATE02-09 là một PR nguy hiểm cần bạn duyệt.
+- Rủi ro: sáu nút vẫn có thể gây nhầm trong trường hợp hiếm; người dùng sửa bằng một lần bấm hoặc tải lại trang.
+- Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau. Lợi: sửa thêm các nút còn lại. Hại: việc lớn hơn vài lần.
+- Nên xem lại: không
+
+### DEC-557 - Từ chối ngay thêm hai trường hợp không có quyền
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (đã quyết, chưa xây xong)
+- Chuyện gì: Bản v0.38 cho phép từ chối ngay một yêu cầu không có quyền làm việc GOD, theo một danh sách đóng. Khi xây có thêm hai trường hợp: yêu cầu duyệt kèm một việc GOD không còn dùng được (mã đã từ chối ngay), và tài khoản agent có quyền GOD nhưng không có lệnh cho phép của người phụ trách (hiện chờ khoảng 0,8 giây và làm việc ghi khác chờ). Ngày 23/12, trong khoảng 20:19 đến 20:46 (không ghi giờ chính xác), bạn chọn "Thêm cả hai (Recommended)".
+- Đã quyết: Danh sách và văn bản nêu thêm hai trường hợp. Trường hợp đầu đã xây; việc xây mới T-OWNER01-04 làm trường hợp thứ hai, là một PR nguy hiểm cần bạn duyệt. Bản sửa đổi v0.39 ghi văn bản.
+- Rủi ro: một agent vừa được cấp lệnh cho phép đúng lúc đó có thể bị từ chối một lần và phải thử lại.
+- Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau. Lợi: danh sách ngắn hơn. Hại: các việc ghi lại phải chờ một yêu cầu không có quyền.
+- Nên xem lại: không
+
 ### Chi tiêu AI và runner
 
 Runner là máy chạy việc AI cho một tài khoản agent. Mỗi runner có hạn mức chi tiêu theo ngày và theo tháng, và có nút dừng.
