@@ -195,6 +195,17 @@ describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 p
     expect(report("begin if a then update users set email = 'x'; end if; perform owner_lock(); end")).toMatchObject({ early: [expect.any(String)], unlocked: [] });
     expect(report("begin lock table maintenance_windows in row share mode; lock table maintenance_windows in exclusive mode; end").upgrade).toHaveLength(1);
     expect(report("begin if a then lock table maintenance_windows in exclusive mode; else lock table maintenance_windows in row share mode; end if; perform maintenance_guard(); end").upgrade).toEqual([]);
+    // a lock on one branch, in the function or in a function that it calls (review of 31e0bb8fd, M-1)
+    const mode = (m: string) => `lock table maintenance_windows in ${m} mode;`;
+    const of = (src: string) => ownerLockReport([...base, f("window_on_one_branch", `begin if a then ${mode("row share")} end if; end`),
+      f("exclusive_on_one_branch", `begin if a then ${mode("exclusive")} end if; end`), f("x", src)]).get("x")!;
+    expect(of(`begin if a then perform owner_lock(); end if; ${mode("row share")} end`).late).toHaveLength(1);
+    expect(of("begin perform owner_lock(); perform window_on_one_branch(); end").late).toHaveLength(1);
+    expect(of(`begin if a then perform maintenance_guard(); end if; ${mode("exclusive")} end`).upgrade).toHaveLength(1);
+    expect(of("begin perform maintenance_guard(); perform exclusive_on_one_branch(); end").upgrade).toHaveLength(1);
+    // no path has the owner lock without the window's lock here, so nothing is late
+    expect(of(`begin if a then perform maintenance_guard(); end if; ${mode("row share")} end`)).toMatchObject({ late: [], upgrade: [] });
+    expect(of(`begin if a then perform owner_lock(); return; end if; ${mode("exclusive")} end`)).toMatchObject({ late: [], upgrade: [] });
   });
 
   it("no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock", async () => {
@@ -378,17 +389,35 @@ const WINDOW_ACTS: Record<string, (s: string, holder: string) => Promise<Call>> 
 };
 const signIn = (who: string): Call[] => [{ what: "recover_owner", sql: sql("recover_owner", 2), args: [who, rid()] },
   { what: "first_owner", sql: sql("first_owner", 3), args: [who, rid(), null] }];
+/** The approval of `a` by `who` on a channel that is no browser session, with the used act `used`. */
+const byBearer = (a: Call, who: string, used: string): Call => ({ what: `${a.what} by a bearer`, sql: sql("approve_god_act", 6), args: [a.args[0], a.args[1], who, rid(), used, "paired"] });
+/** An applied act of `holder` that lets a bearer approve `a` once. */
+async function usedAct(holder: string, a: Call): Promise<string> {
+  const c = await proposed(holder, "approve_god_act", ["channel:approval_needs_session"], "god_acts", a.args[0] as string);
+  expect(await run(c)).toMatchObject({ status: "applied" });
+  return c.args[0] as string;
+}
+const unused = async (act: string) => (await q(`select god_act_use_state(a) as s from god_acts a where a.id = $1`, [act])).rows[0].s;
 /** Each caller that the checks with no lock answer (revision v0.38), with the answer. */
 async function noWait(s: string, holder: string): Promise<{ call: Call; answer: Record<string, unknown> | RegExp }[]> {
-  const who = await person("lock.stranger"); const change = await CHANGES["a GOD change of the owner row"](s, holder);
+  const who = await person("lock.stranger"); const change = await CHANGES["a GOD change of the owner row"](s, holder); const start = await windowAct(holder);
+  // another holder of GOD, who is no party to the two acts and has a used act for the approval of each
+  const other = await person("lock.other"); await q(sql("grant_god", 3), [other, s, rid()]);
+  const NOT_PARTY = /^ERR_NOT_FOUND: \[god:not_act_party\]/; const NOT_USABLE = /^ERR_FORBIDDEN: \[god:act_not_usable\]/;
+  const approvals = [];
+  for (const a of [change, start]) approvals.push(
+    { call: { ...a, args: [a.args[0], a.args[1], who, rid()] }, answer: NOT_PARTY },
+    { call: byBearer(a, who, rid()), answer: NOT_USABLE },
+    { call: byBearer(a, other, await usedAct(other, a)), answer: NOT_PARTY });
   const [recover, first] = signIn(who);
   const prop: Call = { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["god_delete", JSON.stringify(["C-26"]), "users", s, "0".repeat(64), "{}", null, null, who, rid()] };
   return [
     { call: recover, answer: { status: "nothing" } },
     { call: first, answer: { status: "refused", reason: "god:not_owner", cause: "closed" } },
     { call: windowCall(who, true), answer: /^ERR_FORBIDDEN: \[core:not_owner\]/ },
-    { call: { ...change, args: [change.args[0], change.args[1], who, rid()] }, answer: /^ERR_NOT_FOUND: \[god:not_act_party\]/ },
+    ...approvals,
     { call: prop, answer: /^ERR_FORBIDDEN: \[god:not_god_holder\]/ },
+    ...["agent", "paired"].map((ch) => ({ call: { ...prop, sql: sql("propose_god_act", 11), args: [...prop.args.slice(0, 9), rid(), ch] }, answer: /^ERR_FORBIDDEN: \[god:not_god_holder\]/ })),
   ];
 }
 
@@ -401,6 +430,21 @@ describe("AC-64 the checks with no lock (revision v0.38), in one session", () =>
       if (answer instanceof RegExp) await expect(run(call), call.what).rejects.toThrow(answer); else expect(await run(call), call.what).toEqual(answer);
     }
     expect(await world()).toEqual(before); expect(await stored()).toBe(n);
+  });
+  it("a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used", async () => {
+    const { s, holder } = await ownerAndHolder(); const a = await CHANGES["a GOD change of the owner row"](s, holder);
+    const other = await person("lock.other"); await q(sql("grant_god", 3), [other, s, rid()]);
+    const theirs = await usedAct(other, a); const own = await usedAct(holder, a);
+    await expect(run(byBearer(a, other, theirs))).rejects.toThrow(/^ERR_NOT_FOUND: \[god:not_act_party\]/);
+    expect(await unused(theirs)).toBe("unused");
+    expect(await run(byBearer(a, holder, own))).toMatchObject({ status: "applied" });
+    expect(await unused(own)).toBe("used");
+  });
+  it("a maintenance window refuses a bearer's approval whose act does not name core:maintenance, as it does under the locks", async () => {
+    const { s, holder } = await ownerAndHolder(); const a = await windowAct(holder); const used = await usedAct(holder, a);
+    await run(windowCall(s, true));
+    try { await expect(run(byBearer(a, holder, used))).rejects.toThrow(/^ERR_MAINTENANCE: \[core:maintenance\]/); expect(await unused(used)).toBe("unused"); }
+    finally { await endWindow(s); }
   });
   it("a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks", async () => {
     const { s } = await ownerAndHolder(); const who = await person("lock.window");
@@ -514,6 +558,36 @@ describe.skipIf(!REMOTE)("AC-64 the window's lock and the checks with no lock on
         if (ra.ok) expect(ra.r).toMatchObject({ status: "applied" });
       });
     } finally { await endWindow(s); }
+  }, 180_000);
+
+  // the second check: the first one passes, then the call waits for its locks, and what it checked changes
+  it("a former owner whose call waited for the handover is refused under the locks: set_maintenance and an approval", async () => {
+    for (const [make, answer] of [[async (s: string) => windowCall(s, true), /\[core:not_owner\]/],
+      [async (s: string, a: Call) => ({ ...a, args: [a.args[0], a.args[1], s, rid()] }), /\[god:not_act_party\]/]] as const) {
+      const { s, holder } = await ownerAndHolder(); const c = await make(s, await windowAct(holder)); const h = await CHANGES["a handover"](s, s);
+      await withSessions(state.db!, 2, async ([changer, late]) => {
+        await changer.query("begin"); expect(await run(h, changer)).toMatchObject({ status: "moved" });
+        const p = settle(c, late); await blockedOn(late, changer, `${c.what} to wait for the handover`);
+        await changer.query("commit");
+        const r = await p; expect(r.ok, c.what).toBe(false); if (!r.ok) expect(r.e.message, c.what).toMatch(answer);
+      });
+      expect((await q(`select 1 from maintenance_windows where ended_at is null`)).rows).toEqual([]);
+    }
+  }, 180_000);
+  it("a sign-in that waited while its owner recovery was cancelled gets nothing, and the owner stays", async () => {
+    // an owner who got the role by an owner recovery: one with a GOD act since the last recovery cannot cancel
+    const { s: before } = await ownerAndHolder(); const first = await CHANGES["an owner recovery"](before, before);
+    expect(await run(first)).toMatchObject({ status: "moved" });
+    const s = first.args[0] as string; const c = await CHANGES["an owner recovery"](s, s);
+    const decision = (await q(`select decision_id from owner_recovery_pending()`)).rows[0].decision_id;
+    await withSessions(state.db!, 2, async ([canceller, late]) => {
+      await canceller.query("begin");
+      expect(await run({ what: "cancel_owner_recovery", sql: sql("cancel_owner_recovery", 3), args: [s, decision, rid()] }, canceller)).toMatchObject({ status: "cancelled" });
+      const p = settle(c, late); await blockedOn(late, canceller, "the sign-in to wait for the cancel");
+      await canceller.query("commit");
+      expect(await p).toEqual({ ok: true, r: { status: "nothing" } });
+    });
+    expect(await owner()).toBe(s);
   }, 180_000);
 
   it("a sign-in with nothing to change and a caller with no right wait for no long writing function", async () => {

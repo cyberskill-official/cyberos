@@ -20,6 +20,8 @@
 -- 8. Five functions make checks with no lock before their first lock (revision v0.38): first_owner, recover_owner,
 --    set_maintenance, approve_god_act and propose_god_act. Such a check only refuses, or answers that nothing changes. The
 --    function makes the check again under its locks before it writes.
+--    approve_god_act asks god_act_usable_codes() for the used act of a call that names one. That function only reads, and
+--    use_god_act asks it again under the locks and then uses the act.
 -- The other lines of each body are the ones of the last migration that defines it.
 
 create function owner_lock(p_change boolean default false) returns void
@@ -715,25 +717,17 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.set_maintenance(p_active boolean, p_reason text, p_actor uuid, p_request_id uuid) TO service_role;
 
-CREATE OR REPLACE FUNCTION public.use_god_act(p_act uuid, p_operation text, p_subject_kind text, p_subject_id text, p_actor uuid)
- RETURNS text[]
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
+-- The one answer to "is this used act usable by this call now" (DEC-248 clause 2). It takes no lock and writes nothing. use_god_act
+-- asks under its locks; approve_god_act asks also before its first lock (revision v0.38). It gives the act's rule codes.
+create function god_act_usable_codes(p_act uuid, p_operation text, p_subject_kind text, p_subject_id text, p_actor uuid) returns text[]
+language plpgsql security definer set search_path = public as $$
 declare v_codes text[];
 begin
-  -- the maintenance window's lock and the owner lock before each other lock, also when no maintenance check follows (T-OWNER01-03)
-  lock table maintenance_windows in row share mode;
-  perform owner_lock();
   -- never inside another act function's work: a flag already set on entry is refused (review round 8, A-L4)
   if coalesce(current_setting('cyberos.god_act_fn', true), '') <> '' then
     raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is used inside another GOD act''s work.'
       using errcode = 'P0001';
   end if;
-  -- the GOD record's lock in its shared form, so a use and a grant, a revocation or an approval, which take it whole, follow one
-  -- another (review round 8, A-L6)
-  perform pg_advisory_xact_lock_shared(hashtextextended('god:record', 0));
   select a.rule_codes into v_codes from god_acts a
    where a.id = p_act and god_act_use_state(a) = 'unused'   -- applied, not used, in its window, its holding current (audit M-1)
      -- each operation with its own subject kind (ADR-016 point 1a; review round 8, A-L5)
@@ -749,14 +743,33 @@ begin
      and (p_operation <> 'run_job' or 'job:scheduler_only' = any(a.rule_codes))
      -- an act of the act path names a code that its call raises (revision v0.30, R7)
      and (p_operation <> 'approve_god_act' or 'channel:approval_needs_session' = any(a.rule_codes))
-     and (p_operation <> 'create_direction_token' or a.rule_codes && array['channel:approval_needs_session', 'god:direction_expiry_too_far'])
-   for update;
+     and (p_operation <> 'create_direction_token' or a.rule_codes && array['channel:approval_needs_session', 'god:direction_expiry_too_far']);
   if v_codes is null then
     raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
       using errcode = 'P0001';
   end if;
   -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it unused (DEC-387)
-  if not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;
+  if not ('core:maintenance' = any(v_codes)) then perform maintenance_window_check(); end if;
+  return v_codes;
+end $$;
+revoke all on function god_act_usable_codes(uuid, text, text, text, uuid) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.use_god_act(p_act uuid, p_operation text, p_subject_kind text, p_subject_id text, p_actor uuid)
+ RETURNS text[]
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_codes text[];
+begin
+  -- the maintenance window's lock and the owner lock before each other lock, also when no maintenance check follows (T-OWNER01-03)
+  lock table maintenance_windows in row share mode;
+  perform owner_lock();
+  -- the GOD record's lock in its shared form, so a use and a grant, a revocation or an approval, which take it whole, follow one
+  -- another (review round 8, A-L6)
+  perform pg_advisory_xact_lock_shared(hashtextextended('god:record', 0));
+  perform 1 from god_acts where id = p_act for update;   -- before the check, so that of two uses at once the second finds the act used
+  v_codes := god_act_usable_codes(p_act, p_operation, p_subject_kind, p_subject_id, p_actor);
   perform set_config('cyberos.god_act_fn', 'use_god_act', true);   -- the act function of this transaction (N6, P3)
   update god_acts a set used_at = now(), used_txid = txid_current()
    where a.id = p_act and god_act_use_state(a) = 'unused' and a.operation = p_operation
@@ -856,16 +869,17 @@ begin
   -- window's lock for set_maintenance, which asks for it when the act applies (revision v0.38). The operation is read before the
   -- first lock, and it never changes (god_acts_guard). The use of a used act below takes the GOD record's lock in its shared
   -- form, so it comes after the locks (reviews of 50bfeead3, M-1, and of 0693992d5, L-A).
-  if p_channel is not distinct from 'session' then
-    -- the check with no lock (revision v0.38): a caller who is no party to the act is refused at once and stops no write. An act
-    -- that is not found here is looked for again under the locks. A call that names a used act has no such check: the use of
-    -- that act comes first and needs the locks.
-    v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
-    select * into a from god_acts where id = p_act;
-    if found and (p_actor is null or (p_actor is distinct from coalesce(a.directing_user_id, a.holder) and p_actor is distinct from a.holder
-                                      and not is_org_admin(p_actor))) then
-      raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
-    end if;
+  -- the checks with no lock (revision v0.38), in the order of the checks under the locks: a caller with no usable act, or who is no
+  -- party to the act to approve, is refused at once and stops no write. Nothing is used here. An act to approve that is not found
+  -- here is looked for again under the locks.
+  v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+  if p_channel is distinct from 'session' then
+    perform god_act_usable_codes(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);
+  end if;
+  select * into a from god_acts where id = p_act;
+  if found and (p_actor is null or (p_actor is distinct from coalesce(a.directing_user_id, a.holder) and p_actor is distinct from a.holder
+                                    and not is_org_admin(p_actor))) then
+    raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
   end if;
   select g.operation into v_op from god_acts g where g.id = p_act;
   v_owner := god_changes_owner(v_op); v_window := coalesce(v_op = 'set_maintenance', false);

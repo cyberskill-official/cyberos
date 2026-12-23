@@ -2,7 +2,9 @@
 // it. It answers four questions for a path that starts with no lock: does the function take a lock or write a row before it has the
 // owner lock (early); does it read who the owner is, look for a stored answer or check the maintenance window there (unlocked: a check
 // with no lock, revision v0.38); does it ask for an exclusive mode when it already has the shared mode of the same lock (upgrade);
-// and does it take the lock of the maintenance window after the owner lock (late).
+// and does it take the lock of the maintenance window after the owner lock (late). It keeps each set of locks that a path can have at
+// a point, not one state for all paths, so a lock inside a branch counts only on that branch. A called function is read again for
+// each set of locks that its caller has.
 //
 // Limits: it does not follow dynamic SQL. An `execute` counts as a write, except one that gives its answer to a variable or a loop and whose
 // text has no word that writes or locks. A trigger is not followed: the statement that fires it is a write, which already needs the
@@ -11,7 +13,10 @@
 /** One database function: its name, its body and the names of the functions that exist. */
 export type Fn = { name: string; src: string; trigger: boolean; service: boolean };
 type Mode = "none" | "shared" | "exclusive";
-type State = { maint: Mode; owner: Mode } | null;   // null: the path ended (return, raise)
+/** The locks that one path has. */
+type Locks = { maint: Mode; owner: Mode };
+/** The locks of each path that reaches a point, each set once. Empty: every path ended (return, raise). */
+type State = readonly Locks[];
 export type Report = { early: string[]; unlocked: string[]; upgrade: string[]; late: string[] };
 type Summary = Report & { exit: State };
 
@@ -44,25 +49,9 @@ const ownerTable = (t: Tok[], i: number) => t[i].v === "org_admins" && ["from", 
 /** The checks that a function makes with no lock, other than a read of the owner: the stored answer and the maintenance window. */
 const CHECKS = ["replay", "maintenance_window_check"];
 
-const both = (a: State, b: State): State => {
-  if (!a) return b;
-  if (!b) return a;
-  // the weaker of the two: what each path has
-  const weaker = (x: Mode, y: Mode): Mode => x === y ? x : x === "none" || y === "none" ? "none" : "shared";
-  return { maint: weaker(a.maint, b.maint), owner: weaker(a.owner, b.owner) };
-};
-
-/** The names that read the owner rows, directly or through a function they call: who the owner is, or if the owner holds GOD. */
-function ownerReaders(fns: Fn[]): Set<string> {
-  const calls = callGraph(fns);
-  const reads = new Set(["is_org_admin"]);
-  for (const f of fns) if (!f.trigger && tokens(f.src).some((_, i, t) => ownerTable(t, i))) reads.add(f.name);
-  for (let more = true; more;) {
-    more = false;
-    for (const [n, c] of calls) if (!reads.has(n) && [...c].some((x) => reads.has(x))) { reads.add(n); more = true; }
-  }
-  return reads;
-}
+const NO_LOCK: Locks = { maint: "none", owner: "none" };
+const key = (p: Locks) => `${p.maint}/${p.owner}`;
+const all = (...states: State[]): State => [...new Map(states.flat().map((p) => [key(p), p])).values()];
 
 /** Which functions each function calls. */
 export function callGraph(fns: Fn[]): Map<string, Set<string>> {
@@ -84,44 +73,44 @@ export function reach(g: Map<string, Set<string>>, start: string): Set<string> {
 }
 
 /** The report of each function name, its overloads together. A path starts with no lock. */
-export function ownerLockReport(fns: Fn[]): Map<string, Summary> {
-  const names = new Set(fns.map((f) => f.name));
-  const readers = ownerReaders(fns);
+export function ownerLockReport(fns: Fn[]): Map<string, Report> {
+  const bodies = new Map<string, Tok[][]>();
+  for (const f of fns) bodies.set(f.name, [...(bodies.get(f.name) ?? []), tokens(f.src)]);
   const done = new Map<string, Summary>();
   const running = new Set<string>();
 
-  function summary(name: string): Summary {
-    const known = done.get(name);
+  /** What `name` does when it is called with the locks `start`. */
+  function summary(name: string, start: Locks): Summary {
+    const k = `${name} ${key(start)}`;
+    const known = done.get(k);
     if (known) return known;
-    if (running.has(name)) return { early: [], unlocked: [], upgrade: [], late: [], exit: { maint: "none", owner: "none" } };   // a recursion adds nothing
+    if (running.has(name)) return { early: [], unlocked: [], upgrade: [], late: [], exit: [start] };   // a recursion adds nothing
     running.add(name);
-    const all = fns.filter((f) => f.name === name).map((f) => walk(name, tokens(f.src)));
+    const each = bodies.get(name)!.map((t) => walk(name, t, start));
     running.delete(name);
-    const s: Summary = { early: all.flatMap((x) => x.early), unlocked: all.flatMap((x) => x.unlocked), upgrade: all.flatMap((x) => x.upgrade), late: all.flatMap((x) => x.late),
-      exit: all.map((x) => x.exit).reduce(both) };
-    done.set(name, s);
+    const s: Summary = { early: each.flatMap((x) => x.early), unlocked: each.flatMap((x) => x.unlocked), upgrade: each.flatMap((x) => x.upgrade),
+      late: each.flatMap((x) => x.late), exit: all(...each.map((x) => x.exit)) };
+    done.set(k, s);
     return s;
   }
 
-  function walk(self: string, t: Tok[]): Summary {
+  function walk(self: string, t: Tok[], start: Locks): Summary {
     const r: Report = { early: [], unlocked: [], upgrade: [], late: [] };
     let i = Math.max(0, t.findIndex((x) => x.v === "begin"));   // the first word of the body
     const returns: State[] = [];
-    let st: State = { maint: "none", owner: "none" };
+    let st: State = [start];
     const at = (n: number) => t[n]?.v;
     const near = () => t.slice(i, i + 8).map((x) => x.v).join(" ");
-    const need = (what: string) => { if (st && st.owner === "none") r.early.push(`${what}: ${near()}`); };
-    const check = (what: string) => { if (st && st.owner === "none") r.unlocked.push(`${what}: ${near()}`); };
+    const need = (what: string) => { if (st.some((p) => p.owner === "none")) r.early.push(`${what}: ${near()}`); };
+    const check = (what: string) => { if (st.some((p) => p.owner === "none")) r.unlocked.push(`${what}: ${near()}`); };
     const ask = (mode: Mode) => {
-      if (!st) return;
-      if (mode === "exclusive" && st.owner === "shared") r.upgrade.push(near());
-      st = { ...st, owner: st.owner === "exclusive" ? "exclusive" : mode };
+      if (mode === "exclusive" && st.some((p) => p.owner === "shared")) r.upgrade.push(near());
+      st = all(st.map((p) => ({ ...p, owner: p.owner === "exclusive" ? "exclusive" : mode })));
     };
     const window = (mode: Mode = "shared") => {
-      if (!st) return;
-      if (st.owner !== "none" && st.maint === "none") r.late.push(near());
-      if (mode === "exclusive" && st.maint === "shared") r.upgrade.push(near());
-      st = { ...st, maint: st.maint === "exclusive" ? "exclusive" : mode };
+      if (st.some((p) => p.owner !== "none" && p.maint === "none")) r.late.push(near());
+      if (mode === "exclusive" && st.some((p) => p.maint === "shared")) r.upgrade.push(near());
+      st = all(st.map((p) => ({ ...p, maint: p.maint === "exclusive" ? "exclusive" : mode })));
     };
 
     /** The mode that the call at `i` asks for: true, a value, or no argument. */
@@ -133,7 +122,7 @@ export function ownerLockReport(fns: Fn[]): Map<string, Summary> {
     /** One word or mark in the text of a statement: what it does to the locks. */
     function event() {
       const w = at(i);
-      if (!st || t[i].k !== "word") return;
+      if (!st.length || t[i].k !== "word") return;
       if (w === "lock" && at(i + 1) === "table") {
         if (at(i + 2) === "maintenance_windows") window(at(i + 4) === "exclusive" ? "exclusive" : "shared"); else need("table lock");
       } else if (/^pg_(try_)?advisory_/.test(w!)) {
@@ -143,21 +132,17 @@ export function ownerLockReport(fns: Fn[]): Map<string, Summary> {
         || (w === "update" && !["for", "key", "do"].includes(at(i - 1) ?? "") && t[i + 1]?.k === "word")) need("write");
       else if (w === "execute") { if (!dynamicRead(t, i)) need("dynamic SQL"); }
       else if (ownerTable(t, i)) check("owner row");
-      else if (at(i + 1) === "(" && names.has(w!)) {
+      else if (at(i + 1) === "(" && bodies.has(w!)) {
         if (w === "owner_lock") { ask(argMode()); return; }
         if (w === "maintenance_guard") { window(); ask(argMode()); return; }
         if (w === self) return;
-        const s = summary(w!);
-        if (st.owner === "none") {
-          if (s.early.length) r.early.push(`${w} -> ${s.early[0]}`);
-          if (CHECKS.includes(w!) || (readers.has(w!) && s.exit?.owner === "none")) r.unlocked.push(`${w}: ${near()}`);
-          else if (s.unlocked.length) r.unlocked.push(`${w} -> ${s.unlocked[0]}`);
+        if (CHECKS.includes(w!)) check(w!);
+        const each = st.map((p) => summary(w!, p));
+        for (const kind of ["early", "unlocked", "upgrade", "late"] as const) {
+          const first = each.flatMap((x) => x[kind])[0];
+          if (first) r[kind].push(`${w} -> ${first}`);
         }
-        if (s.late.length && st.maint === "none") r.late.push(`${w} -> ${s.late[0]}`);
-        if (st.owner !== "none" && st.maint === "none" && s.exit && s.exit.maint !== "none") r.late.push(`${w} takes the maintenance window's lock`);
-        if ((st.owner === "shared" && s.exit?.owner === "exclusive") || (st.maint === "shared" && s.exit?.maint === "exclusive")) r.upgrade.push(`${w}`);
-        const stronger = (x: Mode, y: Mode): Mode => x === "exclusive" || y === "exclusive" ? "exclusive" : x === "shared" || y === "shared" ? "shared" : "none";
-        if (s.exit) st = { maint: stronger(st.maint, s.exit.maint), owner: stronger(st.owner, s.exit.owner) };
+        st = all(...each.map((x) => x.exit));
       }
     }
     /** Reads an expression or a SQL statement up to a word of `stop` that is not inside a mark pair or a `case`. */
@@ -184,18 +169,18 @@ export function ownerLockReport(fns: Fn[]): Map<string, Summary> {
         let before = st; const outs: State[] = [];
         block(["elsif", "elseif", "else", "end"]); outs.push(st);
         let last = false;
-        while (at(i) === "elsif" || at(i) === "elseif") { st = before; i++; text(["then"]); i++; before = st ?? before; block(["elsif", "elseif", "else", "end"]); outs.push(st); }
+        while (at(i) === "elsif" || at(i) === "elseif") { st = before; i++; text(["then"]); i++; before = st; block(["elsif", "elseif", "else", "end"]); outs.push(st); }
         if (at(i) === "else") { last = true; i++; st = before; block(["end"]); outs.push(st); }
         if (!last) outs.push(before);
         i += 3;   // end if ;
-        st = outs.reduce(both, null);
+        st = all(...outs);
         return;
       }
       if (w === "for" || w === "while" || w === "foreach" || w === "loop") {
         if (w !== "loop") { i++; text(["loop"]); }
         i++; const before = st;
         block(["end"]); i += 3;   // end loop ;
-        st = w === "loop" ? st ?? before : before;   // a loop with a condition can run no time
+        st = w === "loop" && st.length ? st : all(before, st);   // a loop with a condition can run no time
         return;
       }
       if (w === "begin") {
@@ -205,13 +190,13 @@ export function ownerLockReport(fns: Fn[]): Map<string, Summary> {
           const outs: State[] = [st];
           i++;
           while (at(i) === "when") { st = before; i++; text(["then"]); i++; block(["when", "end"]); outs.push(st); }
-          st = outs.reduce(both, null);
+          st = all(...outs);
         }
         i += 2;   // end ;
         return;
       }
-      if (w === "return" && at(i + 1) !== "query" && at(i + 1) !== "next") { i++; text([";"]); i++; if (st) returns.push(st); st = null; return; }
-      if (w === "raise" && at(i + 1) !== "notice" && at(i + 1) !== "warning") { text([";"]); i++; st = null; return; }
+      if (w === "return" && at(i + 1) !== "query" && at(i + 1) !== "next") { i++; text([";"]); i++; returns.push(st); st = []; return; }
+      if (w === "raise" && at(i + 1) !== "notice" && at(i + 1) !== "warning") { text([";"]); i++; st = []; return; }
       if (w === "case") {   // the statement form, whose end is `end case`
         i++; text(["when"]); const before = st; const outs: State[] = []; let last = false;
         while (at(i) === "when" || at(i) === "else") {
@@ -219,18 +204,17 @@ export function ownerLockReport(fns: Fn[]): Map<string, Summary> {
           st = before; block(["when", "else", "end"]); outs.push(st);
         }
         if (!last) outs.push(before);
-        i += 3; st = outs.reduce(both, null); return;
+        i += 3; st = all(...outs); return;
       }
       text([";"]); i++;
     }
     const body = i; i = 0;
     if (at(body) === "begin") { text(["begin"]); i = body; statement(); } else text([]);   // the declare part runs first; a function in SQL is one text
     returns.push(st);
-    return { ...r, exit: returns.reduce(both, null) };
+    return { ...r, exit: all(...returns) };
   }
 
-  for (const n of names) summary(n);
-  return done;
+  return new Map([...bodies.keys()].map((n) => [n, summary(n, NO_LOCK)]));
 }
 
 /** The functions that change data: by a statement of their own, by dynamic SQL or by a function that they call. */

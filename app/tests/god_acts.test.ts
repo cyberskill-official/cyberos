@@ -633,7 +633,12 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     // the channel guard comes first: a channel that is not a session, with no used act, is refused before any lock (review of
     // 5bfaf81b2, CI of PR #707); the use of a used act comes after both locks
     const guard = def.indexOf("if p_channel is distinct from 'session' and p_god_act is null then");
-    expect([guard > 0, guard < owner, lock < def.indexOf("if p_channel is distinct from 'session' then")]).toEqual([true, true, true]);
+    const bearer = "if p_channel is distinct from 'session' then";
+    expect([guard > 0, guard < owner, lock < def.lastIndexOf(bearer)]).toEqual([true, true, true]);
+    // the check of the used act with no lock (revision v0.38; review of 31e0bb8fd, H-1): before the first lock, and it uses nothing
+    const check = def.indexOf("perform god_act_usable_codes(p_god_act, 'approve_god_act', 'god_acts', p_act::text, p_actor);");
+    expect([def.indexOf(bearer) < check, check > guard, check < def.indexOf("lock table maintenance_windows")]).toEqual([true, true, true]);
+    expect([count("perform god_act_usable_codes("), count("perform use_god_act("), count(bearer)]).toEqual([1, 1, 2]);
   });
 
   it("the approval holds the subject's row locked to its end (M1), read on the stale path, where no operation runs", async () => {
@@ -1587,9 +1592,10 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
     });
   });
   it("god_act_view gives each applied act's use state and used_at from god_act_use_state(), the one function use_god_act uses (state audit of T-GOD02-08, M-1)", async () => {
-    // use_god_act selects and updates by the same function
+    // use_god_act updates by the same function, and its check god_act_usable_codes, which approve_god_act calls too, selects by it
     const useDef = (await q<{ d: string }>(`select pg_get_functiondef('use_god_act(uuid,text,text,text,uuid)'::regprocedure) as d`))[0].d;
-    expect(useDef.match(/god_act_use_state\(a\) = 'unused'/g)?.length).toBe(2);
+    const checkDef = (await q<{ d: string }>(`select pg_get_functiondef('god_act_usable_codes(uuid,text,text,text,uuid)'::regprocedure) as d`))[0].d;
+    for (const d of [useDef, checkDef]) expect(d.match(/god_act_use_state\(a\) = 'unused'/g)?.length).toBe(1);
     await withRollback(db, async () => {
       const view = async (act: string) => { const v = await rpc("god_act_view", [act, U.stephen]); return { use_state: v.use_state, used: v.used_at !== null }; };
       const job = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route });

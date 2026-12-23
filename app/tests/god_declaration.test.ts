@@ -621,7 +621,7 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     // grant_god, revoke_god, revoke_direction_token and correct_god_entry left the act path: they are operations whose guards ask
     // god_set_aside (revision v0.29, Q32 A, DEC-507; T-GOD03-02)
     expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "create_direction_token", "god_act_subject_lock",
-      "god_act_view", "god_apply_act", "god_run_operation", "god_subject_digest", "propose_god_act", "use_god_act", "use_god_read_act"]);
+      "god_act_usable_codes", "god_act_view", "god_apply_act", "god_run_operation", "god_subject_digest", "propose_god_act", "use_god_act", "use_god_read_act"]);
     // revision v0.30 (R7; spec REQ-GOD-11): approve_god_act asks god_set_aside for channel:approval_needs_session, and
     // create_direction_token for that code and its 90-day code, each after the call used the act that it names
     const USED_ACT_CODES: Record<string, string[]> = { approve_god_act: ["channel:approval_needs_session"],

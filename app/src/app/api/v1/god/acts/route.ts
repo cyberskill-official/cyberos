@@ -18,6 +18,7 @@
 // database checks its shape and answers 422 `core:input_shape` for another shape (T-GOD03-04).
 // For an act of hand_over_org_admin, god_change or god_delete: 409 `core:owner_lock_busy` when the other writes did not stop in time (T-OWNER01-03):
 // nothing changed, and the person tries again.
+// The same 409 for an act of set_maintenance when the identity was set to run unattended only while this request waited for its locks.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

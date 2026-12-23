@@ -282,7 +282,7 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
  *  stays the operation's, and maintenance_guard's stays its own (DEC-386, DEC-387). grant_god, revoke_god,
  *  revoke_direction_token and correct_god_entry left this list: they are operations whose guards ask god_set_aside (revision
  *  v0.29, Q32 A, DEC-507; T-GOD03-02). tests/god_declaration.test.ts reads their bodies against this list. */
-export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
+export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "god_act_usable_codes", "use_god_read_act", "god_apply_act",
   "god_run_operation", "god_subject_digest", "create_direction_token",
   // revision v0.27.1 (T-CH01-01): the subject lock of approve_god_act and propose_god_act, once (review of 736ca8df8, L-c)
   "god_act_subject_lock"] as const;
