@@ -80,7 +80,8 @@ describe("the discovery screen sends through the shared hook (UI-1)", () => {
     const s = src(...DISC, "Discovery.tsx");
     for (const fn of ["submitAnswer", "queueQuestion", "addAssumption", "setAssumption", "discard", "applyProposal", "keepMine"])
       expect(s, fn).toMatch(new RegExp(`const ${fn} = \\([^)]*\\) => guard\\(async \\(\\) => \\{`));
-    expect(s.match(/await send\(\{/g)).toHaveLength(7);
+    expect(s.match(/await send\(\{/g)).toHaveLength(6);
+    expect(s.match(/await send\(call\)/g)).toHaveLength(2);   // sendApply: the apply, and its one resend (review of 548784a10, M-1)
     expect(s).not.toMatch(/intentRequest|requestId/);
     expect(s.match(/requestId: rid\(\)/g)).toBeNull();
   });

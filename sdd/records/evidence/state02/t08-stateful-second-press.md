@@ -39,11 +39,11 @@ A call is stateful when useAction gives it the page's read id as part of its ver
 | KeyActions (no key) | DELETE /keys | remove_provider_key | No second record: `none` | Not needed: no second record in either case |
 | AdapterSettings `adapter:<name>` | POST /projects/:id/adapters | set_adapter_config | Second record: a new settings version | The same act. The screen shows the new settings version. A real double record |
 | ProfileSettings (no key) | POST /projects/:id/profiles | select_project_profile | No second record: an upsert, or a delete of a row already gone | Not needed: no second record in either case |
-| ContextAndRequest `context-add` | POST /conversations/:id/context | select_context | Second record: a second context row; the AI request sends the material two times | The same act. The list on the screen does not show the first one. A real double record |
+| ContextAndRequest `context-add` | POST /conversations/:id/context | select_context | Second record: a second context row; the AI request sends the material two times | After a refresh without a reload: the same act, and the list on the screen does not show the first one. A real double record. A full reload shows the first row |
 | ContextAndRequest `context-remove:<id>` | DELETE /conversations/:id/context/:id | deselect_context | No second record: answer `removed` | Not needed: no second record in either case |
 | Discovery `assumption:<id>:<status>` | PATCH /assumptions/:id | set_assumption_status | No second record: the same status again | Not needed: no second record in either case |
-| PackageActions `authorization-pause` | POST /packages/:id/authorization | set_authorization | Second record: a second `authorizations` row | The opposite button (resume) |
-| PackageActions `authorization-resume` | POST /packages/:id/authorization | set_authorization | Second record: a second `authorizations` row | The opposite button (pause) |
+| PackageActions `authorization-pause` | POST /packages/:id/authorization | set_authorization | Second record: a second `authorizations` row | The same button, now "Resume external work": a second press records the opposite act |
+| PackageActions `authorization-resume` | POST /packages/:id/authorization | set_authorization | Second record: a second `authorizations` row | The same button, now "Pause external work": a second press records the opposite act |
 | ReviewActions `finding-resolution` | POST /findings/:id/resolutions | resolve_finding | Only when the page read ran before the first act was recorded: misleading refusal 422 `sdd:finding_state`, because the finding is already resolved | "Reopen the finding": the same button sends `reopened`, so a second press reopens the finding and records it |
 | RevisionActions `finding-resolution:<key>` | POST /reviews/:id/findings/:seq/resolutions | resolve_review_finding | Misleading refusal: 422 `sdd:finding_state` | No button |
 | RunnerList `runner-stop:<id>` | POST /runners/:id/stop | set_runner_stop | No second record: `unchanged` | Not needed: no second record in either case |
@@ -52,9 +52,9 @@ A call is stateful when useAction gives it the page's read id as part of its ver
 
 ## Summary
 
-- A second record that is easy to reach (2 calls): context-add and adapter save. After a read that shows the first act, the screen offers the same act again.
-- A second record through the reopen (1 call): ReviewActions finding-resolution. After a read that shows the resolved finding, the same button sends `reopened`, so a second press reopens the finding and records it.
-- Only when the page read ran before the first act was recorded (5 calls): authorization-pause and authorization-resume record a second `authorizations` row; admission-end, attestation-revoke and RevisionActions finding-resolution give a misleading refusal. After a read that shows the first act, these screens offer the opposite button, no button, or do not list the person.
+- A second record that is easy to reach (2 calls): context-add after a refresh without a reload (a full reload shows the first row), and adapter save. After that read, the screen offers the same act again.
+- One button that changes its label (3 calls): authorization-pause, authorization-resume and ReviewActions finding-resolution. After a read that shows the first act, the same button sends the opposite act (resume, pause, `reopened`), so a second press records that opposite act.
+- Only when the page read ran before the first act was recorded (3 calls): admission-end, attestation-revoke and RevisionActions finding-resolution give a misleading refusal. After a read that shows the first act, these screens show no button, or do not list the person.
 - All other calls (27): no second record, and the answer is true.
 
 ## Not checked

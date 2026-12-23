@@ -8,6 +8,7 @@ import Link from "next/link";
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 import { useState } from "react";
 import { api } from "@/ui/api";
+import { readAnswer } from "@/ui/outcomes";
 import { useAction, type ActionCall } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Panel";
@@ -76,7 +77,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
     s.begin(); setStale(null); setDecided(null);
     const r = await act.send({ url: `/api/v1/revisions/${rev.id}/approve`, key: "approve", body: { subjectSha256: subject, overrideId, rationale: gateRationale } });
     if (r.status === 412) {   // stale client: show the current subject, do not substitute
-      const cur = await api(`/api/v1/revisions/${rev.id}/trace`);
+      const cur = readAnswer(await api(`/api/v1/revisions/${rev.id}/trace`));
       setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); s.fail("Not approved: your view is out of date (see below)."); return;
     }
     if (r.status === 409 && !idUsedAgain(r)) { setDecided(r.data); s.fail("Not approved: already decided (see below)."); return; }

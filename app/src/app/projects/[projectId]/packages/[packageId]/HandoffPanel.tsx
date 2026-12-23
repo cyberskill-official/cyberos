@@ -3,6 +3,7 @@
 // agent as ordinary files, continue a chain, and verify before continuing. A handoff grants nothing.
 import { useState } from "react";
 import { api } from "@/ui/api";
+import { readAnswer } from "@/ui/outcomes";
 import { useAction } from "@/ui/announce";
 import { Panel } from "@/ui/Panel";
 import { downloadZip } from "@/ui/zip";
@@ -24,7 +25,7 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
     (r) => `Handoff exported (${r.data.files} files). Download it below.`, { lead: "Not exported: " });
   const download = (id: string) => guard(async () => {
     s.begin();
-    const r = await api(`/api/v1/handoffs/${id}`); if (!r.ok) { s.fail(refusal(r, "Not downloaded: ")); return; }
+    const r = readAnswer(await api(`/api/v1/handoffs/${id}`)); if (!r.ok) { s.fail(refusal(r, "Not downloaded: ")); return; }
     downloadZip(`handoff-${id}`, r.data);   // the ordinary files and manifest.json (REQ-HND-04)
     s.say(<>Downloaded handoff-….zip. <details className="app-inline-block"><summary>file name</summary><code>handoff-{id}.zip</code></details></>);
   });
