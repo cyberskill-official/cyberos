@@ -10,10 +10,16 @@
 --    a project of 40 packages and 100 drafts of 5 KB, bootstrap_load took 838 ms, export_project_archive 741 ms and
 --    import_project_archive 143 ms. A change of the owner behind one of them can be refused, and the person tries again.
 -- 2. maintenance_window_guard(): the maintenance half of the guard. export_snapshot writes nothing and takes only this half.
+--    maintenance_window_check() is its check with no lock, for a check before the first lock (revision v0.38).
 -- 3. maintenance_guard(p_owner_change): both halves. The old form with no argument is dropped, so each call has one form.
 -- 4. god_changes_owner(p_operation): the operations of a GOD act that can change who the owner is.
 -- 5. The functions that take the table lock of the owner ask for the exclusive mode and keep that table lock right after it.
 -- 6. The functions that do not reach the guard first take the owner lock at their start.
+-- 7. An act of set_maintenance takes the window's lock in EXCLUSIVE mode at its start, so that no transaction holds ROW SHARE
+--    before it (revision v0.38).
+-- 8. Five functions make checks with no lock before their first lock (revision v0.38): first_owner, recover_owner,
+--    set_maintenance, approve_god_act and propose_god_act. Such a check only refuses, or answers that nothing changes. The
+--    function makes the check again under its locks before it writes.
 -- The other lines of each body are the ones of the last migration that defines it.
 
 create function owner_lock(p_change boolean default false) returns void
@@ -34,12 +40,10 @@ begin
 end $$;
 revoke all on function owner_lock(boolean) from public, anon, authenticated, service_role;
 
-create function maintenance_window_guard() returns void
+create function maintenance_window_check() returns void
 language plpgsql security definer set search_path = public as $$
 declare w record; a god_acts;
 begin
-  -- ROW SHARE until the caller's transaction ends: set_maintenance's EXCLUSIVE lock waits for this write to finish.
-  lock table maintenance_windows in row share mode;
   select started_at into w from maintenance_windows where ended_at is null;
   if found then
     select * into a from god_acts where id = try_uuid(nullif(current_setting('cyberos.god_act', true), ''));
@@ -47,6 +51,15 @@ begin
     raise exception 'ERR_MAINTENANCE: [core:maintenance] A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it. Recovery in progress since %. The system is read-only until the organization owner ends it.',
       to_char(w.started_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI "UTC"') using errcode = 'P0001';
   end if;
+end $$;
+revoke all on function maintenance_window_check() from public, anon, authenticated, service_role;
+
+create function maintenance_window_guard() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  -- ROW SHARE until the caller's transaction ends: set_maintenance's EXCLUSIVE lock waits for this write to finish.
+  lock table maintenance_windows in row share mode;
+  perform maintenance_window_check();
 end $$;
 revoke all on function maintenance_window_guard() from public, anon, authenticated, service_role;
 
@@ -147,6 +160,12 @@ AS $function$
 declare v_resp jsonb; v_email text; v_reason text; v_id uuid; v_at timestamptz;
         v_conf text := nullif(lower(btrim(coalesce(p_configured_email, ''))), '');
 begin
+  -- the checks with no lock (revision v0.38): almost each sign-in finds that an owner was made, and then it waits for no write
+  perform maintenance_window_check();
+  v_resp := replay(p_request_id, 'first_owner', p_actor); if v_resp is not null then return v_resp; end if;
+  if exists (select 1 from org_admins) or exists (select 1 from installation_decisions where method = 'first-owner') then
+    return jsonb_build_object('status', 'refused', 'reason', 'god:not_owner', 'cause', 'closed');
+  end if;
   perform maintenance_guard(true);
   lock table installation_settings in exclusive mode;   -- one first sign-in at a time: the next one reads the state that this one committed
   v_resp := replay(p_request_id, 'first_owner', p_actor); if v_resp is not null then return v_resp; end if;
@@ -298,6 +317,11 @@ AS $function$
 declare v_resp jsonb; v_email text; v_written text; v_moved uuid; v_own text;
         v_nothing constant jsonb := jsonb_build_object('status', 'nothing');
 begin
+  -- the checks with no lock (revision v0.38): almost no sign-in has an owner recovery that names it, and then it waits for no write
+  perform maintenance_window_check();
+  v_resp := replay(p_request_id, 'recover_owner', p_actor); if v_resp is not null then return v_resp; end if;
+  select email into v_email from owner_recovery_pending();
+  if v_email is null or owner_identity_refusal(p_actor, v_email) is not null then return v_nothing; end if;
   perform maintenance_guard(true);
   lock table installation_settings in exclusive mode;   -- the owner lock: a handover at the same time waits, or this waits for it
   -- the GOD record's lock and the owner row before a users row below, in the order of ADR-015 point 2 (T-OWNER01-03)
@@ -519,7 +543,10 @@ CREATE OR REPLACE FUNCTION public.create_direction_token(p_identity uuid, p_sess
 AS $function$
 declare v_resp jsonb; s service_identities; v_id uuid;
 begin
-  perform owner_lock();   -- before each other lock and each owner check; no maintenance check here, on purpose
+  -- the two locks before each other lock and each owner check, in the order that use_god_act takes them (revision v0.38); no
+  -- maintenance check here, on purpose
+  lock table maintenance_windows in row share mode;
+  perform owner_lock();
   if p_god_act is not null and (p_channel is distinct from 'session' or p_expires_at > direction_token_expiry(now(), 'infinity'::timestamptz)) then
     -- a channel that is not a browser session (REQ-CH-06) and an expiry past 90 days: only a used GOD act named by the call sets
     -- either code aside, once (revision v0.30, R7; spec REQ-GOD-11). The act's holder is the caller, it names the code, and its
@@ -653,7 +680,9 @@ CREATE OR REPLACE FUNCTION public.set_maintenance(p_active boolean, p_reason tex
 AS $function$
 declare v_resp jsonb; w maintenance_windows; v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
 begin
-  -- the two locks before the owner check (T-OWNER01-03): the maintenance window's, then the owner's
+  -- the check with no lock (revision v0.38): a caller who is not the owner is refused at once and stops no write
+  if not is_org_admin(p_actor) then if not god_set_aside('core:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [core:not_owner] only the organization owner starts or ends recovery (DEC-126)' using errcode = 'P0001'; end if; end if;
+  -- the two locks before the owner check that lets the call write (T-OWNER01-03): the maintenance window's, then the owner's
   lock table maintenance_windows in exclusive mode;
   perform owner_lock();
   if not is_org_admin(p_actor) then if not god_set_aside('core:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [core:not_owner] only the organization owner starts or ends recovery (DEC-126)' using errcode = 'P0001'; end if; end if;
@@ -814,7 +843,7 @@ CREATE OR REPLACE FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; a god_acts; op record; v_approver uuid; v_applied jsonb; v_sha text; v_input jsonb; v_state text; v_owner boolean;
+declare v_resp jsonb; a god_acts; op record; v_approver uuid; v_applied jsonb; v_sha text; v_input jsonb; v_state text; v_op text; v_owner boolean; v_window boolean;
 begin
   if p_channel is distinct from 'session' and p_god_act is null then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
@@ -823,11 +852,24 @@ begin
   -- once when the call names no used GOD act. Only a used act named by the call sets the code aside, once (revision v0.30,
   -- R7; spec REQ-GOD-11).
   -- Then the locks in the order of ADR-015 point 2, in one place, on every path that goes on (T-OWNER01-03): the maintenance
-  -- window's, the owner's, the GOD record's. The operation of the act alone gives the mode of the owner lock. It is read before
-  -- the first lock, and it never changes (god_acts_guard). The use of a used act below takes the GOD record's lock in its shared
+  -- window's, the owner's, the GOD record's. The operation of the act alone gives the mode of the first two: EXCLUSIVE of the
+  -- window's lock for set_maintenance, which asks for it when the act applies (revision v0.38). The operation is read before the
+  -- first lock, and it never changes (god_acts_guard). The use of a used act below takes the GOD record's lock in its shared
   -- form, so it comes after the locks (reviews of 50bfeead3, M-1, and of 0693992d5, L-A).
-  v_owner := god_changes_owner((select g.operation from god_acts g where g.id = p_act));
-  lock table maintenance_windows in row share mode;
+  if p_channel is not distinct from 'session' then
+    -- the check with no lock (revision v0.38): a caller who is no party to the act is refused at once and stops no write. An act
+    -- that is not found here is looked for again under the locks. A call that names a used act has no such check: the use of
+    -- that act comes first and needs the locks.
+    v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+    select * into a from god_acts where id = p_act;
+    if found and (p_actor is null or (p_actor is distinct from coalesce(a.directing_user_id, a.holder) and p_actor is distinct from a.holder
+                                      and not is_org_admin(p_actor))) then
+      raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
+    end if;
+  end if;
+  select g.operation into v_op from god_acts g where g.id = p_act;
+  v_owner := god_changes_owner(v_op); v_window := coalesce(v_op = 'set_maintenance', false);
+  if v_window then lock table maintenance_windows in exclusive mode; else lock table maintenance_windows in row share mode; end if;
   perform owner_lock(v_owner);
   if v_owner then lock table installation_settings in exclusive mode; end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));      -- the GOD record's lock (ADR-016 point 3)
@@ -851,9 +893,9 @@ begin
   if p_actor is null or (p_actor is distinct from v_approver and p_actor is distinct from a.holder and not is_org_admin(p_actor)) then
     raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
   end if;
-  -- the act was not there when the mode of the owner lock was chosen: it needs the exclusive mode, which is never asked for after
-  -- the shared mode
-  if god_changes_owner(a.operation) and not v_owner then
+  -- the act was not there when the modes of the locks were chosen: it needs an exclusive mode, which is never asked for after a
+  -- shared mode
+  if (god_changes_owner(a.operation) and not v_owner) or (a.operation = 'set_maintenance' and not v_window) then
     raise exception 'ERR_CONFLICT: [core:owner_lock_busy] All other writes must stop while this runs, and they did not stop in time: nothing changed; try again in a moment' using errcode = 'P0001';
   end if;
   if a.state <> 'proposed' then
@@ -911,10 +953,18 @@ declare v_resp jsonb; op record; v_codes text[]; c text; v_args jsonb := coalesc
         v_sha text; v_kind text; s service_identities; t god_direction_tokens; v_unattended boolean := false; v_statement text;
         v_id uuid; v_ref text; v_granter uuid; v_grant_seq bigint; v_applied jsonb; v_input jsonb; v_fixed jsonb;
         v_table boolean := coalesce(p_subject_kind, '') not in ('installation', 'job_route'); v_cause text; v_state text;
-        v_owner boolean := god_changes_owner(p_operation);
+        v_owner boolean := god_changes_owner(p_operation); v_window boolean;
 begin
-  -- the locks in the order of ADR-015 point 2, for each proposal (T-OWNER01-03); the operation alone gives the mode of the owner lock
-  lock table maintenance_windows in row share mode;
+  -- the check with no lock (revision v0.38): a caller who is not a current GOD holder is refused at once and stops no write
+  v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+  if p_actor is null or not is_current_god(p_actor, p_channel) then
+    raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
+  end if;
+  -- the locks in the order of ADR-015 point 2, for each proposal (T-OWNER01-03); the operation alone gives the mode of the owner
+  -- lock. set_maintenance asks for EXCLUSIVE of the window's lock when it runs, so the path that applies an act of it at once (an
+  -- identity that runs unattended) takes that mode here (revision v0.38). A proposal that waits for its approval runs nothing.
+  v_window := coalesce(p_operation = 'set_maintenance', false) and exists (select 1 from service_identities i where i.user_id = p_actor and i.unattended);
+  if v_window then lock table maintenance_windows in exclusive mode; else lock table maintenance_windows in row share mode; end if;
   perform owner_lock(v_owner);
   if v_owner then lock table installation_settings in exclusive mode; end if;
   perform set_config('cyberos.god_act_fn', 'propose_god_act', true);   -- the act function of this transaction (N6, P3)
@@ -1048,6 +1098,10 @@ begin
     end if;
   elsif p_direction_token_sha256 is not null or p_session_id is not null then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a direction token goes with an act of an agent; a person approves their own act' using errcode = 'P0001';
+  end if;
+  -- the identity did not run unattended when the mode of the window's lock was chosen: EXCLUSIVE is never asked for after ROW SHARE
+  if v_unattended and p_operation = 'set_maintenance' and not v_window then
+    raise exception 'ERR_CONFLICT: [core:owner_lock_busy] All other writes must stop while this runs, and they did not stop in time: nothing changed; try again in a moment' using errcode = 'P0001';
   end if;
   if v_unattended then perform pg_advisory_xact_lock(hashtextextended('god:record', 0)); end if;   -- the GOD record's lock
   -- the holding as it is now, under the lock for an act applied here (review round 1, L1)

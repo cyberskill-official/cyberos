@@ -150,7 +150,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
   });
   it("every [core:<code>] the functions raise is a GOD_CORE_CODES key, its text the declared sentence or the function's own words (review round 1, L3)", () => {
     // the refusals patched by 0147 kept their own words after the code; each is accepted here by name, so a new one is seen
-    const OWN_WORDS = new Set([
+    const OWN_WORDS = [
       "not_owner: not the organization owner",
       "not_owner: only the organization owner adds a catalog entry (U-04)",
       "not_owner: only the organization owner designates the evidence reviewer (DEC-073)",
@@ -159,7 +159,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       "not_owner: only the organization owner runs a recovery import",
       "not_owner: only the organization owner sees the seed load",
       "not_owner: only the organization owner starts or ends recovery (DEC-126)",
-    ]);
+      "not_owner: only the organization owner starts or ends recovery (DEC-126)",   // set_maintenance asks before and under its locks (T-OWNER01-03, revision v0.38)
+    ];
     const written = [...snapshot.matchAll(/\[core:([a-z_]+)\]( ?)((?:[^']|'')*)'/g)].map((m) => ({ code: m[1], spaced: m[2], text: m[3].replace(/''/g, "'") }));
     expect(written.map((w) => w.code)).toEqual(expect.arrayContaining(["not_owner", "not_admitted"]));
     const own: string[] = [];
@@ -883,7 +884,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#15": "god_acts",
       "propose_god_act#16": "god_acts",   // the channel of the operation (revision v0.27.1)
       "propose_god_act#17": "god_acts",
-      "propose_god_act#18": "god_acts",   // a used act of create_direction_token names its expiry (revision v0.30, R7)
+      "propose_god_act#18": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
+      "propose_god_act#19": "god_acts",
       "recover_owner#1": "org_admins",   // the owner recovery moved the address but not the role (revision v0.30, R22)
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it

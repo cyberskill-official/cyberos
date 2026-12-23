@@ -165,12 +165,15 @@ async function functions(): Promise<Fn[]> {
  *  export_snapshot, which writes nothing: its dynamic SQL is a read, so it takes only the maintenance half. */
 const NO_OWNER_LOCK = ["authorize_object_access", "connector_held_job", "export_snapshot", "own_upload", "resolve_paired_credential", "staged_attachment"];
 
+/** The functions that make a check with no lock before their first lock (tasks T-OWNER01-03, revision v0.38). This is the whole list. */
+const CHECK_BEFORE_LOCK = ["approve_god_act", "first_owner", "propose_god_act", "recover_owner", "set_maintenance"];
+
 describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2)", () => {
   it("the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper", () => {
     const f = (name: string, src: string): Fn => ({ name, src, trigger: false, service: true });
     const base = [f("is_org_admin", "select exists (select 1 from org_admins)"), f("owner_lock", "begin perform pg_advisory_xact_lock(1); end"),
       f("maintenance_guard", "begin lock table maintenance_windows in row share mode; perform owner_lock(p); end"), f("helper", "begin return is_org_admin(p); end")];
-    const early = (src: string) => ownerLockReport([...base, f("x", src)]).get("x")!.early.length > 0;
+    const early = (src: string) => { const r = ownerLockReport([...base, f("x", src)]).get("x")!; return r.early.length + r.unlocked.length > 0; };
     expect(early("begin perform maintenance_guard(); if not is_org_admin(p) then raise exception 'x'; end if; end")).toBe(false);
     expect(early("begin perform owner_lock(); select 1 from users for update; end")).toBe(false);
     expect(early("begin if not is_org_admin(p) then raise exception 'x'; end if; perform owner_lock(); end")).toBe(true);
@@ -187,13 +190,19 @@ describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 p
     expect(report("begin perform owner_lock(); perform maintenance_guard(true); end").upgrade).toHaveLength(1);
     expect(report("begin perform maintenance_guard(true); perform owner_lock(); end").upgrade).toEqual([]);
     expect(report("begin perform owner_lock(); lock table maintenance_windows in exclusive mode; end").late).toHaveLength(1);
+    // a check with no lock is not a lock or a write, and EXCLUSIVE of the window's lock never comes after ROW SHARE
+    expect(report("begin if not is_org_admin(p) then raise exception 'x'; end if; perform owner_lock(); end")).toMatchObject({ early: [], unlocked: [expect.any(String)] });
+    expect(report("begin if a then update users set email = 'x'; end if; perform owner_lock(); end")).toMatchObject({ early: [expect.any(String)], unlocked: [] });
+    expect(report("begin lock table maintenance_windows in row share mode; lock table maintenance_windows in exclusive mode; end").upgrade).toHaveLength(1);
+    expect(report("begin if a then lock table maintenance_windows in exclusive mode; else lock table maintenance_windows in row share mode; end if; perform maintenance_guard(); end").upgrade).toEqual([]);
   });
 
-  it("no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path", async () => {
+  it("no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock", async () => {
     const fns = await functions(); const report = ownerLockReport(fns); const writes = writers(fns);
     const roots = [...new Set(fns.filter((f) => f.service && !f.trigger && writes.has(f.name)).map((f) => f.name))];
     expect(roots.length).toBeGreaterThan(100);
     expect(roots.filter((n) => !NO_OWNER_LOCK.includes(n) && report.get(n)!.early.length).map((n) => `${n}: ${report.get(n)!.early[0]}`)).toEqual([]);
+    expect(roots.filter((n) => !NO_OWNER_LOCK.includes(n) && report.get(n)!.unlocked.length).sort()).toEqual(CHECK_BEFORE_LOCK);
     // the functions with no owner lock do not ask if a person is the owner, directly or through a helper. (connector_held_job reads
     // if an agent holds GOD; it makes no act of the owner.)
     const g = callGraph(fns);
@@ -216,9 +225,20 @@ describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 p
 
   it("the maintenance window's lock comes before the owner lock", async () => {
     const report = ownerLockReport(await functions());
-    // create_direction_token has the owner lock first, as the task says, and use_god_act then takes the window's lock. The wait of
-    // the exclusive mode is shorter than the deadlock check, so the three can wait for a moment and no deadlock is reported.
-    expect([...report].filter(([, r]) => r.late.length).map(([n]) => n)).toEqual(["create_direction_token"]);
+    expect([...report].filter(([, r]) => r.late.length).map(([n, r]) => `${n}: ${r.late[0]}`)).toEqual([]);
+  });
+
+  it("each function that applies a GOD act takes the window's lock in EXCLUSIVE mode at its start for an act of set_maintenance", async () => {
+    const fns = await functions();
+    const src = (n: string) => fns.find((f) => f.name === n)!.src.replace(/--.*$/gm, "");
+    expect(fns.filter((f) => /lock table maintenance_windows in exclusive mode/i.test(f.src.replace(/--.*$/gm, ""))).map((f) => f.name).sort())
+      .toEqual(["approve_god_act", "end_maintenance_for_owner_recovery", "propose_god_act", "set_maintenance"]);   // the second is an operator's, and it is its first lock
+    const g = callGraph(fns);
+    expect([...g].filter(([, c]) => c.has("god_apply_act")).map(([n]) => n).sort()).toEqual(["approve_god_act", "propose_god_act"]);
+    for (const n of ["approve_god_act", "propose_god_act"]) {
+      expect(src(n), n).toMatch(/v_window := coalesce\((?:v_op|p_operation) = 'set_maintenance', false\)[^;]*;\s+if v_window then lock table maintenance_windows in exclusive mode; else lock table maintenance_windows in row share mode; end if;\s+perform owner_lock\(v_owner\);/);
+      expect(src(n), n).toMatch(/'set_maintenance' and not v_window/);
+    }
   });
 
   it("only a handover, a GOD change and a GOD delete can write who the owner is; each act of them takes the exclusive mode", async () => {
@@ -336,6 +356,65 @@ async function retried(c: Call, on: Session): Promise<Settled> {
   }
 }
 
+/** set_maintenance by `s`, and the end of an open window. */
+const windowCall = (s: string, on: boolean): Call => ({ what: "set_maintenance", sql: sql("set_maintenance", 4), args: [on, "lock test", s, rid()] });
+const endWindow = async (s: string) => { if ((await q(`select 1 from maintenance_windows where ended_at is null`)).rows.length) await run(windowCall(s, false)); };
+/** A proposed act of set_maintenance: the call that approves it. */
+const windowAct = async (holder: string) => proposed(holder, "set_maintenance", ["core:not_owner"], "installation",
+  (await q(`select god_installation_id()::text as i`)).rows[0].i as string, { p_active: true, p_reason: "lock test" });
+/** The proposal of set_maintenance by an identity that runs unattended, which applies at once. */
+async function unattendedWindow(s: string): Promise<Call> {
+  const answerable = await person("lock.answerable"); const far = new Date(Date.now() + 86_400_000).toISOString();
+  const { identity_id: id } = (await q(sql("register_service_identity", 7), [`lock-${rid().slice(0, 8)}`, answerable, true, far, hex(), s, rid()])).rows[0].r as { identity_id: string };
+  await q(sql("grant_god", 5), [id, "Standing statement: the test identity may start a maintenance window.", s, rid(), "session"]);
+  const inst = (await q(`select god_installation_id()::text as i`)).rows[0].i as string;
+  const a = JSON.stringify({ p_active: true, p_reason: "lock test" });
+  const sha = (await q(`select god_act_subject_sha256('set_maintenance', 'installation', $1, god_operation_input('set_maintenance', $2::jsonb, $1)) as d`, [inst, a])).rows[0].d;
+  return { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner"]), "installation", inst, sha, a, null, null, id, rid()] };
+}
+const WINDOW_ACTS: Record<string, (s: string, holder: string) => Promise<Call>> = {
+  "an approved act of set_maintenance": (_s, holder) => windowAct(holder),
+  "an act of set_maintenance that applies at its proposal": (s) => unattendedWindow(s),
+};
+const signIn = (who: string): Call[] => [{ what: "recover_owner", sql: sql("recover_owner", 2), args: [who, rid()] },
+  { what: "first_owner", sql: sql("first_owner", 3), args: [who, rid(), null] }];
+/** Each caller that the checks with no lock answer (revision v0.38), with the answer. */
+async function noWait(s: string, holder: string): Promise<{ call: Call; answer: Record<string, unknown> | RegExp }[]> {
+  const who = await person("lock.stranger"); const change = await CHANGES["a GOD change of the owner row"](s, holder);
+  const [recover, first] = signIn(who);
+  const prop: Call = { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["god_delete", JSON.stringify(["C-26"]), "users", s, "0".repeat(64), "{}", null, null, who, rid()] };
+  return [
+    { call: recover, answer: { status: "nothing" } },
+    { call: first, answer: { status: "refused", reason: "god:not_owner", cause: "closed" } },
+    { call: windowCall(who, true), answer: /^ERR_FORBIDDEN: \[core:not_owner\]/ },
+    { call: { ...change, args: [change.args[0], change.args[1], who, rid()] }, answer: /^ERR_NOT_FOUND: \[god:not_act_party\]/ },
+    { call: prop, answer: /^ERR_FORBIDDEN: \[god:not_god_holder\]/ },
+  ];
+}
+
+describe("AC-64 the checks with no lock (revision v0.38), in one session", () => {
+  it("each answers as it does under the locks, writes nothing and stores no answer; a call with nothing to refuse goes on", async () => {
+    const { s, holder } = await ownerAndHolder(); const calls = await noWait(s, holder);
+    const stored = async () => (await q(`select count(*)::int as n from request_log`)).rows[0].n;
+    const before = await world(); const n = await stored();
+    for (const { call, answer } of calls) {
+      if (answer instanceof RegExp) await expect(run(call), call.what).rejects.toThrow(answer); else expect(await run(call), call.what).toEqual(answer);
+    }
+    expect(await world()).toEqual(before); expect(await stored()).toBe(n);
+  });
+  it("a maintenance window refuses a sign-in with core:maintenance before the other answers, as it does under the locks", async () => {
+    const { s } = await ownerAndHolder(); const who = await person("lock.window");
+    expect(await run(windowCall(s, true))).toMatchObject({ status: "set" });
+    try { for (const c of signIn(who)) await expect(run(c), c.what).rejects.toThrow(/^ERR_MAINTENANCE: \[core:maintenance\]/); }
+    finally { await endWindow(s); }
+  });
+  it.each(Object.entries(WINDOW_ACTS))("%s is applied, and the window opens", async (_name, make) => {
+    const { s, holder } = await ownerAndHolder(); const a = await make(s, holder);
+    try { expect(await run(a)).toMatchObject({ status: "applied" }); expect((await q(`select 1 from maintenance_windows where ended_at is null`)).rows).toHaveLength(1); }
+    finally { await endWindow(s); }
+  });
+});
+
 describe.skipIf(!REMOTE)("AC-64 the owner lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session)", () => {
   for (const [name, change] of Object.entries(CHANGES)) {
     it(`${name} that holds the lock: each act waits for it, no deadlock, and an act of the former owner is refused after it`, async () => {
@@ -416,6 +495,38 @@ describe.skipIf(!REMOTE)("AC-64 the owner lock on two sessions (NOT RUN without 
         // done before the handover, or refused after it
         if (!r.ok) expect(r.e.message, a.what).toMatch(a.refused ?? /never/);
       }
+    });
+  }, 180_000);
+});
+
+describe.skipIf(!REMOTE)("AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session)", () => {
+  it.each(Object.entries(WINDOW_ACTS))("%s and a writer that waits for the GOD record's lock: the act waits for the writer, no deadlock", async (_name, make) => {
+    const { s, holder } = await ownerAndHolder(); const a = await make(s, holder);
+    const grant: Call = { what: "grant_god", sql: sql("grant_god", 3), args: [await person("lock.grant"), s, rid()] };
+    try {
+      await withSessions(state.db!, 3, async ([gate, approver, writer]) => {
+        await gate.query("begin"); await gate.query(`select pg_advisory_xact_lock(hashtextextended('god:record', 0))`);
+        const pw = settle(grant, writer); await blockedOn(writer, gate, "the grant to wait for the GOD record's lock");
+        const pa = settle(a, approver); await blockedOn(approver, writer, "the act to wait for the grant at the window's lock");
+        await gate.query("commit");
+        const [rw, ra] = [await pw, await pa];
+        expect(rw.ok, rw.ok ? "" : rw.e.message).toBe(true); expect(ra.ok, ra.ok ? "" : ra.e.message).toBe(true);
+        if (ra.ok) expect(ra.r).toMatchObject({ status: "applied" });
+      });
+    } finally { await endWindow(s); }
+  }, 180_000);
+
+  it("a sign-in with nothing to change and a caller with no right wait for no long writing function", async () => {
+    const { s, holder } = await ownerAndHolder(); const calls = await noWait(s, holder);
+    await withSessions(state.db!, 2, async ([long, other]) => {
+      await long.query("begin"); await run(memberAct(), long);   // a write that does not end
+      await other.query("set lock_timeout = '50ms'");             // a wait for a lock ends as an error
+      for (const { call, answer } of calls) {
+        const r = await settle(call, other);
+        if (answer instanceof RegExp) { expect(r.ok, call.what).toBe(false); if (!r.ok) expect(r.e.message, call.what).toMatch(answer); }
+        else expect(r, call.what).toEqual({ ok: true, r: answer });
+      }
+      await long.query("commit");
     });
   }, 180_000);
 });

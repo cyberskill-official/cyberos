@@ -61,7 +61,8 @@ const writeFunctions = async () => (await db.query<{ proname: string; sig: strin
     and p.prosrc ~* $1
   order by 1, 2`, [WRITES])).rows;
 /** The guard's forms (T-OWNER01-03): maintenance_guard(true) also asks for the exclusive mode of the owner lock, and
- *  maintenance_window_guard() is the maintenance half alone, which export_snapshot calls.
+ *  maintenance_window_guard() is the maintenance half alone, which export_snapshot calls. first_owner and recover_owner make the
+ *  same check with no lock first, maintenance_window_check(), and call maintenance_guard(true) after it (revision v0.38).
  *  The guard is the first statement: the body's first `begin`, preceded only by a declare section, is followed by the call. A
  *  function that takes the channel checks the channel first, as its only statement before the guard: it refuses a credential
  *  before anything else, and writes nothing (REQ-CH-06, ADR-017 point 4; T-CH01-01). The sweep calls it with the channel
@@ -70,7 +71,8 @@ const writeFunctions = async () => (await db.query<{ proname: string; sig: strin
 const CHANNEL_CHECK = String.raw`if p_channel is distinct from 'session'(?: and not god_set_aside\('god:session_only', '[a-z_]+', [a-z_():]+\))? then\s+raise exception '[^']*(?:''[^']*)*' using errcode = 'P0001';\s+end if;\s+`;
 const guardFirst = (src: string) => {
   const i = src.search(/\bbegin\b/i);
-  return i >= 0 && /^\s*($|declare\b)/i.test(src.slice(0, i)) && new RegExp(`^begin\\s+(${CHANNEL_CHECK})?perform (?:maintenance_guard\\((?:true)?\\)|maintenance_window_guard\\(\\));`, "i").test(src.slice(i));
+  if (/^begin\s+perform maintenance_window_check\(\);/i.test(src.slice(i).replace(/--.*$/gm, "")) && !/\bperform maintenance_guard\(true\);/.test(src)) return false;
+  return i >= 0 && /^\s*($|declare\b)/i.test(src.slice(0, i)) && new RegExp(`^begin\\s+(${CHANNEL_CHECK})?perform (?:maintenance_guard\\((?:true)?\\)|maintenance_window_guard\\(\\)|maintenance_window_check\\(\\));`, "i").test(src.slice(i).replace(/--.*$/gm, ""));
 };
 
 beforeAll(async () => {
