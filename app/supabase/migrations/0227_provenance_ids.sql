@@ -6,7 +6,8 @@
 -- revision_view  as migration 0218, but each resolution of a review finding has its id. can_resolve reads
 --                finding_resolver_refusals (in this file): a person who is not a current member does not resolve.
 --                raiser_can_resolve (new) is true when the raiser of the finding may resolve it now. It reads the same
---                function with the raiser as the actor. The function runs one time for each different raiser.
+--                function with the raiser as the actor. For each different raiser, the function runs two times: one time for the
+--                reader (can_resolve) and one time for the raiser (raiser_can_resolve).
 -- delivery_view  as its last definition, but each declaration and each review of a version has its id. can_resolve as in
 --                revision_view, one call for each different raiser.
 -- finding_resolver_refusals, resolve_review_finding, resolve_finding (blocking-count-reader; DEC-248 clause 2): one function
@@ -122,14 +123,14 @@ begin
     'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', rv.id, 'reviewer_id', rv.reviewer_id, 'reviewer_email', (select email from users where id = rv.reviewer_id), 'examined', rv.examined, 'findings', rv.findings, 'blocking_count', rv.blocking_count, 'subject_sha256', rv.subject_sha256, 'at', rv.created_at,
         -- 0083 (REQ-J03-06): the review's findings, each with its resolution and whether this viewer may resolve it
         'items', coalesce((select jsonb_agg(jsonb_build_object('seq', f.seq, 'severity', f.severity, 'text', f.body,
-                   'can_resolve', cr.can_resolve,   -- the one rule (finding_resolver_refusals), once for each different raiser
+                   'can_resolve', cr.can_resolve,   -- the one rule (finding_resolver_refusals), for each different raiser
                    'raiser_can_resolve', cr.raiser_can_resolve,   -- whether the raiser may resolve it now (the same rule, the raiser as actor)
                    'resolution', (select jsonb_build_object('id', x.id, 'text', x.resolution, 'by', (select email from users where id = x.actor_id), 'at', x.created_at)
                                     from review_finding_resolutions x where x.review_id = rv.id and x.seq = f.seq)) order by f.seq)
                    from review_findings_of(rv.id) f), '[]'::jsonb)) order by rv.created_at) from reviews rv
         join (select d.reviewer_id, cardinality(finding_resolver_refusals(v_project, d.reviewer_id, p_actor)) = 0 as can_resolve,
                      cardinality(finding_resolver_refusals(v_project, d.reviewer_id, d.reviewer_id)) = 0 as raiser_can_resolve
-                from (select distinct x.reviewer_id from reviews x where x.revision_id = p_revision) d offset 0) cr   -- offset 0: one call for each raiser
+                from (select distinct x.reviewer_id from reviews x where x.revision_id = p_revision) d offset 0) cr   -- offset 0: two calls for each raiser, one for the reader and one for the raiser
           on cr.reviewer_id is not distinct from rv.reviewer_id
        where rv.revision_id = p_revision), '[]'::jsonb),
     'decisions', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'gate', gate, 'verdict', verdict, 'actor_id', actor_id, 'actor_email', (select u.email from users u where u.id = decisions.actor_id), 'decided_at', decided_at, 'subject_sha256', subject_sha256, 'override_id', override_id, 'override', decision_override(id), 'rationale', rationale,
