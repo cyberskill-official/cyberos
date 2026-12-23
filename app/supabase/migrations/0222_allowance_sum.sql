@@ -4,9 +4,8 @@
 -- allowance_sum(p_period text, p_statuses text[]) returns numeric
 --          the sum of amount_usd of the period's reservations in the statuses given, or 0 when there is none. It is the one
 --          calculation of the reserved and the settled amount (DEC-248 clause 2). It is granted to service_role, the role of its
---          present readers. The server reads the reserved amount after it ends a job that it cannot send. Today
---          answerWithoutKeks in app/src/domain/providers/index.ts reads allowance_reservations page by page. That caller changes
---          to this function after batch N2b merges.
+--          present readers. The server reads the reserved amount after it ends a job that it cannot send:
+--          answerWithoutKeks in app/src/domain/providers/index.ts reads it too.
 -- allowance_status, reserve_allowance, shared_ai_budget_reached
 --          as before, but each reads its sums from allowance_sum. request_inference answers allowance_status. So its reserved
 --          amount comes from the same function.
