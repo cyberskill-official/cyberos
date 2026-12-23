@@ -128,11 +128,11 @@ const VALUE_CODES = new Set(["22P02", "22007", "22008", "22003", "22P05"]);   //
  *  - a value that the database cannot read (VALUE_CODES: for example a path id that is no UUID or a malformed time) is a malformed
  *    value: 422 `core:input_shape` (REC-AUDIT-005 domain-1#2). Another data exception (SQLSTATE class 22, for example a division
  *    by zero) is a fault of the server: the route layer answers 500 and logs it;
- *  - a second insert of one request id (request_log_pkey) means that the first call with that id still runs. The second call wrote
+ *  - a second insert of one request id (request_log_pkey, or god_acts_request_id_key for a proposal of a GOD act) means that the first call with that id still runs. The second call wrote
  *    nothing. A retry gets the stored answer: 503 `core:request_in_progress` (REC-AUDIT-005 db-discovery-ai-4#2). */
 function untaggedRefusal(message: string, code: string | undefined): DomainError | null {
   if (VALUE_CODES.has(code ?? "")) return new DomainError("UNPROCESSABLE", "[core:input_shape] a value in the request is malformed");
-  return message.includes("request_log_pkey") ? serviceRefusal("core:request_in_progress") : null;
+  return /"(request_log_pkey|god_acts_request_id_key)"/.test(message) ? serviceRefusal("core:request_in_progress") : null;
 }
 
 /** Map Postgres raise-exception messages from the transition functions to domain errors. Only ERR_-tagged messages are client

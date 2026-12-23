@@ -206,6 +206,23 @@ describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 p
     // no path has the owner lock without the window's lock here, so nothing is late
     expect(of(`begin if a then perform maintenance_guard(); end if; ${mode("row share")} end`)).toMatchObject({ late: [], upgrade: [] });
     expect(of(`begin if a then perform owner_lock(); return; end if; ${mode("exclusive")} end`)).toMatchObject({ late: [], upgrade: [] });
+    // labels, the second round of a loop, exit and continue (review of 02ea85ec9, L-1)
+    const loop = (body: string, rest = "") => of(`begin for r in select 1 loop ${body} end loop; ${rest} end`);
+    const write = "insert into users values (1);";
+    expect(of(`begin <<l>> for r in select 1 loop perform helper(); end loop; ${write} end`).early).toHaveLength(1);
+    expect(of(`begin <<l>> for r in select 1 loop perform helper(); end loop l; ${write} end`).early).toHaveLength(1);
+    expect(loop(`if a then ${mode("row share")} end if; perform owner_lock();`).late).toHaveLength(1);
+    expect(loop("if a then perform owner_lock(true); end if; perform owner_lock();").upgrade).toHaveLength(1);
+    expect(of(`begin loop exit when a; perform maintenance_guard(); end loop; ${write} end`).early).toHaveLength(1);
+    expect(of(`begin loop if a then exit; end if; perform maintenance_guard(); end loop; ${write} end`).early).toHaveLength(1);
+    expect(of(`begin loop perform maintenance_guard(); exit when a; end loop; ${write} end`)).toMatchObject({ early: [], late: [], upgrade: [] });
+    expect(loop(`if a then continue; end if; perform maintenance_guard(); ${write}`).early).toEqual([]);
+    expect(loop("if a then continue; end if; perform maintenance_guard();", write).early).toHaveLength(1);
+    expect(of(`begin <<l>> begin if a then exit l; end if; perform maintenance_guard(); end; ${write} end`).early).toHaveLength(1);
+    expect(of(`begin <<l>> declare v int; begin if a then exit l; end if; raise exception 'x'; end l; perform maintenance_guard(); ${write} end`).early).toEqual([]);
+    // a body that the reader cannot read to its last word is an error, never a pass
+    for (const src of [`begin null; end x; end; ${write} end`, "begin if a then null; end; end", "begin loop null; end if; end", "begin exit x; end", "begin null;"])
+      expect(() => of(src), src).toThrow(/^the path reader cannot read x: /);
   });
 
   it("no database function that writes takes a lock, writes or reads the owner before the owner lock, on any path; only the five functions of the list check with no lock", async () => {
@@ -588,6 +605,40 @@ describe.skipIf(!REMOTE)("AC-64 the window's lock and the checks with no lock on
       expect(await p).toEqual({ ok: true, r: { status: "nothing" } });
     });
     expect(await owner()).toBe(s);
+  }, 180_000);
+
+  it("one approval by a bearer, sent two times: the second waits for the first and gets the stored answer", async () => {
+    const { holder } = await ownerAndHolder(); const a = await windowAct(holder); const c = byBearer(a, holder, await usedAct(holder, a));
+    try { await withSessions(state.db!, 2, async ([first, second]) => {
+      await first.query("begin"); expect(await run(c, first)).toMatchObject({ status: "applied" });
+      const p = settle(c, second); await blockedOn(second, first, "the second copy to wait for the first");
+      await first.query("commit");
+      expect(await p).toMatchObject({ ok: true, r: { status: "applied", act_id: a.args[0] } });
+    }); } finally { await endWindow((await owner())!); }
+  }, 180_000);
+  it("two uses of one act at once: the first uses it, the second waits and is refused", async () => {
+    const { holder } = await ownerAndHolder(); const a = await windowAct(holder); const used = await usedAct(holder, a);
+    const use: Call = { what: "use_god_act", sql: sql("use_god_act", 5), args: [used, "approve_god_act", "god_acts", a.args[0], holder] };
+    await withSessions(state.db!, 2, async ([first, second]) => {
+      await first.query("begin"); expect(await run(use, first)).toEqual(["channel:approval_needs_session"]);
+      const p = settle(use, second); await blockedOn(second, first, "the second use to wait for the first");
+      await first.query("commit");
+      const r = await p; expect(r.ok).toBe(false); if (!r.ok) expect(r.e.message).toMatch(/^ERR_FORBIDDEN: \[god:act_not_usable\]/);
+    });
+  }, 180_000);
+  it("one proposal, sent two times at once: the second waits, then the application answers that the request runs, and the next copy gets the stored answer", async () => {
+    const { holder } = await ownerAndHolder(); const inst = (await q(`select god_installation_id()::text as i`)).rows[0].i as string;
+    const args = JSON.stringify({ p_active: true, p_reason: "lock test" });
+    const sha = (await q(`select god_act_subject_sha256('set_maintenance', 'installation', $1, god_operation_input('set_maintenance', $2::jsonb, $1)) as d`, [inst, args])).rows[0].d;
+    const c: Call = { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner"]), "installation", inst, sha, args, null, null, holder, rid()] };
+    await withSessions(state.db!, 2, async ([first, second]) => {
+      await first.query("begin"); const done = await run(c, first); expect(done).toMatchObject({ status: "proposed" });
+      const p = settle(c, second); await blockedOn(second, first, "the second copy to wait for the first");
+      await first.query("commit");
+      const r = await p; expect(r.ok).toBe(false);
+      if (!r.ok) expect(fromPostgres(r.e)).toMatchObject({ code: "UNAVAILABLE", status: 503, reason: "core:request_in_progress" });
+      expect(await run(c, second)).toEqual(done);
+    });
   }, 180_000);
 
   it("a sign-in with nothing to change and a caller with no right wait for no long writing function", async () => {

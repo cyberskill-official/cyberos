@@ -38,7 +38,7 @@ describe("untagged database errors are 500 without the raw text (audit4-F038)", 
     expect(JSON.stringify(r.body)).not.toMatch(/uuid|abc/);   // no database text
   });
   it("a second call with a request id that still runs is 503 core:request_in_progress (REC-AUDIT-005 db-discovery-ai-4#2)", () => {
-    expect(fromPostgres({ code: "23505", message: 'duplicate key value violates unique constraint "request_log_pkey"' }))
+    for (const key of ["request_log_pkey", "god_acts_request_id_key"]) expect(fromPostgres({ code: "23505", message: `duplicate key value violates unique constraint "${key}"` }), key)
       .toMatchObject({ code: "UNAVAILABLE", status: 503, reason: "core:request_in_progress" });
     for (const [c, s] of Object.entries(SERVICE_CODES)) expect(refusalSentence({ ok: false, status: 503, data: { error: "UNAVAILABLE", reason: c, message: serviceRefusal(c as ServiceCode).message } })).toBe(
       c === "core:request_in_progress" ? s : `${s.slice(0, -1)}; try again later.`);   // plain words, no code, one remedy

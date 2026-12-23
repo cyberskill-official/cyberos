@@ -8,7 +8,10 @@
 //
 // Limits: it does not follow dynamic SQL. An `execute` counts as a write, except one that gives its answer to a variable or a loop and whose
 // text has no word that writes or locks. A trigger is not followed: the statement that fires it is a write, which already needs the
-// owner lock.
+// owner lock. A `case` expression and `and` are read as if each part runs, so a lock in a part that does not run counts as taken: take
+// a lock only in a statement of its own.
+//
+// The reader throws an error when it ends before the last word of a body, so a form that it does not know never passes in silence.
 
 /** One database function: its name, its body and the names of the functions that exist. */
 export type Fn = { name: string; src: string; trigger: boolean; service: boolean };
@@ -101,15 +104,16 @@ export function ownerLockReport(fns: Fn[]): Map<string, Report> {
     let st: State = [start];
     const at = (n: number) => t[n]?.v;
     const near = () => t.slice(i, i + 8).map((x) => x.v).join(" ");
-    const need = (what: string) => { if (st.some((p) => p.owner === "none")) r.early.push(`${what}: ${near()}`); };
-    const check = (what: string) => { if (st.some((p) => p.owner === "none")) r.unlocked.push(`${what}: ${near()}`); };
+    const add = (kind: keyof Report, what: string) => { if (!r[kind].includes(what)) r[kind].push(what); };   // a loop body is read more than once
+    const need = (what: string) => { if (st.some((p) => p.owner === "none")) add("early", `${what}: ${near()}`); };
+    const check = (what: string) => { if (st.some((p) => p.owner === "none")) add("unlocked", `${what}: ${near()}`); };
     const ask = (mode: Mode) => {
-      if (mode === "exclusive" && st.some((p) => p.owner === "shared")) r.upgrade.push(near());
+      if (mode === "exclusive" && st.some((p) => p.owner === "shared")) add("upgrade", near());
       st = all(st.map((p) => ({ ...p, owner: p.owner === "exclusive" ? "exclusive" : mode })));
     };
     const window = (mode: Mode = "shared") => {
-      if (st.some((p) => p.owner !== "none" && p.maint === "none")) r.late.push(near());
-      if (mode === "exclusive" && st.some((p) => p.maint === "shared")) r.upgrade.push(near());
+      if (st.some((p) => p.owner !== "none" && p.maint === "none")) add("late", near());
+      if (mode === "exclusive" && st.some((p) => p.maint === "shared")) add("upgrade", near());
       st = all(st.map((p) => ({ ...p, maint: p.maint === "exclusive" ? "exclusive" : mode })));
     };
 
@@ -140,7 +144,7 @@ export function ownerLockReport(fns: Fn[]): Map<string, Report> {
         const each = st.map((p) => summary(w!, p));
         for (const kind of ["early", "unlocked", "upgrade", "late"] as const) {
           const first = each.flatMap((x) => x[kind])[0];
-          if (first) r[kind].push(`${w} -> ${first}`);
+          if (first) add(kind, `${w} -> ${first}`);
         }
         st = all(...each.map((x) => x.exit));
       }
@@ -157,13 +161,35 @@ export function ownerLockReport(fns: Fn[]): Map<string, Report> {
         event();
       }
     }
+    const stop = (why: string): never => { throw new Error(`the path reader cannot read ${self}: ${why} at word ${i} of ${t.length}: ${near()}`); };
+    /** The end of a block: `end`, its kind, its label, the mark. */
+    function close(kind?: "if" | "loop" | "case") {
+      if (at(i) !== "end") stop("no end of a block"); i++;
+      if (kind) { if (at(i) !== kind) stop(`no end ${kind}`); i++; }
+      if (t[i]?.k === "word") i++;
+      if (at(i) === ";") i++; else if (i < t.length) stop("no mark after an end");
+    }
+    /** The blocks and loops around the statement: where `exit` and `continue` go. */
+    type Scope = { label?: string; loop: boolean; exits: State[]; next: State[] };
+    const scopes: Scope[] = [];
     /** Statements up to one of the words that end the list. */
     function block(ends: string[]) {
       while (i < t.length && !ends.includes(at(i)!)) statement();
     }
     function statement() {
+      let label: string | undefined;
+      if (at(i) === "<" && at(i + 1) === "<") { label = at(i + 2); i += 5; }   // <<label>>
       const w = at(i);
       if (w === ";") { i++; return; }
+      if (w === "exit" || w === "continue") {
+        i++; const name = at(i) !== "when" && at(i) !== ";" ? at(i++) : undefined;
+        const to = scopes.findLast((x) => (name ? x.label === name : x.loop)) ?? stop(`no block for ${w}`);
+        const always = at(i) === ";";
+        text([";"]); i++;
+        to[w === "exit" ? "exits" : "next"].push(st);
+        if (always) st = [];
+        return;
+      }
       if (w === "if") {
         i++; text(["then"]); i++;
         let before = st; const outs: State[] = [];
@@ -172,27 +198,40 @@ export function ownerLockReport(fns: Fn[]): Map<string, Report> {
         while (at(i) === "elsif" || at(i) === "elseif") { st = before; i++; text(["then"]); i++; before = st; block(["elsif", "elseif", "else", "end"]); outs.push(st); }
         if (at(i) === "else") { last = true; i++; st = before; block(["end"]); outs.push(st); }
         if (!last) outs.push(before);
-        i += 3;   // end if ;
+        close("if");
         st = all(...outs);
         return;
       }
       if (w === "for" || w === "while" || w === "foreach" || w === "loop") {
-        if (w !== "loop") { i++; text(["loop"]); }
-        i++; const before = st;
-        block(["end"]); i += 3;   // end loop ;
-        st = w === "loop" && st.length ? st : all(before, st);   // a loop with a condition can run no time
+        const scope: Scope = { label, loop: true, exits: [], next: [] };
+        if (w === "for" || w === "foreach") { i++; text(["loop"]); }   // read one time, before the first round
+        const from = i; let entry = st; let after: State;
+        // the body is read again from the state at its end, until no round starts with other locks
+        for (;;) {
+          i = from; st = entry; scope.exits = []; scope.next = [];
+          if (w === "while") { i++; text(["loop"]); }
+          after = w === "loop" ? [] : st;   // a loop with a condition can end before a round; another loop ends only at an exit
+          i++; scopes.push(scope); block(["end"]); scopes.pop();
+          const next = all(entry, st, ...scope.next);
+          if (next.length === entry.length) break;
+          entry = next;
+        }
+        close("loop");
+        st = all(after, ...scope.exits);
         return;
       }
-      if (w === "begin") {
-        i++; const before = st;
-        block(["exception", "end"]);
+      if (w === "declare") text(["begin"]);
+      if (at(i) === "begin") {
+        i++; const before = st; const scope: Scope = { label, loop: false, exits: [], next: [] };
+        scopes.push(scope); block(["exception", "end"]);
         if (at(i) === "exception") {
           const outs: State[] = [st];
           i++;
           while (at(i) === "when") { st = before; i++; text(["then"]); i++; block(["when", "end"]); outs.push(st); }
           st = all(...outs);
         }
-        i += 2;   // end ;
+        scopes.pop(); close();
+        st = all(st, ...scope.exits);
         return;
       }
       if (w === "return" && at(i + 1) !== "query" && at(i + 1) !== "next") { i++; text([";"]); i++; returns.push(st); st = []; return; }
@@ -204,12 +243,12 @@ export function ownerLockReport(fns: Fn[]): Map<string, Report> {
           st = before; block(["when", "else", "end"]); outs.push(st);
         }
         if (!last) outs.push(before);
-        i += 3; st = all(...outs); return;
+        close("case"); st = all(...outs); return;
       }
       text([";"]); i++;
     }
     const body = i; i = 0;
-    if (at(body) === "begin") { text(["begin"]); i = body; statement(); } else text([]);   // the declare part runs first; a function in SQL is one text
+    if (at(body) === "begin") { text(["begin"]); i = body; statement(); if (i < t.length) stop("the reader ended"); } else text([]);   // the declare part runs first; a function in SQL is one text
     returns.push(st);
     return { ...r, exit: all(...returns) };
   }

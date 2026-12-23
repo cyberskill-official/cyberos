@@ -768,7 +768,6 @@ begin
   -- the GOD record's lock in its shared form, so a use and a grant, a revocation or an approval, which take it whole, follow one
   -- another (review round 8, A-L6)
   perform pg_advisory_xact_lock_shared(hashtextextended('god:record', 0));
-  perform 1 from god_acts where id = p_act for update;   -- before the check, so that of two uses at once the second finds the act used
   v_codes := god_act_usable_codes(p_act, p_operation, p_subject_kind, p_subject_id, p_actor);
   perform set_config('cyberos.god_act_fn', 'use_god_act', true);   -- the act function of this transaction (N6, P3)
   update god_acts a set used_at = now(), used_txid = txid_current()
