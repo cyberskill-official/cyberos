@@ -252,7 +252,7 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
     // the first one is the primary act of the approver, and of the person who raised them, who gives no verdict (REQ-UI-03 (3))
     expect(await screen(r, U.stephen, 2)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 2 });
     expect(await screen(r, U.demo, 2)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 2 });
-    expect(primaryAction("revision", "member", "ready, a blocking finding that you raised is open")).toBe("Resolve the finding");
+    expect(primaryAction("revision", "member", "ready, or a draft whose readiness checks are overridden, and a blocking finding that you raised is open")).toBe("Resolve the finding");
     await q("resolve_review_finding", [rv, 1, "tests added", U.demo, rid()]);
     expect(await screen(r, U.outsider, 1)).toEqual({ primary: [], ask: ask(1), resolves: 0 });
     await q("resolve_review_finding", [rv, 2, "plan added", U.stephen, rid()]);
@@ -303,7 +303,9 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
   it("the screen selects the findings that stop Gate 1 by blocks_gate1 only", () => {
     const src = readFileSync(join(__dirname, "../../src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx"), "utf8");
     expect(src).toContain("const openItems = v.reviews.flatMap((r) => r.items.filter((f) => f.blocks_gate1).map(");
-    expect(src).not.toMatch(/f\.severity\s*[!=]==/);
+    // the only use of the severity of a finding is its display; a comparison in any order, or a destructured field, is a copy
+    expect(src).toContain("f.severity.replace(");
+    expect(src.replaceAll("f.severity.replace(", "")).not.toMatch(/\.\s*severity\b|\[\s*["'`]severity|\bseverity\s*[,}]/);
   });
   // review L-1 of 4ce620677: resolve_review_finding has no condition on the status, so the screen offers it wherever Gate 1 can be decided
   it.each([["complete", content, "Mark ready for plan approval (Gate 1)"], ["with readiness blockers", JSON.stringify({ policy_version: "p1" }), "Write a new revision"]])(
@@ -322,6 +324,11 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
       expect(primaries(html).some((x) => APPROVE.test(x)) || primaries(html).some((x) => /^Approve this plan .* citing the override/.test(x))).toBe((await verdict(r, person, override)) === "approved");
       return { primary: primaries(html), ask: /<p>(\d+ unresolved blocking[^<]*)<\/p>/.exec(html)?.[1] ?? null, resolves: html.split(">Resolve the finding</button>").length - 1 }; };
     expect(await verdict(r, U.stephen, override)).toContain("[C-10]");
+    // help's table names the draft with the ready revision for these acts (review L-2 of b5fdd5bfc; REQ-DAY-07)
+    const when = "ready, or a draft whose readiness checks are overridden";
+    expect(primaryAction("revision", "project approver", `${when}, and a blocking finding is open`)).toBe("Resolve the finding");
+    expect(primaryAction("revision", "member", `${when}, and a blocking finding that you raised is open`)).toBe("Resolve the finding");
+    expect(primaryAction("revision", "project approver", when)).toBe("Approve this plan");
     for (const person of [U.stephen, U.demo]) expect(await seen(person)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 1 });
     expect(await seen(OTHER)).toEqual({ primary: [memberAct], ask: ask(1), resolves: 0 });
     await q("resolve_review_finding", [rv, 1, "tests added", U.stephen, rid()]);

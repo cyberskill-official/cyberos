@@ -101,7 +101,7 @@ describe("work-queue kinds (REQ-J01-06)", () => {
     expect(QUEUE_KINDS.paused.act).toBe(STAGES.paused.action);
     expect(QUEUE_KINDS.blocked.act).toBe("Resolve the blocking findings");
     expect(primaryAction("package", "project approver", "external work is paused, on the Work tab")).toBe(QUEUE_KINDS.paused.act);
-    expect(primaryAction("revision", "project approver", "ready, a blocking finding is open")).toBe("Resolve the finding");
+    expect(primaryAction("revision", "project approver", "ready, or a draft whose readiness checks are overridden, and a blocking finding is open")).toBe("Resolve the finding");
   });
   it("one sentence: the act first, then the subject, the project and since when", () => {
     expect(queueSentence("decide", { subject: "revision 2 of Billing", project: "Pilot", since: "19 Nov 2026, 18:00 GMT+7" }))
@@ -118,7 +118,7 @@ describe("primary actions (REQ-UI-04)", () => {
     const screens = Object.keys(every) as Screen[];
     expect(screens.filter((s) => !PRIMARY_ACTIONS.some((r) => r.screen === s))).toEqual([]);
     expect(primaryAction("organization", "organization owner", "nobody waits")).toBeNull();
-    expect(primaryAction("revision", "project approver", "ready")).toBe("Approve this plan");
+    expect(primaryAction("revision", "project approver", "ready, or a draft whose readiness checks are overridden")).toBe("Approve this plan");
     expect(() => primaryAction("revision", "anyone", "ready")).toThrow(/no primary action declared/);
   });
 });

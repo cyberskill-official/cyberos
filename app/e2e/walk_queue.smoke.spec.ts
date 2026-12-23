@@ -14,7 +14,7 @@ import { PRIMARY_ACTIONS, QUEUE_KINDS, type QueueKind, type Screen, type Viewer 
 type YourTurn = { [K in QueueKind]: (typeof QUEUE_KINDS)[K]["group"] extends "your turn" ? K : never }[QueueKind];
 /** Where each item lands: the PRIMARY_ACTIONS row of that screen, viewer and state, and the control the screen marks for it. */
 const LANDS: Record<YourTurn, { row: [Screen, Viewer, string]; control: RegExp }> = {
-  decide: { row: ["revision", "project approver", "ready"], control: /^Approve this plan .+ \(Gate 1\)$/ },
+  decide: { row: ["revision", "project approver", "ready, or a draft whose readiness checks are overridden"], control: /^Approve this plan .+ \(Gate 1\)$/ },
   accept: { row: ["delivery", "project approver", "nothing blocks"], control: /^Accept this delivery$/ },
   assess: { row: ["delivery", "evidence reviewer", "an assessment or proof is open"], control: /^Record the assessment of AC-1$/ },
   proof: { row: ["delivery", "evidence reviewer", "an assessment or proof is open"], control: /^Record proof$/ },
@@ -28,7 +28,7 @@ const LANDS: Record<YourTurn, { row: [Screen, Viewer, string]; control: RegExp }
   admission: { row: ["organization", "organization owner", "a person waits for admission"], control: /^Admit this person$/ },   // T-DAY01-09 (DEC-314, Q5)
   // revision v0.35 (DEC-541): the project approver resumes the paused work, and resolves the finding that stops the gate
   paused: { row: ["package", "project approver", "external work is paused, on the Work tab"], control: /^Resume external work$/ },
-  blocked: { row: ["revision", "project approver", "ready, a blocking finding is open"], control: /^Resolve the finding$/ },
+  blocked: { row: ["revision", "project approver", "ready, or a draft whose readiness checks are overridden, and a blocking finding is open"], control: /^Resolve the finding$/ },
   // an override act that waits for its approver's approval lands on its statement (revision v0.26.8, T-GOD02-09)
   god_act: { row: ["statement", "approver of the act", "the act waits for your approval"], control: /^Approve this statement and run the act$/ },
 };
