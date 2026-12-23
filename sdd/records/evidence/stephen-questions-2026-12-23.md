@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-550)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-551)
 
-This file gives sixteen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives seventeen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -202,3 +202,19 @@ Options:
 - Thêm ngoại lệ cho đúng dòng này: Công cụ chỉ cho phép đúng một lần sửa này, khớp chính xác nội dung trước và sau. Lợi: địa chỉ không còn trong bản hiện tại. Hại: thêm một PR nguy hiểm cần bạn approve, và lịch sử vẫn giữ địa chỉ.
 
 Answer: Thêm ngoại lệ cho đúng dòng này
+
+One more AskUserQuestion call of the same session (13:51 +07) asked the Gate 1 question of revision v0.37. It follows in the same form; its UTC times are on 2026-12-23.
+
+## AskUserQuestion toolu_017o5iKbkKouKZEDHzdaVYuh: shown 13:51:42, answered 13:52:30 +07 (06:51:42 and 06:52:30 UTC)
+
+### Question (Gate 1 v0.37): DEC-551
+
+Gate 1 cho bản sửa đổi v0.37 (gói tại commit bca1f7e45; review độc lập: 0 lỗi nặng, 0 lỗi vừa, 1 lỗi nhỏ là một câu trong chính câu hỏi này, đã sửa ở đây). Bản này ghi sáu câu trả lời của bạn sáng nay và sửa vài chỗ văn bản chưa khớp với mã. Người dùng sẽ thấy: (1) Khi bạn ngừng một tài khoản agent hoặc thu quyền GOD, các việc AI đang chờ mà không thể chạy được nữa kết thúc ngay và trả lại ngân sách. Lý do mới "quyền GOD đã bị thu lại" chỉ hiện cho việc của tài khoản agent. Với một người, chỉ các việc trong dự án mà người đó không còn là thành viên mới kết thúc; việc trong dự án của chính họ giữ nguyên. Vậy với người, phương án bạn chọn làm thêm rất ít so với phương án đề xuất. Khi khôi phục chủ, việc đang chờ vẫn hết hạn như cũ. (2) Khi đang bàn giao hoặc khôi phục chủ, mọi việc ghi dữ liệu chờ một lát, nên chủ cũ không làm thêm được việc nào sau đó. Nếu một việc dài (ví dụ nhập một dự án từ file lưu trữ) đang chạy, việc bàn giao hoặc khôi phục chủ có thể bị từ chối với lời mời thử lại. Khi dùng GOD sửa hoặc xoá thẳng dữ liệu, việc ghi của mọi người chờ đến khi việc đó xong, và việc đó cũng có thể bị từ chối với lời mời thử lại; các việc GOD khác không làm ai chờ thêm so với hôm nay. (3) Chỉ người vận hành, bằng mật khẩu cơ sở dữ liệu, xác nhận được một chỗ đứt của nhật ký quyết định; sau đó một cảnh báo có thể lặp lại mỗi đêm. (4) Bản kế hoạch đã lỗi thời không có nút chính. (5) Nếu một biểu mẫu đã sửa được gửi lại mà lần đầu đã lưu, hệ thống từ chối, nói điều đã lưu và mời tải lại trang. (6) Có hai PR nguy hiểm cần bạn approve. Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: ngân sách AI không bị giữ vô ích; chủ cũ không làm thêm được việc nào sau khi bàn giao. Hại: hai PR nguy hiểm chờ bạn approve; người dùng đôi khi phải tải lại trang và nhập lại; mọi việc ghi chờ một lát khi đổi chủ và khi dùng GOD sửa hoặc xoá thẳng dữ liệu.
+- Yêu cầu sửa: Lợi: bạn đổi được một điểm trước khi xây, ví dụ cách xử lý việc chờ của một người. Hại: thêm một vòng soạn và review; trong lúc đó các lỗi trên vẫn còn.
+- Từ chối: Lợi: không có thay đổi cơ sở dữ liệu nào. Hại: các câu trả lời sáng nay chưa có hiệu lực; văn bản vẫn chưa khớp với mã ở các chỗ đã nêu.
+
+Answer: Duyệt (Recommended)

@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-550)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-551)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 352 quy tắc, 5 bảo mật, 150 ghi nhận, 43 kỹ thuật nội bộ. 225 mục còn hiệu lực, 199 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 352 quy tắc, 5 bảo mật, 151 ghi nhận, 43 kỹ thuật nội bộ. 225 mục còn hiệu lực, 200 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3581,6 +3581,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Công cụ kiểm tra sổ quyết định cho phép đúng một lần sửa dòng DEC-058, khớp chính xác nội dung trước và sau. Công cụ chỉ ghi mã băm SHA-256 của hai nội dung, không bao giờ ghi địa chỉ. Mọi sửa đổi khác trên một dòng đã merge vẫn bị chặn. Đây là phương án bạn chọn, không phải phương án đề xuất (đề xuất là để nguyên và đóng mục).
 - Rủi ro: thêm một PR nguy hiểm cần bạn approve; một ngoại lệ trong công cụ kiểm tra là chỗ mà một thay đổi sau có thể nới rộng; lịch sử kho mã vẫn giữ địa chỉ.
 - Nếu muốn đổi: Ghi một DEC mới trước PR công cụ kế tiếp. Lợi: không phải sửa công cụ. Hại: địa chỉ vẫn hiện ở một dòng.
+- Nên xem lại: không
+
+### DEC-551 - Gate 1 duyệt bản sửa đổi v0.37
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.37 đưa vào văn bản sáu câu trả lời của bạn sáng 23/12 (DEC-548) và sửa vài chỗ văn bản chưa khớp với mã. Review độc lập chạy qua tám bản. Lần review cuối còn một lỗi nhỏ, nằm trong chính câu hỏi Gate 1, và câu hỏi bạn đọc đã có bản sửa. Câu hỏi nêu sáu điều người dùng sẽ thấy, trong đó có điểm: với một người, phương án bạn chọn làm thêm rất ít so với phương án đề xuất. Câu hỏi không kể riêng từng lựa chọn của người phân tích trong mục 6 của bản kê; các lựa chọn đó nằm trong gói bạn duyệt.
+- Đã quyết: Ngày 23/12 lúc 13:52, bạn duyệt Gate 1 trên commit bca1f7e45 (chế độ một người), nên spec v0.46, plan v0.51 và tasks v0.51 có hiệu lực. Còn năm việc xây: T-GOD03-11 và T-OWNER01-03 (hai PR nguy hiểm có migration, cần bạn approve, lệnh đẩy lên production cần bạn cho phép riêng), T-PLAN02-10 sau đợt D2, T-PILOT01-13 sau phần xây của v0.36, và T-STATE02-08 sau bản sửa cho mã yêu cầu dùng lại.
+- Rủi ro: mọi việc ghi chờ một lát khi đổi chủ và khi dùng GOD sửa hoặc xoá thẳng dữ liệu; người dùng đôi khi phải tải lại trang và nhập lại; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
