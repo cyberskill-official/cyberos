@@ -45,18 +45,28 @@ The archive (ADR-009 Decision 1):
   licence-notice.md        docs/releases/licence-notice.md, or until Stephen's terms are recorded (T-DIST01-11) a
                            placeholder that grants nothing
   release.json             every other file with its SHA-256 and size, the version, the schema version, the commit
-The build refuses: a path outside the allow-list; anything from sdd/records/, an approved-subject file, an .env file, a
-.git or .vercel directory, wherever it sits and in any case; a special file, symlink or hard link in the application
-output; a CyberSkill value from the deny-list in any file, also UTF-16, escaped, gzip-compressed or base64-encoded (a
-Supabase key's payload included), and any Supabase service-role key; a known private mail or postal address in any file,
-and any other mail address in one of our own files (address_refusal); a file of the checkout that only a local exclude rule
-hides (clean_checkout); a missing installer or operator guide, unless
---candidate N (release candidate N of the version, DEC-247: release.json says candidate true and candidate_number N; for
-CyberSkill's own and test installations only, DEC-245). Signing
+The build refuses:
+  - A path outside the allow-list.
+  - Anything from sdd/records/, an approved-subject file, an .env file, a .git or .vercel directory, at each place and in
+    each case.
+  - A special file, symlink or hard link in the application output.
+  - A CyberSkill value from the deny-list in any file, also UTF-16, escaped, gzip-compressed or base64-encoded. The
+    payload of a Supabase key is included.
+  - A Supabase service-role key.
+  - A known private mail or postal address in any file, and any other mail address in one of our own files
+    (address_refusal).
+  - A file of the checkout that only a local exclude rule hides (clean_checkout).
+  - A missing installer or operator guide, unless --candidate N is given. N is the number of the release candidate of the
+    version (DEC-247), and release.json then says candidate true and candidate_number N. A candidate is only for
+    CyberSkill's own installations and test installations (DEC-245).
+Signing
 is the workflow's step, by the kit's procedure: ssh-keygen -Y sign -n sdd-release with a key held in a protected
 environment. Standard library only.
-The value checks do not find a value that is encoded two times, a value in UTF-32, or a mail address on a domain with
-letters outside ASCII.
+The value checks do not find:
+  - A value that is encoded two times, or a value in UTF-32 or quoted-printable.
+  - A mail address on a domain with letters outside ASCII.
+  - A postal address with a tag or a named reference such as &nbsp; between its words, or with a space in its house number.
+  - An unknown mail address in a short run of text (less than 16 characters) in a binary file.
 """
 import argparse, base64, gzip, hashlib, io, json, os, posixpath, re, subprocess, sys, tarfile, unicodedata, zlib
 from datetime import datetime, timezone
@@ -113,7 +123,8 @@ DENY = (b"cyberskill", b"cyberskill.world", b"ykjpbrmkqikzgddcccir", b"prkbpllel
 NAMED = ("licence-notice.md", "release-notes.md", "guide/operator.md")
 # The private addresses that no release may carry (DEC-540 Q3, pr367-review-lows), in every file, NAMED ones included. The
 # repository is public, so each is held only as a salted SHA-256 (deny_digest). `deny-hash` prints the entry for an address.
-# A person who guesses an address can confirm it with the hash. This risk is accepted, because the lists are short.
+# The hash does not keep an address secret: a program that tries many street names or mail names can find it in a short
+# time. Put only an address that is already public on these lists. Never add a home address.
 DENY_SALT = b"sdd-release deny v1\0"
 # Each entry is (WORDS, digest): the house number and the street name, as WORDS words (deny_words). The comparison starts at
 # a word with a digit. A Vietnamese street-type word (STREET_TYPES) directly after the house number is left out, and the
@@ -129,7 +140,7 @@ DENY_MAIL_SHA256 = ("0afe22b165ab977107e5f070a42257a73bdc52e6cdbeea17bfccb3fc3e1
 # (MAIL_SAMPLES). In a file of a third-party package (third_party) only the known addresses are refused. DEC-540 Q3 says that
 # the author addresses of open-source libraries must not stop a release. A refusal names the domain only, never the whole
 # address, because the build log is public.
-MAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@((?:[A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63})\b")
+MAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@((?:[A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63})(?![A-Za-z0-9])")
 MAIL_EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")
 MAIL_EXAMPLE_SUFFIXES = (".example", ".test", ".invalid", ".localhost")
 # The sample addresses that a bundled library prints in its own documentation comments, each allowed only in a document
@@ -146,8 +157,15 @@ PRINTABLE = re.compile(rb"[\t\n\r\x20-\x7e]{16,}")
 
 
 def third_party(name):
-    """True for a file of a third-party package: a path under a node_modules directory, a traced file included."""
-    return "node_modules" in name.split("/")
+    """True for a file of a third-party package: a path under a node_modules directory of the traced files or of a function.
+    A folder with that name at another place, and our own packages (@cyberskill/), are not third-party."""
+    return (name.startswith(("app-files/", "app/functions/")) and "node_modules" in name.split("/")
+            and "/node_modules/@cyberskill/" not in name)
+
+
+def known_mail(address):
+    """True when `address` is on the list of known mail addresses, also with a mark such as the _ of Markdown before it."""
+    return any(deny_digest("mail", a) in DENY_MAIL_SHA256 for a in {address, address.lstrip("._%+-")})
 
 
 def mail_refusal(text):
@@ -183,7 +201,7 @@ def address_refusal(data, own=True):
     """The refusal, with its code, of the first address in the text `data` that a release may not carry, or None: a known
     mail or postal address, and in one of our own files (`own`) an unknown mail address too. Never the whole address."""
     text = data.decode("utf-8", "ignore")
-    known = next((m.group(1).lower() for m in MAIL.finditer(text) if deny_digest("mail", m.group(0)) in DENY_MAIL_SHA256), None)
+    known = next((m.group(1).lower() for m in MAIL.finditer(text) if known_mail(m.group(0))), None)
     if known: return f"[sdd-release:mail_address] a known private mail address at {known} (hashed deny list)"
     if own:
         try: data.decode("utf-8")
@@ -236,12 +254,14 @@ def path_refusal(path):
 
 # the escapes a value can hide behind: \\u{...}, \\uXXXX, \\xXX, %XX, and an HTML numeric character reference in hex
 # (&#x2e;) or in decimal (&#46;), with or without its ";" (pr367-review-lows), and the named references of the two
-# characters that a mail address needs (&commat; and &period;, the last group)
-_ESC = re.compile(rb"\\u\{0*([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})|&#[xX]0*([0-9a-fA-F]{1,6});?|&#0*([0-9]{1,7});?|&(commat|period);")
+# characters that a mail address needs (&commat; and &period;), and an escaped line break, tab or other space (\\n), which
+# comes directly before a word in the text of a script
+_ESC = re.compile(rb"\\u\{0*([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})|&#[xX]0*([0-9a-fA-F]{1,6});?|&#0*([0-9]{1,7});?|&(commat|period);|\\([bfnrtv])")
 
 
 def _unescape(m):
     g = m.groups()
+    if g[7] is not None: return b" "
     if g[6] is not None: return b"@" if g[6] == b"commat" else b"."
     cp = int(g[5], 10) if g[5] is not None else int(next(x for x in g[:5] if x is not None), 16)
     return chr(cp).encode("utf-8", "ignore") if cp <= 0x10FFFF and not 0xD800 <= cp <= 0xDFFF else b""
@@ -873,7 +893,7 @@ def main(argv=None):
     for k in ("--tar", "--project"): u.add_argument(k, required=True)
     v = sub.add_parser("verify")
     for k in ("--archive", "--signature", "--signer"): v.add_argument(k, required=True)
-    h = sub.add_parser("deny-hash", help="print the deny-list entry of a known address (the address itself is never stored)")
+    h = sub.add_parser("deny-hash", help="print the deny-list entry of an address that is already public (never a home address)")
     one = h.add_mutually_exclusive_group(required=True); one.add_argument("--postal"); one.add_argument("--mail")
     a = ap.parse_args(argv)
     if a.cmd == "deny-hash" and a.mail is not None:

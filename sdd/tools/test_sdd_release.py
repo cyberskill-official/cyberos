@@ -215,6 +215,27 @@ class Builder(unittest.TestCase):
                     with self.subTest(known=name, doc=doc):
                         why = sdd_release.value_refusal(data, doc) or ""
                         self.assertIn("a known private mail address at mail-host.net", why); self.assertNotIn("person", why.lower())
+        # an escaped line break or tab directly before an address: "\\n12B ..." in the text of a script (review 2 of D1, M-3)
+        with mock.patch.object(sdd_release, "DENY_POSTAL_SHA256", (postal,)), \
+                mock.patch.object(sdd_release, "DENY_MAIL_SHA256", (sdd_release.deny_digest("mail", "person@mail-host.net"),)):
+            for esc in ("\\n", "\\r", "\\t", "\\r\\n", "\\f", "\\v", "\\b"):
+                for text, code in ((f'"Floor 1{esc}12B Example Road Dong Da"', "[sdd-release:postal_address]"),
+                                   (f'"by{esc}person@mail-host.net"', "[sdd-release:mail_address] a known")):
+                    for doc in (lib, "app/static/a.js"):
+                        with self.subTest(esc=esc, doc=doc, code=code): self.assertIn(code if doc == lib else code.split()[0], sdd_release.value_refusal(text.encode(), doc) or "")
+            for text in ("_person@mail-host.net_", "*person@mail-host.net*", "person@mail-host.net\u0111", "person@mail-host.net-"):
+                with self.subTest(known=text): self.assertIn("a known", sdd_release.value_refusal(text.encode(), lib) or "")
+        # the end of an address: an underscore (Markdown emphasis), a hyphen or a letter outside ASCII (review 2 of D1, L-7)
+        for text in ("_someone@mail-host.net_", "someone@mail-host.net-", "someone@mail-host.net\u0111"):
+            with self.subTest(end=text): self.assertIn("at mail-host.net", sdd_release.value_refusal(text.encode(), "guide/operator.md") or "")
+        self.assertIsNone(sdd_release.value_refusal(b"pkg@mail-host.v2", "app/static/a.js"))
+        # a folder named node_modules in our own part of the archive, or our own package, is not third-party (review 2 of D1, L-3)
+        for name, other in ((lib, True), ("app/functions/a.func/node_modules/next/x.js", True), ("app/static/node_modules/x.js", False),
+                            ("installer/node_modules/a.mjs", False), ("app-files/node_modules/@cyberskill/design/x.js", False),
+                            ("app-files/app/lib/a.js", False), ("app-files/node_modules/a/node_modules/b/x.js", True)):
+            with self.subTest(name=name):
+                self.assertEqual(sdd_release.third_party(name), other)
+                self.assertEqual(sdd_release.value_refusal(b"by someone@mail-host.net", name) is None, other)
         # the refusal of a file starts with the code and names the file, not a CyberSkill value (DEC-540 Q4)
         with self.assertRaises(sdd_release.ReleaseError) as e: sdd_release.check({"app/static/a.js": (b"someone@mail-host.net", False)})
         self.assertRegex(str(e.exception), r"^\[sdd-release:mail_address\] app/static/a\.js carries a mail address at mail-host\.net \(")
