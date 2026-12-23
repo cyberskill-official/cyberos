@@ -19,7 +19,8 @@ const n = async (sql: string, p: unknown[] = []) => (await q<{ n: number }>(`sel
 const cloud = async () => (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256, enabled) values ($1, 'cloud:anthropic', 'cloud', 'm', repeat('a', 64), true) returning id`, [`c-${randomUUID()}`]))[0].id;
 /** S allows member keys for the profile (set_member_keys, 0115, with the statement's current SHA-256). */
 const allow = async (p: string) => q(`select set_member_keys($1, true, encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex'), $2, gen_random_uuid())`, [p, U.stephen]);
-const save = (body: unknown, url?: string) => res(Keys.POST(req("POST", body, url)));
+// the route's own address: a key is saved only in a request whose hash left the key out (KEY_ROUTE_FIELDS, migration 0230)
+const save = (body: unknown, url = "http://test.local/api/v1/keys") => res(Keys.POST(req("POST", body, url)));
 const remove = (body: unknown, url?: string) => res(Keys.DELETE(req("DELETE", body, url)));
 const counts = async () => [await n("provider_keys"), await n("provider_key_events")];
 const rows = async (p: string) => q(`select id, owner_user, ciphertext, nonce, state from provider_keys where profile_id = $1 order by owner_user`, [p]);

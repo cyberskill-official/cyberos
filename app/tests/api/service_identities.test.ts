@@ -50,9 +50,9 @@ const credentials: string[] = [];   // every credential the suite saw: none may 
 const lines: string[] = [];
 const spies: Array<ReturnType<typeof vi.spyOn>> = [];
 
-async function registerOne(name = `agent ${randomUUID().slice(0, 8)}`, o: { unattended?: boolean; requestId?: string } = {}) {
+async function registerOne(name = `agent ${randomUUID().slice(0, 8)}`, o: { unattended?: boolean; requestId?: string; expiresAt?: string } = {}) {
   as(U.stephen);
-  const r = await res(register(post({ name, answerableUserId: U.stephen, unattended: o.unattended ?? false, expiresAt: later(), requestId: o.requestId ?? randomUUID() })));
+  const r = await res(register(post({ name, answerableUserId: U.stephen, unattended: o.unattended ?? false, expiresAt: o.expiresAt ?? later(), requestId: o.requestId ?? randomUUID() })));
   if (r.body?.credential) credentials.push(r.body.credential);
   return r;
 }
@@ -72,13 +72,13 @@ afterAll(() => { for (const s of spies) s.mockRestore(); });
 
 describe("S registers, rotates and retires an identity; the credential is shown once (REQ-GOD-02)", () => {
   it("registration answers 201 with the credential once; the same request again answers without it", async () => {
-    const requestId = randomUUID();
-    const r = await registerOne("registered agent", { requestId });
+    const requestId = randomUUID(); const expiresAt = later();   // a retry sends the same body (migration 0230)
+    const r = await registerOne("registered agent", { requestId, expiresAt });
     expect(r.status).toBe(201);
     expect(r.body).toMatchObject({ status: "registered", name: "registered agent", unattended: false });
     expect(isCredentialShaped(r.body.credential)).toBe(true);
     expect(r.body.credential_sha256).toBeUndefined();   // the answer carries the credential once, never its digest
-    const again = await registerOne("registered agent", { requestId });
+    const again = await registerOne("registered agent", { requestId, expiresAt });
     expect(again.body).toMatchObject({ status: "registered", identity_id: r.body.identity_id, credential: null });
   });
   it("anyone but S is refused 403 `god:not_owner` (never set aside, T-GOD02-04a review round 1, H3); an expiry not in the future is 422", async () => {

@@ -5,6 +5,7 @@
 import { stringToBase64URL } from "@supabase/ssr";
 import { asRole, open, seed, U, type Db } from "../db";
 import { withChannel } from "../../src/db/channel";
+import { withRequestHash } from "../../src/db/requestHash";
 
 export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>>;
   signedUploads: Map<string, { upsert?: boolean } | undefined>; blobTypes: Map<string, string>;
@@ -98,14 +99,17 @@ function fakeClient(rls = false) {
         try { return { data: (await asCaller(() => state.db!.query<{ r: unknown }>(`select to_jsonb(t) as r from ${call} t`, keys.map((k) => args[k])))).rows.map((x) => x.r), error: null }; }   // JSON values: a time as text
         catch (e) { return { data: null, error: { message: (e as Error).message } }; }
       }
-      const sql = `select ${call} as r`;
+      // the headers of the call, as PostgREST gives them to SQL: set in the statement of this call only (set_config local), with
+      // the hash of the write request that runs now or none, so no value is left for the next call (migration 0230)
+      const headers = JSON.stringify(Object.fromEntries(withRequestHash(new Headers())));
+      const sql = `with h as materialized (select set_config('request.headers', $${keys.length + 1}, true) as s) select ${call} as r from h`;
       // PostgREST gives a JSON array to a parameter of an array type (text[], uuid[]) as that array, and any other object as JSON.
       // The fake does the same: it asks the catalog which named parameters of the function are of an array type.
       const arrays = keys.some((k) => Array.isArray(args[k])) ? new Set((await state.db!.query<{ n: string }>(
         `select a.n from pg_proc p, unnest(p.proargnames[1:p.pronargs], p.proargtypes::oid[]) a(n, t) join pg_type ty on ty.oid = a.t
           where p.proname = $1 and p.pronamespace = 'public'::regnamespace and ty.typcategory = 'A'`, [fn])).rows.map((x) => x.n)) : new Set<string>();
       const vals = keys.map((k) => { const v = args[k]; return arrays.has(k) ? v : v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
-      try { const r = await asCaller(() => state.db!.query<{ r: unknown }>(sql, vals)); return { data: r.rows[0]?.r ?? null, error: null }; }
+      try { const r = await asCaller(() => state.db!.query<{ r: unknown }>(sql, [...vals, headers])); return { data: r.rows[0]?.r ?? null, error: null }; }
       catch (e) { return { data: null, error: { message: (e as Error).message, code: (e as { code?: string }).code } }; }   // PostgREST answers the SQLSTATE as `code`
     },
     storage: { from: (bucket: string) => ({
