@@ -39,6 +39,13 @@ describe("the team package's texts read as the walks read a screen", () => {
       UNCOUNTED_PROOF_TEXT.lead, ...Object.values(UNCOUNTED_PROOF_TEXT.reasons),
     ];
     expect(all.flatMap((t) => text(t).map((p) => `${p} in "${t}"`))).toEqual([]);
+    // team01-wording-lows L-5: every entry of the text maps, not only the hand-listed ones; a function is called with names and
+    // with numbers for each of its parameters, so a text added later is read too
+    const every = [CASE_TEXT, STATEMENT_TEXT, LABEL_TEXT, UNCOUNTED_PROOF_TEXT.reasons].flatMap((m) => Object.values(m as Record<string, unknown>)).flatMap((v) =>
+      typeof v === "string" ? [v] : typeof v === "function" ? [v(...Array(v.length).fill("ann@example.test")), v(...Array(v.length).fill(2))] as string[] : []);
+    const entries = [CASE_TEXT, STATEMENT_TEXT, LABEL_TEXT, UNCOUNTED_PROOF_TEXT.reasons].reduce((n, m) => n + Object.keys(m).length, 0);
+    expect(every.length).toBeGreaterThanOrEqual(entries);   // each entry gave at least one text
+    expect(every.flatMap((t) => text(t).map((p) => `${p} in "${t}"`))).toEqual([]);
   });
 
   it("the database: every [team:…] sentence and the team blockers and refusals the gate and the delivery screen show", () => {
@@ -70,6 +77,9 @@ describe("the team package's texts read as the walks read a screen", () => {
     for (const page of ["capabilities/page.tsx", "packages/[packageId]/revisions/[revisionId]/page.tsx"]) {
       const src = readFileSync(fileURLToPath(new URL(`../../src/app/projects/[projectId]/${page}`, import.meta.url)), "utf8");
       expect(src, page).toContain('"trace_label_names"'); expect(src, page).toMatch(/<TraceView [^>]*names=\{/);
+      // the names passed are the names read, not an empty object (team01-wording-lows)
+      expect(src, page).not.toMatch(/names=\{\{\}\}/);
+      expect(src, page).toMatch(page.startsWith("capabilities") ? /names=\{\(\(\) => \{ const n = traceNames\.get/ : /names=\{"data" in trNames \? trNames\.data : \{\}\}/);
     }
   });
 

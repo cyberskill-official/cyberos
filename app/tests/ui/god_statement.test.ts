@@ -127,6 +127,8 @@ describe("the statement screen (PGlite)", () => {
     // the project's name, then the line's own ": " outside any name, then the members: in the statement's order
     expect(part4).toContain(`the current members of the project ${span(hebrewProject)}: `);
     expect(at[0]).toBeLessThan(Math.min(at[1], at[2]));
+    // the members in the stored line's order, relative to each other too (review round 13, L-c)
+    expect(at[1] < at[2]).toBe(names.indexOf(hebrewMember) < names.indexOf(lookalike));
     // the lookalike name whole inside one span: its comma and its quote-like characters never split it
     expect(part4.match(/<span data-statement-name="true">/g)!.length).toBe(names.length);
     expect(html).not.toContain("This statement lacks");
@@ -156,6 +158,8 @@ describe("the statement screen (PGlite)", () => {
         const html = unescape(await page(act.act_id));
         for (const n of inside) expect(html).toContain(span(n));
         expect(html).toContain(`Holder: ${span(names.holder)}</li>`);
+        // the approver of a person's own act is the holder: the second name of "Who acts", in its own span (review round 13, L-b)
+        expect(html).toContain(`Approver: ${span(names.holder)}</li>`);
         const text = html.replace(/<[^>]+>/g, "");
         for (const l of stored(act.statement)) expect(text).toContain(l);
         expect(html).not.toContain("This statement lacks");
@@ -200,6 +204,10 @@ describe("the statement screen (PGlite)", () => {
     const at = GOD_STATEMENT_PARTS.map((t) => html.indexOf(`data-statement-part="${t}"`));
     expect(at.every((i) => i > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
+    // the five parts are the screen's only sections (h2): who acts is part of the statement's head (structure rule, N2 e2e run)
+    expect([...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1])).toEqual([...GOD_STATEMENT_PARTS]);
+    expect(html).toContain('<p id="who-acts"><strong>Who acts</strong></p><ul aria-labelledby="who-acts">');
+    expect(html).not.toMatch(/<section[^>]*who-acts/);   // plain lines of the head, no box (review L-5)
     for (const p of statementSections(act.statement).parts) for (const l of p.lines) expect(html.replace(/<[^>]+>/g, "")).toContain(l.replace(/^- /, ""));
     expect(html).toContain(`<code data-shown-value="subject to approve" data-statement-digest="true">${act.statement_sha256}</code>`);
     expect(html).toContain(`data-act-state="proposed"`);

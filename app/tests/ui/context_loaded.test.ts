@@ -11,7 +11,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
-import { applyCall, Discovery } from "@/app/projects/[projectId]/discovery/[conversationId]/Discovery";
+import { applyCall, Discovery, keepsLoaded, loadedToApply } from "@/app/projects/[projectId]/discovery/[conversationId]/Discovery";
 import { POST as applyRoute } from "@/app/api/v1/proposals/[proposalId]/apply/route";
 import { POST as discardRoute } from "@/app/api/v1/proposals/[proposalId]/discard/route";
 import { POST as proposeRoute } from "@/app/api/v1/conversations/[conversationId]/proposals/route";
@@ -87,6 +87,12 @@ describe("the discovery page offers every stored AI proposal, and applying one e
   it("a loaded AI proposal is applied by its own id with the edited text and ends applied; a manual one is proposed first", async () => {
     expect(applyCall("p-ai", { intent: "edited" })).toEqual({ propose: false, proposalId: "p-ai", body: { content: { intent: "edited" } } });
     expect(applyCall(null, { intent: "typed" })).toEqual({ propose: true, proposalId: null, body: {} });
+    // sm-h3 review: which id the apply sends, and when the loaded id is dropped, as the component decides them
+    expect(loadedToApply("p-ai", [{ id: "p-x" }, { id: "p-ai" }])).toBe("p-ai");
+    expect(loadedToApply("p-gone", [{ id: "p-x" }])).toBeNull();   // the page no longer lists it: filed as manual text
+    expect(loadedToApply(null, [{ id: "p-x" }])).toBeNull();
+    for (const status of [200, 409, 422, 403]) expect(keepsLoaded({ status })).toBe(false);   // any answer ends the loaded proposal
+    expect(keepsLoaded({ status: 0 })).toBe(true); expect(keepsLoaded(null)).toBe(true);     // no answer: the retry sends the same id
     as(U.demo);
     const r = await apply(newer.id, applyCall(newer.id, { intent: "the newer one, edited by the member" }).body);
     expect(r.status).toBe(200); expect(r.body.proposal_status).toBe("applied");

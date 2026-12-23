@@ -27,6 +27,7 @@
 // because the function is missing or the role may not run it. It is left out on any other error of the read. The `database`
 // check reports a database that does not answer. The body names ok or fail only.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabaseOrigin } from "@/config/installation";
 import { schedulerSecretState, type Alert } from "./alerts";
 import { SCHEMA_MIGRATION } from "@/domain/export";
 
@@ -100,8 +101,7 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
       if (error) throw new Error(error.message);
     },
     auth: async () => {
-      const base = env.NEXT_PUBLIC_SUPABASE_URL;
-      if (!base) throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set");
+      const base = supabaseOrigin(env);   // the one read of it (pr361-review-lows L5): a missing or malformed value fails the check
       const r = await fetch(new URL("/auth/v1/.well-known/jwks.json", base), { headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "" }, signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`JWKS answered ${r.status}`);
     },
@@ -127,6 +127,22 @@ export async function runProbe(checks: ProbeChecks, opts: { timeoutMs?: number; 
   const result = Object.fromEntries(kept) as Partial<Record<keyof ProbeChecks, CheckState>>;
   return { status: states.every((s) => s === "ok") ? "ok" : "fail", checks: { app: "ok", ...result }, at: (opts.now?.() ?? new Date()).toISOString() };
 }
+
+/** The public probe's memo (pr348-review-lows L-5): anyone may call /api/v1/health, and each call runs a database read and a JWKS
+ *  fetch, so a result is used again for PUBLIC_PROBE_MEMO_MS after its run, and calls that come during a run wait for that run.
+ *  The body's `at` is the time of the run, so a monitor sees how old the result is. The scheduled health check never uses it. */
+export const PUBLIC_PROBE_MEMO_MS = 15_000;
+let memo: { at: number; result: Promise<ProbeResult> } | null = null;
+export function publicProbe(run: () => Promise<ProbeResult>, clockMs: () => number = () => performance.now()): Promise<ProbeResult> {
+  const t = clockMs();
+  if (memo && t - memo.at < PUBLIC_PROBE_MEMO_MS) return memo.result;
+  const mine = { at: t, result: run() };
+  memo = mine;
+  mine.result.then((r) => { if (memo === mine) memo = { at: clockMs(), result: Promise.resolve(r) }; }, () => { if (memo === mine) memo = null; });
+  return mine.result;
+}
+/** Forget the memo: for tests, which change a check's state between calls. */
+export function forgetPublicProbe() { memo = null; }
 
 /** The failed check names, for the alert. */
 export const failedChecks = (r: ProbeResult) => Object.entries(r.checks).filter(([, s]) => s === "fail").map(([n]) => n);

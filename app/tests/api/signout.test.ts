@@ -126,7 +126,7 @@ describe("sign-out is a POST (audit4-F039)", () => {
     expect(routes.GET).toBeUndefined();   // Next.js answers 405 for a method the route does not export
   });
   it("the sign-out control is a same-origin POST through the action hook (T-STATE02-02 review round 2)", () => {
-    const html = renderToStaticMarkup(Shell({ crumbs: [], children: null }));
+    const html = renderToStaticMarkup(Shell({ children: null }));
     // the form is a fallback without the script; with the script, its submit goes through the hook (round 3, L-1)
     const form = /<form[^>]*>/.exec(html)?.[0] ?? "";
     expect(form).toContain(`method="post"`); expect(form).toContain(`action="/auth/signout"`); expect(form).toContain("data-sign-out");

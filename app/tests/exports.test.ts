@@ -139,6 +139,9 @@ describe("AC-29 trace and lessons as proposals", () => {
     expect(t.decisions[0]).toMatchObject({ gate: 1, verdict: "approve", actor_id: U.stephen, subject_sha256: rev.content_sha256 });
     expect(t.authorization).toBe("active");
     await expect(rpc("trace_revision", [rev.revision_id, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
+    // team01-wording-lows: the names of the trace's labels are refused to a non-member too, as the trace is
+    expect(await rpc("trace_label_names", [rev.revision_id, U.demo])).toEqual(expect.any(Object));
+    await expect(rpc("trace_label_names", [rev.revision_id, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
   it("missing coverage is visible in the trace (not hidden)", async () => {
     const d = await rpc("create_revision", [pkg, rev.revision_id, JSON.stringify({ spec_set: {}, policy_version: "x", criteria: [{ id: "AC-99", text: "no check" }], plan: {}, tasks: [] }), U.demo, randomUUID()]);

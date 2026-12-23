@@ -8,14 +8,17 @@ import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 import type { JobView } from "@/domain/inference";
 import { aiRefusalText, discoveryAiState, refusalPausedReason } from "@/ui/outcomes";
-import { REFUSAL_REASONS } from "@/domain/inference";
-import { FollowedJob, refusedText } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
+import { AVAILABILITY_EVENTS, REFUSAL_REASONS } from "@/domain/inference";
+import { FollowedJob, failedText, interruptionText, refusedText } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
+import { FAILURE_REASONS } from "@/domain/connector";
+import { CLOUD_FAILURE_REASONS } from "@/domain/providers";
+import { wordingProblems } from "../../e2e/support/wording";
 
 describe("AI paused state is shown with its reason (audit4-F055)", () => {
   it("a 'paused' refusal names the pause and the approver's reason", () => {
     expect(aiRefusalText("paused", "budget review")).toBe("AI assistance is paused by the project's approver: budget review");
     expect(aiRefusalText("paused", null)).toBe("AI assistance is paused by the project's approver (no reason given)");
-    expect(aiRefusalText("cap", null)).toBe("the shared allowance cap would be exceeded");
+    expect(aiRefusalText("cap", null)).toBe("the shared allowance cap would be exceeded; wait for the next period, or ask the organization owner for a larger allowance");
     expect(aiRefusalText("profile_unavailable", null)).toBe("no enabled profile is eligible for this project");
   });
   // REC-AUDIT-005 db-gates-2#5: the reason is the one the refusal carries (0109), not the settings the page read at load; only a
@@ -61,6 +64,60 @@ describe("a followed request ended by a pause or a profile change is shown with 
     const html = renderToStaticMarkup(createElement(FollowedJob, { job }));
     expect(html).toBe(`<div role="status"><p><strong>AI request ended</strong> — ${refusedText("paused")}. Manual editing stays fully available.</p></div>`);
     expect(html).not.toContain("paused:");   // no code on screen
+    // a failed request says in plain words what failed and what to do (REC-AUDIT-005 db-discovery-ai-2#8). The code and the text of
+    // the workstation stay in the "reason given" detail after the status region: a tier code and "digest" only there (review M-1 of N2b)
+    const failedJob = (reason: string, detail: string) => renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "failed", state: "failed", reason, failure: { reason, detail } } }));
+    const visible = (html: string) => html.replace(/<details[^>]*>[\s\S]*?<\/details>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    for (const [reason, detail] of [["assurance_unmet", "tier T1 below required T2; failed: model_pinned; attestation lapsed"], ["runtime_error", "the material text does not match its digest"]]) {
+      const html = failedJob(reason, detail);
+      expect(html).toContain(`<div role="status"><p><strong>No AI result</strong> — ${failedText(reason)}. Manual editing stays fully available.</p></div>`);
+      expect(html).toContain(`<details class="app-inline-block"><summary>reason given</summary><span data-shown-value="reason given"><code>${reason}</code> ${detail}</span></details>`);
+      expect(visible(html)).not.toContain(reason);
+      expect(visible(html)).not.toContain(detail);
+      expect(wordingProblems({ headings: [], buttons: [], text: visible(html) })).toEqual([]);
+    }
+    // an interruption is said in words, never by its event code
+    const interrupted = renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "queued", state: "waiting", reason: null, availability: [{ at: "t", event: "lease_lapsed", detail: "" }] } }));
+    expect(interrupted).toContain(`Interruptions: ${interruptionText("lease_lapsed")}.`);
+    expect(interrupted).not.toContain("lease_lapsed");
+    for (const e of AVAILABILITY_EVENTS) expect(wordingProblems({ headings: [], buttons: [], text: interruptionText(e) })).toEqual([]);
+    // the waiting and running sentences name who takes or holds the job: a workstation, a service identity or the server (final review of N2)
+    const stateOf = (extra: Partial<JobView>) => renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "queued", state: "waiting", reason: null, ...extra } }));
+    expect(stateOf({ waiting_for: "workstation" })).toContain("Waiting for your workstation.");
+    expect(stateOf({ waiting_for: "server" })).toContain("Waiting for the server, which sends it to the AI provider.");
+    expect(stateOf({ waiting_for: "identity", identity: { identity_id: "i1", name: "Build agent" } })).toContain("Waiting for the service identity Build agent.");
+    expect(stateOf({ status: "claimed", state: "running", held_by: "workstation" })).toContain("Your workstation is working on it.");
+    expect(stateOf({ status: "claimed", state: "running", held_by: "server" })).toContain("The server is sending it to the AI provider.");
+    expect(stateOf({ status: "claimed", state: "running", held_by: "identity", identity: { identity_id: "i1", name: "Build agent" }, attempts: 2 })).toContain("The service identity Build agent is working on it (attempt 2).");
+    // assurance_unmet by holder: a workstation's job is helped by the checks or an attestation; no attestation covers a service identity,
+    // so its connector's checks, or a member's request from a workstation; never a lower level (final review of N2, G-1)
+    const unmet = (identity: JobView["identity"]) => renderToStaticMarkup(createElement(FollowedJob, { job: { ...job, status: "failed", state: "failed", reason: "assurance_unmet", identity, failure: { reason: "assurance_unmet", detail: "tier T1 below required T2" } } }));
+    expect(unmet(null)).toContain(`No AI result</strong> — ${failedText("assurance_unmet")}.`);
+    expect(failedText("assurance_unmet")).toContain("confirms the workstation (attestation)");
+    const agent = unmet({ identity_id: "i1", name: "Build agent" });
+    expect(agent).toContain(`No AI result</strong> — ${failedText("assurance_unmet", true)}.`);
+    expect(failedText("assurance_unmet", true)).toContain("the person who set up the connector corrects its checks");
+    expect(failedText("assurance_unmet", true)).toContain("if the AI profile needs an attested workstation, a member sends the request from a workstation");
+    expect(failedText("assurance_unmet", true)).not.toMatch(/lower/i);
+    expect(failedText("runtime_error", true)).toBe(failedText("runtime_error"));   // the holder changes assurance_unmet only
+    expect(wordingProblems({ headings: [], buttons: [], text: failedText("assurance_unmet", true) })).toEqual([]);
+    // every failure code of a workstation or a provider has words; none shows its code
+    for (const r of [...FAILURE_REASONS, ...CLOUD_FAILURE_REASONS]) {
+      expect(failedText(r)).not.toBe(failedText("not-a-code"));
+      expect(wordingProblems({ headings: [], buttons: [], text: failedText(r) })).toEqual([]);
+    }
     expect(renderToStaticMarkup(createElement(FollowedJob, { job: null }))).toBe(`<div role="status"></div>`);   // the region is there before a state
+  });
+  // ux01-evidence-nb NB-1: an unavailable job names both missing steps (pair, then start), since the reason may be that no
+  // workstation is paired; a refused cap or ended membership names the next step and who takes it
+  it("an unavailable job's missing step names pairing and the connector; cap and membership refusals name a next step", () => {
+    const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+    const job: JobView = { job_id: "j2", status: "queued", state: "unavailable", reason: "no workstation is paired for the requester", failure: null, attempts: 0, availability: [], expires_at: null,
+      proposal_id: null, stale_draft: null, assurance_tier: null, workstation: { paired_devices: 0, last_seen_at: null, connected: false }, manual_work_available: true };
+    const mine = renderToStaticMarkup(createElement(FollowedJob, { job }));
+    expect(mine).toMatch(/Missing step: pair a workstation and start its connector/);
+    expect(renderToStaticMarkup(createElement(FollowedJob, { job, mine: false }))).toMatch(/the member who sent it pairs a workstation and starts its connector/);
+    expect(refusedText("cap")).toMatch(/ask the organization owner for a larger allowance$/);
+    expect(refusedText("requester_not_member")).toMatch(/the approver of the project can add you again$/);
   });
 });

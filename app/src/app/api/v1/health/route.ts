@@ -5,14 +5,15 @@
 // newest applied migration is not the application's. A `schema` failure alone is expected only after a rollback (runbook
 // section 2) and during an upgrade (runbook section 0). At any other time it is a fault. The check is left out when the database keeps no such record. The body names each check's ok/fail and the time only; it
 // never alerts (anyone may call it): the scheduled /api/v1/ops/health-check does. Security headers come from the middleware.
+// A result is used again for 15 s (publicProbe, pr348-review-lows L-5), so many calls do not make many database reads.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
-import { probeChecks, runProbe } from "@/ops/health";
+import { probeChecks, publicProbe, runProbe } from "@/ops/health";
 import { handle } from "../../_lib";
 
 export const dynamic = "force-dynamic";
 
 export const GET = (req: Request) => handle(req, async () => {
-  const r = await runProbe(probeChecks(transitionClient));
+  const r = await publicProbe(() => runProbe(probeChecks(transitionClient)));
   return NextResponse.json(r, { status: r.status === "ok" ? 200 : 503, headers: { "cache-control": "no-store" } });
 });

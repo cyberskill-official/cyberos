@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { openLocalAt, seed, U } from "../db";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { main } from "../../installer/cli.mjs";
+import { refusal } from "../../installer/refusals.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
@@ -194,6 +195,33 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(c4).toBe(1);
     expect(JSON.parse(readFileSync(join(d4, "restore-report.json"), "utf8")).outcome).toBe("restored and verified; deployed, not serving (production-not-promoted); promote the deployment the deploy step names; nothing else to run");
     expect(w4.output()).toMatch(/FAIL deploy: deploy: production-not-promoted: .*vercel promote https:\/\/sdd-example-abc123\.vercel\.app/);
+    // pr357-review-lows N-3: a database role that may not set session_replication_role stops the restore before its first write
+    const t5 = await openLocalAt("0000"); const w5 = onPglite(t5, world()); w5.io.signer = SIGNER.line;
+    const connect5 = w5.io.connect!; let refused5 = "42501";
+    w5.io.connect = (url, o) => {
+      const c = connect5(url, o) as { query: (s: string, p?: unknown[]) => Promise<unknown> };
+      const q = c.query;
+      c.query = async (sql: string, params?: unknown[]) => {
+        if (/^set local session_replication_role/.test(sql)) throw Object.assign(new Error("permission denied to set parameter"), { code: refused5 });
+        return q(sql, params);
+      };
+      return c as never;
+    };
+    const o5 = tmp(); writeFileSync(join(o5, FILE_SHA), FILE);
+    const d5 = tmp();
+    const c5 = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(d5), "--operator", "Test Operator",
+      "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", o5, "--report", join(d5, "restore-report.json")], w5.io);
+    const rep5 = JSON.parse(readFileSync(join(d5, "restore-report.json"), "utf8"));
+    expect([c5, rep5.outcome]).toEqual([1, "restore refused before anything was written"]);
+    expect(rep5.steps.at(-1)).toMatchObject({ step: "check role", result: "failed", detail: refusal("replica_role_refused") });
+    // any other error of the check is an error, not the refusal
+    refused5 = "57014";
+    const c6 = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(d5), "--operator", "Test Operator",
+      "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", o5, "--report", join(d5, "restore-report-2.json")], w5.io);
+    const rep6 = JSON.parse(readFileSync(join(d5, "restore-report-2.json"), "utf8"));
+    expect([c6, rep6.outcome]).toEqual([1, "restore refused before anything was written"]);
+    expect(rep6.steps.at(-1)).toMatchObject({ step: "check role", result: "failed", detail: "failed (57014)" });
+    expect(w5.calls.cli).toEqual([]);   // no migration pushed: the new project can take the restore again
   });
   it("a stored file storage does not give back intact is listed, not fatal: the upgrade goes on, and the restore steps add --objects", async () => {
     const db = await installationAt("0093");
@@ -329,8 +357,8 @@ describe("a fault after apply, and the restore procedure", () => {
     db = await installationAt("0093");
     const own = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, during(true));
     expect(own.code).toBe(1);
-    expect(own.report.outcome).toBe("upgraded and deployed; the open recovery window is not this upgrade's (S's or another run's); left open");
-    expect(own.out).toMatch(/FAIL recovery flag off: the open recovery window is not this upgrade's \(S's or another run's\); left open/);
+    expect(own.report.outcome).toBe(`upgraded and deployed; ${refusal("window_not_own")}`);
+    expect(own.out).toContain("FAIL recovery flag off: [installer:window_not_own] The open recovery window is not the window of this upgrade. The organization owner or another run opened it. The upgrade leaves it open.");
     expect((await db.query<{ reason: string }>(`select reason from maintenance_windows where ended_at is null`)).rows.map((x) => x.reason)).toEqual(["S incident"]);
   });
   it("a push that fails after it started keeps the flag on and prints the procedure", async () => {
@@ -420,6 +448,26 @@ describe("the upgrade stops before apply, the flag cleared and nothing changed",
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.filter((n) => n <= "0093_~").length);
     expect(w.state.deployed).toBe(false);
   });
+  // dist01-06-review-lows: the clear reads the open window and ends it in one transaction under the lock set_maintenance takes, so
+  // the organization owner cannot end the upgrade's window and open their own between the read and the clear
+  it("clears its own window in one transaction that holds the window table's lock from the read to the clear", async () => {
+    const db = await installationAt("0093");
+    const seen: string[] = [];
+    const r = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, (x) => {
+      const connect = x.io.connect!;
+      x.io.connect = (url, o) => {
+        const c = connect(url, o) as { query: (s: string, p?: unknown[]) => Promise<unknown> };
+        const q = c.query;
+        c.query = async (sql: string, params?: unknown[]) => { seen.push(sql.includes("set_maintenance") ? `set_maintenance ${params?.[0]}` : sql); return q(sql, params); };
+        return c as never;
+      };
+    });
+    expect(r.code).toBe(0);
+    const at = seen.lastIndexOf("set_maintenance false");
+    expect(seen.slice(at - 3, at + 2)).toEqual(["begin", "lock table maintenance_windows in exclusive mode",
+      "select reason from maintenance_windows where ended_at is null", "set_maintenance false", "commit"]);
+    expect(await openWindows(db)).toBe(0);
+  });
   it("when S opens a recovery window while the backup is taken: the upgrade does not adopt it, nor clear it", async () => {
     const db = await installationAt("0093");
     let opened = false;
@@ -439,7 +487,7 @@ describe("the upgrade stops before apply, the flag cleared and nothing changed",
       };
     });
     expect(r.code).toBe(1);
-    expect(r.out).toMatch(/FAIL recovery flag on: another recovery window is open; S ends it first/);
+    expect(r.out).toMatch(/FAIL recovery flag on: \[installer:other_window_open\] /);
     expect((await db.query<{ reason: string }>(`select reason from maintenance_windows where ended_at is null`)).rows.map((x) => x.reason)).toEqual(["S drill"]);
   });
   it("when the operator is not an organization admin", async () => {
@@ -472,7 +520,7 @@ describe("refused before any connection", () => {
     w.io.signer = SIGNER.line;
     const base = ["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL];
     expect(await main([...base, "--target", "2.0.0", "--backup", join(dir, "b1"), "--report", join(dir, "r1.json")], w.io)).toBe(1);
-    expect(w.output()).toMatch(/--target 2\.0\.0 is not this release \(sdd 1\.0\.0-candidate\.1\)/);
+    expect(w.output()).toMatch(/\[installer:target_not_release\] .* Detail: --target 2\.0\.0, archive sdd 1\.0\.0-candidate\.1/);
     expect(await main([...base, "--target", "1.0.0-candidate.1", "--backup", dir, "--report", join(dir, "r2.json")], w.io)).toBe(1);
     expect(w.output()).toMatch(/already exists; the backup goes to a new directory/);
     expect(w.calls.connect).toBe(0);
@@ -488,7 +536,7 @@ describe("refused before any connection", () => {
     const base = ["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL];
     for (const [i, target] of ["1.0.0", "1.0.0-candidate.1", "1.0.0-candidate.3"].entries()) {
       expect(await main([...base, "--target", target, "--backup", join(dir, `b${i}`), "--report", join(dir, `r${i}.json`)], w.io)).toBe(1);
-      expect(w.output()).toContain(`--target ${target} is not this release (sdd 1.0.0-candidate.2)`);
+      expect(w.output()).toContain(`Detail: --target ${target}, archive sdd 1.0.0-candidate.2`);
     }
     for (const target of ["1.0.0-candidate", "1.0.0-candidate.0", "1.0.0-candidate.01", "1.0.0-rc1"])   // not a release name: usage
       expect(await main([...base, "--target", target, "--backup", join(dir, "bx"), "--report", join(dir, "rx.json")], w.io)).not.toBe(0);

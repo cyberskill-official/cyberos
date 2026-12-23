@@ -17,12 +17,15 @@
 // third is the agent's request to POST /api/v1/god/acts/:actId/read (use_god_read_act). The scan searches each of these answers
 // for each key in every form, for the key-encryption key and for every other row's ciphertext and nonce. The acts' other answers,
 // their entries and the request log are outputs like every other.
-// Not covered here: the release build (sdd/tools/sdd_release.py, Python; its deny-list and seeded pattern are tested by
-// sdd/tools/test_sdd_release.py) and the scheduled routes' own wrappers (cron/export needs the Blob store: runExport is run
+// The release build (sdd/tools/sdd_release.py, Python) runs here over a small application output, with the configured key-encryption
+// key in its environment: every file of the archive is scanned, and an output that carries a seeded key is refused without a word
+// of it (keys01-review-lows L8). sdd/tools/test_sdd_release.py tests its deny-list form by form.
+// Not covered here: the scheduled routes' own wrappers (cron/export needs the Blob store: runExport is run
 // directly; cron/inference sends to the profile's real endpoint: the sender is run with the stub as its endpoint).
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { inspect } from "node:util";
@@ -261,6 +264,7 @@ beforeAll(async () => {
   const diag = await diagnose(state.db!, { manifest: { version: "1.0.0", schema_version: SCHEMA_MIGRATION, files: [] } as never, migrations: [], catalog: PRIVILEGE_CATALOG, values,
     signIn: { name: "sign-in", ok: true, detail: "Google sign-in enabled" } });
   outputs.push(["diagnostics", diagnosticsText(diag, KEK_ENV)]);
+  releaseBuild();
   const alerts: Alert[] = [];
   const journal = await runJournalCheck(journalStore, { notify: async (a) => { alerts.push(a); } });
   outputs.push(["journal check", JSON.stringify(journal)], ["journal alerts", JSON.stringify(alerts)]);
@@ -270,6 +274,44 @@ beforeAll(async () => {
     outputs.push([`table ${t}`, JSON.stringify((await q(`select coalesce(jsonb_agg(to_jsonb(x)), '[]') as r from public."${t}" x`))[0].r)]);
 }, 120_000);
 afterAll(async () => { for (const k of Object.keys(KEK_ENV)) delete process.env[k]; await stub?.close(); });
+
+/** The release builder's exit codes and messages, and its members, from the committed tree and one application output: once clean and
+ *  once with a seeded key or the key-encryption key in a file of the output. The builder's own entry point also needs a clean
+ *  checkout and a tag, so its two functions are called (members, then archive_bytes) as sdd/tools/test_sdd_release.py calls them. */
+const release: { clean?: { status: number | null; members: string[] }; seeded: Array<{ name: string; status: number | null }> } = { seeded: [] };
+function releaseBuild() {
+  const dir = mkdtempSync(join(tmpdir(), "keys-scan-release-")); const output = join(dir, "output"), page = join(output, "static", "page.js");
+  try {
+    mkdirSync(join(output, "static"), { recursive: true });
+    writeFileSync(join(output, "config.json"), '{"version": 3}\n');
+    writeFileSync(join(dir, "catalog.json"), JSON.stringify(PRIVILEGE_CATALOG));
+    const script = `import sys, pathlib
+sys.path.insert(0, sys.argv[1]); d = pathlib.Path(sys.argv[2])
+import sdd_release
+try: files, links = sdd_release.members("1.0.0", "HEAD", d / "output", (d / "catalog.json").read_bytes(), b"# Release notes\\n", candidate=1)
+except sdd_release.ReleaseError as e: print(e, file=sys.stderr); sys.exit(1)
+(d / "release.tar.gz").write_bytes(sdd_release.archive_bytes(files, links))
+`;
+    const build = (name: string, text: string) => {
+      writeFileSync(page, text);
+      const r = spawnSync("python3", ["-c", script, join(__dirname, "../../sdd/tools"), dir], { encoding: "utf8", env: { ...process.env, ...KEK_ENV, PYTHONDONTWRITEBYTECODE: "1" } });
+      outputs.push([`release build, ${name}`, r.stdout + r.stderr]);
+      return r.status;
+    };
+    const status = build("clean", "console.log('a fictitious organization on example.org')\n");
+    const members: string[] = [];
+    if (status === 0) {
+      mkdirSync(join(dir, "out")); execFileSync("tar", ["-xzf", join(dir, "release.tar.gz"), "-C", join(dir, "out")]);
+      for (const f of readdirSync(join(dir, "out"), { recursive: true }).map(String)) if (statSync(join(dir, "out", f)).isFile()) {
+        members.push(f); outputs.push([`release file ${f}`, readFileSync(join(dir, "out", f))]);
+      }
+    }
+    release.clean = { status, members };
+    for (const [name, text] of [["organization key", KEY_ORG], ["member key", KEY_MEMBER], ["organization key in base64", Buffer.from(KEY_ORG).toString("base64")],
+      ["key-encryption key", `PROVIDER_KEY_ENCRYPTION_KEY_V1=${KEK_ENV.PROVIDER_KEY_ENCRYPTION_KEY_V1}`]])
+      release.seeded.push({ name, status: build(`seeded with the ${name}`, `const v = "${text}";\n`) });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
 
 /** The journal job's store over the test database (as tests/journal.test.ts, without the role switch: the owner reads everything). */
 const journalStore: JournalStore = {
@@ -283,8 +325,8 @@ const journalStore: JournalStore = {
 
 describe("the search finds a key in every form (self-test)", () => {
   const pad = (s: string) => `{"before":"x${s}y","after":1}`;
-  it.each(forms(KEY_ORG).map((f) => [f.form, f.needle] as const))("%s: %s", (form, needle) => {
-    expect(scan([["seeded", pad(needle)]], { key: KEY_ORG })).toContain(`seeded: key as ${form}`);
+  it.each(forms(KEY_ORG).map((f, i) => [f.form, i] as const))("%s (form %i)", (form, i) => {   // the needle stays out of the test's name
+    expect(scan([["seeded", pad(forms(KEY_ORG)[i].needle)]], { key: KEY_ORG })).toContain(`seeded: key as ${form}`);
   });
   it("finds base64 and base64url at every alignment inside a larger value, hex and URL encoding in either case, and in bytes", () => {
     for (const lead of ["", "a", "ab", "abc"]) {
@@ -315,6 +357,12 @@ describe("no output holds a key (REQ-KEY-08, AC-KEY-03; ADR-010 points 3 and 6; 
     expect(labels.some((l) => /^recovery export exports\/.*\/manifest\.json$/.test(l))).toBe(true);
     expect(logs.some((l) => l.includes("PROVIDER_KEY_ENCRYPTION_KEY_V1"))).toBe(true);   // the malformed configuration was logged, by name
     expect(deferred.length).toBeGreaterThan(0);   // the route scheduled its own sends; they were never run against the real endpoint
+  });
+  it("the release build ran: its archive's files are in the scan, and an output that carries a key is refused (ADR-010 point 6)", () => {
+    expect(release.clean?.status, outputs.find(([l]) => l === "release build, clean")?.[1] as string).toBe(0);
+    for (const f of ["release.json", "installer/cli.mjs", "guide/operator.md", "schema.snapshot.sql", "app/static/page.js"]) expect(release.clean?.members, f).toContain(f);
+    expect(release.seeded.map((s) => [s.name, s.status])).toEqual([["organization key", 1], ["member key", 1], ["organization key in base64", 1], ["key-encryption key", 1]]);
+    for (const s of release.seeded) expect(outputs.find(([l]) => l === `release build, seeded with the ${s.name}`)?.[1], s.name).toMatch(/page\.js/);
   });
   it("no answer, copy, report, diagnostics, journal, table or log line holds either key in any form", () => {
     expect(scan([...outputs, ["server log", logs.join("\n")]], { "organization key": KEY_ORG, "member key": KEY_MEMBER })).toEqual([]);

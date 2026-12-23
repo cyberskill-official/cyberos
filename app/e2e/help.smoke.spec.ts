@@ -13,6 +13,9 @@ const service = createClient(E2E.supabaseURL, E2E.serviceKey, { auth: { persistS
 const requestLogRows = async () => { const { data, error } = await service.from("request_log").select("*"); if (error) throw new Error(error.message); return (data ?? []).length; };
 const storage = (p: Page) => p.evaluate(() => [localStorage.length, sessionStorage.length]);
 
+// this smoke signs in as its own waiting person and admits them after it, so J-01 still admits the last waiting person (open low 8)
+test.afterEach(async ({ harness }) => { await harness.admitIfWaiting("helpreader"); });
+
 test("help signed out, from the waiting statement, on every screen, the stage line, nothing written", async ({ page, harness }) => {
   test.setTimeout(240_000);
   // signed out: the sign-in screen, with its one action
@@ -23,7 +26,7 @@ test("help signed out, from the waiting statement, on every screen, the stage li
   await expect(page.locator("[id^=term-]")).toHaveCount(0);
 
   // signed in, not admitted: the waiting statement carries the Help link, and help opens with its three parts
-  await harness.signInAs("pending");
+  await harness.signInAs("helpreader");
   await page.goto("/");
   await page.locator("[data-purpose]").getByRole("link", { name: "Help" }).click();
   await expect(page).toHaveURL(/\/help$/);

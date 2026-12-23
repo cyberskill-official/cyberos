@@ -2,12 +2,12 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAction } from "@/ui/announce";
+import { PRIMARY } from "@/ui/primary";
 // The draft workspace's creation controls (T-UX01-05; REQ-UI-03 (6), REQ-UI-04): start a discovery of this draft, which opens it;
 // make a package from this draft: the package title is asked here, the existing create-package request is sent, and the package's
 // new-revision form opens filled from the draft by the existing fill (REQ-J03-05); the person still reviews and submits the revision.
 // Both controls stay busy after a success until the new page opens (`leaves`, REC-AUDIT-006 UI-4): a second click cannot create a
 // second conversation or package while the navigation is in progress.
-const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
 
 /** Whether the editor holds the screen's one primary act right now (an open save conflict, or the save that reconciles it), so
  *  "Make a package from this draft" yields it (REQ-UI-03 (3); F-UX-08). One state shared by the editor and the package control. */

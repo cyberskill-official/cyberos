@@ -7,6 +7,7 @@ import { useActionStatus, useIntentSend } from "@/ui/announce";
 import { saveOutcome, unsavedKey } from "@/ui/outcomes";
 import { ConflictState } from "./ConflictState";
 import { draftPrimary, useEditorHolds } from "./DraftActions";
+import { PRIMARY } from "@/ui/primary";
 
 // Unsaved text survives failures (REQ-J02-04; spec section 13; REC-AUDIT-004 F-097): every save outcome is a visible state, and the
 // text is kept in this tab's session storage until a save succeeds, so a reload offers it back. Storage errors are ignored: the
@@ -89,7 +90,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       {recovered !== null && <p><button onClick={() => { s.begin(); put(recovered); setRecovered(null); s.say("Unsaved text restored."); }}>Restore it</button>{" "}
         <button onClick={() => { s.begin(); store.del(key); setRecovered(null); s.say("Unsaved text discarded."); }}>Discard it</button></p>}
       <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} className="app-w-full app-mono" />
-      <div><button disabled={saving} onClick={() => { s.begin(); try { void save(version, JSON.parse(text), text); } catch { s.fail("Content must be valid JSON"); } }} {...(draftPrimary({ hasContent: !primary || savedHere, conflict: !!conflict, continued }) === "save" ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Save</button></div>
+      <div><button disabled={saving} onClick={() => { s.begin(); try { void save(version, JSON.parse(text), text); } catch { s.fail("Content must be valid JSON"); } }} {...(draftPrimary({ hasContent: !primary || savedHere, conflict: !!conflict, continued }) === "save" ? PRIMARY : {})}>Save</button></div>
       {s.region}
       {conflict && (
         <ConflictState conflict={conflict} busy={saving} primary

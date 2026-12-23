@@ -100,6 +100,7 @@ describe.skipIf(!hasOpenssl)("AC-40 local TLS rehearsal: unverifiable certificat
           const t = new TLSSocket(sock, { isServer: true, key, cert });
           t.on("secure", () => { stats.handshakes++; t.end(); });
           t.on("error", () => {});
+          t.resume();   // a stream that nobody reads never gives its end, so this socket would stay open (Node 26, or TLS 1.2 on Node 24)
         } else { stats.plaintext++; sock.end(); }                            // a plaintext startup message
       });
     });

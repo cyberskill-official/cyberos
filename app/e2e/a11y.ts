@@ -30,9 +30,11 @@ export async function scan(page: Page): Promise<ScanReport> {
     const out: Array<{ kind: "action-message" | "refusal-detail" | "refusal-text"; text: string; html: string }> = [];
     const outside = (e: Element) => !e.closest(live);
     for (const e of document.querySelectorAll("[data-action-message]")) if (outside(e)) out.push({ kind: "action-message", text: (e.textContent ?? "").trim().slice(0, 200), html: e.outerHTML.slice(0, 300) });
-    // a refusal's folded detail: <details><summary>Details</summary><code>CODE (status)…</code></details>
+    // a refusal's folded detail: refusal() marks it with data-refusal (app/src/ui/refusal.tsx REFUSAL_ATTR); a screen's own
+    // detail of the same form, <details><summary>Details</summary><code>CODE (status)…</code></details>, is still found by its form
     for (const d of document.querySelectorAll("details")) {
-      if (d.querySelector(":scope > summary")?.textContent?.trim() === "Details" && d.querySelector(":scope > code") && outside(d)) {
+      const form = d.querySelector(":scope > summary")?.textContent?.trim() === "Details" && d.querySelector(":scope > code");
+      if ((d.hasAttribute("data-refusal") || form) && outside(d)) {
         const host = d.parentElement ?? d;
         out.push({ kind: "refusal-detail", text: (host.textContent ?? "").trim().slice(0, 200), html: host.outerHTML.slice(0, 300) });
       }

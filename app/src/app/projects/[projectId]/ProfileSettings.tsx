@@ -2,7 +2,7 @@
 // AI profiles of this project (T-PLAN03-09; U-04, AC-06; 0100). The approver selects which enabled catalog profiles the project may
 // use and names one default, which a discovery request uses; none selected means AI requests are refused, manual work unaffected.
 import { useAction } from "@/ui/announce";
-import { Panel } from "@/ui/Shell";
+import { Panel } from "@/ui/Panel";
 export type ProfileRow = { id: string; name: string; runtime: string; model_id: string; enabled: boolean; selected: boolean; is_default: boolean };
 
 export function ProfileSettings({ projectId, profiles, isApprover }: { projectId: string; profiles: ProfileRow[]; isApprover: boolean }) {

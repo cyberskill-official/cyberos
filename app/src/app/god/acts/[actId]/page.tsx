@@ -3,9 +3,9 @@ import { Gate, Panel, Shell } from "@/ui/Shell";
 import { when } from "@/ui/ItemList";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodActView } from "@/domain/godActs";
+import { tokenStateText } from "@/domain/god";
 import { ACT_APPROVAL_STATE_TEXT, ACT_STATE_TEXT, ACT_USE_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
 import { StatementActions } from "./StatementActions";
-import { tokenStateText } from "@/ui/DirectionTokens";
 export const dynamic = "force-dynamic";
 
 // The statement of the risks of one GOD act (T-GOD02-03; spec SPEC v0.18 REQ-GOD-04, REQ-GOD-11, §13 "Statement of the risks";
@@ -35,20 +35,21 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
       {a.stale_reason === null && ACT_APPROVAL_STATE_TEXT[a.approval_state] && <p data-act-approval-state={a.approval_state}>{ACT_APPROVAL_STATE_TEXT[a.approval_state]}</p>}
       {/* The server gives the use state of an applied act that a later request uses (state audit of T-GOD02-08, M-1). */}
       {ACT_USE_STATE_TEXT[a.use_state] && <p data-act-use-state={a.use_state}>{ACT_USE_STATE_TEXT[a.use_state]}{a.used_at ? ` (${when(a.used_at)})` : ""}</p>}
-      <Panel title="Who acts">
-        <ul>
-          {/* each name in the same bounded span as the statement's, so a name cannot pass as the fallback or the agent wording (review round 12, L4) */}
-          <li>Holder: <Name text={a.holder} />{a.holder_kind === "service" ? ", an agent" : ""}</li>
-          {/* an unattended act's approver of record is the person who granted the right (revision v0.26.8, REQ-GOD-09) */}
-          <li>Approver: {a.approver === null ? "the person who granted this agent the override right, through the standing statement" : <Name text={a.approver} />}</li>
-          {/* a directed act's direction token, by its state from the server: only a valid token lets the act be approved (revision v0.26.8) */}
-          {a.direction_token_state !== null && <li data-direction-token-state={a.direction_token_state}>Direction token: {tokenStateText(a.direction_token_state)}
-            {a.direction_token_state !== "valid" && a.state === "proposed" ? ". The act cannot be approved; it can be cancelled." : ""}</li>}
-          {a.entry_seq !== null && <li>Override record entry: {a.entry_seq}</li>}
-        </ul>
-        {headLines.shown.map((l, i) => <p key={i}><Line title={null} text={l} /></p>)}
-        <Detail title={null} lines={headLines.detail} />
-      </Panel>
+      {/* who acts is plain lines of the statement's head, with no box of its own, so the five parts of REQ-GOD-04 are the screen's
+          five sections (structure rule: at most five; N2 e2e run and review L-5) */}
+      <p id="who-acts"><strong>Who acts</strong></p>
+      <ul aria-labelledby="who-acts">
+        {/* each name in the same bounded span as the statement's, so a name cannot pass as the fallback or the agent wording (review round 12, L4) */}
+        <li>Holder: <Name text={a.holder} />{a.holder_kind === "service" ? ", an agent" : ""}</li>
+        {/* an unattended act's approver of record is the person who granted the right (revision v0.26.8, REQ-GOD-09) */}
+        <li>Approver: {a.approver === null ? "the person who granted this agent the override right, through the standing statement" : <Name text={a.approver} />}</li>
+        {/* a directed act's direction token, by its state from the server: only a valid token lets the act be approved (revision v0.26.8) */}
+        {a.direction_token_state !== null && <li data-direction-token-state={a.direction_token_state}>Direction token: {tokenStateText(a.direction_token_state)}
+          {a.direction_token_state !== "valid" && a.state === "proposed" ? ". The act cannot be approved; it can be cancelled." : ""}</li>}
+        {a.entry_seq !== null && <li>Override record entry: {a.entry_seq}</li>}
+      </ul>
+      {headLines.shown.map((l, i) => <p key={i}><Line title={null} text={l} /></p>)}
+      <Detail title={null} lines={headLines.detail} />
       {parts.map((p) => {
         const l = shownLines(p.title, p.lines);
         return (
@@ -87,8 +88,10 @@ function Line({ title, text }: { title: StatementSection["title"] | null; text: 
   return <>{segments.map((s, i) => s.name ? <Name key={i} text={s.text} /> : s.text)}</>;
 }
 
-/** One name exactly as god_quote wrote it, each `"` in it still written twice, between its quotes in a span with a visible edge
- *  (globals.css), its text isolated in <bdi> (review round 12, M1, L1). */
+/** One name, each `"` in it still written twice as god_quote writes it, between its quotes in a span with a visible edge
+ *  (globals.css), its text isolated in <bdi> (review round 12, M1, L1). A name of the statement is god_quote's own text. A name of
+ *  "Who acts" comes from god_actor_name, which does not replace the quote lookalikes that god_quote replaces: such a character can
+ *  show there, inside the name's edge. That is an accepted residual (review round 13, L-a). */
 function Name({ text }: { text: string }) {
   return <span data-statement-name>&quot;<bdi>{text.replaceAll('"', '""')}</bdi>&quot;</span>;
 }

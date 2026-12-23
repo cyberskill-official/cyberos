@@ -121,7 +121,16 @@ describe("S removes one member's key (REQ-KEY-10, AC-74)", () => {
     await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: u, requestId: randomUUID() });
     const del = () => res(MemberKey.DELETE(req("DELETE", { requestId: randomUUID() }), ctx({ profileId: p, userId: u })));
     // an actor not admitted answers core:not_admitted (0147, review round 1, M3); an admitted person not S keeps not_owner
-    for (const who of [U.demo, u, U.pending]) { as(who); expect(await del()).toMatchObject({ status: 403, body: { reason: who === U.pending ? "core:not_admitted" : "core:not_key_owner" } }); }
+    // plan row 74 names each kind of person: a member, the key's owner, an approver, a GOD holder and a person not admitted (EV1-08)
+    const approver = await person(), holder = await person();
+    const other = (await one<{ id: string }>(`insert into projects (name, created_by) values ('Second', $1) returning id`, [U.stephen])).id;
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [other, approver, U.stephen]);
+    await q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [other, approver, U.stephen]);
+    await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [holder, U.stephen]);
+    for (const [kind, who, reason] of [["a member", U.demo, "core:not_key_owner"], ["the key's owner", u, "core:not_key_owner"], ["an approver", approver, "core:not_key_owner"],
+      ["a GOD holder", holder, "core:not_key_owner"], ["a person not admitted", U.pending, "core:not_admitted"]] as const) {
+      as(who); expect(await del(), kind).toMatchObject({ status: 403, body: { reason } });
+    }
     expect(await n(`provider_keys where owner_user = $1`, [u])).toBe(1);
     as(U.stephen);
     expect(await del()).toMatchObject({ status: 200, body: { status: "removed", state: "removed" } });

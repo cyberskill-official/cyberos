@@ -275,6 +275,10 @@ describe("PR #364 review: the configured email and the provider's verification",
       const before = await recorded();
       expect(await firstOwner(await person("OWner@first-owner.Example.test"))).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       expect(await recorded()).toEqual(before);
+      // pr364-review-lows round 3 nit 4: the setter is closed by the ended S as well, so a later "simplification" of either check
+      // back to a current S fails here (the review named ERR_CONFLICT; since 0151 the refusal is god:not_owner)
+      expect(await raised(() => setEmail("another@first-owner.example.test"))).toMatch(/^ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed/);   // the savepoint keeps the transaction usable
+      expect(await recorded()).toEqual(before);
     });
   });
 
@@ -1588,4 +1592,13 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
       expect(await i.refusal(() => i!.act(holder.id, op, ["core:record_immutable"], "god_record", seq, op === "god_change" ? { p_fields: { statement: "x" } } : {})), op)
         .toMatch(/god_record is not one|\[god:god_record_append_only\]/);
   });
+});
+
+// owner01-review-lows R2#2 (REQ-OWN-01, one current owner): 0110 declares the index; this reads it back from the database under test,
+// so a staging run finds a dropped, invalid or widened one, which the PGlite run cannot.
+it("the unique index on the current owner is in the database under test, valid, on every current row", async () => {
+  const { rows } = await db.query<{ indexdef: string; valid: boolean }>(`select p.indexdef, i.indisunique and i.indisvalid and i.indisready as valid from pg_indexes p
+    join pg_class c on c.relname = p.indexname and c.relnamespace = 'public'::regnamespace join pg_index i on i.indexrelid = c.oid
+    where p.schemaname = 'public' and p.tablename = 'org_admins' and p.indexname = 'org_admins_one_current'`);
+  expect(rows).toEqual([{ indexdef: "CREATE UNIQUE INDEX org_admins_one_current ON public.org_admins USING btree ((true)) WHERE (effective_to IS NULL)", valid: true }]);
 });
