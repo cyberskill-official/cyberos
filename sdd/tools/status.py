@@ -2805,20 +2805,20 @@ g2 = [v for v in verdicts if v[1] == "2"]
 print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")
 
 SHORTCUTS = CFG["enforcement"]["shortcut_paths"]   # [] is off, so a project without the key is checked as before
-SHORTCUT_LEAD = r"(#|//|/\*|<!--|--|^[[:space:]]*\*)[[:space:]]*shortcut:"   # the mark starts a comment, so prose about it is no mark
-SHORTCUT = re.compile(SHORTCUT_LEAD.replace("[[:space:]]", r"\s") + r"\s*(.*?)\s*(?:\*/\}?|-->)?\s*$")
+SHORTCUT = re.compile(r"(?:#|//|/\*|<!--|--|^\s*\*)\s*shortcut:")   # the mark starts a comment, so prose about it is no mark
 if SHORTCUTS:
     h("Shortcut marks")
-    try:   # -a: each file is read as text, so an attribute (`binary`, `-diff`) hides no mark. LC_ALL=C: a byte that is not UTF-8 hides none
-        r = subprocess.run(["git", "grep", "-nazE", "--no-column", "--no-color", "-e", SHORTCUT_LEAD, "--", *SHORTCUTS],
+    try:   # -a: each file is read as text, so an attribute (`binary`, `-diff`) hides no mark. A fixed text in the C locale is fast, and a byte that is not UTF-8 hides none
+        r = subprocess.run(["git", "grep", "-nazF", "--no-column", "--no-color", "-e", "shortcut:", "--", *SHORTCUTS],
                            cwd=ROOT, capture_output=True, timeout=60, env={**ENV, "LC_ALL": "C"})
         code, out, err = r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
     except Exception as e:
         code, out, err = -1, "", str(e)
     if code not in (0, 1): fail(f"the shortcut marks cannot be listed (enforcement.shortcut_paths): {short(err.strip() or f'git grep exited {code}')}")
-    marks_ = [ln.split("\0", 2) for ln in out.split("\n") if ln.count("\0") >= 2]; bare_ = 0
-    for path_, at_, text_ in marks_:
-        said = SHORTCUT.search(text_.rstrip("\r")); said = said.group(2) if said else ""
+    found_ = [ln.split("\0", 2) for ln in out.split("\n") if ln.count("\0") >= 2]; bare_ = 0
+    marks_ = [(p, n, t[m.end():].strip()) for p, n, t in found_ if (m := SHORTCUT.search(t))]
+    for path_, at_, said in marks_:
+        said = next((said[:-len(e)].rstrip() for e in ("*/}", "*/", "-->") if said.endswith(e)), said)   # the end of the comment
         print(f"  {path_}:{at_}: {short(''.join(c if c.isprintable() else chr(0xfffd) for c in said), 200)}")   # a line of a binary file too
         if not re.fullmatch(r"\S.*?;\s*upgrade when\s+\S.*", said):
             bare_ += 1; fail(f"{path_}:{at_}: a shortcut mark gives its limit and its upgrade condition on one line: \"shortcut: <limit>; upgrade when <condition>\"")

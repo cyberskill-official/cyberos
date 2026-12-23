@@ -1073,6 +1073,14 @@ class StatusCheck(unittest.TestCase):
         line = next(l for l in out.split("\n") if l.startswith("  docs/marks.txt:3: "))
         self.assertTrue(line.startswith("  docs/marks.txt:3: one zone; upgrade when used")); self.assertTrue(line.isprintable(), ascii(line))
 
+    def test_each_space_and_a_long_run_of_spaces_in_a_shortcut_mark(self):   # review 5 of D1, L-1 and L-2
+        gap, bad = " " * 100_000, f"{self.MARK_} one zone"
+        lines = [f"# {bad}", f"#\u00a0{bad}", f"//\u3000{bad}", f"\u00a0* {bad}", f"#{gap}{bad}", f"# {bad}{gap}x", f"/* {bad};{gap}upgrade when{gap}x{gap}*/{gap}"]
+        code, out = self.shortcut_marks("\n".join(lines) + "\n")   # run() stops after 300 s
+        self.assertEqual(code, 1, out[-3000:])
+        for n in range(1, 7): self.assertIn(f"FAIL: docs/marks.txt:{n}: a shortcut mark gives its limit", out)
+        self.assertIn("7 mark(s), 6 without a limit or a condition", out)
+
     def test_shortcut_marks_off_an_excluded_path_and_a_bad_pathspec(self):
         bad = f"# {self.MARK_} one zone\n"
         code, out = self.shortcut_marks(bad, shortcut_paths="[]")
