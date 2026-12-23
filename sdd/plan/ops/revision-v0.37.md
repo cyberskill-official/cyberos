@@ -12,7 +12,7 @@ branch: analyst/revision-v037-2026-12-23
 
 ## 0. Id, versions and what governs until Gate 1
 
-Id REV-SDD-037. Proposed versions: spec v0.46, plan v0.51, tasks v0.51. Proposed scope for the Gate 1 verdict: SDD-KEY-01, SDD-UI-01, SDD-GOD-02, SDD-OWNER-01, SDD-TEAM-01 and SDD-PLAN-02 (only the parts that section 2 names). Until a Gate 1 verdict names this revision, the texts of revision v0.36 govern, and no build work of this revision starts.
+Id REV-SDD-037. Proposed versions: spec v0.46, plan v0.51, tasks v0.51. Proposed scope for the Gate 1 verdict: SDD-KEY-01, SDD-UI-01, SDD-PILOT-01 (the Revision screen), SDD-GOD-02, SDD-OWNER-01, SDD-TEAM-01 and SDD-PLAN-02 (only the parts that section 2 names). Until a Gate 1 verdict names this revision, the texts of revision v0.36 govern, and no build work of this revision starts.
 
 The PRG and DEC numbers of this revision are provisional. Pull request #726 gets new row numbers after N1 (#727), N2b and N2 merge. This branch then merges the new head of #726 and takes the next free numbers.
 
@@ -23,7 +23,7 @@ Each item was checked again against its source and against the code of the branc
 | # | Item | Kind | Stephen's choice |
 |---|---|---|---|
 | R1 | Key actions without a key-encryption key (key-action-term) | Correction toward the code | No |
-| R2 | The Revision row of REQ-UI-04 and a blocking finding (ui04-blocked-revision) | Correction toward the code | No |
+| R2 | The Revision row of REQ-UI-04: a blocking finding, an overridden draft, an out-of-date revision (ui04-blocked-revision, ui04-overridden-draft) | Correction toward the code (states 1 and 2); rule choice (state 3) | Yes, state 3 only (Q5) |
 | R3 | Queued AI jobs of a retired service identity or a revoked GOD holder (DB2-11) | Rule choice | Yes (Q1) |
 | R4 | One lock order for the owner's acts (owner01 R1#3) | Correction of the text, and a rule choice for the code | Yes (Q2) |
 | R5 | Which run awaits a proof in full separation (team12-latest-version) | Correction toward the code | No |
@@ -47,14 +47,18 @@ Text of (a):
 - spec.md:755. Old: "Without a configured key-encryption key the application serves as before and every key action and key-using request answers `key_unavailable` (ADR-010 point 2)." New: "Without a configured key-encryption key the application serves as before, and every key action and key-using request answers `key_unavailable` (ADR-010 point 2), except that S can allow and withdraw member keys: these acts hold no key material, and a withdrawal removes the members' keys as REQ-KEY-10 records." Source: PRG-4255; app/src/domain/keys.ts (setMemberKeys).
 - ADR-010-provider-keys.md:26. Old: "and every key action and every request that would use a key answers `key_unavailable`," New: "and every key action and every request that would use a key answers `key_unavailable`, except S's allowing and withdrawal of member keys, which hold no key material (revision v0.37)," Source: as above.
 
-### R2. The Revision row of REQ-UI-04 and a blocking finding
+### R2. The Revision row of REQ-UI-04 (ui04-blocked-revision, ui04-overridden-draft)
 
-Problem. Revision v0.35 (DEC-541) made a revision with an open blocking finding a *your turn* item of the approver and of the raisers of the findings (REQ-J01-06). The screen does this for the approver: `RevisionActions.tsx:110-112` makes "resolve the finding" the approver's primary act when the revision is ready and a blocking finding is open that the approver can resolve (REQ-J03-06, AC-66). The Revision row of REQ-UI-04 does not name this case. A reader of REQ-UI-04 expects "approve" as the approver's primary act also while Gate 1 cannot pass.
+Problem. The Revision row names four acts: mark ready, record the review, approve when ready, export the handoff. The v0.36 build (branch impl/v036-build-2026-12-23 at 9b1bc0ebe, `RevisionActions.tsx:95-133, 196-198`) has three states that the row does not decide. The pending items ui04-blocked-revision and ui04-overridden-draft name them.
+1. Ready, with an open blocking finding. Revision v0.35 (DEC-541) made this a *your turn* item of the approver and of the members who raised the findings (REQ-J01-06). The screen makes "resolve the finding" the primary act of each of them, for the first open blocking finding that the viewer can resolve (`firstOpen`). Built; the row must say it.
+2. A draft that a readiness override (C-10) makes decidable. The screen offers the same acts as on a ready revision (`decidable`). One exception: when the approver contributed to the draft and no other member reviewed it, the verdict would need two overrides (readiness and review), and a verdict names one, so `gate1_approve` refuses it and Approve is not primary (`twoOverrides`). The act on the draft stays primary (declare the contribution, write a new revision, or mark ready). The row has the approver's act only for "ready". Built; the row must say it.
+3. Out of date (a newer revision is approved). `gate1_approve` refuses it (`revision_out_of_date`, 0109), and the screen offers no Approve; it says why and gives a plain link to the package page. But `mark_ready` does not refuse it, so on an out-of-date draft with no readiness blockers the screen still marks "Mark ready" as primary, and that act leads only to a refusal at Gate 1. The stage function leaves out an out-of-date revision (`app/src/ui/steps.ts:73`), so the package states the next step of the current approved revision (delivery work, for example). A mark on "write a new revision" on this screen would then disagree with the package. The texts do not decide this state: REQ-UI-03 (3) asks for exactly one primary act "when the viewer may act there in that state", and today the viewer may mark the revision ready. So this is Q5.
 
-Recommendation: add the case. One correct answer.
+Recommendation: states 1 and 2 are corrections with one answer. State 3 is Q5; the recommended answer (a) makes the revision closed for acts that move it forward, so REQ-UI-03 (3) then asks for no primary act there, and the screen, the queue and the package state one next step (DEC-248 clause 2).
 
-Text:
-- spec.md:335. Old: "| Revision (`…/revisions/[id]`) | Reading one exact revision and approving it (Gate 1) | — | Member: mark ready; reviewer, when a review is required: record the review; approver, when ready: approve; after approval: export the handoff |" New: "| Revision (`…/revisions/[id]`) | Reading one exact revision and approving it (Gate 1) | — | Member: mark ready; reviewer, when a review is required: record the review; approver, when ready and a blocking finding is open: resolve the finding (REQ-J01-06, REQ-J03-06); approver, when ready and no blocking finding is open: approve; after approval: export the handoff |" Source: PRG-4260; app/src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx:110-112 on impl/v036-build-2026-12-23.
+Text (with Q5 (a)):
+- spec.md:335. Old: "| Revision (`…/revisions/[id]`) | Reading one exact revision and approving it (Gate 1) | — | Member: mark ready; reviewer, when a review is required: record the review; approver, when ready: approve; after approval: export the handoff |" New: "| Revision (`…/revisions/[id]`) | Reading one exact revision and approving it (Gate 1) | — | Member, on a draft with readiness blockers: the act that clears them (declare the contribution, else write a new revision with the missing content); member, on a draft with none: mark ready; reviewer, when a review is required: record the review; when the revision can be decided (ready, or a draft that a readiness override makes decidable) and a blocking finding is open: resolve the finding, for the approver and for the member who raised it (REQ-J01-06, REQ-J03-06); approver, when it can be decided and no blocking finding is open: approve, except on a draft that the approver contributed to with no review by another member (that verdict would need two overrides, and a verdict names one: the member's act on the draft stays primary); out of date (a newer revision is approved): none, the screen says why and links to the package page; after approval: export the handoff |" Source: ui04-blocked-revision, ui04-overridden-draft; RevisionActions.tsx on impl/v036-build-2026-12-23 (9b1bc0ebe).
+- Only with Q5 (a): the task text, a new row in section 31 (its id taken in the package). New: "`mark_ready` refuses an out-of-date revision with `revision_out_of_date`, the code that `gate1_approve` gives (0109), checked by the same function `revision_out_of_date` under the package lock; the Revision screen marks no primary act on an out-of-date revision and keeps its link to the package page; tests: mark ready on an out-of-date draft is refused and stores nothing, and the screen marks no primary act there."
 
 ### R3. Queued AI jobs of a retired service identity or a revoked GOD holder (DB2-11)
 
@@ -153,11 +157,11 @@ Spec 0.45 to 0.46, plan 0.50 to 0.51, tasks 0.50 to 0.51, with one changelog lin
 | sdd/plan/adr/ADR-015-module-publication-stream.md | R4 |
 | sdd/plan/adr/ADR-016-god-record.md | R4 |
 | sdd/plan/plan.md | R7, V |
-| sdd/tasks/tasks.md | R3, R4 (part 2), R7, V |
+| sdd/tasks/tasks.md | R2 (with Q5 (a)), R3, R4 (part 2), R7, V |
 
 Code: none in the package. The build work is in section 8.
 
-Proposed rows (numbers provisional): one progress row for this draft, one for each candidate, and one decision row for Stephen's answers to Q1 to Q4. They are written when the numbers are free.
+Proposed rows (numbers provisional): one progress row for this draft, one for each candidate, and one decision row for Stephen's answers to Q1 to Q5. They are written when the numbers are free.
 
 ## 4. Readings
 
@@ -172,9 +176,11 @@ Proposed rows (numbers provisional): one progress row for this draft, one for ea
 - Q3 (R7, part 1). After an operator settles a break in the decision journal, the nightly check stops checking every decision recorded before the settle. So a later change of an old decision is not seen, also when the journal had no break. Options: (a) the check still compares those old decisions and warns about each difference every night (recommended; benefit: a change of an old decision is always seen; harm: if the incident itself left a difference, that warning repeats every night, with the entries named); (b) the settle is refused when the journal has no break (benefit: no settle by mistake; harm: a second copy of the hash rule in the database that must stay equal, and part of the old decisions is still not checked); (c) both (benefit: the most protection; harm: both costs); (d) no change, and the risk is written down (benefit: no work; harm: changes of old decisions after a settle go unseen).
 - Q4 (R7, part 2). Today the application's server key can settle a break, so whoever has that key can stop the alert that shows a change of the records. Options: (a) only the operator, with the database password, can settle, as for a restore (recommended; benefit: a leaked application key cannot hide a change; harm: the operator needs the database password for a settle, and one change to the database); (b) no change (benefit: no work; harm: the application's key can hide a break).
 
+- Q5 (R2, state 3). A revision goes out of date when a newer revision of the same package is approved. It can never be approved. Today its screen can still mark "Mark ready" as the main button, which leads only to a refusal later, while the package page already names another next step. Options: (a) an out-of-date revision cannot be marked ready, and its screen has no main button; it says why and links to the package page, where the next step is the main button (recommended; benefit: one next step on every screen, and nobody spends effort on a revision that cannot pass; harm: one small database change, and a person who wants that change carries it into a new revision from the package page, one more click); (b) "Write a new revision" is the main button on an out-of-date revision (benefit: the author sees at once how to carry the change on; harm: the package page names another next step, so two screens disagree, and "Mark ready" still works for nothing unless it is also refused); (c) no change, and the text names the screen as it is (benefit: no work; harm: a main button that leads to a refusal, against REQ-UI-03 (3)).
+
 ## 6. What text cannot settle, and the analyst's choices
 
-- R2 uses the screen's rule: the approver's primary act goes to the first open blocking finding that the approver can resolve. A raiser of a finding has the item in *your turn* (REQ-J01-06) and the resolve control of REQ-J03-06, but the row gives the raiser no primary act, as the screen does. Batch D2's commit 9b305aeff (`revision_view` returns the count of unresolved blocking findings) agrees with this reading.
+- R2 uses the screen's rule: the primary act goes to the first open blocking finding that the viewer can resolve, for the approver and for a member who raised one. A viewer who can resolve none gets no primary act for the findings; the screen names who resolves them. Batch D2's commit 9b305aeff (`revision_view` returns the count of unresolved blocking findings) agrees with this reading.
 - R3 (a) keeps the closed list of refusal reasons unchanged.
 
 ## 7. Items reviewed and not included
@@ -187,13 +193,14 @@ Proposed rows (numbers provisional): one progress row for this draft, one for ea
 
 ## 8. Path to governing and the build work (ordered, no dates; DEC-359)
 
-1. Stephen answers Q1 to Q4.
+1. Stephen answers Q1 to Q5.
 2. Pull request #726 gets its new numbers and merges; this branch merges its new head and takes the next free row numbers.
 3. Candidate 1: the package commit with the texts of section 2, then an independent review to 0 high, 0 medium and 0 low.
 4. Gate 1 question to Stephen, naming the package commit.
-5. Build, after Gate 1: R3 (a) in one ordinary pull request (one migration, a test); R4 (a) in one dangerous pull request (one migration that names `org_admins`; Stephen approves its head and pushes the migration under DEC-066). R7 (a) and (a) ride with batch D2 or follow it in one pull request (one migration, the nightly check, the runbook). R8 is built by D2's replay-args-hash. R1, R2, R5 and R6 need no code.
+5. Build, after Gate 1: R3 (a) in one ordinary pull request (one migration, a test); R4 (a) in one dangerous pull request (one migration that names `org_admins`; Stephen approves its head and pushes the migration under DEC-066). R7 (a) and (a) ride with batch D2 or follow it in one pull request (one migration, the nightly check, the runbook). R8 is built by D2's replay-args-hash. R2 with Q5 (a) needs one small migration (`mark_ready`) and a screen change, in the next build pull request of SDD-PILOT-01. R1, R5 and R6 need no code; R2 states 1 and 2 are built.
 
 ## 9. Review history
 
 - Candidate 0 (cb73d2571): items R1 to R6, from the sources in the header; no review yet.
-- Candidate 0, update (this commit): items R7 and R8 added at the coordinator's request, from batch D2's review and design; no review yet.
+- Candidate 0, update (446a90ab5): items R7 and R8 added at the coordinator's request, from batch D2's review and design; no review yet.
+- Candidate 0, update (this commit): R2 rewritten for the three states of the Revision screen in the v0.36 build (9b1bc0ebe), with Q5 for the out-of-date revision; no review yet.
