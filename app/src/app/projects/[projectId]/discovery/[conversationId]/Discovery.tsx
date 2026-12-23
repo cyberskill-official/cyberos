@@ -12,7 +12,7 @@ import { ContextAndRequest, type ContextSelection, type OpenJob } from "./Contex
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { applyDisabled, type Resp } from "@/ui/outcomes";
-import { idUsedAgain, refusal } from "@/ui/refusal";
+import { idUsedAgain, refusal, resultUnknown } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
 
@@ -32,7 +32,7 @@ export const applyCall = (aiId: string | null, content: Record<string, unknown>)
  *  text is filed as a manual proposal (sm-h3 review). */
 export const loadedToApply = (loaded: string | null, listed: Array<{ id: string }>) => (loaded && listed.some((x) => x.id === loaded) ? loaded : null);
 /** Whether the loaded id stays after an apply: only when the apply got no answer, so the retry replays the same apply (round 3, H-1). */
-export const keepsLoaded = (answer: { status: number } | null | undefined) => !answer || answer.status === 0;
+export const keepsLoaded = (answer: { status: number; data?: unknown } | null | undefined) => !answer || answer.status === 0 || resultUnknown(answer);
 
 export function Discovery({ conversationId, draftId, draftVersion, aiState, missing = null, pausedReason = null, selections = [], proposals = [], openJob = null }: {
   conversationId: string; draftId: string; draftVersion: number;
@@ -143,7 +143,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     // a request id used again with other inputs is not a draft conflict: it ends the chain and gives the reload words (T-STATE02-08)
     if (a?.status === 409 && !idUsedAgain(a)) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); s.fail("Not applied: someone saved a newer draft version (both are shown below)."); if (!c.propose) router.refresh(); return; }
     // only an answer refreshes the page: no answer keeps the page's read, so a retry sends the same id (round 3, H-1)
-    if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose && a?.status !== 0) router.refresh(); return; }
+    if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose && !keepsLoaded(a)) router.refresh(); return; }
     const v = (a.data as { version: number }).version;
     setVersion(v); setConflict(null); s.say(`Applied to the draft as version ${v}. Approval is unaffected.`, { refresh: !c.propose });
   }

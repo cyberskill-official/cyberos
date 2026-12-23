@@ -6,7 +6,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { composeOutcome, gate2Refusal, intentIds, intentSender } from "@/ui/outcomes";
+import { composeOutcome, gate2Refusal, inferenceSettled, intentIds, intentSender } from "@/ui/outcomes";
+import { keepsLoaded } from "@/app/projects/[projectId]/discovery/[conversationId]/Discovery";
 import { ID_USED_AGAIN, RESULT_UNKNOWN, RESULT_UNKNOWN_RELOAD, idUsedAgain, refusal, refusalSentence, resultUnknown } from "@/ui/refusal";
 import { defaultVersion } from "@/ui/announce";
 import { createRequire } from "node:module";
@@ -321,5 +322,55 @@ describe("the stop switch of a runner is a toggle (review of ee682482c, M-1)", (
       const call = requests(code).find((r) => r.text.includes(`key: \`${key}`));
       expect(call?.text, key).toMatch(/stateful: true/);
     }
+  });
+});
+
+describe("a success whose body cannot be read, in one place for each screen (review of 828bbf16a, H-2)", () => {
+  const CUT = { ok: true, status: 201, data: null };
+  const words = (n: ReactNode) => text(n).replace(/&#x27;/g, "'");
+  it("intentSender gives it ok false, so each caller's refusal branch runs and no caller reads a null body after ok", async () => {
+    let n = 0; const ids: string[] = []; const answers = [CUT, { ok: true, status: 201, data: { id: "x" } }];
+    const send = intentSender(intentIds(() => `id-${++n}`), async (_u: string, b?: unknown) => { ids.push((b as { requestId: string }).requestId); return answers.shift()!; });
+    expect(await send({ url: "/api/v1/run-manifests/r/proofs", key: "proof:r", body: { verdict: "pass" } })).toEqual({ ok: false, status: 201, data: null });
+    expect((await send({ url: "/api/v1/run-manifests/r/proofs", key: "proof:r", body: { verdict: "pass" } })).ok).toBe(true);
+    expect(ids).toEqual(["id-1", "id-1"]);   // in doubt: the same id
+  });
+  it("an own settled does not end an intent on no answer (the AI request would be sent two times)", async () => {
+    let n = 0; const ids: string[] = []; const answers = [CUT, { ok: false, status: 0, data: null }, { ok: false, status: 500, data: null }, { ok: true, status: 202, data: { status: "queued", job_id: "j" } }];
+    const send = intentSender(intentIds(() => `id-${++n}`), async (_u: string, b?: unknown) => { ids.push((b as { requestId: string }).requestId); return answers.shift()!; });
+    for (let i = 0; i < 4; i++) await send({ url: "/api/v1/inference/requests", key: "inference-request", body: {}, settled: (x) => inferenceSettled(x as { ok: boolean; status: number; data: unknown }) });
+    expect(ids).toEqual(["id-1", "id-1", "id-1", "id-1"]);
+  });
+  it("the screens' own classifiers give the unknown-result words: the AI request, Gate 2, the draft save; the discovery apply keeps its loaded proposal", () => {
+    const mapped = { ok: false, status: 201, data: null };
+    expect(words((composeOutcome(mapped) as { message: ReactNode }).message)).toContain(RESULT_UNKNOWN);
+    expect(words((gate2Refusal(mapped, "a".repeat(64), null) as { message: ReactNode }).message)).toContain(RESULT_UNKNOWN);
+    expect(words(refusal(mapped, "Not recorded: "))).not.toMatch(/^Not recorded/);
+    expect(keepsLoaded(mapped)).toBe(true);
+    expect(keepsLoaded({ status: 422, data: { error: "X" } })).toBe(false);
+  });
+  it("context-add is stateful: its unknown result asks only for a reload", () => {
+    const code = readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest.tsx"), "utf8");
+    expect(code).toMatch(/key: "context-add", stateful: true[^\n]*\n[^\n]*\n\s*if \(resultUnknown\(r\)\) \{ s\.fail\(RESULT_UNKNOWN_RELOAD\); return; \}/);
+  });
+  it("no screen sends a write around intentSender, except the two key saves, which run() checks", () => {
+    // api() with a body (a write) or fetch() straight from a screen module would not get the ok-false result of intentSender
+    const direct = modules().flatMap((rel) => {
+      const src = readFileSync(join(SRC, rel), "utf8");
+      return [...src.matchAll(/[^\w.](api|fetch)\(([^()]|\([^()]*\))*?,/g)].filter((m) => !/^\s*(\*|\/\/)/.test(src.slice(src.lastIndexOf("\n", m.index) + 1, m.index)))
+        .map((m) => `${rel} ${m[1]}`);
+    }).filter((x) => !x.startsWith("ui/api.ts"));
+    expect(direct.sort()).toEqual([
+      "app/admin/AdminActions.tsx api",   // run(api(...)): the organization key save, a new id for each save by design
+      "app/keys/KeyActions.tsx api",      // run(api(...)): the member key save, the same
+      "app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx fetch",   // the PUT of the bytes to storage
+      "ui/IndependentReviewForm.tsx fetch",   // the same
+      "ui/TurnCount.tsx fetch",            // a read
+    ]);
+    for (const rel of ["app/admin/AdminActions.tsx", "app/keys/KeyActions.tsx"]) expect(readFileSync(join(SRC, rel), "utf8")).toMatch(/void run\(api\(/);
+  });
+  it("run() of useAction checks resultUnknown before its success branch, for a promise too", () => {
+    const code = readFileSync(join(SRC, "ui/announce.tsx"), "utf8");
+    expect(code).toMatch(/if \(resultUnknown\(r\)\) s\.say\(c instanceof Promise \|\| c\.stateful \? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN,[^\n]*\n\s*else if \(r\.ok\)/);
   });
 });

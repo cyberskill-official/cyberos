@@ -91,8 +91,9 @@ describe("the discovery page offers every stored AI proposal, and applying one e
     expect(loadedToApply("p-ai", [{ id: "p-x" }, { id: "p-ai" }])).toBe("p-ai");
     expect(loadedToApply("p-gone", [{ id: "p-x" }])).toBeNull();   // the page no longer lists it: filed as manual text
     expect(loadedToApply(null, [{ id: "p-x" }])).toBeNull();
-    for (const status of [200, 409, 422, 403]) expect(keepsLoaded({ status })).toBe(false);   // any answer ends the loaded proposal
+    for (const status of [200, 409, 422, 403]) expect(keepsLoaded({ status, data: { status: "x" } })).toBe(false);   // any answer ends the loaded proposal
     expect(keepsLoaded({ status: 0 })).toBe(true); expect(keepsLoaded(null)).toBe(true);     // no answer: the retry sends the same id
+    expect(keepsLoaded({ status: 201, data: null })).toBe(true);   // a success with no readable body is no answer (review of 828bbf16a, H-2)
     as(U.demo);
     const r = await apply(newer.id, applyCall(newer.id, { intent: "the newer one, edited by the member" }).body);
     expect(r.status).toBe(200); expect(r.body.proposal_status).toBe("applied");

@@ -115,7 +115,7 @@ describe("a lost answer, then another answer, then the next press: one record (H
     const t = `Cut same ${randomUUID().slice(0, 8)}`;
     faults.push("cut");
     const first = await create(t);
-    expect(first).toMatchObject({ ok: true, status: 201, data: null });
+    expect(first).toMatchObject({ ok: false, status: 201, data: null });   // intentSender: no success for the screen
     expect(shown()).toContain(RESULT_UNKNOWN);
     expect(shown()).not.toMatch(/could not be reached/);
     expect((await create(t))?.status).toBe(201);

@@ -50,11 +50,12 @@ export function idUsedAgain(r: { status?: number; data?: unknown } | null): bool
  *  request was not done, and a reload shows the current state. It never says "saved", because the first answer can be a refusal. */
 export const ID_USED_AGAIN = "The server already answered your first request, and this changed request was not done; reload the page to see the current state.";
 
-/** A success status whose body did not arrive or cannot be read (api() leaves `data` null): the server may have recorded the act,
- *  but the screen does not know its answer. The intent stays in doubt and keeps its id (outcomes.ts intentIds), so a second press
- *  of the same form gets the first answer (T-STATE02-08, review of 828bbf16a, H-2). */
+/** A success status (2xx) whose body did not arrive or cannot be read (api() leaves `data` null): the server may have recorded the
+ *  act, but the screen does not know its answer. The intent stays in doubt and keeps its id (outcomes.ts intentIds), so a second
+ *  press of the same form gets the first answer. intentSender gives such a result `ok: false`, so each screen's refusal branch
+ *  shows these words (T-STATE02-08, review of 828bbf16a, H-2). */
 export function resultUnknown(r: { ok?: boolean; status?: number; data?: unknown } | null): boolean {
-  return !!r && r.ok === true && (r.data === null || r.data === undefined);
+  return !!r && typeof r.status === "number" && r.status >= 200 && r.status < 300 && (r.data === null || r.data === undefined);
 }
 /** What the screen says on that result. It is screen text only: no approved text names this case. RESULT_UNKNOWN_RELOAD is for a
  *  place where a second press can send a new id (a stateful call, or a request already started), so it asks only for a reload. */
@@ -93,7 +94,7 @@ export const REFUSAL_ATTR = "data-refusal";
 
 /** The code, the HTTP status and the server's message, for the detail. */
 export function refusalDetail(r: Resp): string | null {
-  if (!r || r.status === 0) return null;
+  if (!r || r.status === 0 || resultUnknown(r)) return null;
   const code = str(r.data, "error"), msg = str(r.data, "message");
   return code ? `${code} (${r.status})${msg && msg !== code ? `: ${msg}` : ""}` : `HTTP ${r.status}`;
 }

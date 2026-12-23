@@ -113,6 +113,7 @@ export const noAnswer = (r: { ok?: boolean; status?: number; data?: unknown } | 
  *  with no answer (but committed), then B succeeding, gave the retry of A a new id and recorded it twice.
  *  `settle(key, r, own)` holds the rule of REQ-UI-03 (7) (T-STATE02-08, reviews of ee682482c H-2 and 828bbf16a H-1):
  *  - After a send with no answer (noAnswer), the intent is in doubt: the server may have recorded it.
+ *  - No answer never ends an intent, also when the call gives its own `settled`.
  *  - An intent in doubt ends only on a success with a body, on the conflict of an id used again, or on its own `settled`. A later
  *    refusal (401, 403, 422, 429 ...) says nothing about the first send, so the id stays for the next press.
  *  - An intent not in doubt ends on each answer that the screen received, a stored refusal included (already_decided, blocked).
@@ -125,8 +126,8 @@ export function intentIds(fresh: () => string) {
     answered: (key: string, ok: boolean) => { if (ok) end(key); },
     settle: (key: string, r: { ok: boolean; status?: number; data?: unknown }, own?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean) => {
       if (idUsedAgain(r)) return end(key);
-      const ends = own ? own(r) : noAnswer(r) ? false : !doubt.has(key) || r.ok;
-      if (ends) end(key); else if (noAnswer(r)) doubt.add(key);
+      if (noAnswer(r)) { doubt.add(key); return; }   // also with an own settled: no answer is never an end
+      if (own ? own(r) : !doubt.has(key) || r.ok) end(key);
     },
   };
 }
@@ -163,7 +164,9 @@ export function intentSender<R extends { ok: boolean }>(intents: ReturnType<type
       : await fetcher(c.url, { ...c.body, requestId: id }, c.method ?? "POST");
     // the rule of intentIds.settle: in doubt after no answer; the conflict ends the intent (T-STATE02-08)
     intents.settle(key, r as unknown as { ok: boolean; status?: number; data?: unknown }, c.settled);
-    return r;
+    // a success whose body cannot be read is no success for the screen: `ok: false` sends each caller to its refusal branch, which
+    // shows RESULT_UNKNOWN, and no caller reads a null body after `ok` (review of 828bbf16a, H-2)
+    return resultUnknown(r as unknown as { status?: number; data?: unknown }) ? { ...r, ok: false } : r;
   };
 }
 

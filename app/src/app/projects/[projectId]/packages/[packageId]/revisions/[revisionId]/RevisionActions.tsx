@@ -13,7 +13,7 @@ import type { ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Panel";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
-import { Plain, idUsedAgain, refusal, resultUnknown, ruleName } from "@/ui/refusal";
+import { Plain, idUsedAgain, refusal, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 import { when } from "@/ui/ItemList";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
@@ -80,7 +80,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); s.fail("Not approved: your view is out of date (see below)."); return;
     }
     if (r.status === 409 && !idUsedAgain(r)) { setDecided(r.data); s.fail("Not approved: already decided (see below)."); return; }
-    if (!r.ok || resultUnknown(r)) { s.fail(refusal(r, "Not approved: ")); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not approved: ")); return; }
     s.say(`Plan approval (Gate 1): approved, on this exact content.${r.data.override_rule ? ` ${ruleName(r.data.override_rule)} is overridden by the recorded override.` : ""}`, { refresh: true });
   });
   const exportBundle = () => act.guard(async () => {
