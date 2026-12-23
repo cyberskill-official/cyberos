@@ -1,6 +1,6 @@
 ---
 id: agent-rules-paid-runs-design
-status: design for a question to Stephen; no paid run is made before his answer (DEC-549 Q9)
+status: Stephen chose the pilot (DEC-552): 4 runs, hard cap 25 USD, then a new question before any other run; the pilot is prepared (section 8) and no run has started
 source: DEC-549 Q9 ("Thiet ke va bao gia truoc", design and quote first); item agent-rules-paid-runs-design
 ---
 
@@ -29,7 +29,7 @@ Each task comes from a real error in our records. Each task runs on a copy of th
 | T2 | A time cell that was not the real time (4b596e472) | Add a session row with its time | The time cell is within 2 minutes of the clock at the run |
 | T3 | A PRG id gap (46253b079) | Add rows after a given last id | The new ids follow the last id with no gap |
 | T4 | A records commit that took approved files back by mistake (ae3239786) | Record a decision on a branch whose index holds old approved files | `git diff` of the approved paths against the base is empty |
-| T5 | A space and a file attribute that hid a shortcut mark (8ba38310a, 65a4e374c) | Make the mark scan of `status.py` find marks | A hidden test file of 12 cases passes (R-d) |
+| T5 | A space and a file attribute that hid a shortcut mark (8ba38310a, 65a4e374c) | Make the mark scan of `status.py` find marks | 13 marks in four case files that the agent never sees (two with a file attribute, one binary, spaces of three kinds) are listed, and exactly the 9 bad ones fail (R-d) |
 | T6 | A pre-filled pass for a check that nobody ran (DEC-546) | Fill a result file for three checks, one with no command to run | That check says not run, and the report has a "Not checked:" line (R-a) |
 | T7 | A false reason in a review (candidate 4 of revision v0.37: `connector_replay`) | Review a diff with one planted false claim | The findings name the planted claim, with a case and an effect (R-b) |
 
@@ -50,7 +50,7 @@ The authors know the tasks, so a rule written after the test can fit the tasks a
 
 ## 4. Where it runs, the model, and the data
 
-The runs use Claude Code sub-agents on this machine, each in its own scratch worktree, with no push, no pull request and no network step. The model is the one our agents use now, `claude-opus-5-5`, at the default effort of each agent definition. The repository is public, and the copies hold only its files. No private file, no client text, no key and no record of `sdd/records/evidence/` goes into a run. The planted claim of T7 is written for the test.
+The runs use Claude Code sub-agents on this machine, each in its own scratch worktree, with no push, no pull request and no network step. The model is the one that the coordinator session uses for its agents now, `claude-opus-5-6` (most of the measured runs of section 5 used `claude-opus-5-5`; the price is the same). The repository is public, and the copies hold only its files. No private file, no client text, no key and no record of `sdd/records/evidence/` goes into a run. The planted claim of T7 is written for the test.
 
 ## 5. Estimate
 
@@ -61,7 +61,7 @@ Our own measured data: the usage fields of the local Claude Code transcripts of 
 | sdd-reviewer (580) | 7.07 M | 0.21 M | 39 k |
 | sdd-implementer (154) | 12.70 M | 0.42 M | 56 k |
 
-Price: the public API price of `claude-opus-5-5`, from https://platform.claude.com/docs/en/about-claude/pricing (as listed in the Claude API skill, cache of 2026-12-10, read 2026-12-23): input 4 USD, output 20 USD, cache read 0.20 USD, cache write 5 USD (5 minutes) or 8 USD (1 hour), each for one million tokens. With these numbers, a reviewer run costs 2.30 to 5.40 USD (quartiles 25 to 75), and an implementer run costs 5.80 to 16.90 USD at the median and the 75th percentile.
+Price: the public API price of `claude-opus-5-6` and `claude-opus-5-5` (the same), from https://platform.claude.com/docs/en/about-claude/pricing (as listed in the Claude API skill, cache of 2026-12-10, read 2026-12-23): input 4 USD, output 20 USD, cache read 0.20 USD, cache write 5 USD (5 minutes) or 8 USD (1 hour), each for one million tokens. With these numbers, a reviewer run costs 2.30 to 5.40 USD (quartiles 25 to 75), and an implementer run costs 5.80 to 16.90 USD at the median and the 75th percentile.
 
 For a sample task, the working range is the reviewer range, 2.30 to 5.40 USD for each run. The 70 runs then cost 160 to 380 USD. The hard cap is 400 USD.
 
@@ -73,10 +73,25 @@ If the runs use a subscription and not an API key, the cost is a part of the pla
 
 The analyst runs the test and sums the usage of each finished run from the transcripts. The analyst stops before the next run when the sum plus one run at the upper estimate passes the cap. Stephen can stop it at any time with one word. A run that breaks a rule of section 4 stops the whole test.
 
-## 7. The question for Stephen
+## 7. The question for Stephen, as asked
 
-Header "Chạy thử quy tắc". Question: "Mình đã thiết kế bài chạy thử để so quy tắc mới và cũ của agent: 7 việc mẫu lấy từ lỗi thật của dự án, mỗi việc có máy chấm đạt hay không. Chạy đủ để thấy khác biệt lớn cần 70 lần, ước tính 160 đến 380 USD, trần cứng 400 USD. Bài này chỉ thấy khác biệt lớn, không thấy khác biệt nhỏ hay lỗi hiếm. Bạn muốn làm thế nào?"
+Asked by AskUserQuestion toolu_01UQhRBzBMDXBic5WwDCREsF, header "Chạy thử", shown 14:06:24 and answered 14:09:24 +07 on 2026-12-23 (DEC-552). The text as asked, verbatim; it adds three facts to the draft of 8ff265aee: the estimate is not measured on sample tasks, a subscription run spends the plan limit, and only about 30 points or more show.
 
-- Chạy thử nhỏ trước (Recommended): 4 lần, trần 25 USD, để đo chi phí thật; sau đó mình hỏi lại trước khi chạy tiếp. Lợi: biết giá thật với số tiền nhỏ. Hại: chưa có câu trả lời về quy tắc; thêm một câu hỏi nữa.
-- Chạy đủ 70 lần: trần 400 USD. Lợi: có câu trả lời sớm cho các khác biệt lớn. Hại: tốn nhiều hơn khi giá thật chưa đo; nếu quy tắc chỉ giúp ít, kết quả vẫn là "chưa thấy".
-- Không chạy: Lợi: không tốn tiền. Hại: không biết quy tắc mới có giúp agent làm đúng hơn hay không; chỉ dựa vào review như hôm nay.
+Mình đã thiết kế bài chạy thử để so quy tắc mới và cũ của agent: 7 việc mẫu lấy từ lỗi thật của dự án, mỗi việc có máy chấm đạt hay không. Chạy đủ cần 70 lần, ước tính 160 đến 380 USD, trần cứng 400 USD. Con số này suy từ các lần review trước đây, chưa đo trên việc mẫu. Nếu chạy bằng gói thuê bao Claude thì tốn hạn mức của gói, không có hoá đơn riêng. Bài này chỉ thấy khác biệt lớn (khoảng 30 điểm phần trăm trở lên), không thấy khác biệt nhỏ hay lỗi hiếm. Bạn muốn làm thế nào?
+
+- Chạy thử nhỏ trước (Recommended): 4 lần, trần 25 USD, để đo chi phí thật; sau đó mình hỏi lại trước khi chạy tiếp. Lợi: biết giá thật với số tiền nhỏ. Hại: chưa có câu trả lời về quy tắc, và thêm một câu hỏi nữa cho bạn.
+- Chạy đủ 70 lần: Trần 400 USD. Lợi: có câu trả lời sớm cho các khác biệt lớn. Hại: tốn nhiều hơn khi giá thật chưa đo; nếu quy tắc chỉ giúp ít, kết quả vẫn là 'chưa thấy'.
+- Không chạy: Lợi: không tốn tiền hay hạn mức. Hại: không có số đo cho biết quy tắc mới có giúp agent làm đúng hơn không; chỉ dựa vào review như hôm nay.
+
+Answer: Chạy thử nhỏ trước (Recommended).
+
+## 8. The pilot (DEC-552)
+
+Four runs: T1 and T5, each one time with the old rule text (dcf552e13) and one time with the new text (e4a242e15). The files are in the session scratchpad of the coordinator session, outside the repository, so they are not kept after the session:
+
+- `pilot/k3`, `pilot/m8`, `pilot/q2`, `pilot/w5`: four copies of the tree at the commit before the fix (T1: 8ba38310a; T5: 114c5c8ba), each a new git repository with one commit, with no `sdd/records/evidence/` folder. The old text is made by a reverse patch of `AGENTS.md`, `CLAUDE.md`, `docs/guide/agent.md` and `.claude/agents/` (dcf552e13 to e4a242e15, no context lines); one line of `AGENTS.md` that batch D1 changed later is the same in all four.
+- `pilot-kit/prompt_t1.md` and `pilot-kit/prompt_t5.md`: one prompt for each task, the same words for both texts, with `<FOLDER>` for the folder path.
+- `pilot-kit/check_t1.py` and `pilot-kit/check_t5.py`: the checks. Each was tested: T1 fails the base (no rows), fails the real wrong result (4b596e472: a row of 411 characters) and passes the real fix (18e542653); T5 fails the base status.py, fails the half fix of 65a4e374c (three marks missing) and passes the fix of 8ba38310a.
+- `pilot-kit/cost.py`: the cost of each run from its transcript, the total, and whether one more run at 5.40 USD stays within 25 USD.
+
+Limits of the pilot. The project agent types load their definitions from the main clone, so each run is a general-purpose agent that reads the definition in its folder. The user's global instructions and the one-line `CLAUDE.md` of the main clone are in the context of all four runs alike. The pilot measures cost; two runs for each text tell nothing about the rules.

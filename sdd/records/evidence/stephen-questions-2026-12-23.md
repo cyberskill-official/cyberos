@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-551)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-552)
 
-This file gives seventeen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives eighteen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -218,3 +218,19 @@ Options:
 - Từ chối: Lợi: không có thay đổi cơ sở dữ liệu nào. Hại: các câu trả lời sáng nay chưa có hiệu lực; văn bản vẫn chưa khớp với mã ở các chỗ đã nêu.
 
 Answer: Duyệt (Recommended)
+
+One more AskUserQuestion call of the same session (14:06 +07) asked about the paid trial runs of agent rules. It follows in the same form; its UTC times are on 2026-12-23.
+
+## AskUserQuestion toolu_01UQhRBzBMDXBic5WwDCREsF: shown 14:06:24, answered 14:09:24 +07 (07:06:24 and 07:09:24 UTC)
+
+### Question (Chạy thử): DEC-552
+
+Mình đã thiết kế bài chạy thử để so quy tắc mới và cũ của agent: 7 việc mẫu lấy từ lỗi thật của dự án, mỗi việc có máy chấm đạt hay không. Chạy đủ cần 70 lần, ước tính 160 đến 380 USD, trần cứng 400 USD. Con số này suy từ các lần review trước đây, chưa đo trên việc mẫu. Nếu chạy bằng gói thuê bao Claude thì tốn hạn mức của gói, không có hoá đơn riêng. Bài này chỉ thấy khác biệt lớn (khoảng 30 điểm phần trăm trở lên), không thấy khác biệt nhỏ hay lỗi hiếm. Bạn muốn làm thế nào?
+
+Options:
+
+- Chạy thử nhỏ trước (Recommended): 4 lần, trần 25 USD, để đo chi phí thật; sau đó mình hỏi lại trước khi chạy tiếp. Lợi: biết giá thật với số tiền nhỏ. Hại: chưa có câu trả lời về quy tắc, và thêm một câu hỏi nữa cho bạn.
+- Chạy đủ 70 lần: Trần 400 USD. Lợi: có câu trả lời sớm cho các khác biệt lớn. Hại: tốn nhiều hơn khi giá thật chưa đo; nếu quy tắc chỉ giúp ít, kết quả vẫn là 'chưa thấy'.
+- Không chạy: Lợi: không tốn tiền hay hạn mức. Hại: không có số đo cho biết quy tắc mới có giúp agent làm đúng hơn không; chỉ dựa vào review như hôm nay.
+
+Answer: Chạy thử nhỏ trước (Recommended)

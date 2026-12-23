@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-551)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-552)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 352 quy tắc, 5 bảo mật, 151 ghi nhận, 43 kỹ thuật nội bộ. 225 mục còn hiệu lực, 200 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 353 quy tắc, 5 bảo mật, 151 ghi nhận, 43 kỹ thuật nội bộ. 226 mục còn hiệu lực, 200 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3590,6 +3590,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Ngày 23/12 lúc 13:52, bạn duyệt Gate 1 trên commit bca1f7e45 (chế độ một người), nên spec v0.46, plan v0.51 và tasks v0.51 có hiệu lực. Còn năm việc xây: T-GOD03-11 và T-OWNER01-03 (hai PR nguy hiểm có migration, cần bạn approve, lệnh đẩy lên production cần bạn cho phép riêng), T-PLAN02-10 sau đợt D2, T-PILOT01-13 sau phần xây của v0.36, và T-STATE02-08 sau bản sửa cho mã yêu cầu dùng lại.
 - Rủi ro: mọi việc ghi chờ một lát khi đổi chủ và khi dùng GOD sửa hoặc xoá thẳng dữ liệu; người dùng đôi khi phải tải lại trang và nhập lại; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-552 - Chạy thử quy tắc agent: 4 lần trước, trần 25 USD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (đến câu hỏi sau bản chạy thử)
+- Chuyện gì: Ngày 23/12 lúc 14:09, bạn chọn chạy thử nhỏ trước khi chạy đủ bài so quy tắc mới và cũ của agent. Nguyên văn nằm trong sdd/records/evidence/stephen-questions-2026-12-23.md.
+- Đã quyết: Chạy 4 lần: 2 việc mẫu (ghi sổ tiến độ, và tìm dấu "chỗ làm tạm" trong công cụ kiểm tra), mỗi việc một lần với quy tắc cũ và một lần với quy tắc mới. Trần cứng 25 USD, hoặc phần hạn mức tương đương nếu chạy bằng gói thuê bao. Người điều phối chạy từng lần một; sau mỗi lần, người phân tích cộng chi phí thật. Sau 4 lần, mình báo bạn chi phí đo được và hỏi lại trước khi chạy thêm.
+- Rủi ro: tốn đến 25 USD mà chưa có câu trả lời về quy tắc; thêm một câu hỏi cho bạn.
+- Nếu muốn đổi: Ghi một DEC mới. Lợi: đổi số lần hoặc trần. Hại: phải hỏi lại.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
