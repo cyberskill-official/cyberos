@@ -258,3 +258,11 @@ Tests 2 failed | 1 passed (3); the two calls outside a transaction were not refu
 command 14, PGlite, two parts: npx --no-install vitest run <the 137 files: the list of command 11 and tests/migration_record.test.ts>
 Tests 1811 passed | 79 skipped (1890)
 Tests 288 passed (288)
+---- the test of the helper compares host and port as openRemote does, after the review of 61291617b
+commit tested: 63f416f91fe0e43f18c3e1e39de2a30a69cc7df1; a new throwaway stack of the same form and version, removed afterwards
+command 15, a local URL with no port: STAGING_DATABASE_URL=postgresql://x:y@127.0.0.1/postgres THROWAWAY_DATABASE=127.0.0.1 npx --no-install vitest run tests/migration_record.test.ts
+before the change (61291617b): Tests 3 skipped (3); openRemote refused the database, and then afterAll failed on a database that was not open
+after the change: Tests 3 passed (3), on PGlite
+command 16, the throwaway stack, as command 1 with tests/migration_record.test.ts: Tests 3 passed (3); the record before and after: 237 rows, newest 0237
+command 17, PGlite with no variable: npx --no-install vitest run tests/migration_record.test.ts: Tests 3 passed (3)
+command 18, PGlite: the first part of command 14 again, 124 files: Tests 1811 passed | 79 skipped (1890)
