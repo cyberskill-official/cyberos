@@ -169,8 +169,8 @@ def slugify(name):
 
 def git_out(root, *args):
     try:
-        r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=30)
-        return r.stdout.strip() if r.returncode == 0 else ""
+        r = sdd_config.run_git(root, *args, timeout=30)
+        return sdd_config.git_text(r.stdout, "replace").strip() if r.returncode == 0 else ""
     except Exception:
         return ""
 

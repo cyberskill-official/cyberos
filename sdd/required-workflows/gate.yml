@@ -274,7 +274,7 @@ jobs:
             echo "app=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the app checks"; exit 0
           fi
           # shellcheck disable=SC2337 # this step does not set pipefail
-          if git diff --name-only "$base" HEAD | grep -qE '^(app/|sdd/required-workflows/gate\.yml$)'; then
+          if git diff --ignore-submodules=none --no-renames --name-only "$base" HEAD | grep -qE '^"?(app/|sdd/required-workflows/gate\.yml"?$)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"; echo "skipped: no app/ change since $base"
@@ -356,7 +356,10 @@ jobs:
       - name: CyberOS refuses the kit's off setting (proposal 33)
         run: |
           python3 -I -c 'import json, sys
-          def refuse(msg): print(f"::error::{msg}"); sys.exit(msg)
+          def refuse(msg):
+              # the annotation decodes %25, %0D and %0A, so they are encoded first and it shows the exact value; the
+              # log line of sys.exit keeps it as it is (kitoff04-l7)
+              print("::error::" + msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")); sys.exit(msg)
           try:
               import tomllib
               with open("sdd/sdd.toml", "rb") as f: t = tomllib.load(f)
@@ -412,7 +415,7 @@ jobs:
             shard_a: "4,11,17/24"
             tests_a: sdd/tools/test_archive_evidence.py sdd/tools/test_status.py
             shard_b: "1,12,16/24"
-            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
+            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_names.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
           - part: 3
             shard_a: "2,8,10,22,23/24"
             tests_a: sdd/tools/test_status.py
@@ -452,7 +455,7 @@ jobs:
           if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0
           fi
-          files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
+          files="$(git diff --ignore-submodules=none --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
           # the tool tests read these files under app/, so a change to one of them runs the tests:
           #   app/installer/ (test_sdd_release: signer.pub and the installer files of a release)
           #   app/supabase/ (test_sdd_release: the migrations and the schema snapshot; test_status copies the migrations)
@@ -503,7 +506,7 @@ jobs:
             shard_a: "4,11,17/24"
             tests_a: sdd/tools/test_archive_evidence.py sdd/tools/test_status.py
             shard_b: "1,12,16/24"
-            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
+            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_names.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
           - part: 3
             shard_a: "2,8,10,22,23/24"
             tests_a: sdd/tools/test_status.py
@@ -547,7 +550,7 @@ jobs:
           if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0
           fi
-          files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
+          files="$(git diff --ignore-submodules=none --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
           # the tool tests read these files under app/, so a change to one of them runs the tests:
           #   app/installer/ (test_sdd_release: signer.pub and the installer files of a release)
           #   app/supabase/ (test_sdd_release: the migrations and the schema snapshot; test_status copies the migrations)

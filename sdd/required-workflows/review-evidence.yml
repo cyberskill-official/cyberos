@@ -16,7 +16,7 @@
 # branch of the .github repository, so a pull request of cyberos cannot change it. The ruleset of the .github
 # repository and its CODEOWNERS control a change of it. A holder of a bypass actor of that ruleset can merge a change
 # of it by the bypass, with no code owner's approval. A read-back row records each such merge after it occurs (C-37
-# v0.14; plan §31 item 4, revision v0.28.2). Residual (3) below is true: PRG-2991 showed that a workflow on an
+# v0.14; plan §31 item 4, revision v0.28.2). The residual below is true: PRG-2991 showed that a workflow on an
 # unmerged branch can create a check run of this name. This required workflow is the planned answer (DEC-479). The
 # probe of T-MERGE01-17 shows whether it closes the residual.
 #
@@ -26,12 +26,11 @@
 # v0.7 C-36, DEC-099). The rule and the lists run from the BASE branch's copies of sdd/tools/review_evidence.py and
 # sdd/sdd.toml. A pull request cannot change the rule that judges it, short of editing this workflow itself. Against
 # that, protect-impl-first-wave requires code-owner review (DEC-150, active since its read-back, PRG-947) and
-# .github/CODEOWNERS owns /.github/, so a pull request that edits this file is to need the approval of a code owner other
-# than its author (DEC-097, ADR-007 Decision 4). Residuals, not closed: (1) that GitHub enforces it with 0 required
-# approvals is shown only by the REV-SDD-008 step 4 probe (v08-probe); (2) the ruleset dismisses stale approvals on push
-# (DEC-151), so a code owner's approval of an earlier commit does not survive a later push; it does not require
-# approval of the last push, so the approval of the head commit is the one that counts; (3) whether a workflow on an
-# unmerged branch can create a check run of this name through the Checks API is not verified (T-MERGE01-10 (b)).
+# .github/CODEOWNERS owns /.github/, so a pull request that edits this file needs the approval of a code owner other
+# than its author (DEC-097, ADR-007 Decision 4). The ruleset dismisses stale approvals on push (DEC-151, read back in
+# PRG-969), so a code owner's approval of an earlier commit does not survive a later push. One residual is
+# open: a workflow on an unmerged branch can create a check run of this name (PRG-2991); the required workflow is the
+# planned answer (DEC-479).
 # The agent account ([roles] agent_account, REQ-MERGE-01): its pull request is exempt only when it is not dangerous.
 # The check asks governed_paths.dangerous_changes() about the merge of the head commit into the base branch. For this,
 # it fetches the base branch's whole history and the head commit. When it cannot tell, the pull request needs an approval.

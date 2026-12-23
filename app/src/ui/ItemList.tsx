@@ -9,7 +9,7 @@ export type Item = { kind: string; label: string; href?: string; at?: string | n
 // Items whose record is an administration screen (AC-36: every item links to its record; REC-AUDIT-004 F-053).
 export const ADMIN_HREF: Record<string, string> = { admission: "/admin#admission" };
 // every time shown names its zone, the same on server and client (W3, DEC-202; AC-55)
-// ponytail: one fixed zone for the pilot; an installation setting when an organization outside UTC+7 installs SDD
+// shortcut: one fixed zone for the pilot; upgrade when an organization outside UTC+7 installs SDD (an installation setting)
 // written by hand, not by ICU: month names ("Sept"/"Sep") and zone names differ across ICU builds, and client pages render
 // this on both sides (PR #425 review low 5). Asia/Saigon keeps UTC+7 all year, so the time is the UTC fields shifted by 7 hours.
 export const ZONE = "GMT+7";

@@ -14,6 +14,7 @@
 import { randomBytes, scryptSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { secretFindings } from "./report.mjs";
+import { isReservedName } from "./config.mjs";
 
 export const NOTICES_USAGE = "usage: cli.mjs notices verify --to ADDRESS [--config FILE]";
 export const NOTICE_FIELDS = ["NOTICE_SMTP_HOST", "NOTICE_SMTP_PORT", "NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"];
@@ -86,6 +87,9 @@ export async function noticesMain(argv, deps) {
   const { io, out, err, secrets } = deps;
   const opts = parseNoticesArgs(argv);
   if (!opts) { err(NOTICES_USAGE); return 2; }
+  if (isReservedName(opts.to.slice(opts.to.lastIndexOf("@") + 1))) {   // installer-example-values: a test message to a mailbox no one reads
+    err("notices: [installer:example_value] --to is an address at a reserved example name; give a mailbox that you read"); return 2;
+  }
   try {
     const file = opts.config ? deps.readConfigFile(opts.config) : {};
     secrets.push(...Object.values(file).filter(Boolean));

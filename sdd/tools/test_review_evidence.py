@@ -588,6 +588,10 @@ class KitOff(unittest.TestCase):
         real = review_evidence._git_rc
         cases = ((OLD_GIT, ["sdd/kit.py"]),
                  ((128, "", "  fatal: unknown rev --write-tree  \n\n"), ["sdd/kit.py"]),
+                 ((128, "", "warning: ignoring broken ref refs/x\nfatal: unknown rev --write-tree\n"), ["sdd/kit.py"]),
+                 # kitoff-r12-l1: the old-git line first and another failure after it is no old git
+                 ((128, "", "fatal: unknown rev --write-tree\nfatal: could not fetch 0123abcd from promisor remote\n"), None),
+                 ((128, "", "fatal: unknown rev --write-tree-x\n"), None),
                  ((128, "", "fatal: could not fetch 0123abcd from promisor remote\n"), None),
                  ((128, "", ""), None),
                  ((129, "", "usage: git merge-tree [--write-tree] [<options>] <branch1> <branch2>\n"), None),

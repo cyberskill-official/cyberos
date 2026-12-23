@@ -41,6 +41,32 @@ const isLocal = (raw) => {
   return n === "[::1]" || n === "[::]" || /^\[::(?:ffff:)?(?:7f|0:)/.test(n);
 };
 const decode = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
+/** The reserved names (RFC 2606, RFC 6761; installer-example-values): the guide shows them as examples, and no installation
+ *  can own one, so the installer refuses them as values. One declared list: three domains with their subdomains, and four
+ *  top-level names. */
+export const RESERVED_DOMAINS = ["example.com", "example.net", "example.org"];
+export const RESERVED_TOP_LEVEL = ["example", "test", "invalid", "localhost"];
+/** True when `host` is a reserved name. `localhost: true` keeps the present rule for local development, where the value
+ *  accepts localhost today (APP_ORIGIN, NOTICE_SMTP_HOST). */
+export const isReservedName = (host, { localhost = false } = {}) => {
+  const h = String(host).toLowerCase().replace(/\.$/, "");
+  const top = h.slice(h.lastIndexOf(".") + 1);
+  if (localhost && top === "localhost") return false;
+  return RESERVED_DOMAINS.some((d) => h === d || h.endsWith(`.${d}`)) || RESERVED_TOP_LEVEL.includes(top);
+};
+const domainOf = (address) => address.slice(address.lastIndexOf("@") + 1);
+/** The host of each value that names one, by variable, for the reserved-name check. */
+const NAMED_HOST = {
+  APP_ORIGIN: (v) => [new URL(v).hostname, { localhost: true }],
+  GOOGLE_WORKSPACE_DOMAIN: (v) => [v],
+  FIRST_OWNER_EMAIL: (v) => [domainOf(v)],
+  NEXT_PUBLIC_SUPABASE_URL: (v) => [new URL(v).hostname],
+  SDD_DATABASE_URL: (v) => { const u = new URL(v); return [u.searchParams.get("host") ?? decode(u.hostname) ?? ""]; },
+  NOTICE_SMTP_HOST: (v) => [v, { localhost: true }],
+  NOTICE_FROM: (v) => [domainOf(v)],
+};
+export const RESERVED_REASON = "is a reserved example name [installer:example_value] (example.com, example.net, example.org and their " +
+  "subdomains, and names under .example, .test, .invalid and .localhost belong to no installation): give the installation's own value";
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const jwtClaims = (t) => { try { return JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString("utf8")); } catch { return null; } };
 /** The project ref a Supabase URL or database URL names, or null. */
@@ -57,7 +83,7 @@ const supabaseRef = (host, user = "") => {
  */
 export const FIELDS = [
   { name: "APP_ORIGIN", expect: "the application's origin, https://<host>[:port] with no path", check: httpsOrigin },
-  { name: "GOOGLE_WORKSPACE_DOMAIN", expect: "the Google Workspace domain people sign in with, e.g. example.org",
+  { name: "GOOGLE_WORKSPACE_DOMAIN", expect: "the Google Workspace domain people sign in with (the part after @ in your work addresses)",
     check: (v) => (isDomain(v.toLowerCase()) ? v.toLowerCase() : null) },
   { name: "ORGANIZATION_NAME", expect: "the organization's name, 1 to 200 characters on one line",
     // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
@@ -217,6 +243,7 @@ export async function loadConfig({ file = {}, env = {}, ask } = {}) {
     if (!(f.name in raw)) continue;
     const v = f.check(raw[f.name], raw);
     if (v === null) problems.push({ variable: f.name, reason: `is malformed (${f.expect})` });
+    else if (NAMED_HOST[f.name] && isReservedName(...NAMED_HOST[f.name](v))) problems.push({ variable: f.name, reason: RESERVED_REASON });
     else values[f.name] = v;
   }
   Object.assign(values, loadKeks(file, env, problems));

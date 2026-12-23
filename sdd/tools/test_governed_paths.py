@@ -42,7 +42,7 @@ GOVERNED = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md"]
 
 # The gate split of 2026-10-19: the jobs gate must require, and the tool tests each Python job runs
 MANDATORY = ("governed-paths", "secret-preflight", "app", "records", "tool-tests", "tools-py310", "semgrep")
-MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "audit_exception", "kit", "release_notes",
+MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "audit_exception", "kit", "release_notes", "release_names",
                                                      "kit_install", "kit_release", "sdd_release", "governed_paths"))
 STATUS = "sdd/tools/test_status.py"
 # CI speed (2026-12-06): each tool-test job runs its tests on four runners, two processes on each, from a matrix of four
@@ -99,7 +99,7 @@ def plan_problems(job, parts):
 # the records check; a missing or unknown base runs them, a failing diff fails the job (fails closed): exactly these
 # steps, in this order, right after the setup of Python 3.10 and nothing after them but the tests. tool-tests decides
 # the same way on a pull request; a push runs its tests always
-PY310_SCOPE = ['- name: Did the change touch more than app/, or a file under app/ that the tool tests read?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'read=\'^app/(installer/|supabase/|tests/no_cyberskill_values\\.test\\.ts$|README\\.md$)\'', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(app/|$)\' || printf \'%s\\n\' "$files" | grep -qE "$read"; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only app/ changed since $base, and no file under app/ that the tool tests read"', 'fi']
+PY310_SCOPE = ['- name: Did the change touch more than app/, or a file under app/ that the tool tests read?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --ignore-submodules=none --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'read=\'^app/(installer/|supabase/|tests/no_cyberskill_values\\.test\\.ts$|README\\.md$)\'', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(app/|$)\' || printf \'%s\\n\' "$files" | grep -qE "$read"; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only app/ changed since $base, and no file under app/ that the tool tests read"', 'fi']
 TOOLS_SCOPE = PY310_SCOPE[:5] + ['run: |', 'if [ "$EVENT" != pull_request ]; then echo "tools=true" >> "$GITHUB_OUTPUT"; echo "a push run: running the tool tests"; exit 0; fi', 'base="$PR_BASE"'] \
     + PY310_SCOPE[8:-2] + ['echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped: only app/ changed since $base, and no file under app/ that the tool tests read"', 'fi']
 PY310_RECORDS = ['- name: Records check on Python 3.10', 'run: \'"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check\'']
@@ -607,8 +607,8 @@ class GovernedPaths(unittest.TestCase):
                 self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
                 code, out = self.run_tool("--base", base)
                 self.assertEqual(code, 1, out); self.assertIn(want, out)
-        self.write(".github/workflows/sdd-gate.yml", wf.replace("- name: Records check", "- name: Records check (renamed)")); self.commit("later step")
-        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # a step after the one that requires the governed-paths job
+        self.write(".github/workflows/sdd-gate.yml", wf.replace("- name: Records check on Python 3.10", "- name: Records check on Python 3.10 (renamed)")); self.commit("later step")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # a step of a worker job that is no enforcement unit
 
     # review 6131483403 medium 1: the loader and the configuration that moves the checker are enforcement too, and the
     # configuration at a revision is read from that revision's sdd/sdd.toml, never through the checkout or a loader
@@ -841,8 +841,9 @@ class GovernedPaths(unittest.TestCase):
                 self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
                 code, out = self.run_tool("--base", base)
                 self.assertEqual(code, 1, out); self.assertIn(want, out)
-        records = wf.index("      - name: Records check")   # a step of a worker job: another runner, it reaches nothing of the check
-        self.write(".github/workflows/sdd-gate.yml", wf[:records] + env_step + wf[records:]); self.commit("a worker step")
+        # a step of a worker job: another runner, it reaches nothing of the check (the records job is a unit: kitoff04-l4)
+        semgrep = wf.index("      - name:", wf.index("\n  semgrep:\n"))
+        self.write(".github/workflows/sdd-gate.yml", wf[:semgrep] + env_step + wf[semgrep:]); self.commit("a worker step")
         code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)
 
     def test_the_secret_preflight_and_what_waits_for_it_are_enforcement(self):
@@ -858,13 +859,31 @@ class GovernedPaths(unittest.TestCase):
                 ("a step before the scan", wf[:scan] + step + wf[scan:], "secret-preflight job"),
                 ("the scan weakened", wf.replace("--redact --exit-code 1", "--redact --exit-code 0", 1), "secret-preflight job"),
                 ("the preflight's needs", wf[:job] + wf[job:].replace("    needs: [governed-paths]\n", "", 1), "secret-preflight job"),
-                ("a worker that no longer waits", wf[:rec] + wf[rec:].replace("    needs: [secret-preflight]\n", "", 1), "job records keys changed"),
+                ("a worker that no longer waits", wf[:rec] + wf[rec:].replace("    needs: [secret-preflight]\n", "", 1), "records job (its keys and every step) changed"),
                 ("the job removed", wf[:job] + wf[wf.index("\n  app:\n"):], "secret-preflight job")):
             with self.subTest(change=label):
                 self.assertNotEqual(text, wf)
                 self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
                 code, out = self.run_tool("--base", base)
                 self.assertEqual(code, 1, out); self.assertIn(want, out)
+
+    def test_the_records_job_is_enforcement(self):
+        # kitoff04-l4: the records job's steps are the records check and the refusal of the kit's off setting (proposal 33);
+        # a pull request that drops or weakens one of them is an enforcement change, so it needs [gate-change]
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow")
+        base = git(self.root, "rev-parse", "HEAD")
+        rec = wf.index("\n  records:\n"); end = wf.index("\n  tool-tests:\n")
+        off = wf.index("      - name: CyberOS refuses the kit's off setting", rec); nxt = wf.index("      - name:", off + 10)
+        for label, text in (
+                ("the kit off refusal dropped", wf[:off] + wf[nxt:]),
+                ("the records check weakened", wf[:rec] + wf[rec:end].replace("      - name: Records check\n", "      - name: Records check\n        continue-on-error: true\n", 1) + wf[end:]),
+                ("the job removed", wf[:rec] + wf[end:])):
+            with self.subTest(change=label):
+                self.assertNotEqual(text, wf)
+                self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
+                code, out = self.run_tool("--base", base)
+                self.assertEqual(code, 1, out); self.assertIn("records job (its keys and every step)", out)
 
     def test_a_workflow_that_can_report_a_required_check_is_an_enforcement_change(self):
         # review 6139737039 L-1: the ruleset requires the contexts gate and review-evidence from GitHub Actions, and any
@@ -1278,6 +1297,14 @@ class DangerousChanges(unittest.TestCase):
             with self.subTest(rel):
                 self.assertNotIn("gate-input", gp.path_kinds(rel, []))
 
+    def test_gate_input_message_names_each_resolution_kind(self):   # governed-paths-catalog-wording (v0.28.1 round 4, L1)
+        message = gp.DANGER_KINDS["gate-input"]
+        for name in gp.RESOLUTION_NAMES:
+            if name.endswith(("package.json", "lock.json", "shrinkwrap.json", "lock.yaml", ".lock")):
+                continue   # "a package or lock file" names these
+            with self.subTest(name):
+                self.assertIn(name, message)
+
     def test_app_package_has_no_workspace_or_local_dependency(self):   # round 2, L-b: the exclusion of app/installer holds
         pkg = REPO / "app" / "package.json"
         if not (REPO / "app" / "scripts" / "privilege-catalog.mjs").is_file(): self.skipTest("no catalog scripts here: a project that installs the kit")
@@ -1483,10 +1510,94 @@ class DangerousChanges(unittest.TestCase):
         real = subprocess.run
         def old_git(args, *a, **k):
             if "merge-tree" in args:
-                return subprocess.CompletedProcess(args, 128, "", "fatal: unknown rev --write-tree\n")
+                return subprocess.CompletedProcess(args, 128, b"", err)
             return real(args, *a, **k)
-        with unittest.mock.patch.object(gp.subprocess, "run", old_git):
-            self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"discipline"})
+        for err in (b"fatal: unknown rev --write-tree\n", b"warning: ignoring broken ref refs/x\nfatal: unknown rev --write-tree\n"):
+            with self.subTest(err), unittest.mock.patch.object(gp.subprocess, "run", old_git):
+                self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"discipline"})
+        err = b"fatal: unknown rev --write-tree\nfatal: could not fetch 0123abcd from promisor remote\n"   # another failure
+        with unittest.mock.patch.object(gp.subprocess, "run", old_git), self.assertRaises(SystemExit):
+            gp.dangerous_changes(self.root, "main", head)
+
+    def write_bytes(self, rel, data):
+        p = self.root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
+
+    def test_a_line_of_a_migration_ends_only_at_a_line_feed(self):   # governed-paths-bare-cr
+        rel = "app/supabase/migrations/0002_b.sql"
+        name = gp.GRANT_NAMES[0].encode()
+        for label, data in (("a bare CR", b"select 1;\rselect " + name + b"();\n"),
+                            ("a bare CR at the start of a hunk", b"\rselect " + name + b"();\n"),
+                            ("a bare CR at the end of a hunk", b"select 1;\n" + name + b"\r"),
+                            ("CRLF", b"select 1;\r\nselect " + name + b"();\r\n"),
+                            ("U+2028", "select 1;\u2028select ".encode() + name + b"();\n"),
+                            ("a byte that is not UTF-8", b"-- \xff\rselect " + name + b"();\n")):
+            with self.subTest(label):
+                git(self.root, "checkout", "-q", "-B", "cr", self.base)
+                self.write_bytes(rel, data); self.commit(label)
+                head = git(self.root, "rev-parse", "HEAD"); git(self.root, "checkout", "-q", "main")
+                _, added = gp.diff_lines(self.root, "main", head, rel)
+                self.assertEqual(added, data.decode("utf-8", "surrogateescape").removesuffix("\n").split("\n"))
+                self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"grant-migration"})
+
+    def test_a_records_row_after_a_carriage_return_is_judged(self):   # governed-paths-bare-cr
+        rel = "sdd/records/decisions.md"
+        row = "| DEC-900 | 2026-10-01 | x | y | Stephen |"
+        before = self.append(rel, "").encode()
+        git(self.root, "checkout", "-q", "-B", "cr", self.base)
+        self.write_bytes(rel, before + b"text\r" + row.encode() + b"\n"); self.commit("cr")
+        head = git(self.root, "rev-parse", "HEAD"); git(self.root, "checkout", "-q", "main")
+        _, added = gp.diff_lines(self.root, "main", head, rel)
+        self.assertEqual(added, ["text\r" + row])   # one line for git, so one line here
+        self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"records"})   # Markdown shows a row
+
+    def test_a_workflow_line_after_a_carriage_return_is_judged(self):   # governed-paths-bare-cr: YAML ends a line there
+        wf = "on: push\njobs:\n  gate:\n    # a note\n    steps:\n      - run: x\n"
+        self.assertNotEqual(gp.gate_prelude(wf), gp.gate_prelude(wf.replace("# a note", "# a note\r    if: false")))
+
+    def test_a_workflow_line_with_another_separator_is_judged(self):   # review 2 of D1, L-1
+        """Some YAML parsers end a line at U+0085, U+2028 or U+2029, and others do not. A line with such a character, or
+        with a control character that str.splitlines() reads as a line end, is judged whole, at each place."""
+        wf = ("on: push\njobs:\n  gate:\n    steps:\n      - run: python3 sdd/tools/status.py --check\n"
+              "  app:\n    # a note\n    steps:\n      - run: x\n")
+        for sep in ("\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+            for old, new in (("--check\n", f"--check{sep}# || true\n"), ("--check\n", f"--check{sep}\n"),
+                             ("    # a note\n", f"    # a note{sep}  gate:\n"), ("    # a note\n", f"{sep}# a note\n")):
+                with self.subTest(sep=sep, new=new):
+                    self.assertNotEqual(gp.gate_prelude(wf), gp.gate_prelude(wf.replace(old, new, 1)))
+        self.assertEqual(gp.gate_prelude(wf), gp.gate_prelude(wf.replace("# a note", "# another note")))
+
+    def test_a_submodule_change_is_always_seen(self):   # governed-paths-gitmodules
+        def pin(sha):
+            git(self.root, "update-index", "--add", "--cacheinfo", f"160000,{sha},sdd/tools/ext")
+            git(self.root, "commit", "-q", "-m", "pin"); return git(self.root, "rev-parse", "HEAD")
+        self.write(".gitmodules", '[submodule "e"]\n\tpath = sdd/tools/ext\n\turl = https://example.invalid/e\n\tignore = all\n')
+        git(self.root, "add", ".gitmodules")
+        old, new = pin("1" * 40), pin("2" * 40)
+        git(self.root, "config", "diff.ignoreSubmodules", "all"); git(self.root, "config", "diff.submodule", "log")
+        # the control: with these settings a plain git diff does not list the change
+        self.assertEqual(git(self.root, "diff", "--name-only", old, new), "")
+        self.assertEqual(gp.changed(self.root, old), ["sdd/tools/ext"])
+        self.assertIn(("tool", "sdd/tools/ext"), gp.dangerous_changes(self.root, old, new))
+        self.assertEqual(gp.diff_lines(self.root, old, new)[1], ["Subproject commit " + "2" * 40])
+
+    def test_the_diff_does_not_depend_on_a_users_settings(self):   # governed-paths-hunk-context
+        self.write("app/long.ts", "".join(f"{n}\n" for n in range(12))); self.commit("long"); old = git(self.root, "rev-parse", "HEAD")
+        self.write("app/long.ts", "".join(f"{'x' if n in (2, 6) else n}\n" for n in range(12))); self.commit("two edits")
+        new = git(self.root, "rev-parse", "HEAD")
+        want = (["2", "6"], ["x", "x"])
+        for key, value in (("diff.interHunkContext", "9"), ("diff.context", "5"), ("color.ui", "always"), ("diff.external", "false"),
+                           ("diff.srcPrefix", "x/"), ("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true")):
+            with self.subTest(key):
+                git(self.root, "config", key, value)
+                self.assertEqual(gp.diff_lines(self.root, old, new), want)
+                self.assertIn("--- a/app/long.ts\n+++ b/app/long.ts\n", gp.git(self.root, "diff", old, new))
+                git(self.root, "config", "--unset", key)
+        for key, value in (("GIT_DIFF_OPTS", "--unified=5"), ("GIT_EXTERNAL_DIFF", "false"), ("GIT_LITERAL_PATHSPECS", "1")):
+            with self.subTest(key), unittest.mock.patch.dict(os.environ, {key: value}):
+                self.assertEqual(gp.diff_lines(self.root, old, new, ":(glob)**/*.ts"), want)
+        git(self.root, "config", "log.showRoot", "false")   # review 2 of D1, L-2: the first commit is listed too
+        first = git(self.root, "rev-list", "--max-parents=0", "HEAD")
+        self.assertIn("+++ b/", gp.git(self.root, "log", "-p", first))
 
     def test_cannot_tell_fails_closed(self):
         head = self.branch("pr", {"app/b.ts": "export {}\n"})
@@ -1499,7 +1610,7 @@ class DangerousChanges(unittest.TestCase):
         # any other failure of merge-tree
         real = subprocess.run
         def broken(args, *x, **k):
-            if "merge-tree" in args: return subprocess.CompletedProcess(args, 128, "", "fatal: something else\n")
+            if "merge-tree" in args: return subprocess.CompletedProcess(args, 128, b"", b"fatal: something else\n")
             return real(args, *x, **k)
         with unittest.mock.patch.object(gp.subprocess, "run", broken), self.assertRaises(SystemExit):
             gp.dangerous_changes(self.root, "main", head)
@@ -1561,7 +1672,7 @@ def gate_text(text, copy):
             if line == "# No concurrency group (plan §31 item 1)." or line == SKIP_DOTGITHUB:
                 continue
             line = line.replace("if: always() && github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself",
-                                "if: always()").replace(r"sdd/required-workflows/gate\.yml$", r"\.github/workflows/sdd-gate\.yml$")
+                                "if: always()").replace(r'sdd/required-workflows/gate\.yml"?$', r'\.github/workflows/sdd-gate\.yml"?$')
         out.append(line)
     return out
 
@@ -1580,6 +1691,33 @@ class RequiredWorkflowCopy(unittest.TestCase):
         copy = self.COPY.read_text(encoding="utf-8")
         self.assertNotEqual(gate_text(copy, True), gate_text(src.replace("timeout-minutes:", "timeout-minutes: 1 #", 1), False))
         self.assertNotEqual(gate_text(copy.replace(SKIP_DOTGITHUB + "\n", "", 1) + "    if: false\n", True), gate_text(src, False))
+
+    def test_the_app_checks_run_for_each_change_of_app(self):   # review 2 of D1, M-1
+        """The step that decides if the app checks run, as each workflow writes it, over a commit in a test repository."""
+        for path, own in ((self.SRC, ".github/workflows/sdd-gate.yml"), (self.COPY, "sdd/required-workflows/gate.yml")):
+            step = path.read_text(encoding="utf-8").split("- name: Did the change touch app/ or this workflow?\n", 1)[1]
+            lines = step.split("        run: |\n", 1)[1].split("\n")
+            script = "\n".join(l[10:] for l in lines[:next(i for i, l in enumerate(lines) if l and not l.startswith(" " * 10))])
+            with tempfile.TemporaryDirectory(prefix="sdd-gate-scope-") as d:
+                root = Path(d)
+                git(root, "init", "-q", "-b", "main")
+                for rel in ("app/lib/a.ts", "app/lib/\u00e9.ts", "docs/b.md", own):
+                    (root / rel).parent.mkdir(parents=True, exist_ok=True); (root / rel).write_text(f"{rel}\n" * 9, encoding="utf-8")
+                commit = lambda m: (git(root, "add", "-A"), git(root, "commit", "-q", "-m", m))
+                commit("base"); base = git(root, "rev-parse", "HEAD")
+                for name, change, want in (
+                        ("a move out of app/", lambda: git(root, "mv", "app/lib/a.ts", "docs/a.ts"), "true"),
+                        ("a move into app/", lambda: git(root, "mv", "docs/b.md", "app/b.md"), "true"),
+                        ("a name outside ASCII", lambda: (root / "app/lib/\u00e9.ts").write_text("x\n", encoding="utf-8"), "true"),
+                        ("the workflow itself", lambda: (root / own).write_text("x\n"), "true"),
+                        ("a document only", lambda: (root / "docs/b.md").write_text("x\n"), "false"),
+                        ("a document with a name outside ASCII", lambda: (root / "docs/\u00e9.md").write_text("x\n"), "false")):
+                    with self.subTest(name, workflow=path.name):
+                        git(root, "reset", "-q", "--hard", base); git(root, "clean", "-qfd"); change(); commit(name)
+                        out = root / ".git/out"; out.write_text("")
+                        subprocess.run(["bash", "-e", "-c", script], cwd=root, check=True, capture_output=True,
+                                       env={**os.environ, "EVENT": "pull_request", "PR_BASE": base, "PUSH_BEFORE": "", "GITHUB_OUTPUT": str(out)})
+                        self.assertEqual(out.read_text().strip(), f"app={want}")
 
     def test_each_job_of_the_copy_skips_the_dotgithub_repository(self):
         copy = self.COPY.read_text(encoding="utf-8")

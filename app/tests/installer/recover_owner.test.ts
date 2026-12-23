@@ -16,9 +16,9 @@ import { OWNER_RECOVERY_REFUSALS, main, parseArgs } from "../../installer/cli.mj
 import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
 import { AUTH_STAND_IN, U, seed } from "../db";
 import { installed } from "./_installed";
-import { DB_PASSWORD, SECRET_NAMES, VERCEL_TOKEN_FIXTURE, configFile, scanReports, tmp, values, world } from "./_world";
+import { DB_PASSWORD, SECRET_NAMES, VERCEL_TOKEN_FIXTURE, configFile, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
-const NEW_OWNER = "new.owner@example.org";
+const NEW_OWNER = `new.owner@${FIXTURE_DOMAIN}`;
 const REASON = "The owner left on 2026-11-01; their account is closed";
 const line = (o: { email?: string; operator?: string; reason?: string } = {}) =>
   ["recover-owner", "--email", o.email ?? NEW_OWNER, "--operator", o.operator ?? "Pat Operator", "--reason", o.reason ?? REASON];
@@ -27,7 +27,7 @@ const line = (o: { email?: string; operator?: string; reason?: string } = {}) =>
 async function pglite({ owner = true } = {}) {
   const db = await installed();
   await db.exec(AUTH_STAND_IN);   // start_owner_recovery reads the current owner's auth account (none here: the users row's email stands)
-  if (owner) { await seed(db); await db.query(`update users set email = 'owner@example.org' where id = $1`, [U.stephen]); }
+  if (owner) { await seed(db); await db.query(`update users set email = 'owner@${FIXTURE_DOMAIN}' where id = $1`, [U.stephen]); }
   const w = world();
   w.io.connect = () => {
     w.calls.connect++;
@@ -47,7 +47,7 @@ describe("recover-owner: the command line (exit 2)", () => {
     const w = world();
     for (const argv of [["recover-owner", "--email", NEW_OWNER, "--operator", "Op"], ["recover-owner", "--email", NEW_OWNER, "--reason", "r"],
       ["recover-owner", "--operator", "Op", "--reason", "r"], [...line(), "--archive", "a.tar.gz"], [...line(), "--signature", "a.sig"],
-      [...line(), "--target", "1.2.3"], line({ reason: "two\nlines" }), line({ email: "a\u0007@example.org" }), line({ reason: "x".repeat(1001) }),
+      [...line(), "--target", "1.2.3"], line({ reason: "two\nlines" }), line({ email: `a\u0007@${FIXTURE_DOMAIN}` }), line({ reason: "x".repeat(1001) }),
       line({ operator: "  " }), line({ email: "" })])
       expect(await main(argv, w.io), argv.join(" ")).toBe(2);
     expect(w.output()).toContain("cli.mjs recover-owner --email ADDRESS --operator NAME --reason TEXT [--config FILE] [--report FILE]");
@@ -60,7 +60,7 @@ describe("recover-owner: refused before any connection (exit 1, nothing written)
     ["an ambient DATABASE_URL", (d) => ({ argv: [...line(), "--config", configFile(d)], env: { DATABASE_URL: "postgres://elsewhere/db" } }), /ambient environment: DATABASE_URL is set/],
     ["an ambient PGHOST", (d) => ({ argv: [...line(), "--config", configFile(d)], env: { PGHOST: "elsewhere" } }), /ambient environment: PGHOST is set/],
     ["an email outside the sign-in domain", (d) => ({ argv: [...line({ email: "new.owner@elsewhere.org" }), "--config", configFile(d)] }), /--email must be one address inside GOOGLE_WORKSPACE_DOMAIN/],
-    ["a subdomain of the sign-in domain", (d) => ({ argv: [...line({ email: "new.owner@mail.example.org" }), "--config", configFile(d)] }), /inside GOOGLE_WORKSPACE_DOMAIN/],
+    ["a subdomain of the sign-in domain", (d) => ({ argv: [...line({ email: `new.owner@mail.${FIXTURE_DOMAIN}` }), "--config", configFile(d)] }), /inside GOOGLE_WORKSPACE_DOMAIN/],
     ["a malformed email", (d) => ({ argv: [...line({ email: "not-an-address" }), "--config", configFile(d)] }), /inside GOOGLE_WORKSPACE_DOMAIN/],
     ["a bad configuration", (d) => { const v = values(); delete (v as Record<string, string>).SDD_DATABASE_URL; return { argv: [...line(), "--config", configFile(d, v)] }; }, /configuration: SDD_DATABASE_URL is not set/],
     ["a reason that carries a configured secret", (d) => ({ argv: [...line({ reason: `see ${values().GOOGLE_OAUTH_CLIENT_SECRET}` }), "--config", configFile(d)] }), /--operator or --reason would record the value of GOOGLE_OAUTH_CLIENT_SECRET/],
@@ -85,7 +85,7 @@ describe("recover-owner: refused before any connection (exit 1, nothing written)
     const { db, w } = await pglite();
     const dir = tmp(); const report = join(dir, "recover-owner-report.json");
     const before = { ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) };
-    expect(await main([...line({ email: `${VERCEL_TOKEN_FIXTURE}@example.org` }), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
+    expect(await main([...line({ email: `${VERCEL_TOKEN_FIXTURE}@${FIXTURE_DOMAIN}` }), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
     expect(w.output()).toMatch(/refused: the report would carry the value of VERCEL_TOKEN\b.*; nothing was recorded/);
     expect(secretsIn(w.output())).toEqual([]);
     expect([w.calls.connect, w.calls.fetch.length]).toEqual([0, 0]);
@@ -106,7 +106,7 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     const { db, w } = await pglite();
     const dir = tmp(); const report = join(dir, "recover-owner-report.json");
     const before = await roles(db);
-    expect(await main([...line({ email: " New.Owner@Example.org " }), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
+    expect(await main([...line({ email: ` New.Owner@${FIXTURE_DOMAIN.toUpperCase()} ` }), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
     expect(w.output()).toMatch(/owner recovery pending: the person named takes the organization owner role at their next verified sign-in, until .*; no role has changed/);
     const d = await rows(db, `select method, actor_id, operator, reason, email, decided_at from installation_decisions`);
     expect(d).toEqual([expect.objectContaining({ method: "owner-recovery-started", actor_id: null, operator: "Pat Operator", reason: REASON, email: NEW_OWNER })]);
@@ -151,8 +151,8 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     const { db, w } = await pglite();
     const dir = tmp();
     expect(await main([...line(), "--config", configFile(dir), "--report", join(dir, "first-report.json")], w.io)).toBe(0);
-    expect(await main([...line({ email: "other.owner@example.org" }), "--config", configFile(dir), "--report", join(dir, "second-report.json")], w.io)).toBe(0);
-    expect((await rows(db, `select owner_recovery_email as e from installation_settings`))[0].e).toBe("other.owner@example.org");
+    expect(await main([...line({ email: `other.owner@${FIXTURE_DOMAIN}` }), "--config", configFile(dir), "--report", join(dir, "second-report.json")], w.io)).toBe(0);
+    expect((await rows(db, `select owner_recovery_email as e from installation_settings`))[0].e).toBe(`other.owner@${FIXTURE_DOMAIN}`);
     expect(JSON.parse(readFileSync(join(dir, "second-report.json"), "utf8")).owner_recovery.replaced_a_pending_one).toBe(true);
     expect(w.output()).toContain("(it replaces the one pending before)");
   });
@@ -162,7 +162,7 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     const dir = tmp();
     await db.query(`select set_maintenance(true, 'An upgrade left open', $1, gen_random_uuid())`, [U.stephen]);
     // refused for the current owner's own email: the window stays open, as before the command
-    expect(await main([...line({ email: "owner@example.org" }), "--config", configFile(dir), "--report", join(dir, "refused.json")], w.io)).toBe(1);
+    expect(await main([...line({ email: `owner@${FIXTURE_DOMAIN}` }), "--config", configFile(dir), "--report", join(dir, "refused.json")], w.io)).toBe(1);
     expect(await rows(db, `select ended_at from maintenance_windows`)).toEqual([{ ended_at: null }]);
     const report = join(dir, "recover-owner-report.json");
     expect(await main([...line(), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
@@ -183,7 +183,7 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     const { db, w } = await pglite();
     const dir = tmp(); const report = join(dir, "recover-owner-report.json");
     const before = { ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`) };
-    expect(await main([...line({ email: "OWNER@example.org" }), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
+    expect(await main([...line({ email: `OWNER@${FIXTURE_DOMAIN}` }), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
     expect(w.output()).toContain(`refused: ${OWNER_RECOVERY_REFUSALS["current-owner"]}; nothing was changed`);
     expect(existsSync(report)).toBe(false);
     expect({ ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`) }).toEqual(before);
@@ -216,7 +216,7 @@ describe("the lock-out drill: a holder's GOD act holds a maintenance window open
     const rpc = async (fn: string, args: unknown[]): Promise<any> => (await q<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
     // a holder who is not S, granted by S; the person the recovery names, signed in with a verified Google identity, not admitted
     const holder = randomUUID(); const heir = randomUUID();
-    await q(`insert into users (id, email, admitted_at) values ($1, 'holder@example.org', now())`, [holder]);
+    await q(`insert into users (id, email, admitted_at) values ($1, 'holder@${FIXTURE_DOMAIN}', now())`, [holder]);
     expect(await rpc("grant_god", [holder, U.stephen, randomUUID()])).toMatchObject({ status: "granted" });
     await q(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [heir, NEW_OWNER]);
     await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
