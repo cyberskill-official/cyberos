@@ -154,7 +154,7 @@ describe("disable after use and in flight; interrupted and retried publication",
     const n = await count("projections");
     const retried = await projectWith("speckit", { req });
     expect(retried.status).toBe("published"); expect(await count("projections")).toBe(n);           // replay: the committed projection, not a second one
-    await configure("speckit", true);                                                                 // new generation → new key
+    await configure("speckit", false); await configure("speckit", true);                               // new generation → new key
     const breakFiles: Hook = async (fn, args, forward) => {
       if (fn !== "record_projection") return forward();
       (args.p_files as Array<Record<string, unknown>>)[2].sha256 = "0".repeat(64); return forward();    // corrupted in transit

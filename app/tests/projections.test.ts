@@ -17,7 +17,8 @@ const rpc = async (fn: string, args: unknown[]) => {
 const content = JSON.stringify({ spec_set: { title: "Projected", text: "A spec." }, policy_version: "CONST-SDD-001 v0.3", adr_refs: ["ADR-002"], plan: { text: "plan" },
   tasks: [{ id: "T-ADAPT01-01", title: "Spec Kit projection", criteria: ["AC-25"] }], criteria: [{ id: "AC-25", text: "semantics preserved", check: "projections.test" }],
   capabilities: ["CAP-adapters"] });
-const configure = (enabled: boolean, actor = U.stephen) => rpc("set_adapter_config", [project, "speckit", enabled, JSON.stringify({ version: "1.0.14.dev0" }), actor, randomUUID()]);
+/** A save with other settings than the newest generation makes a new one (T-STATE02-09); `note` makes a declaration that differs. */
+const configure = (enabled: boolean, actor = U.stephen, note?: string) => rpc("set_adapter_config", [project, "speckit", enabled, JSON.stringify({ version: "1.0.14.dev0", ...(note ? { note } : {}) }), actor, randomUUID()]);
 async function compute(revisionId = rev.revision_id, actor = U.demo, name: "speckit" | "openspec" = "speckit") {
   const a = name === "speckit" ? speckit : openspec;
   const src = await rpc("projection_source", [revisionId, name, actor]);
@@ -78,7 +79,7 @@ describe("AC-25 publication: atomic, exact, idempotent, and never authority", ()
     const draft = await rpc("create_revision", [pkg, rev.revision_id, content.replace("A spec.", "Edited."), U.demo, randomUUID()]);
     const dr = await compute(draft.revision_id);
     await expect(publish(dr.p, dr.d, { revision: draft.revision_id })).rejects.toThrow(/only an approved revision/);
-    await configure(true); const fresh = await compute();                                              // generation 2: a new key
+    await configure(true, U.stephen, "changed"); const fresh = await compute();                                              // generation 2: a new key
     const tampered = fresh.p.files.map((f, i) => (i === 1 ? { ...f, content: f.content + "x" } : f));
     await expect(publish(fresh.p, fresh.d, { files: tampered })).rejects.toThrow(/does not match its digest/);
     await expect(publish(fresh.p, fresh.d, { files: [...fresh.p.files, file("../escape.md", "x")] })).rejects.toThrow(/unsafe projected path/);

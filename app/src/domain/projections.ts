@@ -71,7 +71,8 @@ export async function projectRevision(db: SupabaseClient, revisionId: string, b:
 }
 
 /** Enable, disable or re-declare. A first configuration pins the newest shipped version; later calls keep the pin (no automatic
- *  upgrade — a version change is a migration, T-ADAPT01-04). */
+ *  upgrade — a version change is a migration, T-ADAPT01-04). `unchanged`: the newest settings version already has these settings,
+ *  so nothing was recorded and `generation` is that version (T-STATE02-09). */
 export async function setAdapterConfig(db: SupabaseClient, projectId: string, b: Record<string, unknown>, actorId: string, registry: VersionRegistry = ADAPTER_VERSIONS) {
   if (typeof b.enabled !== "boolean") throw new DomainError("UNPROCESSABLE", "enabled must be true or false");
   if (b.declared != null && (typeof b.declared !== "object" || Array.isArray(b.declared))) throw new DomainError("UNPROCESSABLE", "declared must be an object");
@@ -82,7 +83,7 @@ export async function setAdapterConfig(db: SupabaseClient, projectId: string, b:
     const cur = await call<{ adapter_version: string | null; probe: unknown }>(db, "adapter_config", { p_project: projectId, p_adapter: adapter });
     pin = pinnedVersion(cur) ?? latestVersion(registry, adapter);
   }
-  return call<{ status: "configured"; adapter: string; enabled: boolean; generation: number; adapter_version: string | null; probe: ReturnType<typeof probeFor> }>(db, "set_adapter_config", {
+  return call<{ status: "configured" | "unchanged"; adapter: string; enabled: boolean; generation: number; adapter_version: string | null; probe: ReturnType<typeof probeFor> }>(db, "set_adapter_config", {
     p_project: projectId, p_adapter: adapter, p_enabled: b.enabled, p_declared: declared, p_actor: actorId, p_request_id: requestId,
     p_probe: adapter ? probeFor(registry, adapter, pin, declared) : null, p_adapter_version: pin });
 }
