@@ -140,6 +140,11 @@ function untaggedRefusal(message: string, code: string | undefined): DomainError
   return message.includes("request_log_pkey") ? serviceRefusal("core:request_in_progress") : null;
 }
 
+/** The `conflict` of the answer to a request id used again with other inputs, and the SQLSTATE that the database gives it
+ *  (migration 0230). */
+export const REQUEST_ID_REUSED = "request_id_reused";
+export const REQUEST_ID_REUSED_SQLSTATE = "CY409";
+
 /** Map Postgres raise-exception messages from the transition functions to domain errors. Only ERR_-tagged messages are client
  *  errors, with the two exceptions of untaggedRefusal; anything else (a constraint, a missing relation, a server fault) is returned as a plain Error, which the route
  *  layer answers with 500 {error: INTERNAL} and logs server-side, so database text never reaches the client (REC-AUDIT-004 F-038).
@@ -149,11 +154,6 @@ function untaggedRefusal(message: string, code: string | undefined): DomainError
  *  A FORBIDDEN keeps its reason, a fixed role rule (a bare tag keeps the code as its message); a NOT_FOUND never does, so a
  *  reason cannot confirm to a non-member that a record exists (DEC-160). A message starting `[team:<code>]` keeps that code as the
  *  error's `reason` (DomainError), which the route layer answers beside the message, qualified as `team:<code>` (spec REQ-TEAM-10, REQ-UI-02). */
-/** The `conflict` of the answer to a request id used again with other inputs, and the SQLSTATE that the database gives it
- *  (migration 0230). */
-export const REQUEST_ID_REUSED = "request_id_reused";
-export const REQUEST_ID_REUSED_SQLSTATE = "CY409";
-
 export function fromPostgres(err: { message?: string; code?: string } | null): DomainError | Error {
   const m = err?.message ?? "";
   const tagged = leadingErrTag(m);

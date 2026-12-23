@@ -62,6 +62,7 @@ describe("the database compares the request's hash", () => {
     expect(await call("create_package", [project, "Hash A", U.stephen, r], HDR(A))).toEqual(first);
     await expect(call("create_package", [project, "Hash B", U.stephen, r], HDR(B))).rejects.toThrow(
       /ERR_CONFLICT: \[core:invariant\] .*request id already used for another request/);
+    await expect(call("create_package", [project, "Hash B", U.stephen, r], HDR(B))).rejects.toMatchObject({ code: "CY409" });
     const titles = (await db.query<{ title: string }>(`select title from packages where project_id = $1 and title like 'Hash %'`, [project])).rows;
     expect(titles.map((t) => t.title)).toEqual(["Hash A"]);
   });
@@ -106,6 +107,9 @@ describe("the database compares the request's hash", () => {
     expect(await call("connector_replay", [r, "connector_result", U.stephen, job])).toEqual(resp);   // a call with no hash
     await expect(call("connector_replay", [r, "connector_result", U.stephen, job], HDR(B))).rejects.toThrow(
       /ERR_CONFLICT: \[core:invariant\] .*request id already used for another operation/);
+    // its SQLSTATE is CY409, so the API names the conflict (`conflict: request_id_reused`) for the workstation program too (review
+    // of ee682482c, L-3)
+    await expect(call("connector_replay", [r, "connector_result", U.stephen, job], HDR(B))).rejects.toMatchObject({ code: "CY409" });
     await expect(call("connector_replay", [r, "connector_result", U.stephen, randomUUID()], HDR(A))).rejects.toThrow(/ERR_CONFLICT/);
     // the same id for another operation (a failure after a recorded result) or by another user (review of fd579988a, L-2)
     await expect(call("connector_replay", [r, "connector_fail", U.stephen, job], HDR(A))).rejects.toThrow(/ERR_CONFLICT/);

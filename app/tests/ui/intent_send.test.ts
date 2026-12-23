@@ -34,11 +34,12 @@ describe("one request id per intent (UI-1)", () => {
     expect((await f.send(Q)).ok).toBe(true);
     expect(idOf(f.sent[1])).toBe(idOf(f.sent[0]));
   });
-  it("a refusal keeps the id for the retry; a success ends the intent, so the same text sent again is a new request", async () => {
-    const f = fake([REFUSED, OK, OK]);
-    await f.send(Q); await f.send(Q); await f.send(Q);
+  it("no answer keeps the id for the retry; a refusal or a success ends the intent, so the same text sent again is a new request (review of ee682482c, H-2)", async () => {
+    const f = fake([NO_ANSWER, REFUSED, OK, OK]);
+    await f.send(Q); await f.send(Q); await f.send(Q); await f.send(Q);
     expect(idOf(f.sent[1])).toBe(idOf(f.sent[0]));
     expect(idOf(f.sent[2])).not.toBe(idOf(f.sent[1]));
+    expect(idOf(f.sent[3])).not.toBe(idOf(f.sent[2]));
   });
   it("another body, route or method is another intent", async () => {
     const f = fake([NO_ANSWER]);
@@ -127,18 +128,19 @@ describe("a refusal the server stored under the request id ends the intent (revi
   });
 });
 
-// R2-L2: mark_ready records a 422 (blocked) under its request id, so the 422 ends the intent; a click after the fix sends a new id.
+// R2-L2: mark_ready records a 422 (blocked) under its request id. Each answer that the screen received ends the intent (review of
+// ee682482c, H-2), so the 422 does too; a click after the fix sends a new id.
 describe("Mark ready: a blocked answer ends the intent (R2-L2)", () => {
-  const R = { url: "/api/v1/revisions/r1/ready", body: { subjectSha256: "s" },
-    settled: (x: { ok: boolean; status?: number }) => x.ok || x.status === 422 };
+  const R = { url: "/api/v1/revisions/r1/ready", body: { subjectSha256: "s" } };
   it("a 422 then a new id; no answer keeps the id", async () => {
     const f = fake([{ ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "blocked" } }, NO_ANSWER, { ok: true, status: 200, data: {} }]);
     await f.send(R); await f.send(R); await f.send(R);
     expect(idOf(f.sent[1])).not.toBe(idOf(f.sent[0]));
     expect(idOf(f.sent[2])).toBe(idOf(f.sent[1]));
   });
-  it("RevisionActions passes that test to send", () => {
+  it("RevisionActions sends it with the default rule of the hook", () => {
     const code = src("app", "projects", "[projectId]", "packages", "[packageId]", "revisions", "[revisionId]", "RevisionActions.tsx");
-    expect(code).toMatch(/url: `\/api\/v1\/revisions\/\$\{rev\.id\}\/ready`, key: "ready", body: \{ subjectSha256: subject \},[^}]*settled: \(x\) => x\.ok \|\| x\.status === 422 \}/);
+    expect(code).toMatch(/url: `\/api\/v1\/revisions\/\$\{rev\.id\}\/ready`, key: "ready", body: \{ subjectSha256: subject \} \}/);
+    expect(code).not.toMatch(/settled:/);
   });
 });

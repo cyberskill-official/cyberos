@@ -135,7 +135,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
       if (!p?.ok) { s.fail(refused("Not proposed", p)); return; }
       id = (p.data as { proposal_id: string }).proposal_id;
     }
-    const a = await send({ url: `/api/v1/proposals/${id}/apply`, key: `proposal-apply:${id}`, body: c.body, settled: (x) => x.ok || x.status === 409 });
+    const a = await send({ url: `/api/v1/proposals/${id}/apply`, key: `proposal-apply:${id}`, body: c.body });
     // an apply the server answered has ended an AI proposal whatever the answer (applied, conflicted or refused): the id is dropped
     // and the page reads the list again; an apply that got no answer keeps it, so the retry replays the same apply
     if (!keepsLoaded(a)) setAiLoaded(null);

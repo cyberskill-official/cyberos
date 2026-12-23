@@ -126,6 +126,8 @@ const STATEFUL = [
   "app/projects/[projectId]/packages/[packageId]/PackageActions.tsx `/api/v1/packages/${packageId}/authorization`",
   "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ReviewActions.tsx `/api/v1/findings/${finding}/resolutions`",
   "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`",
+  "app/runners/RunnerList.tsx `/api/v1/runners/${r.id}/stop`",
+  "app/runners/RunnerList.tsx `/api/v1/runners/${r.id}/stop/clearance`",
   "ui/NoticeSetting.tsx \"/api/v1/me/notices\"",
 ];
 
@@ -188,9 +190,9 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
     expect(readFileSync(join(SRC, "app/keys/KeyActions.tsx"), "utf8")).toMatch(/run\(\{ url: "\/api\/v1\/keys", stateful: true, body: \{ profileId \}, method: "DELETE" \}/);
     expect(readFileSync(join(SRC, "app/admin/AdminActions.tsx"), "utf8")).toMatch(/run\(\{ url: `\/api\/v1\/admin\/profiles\/\$\{profileId\}\/organization-key`, key: `organization-key-remove:\$\{profileId\}`, stateful: true, body: \{\}, method: "DELETE" \}/);
   });
-  it("every send of useAction has a default version: the area's successes, and the page's read id for a stateful call (round 4, M-1)", () => {
+  it("every send of useAction has a default version (defaultVersion): the area's successes, and the page's read id for a stateful call; none for a keyed call that is not stateful (round 4, M-1; review of ee682482c, H-1)", () => {
     const hook = readFileSync(join(SRC, "ui/announce.tsx"), "utf8");
-    expect(hook).toMatch(/const send = useCallback\(\(\{ stateful, \.\.\.c \}: ActionCall\) => sendIntent\(\{ \.\.\.c, version: c\.version \?\? areaVersion\(stateful \? readId : null, changed\.n\) \}\)/);
+    expect(hook).toMatch(/const send = useCallback\(\(\{ stateful, \.\.\.c \}: ActionCall\) => sendIntent\(\{ \.\.\.c, version: c\.version \?\? defaultVersion\(c, stateful, readId, changed\.n\) \}\)/);
     expect(hook).toMatch(/const readId = useContext\(PageReadContext\);/);
     expect(hook).toMatch(/if \(r\.ok\) \{ if \(opt\.leaves\) leave\(\); opt\.onOk\?\.\(r\); changed\.n \+= 1;/);
     expect(hook).toMatch(/const r = c instanceof Promise \? await c : await send\(c\);/);

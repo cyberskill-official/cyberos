@@ -138,9 +138,10 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
 
 /** A request an action sends: the route, its JSON body without the request id, and the method (POST when not given). */
 /** `stateful`: the call can come back to the same body after a change (a toggle, a removal, a PUT or a DELETE). Its version
- *  also holds the page's read id, so after a change in another area the same body is a new intent. Any other call (a create)
- *  keeps only the area's count: its retry after a change in another area sends the same id, and the server gives its first
- *  answer (REQ-UI-03 (7); T-STATE02-02 review round 4). */
+ *  also holds the page's read id, so after a new read of the page the same act is a new intent: an old answer does not replay on
+ *  a toggle. Any other call (a create) keeps only the area's count, or no version when it has a `key` (a form): its retry after a
+ *  change in another area sends the same id, and the server gives its first answer (REQ-UI-03 (7); T-STATE02-02 review round 4;
+ *  review of ee682482c, H-1). */
 export type ActionCall = IntentCall & { stateful?: boolean };
 
 /** How long an action that navigates on success stays busy when the new page does not open (REC-AUDIT-006 UI-4). Normally the
@@ -170,27 +171,35 @@ export async function guarded<T>(setPending: (on: boolean) => void, f: () => Pro
 /** An area is busy while its request is in flight, while the page it refreshes is read, and while a success leaves the screen. */
 export const busyOf = (a: { pending: boolean; refreshing: boolean; leaving: boolean }) => a.pending || a.refreshing || a.leaving;
 
+/** The default version of a call of useAction. A form's call with a `key` that is not `stateful` gets none: the form keeps its
+ *  id until the server answers its own act, also after another form of the area succeeded (REQ-UI-03 (7); T-STATE02-08, review of
+ *  ee682482c, H-1). Any other call gets the count of the area's successes, and a `stateful` call also the page's read id. */
+export const defaultVersion = (c: { key?: string }, stateful: boolean | undefined, readId: string | null, successes: number): string | undefined =>
+  c.key !== undefined && !stateful ? undefined : areaVersion(stateful ? readId : null, successes);
+
 /** One action area's requests (DEC-248 clause 5; REC-AUDIT-005 db-delivery-2#5). `busy` is true from the click until the result and
  *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
  *  click no longer records twice. `run(call, ok)` sends one request: a call given as `{ url, body }` gets one request id per intent
- *  (intentIds: a retry of the same request after no answer or a refusal reuses it, so the server replays a committed one, also after
- *  another action of the area succeeded; that intent's success starts a new one); a request already started (a promise) is sent as
+ *  (intentIds: a retry of the same request after no answer or a server error reuses it, so the server replays a committed one; an
+ *  answer that the screen received, a stored refusal included, starts a new one; a form's keyed call keeps it also after another
+ *  action of the area succeeded); a request already started (a promise) is sent as
  *  it is. Success announces `ok` (a sentence, or one made from the result) and refreshes the page; a refusal, or no answer, is announced with the area's lead (`opt.lead` per call,
  *  `opt.fail` for a refusal worded by the caller), and refreshes the page only when `opt.refreshAfter(r)` says the state the screen
  *  showed has changed (a refusal naming a newer state). `guard(f)` keeps the area busy around an action with its own handling (a stale
  *  decision, an export, a download, a navigation). Render `region` where the messages belong. `send(call)` sends one request with
  *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). With
  *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). Each call's
- *  intent has a default version: the count of the area's successes, and for a `stateful` call also the page's read id. */
+ *  intent has a default version (defaultVersion): none for a form's call with a `key` that is not `stateful`; else the count of
+ *  the area's successes, and for a `stateful` call also the page's read id. */
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const sendIntent = useIntentSend();
-  // The default version of each intent: the count of the area's successes. A stateful call adds the page's read id (review
-  // round 4, M-1). A success in this area starts a new intent. For a stateful call, a new read of the page (after a change in
+  // The default version of each intent (defaultVersion): the count of the area's successes, except for a form's keyed call that
+  // is not stateful. A stateful call adds the page's read id (review round 4, M-1). A success in this area starts a new intent. For a stateful call, a new read of the page (after a change in
   // another area) starts one too. A call that gives its own version keeps it. useState keeps the box that holds the count. A ref is not necessary, because no render reads it.
   const readId = useContext(PageReadContext);
   const [changed] = useState(() => ({ n: 0 }));
-  const send = useCallback(({ stateful, ...c }: ActionCall) => sendIntent({ ...c, version: c.version ?? areaVersion(stateful ? readId : null, changed.n) }), [sendIntent, readId, changed]);
+  const send = useCallback(({ stateful, ...c }: ActionCall) => sendIntent({ ...c, version: c.version ?? defaultVersion(c, stateful, readId, changed.n) }), [sendIntent, readId, changed]);
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
   const { leaving, leave } = useLeaving();
   const guard = <T,>(f: () => Promise<T>): Promise<T> => guarded(setPending, f);

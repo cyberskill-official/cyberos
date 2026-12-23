@@ -1,14 +1,14 @@
 // T-STATE02-08 deciding evidence, plan row 93 (spec REQ-UI-03 (7), AC-93; revision v0.37, R8): a form keeps one request id for
-// its act until the server records its answer (a success, or a refusal that it stores, as `settled` says; a chain ends at its
-// last step), or until the conflict of an id used again. A changed resend after a lost answer uses the same id, also when it names
+// its act until the screen receives the server's answer (a success or a refusal; no answer or a server error keeps it; a chain
+// ends at its last step), or until the conflict of an id used again. A changed resend after a lost answer uses the same id, also when it names
 // another target. The server refuses it when it recorded the first request, and the screen says so and asks for a reload. When
 // the server recorded nothing, the changed request is recorded once.
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { composeOutcome, gate2Refusal, intentIds, intentSender } from "@/ui/outcomes";
 import { ID_USED_AGAIN, idUsedAgain, refusalSentence } from "@/ui/refusal";
-import { areaVersion } from "@/ui/announce";
+import { defaultVersion } from "@/ui/announce";
 import { createRequire } from "node:module";
 import { Fragment, createElement, type ReactElement, type ReactNode } from "react";
 
@@ -16,28 +16,32 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/serve
 const text = (n: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, n));
 
 const SRC = join(__dirname, "..", "..", "src");
-/** The forms of the task: each action whose body holds a value that the person typed or picked (R8). */
-const FORMS = [
-  "app/admin/AdminActions.tsx",
-  "app/projects/[projectId]/packages/[packageId]/RevisionForm.tsx",
-  "app/runners/RunnerList.tsx",
-  "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ReviewActions.tsx",
-  "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx",
-  "app/projects/[projectId]/capabilities/CapabilityActions.tsx",
-  "app/projects/[projectId]/packages/[packageId]/HandoffPanel.tsx",
-  "ui/IndependentReviewForm.tsx",
-  "app/projects/[projectId]/packages/[packageId]/PackageActions.tsx",
-  "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx",
-  "app/projects/[projectId]/coverage/CoverageActions.tsx",
-  "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/CriterionTable.tsx",
-  "app/projects/[projectId]/drafts/[draftId]/DraftActions.tsx",
-  "app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest.tsx",
-  "app/projects/[projectId]/ProjectActions.tsx",
-  "app/god/CorrectionForm.tsx",
-  "app/projects/[projectId]/AdapterSettings.tsx",
-  "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ProofActions.tsx",
-  "app/devices/DeviceActions.tsx",
-];
+/** Each screen module: the .ts and .tsx files under src/app (the routes of src/app/api excepted) and src/ui (review of ee682482c,
+ *  L-1). The check reads them all, so a new form with no key fails. */
+function modules(dir = SRC, rel = ""): string[] {
+  return readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) return r === "app/api" ? [] : modules(dir, r);
+    return /\.tsx?$/.test(e.name) && (r.startsWith("app/") || r.startsWith("ui/")) ? [r] : [];
+  });
+}
+/** The requests with no key, and why each has none: the count for each module. Each one is not a form of the task (R8). A new
+ *  request with no key changes the count, so the check fails until it has a key or a reason here. */
+const NO_KEY: Record<string, { n: number; why: string }> = {
+  "app/connect/ConnectActions.tsx": { n: 2, why: "the device approval: approveOnce and approvalSettled own its id" },
+  "app/god/acts/[actId]/StatementActions.tsx": { n: 2, why: "approve or cancel one act: a fixed body" },
+  "app/inbox/RequestList.tsx": { n: 3, why: "grant, decline or withdraw one request: an empty body" },
+  "app/keys/KeyActions.tsx": { n: 1, why: "remove one key: a fixed body, stateful" },
+  "app/projects/[projectId]/ArchiveExport.tsx": { n: 1, why: "an export: a fixed body" },
+  "app/projects/[projectId]/ProfileSettings.tsx": { n: 1, why: "a toggle: stateful" },
+  "app/projects/[projectId]/drafts/[draftId]/DraftEditor.tsx": { n: 1, why: "a draft save: the draft version guards it (save_draft_write)" },
+  "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/ProjectionsPanel.tsx": { n: 1, why: "a projection: the adapter of a row" },
+  "ui/DirectionTokens.tsx": { n: 2, why: "revoke one token or cancel one act: an empty body" },
+  "ui/EvidenceLink.tsx": { n: 1, why: "a read of one object: no record" },
+  "ui/NoticeSetting.tsx": { n: 1, why: "a toggle: stateful" },
+  "ui/SignOut.tsx": { n: 1, why: "the sign-out: an empty body" },
+  "ui/outcomes.ts": { n: 1, why: "the type IntentCall, not a request" },
+};
 
 /** Each request object of a module (`{ url: ... }`) as "line: text", with its text up to the close of the object. */
 function requests(src: string): Array<{ line: number; text: string }> {
@@ -70,11 +74,15 @@ function hasKey(text: string): boolean {
 }
 
 describe("each form names its act with a key (AC-93)", () => {
-  it("every request of the listed forms has a key", () => {
-    const missing = FORMS.flatMap((rel) => requests(readFileSync(join(SRC, rel), "utf8")).filter((r) => !hasKey(r.text)).map((r) => `${rel}:${r.line}`));
-    expect(missing).toEqual([]);
-    // each form sends at least one request, so a file that moves is found
-    for (const rel of FORMS) expect(requests(readFileSync(join(SRC, rel), "utf8")).length, rel).toBeGreaterThan(0);
+  it("every request of each screen module has a key, or is a request of NO_KEY with its reason", () => {
+    const all = modules();
+    const unkeyed = Object.fromEntries(all.map((rel) => [rel, requests(readFileSync(join(SRC, rel), "utf8")).filter((r) => !hasKey(r.text)).length]).filter(([, n]) => n));
+    expect(unkeyed).toEqual(Object.fromEntries(Object.entries(NO_KEY).map(([rel, x]) => [rel, x.n])));
+    // the scan reads the forms of the task, SubmitForm included (L-1): each has a request with a key
+    for (const rel of ["app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx", "app/admin/AdminActions.tsx", "ui/IndependentReviewForm.tsx"]) {
+      expect(all, rel).toContain(rel);
+      expect(requests(readFileSync(join(SRC, rel), "utf8")).filter((r) => hasKey(r.text)).length, rel).toBeGreaterThan(0);
+    }
   });
   it("the check finds a request without a key, and does not take a key of the body for one (fixtures)", () => {
     expect(requests(`run({ url: "/a", body: { key: k } })`).map((r) => hasKey(r.text))).toEqual([false]);
@@ -86,12 +94,16 @@ describe("each form names its act with a key (AC-93)", () => {
 /** The answer to a request id used again with other inputs, as the route layer gives it (migration 0230; errors.ts). */
 const CONFLICT = { ok: false, status: 409, data: { error: "CONFLICT", reason: "core:invariant", conflict: "request_id_reused", message: "[core:invariant] x" } };
 
+/** The stored refusal of a decision that another person already made (gate2_accept, gate1_approve): a 409 with no conflict field. */
+const DECIDED = { ok: false, status: 409, data: { verdict: "accepted", decided_at: "t", message: "Already decided" } };
+
 /** A server that records the first request under each id with its inputs, as migration 0230 does: the same inputs get the first
  *  answer; other inputs get the conflict. `lose` drops the answer of the next request on the way back; `drop` drops the next
- *  request on the way to the server, which then records nothing. */
+ *  request on the way to the server, which then records nothing. `refuse` makes the server store a refusal (already_decided, as
+ *  gate1_approve and gate2_accept do) under the next new id in place of a record. */
 function server() {
   const stored = new Map<string, { inputs: string; answer: { ok: boolean; status: number; data: unknown } }>();
-  const made: string[] = []; const state = { lose: false, drop: false };
+  const made: string[] = []; const state = { lose: false, drop: false, refuse: false };
   const conflict = CONFLICT;
   const fetcher = async (url: string, body?: unknown) => {
     if (state.drop) { state.drop = false; return { ok: false, status: 0, data: null }; }
@@ -99,6 +111,7 @@ function server() {
     const inputs = JSON.stringify([url, rest]);
     let r = stored.get(requestId);
     if (r && r.inputs !== inputs) return conflict;
+    if (!r && state.refuse) { state.refuse = false; r = { inputs, answer: DECIDED }; stored.set(requestId, r); }
     if (!r) { made.push(inputs); r = { inputs, answer: { ok: true, status: 201, data: { n: made.length } } }; stored.set(requestId, r); }
     if (state.lose) { state.lose = false; return { ok: false, status: 0, data: null }; }
     return r.answer;
@@ -109,7 +122,7 @@ function server() {
 describe("a changed resend after a lost answer (AC-93)", () => {
   it("the same body gets the first answer; the server recorded one request", async () => {
     const s = server(); let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), s.fetcher);
-    const call = { url: "/api/v1/projects", key: "project-create", body: { name: "A" }, version: areaVersion(null, 0) };
+    const call = { url: "/api/v1/projects", key: "project-create", body: { name: "A" }, version: defaultVersion({ key: "project-create" }, false, "read-1", 0) };
     s.state.lose = true;
     expect((await send(call)).status).toBe(0);
     expect(await send(call)).toEqual({ ok: true, status: 201, data: { n: 1 } });
@@ -153,17 +166,17 @@ describe("a changed resend after a lost answer (AC-93)", () => {
     expect((await send({ url: "/api/v1/projects", key: "project-create", body: { name: "A edited" } })).ok).toBe(true);
     expect(s.made).toEqual([JSON.stringify(["/api/v1/projects", { name: "A edited" }])]);
   });
-  it("a refusal that the server stores ends the intent (settled); one that it does not store keeps the id", async () => {
-    const ids: string[] = []; let answer = { ok: false, status: 422, data: { error: "REFUSED" } };
-    const send = intentSender(intentIds(() => `id-${ids.length + 1}`), async (_u: string, b?: unknown) => { ids.push((b as { requestId: string }).requestId); return answer; });
-    const settled = (r: { ok: boolean; status?: number }) => r.ok || r.status === 422;
-    await send({ url: "/api/v1/inference/requests", key: "inference-request", body: { q: 1 }, settled });
-    await send({ url: "/api/v1/inference/requests", key: "inference-request", body: { q: 2 }, settled });
-    expect(ids).toEqual(["id-1", "id-2"]);   // stored: the edited send is a new act
-    answer = { ok: false, status: 403, data: { error: "FORBIDDEN" } };
-    await send({ url: "/api/v1/inference/requests", key: "inference-request", body: { q: 3 }, settled });
-    await send({ url: "/api/v1/inference/requests", key: "inference-request", body: { q: 4 }, settled });
-    expect(ids.slice(2)).toEqual(["id-3", "id-3"]);   // not stored: the edited send keeps the id
+  it("each answer that the screen received ends the intent; no answer or a server error keeps the id (review of ee682482c, H-2)", async () => {
+    const ids: string[] = []; let n = 0; let answer: { ok: boolean; status: number; data: unknown } = { ok: false, status: 422, data: { error: "REFUSED" } };
+    const send = intentSender(intentIds(() => `id-${++n}`), async (_u: string, b?: unknown) => { ids.push((b as { requestId: string }).requestId); return answer; });
+    const call = (q: number) => send({ url: "/api/v1/projects", key: "project-create", body: { q } });
+    await call(1); await call(2);
+    expect(ids).toEqual(["id-1", "id-2"]);   // a refusal (stored or not): the edited send is a new act
+    answer = { ok: false, status: 403, data: { error: "FORBIDDEN" } }; await call(3);
+    answer = { ok: false, status: 0, data: null }; await call(4); await call(5);
+    answer = { ok: false, status: 503, data: { error: "UNAVAILABLE" } }; await call(6);
+    answer = { ok: true, status: 201, data: {} }; await call(7); await call(8);
+    expect(ids).toEqual(["id-1", "id-2", "id-3", "id-4", "id-4", "id-4", "id-4", "id-5"]);
   });
   it("a chain keeps its first step's id until its last step is answered (discovery: propose, then apply)", async () => {
     const s = server(); let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), s.fetcher);
@@ -191,5 +204,88 @@ describe("a changed resend after a lost answer (AC-93)", () => {
     expect(g.kind).toBe("message");
     expect(text((g as { message: ReactNode }).message)).toContain(ID_USED_AGAIN);
     expect(gate2Refusal({ ok: false, status: 409, data: { verdict: "accepted", decided_at: "t" } }, "a".repeat(64), null).kind).toBe("decided");
+  });
+});
+
+describe("two forms in one area (review of ee682482c, H-1)", () => {
+  it("the success of another form does not end a form's intent: a lost answer, a success of the other form, then the same and an edited resend give one record", async () => {
+    const s = server(); let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), s.fetcher);
+    let successes = 0;   // the count of the area's successes, as useAction keeps it
+    // as useAction.send gives the default version
+    const area = async (c: { url: string; key: string; body: Record<string, unknown>; stateful?: boolean }) => {
+      const r = await send({ ...c, version: defaultVersion(c, c.stateful, "read-1", successes) }); if (r.ok) successes += 1; return r;
+    };
+    const raise = (text: string) => area({ url: "/api/v1/submissions/s1/findings", key: "finding-raise", body: { text } });
+    s.state.lose = true;
+    expect((await raise("F")).status).toBe(0);
+    expect((await area({ url: "/api/v1/submissions/s1/reviews", key: "review-record", body: { examined: true } })).ok).toBe(true);
+    expect(await raise("F")).toEqual({ ok: true, status: 201, data: { n: 1 } });   // the same: the first answer
+    s.state.lose = true; expect((await raise("G")).status).toBe(0);              // a new act after that success
+    expect((await area({ url: "/api/v1/submissions/s1/reviews", key: "review-record", body: { examined: false } })).ok).toBe(true);
+    expect(idUsedAgain(await raise("G edited"))).toBe(true);                     // edited: the conflict, no second record
+    expect(s.made.filter((m) => m.includes("findings"))).toHaveLength(2);
+  });
+  it("a stateful call and a call with no key keep the area's version; a keyed call that is not stateful gets none", () => {
+    expect(defaultVersion({ key: "finding-raise" }, false, "read-1", 3)).toBeUndefined();
+    expect(defaultVersion({ key: "finding-raise" }, undefined, "read-1", 3)).toBeUndefined();
+    expect(defaultVersion({ key: "runner-stop:r1" }, true, "read-1", 3)).toBe("read-1:3");
+    expect(defaultVersion({}, false, "read-1", 3)).toBe(":3");
+    expect(defaultVersion({}, true, "read-2", 0)).toBe("read-2:0");
+  });
+  it("useAction gives each call its default version through defaultVersion", () => {
+    const code = readFileSync(join(SRC, "ui", "announce.tsx"), "utf8");
+    expect(code).toMatch(/sendIntent\(\{ \.\.\.c, version: c\.version \?\? defaultVersion\(c, stateful, readId, changed\.n\) \}\)/);
+  });
+});
+
+describe("a stored refusal of a gate decision (review of ee682482c, H-2; review of 427f25d7d, L-5)", () => {
+  const GATES = [
+    { name: "Gate 1 approve", url: "/api/v1/revisions/r1/approve", key: "approve", file: "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx" },
+    { name: "Gate 2 accept", url: "/api/v1/submissions/s1/accept", key: "accept", file: "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ReviewActions.tsx" },
+  ];
+  for (const g of GATES) {
+    it(`${g.name}: already_decided that the screen received ends the intent, so the next press is a new act`, async () => {
+      const s = server(); let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), s.fetcher);
+      s.state.refuse = true;
+      expect(await send({ url: g.url, key: g.key, body: { rationale: "a" } })).toEqual(DECIDED);
+      const again = await send({ url: g.url, key: g.key, body: { rationale: "b" } });
+      expect(idUsedAgain(again)).toBe(false);   // never the reload words for an act that nothing stored
+      expect(again.ok).toBe(true);
+      expect(n).toBe(2);
+    });
+    it(`${g.name}: the call gives no settled of its own, so the rule of the hook applies`, () => {
+      const call = requests(readFileSync(join(SRC, g.file), "utf8")).find((r) => r.text.includes(`key: "${g.key}"`));
+      expect(call?.text).toBeDefined();
+      expect(call!.text).not.toMatch(/settled:/);
+    });
+  }
+  it("Gate 2 accept: a stored already_decided whose answer was lost, then a changed rationale, gives the reload words", async () => {
+    const s = server(); let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), s.fetcher);
+    s.state.refuse = true; s.state.lose = true;
+    expect((await send({ url: "/api/v1/submissions/s1/accept", key: "accept", body: { rationale: "a" } })).status).toBe(0);
+    const changed = await send({ url: "/api/v1/submissions/s1/accept", key: "accept", body: { rationale: "b" } });
+    expect(idUsedAgain(changed)).toBe(true);
+    const g = gate2Refusal(changed, "a".repeat(64), null);
+    expect(text((g as { message: ReactNode }).message)).toContain(ID_USED_AGAIN);
+    expect(s.made).toEqual([]);
+  });
+});
+
+describe("each screen keeps its own 409 words only for its own conflict (review of ee682482c, L-2)", () => {
+  it("the draft conflict of the discovery apply and the decided notice of Gate 1 skip the conflict of an id used again", () => {
+    const disc = readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx"), "utf8");
+    expect(disc).toMatch(/if \(a\?\.status === 409 && !idUsedAgain\(a\)\) \{ setConflict\(/);
+    const rev = readFileSync(join(SRC, "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx"), "utf8");
+    expect(rev).toMatch(/if \(r\.status === 409 && !idUsedAgain\(r\)\) \{ setDecided\(/);
+  });
+});
+
+describe("the stop switch of a runner is a toggle (review of ee682482c, M-1)", () => {
+  it("its set and clear calls are stateful", () => {
+    const code = readFileSync(join(SRC, "app/runners/RunnerList.tsx"), "utf8");
+    for (const key of ["runner-stop:", "runner-stop-clearance:"]) {
+      const call = requests(code).find((r) => r.text.includes(`key: \`${key}`));
+      expect(call?.text, key).toMatch(/stateful: true/);
+    }
   });
 });

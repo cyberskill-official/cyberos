@@ -63,11 +63,11 @@ export function RunnerList({ runners, owner }: { runners: Runner[]; owner: boole
               ? <ul data-current-work>{r.current_work.map((w) => <li key={w.id}>{w.task_ref}{w.light ? " (light)" : ""}: {workItemStateWords(w.state)}, lease until {when(w.lease_until)}</li>)}</ul>
               : <p>No current work.</p>}
             {r.stop_set_at === null
-              ? <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop`, key: `runner-stop:${r.id}`, body: {} },
+              ? <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop`, key: `runner-stop:${r.id}`, stateful: true, body: {} },
                   (x) => doneWords(x, `The stop switch of ${r.name} is set. It may not claim work or write until the organization owner clears it. It still reports that it lives and what it spends, and it keeps its work items.`))}>Set the stop switch</button>
               : <p>The stop switch is set, {when(r.stop_set_at)}.{owner ? "" : " Only the organization owner clears it."}</p>}
             {owner && r.stop_set_at !== null ? <>{" "}
-              <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop/clearance`, key: `runner-stop-clearance:${r.id}`, body: {} },
+              <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop/clearance`, key: `runner-stop-clearance:${r.id}`, stateful: true, body: {} },
                 (x) => doneWords(x, `The stop switch of ${r.name} is cleared.`))}>Clear the stop switch</button></> : null}
           </li>);
       })}</ul>

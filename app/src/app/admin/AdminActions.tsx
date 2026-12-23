@@ -499,7 +499,7 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
     // while a large file is encoded (REC-AUDIT-006 UI-3); run keeps it off until the answer and the refreshed page are shown
     await guard(async () => {
       const archive = await base64Of(file);
-      // The key names the intent (T-STATE02-08): one id for the import until the server records its answer. The hook keeps no
+      // The key names the intent (T-STATE02-08): one id for the import until the screen receives the server's answer. The hook keeps no
       // copy of the archive (review L-5).
       const body = { projectId, archive, identityMap, origin: origin.trim() || null };
       await run({ url: "/api/v1/admin/recovery-imports", key: "recovery-import", body },
