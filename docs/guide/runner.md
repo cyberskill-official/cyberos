@@ -257,6 +257,8 @@ cyberos runner --config /srv/cyberos-runner/config.json
 
 Keep the credential file and the token file with owner `cyberos-runner` and mode 0600, in the key folder. The runner never prints them. It runs one tick a minute until it gets SIGINT or SIGTERM. With `--once`, it runs one tick and exits. Each tick sends a heartbeat, and a timer also sends one each minute while the coding agent or a review session runs. Each tick raises the spending request at a cap when one is due, takes one step of each work item that it holds, and then claims a work item when it may write. A runner not heard from for 15 minutes shows as not heard from on the Runners screen (REQ-RUN-05), in each state: the screen also shows it beside "Paused" or "Stopped".
 
+**A new version.** A runner that runs keeps the version that it started with. To change it, stop the runner, install the new version and start it again. Do this before you turn auto-merge on for a repository. The review program must also give `diff_sha256` (section 5), or each change with a longer diff ends with `review_failed`.
+
 When the runner refuses to start, it exits with code 1 and writes one line. The line starts with "The CLI failed:" and names the code as `[runner:<code>]` or `[codehost:<code>]`:
 
 | Code | Cause | What to do |
