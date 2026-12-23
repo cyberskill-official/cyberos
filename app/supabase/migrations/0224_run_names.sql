@@ -171,7 +171,8 @@ begin
                         'subject', pk.title || ' — revision #' || r.rev, 'package', pk.title, 'detail', null,
                         'team_case', team_case(pk.id)->>'case') end as w   -- 0127 (REQ-TEAM-06): the case Gate 1 will apply
           from package_revisions r join packages pk on pk.id = r.package_id
-          cross join lateral (select unresolved_blocking_findings(r.id, r.content_sha256) as n) ub
+          -- offset 0: one call for each revision. Without it, the planner puts the call in each of the five uses of ub.n.
+          cross join lateral (select unresolved_blocking_findings(r.id, r.content_sha256) as n offset 0) ub
          where r.project_id = p.id and r.status = 'ready' and is_current_approver(p.id, p_actor) and not revision_out_of_date(r.id)
            and not exists (select 1 from decisions d where d.revision_id = r.id and d.gate = 1)
         union all

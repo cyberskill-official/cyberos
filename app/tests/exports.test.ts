@@ -565,7 +565,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     // one rolled-back transaction on one connection, since it disables a trigger (review 5528261229, medium 1); now() is fixed in it,
     // so the runs recorded after the submission are written with a later time
     await withRollback(db, async () => {
-      const own = await runFor(contract, "commit P0", ["T-ELSEWHERE-14"], W);
+      await runFor(contract, "commit P0", ["T-ELSEWHERE-14"], W);
       const foreign = await runFor(contract, "commit P0", ["T-ELSEWHERE-15"], R);
       const s = await rpc("submit_delivery", [pkg, null, "Submitted before 0081", rev.revision_id, rev.content_sha256, "commit P0", null, null,
         JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID()]);

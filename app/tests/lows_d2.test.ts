@@ -251,6 +251,8 @@ describe("blocking-count-reader: one rule says which findings stop Gate 1 (open_
     expect(view).toContain("'unresolved_blocking_findings', v_open_n,");
     expect(view).toContain("'blocks_gate1', v_open ? (rv.id::text || ':' || f.seq)");
     expect(await def("unresolved_blocking_findings(uuid, text)")).toContain("select count(*)::integer from open_blocking_findings(p_revision, p_sha);");
+    // resume_view calls the count one time for each revision (offset 0), not one time for each use of ub.n (sixth review of D2)
+    expect(await def("resume_view(uuid)")).toContain("cross join lateral (select unresolved_blocking_findings(r.id, r.content_sha256) as n offset 0) ub");
     const grants = async (fn: string) => (await db.query<{ r: string }>(`select grantee as r from information_schema.routine_privileges where routine_name = $1
       and grantee <> (select rolname from pg_roles r join pg_proc p on p.proowner = r.oid where p.proname = $1)`, [fn])).rows.map((x) => x.r);
     expect(await grants("open_blocking_findings")).toEqual([]);

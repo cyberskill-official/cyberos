@@ -15,12 +15,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import archive_evidence
 import sdd_note
 
 FAKE_KEY = "-----BEGIN " + "PRIVATE KEY-----\n" + ("A" * 64 + "\n") * 4 + "-----END " + "PRIVATE KEY-----"
 RECORD_LINE = "The pilot keeps the invoice export on the old server until the audit closes."
 OWN_LINE = "    return the digest of every long line of the module's own file"
-HAVE_GITLEAKS = sdd_note.gitleaks_binary() is not None
+HAVE_GITLEAKS = archive_evidence.gitleaks_binary() is not None
 
 
 def git(root, *args):
@@ -73,7 +74,7 @@ class Notes(unittest.TestCase):
             return None, "\n".join(lines), e
 
     # AC-NOTE-01, the kit part: flags, refusal, edit, the exact text in the address and in the export file, no request
-    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {sdd_note.GITLEAKS_VERSION} is not available")
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
     def test_ac_note_01_flag_refuse_edit_send(self):
         path = self.note(problem=f"The decision row says:\n{RECORD_LINE}", evidence=f"The log shows:\n{FAKE_KEY}")
         self.assertEqual(path, self.root / "sdd/records/notes/sdd-1.md")
@@ -108,7 +109,7 @@ class Notes(unittest.TestCase):
                          "a refused preview hides the lines the secret scan flags")
         self.assertEqual(self.calls, [], "no request leaves the installation while writing, previewing and sending")
 
-    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {sdd_note.GITLEAKS_VERSION} is not available")
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
     def test_scan_ignores_allow_comments_and_configuration(self):
         cfg = self.root.parent / f"{self.root.name}-gitleaks.toml"
         cfg.write_text('title = "nothing"\n[[rules]]\nid = "none"\nregex = "x^"\n', encoding="utf-8")
@@ -118,7 +119,7 @@ class Notes(unittest.TestCase):
         cfg.unlink()
         self.assertTrue(any(c.startswith("secret:") for _, c, _ in flags), flags)
 
-    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {sdd_note.GITLEAKS_VERSION} is not available")
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
     def test_own_lines_short_lines_and_other_notes_are_not_project_content(self):
         other = self.note(problem=f"An older note quotes a line:\n{OWN_LINE}\nA line only notes hold, long enough to count.")
         path = self.note(problem=f"{OWN_LINE}\nA line only notes hold, long enough to count.\n# Plan")
@@ -132,13 +133,13 @@ class Notes(unittest.TestCase):
         path3 = self.note(problem="An untracked draft line that nobody committed yet.")
         self.assertEqual([c for _, c, _ in sdd_note.preview(self.root, [path3])["flags"]], ["project-content"])
 
-    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {sdd_note.GITLEAKS_VERSION} is not available")
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
     def test_gate_rules_find_what_the_default_rules_miss(self):
         # .github/gitleaks.toml removes the default allow-list keyed on the variable name (V-L2); the scan uses it
         path = self.note(evidence="csrf" + "_token = " + '"' + "Hn4Kp9Lw2Qx7Rt5Vz3" + '"')
         self.assertTrue(any(c.startswith("secret:") for _, c, _ in sdd_note.preview(self.root, [path])["flags"]))
 
-    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {sdd_note.GITLEAKS_VERSION} is not available")
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
     def test_ignored_files_and_the_place_are_checked(self):
         self.put(".gitignore", "local/\n")
         self.put("local/export.csv", "An ignored export line that holds project content too.\n")
@@ -151,7 +152,7 @@ class Notes(unittest.TestCase):
         other = self.root.parent / f"{self.root.name}-rules.toml"
         other.write_text('title = "a project file"\n', encoding="utf-8")
         try:
-            with unittest.mock.patch.object(sdd_note, "RULES", other), unittest.mock.patch.object(sdd_note, "gitleaks_binary", lambda: "gitleaks"):
+            with unittest.mock.patch.object(archive_evidence, "RULES", other), unittest.mock.patch.object(archive_evidence, "gitleaks_binary", lambda: "gitleaks"):
                 with self.assertRaises(sdd_note.Refused) as c: sdd_note.secret_flags("text")
             self.assertEqual(c.exception.code, "scan-unavailable"); self.assertIn("not the rules file", str(c.exception))
         finally:
@@ -179,7 +180,7 @@ class Notes(unittest.TestCase):
 
     def test_scan_unavailable_refuses(self):
         path = self.note()
-        with unittest.mock.patch.object(sdd_note, "gitleaks_binary", lambda: None):
+        with unittest.mock.patch.object(archive_evidence, "gitleaks_binary", lambda: None):
             pv, out, err = self.send(path, export=self.root / "x.txt")
         self.assertEqual(err.code, "scan-unavailable")
         self.assertFalse((self.root / "x.txt").exists())
@@ -241,7 +242,7 @@ class Notes(unittest.TestCase):
                                             "--proposal", "y", "--evidence", "z", "--version", "0.2.0"]), 0)
         self.assertIn("written: sdd/records/notes/sdd-1.md", o.getvalue())
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
-                unittest.mock.patch.object(sdd_note, "gitleaks_binary", lambda: None):
+                unittest.mock.patch.object(archive_evidence, "gitleaks_binary", lambda: None):
             self.assertEqual(sdd_note.main(["send", "--root", str(self.root), str(self.root / "sdd/records/notes/sdd-1.md")]), 1)
         self.assertTrue(err.getvalue().startswith("[note:scan-unavailable]"), err.getvalue())
 
@@ -266,10 +267,10 @@ class Notes(unittest.TestCase):
         import kit_release
         self.assertEqual(sdd_note.ORIGINS["sdd"], kit_release.SOURCE)
         gate = (HERE.parents[1] / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
-        self.assertEqual(set(re.findall(r"GITLEAKS_VERSION: *([0-9.]+)", gate)), {sdd_note.GITLEAKS_VERSION})
-        self.assertEqual(sdd_note.RULES, HERE.parents[1] / kit_release.RULES, "the scan reads the rules the release ships")
+        self.assertEqual(set(re.findall(r"GITLEAKS_VERSION: *([0-9.]+)", gate)), {archive_evidence.GITLEAKS_VERSION})
+        self.assertEqual(archive_evidence.RULES, HERE.parents[1] / kit_release.RULES, "the scan reads the rules the release ships")
         import hashlib
-        self.assertEqual(hashlib.sha256(sdd_note.RULES.read_bytes()).hexdigest(), sdd_note.RULES_SHA256)
+        self.assertEqual(hashlib.sha256(archive_evidence.RULES.read_bytes()).hexdigest(), archive_evidence.RULES_SHA256)
         self.assertIn("sdd_note.py", __import__("sdd_init").TOOLS, "the release ships sdd_note.py")
 
 

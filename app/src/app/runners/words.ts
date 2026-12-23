@@ -68,7 +68,7 @@ export const RUNNER_STEP_WORDS: Record<string, string> = {
   required_check_failed: "a required check failed, and the runner turned auto-merge off",
   waiting_review: "the runner waits for the review of the newest change",
   review_findings: "the review found findings",
-  review_failed: "the review gave no result",
+  review_failed: "the review gave no result that the runner can use",
   head_moved: "the newest change moved, and the runner looks at it again",
   base_changed: "the pull request now goes to another branch",
   records_failed: "the records check did not pass",

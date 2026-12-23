@@ -57,8 +57,8 @@ def detect_case(root):
 
 def _git_files(root):
     try:   # without git installed, the tree is every file (review L13)
-        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-        if r.returncode != 0 or Path(r.stdout.strip()).resolve() != Path(root).resolve(): return None
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True)
+        if r.returncode != 0 or Path(os.fsdecode(r.stdout).strip()).resolve() != Path(root).resolve(): return None
         r = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "-c", "-o", "--exclude-standard"], capture_output=True)
     except OSError:
         return None

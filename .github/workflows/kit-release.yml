@@ -4,15 +4,17 @@
 # workflow checks that commit, builds the kit archive (sdd/tools/kit_release.py: tools, templates, approval workflows,
 # signer key, kit guide; never CyberOS's records), signs it with the release key and pushes it to
 # ghcr.io/cyberskill-official/sdd-kit under the tag X.Y.Z. The signature is verified against sdd/tools/kit-signer.pub
-# before the push, and a version already published is refused. Projects then pin the printed version and SHA-256.
+# before the push. A version that is already published with another manifest is refused; a re-run that makes the same
+# manifest passes. Projects then pin the printed version and SHA-256.
 # The signing key (an OpenSSH ed25519 private key without a passphrase) is a secret of the environment kit-release,
 # never of the repository or the organization: such a secret reaches every workflow any writer pushes on any branch.
-# On this plan (a private repository, GitHub Team) an environment offers a deployment policy and its own secrets, but no required
-# reviewers and no switch for the administrators' bypass (both need a public repository or GitHub Enterprise). So the
+# In a private repository on GitHub Team, an environment offers a deployment policy and its own secrets, but no required
+# reviewers and no switch for the administrators' bypass (both need a public repository or GitHub Enterprise). This process
+# was made when this repository was private. The repository is public now (DEC-390). In this process, the
 # environment is created before the key is stored, with a tag-type deployment policy kit-v* (a branch named kit-v1
 # must not match), and the control is the tag ruleset on refs/tags/kit-v*: it restricts creating, moving and deleting
 # those tags, with a visible team holding only Stephen, or nobody, as bypass (rulesets take roles, teams, apps and
-# Dependabot as bypass actors, not single users). Whoever may create a kit-v* tag may sign. The ancestor check below
+# Dependabot as bypass actors, not single users). Whoever may create a kit-v* tag may sign. The first-parent check below
 # runs from the tagged commit's own copy of this file, so it is a guard only (reviews 6066329394 H1, 6074616562 M-C,
 # 6075231955 finding 2). Whoever may create such a tag also decides which commit the key signs and which workflow files
 # run beside it: GitHub runs the tagged commit's own .github/workflows/, so a merged change there can reach the key
@@ -31,7 +33,7 @@ concurrency:
 # Four jobs. The job that holds the signing key runs no code from the repository (H-1, review 6086357463).
 # - `test` runs the kit tests and the records check of the tagged commit, on a hosted runner of its own, with no secret.
 #   A test file is an ordinary change (REQ-MERGE-01). For this reason, no test code runs on the runner that builds the
-#   archive (DEC-471, PRG-2972). `test` runs before the tag and ancestor checks of `build`. It has contents: read only.
+#   archive (DEC-471, PRG-2972). `test` runs before the tag and first-parent checks of `build`. It has contents: read only.
 #   `sign` and `publish` check the archive's SHA-256 against build's output. Thus an artifact or output of `test` can
 #   only stop the run.
 # - `build` starts only after `test` passes. It makes its own checkout of the tagged commit and runs no test code. It
@@ -86,8 +88,8 @@ jobs:
           if ! printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
             echo "::error::tag $GITHUB_REF_NAME is not kit-vX.Y.Z"; exit 1
           fi
-          # no fetch: the checkout (fetch-depth 0) already holds every branch, and it keeps no credentials, so a fetch
-          # would fail on this private repository (run 37976777960)
+          # No fetch: the checkout (fetch-depth 0) already holds every branch. It keeps no credentials, so a fetch
+          # fails in a private repository (run 37976777960, when this one was private)
           # The working branch is the repository's default branch (DEC-453). This step runs no code of the repository
           if [ -z "$DEFAULT_BRANCH" ]; then
             echo "::error::the event gives no default branch"; exit 1
@@ -96,8 +98,11 @@ jobs:
             echo "::error::the checkout holds no origin/$DEFAULT_BRANCH"; exit 1
           fi
           # the full ref: a tag named origin/<branch> would shadow the short name (review 6087815755, M-1)
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"; then
-            echo "::error::$GITHUB_SHA is not on $DEFAULT_BRANCH: a release is built only from reviewed, merged code"; exit 1
+          # first parent only (PR #493 review, L-1): a commit inside a merged pull request's branch is an ancestor too,
+          # but it was never the reviewed head; pull requests merge by merge commit only, so the merged code is the
+          # first-parent line. grep reads the whole list (no -q), so rev-list gets no SIGPIPE under pipefail
+          if ! git rev-list --first-parent "refs/remotes/origin/$DEFAULT_BRANCH" | grep -Fx -- "$GITHUB_SHA" >/dev/null; then
+            echo "::error::$GITHUB_SHA is not on the first-parent line of $DEFAULT_BRANCH: a release is built only from reviewed, merged code (tag the merge commit)"; exit 1
           fi
           # The sdd.toml of the tagged commit, read as data, must list the default branch as implementation.branch or
           # as one of implementation.branch_aliases
@@ -105,11 +110,9 @@ jobs:
           if ! printf '%s\n' "$names" | grep -Fqx -- "$DEFAULT_BRANCH"; then
             echo "::error::the default branch $DEFAULT_BRANCH is not a name of the working branch in sdd/sdd.toml: $(printf '%s' "$names" | tr '\n' ' ')"; exit 1
           fi
-          # the notes run from the newest kit release tag on this history (either form, kit-vX.Y.Z exactly)
-          tags=$(git tag -l 'kit-v*' --merged "$GITHUB_SHA^" --sort=-v:refname)
-          from=$(printf '%s\n' "$tags" | grep -Ex 'kit-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' | sed -n 1p || true)
-          if [ -z "$from" ]; then echo "::error::no earlier kit-vX.Y.Z tag on this history to start the notes from"; exit 1; fi
-          { echo "version=$v"; echo "notes_from=$from"; } >> "$GITHUB_OUTPUT"
+          # the build's clock, read once (ver01 review N-1): the name check and the archive build use this time
+          at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          { echo "version=$v"; echo "at=$at"; } >> "$GITHUB_OUTPUT"
       - name: The name is the next kit build, in this build's month, and the tag's message begins with the operator-action line (release_names.py, spec §22), before anything is built
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,17 +134,30 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/kit-release.yml/runs?event=push&status=success" \
             --jq '.workflow_runs[].head_branch' > "$RUNNER_TEMP/published.txt"
       - name: Check the name and the tag message (no token in this step, which runs the tagged commit's code)
+        env:
+          AT: ${{ steps.tag.outputs.at }}
         run: |
           set -euo pipefail
-          python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt" --message "$RUNNER_TEMP/tag-message.txt"
+          python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt" --message "$RUNNER_TEMP/tag-message.txt" --at "$AT"
+      - name: The notes start at the newest published kit release on this history
+        id: notes
+        run: |
+          set -euo pipefail
+          # a kit-vX.Y.Z tag whose run of this workflow succeeded (ver01 review L-3): a refused tag (DEC-325) or a stray
+          # tag with a higher number never starts the notes. A failed tag listing fails the run (its own assignment)
+          tags=$(git tag -l 'kit-v*' --merged "$GITHUB_SHA^" --sort=-v:refname)
+          from=$(printf '%s\n' "$tags" | grep -Ex 'kit-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' | grep -Fx -f "$RUNNER_TEMP/published.txt" | sed -n 1p || true)
+          if [ -z "$from" ]; then echo "::error::no earlier published kit-vX.Y.Z release on this history to start the notes from"; exit 1; fi
+          echo "notes_from=$from" >> "$GITHUB_OUTPUT"
       - name: Build the archive
         id: build
         env:
           VERSION: ${{ steps.tag.outputs.version }}
-          NOTES_FROM: ${{ steps.tag.outputs.notes_from }}
+          NOTES_FROM: ${{ steps.notes.outputs.notes_from }}
+          AT: ${{ steps.tag.outputs.at }}
         run: |
           set -euo pipefail
-          python3 sdd/tools/kit_release.py build --version "$VERSION" --published "$RUNNER_TEMP/published.txt" --tag-message "$RUNNER_TEMP/tag-message.txt" --notes-from "$NOTES_FROM" --out "$RUNNER_TEMP/release"
+          python3 sdd/tools/kit_release.py build --version "$VERSION" --published "$RUNNER_TEMP/published.txt" --tag-message "$RUNNER_TEMP/tag-message.txt" --notes-from "$NOTES_FROM" --at "$AT" --out "$RUNNER_TEMP/release"
           echo "sha256=$(sha256sum "$RUNNER_TEMP/release/sdd-kit-$VERSION.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:

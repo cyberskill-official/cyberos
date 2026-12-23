@@ -318,10 +318,10 @@ class Release(unittest.TestCase):
         self.assertIn('case "$BASE_REF" in impl/first-wave|main) ;;', rev); self.assertIn('test "$BASE_REF" = "$DEFAULT_BRANCH"', rev)
 
     def test_the_working_branch_checks_run_with_each_name(self):   # DEC-453, step 2: T-MERGE01-12 (review 6074616562, M3)
-        """The review-evidence base check and the release ancestor checks of kit-release.yml and sdd-release.yml run from
+        """The review-evidence base check and the first-parent checks of kit-release.yml and sdd-release.yml run from
         their run: blocks in a fixture repository. Each name of the working branch passes as the default branch, also
         when only its own ref exists. The release checks run no code of the repository: they read the names as data from
-        the sdd.toml of the tagged commit, after the ancestor check (review H-new-1). Another default branch,
+        the sdd.toml of the tagged commit, after the first-parent check (review H-new-1). Another default branch,
         no default branch, a base that is not the default branch, no ref of the default branch, a commit that is not on
         that branch, or a tagged commit whose sdd.toml does not list the default branch fails."""
         wf = HERE.parents[1] / ".github/workflows"
@@ -359,7 +359,7 @@ class Release(unittest.TestCase):
             names = ("impl/first-wave", "main", "other")
             for path, tag in (("kit-release.yml", "kit-v0.0.2"), ("sdd-release.yml", "sdd-v0.0.2")):
                 script = block(path, "The tag names a version and a commit of the working branch")
-                # no code of the repository runs in the step, and the names are read only after the ancestor check
+                # no code of the repository runs in the step, and the names are read only after the first-parent check
                 self.assertNotIn("sdd/tools/", script)
                 self.assertLess(script.index("git rev-list --first-parent"), script.index('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c'))
                 end = script.index("\n", script.index("fi\n", script.index("grep -Fqx -- \"$DEFAULT_BRANCH\"")))
