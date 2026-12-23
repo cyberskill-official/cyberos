@@ -293,6 +293,8 @@ Package candidate 1: commit 81e43887de7182dfeab7f062797d75f93f28d6bf. It held th
 
 Package candidate 2: commit 0081650e987012880ec665fdd35c720cb214457a. It held the texts of candidate 2; candidate 3 replaces it as the subject. The records commit before it (ae3239786) also took the approved files back to e689710a3 by mistake (the index held them); the package commit applies all texts again, so the package commit is complete on its own.
 
+Package candidate 3: commit b8b70e7c59b372eba192d662b12fe3b8146af99e. It holds the texts of section 2 and this manifest; it is the subject for the Gate 1 question after the review.
+
 ## 10. The Gate 1 question (Vietnamese, as Stephen will see it)
 
 Header: Gate 1 v0.37. The commit in the first sentence is the package commit of section 9. Question:
