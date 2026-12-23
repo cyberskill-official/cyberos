@@ -247,7 +247,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const s = await assessed("Delivery another member raced", "commit P");
     expect((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b).toEqual([]);
     const ack = async (runs?: string[]) => JSON.stringify({ ...JSON.parse(await notApplicable()), ...(runs ? { acknowledged_runs: runs } : {}) });
-    // review 1b L-6 of batch D2 (0229): each refusal names the run as the screens do (run_name), never by its id
+    // review 1b L-6 of batch D2 (0228): each refusal names the run as the screens do (run_name), never by its id
     const nameOf = async (run: string) => (await db.query<{ n: string }>(`select run_name($1, $2) as n`, [run, s.submission_id])).rows[0].n;
     const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const poisonName = await nameOf(poison.run_manifest_id);
@@ -289,6 +289,24 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
       .rejects.toThrow(/the cited run is not a run manifest of this project/);
     // nor can the submission name it (DEC-133)
     await expect(submit("Delivery naming a stranger run", "commit S", [other.run_manifest_id])).rejects.toThrow(/is not a run manifest of this project/);
+  });
+
+  // review 2 H-1 of batch D2: acknowledged_runs comes from the caller, so run_name names only a run of the submission's project
+  it("an acknowledged run of another project and an unknown id get the same answer: the id sent, never a kind or an address", async () => {
+    const other = await foreignRun(); const unknown = randomUUID();
+    const s = await assessed("Delivery acknowledging a stranger run", "commit S2");
+    const nameOf = async (run: string) => (await db.query<{ n: string | null }>(`select run_name($1, $2) as n`, [run, s.submission_id])).rows[0].n;
+    expect(await nameOf(other.run_manifest_id)).toBeNull();
+    expect(await nameOf(unknown)).toBeNull();
+    const refusal = async (run: string) => {
+      const scope = JSON.stringify({ ...JSON.parse(await notApplicable()), acknowledged_runs: [run] });
+      return rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, scope]).then(() => "accepted", (e: Error) => e.message);
+    };
+    const [a, b] = [await refusal(other.run_manifest_id), await refusal(unknown)];
+    expect(a).toMatch(/need no acknowledgement/);
+    expect(a).toContain(other.run_manifest_id);
+    expect(a).not.toMatch(/recorded by|@/);
+    expect(a.replace(other.run_manifest_id, "<id>")).toBe(b.replace(unknown, "<id>"));
   });
 
   it("the run an acceptance cites must be one the version names; an unnamed run is refused before anything is decided (DEC-133)", async () => {
@@ -505,7 +523,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
         const o = await overrideByAct(rpc, [project, rule, "delivery", s.submission_id, s.content_sha256, `test: ${rule} on an unacknowledged run`, U.stephen, randomUUID()]);
         await db.exec("savepoint a");
         await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), o.override_id, await notApplicable()]))
-          .rejects.toThrow(/these runs of the delivered output .*\(DEC-136\): /);   // named by run_name (0229)
+          .rejects.toThrow(/these runs of the delivered output .*\(DEC-136\): /);   // named by run_name (0228)
         await db.exec("rollback to savepoint a");
       }
     });

@@ -4,7 +4,9 @@
 -- run_name(run, submission)  "<place>. <kind> run recorded by <address>", as the delivery page names a run (placedRun in
 --                            app/src/ui/outcomes.ts). placedRun comes with batch N2, so batch D2 merges after N2. The place is
 --                            the run's place in the runs of that version in delivery_generated_scope, counted from 1. A run
---                            that is not in that list has no place. Owner only.
+--                            that is not in that list has no place. Owner only. A run of another project has no name
+--                            (null), as an unknown id has none. So a caller id never shows the kind or the recorder of a
+--                            run of another project (review 2 H-1 of batch D2).
 -- delivery_generated_scope   as before, but its runs are in order of created_at, then id. So two runs recorded at the same
 --                            time keep one order, and the place of run_name is the place on the page.
 -- scope_blockers             as before, but each text names the run by run_name, not by its id.
@@ -20,7 +22,7 @@ returns text language sql stable security definer set search_path = public as $$
     left join lateral (select x.place from (select r.id, row_number() over (order by r.created_at, r.id) as place
                                               from submissions s join run_manifests r on r.project_id = s.project_id and same_commit(r.output_commit, s.output_ref)
                                              where s.id = p_submission) x where x.id = rm.id) pl on true
-   where rm.id = p_run
+   where rm.id = p_run and rm.project_id = (select project_id from submissions where id = p_submission)   -- review 2 H-1
 $$;
 revoke execute on function run_name(uuid, uuid) from public, anon, authenticated, service_role;
 

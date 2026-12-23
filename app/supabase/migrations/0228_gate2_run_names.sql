@@ -1,11 +1,12 @@
--- CyberOS SDD - schema v0, part 229: the two refusals of gate2_accept about acknowledged runs name each run as the screens do
+-- CyberOS SDD - schema v0, part 228: the two refusals of gate2_accept about acknowledged runs name each run as the screens do
 -- (review 1b L-6 of batch D2; REQ-UI-05 (4), AC-70; item n2-run-names of batch N2). The number is provisional: the merge gives it
 -- the next free number. Security-sensitive (the Gate 2 decision): review it at high effort.
 --
 -- gate2_accept  as before, with one change in two refusals. sdd:runs_out_of_scope and sdd:acknowledgement_not_needed name each
 --               run by run_name (0224): "<place>. <kind> run recorded by <address>". Before, they named each run by its id. An
---               acknowledged id that is not a run of this project has no name. The refusal then gives the id that the caller
---               sent. The runs are separated by "; ". The first sentence of each refusal does not change, so god_rule_texts
+--               acknowledged id comes from the caller. run_name gives no name for a run of another project or for an unknown
+--               id (0224, review 2 H-1). The refusal then gives the id that the caller sent, the same answer in both
+--               cases. The runs are separated by "; ". The first sentence of each refusal does not change. So god_rule_texts
 --               and REFUSAL_SENTENCES in app/src/domain/god.ts do not change.
 -- Privileges: as before. The signature does not change.
 
