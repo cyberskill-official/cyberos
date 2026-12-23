@@ -3,22 +3,28 @@
 -- the next free number. Security-sensitive (a trusted import that the organization owner runs): review it at high effort.
 --
 -- import_project_archive  as migration 0127, with these changes:
---   5   An event of the history that this installation logged is "present" only when it is a request of this project, read as the
---       export reads its history (export_archive_response: the requests of the project's draft versions and decisions). A request of
---       another project, or an organization request (grant_god, for example), is refused with sdd:input_shape.
---   7   The archive is at most 32 MiB of JSON (c_max_bytes); a larger one is refused with sdd:input_shape, before any check. The
---       claims are collected in an array (array_append) and not in a jsonb value built again for each item, so the work grows with
---       the archive and not with its square. The platform's own request limit still applies before the route runs.
---   9   An attachment is "held" only when this project holds the object (a current object_bindings row of the project). An object
---       that only another project holds is not held here: its bytes must be in the archive, else the attachment is refused.
---   11  The manifest names its trace trace.json and its history history.ndjson, as the export writes them. Only trace.json is free
---       of the listing check, so a manifest cannot exempt another file or point the history at another entry.
---   12  An extension is required when its value of required is anything other than false or null: the string "true" too.
---   L1  A decision, review or independent review of this project whose row lacks a key of the archived file (or whose file is {})
---       is "differs", not a new claim.
---   L2  The actor of a record body (actor_id, reviewer_id, recorded_by) is a lower-case id or none; another spelling is refused.
--- Not here: part 4 (whether operator-confirmed provenance is trusted) is Stephen's decision (S1); part 8 (unlisted objects) is in
--- app/src/domain/recovery.ts (batch N2).
+--   5   A history event that this installation logged for another project, or for no project (an organization request such
+--       as grant_god), is refused with sdd:input_shape. The log row names the project of the request. The export reads its
+--       history from the project's draft versions and decisions (export_archive_response), so these rows also prove the
+--       project. A GOD act can delete a draft version, but its log row stays. So the event of a deleted draft is still
+--       present (review 1a H-1 of batch D2).
+--   7   The archive is at most 32 MiB of JSON (c_max_bytes). A larger archive is refused with sdd:input_shape, before any check.
+--       The claims are collected in an array (array_append), not in a jsonb value that is built again for each item. Each
+--       list is checked for duplicates with one set query, not item by item (review 1a L-1). The listing checks are set
+--       queries too. So the work grows with the archive, not with its square. The platform's own request limit still applies
+--       before the route runs.
+--   9   An attachment is "held" only when this project holds the object (a current object_bindings row of the project). An
+--       object that only another project holds is not held here. Its bytes must then be in the archive, else the attachment
+--       is refused.
+--   11  The manifest names its trace trace.json and its history history.ndjson, as the export writes them. Only trace.json is
+--       free of the listing check. So a manifest cannot exempt another file or point the history at another entry.
+--   12  An extension is required when its value of required is not false and not null. The string "true" makes it required.
+--   L1  A decision, review or independent review of this project can lack a key of the archived file, or its file can be {}.
+--       Such a record is "differs", not a new claim.
+--   L2  The actor of a record body (actor_id, reviewer_id, recorded_by) is a lower-case id or none. Another spelling is
+--       refused.
+-- Not here: part 4 (whether operator-confirmed provenance is trusted) is Stephen's decision (S1). Part 8 (unlisted objects) is
+-- in app/src/domain/recovery.ts (batch N2).
 -- Privileges: as before. The signature does not change.
 
 CREATE OR REPLACE FUNCTION public.import_project_archive(p_project uuid, p_archive jsonb, p_identity_map jsonb, p_origin text, p_actor uuid, p_request_id uuid)
@@ -37,7 +43,7 @@ declare
   v_resp jsonb; m jsonb; v_files jsonb; v_hist jsonb; v_objs jsonb; v_map jsonb := coalesce(p_identity_map, '{}'::jsonb);
   v_origin text := nullif(btrim(coalesce(p_origin, '')), ''); v_export uuid; v_msha text; ex exports; v_prov text;
   v_missing jsonb; r jsonb; k text; v jsonb; v_body jsonb; v_here text; v_status text; v_actor text; v_seq integer := 0;
-  v_claims jsonb[] := '{}'; v_paths text[] := '{}'; v_atts text[] := '{}'; v_rids uuid[] := '{}'; v_rid uuid; v_at timestamptz;
+  v_claims jsonb[] := '{}'; v_rid uuid; v_at timestamptz;
   v_log record; v_prior record; v_import uuid := gen_random_uuid(); v_complete boolean;
   v_actors jsonb := '{}'::jsonb;   -- archive actor id -> mapped user id (json null when unmapped)
   n_rec jsonb := jsonb_build_object('held', 0, 'differs', 0, 'claim', 0, 'claimed_before', 0, 'missing', 0);
@@ -136,16 +142,18 @@ begin
   if jsonb_typeof(m -> 'records') is distinct from 'array' then
     raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: the manifest lists no records' using errcode = 'P0001';
   end if;
+  -- each list is checked for duplicates with one set query, and not item by item (review 1a L-1)
+  select x ->> 'path' into k from jsonb_array_elements(m -> 'records') x where x ->> 'path' is not null group by 1 having count(*) > 1 limit 1;
+  if found then
+    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: record % is listed twice', k using errcode = 'P0001';
+  end if;
   for r in select x from jsonb_array_elements(m -> 'records') x loop
     if jsonb_typeof(r) <> 'object' or coalesce(r ->> 'type', '') not in ('package_revision', 'decision', 'review', 'draft_version', 'independent_review')
        or coalesce(r ->> 'id', '') !~ c_uuid or coalesce(r ->> 'sha256', '') !~ c_sha
        or r ->> 'path' is distinct from 'records/' || (r ->> 'type') || 's/' || (r ->> 'id') || '.json' then
       raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a manifest record is not a package revision, decision, review, independent review or draft version with id, path and digest: %', left(r::text, 200) using errcode = 'P0001';
     end if;
-    if (r ->> 'path') = any(v_paths) then
-      raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: record % is listed twice', r ->> 'path' using errcode = 'P0001';
-    end if;
-    v_paths := v_paths || (r ->> 'path'); v_seq := v_seq + 1; v_body := null; v_actor := null;
+    v_seq := v_seq + 1; v_body := null; v_actor := null;
     if v_files ? (r ->> 'path') then
       v_body := v_files -> (r ->> 'path');
       -- a record file is a JSON object: a scalar or an array is a named refusal, never an internal error (PR #363 review 6446637307 low 3)
@@ -200,22 +208,26 @@ begin
     v_claims := array_append(v_claims, jsonb_build_object('seq', v_seq, 'kind', 'record', 'record_type', r ->> 'type', 'record_id', r ->> 'id', 'path', r ->> 'path',
                                                'sha256', r ->> 'sha256', 'body', v_body, 'claimed_actor', v_actor, 'status', v_status));
   end loop;
-  for k in select jsonb_object_keys(v_files) loop
-    if not (k = any(v_paths)) and k <> 'trace.json' then
-      raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: file % is not listed in the manifest', k using errcode = 'P0001';
-    end if;
-  end loop;
+  select f into k from jsonb_object_keys(v_files) f
+    where f <> 'trace.json' and f not in (select x ->> 'path' from jsonb_array_elements(m -> 'records') x where x ->> 'path' is not null) limit 1;
+  if found then
+    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: file % is not listed in the manifest', k using errcode = 'P0001';
+  end if;
 
   -- attachments: held here by hash, or carried with matching bytes, or declared missing
   if jsonb_typeof(coalesce(m -> 'attachments', '[]'::jsonb)) <> 'array' then
     raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: manifest attachments are a list' using errcode = 'P0001';
   end if;
+  select x ->> 'sha256' into k from jsonb_array_elements(coalesce(m -> 'attachments', '[]'::jsonb)) x where x ->> 'sha256' is not null group by 1 having count(*) > 1 limit 1;
+  if found then
+    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a manifest attachment is not an object digest with its path and presence, listed once: %', k using errcode = 'P0001';
+  end if;
   for r in select x from jsonb_array_elements(coalesce(m -> 'attachments', '[]'::jsonb)) x loop
     if jsonb_typeof(r) <> 'object' or coalesce(r ->> 'sha256', '') !~ c_sha or r ->> 'path' is distinct from 'objects/' || (r ->> 'sha256')
-       or jsonb_typeof(r -> 'present') is distinct from 'boolean' or (r ->> 'sha256') = any(v_atts) then
+       or jsonb_typeof(r -> 'present') is distinct from 'boolean' then
       raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a manifest attachment is not an object digest with its path and presence, listed once: %', left(r::text, 200) using errcode = 'P0001';
     end if;
-    v_atts := v_atts || (r ->> 'sha256'); v_seq := v_seq + 1;
+    v_seq := v_seq + 1;
     if (r ->> 'present')::boolean then
       if v_objs ? (r ->> 'path') and v_objs ->> (r ->> 'path') is distinct from r ->> 'sha256' then
         raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: attachment % does not match the digest of its bytes in the archive', r ->> 'sha256' using errcode = 'P0001';
@@ -232,13 +244,19 @@ begin
     n_att := jsonb_set(n_att, array[replace(v_status, '-', '_')], to_jsonb((n_att ->> replace(v_status, '-', '_'))::int + 1));
     v_claims := array_append(v_claims, jsonb_build_object('seq', v_seq, 'kind', 'attachment', 'path', r ->> 'path', 'sha256', r ->> 'sha256', 'status', v_status));
   end loop;
-  for k in select x from jsonb_array_elements_text(v_missing) x loop
-    if not (k = any(v_atts) or k = any(v_paths) or exists (select 1 from jsonb_array_elements(m -> 'records') x where x ->> 'id' = k)) then
-      raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: the completeness report lists % as missing, which the manifest does not list', k using errcode = 'P0001';
-    end if;
-  end loop;
+  select x into k from jsonb_array_elements_text(v_missing) x
+    where x not in (select a ->> 'sha256' from jsonb_array_elements(coalesce(m -> 'attachments', '[]'::jsonb)) a where a ->> 'sha256' is not null)
+      and x not in (select y ->> 'path' from jsonb_array_elements(m -> 'records') y where y ->> 'path' is not null)
+      and x not in (select y ->> 'id' from jsonb_array_elements(m -> 'records') y where y ->> 'id' is not null) limit 1;
+  if found then
+    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: the completeness report lists % as missing, which the manifest does not list', k using errcode = 'P0001';
+  end if;
 
   -- history: each event once, agreeing with this installation's log and with earlier imports
+  select x ->> 'request_id' into k from jsonb_array_elements(v_hist) x where x ->> 'request_id' is not null group by 1 having count(*) > 1 limit 1;
+  if found then
+    raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: event % is listed twice in the history (duplicate event)', k using errcode = 'P0001';
+  end if;
   for r in select x from jsonb_array_elements(v_hist) x loop
     if jsonb_typeof(r) <> 'object' or coalesce(r ->> 'request_id', '') !~ c_uuid or coalesce(btrim(r ->> 'operation'), '') = ''
        or length(r ->> 'operation') > 100 or (r ->> 'actor_id' is not null and r ->> 'actor_id' !~ c_uuid)
@@ -252,15 +270,15 @@ begin
     exception when data_exception then   -- 22008 out of range, 22009 an offset such as +99:00, 22007 a format the pattern let through
       raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a history event''s time is not a real time: %', left(r ->> 'at', 40) using errcode = 'P0001';
     end;
-    if v_rid = any(v_rids) then
-      raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: event % is listed twice in the history (duplicate event)', v_rid using errcode = 'P0001';
-    end if;
-    v_rids := v_rids || v_rid; v_seq := v_seq + 1;
-    select operation, actor_id into v_log from request_log where request_id = v_rid;
-    -- an event this installation logged is present only when it is of this project, as the export reads its history (export_archive_response:
-    -- the requests of the project's draft versions and decisions); another project's or an organization request is refused (finding 5)
-    if found and not (exists (select 1 from draft_versions where request_id = v_rid and project_id = p_project)
-                      or exists (select 1 from decisions where request_id = v_rid and project_id = p_project)) then
+    v_seq := v_seq + 1;
+    select operation, actor_id, project_id into v_log from request_log where request_id = v_rid;
+    -- finding 5: an event that this installation logged for another project, or for no project (an organization request), is
+    -- refused. The log names the project of the request. The export reads its history from the project's draft versions and
+    -- decisions, so these rows also prove the project. A GOD act can delete a draft and its draft_versions row (review 1a H-1).
+    -- The log row stays, so the event of a deleted draft is still present.
+    if found and v_log.project_id is distinct from p_project
+       and not (exists (select 1 from draft_versions where request_id = v_rid and project_id = p_project)
+                or exists (select 1 from decisions where request_id = v_rid and project_id = p_project)) then
       raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: event % is a request of this installation outside this project', v_rid using errcode = 'P0001';
     end if;
     if found then

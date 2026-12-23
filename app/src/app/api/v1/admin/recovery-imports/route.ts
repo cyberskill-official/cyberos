@@ -1,7 +1,9 @@
 // POST /api/v1/admin/recovery-imports {projectId, archive (the project archive zip, base64), identityMap?, origin?, requestId} —
 // S's trusted recovery import of one project archive into its own project (T-PORT01-03; REQ-EXP-04, AC-23; migration 0093).
 // 201 imported (claims only; the same requestId replays the same body) · 401 · 403 not S · 404 unknown project · 409 already imported or a duplicate or
-// contradicting event · 422 damaged zip, wrong destination, failed digest, undeclared missing object, no trusted provenance.
+// contradicting event · 422 damaged zip, wrong destination, failed digest, undeclared missing object, no trusted provenance, an
+// archive of more than 32 MiB of JSON, a trace not named trace.json or a history not named history.ndjson, a history event that
+// this installation logged for another project or for no project (0212).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

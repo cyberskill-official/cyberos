@@ -399,11 +399,42 @@ describe("the open review findings of PR #363 (0212)", () => {
     edit(a.files[dec.path]); dec.sha256 = await sha(a.files[dec.path]);
     return a;
   };
-  it("5: an event that this installation logged outside this project is refused, not counted present", async () => {
-    const other = rid(); await rpc("create_package", [project, "Logged elsewhere", U.stephen, other]);   // a logged request of no draft version or decision
-    const a = unrecorded(archiveOf(e));
-    a.history.push({ at: "2026-10-01T10:00:00Z", operation: "create_package", actor_id: U.stephen, request_id: other });
-    await refuses(a, /ERR_UNPROCESSABLE: .*event .* is a request of this installation outside this project/);
+  it("5: an event that this installation logged for another project or for no project is refused, not counted present", async () => {
+    // review 1a H-1: the log names the project of each request. A request of another project, and an organization request
+    // (grant_god, with no project), are refused.
+    const elsewhere = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('Logged elsewhere', $1) returning id`, [U.stephen])).rows[0].id;
+    const ofOther = rid(); const ofOrg = rid();
+    await db.query(`insert into request_log (request_id, operation, actor_id, project_id, response) values ($1, 'create_package', $2, $3, '{}'), ($4, 'grant_god', $2, null, '{}')`,
+      [ofOther, U.stephen, elsewhere, ofOrg]);
+    expect((await db.query(`select request_id::text, project_id::text from request_log where request_id in ($1, $2) order by operation`, [ofOther, ofOrg])).rows)
+      .toEqual([{ request_id: ofOther, project_id: elsewhere }, { request_id: ofOrg, project_id: null }]);
+    for (const [operation, request_id] of [["create_package", ofOther], ["grant_god", ofOrg]]) {
+      const a = unrecorded(archiveOf(e));
+      a.history.push({ at: "2026-10-01T10:00:00Z", operation, actor_id: U.stephen, request_id });
+      await refuses(a, /ERR_UNPROCESSABLE: .*event .* is a request of this installation outside this project/);
+    }
+  });
+  it("5 (review 1a H-1): a request of this project is present, also when no draft version or decision names it", async () => {
+    const own = rid(); await rpc("create_package", [project, "Logged here", U.stephen, own]);
+    await withRollback(db, async () => {
+      const a = unrecorded(archiveOf(e));
+      a.history.push({ at: "2026-10-01T10:00:00Z", operation: "create_package", actor_id: U.stephen, request_id: own });
+      const out = await importArchive(db, { archive: a, origin: "by hand" });
+      expect(out.events).toMatchObject({ present: e.history.length + 1, claim: 0 });
+    });
+  });
+  it("5 (review 1a H-1): after a deletion of a draft version, the recorded export of the project still imports, with the event present", async () => {
+    await withRollback(db, async () => {
+      const d = (await rpc("create_draft", [project, "Deleted later", U.demo, rid()])).draft_id;
+      const saved = rid(); await rpc("save_draft", [project, d, 0, JSON.stringify({ goal: "deleted" }), U.demo, saved]);
+      const x = await rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]);
+      expect(x.history.map((h: Json) => h.request_id)).toContain(saved);
+      // as a GOD act on drafts deletes it: the draft_versions row is gone, the request_log row stays
+      await db.exec(`alter table draft_versions disable trigger all; delete from draft_versions where request_id = '${saved}'; alter table draft_versions enable trigger all;`);
+      const out = await importArchive(db, { archive: archiveOf(x) });
+      expect(out).toMatchObject({ status: "imported", provenance: "recorded-export" });
+      expect(out.events).toEqual({ present: x.history.length, claimed_before: 0, claim: 0 });
+    });
   });
   it("7: an archive larger than 32 MiB of JSON is refused before any check", async () => {
     const a = unrecorded(archiveOf(e)); a.manifest.padding = "x".repeat(32 * 1024 * 1024);
