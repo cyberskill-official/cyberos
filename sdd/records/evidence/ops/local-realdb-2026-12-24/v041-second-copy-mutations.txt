@@ -1,0 +1,157 @@
+commit tested: 78a5cbd5d80e8452976ef28087aff39fb2683610
+date: 2026-12-24 (+07)
+database: throwaway local Supabase stack project_id cyberos-v41-throwaway, database service only, 127.0.0.1:58432, marked cyberos.throwaway in pg_db_role_setting; its container, volume and network were removed afterwards
+server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 (gotrue v2.199.0 and storage-api v1.103.0 only make their schemas)
+migrations applied: 237 (0001..0237)
+supabase CLI: 3.5.0; OrbStack
+paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+command: STAGING_DATABASE_URL=<127.0.0.1:58432> THROWAWAY_DATABASE=127.0.0.1:58432 npx --no-install vitest run --reporter=verbose tests/second_copy.test.ts
+method: each mutation replaces the functions on the stack, all in one time, the tests run, then the functions of migration 0237 are put back. The rows give what the second copy got in the two-session test of the function; each one is a test that failed
+mutation 1 "old": the 34 bodies of migration 0236 of the 31 functions: 34 failed, 67 passed
+mutation 2 "gone": the bodies of 0237 without the second look for the stored answer: 33 failed, 68 passed
+mutation 3 "early": the bodies of 0237 with the second look before the statement that waits (add_catalog_profile is not in it: its look is in the handler of the insert): 32 failed, 69 passed
+with the functions of 0237 again: 101 passed
+----
+end_admission
+  old: answers refused
+  gone: answers refused
+  early: answers refused
+set_full_separation
+  old: answers unchanged
+  gone: answers unchanged
+  early: answers unchanged
+set_module_state
+  old: answers unchanged
+  gone: answers unchanged
+  early: answers unchanged
+reconcile_capability
+  old: refused: ERR_UNPROCESSABLE: [sdd:nothing_to_reconcile]
+  gone: refused: ERR_UNPROCESSABLE: [sdd:nothing_to_reconcile]
+  early: refused: ERR_UNPROCESSABLE: [sdd:nothing_to_reconcile]
+import_project_archive
+  old: refused: ERR_CONFLICT: [sdd:archive_imported]
+  gone: refused: ERR_CONFLICT: [sdd:archive_imported]
+  early: refused: ERR_CONFLICT: [sdd:archive_imported]
+set_adapter_config
+  old: answers unchanged
+  gone: answers unchanged
+  early: answers unchanged
+apply_adapter_migration
+  old: refused: ERR_UNPROCESSABLE: [sdd:dry_run_missing]
+  gone: refused: ERR_UNPROCESSABLE: [sdd:dry_run_missing]
+  early: refused: ERR_UNPROCESSABLE: [sdd:dry_run_missing]
+rollback_adapter_migration
+  old: refused: ERR_UNPROCESSABLE: [sdd:no_migration]
+  gone: refused: ERR_UNPROCESSABLE: [sdd:no_migration]
+  early: refused: ERR_UNPROCESSABLE: [sdd:no_migration]
+stage_attachment, the 20th open upload
+  old: refused: ERR_UNPROCESSABLE: [sdd:upload_limit]
+  gone: refused: ERR_UNPROCESSABLE: [sdd:upload_limit]
+  early: refused: ERR_UNPROCESSABLE: [sdd:upload_limit]
+resolve_finding
+  old: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+  gone: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+  early: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+resolve_review_finding
+  old: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+  gone: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+  early: refused: ERR_UNPROCESSABLE: [sdd:finding_state]
+record_handoff
+  old: refused: ERR_STALE: [sdd:handoff_continued]
+  gone: refused: ERR_STALE: [sdd:handoff_continued]
+  early: refused: ERR_STALE: [sdd:handoff_continued]
+answer_question
+  old: refused: ERR_UNPROCESSABLE: [sdd:question_not_current]
+  gone: refused: ERR_UNPROCESSABLE: [sdd:question_not_current]
+  early: refused: ERR_UNPROCESSABLE: [sdd:question_not_current]
+select_context
+  old: answers unchanged
+  gone: answers unchanged
+  early: answers unchanged
+apply_proposal
+  old: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+  gone: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+  early: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+discard_proposal
+  old: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+  gone: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+  early: refused: ERR_UNPROCESSABLE: [sdd:proposal_decided]
+create_inference_request
+  old: refused: ERR_CONFLICT: [sdd:request_in_flight]
+  gone: refused: ERR_CONFLICT: [sdd:request_in_flight]
+  early: refused: ERR_CONFLICT: [sdd:request_in_flight]
+cancel_inference_job
+  old: refused: ERR_STALE: [sdd:job_ended]
+  gone: refused: ERR_STALE: [sdd:job_ended]
+  early: refused: ERR_STALE: [sdd:job_ended]
+cloud_result
+  old: refused: ERR_STALE: [sdd:record_missing]
+  gone: refused: ERR_STALE: [sdd:record_missing]
+  early: refused: ERR_STALE: [sdd:record_missing]
+cloud_fail
+  old: refused: ERR_STALE: [sdd:record_missing]
+  gone: refused: ERR_STALE: [sdd:record_missing]
+  early: refused: ERR_STALE: [sdd:record_missing]
+connector_result of a workstation
+  old: refused: ERR_STALE: [sdd:record_missing]
+  gone: refused: ERR_STALE: [sdd:record_missing]
+  early: refused: ERR_STALE: [sdd:record_missing]
+connector_result of an identity
+  old: refused: ERR_STALE: [sdd:record_missing]
+  gone: refused: ERR_STALE: [sdd:record_missing]
+  early: refused: ERR_STALE: [sdd:record_missing]
+connector_fail of a workstation
+  old: refused: ERR_STALE: [sdd:record_missing]
+  gone: refused: ERR_STALE: [sdd:record_missing]
+  early: refused: ERR_STALE: [sdd:record_missing]
+connector_fail of an identity
+  old: refused: ERR_STALE: [sdd:record_missing]
+  gone: refused: ERR_STALE: [sdd:record_missing]
+  early: refused: ERR_STALE: [sdd:record_missing]
+revoke_device
+  old: refused: ERR_NOT_FOUND: [sdd:not_device_owner]
+  gone: refused: ERR_NOT_FOUND: [sdd:not_device_owner]
+  early: refused: ERR_NOT_FOUND: [sdd:not_device_owner]
+revoke_attestation
+  old: refused: ERR_UNPROCESSABLE: [core:range_ended_once]
+  gone: refused: ERR_NOT_FOUND: [sdd:record_missing]
+  early: refused: ERR_NOT_FOUND: [sdd:record_missing]
+settle_reservation
+  old: refused: ERR_NOT_FOUND: [sdd:invariant]
+  gone: refused: ERR_NOT_FOUND: [sdd:invariant]
+  early: refused: ERR_NOT_FOUND: [sdd:invariant]
+report_work_item
+  old: refused: ERR_CONFLICT: [agent:lease_lost]
+  gone: refused: ERR_CONFLICT: [agent:lease_lost]
+  early: refused: ERR_CONFLICT: [agent:lease_lost]
+add_catalog_profile
+  old: refused: ERR_CONFLICT: [core:invariant]
+  gone: refused: ERR_CONFLICT: [core:invariant]
+  early: PASSED
+cancel_god_act
+  old: refused: ERR_CONFLICT: [god:act_not_proposed]
+  gone: refused: ERR_CONFLICT: [god:act_not_proposed]
+  early: refused: ERR_CONFLICT: [god:act_not_proposed]
+propose_god_act of an unattended identity
+  old: refused: ERR_STALE: [god:subject_stale]
+  gone: refused: ERR_STALE: [god:subject_stale]
+  early: refused: ERR_STALE: [god:subject_stale]
+create_direction_token with a used act
+  old: refused: ERR_FORBIDDEN: [god:act_not_usable]
+  gone: refused: ERR_FORBIDDEN: [god:act_not_usable]
+  early: refused: ERR_FORBIDDEN: [god:act_not_usable]
+---- the other tests that failed
+old: each late refusal in the database is an exception by name with its reason, and each exception is there
+old: a GOD act that sets agent:account_not_current aside answers unchanged and adds no second row; before 0237 this was a 500
+gone: each late refusal in the database is an exception by name with its reason, and each exception is there
+early: each late refusal in the database is an exception by name with its reason, and each exception is there
+---- the application (adapterMigration.ts), PGlite: the second look taken out of applyMigration and of rollbackMigration, one at a time
+== the look taken out of applyMigration
+     × apply and rollback answer with the first copy's stored answer; another request is refused as before 88ms
+Error: the revisions, adapters or configuration changed since the dry-run; dry-run again
+      Tests  1 failed | 100 skipped (101)
+== the look taken out of rollbackMigration
+     × apply and rollback answer with the first copy's stored answer; another request is refused as before 102ms
+Error: no applied migration to roll back
+      Tests  1 failed | 100 skipped (101)
