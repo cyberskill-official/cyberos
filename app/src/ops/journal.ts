@@ -23,8 +23,11 @@
 // Heads are stored per database (headIdentity) and the reference is the highest seq.
 // A break is settled by a new anchor (revision v0.35, DEC-540 Q1; migration 0221; runbook section 3): one journal entry of the
 // format cyberos/anchor/v1 that names the incident record and the entry from which the chain starts again. Only
-// settle_journal_break writes it; a trigger refuses an anchor that service_role inserts directly. The check verifies the chain
-// from the newest anchor. The entries before it are settled. They are not verified again, and they are not counted as checked.
+// settle_journal_break writes it, and only the database owner can run that function; a trigger refuses an anchor that another role
+// writes (revision v0.37, DEC-548; T-PLAN02-10). The check verifies each part of the chain: from the genesis hash up to the entry
+// from_seq of the oldest anchor, from each anchor up to the entry from_seq of the next anchor, and from the newest anchor to the
+// last entry. An entry between from_seq and its anchor is settled: its chain is not verified, and it is not counted as checked.
+// Each entry before the newest anchor is still compared with its decision. A difference is a warning on each run, not a break.
 // Every anchor is listed in the result. A stored head written before the newest anchor is not the reference. (A restore from a
 // logical export leaves the stored heads ahead of the journal. The anchor settles that too.) When entries follow the newest
 // anchor and no head is stored since it, the alert "anchor restarted" is sent, as when there is no anchor.
@@ -86,11 +89,11 @@ export type Unverifiable = { format: string; missing_columns: string[]; entries:
  *  store). unknown_columns: columns of decisions that CURRENT_FORMAT does not name (appending is blocked until a format covers
  *  them). key_columns_gone: KEY_COLUMNS missing from decisions (only the chain and the stored head were checked).
  *  anchor_restarted: no stored head while the journal was not empty, or no head stored since the newest anchor while entries follow it.
- *  checked: the entries verified, from the newest anchor on. settled: the entries before the newest anchor, which are not verified
- *  again (0221). */
+ *  checked: the entries whose chain was verified. settled: the entries between from_seq and its anchor, whose chain is not verified
+ *  (0221). warnings: the entries before the newest anchor that differ from their decision (T-PLAN02-10). */
 export type JournalResult = { ok: boolean; checked: number; appended: number; pending: number; breaks: JournalBreak[]; head: JournalHead | null;
   previous_head: StoredHead | null; unknown_columns?: string[]; unverifiable?: Unverifiable[]; key_columns_gone?: string[]; anchor_restarted?: boolean;
-  skipped?: "maintenance"; anchors?: JournalAnchor[]; settled?: number };
+  skipped?: "maintenance"; anchors?: JournalAnchor[]; settled?: number; warnings?: JournalBreak[] };
 
 export const GENESIS = "0".repeat(64);
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -153,45 +156,63 @@ function goneColumns(format: string, decisions: DecisionRow[], formats: Readonly
 }
 
 /** Recompute the journal against the decision rows. `pending`: the decisions not journaled yet, in decision order. `unverifiable`:
- *  per format whose columns are not all in the table, the entries whose row hash cannot be recomputed (their chain still is). */
+ *  per format whose columns are not all in the table, the entries whose row hash cannot be recomputed (their chain still is).
+ *  `warnings`: the entries before the newest anchor that differ from their decision. `verified`: the entries whose chain was verified. */
 export function checkJournal(entries: JournalEntry[], decisions: DecisionRow[], formats: Readonly<Record<string, readonly string[]>> = FORMATS):
-  { breaks: JournalBreak[]; pending: DecisionRow[]; unverifiable: Unverifiable[] } {
+  { breaks: JournalBreak[]; warnings: JournalBreak[]; pending: DecisionRow[]; unverifiable: Unverifiable[]; verified: number } {
   const byId = new Map(decisions.map((d) => [d.id, d]));
   const breaks: JournalBreak[] = [];
+  const warnings: JournalBreak[] = [];
   const unverifiable = new Map<string, Unverifiable>();
   const sorted = [...entries].sort((a, b) => a.seq - b.seq);
-  // the chain is verified from the newest anchor (0221): the entries before it are settled
-  const from = sorted.findLastIndex(isAnchor);
-  let prev = GENESIS;
-  sorted.forEach((e, i) => {
-    if (i < from) return;
+  const anchors = sorted.filter(isAnchor);
+  const newest = anchors.length ? Number(anchors.at(-1)!.seq) : 0;
+  const compare = (e: JournalEntry) => {
     const at = { seq: Number(e.seq), decision_id: e.decision_id };
-    if (from >= 0 && i === from) {
-      // the anchor: its link is the stored chain hash of the entry from which the chain starts again, and its row hash is anchorHash
-      const base = Number(e.from_seq) === 0 ? GENESIS : sorted.find((x) => Number(x.seq) === Number(e.from_seq))?.chain_sha256;
-      if (e.prev_sha256 !== base) breaks.push({ kind: "prev_mismatch", ...at });
-      if (e.chain_sha256 !== chainHash(e.prev_sha256, e.row_sha256)) breaks.push({ kind: "chain_mismatch", ...at });
-      if (e.row_sha256 !== anchorHash(String(e.incident_ref), Number(e.from_seq))) breaks.push({ kind: "row_changed", ...at });
-      prev = e.chain_sha256; return;
-    }
-    if (Number(e.seq) !== (from >= 0 ? Number(sorted[from].seq) + i - from : i + 1)) breaks.push({ kind: "seq_gap", ...at });
-    if (e.prev_sha256 !== prev) breaks.push({ kind: "prev_mismatch", ...at });
-    if (e.chain_sha256 !== chainHash(e.prev_sha256, e.row_sha256)) breaks.push({ kind: "chain_mismatch", ...at });
-    if (isAnchor(e) || e.decision_id === null) { breaks.push({ kind: "format_unknown", ...at }); prev = e.chain_sha256; return; }
+    const settled = at.seq < newest;
+    const out = settled ? warnings : breaks;   // a settled entry that differs from its decision stays visible, and stops nothing
+    if (isAnchor(e) || e.decision_id === null) { out.push({ kind: "format_unknown", ...at }); return; }
     const d = byId.get(e.decision_id);
     const gone = goneColumns(e.format, decisions, formats);
-    if (!Object.hasOwn(formats, e.format)) breaks.push({ kind: "format_unknown", ...at });
-    else if (!d) breaks.push({ kind: "row_missing", ...at });
+    if (!Object.hasOwn(formats, e.format)) out.push({ kind: "format_unknown", ...at });
+    else if (!d) out.push({ kind: "row_missing", ...at });
     else if (gone.length) {
-      const u = unverifiable.get(e.format) ?? { format: e.format, missing_columns: gone, entries: 0, first_seq: Number(e.seq) };
+      if (settled) return;   // the anchor ends the alert for a column that is gone (runbook section 3, "Journal formats")
+      const u = unverifiable.get(e.format) ?? { format: e.format, missing_columns: gone, entries: 0, first_seq: at.seq };
       u.entries++; unverifiable.set(e.format, u);
-    } else if (decisionHash(d, e.format, formats) !== e.row_sha256) breaks.push({ kind: "row_changed", ...at });
-    prev = e.chain_sha256;
+    } else if (decisionHash(d, e.format, formats) !== e.row_sha256) out.push({ kind: "row_changed", ...at });
+  };
+  // each part of the chain: from the genesis hash, or from an anchor, up to the entry from which the next anchor starts it again
+  // (T-PLAN02-10; plan row "Detection and operators"). The newest part ends at the last entry.
+  let verified = 0;
+  [null, ...anchors].forEach((start, p) => {
+    const first = start ? Number(start.seq) : 0;
+    const end = p < anchors.length ? Number(anchors[p].from_seq) : Infinity;
+    if (first > end) return;   // the next anchor starts the chain again before this one: this part is empty
+    let prev = GENESIS;
+    if (start) {
+      // the anchor: its link is the stored chain hash of the entry from which the chain starts again, and its row hash is anchorHash
+      const at = { seq: first, decision_id: start.decision_id };
+      const base = Number(start.from_seq) === 0 ? GENESIS : sorted.find((x) => Number(x.seq) === Number(start.from_seq))?.chain_sha256;
+      if (start.prev_sha256 !== base) breaks.push({ kind: "prev_mismatch", ...at });
+      if (start.chain_sha256 !== chainHash(start.prev_sha256, start.row_sha256)) breaks.push({ kind: "chain_mismatch", ...at });
+      if (start.row_sha256 !== anchorHash(String(start.incident_ref), Number(start.from_seq))) breaks.push({ kind: "row_changed", ...at });
+      prev = start.chain_sha256; verified++;
+    }
+    sorted.filter((e) => Number(e.seq) > first && Number(e.seq) <= end).forEach((e, i) => {
+      const at = { seq: Number(e.seq), decision_id: e.decision_id };
+      if (at.seq !== first + i + 1) breaks.push({ kind: "seq_gap", ...at });
+      if (e.prev_sha256 !== prev) breaks.push({ kind: "prev_mismatch", ...at });
+      if (e.chain_sha256 !== chainHash(e.prev_sha256, e.row_sha256)) breaks.push({ kind: "chain_mismatch", ...at });
+      if (at.seq > newest) compare(e);
+      prev = e.chain_sha256; verified++;
+    });
   });
+  for (const e of sorted) if (Number(e.seq) < newest && !isAnchor(e)) compare(e);
   const journaled = new Set(entries.flatMap((e) => (e.decision_id === null ? [] : [e.decision_id])));
   const pending = decisions.filter((d) => !journaled.has(d.id))
     .sort((a, b) => canonicalTime(a.decided_at).localeCompare(canonicalTime(b.decided_at)) || a.id.localeCompare(b.id));
-  return { breaks, pending, unverifiable: [...unverifiable.values()] };
+  return { breaks, warnings, pending, unverifiable: [...unverifiable.values()], verified };
 }
 
 /** The new entries continuing the chain after `last` (null: from the genesis hash). */
@@ -307,12 +328,12 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     const pending = checked.pending;
     const unknown = unknownColumns(decisions);
     const canAppend = breaks.length === 0 && unknown.length === 0 && currentGone.length === 0;   // the current format matches the table
-    // the entries before the newest anchor are settled: they are not verified, so they are not counted as checked (review 1b L-3)
-    const settled = newest ? entries.filter((e) => Number(e.seq) < newest.seq).length : 0;
+    // a settled entry is not counted as checked (review 1b L-3)
+    const settled = newest ? entries.length - checked.verified : 0;
     result = { ok: canAppend && checked.unverifiable.length === 0, checked: entries.length - settled, appended: 0, pending: pending.length, breaks, head: headOf(last),
       previous_head: previous, ...(unknown.length ? { unknown_columns: unknown } : {}), ...(checked.unverifiable.length ? { unverifiable: checked.unverifiable } : {}),
       ...(heads && !previous && last && (!newest || Number(last.seq) > newest.seq) ? { anchor_restarted: true } : {}),
-      ...(anchors.length ? { anchors, settled } : {}) };
+      ...(anchors.length ? { anchors, settled } : {}), ...(checked.warnings.length ? { warnings: checked.warnings } : {}) };
     restartedAt = last ? Number(last.seq) : 0;
     if (canAppend && pending.length > 0) {
       if (await store.maintenanceOpen()) result.skipped = "maintenance";
@@ -328,6 +349,11 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     throw e;
   }
   await notifyBreaks(result);
+  if (result.warnings) {
+    const one = result.warnings.length === 1;
+    await notifier.notify(alert(`${result.warnings.length} settled journal entr${one ? "y differs" : "ies differ"} from ${one ? "its" : "their"} decision: seq ${result.warnings.map((w) => w.seq).join(", ")} (runbook section 3)`,
+      { warnings: result.warnings, anchors: result.anchors }, "warning"));
+  }
   if (result.unknown_columns) {
     await notifier.notify(alert(`decisions has column${result.unknown_columns.length === 1 ? "" : "s"} ${result.unknown_columns.join(", ")} that no journal format covers: nothing is appended until src/ops/journal.ts adds a format (runbook section 3)`,
       { unknown_columns: result.unknown_columns, format: CURRENT_FORMAT, pending: result.pending, checked: result.checked, ...headDetails(result.head) }));
@@ -347,7 +373,7 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     const anchor = !heads ? "no external head store (BLOB_READ_WRITE_TOKEN unset): compare with the previous heartbeat by hand (runbook section 1)"
       : p ? `passes through the stored head seq ${p.seq} of ${p.at}`
       : result.anchors?.length ? "first stored head since the anchor" : "first stored head";   // review 2 L-1 of batch D2
-    const from = result.anchors?.length ? ` from the anchor at seq ${result.anchors.at(-1)!.seq} (${result.settled} settled entr${result.settled === 1 ? "y" : "ies"} not verified)` : "";
+    const from = result.anchors?.length ? ` with ${result.anchors.length} anchor${result.anchors.length === 1 ? "" : "s"} (${result.settled} settled entr${result.settled === 1 ? "y" : "ies"}, compared with the decisions only)` : "";
     await notifier.notify(alert(`heartbeat: journal verified${from}, head seq ${seq}; ${anchor}`, { head_seq: seq, head_chain_sha256: chain_sha256, checked: result.checked,
       appended: result.appended, pending: result.pending, ...(result.skipped ? { skipped: result.skipped } : {}), anchor: heads ? "blob" : "none",
       ...(result.anchors ? { anchors: result.anchors, settled: result.settled } : {}),

@@ -44,7 +44,7 @@ const GUARDED = `add_catalog_profile add_member admit_user answer_question apply
   record_submission_review recover_owner redeem_pairing_code register_service_identity remove_member remove_member_by_owner remove_provider_key report_progress report_runner_spend report_work_item reserve_allowance resolve_finding
   resolve_review_finding retire_service_identity revoke_attestation revoke_device revoke_god rollback_adapter_migration rotate_provider_key rotate_service_credential
   save_provider_key select_context select_project_profile set_adapter_config set_ai_pause set_answerable_person set_assumption_status set_authorization
-  set_entitlement_fetch set_first_owner_email set_full_separation set_member_keys set_module_state set_notice_setting set_profile_enabled set_runner set_runner_stop settle_job_reservation settle_journal_break settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
+  set_entitlement_fetch set_first_owner_email set_full_separation set_member_keys set_module_state set_notice_setting set_profile_enabled set_runner set_runner_stop settle_job_reservation settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
   start_owner_recovery stop_work_item submit_delivery withdraw_request`.split(/\s+/);
 /** A body that writes: insert, update (with only, an alias or a quoted name), delete, merge, or dynamic SQL through execute, which
  *  may write anything (agent review 6130228167 low 3: the first pattern, update <name> set, missed all but the plain forms). */
