@@ -145,6 +145,13 @@ describe("review of N2b, L-4: one function adds the amounts of the shared AI bud
     const grants = (await db.query<{ r: string }>(`select grantee as r from information_schema.routine_privileges where routine_name = 'allowance_sum' and grantee <> (select rolname from pg_roles r join pg_proc p on p.proowner = r.oid where p.proname = 'allowance_sum')`)).rows.map((x) => x.r);
     expect(grants).toEqual(["service_role"]);
   });
+  it("n2b-reserved-sum-ts: the server reads the reserved amount from allowance_sum, not from a list of rows", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/domain/providers/index.ts", import.meta.url), "utf8");
+    const fn = src.slice(src.indexOf("export async function answerWithoutKeks"), src.indexOf("export type SweepReport"));
+    expect(fn).toContain(`db.rpc("allowance_sum", { p_period: r.allowance.period, p_statuses: ["reserved"] })`);
+    expect(src).not.toContain(`from("allowance_reservations")`);
+  });
   it("review 1b L-8: allowance_sum adds only the period and the statuses given", async () => {
     const period = (await db.query<{ p: string }>(`select current_period() as p`)).rows[0].p;
     const sum = async (p: string, s: string[]) => Number((await db.query<{ n: string }>(`select allowance_sum($1, $2) as n`, [p, s])).rows[0].n);
