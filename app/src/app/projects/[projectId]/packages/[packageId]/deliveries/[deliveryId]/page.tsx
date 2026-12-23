@@ -88,8 +88,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const ge = await loadView<GodProjectEntries>("god_entries_for_project", { p_project: v.delivery.project_id });
   const godEntries: GodEntry[] = "data" in ge ? ge.data.entries : [];
   // REQ-SRC-07 (5): each loaded submission, evidence item and assessment shows where it came from (0101 gives delivery_view the row ids)
-  // one read for the page (pr427-provenance-rest; 0226): the delivery and each submission, evidence item, assessment, declaration
-  // and review (0227 gives the ids of the declarations and the reviews)
+  // one read for the page (pr427-provenance-rest; 0226). It covers the delivery and each submission, evidence item and
+  // assessment. It also covers each declaration and review: 0227 gives their ids.
   const provs = await loadProvenances(projectId, [["deliveries", deliveryId] as const,
     ...v.submissions.flatMap((s) => [["submissions", s.id] as const, ...s.evidence.map((e) => ["evidence_items", e.id] as const), ...s.assessments.map((a) => ["assessments", a.id] as const),
       ...s.declarations.map((d) => ["submission_declarations", d.id] as const), ...s.reviews.map((r) => ["submission_reviews", r.id] as const)])]);

@@ -1,5 +1,5 @@
 // pr427-provenance-rest, review 1b L-1: bootstrap_provenances_of takes at most 500 rows (0226). loadProvenances sends the rows in
-// parts of 500, one read each, and joins the maps, so a page with more rows still shows every provenance line.
+// parts of 500, one read each. It then joins the maps. So a page with more rows still shows every provenance line.
 import { describe, it, expect, vi } from "vitest";
 
 const calls: Array<Array<{ table: string; id: string }>> = [];

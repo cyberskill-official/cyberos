@@ -21,8 +21,8 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   const pj = await loadView<ProjectionsView>("revision_projections", { p_revision: revisionId });
   const tr = await loadView<Trace>("trace_revision", { p_revision: revisionId });
   const trNames = await loadView<Record<string, string>>("trace_label_names", { p_revision: revisionId });
-  // one read for the page (pr427-provenance-rest; 0226): the revision, its decisions, its reviews, the resolutions of their findings
-  // (0227 gives their ids) and its declared contributions
+  // one read for the page (pr427-provenance-rest; 0226). It covers the revision, its decisions, its reviews and its declared
+  // contributions. It also covers the resolutions of the findings: 0227 gives their ids.
   const resolutions = v.reviews.flatMap((r) => r.items.flatMap((f) => (f.resolution ? [{ id: f.resolution.id, seq: f.seq, who: r.reviewer_email }] : [])));
   const provs = await loadProvenances(projectId, [["package_revisions", revisionId] as const, ...v.decisions.map((d) => ["decisions", d.id] as const),
     ...v.reviews.map((r) => ["reviews", r.id] as const), ...resolutions.map((x) => ["review_finding_resolutions", x.id] as const),

@@ -14,8 +14,8 @@ export async function loadProvenance(projectId: string, table: string, rowId: st
 export const PROVENANCE_PART = 500;
 
 /** The provenance of many records (pr427-provenance-rest; 0226 bootstrap_provenances_of): a map from row id to its line. A row
- *  without provenance, or a reader who is not a member, gives no entry. The rows go in parts of PROVENANCE_PART, one read each,
- *  and the maps are joined, so a page with more rows still shows every line (review 1b L-1). */
+ *  without provenance, or a reader who is not a member, gives no entry. The rows go in parts of PROVENANCE_PART, one read each.
+ *  The maps are then joined. So a page with more rows still shows every line (review 1b L-1). */
 export async function loadProvenances(projectId: string, rows: ReadonlyArray<readonly [table: string, id: string]>): Promise<Map<string, Prov>> {
   const parts: Array<ReadonlyArray<readonly [string, string]>> = [];
   for (let i = 0; i < rows.length; i += PROVENANCE_PART) parts.push(rows.slice(i, i + PROVENANCE_PART));
