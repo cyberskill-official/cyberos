@@ -1327,7 +1327,7 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token"],
   owner: ["cancel_owner_recovery"],
-  read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "bootstrap_provenances_of", "canonical_sha256", "capability_view",
+  read: ["adapter_config", "allowance_sum", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "bootstrap_provenances_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
