@@ -222,3 +222,5 @@ All answered on 2026-12-23 by DEC-548; the questions and options as Stephen saw 
 - Candidate 0, update (446a90ab5): items R7 and R8 added at the coordinator's request, from batch D2's review and design; no review yet.
 - Candidate 0, update (7af8960f8): R2 rewritten for the three states of the Revision screen in the v0.36 build (9b1bc0ebe), with Q5 for the out-of-date revision; no review yet.
 - Candidate 1 (this commit, on the merge 9c30b804a of impl/first-wave e689710a3): Stephen's answers DEC-548 applied; R3 rewritten for answer (b), with the correction of the question about the new reason; the texts of section 2 applied to the approved files; no review yet.
+
+Package candidate 1: commit 81e43887de7182dfeab7f062797d75f93f28d6bf. It holds the texts of section 2 and this manifest; it is the subject for the Gate 1 question after the review.
