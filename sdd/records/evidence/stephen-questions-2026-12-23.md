@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-552)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-553)
 
-This file gives eighteen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives nineteen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen). The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -234,3 +234,17 @@ Options:
 - Không chạy: Lợi: không tốn tiền hay hạn mức. Hại: không có số đo cho biết quy tắc mới có giúp agent làm đúng hơn không; chỉ dựa vào review như hôm nay.
 
 Answer: Chạy thử nhỏ trước (Recommended)
+
+## AskUserQuestion toolu_01XpAmxNaf2NjJnZrzM6NxWw: shown 16:06:59, answered 16:16:28 +07 (09:06:59 and 09:16:28 UTC)
+
+### Question (Gate 1 v0.38): DEC-553
+
+Gate 1 cho bản sửa đổi v0.38 (gói tại commit 710a93734; review độc lập: 0 lỗi nặng, 0 lỗi vừa, 1 lỗi nhỏ là một giờ ghi sai trong hồ sơ, ngoài phần cần duyệt). Bản này chỉ sửa những chỗ văn bản v0.37 mà người xây thấy sai hoặc thiếu. (1) Nếu mất câu trả lời của lần gửi đầu, rồi người dùng sửa biểu mẫu và gửi lại, màn hình nói: hệ thống đã trả lời lần đầu, lần đã sửa không được thực hiện, hãy tải lại trang. Màn hình không nói "đã lưu" nữa, vì lần đầu có thể đã bị từ chối. (2) Khi bạn thu quyền GOD hoặc ngừng một tài khoản, việc AI mà máy chủ đã gửi tới nhà cung cấp trả phí vẫn tính vào ngân sách; chỉ việc chưa gửi mới được trả lại. Bản đang xây đã làm như vậy. (3) Đăng nhập bình thường không còn chờ một việc ghi dài. Lần đăng nhập đầu tiên của chủ trên bản cài mới, và của người đang được khôi phục quyền chủ, vẫn có thể chờ khoảng một giây và đôi khi phải làm lại. Người không có quyền bật bảo trì, hoặc không liên quan tới một việc GOD, bị từ chối ngay. (4) Bật hoặc tắt bảo trì bằng quyền GOD không còn cùng việc ghi của người khác chờ nhau. Lỗi này đã được xác nhận trên cơ sở dữ liệu thật: thường một trong hai bị huỷ sau khoảng một giây. Việc bật hoặc tắt đó vẫn chờ một việc ghi dài xong, và việc ghi mới chờ phía sau, như hôm nay. (5) Khi việc AI đang chờ kết thúc vì quyền đã bị thu lại, câu trên màn hình (tiếng Anh) nói "quyền vượt quy tắc" và không dùng chữ GOD. (6) Các chỗ khác chỉ sửa tên mã lỗi, thứ tự khoá hoặc câu chữ. Không có PR nguy hiểm mới. Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: màn hình không còn nói sai "đã lưu"; văn bản khớp với cách tính ngân sách AI đang xây; đăng nhập bình thường không phải chờ; bật bảo trì bằng GOD không làm hỏng việc ghi của người khác. Hại: đôi khi một người vừa được trao quyền đúng lúc đó bị từ chối một lần và phải thử lại; khi bật bảo trì bằng GOD trong lúc có việc ghi dài, việc đó và các việc ghi mới phải chờ; hai PR của v0.37 có thêm việc.
+- Yêu cầu sửa: Lợi: bạn bỏ hoặc đổi một điểm, ví dụ giữ việc chờ ở điểm (3) để không ai bị từ chối nhầm. Hại: thêm một vòng soạn và review; người xây phải dừng ở các chỗ này trong lúc đó.
+- Từ chối: Lợi: văn bản v0.37 giữ nguyên. Hại: màn hình vẫn có thể nói sai "đã lưu"; văn bản vẫn trái với cách tính ngân sách AI đang xây, nên phải sửa mã theo văn bản (chi tiêu AI có thể vượt trần) hoặc dừng; lỗi hai bên chờ nhau vẫn còn.
+
+Answer: Duyệt (Recommended)

@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-552)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-553)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 353 quy tắc, 5 bảo mật, 151 ghi nhận, 43 kỹ thuật nội bộ. 226 mục còn hiệu lực, 200 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 353 quy tắc, 5 bảo mật, 152 ghi nhận, 43 kỹ thuật nội bộ. 226 mục còn hiệu lực, 201 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3599,6 +3599,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Chạy 4 lần: 2 việc mẫu (ghi sổ tiến độ, và tìm dấu "chỗ làm tạm" trong công cụ kiểm tra), mỗi việc một lần với quy tắc cũ và một lần với quy tắc mới. Trần cứng 25 USD, hoặc phần hạn mức tương đương nếu chạy bằng gói thuê bao. Người điều phối chạy từng lần một; sau mỗi lần, người phân tích cộng chi phí thật. Sau 4 lần, mình báo bạn chi phí đo được và hỏi lại trước khi chạy thêm.
 - Rủi ro: tốn đến 25 USD mà chưa có câu trả lời về quy tắc; thêm một câu hỏi cho bạn.
 - Nếu muốn đổi: Ghi một DEC mới. Lợi: đổi số lần hoặc trần. Hại: phải hỏi lại.
+- Nên xem lại: không
+
+### DEC-553 - Gate 1 duyệt bản sửa đổi v0.38
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.38 sửa những chỗ văn bản v0.37 mà người xây thấy sai hoặc thiếu: lời trên màn hình khi gửi lại một biểu mẫu đã sửa, cách tính ngân sách cho việc AI đã gửi, thứ tự khoá khi bật bảo trì bằng GOD, đăng nhập không phải chờ, và câu trên màn hình không dùng chữ GOD. Review độc lập chạy qua ba bản. Lần đầu hỏi, câu hỏi quá dài nên công cụ không hiện; câu hỏi bạn đọc là bản rút gọn, bỏ vài chi tiết (chương trình gọi API, "mọi biểu mẫu nhưng hiếm", "không có thay đổi cơ sở dữ liệu mới"); bản dài nằm trong bản kê.
+- Đã quyết: Ngày 23/12 lúc 16:16, bạn duyệt Gate 1 trên commit 710a93734 (chế độ một người), nên spec v0.47 và tasks v0.52 có hiệu lực. Không có việc xây mới; các sửa đổi đi vào bốn việc của v0.37 (T-STATE02-08, T-PILOT01-13, T-OWNER01-03, T-GOD03-11).
+- Rủi ro: đôi khi một người vừa được trao quyền bị từ chối một lần; bật bảo trì bằng GOD chờ một việc ghi dài, và việc ghi mới chờ phía sau; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
