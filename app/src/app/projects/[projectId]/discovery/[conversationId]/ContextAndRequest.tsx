@@ -40,7 +40,7 @@ const REFUSED: Record<RefusalReason, string> = {
   profile_unavailable: "its AI profile is no longer enabled or selected for this project, so nothing was proposed; send a new request when a profile is available",
   cap: "the shared allowance cap would be exceeded, so nothing was proposed; wait for the next period, or ask the organization owner for a larger allowance",
   requester_not_member: "you are no longer an admitted member of this project, so nothing was proposed; the approver of the project can add you again",
-  holding_revoked: "the GOD holding under which this request was queued was taken back, so nothing was proposed; a current holder can make the request again",
+  holding_revoked: "the rule-override right under which this request was queued was taken back, so nothing was proposed; a current holder can make the request again",
   key_unavailable: "no usable AI key is saved for its profile (none was saved, or it was removed or replaced), so nothing was proposed; manual work continues, and a new request uses the key saved now",
   key_invalid: "the AI provider did not accept the key saved for its profile, so nothing was proposed; its owner replaces or removes it, and manual work continues",
 };

@@ -63,7 +63,7 @@ describe("a request refused for its key names the reason and keeps manual work (
     }
     expect(refusedText("key_unavailable")).toMatch(/no usable AI key/);
     // T-GOD03-11: the words of spec REQ-GOD-01
-    expect(refusedText("holding_revoked")).toBe("the GOD holding under which this request was queued was taken back, so nothing was proposed; a current holder can make the request again");
+    expect(refusedText("holding_revoked")).toBe("the rule-override right under which this request was queued was taken back, so nothing was proposed; a current holder can make the request again");
     expect(refusedText("key_invalid")).toMatch(/provider did not accept the key/);
   });
 });
