@@ -664,9 +664,9 @@ describe("the status-form refusals answer declared codes (DEC-398, DEC-403)", ()
     // start_owner_recovery's current-owner cause reads auth.users: tests/first_owner.test.ts checks it
   });
   it("facts and malformed inputs are not a rule (start_owner_recovery, shell_handover_take, shell_handover_issue, cancel_owner_recovery)", async () => {
-    // The owner got the role by an own act: on a shared database the GOD record of another test file can say that a GOD act gave it, and
-    // then the cancel answers god:recovery_cancel_not_owner first (owner_role_by_god_act). The row comes before the act, because a GOD act
-    // adds no such row.
+    // This row says that the owner got the role by its own act. Without the row, the GOD record of another test file on a shared database
+    // can say that a GOD act gave the role (owner_role_by_god_act). Then the cancel answers god:recovery_cancel_not_owner first. The row
+    // comes before the act, because a GOD act adds no such row.
     await withRollback(db, async () => {
       await q(`insert into installation_decisions (method, actor_id, email, decided_at, request_id)
                values ('owner-recovery-sign-in', $1, 'fixture@example.test', clock_timestamp(), $2)`, [U.stephen, rid()]);

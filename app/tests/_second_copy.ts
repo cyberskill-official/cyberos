@@ -20,10 +20,11 @@
 // never a pass.
 //
 // It does not see a refusal that comes in place of the wait. The exclusive wait for the owner lock (the helper owner_lock) has a limit of
-// 0.8 seconds. When the first copy does not end in that time, the second copy gets core:owner_lock_busy before it looks. The same
-// refusal comes, with no wait, from propose_god_act for set_maintenance and from approve_god_act, when they find too late that they
-// need the exclusive mode of the owner lock or of the maintenance window's lock. The refusal says that nothing changed and to try again
-// in a moment. The next copy gets the first answer. This is approved behaviour (ADR-015 point 2, T-OWNER01-03).
+// 0.8 seconds. When the first copy does not end in that time, the second copy gets core:owner_lock_busy before it looks. Two
+// functions give the same refusal with no wait: propose_god_act for set_maintenance, and approve_god_act. They give it when they find
+// too late that they need the exclusive mode of a lock: the owner lock or the lock of the maintenance window. The refusal says that
+// nothing changed, and it asks for a new try in a moment. The next copy gets the first answer. This is approved behaviour (ADR-015
+// point 2, T-OWNER01-03).
 //
 // It does not count an insert as a wait when nothing handles its unique_violation, or when it says "on conflict". Such an insert waits
 // for the first copy on any unique key. On the request id the second copy gets 503 core:request_in_progress. On another key it gets a

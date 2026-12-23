@@ -73,10 +73,10 @@ const DYNAMIC: Record<string, string> = {
   settle_reservation: "a reservation state; not a screen", staged_attachment: "a field of a read row", trace_revision: "a field of a read row",
 };
 
-/** The source of each function name. The sources of the overloads of one name are joined, because the database gives them in any order.
- *  With one source for each name, the scan read one overload of connector_claim on PGlite and the other one on a real Postgres. So it
- *  did not read `busy` on PGlite (the call hands out no job, because one is active). It read `registered` (register_service_identity)
- *  on neither of them. */
+/** The source of each function name. The test joins the sources of the overloads of one name, because the database gives them in any
+ *  order. With one source for each name, the scan read one overload of connector_claim on PGlite and the other one on a real Postgres.
+ *  So it did not read `busy` on PGlite. That word says that the call hands out no job, because one is active. The scan did not read
+ *  `registered` (register_service_identity) on either database. */
 let funcs: Record<string, string> = {};
 beforeAll(async () => {
   await boot();
