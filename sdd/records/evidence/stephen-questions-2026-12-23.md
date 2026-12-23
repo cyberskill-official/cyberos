@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-549)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-550)
 
-This file gives fifteen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives sixteen questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question. The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -187,3 +187,18 @@ Options:
 - Giữ nguyên: Không sửa dòng cũ. Lợi: hồ sơ giữ đúng nguyên văn. Hại: địa chỉ cá nhân vẫn hiện trong kho mã công khai.
 
 Answer: Che địa chỉ (Recommended)
+
+One more AskUserQuestion call of the same session (12:05 +07) asked one question about the DEC-058 mask, after the append-only check refused the edit. It follows in the same form; its UTC times are on 2026-12-23. The answer is an option that was not the recommended one.
+
+## AskUserQuestion toolu_01SXWp4AxTg38zk9A6fktWDy: shown 12:05:03, answered 12:28:38 +07 (05:05:03 and 05:28:38 UTC)
+
+### Question (Che email): DEC-550
+
+Bạn đã chọn che địa chỉ email trong dòng quyết định cũ DEC-058. Khi làm thử, công cụ kiểm tra chặn lại, vì nó không cho sửa bất kỳ dòng quyết định nào đã merge. Muốn che thì phải thêm một ngoại lệ vào công cụ này. Địa chỉ chỉ còn ở đúng một dòng đó, và lịch sử kho mã vẫn giữ nó dù có che hay không. Bạn chọn cách nào?
+
+Options:
+
+- Để nguyên, đóng mục này (Recommended): Không che nữa, ghi lại lý do. Lợi: quy tắc 'quyết định đã merge không ai sửa được' giữ nguyên, không có ngoại lệ nào để lợi dụng. Hại: địa chỉ vẫn hiện trong kho mã công khai, ở một dòng.
+- Thêm ngoại lệ cho đúng dòng này: Công cụ chỉ cho phép đúng một lần sửa này, khớp chính xác nội dung trước và sau. Lợi: địa chỉ không còn trong bản hiện tại. Hại: thêm một PR nguy hiểm cần bạn approve, và lịch sử vẫn giữ địa chỉ.
+
+Answer: Thêm ngoại lệ cho đúng dòng này
