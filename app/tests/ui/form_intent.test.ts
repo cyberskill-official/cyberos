@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { composeOutcome, gate2Refusal, intentIds, intentSender } from "@/ui/outcomes";
-import { ID_USED_AGAIN, idUsedAgain, refusalSentence } from "@/ui/refusal";
+import { ID_USED_AGAIN, RESULT_UNKNOWN, RESULT_UNKNOWN_RELOAD, idUsedAgain, refusal, refusalSentence, resultUnknown } from "@/ui/refusal";
 import { defaultVersion } from "@/ui/announce";
 import { createRequire } from "node:module";
 import { Fragment, createElement, type ReactElement, type ReactNode } from "react";
@@ -28,7 +28,8 @@ function modules(dir = SRC, rel = ""): string[] {
 /** The requests with no key, and why each has none: the count for each module. Each one is not a form of the task (R8). A new
  *  request with no key changes the count, so the check fails until it has a key or a reason here. */
 const NO_KEY: Record<string, { n: number; why: string }> = {
-  "app/connect/ConnectActions.tsx": { n: 2, why: "the device approval: approveOnce and approvalSettled own its id" },
+  "app/connect/ConnectActions.tsx": { n: 2, why: "the device approval: approveOnce and approvalSettled own its id; revoke one credential: an empty body" },
+  "app/devices/DeviceActions.tsx": { n: 1, why: "remove one device or attestation: an empty body" },
   "app/god/acts/[actId]/StatementActions.tsx": { n: 2, why: "approve or cancel one act: a fixed body" },
   "app/inbox/RequestList.tsx": { n: 3, why: "grant, decline or withdraw one request: an empty body" },
   "app/keys/KeyActions.tsx": { n: 1, why: "remove one key: a fixed body, stateful" },
@@ -46,7 +47,9 @@ const NO_KEY: Record<string, { n: number; why: string }> = {
 /** Each request object of a module (`{ url: ... }`) as "line: text", with its text up to the close of the object. */
 function requests(src: string): Array<{ line: number; text: string }> {
   const found: Array<{ line: number; text: string }> = [];
-  for (const m of src.matchAll(/\{\s*url\s*:/g)) {
+  // `{ url: ... }`, and the shorthand `{ url, ... }` or `{ url }` (review of 828bbf16a, L-1)
+  for (const m of src.matchAll(/\{\s*url\s*[:,}]/g)) {
+    if (/^\s*(\*|\/\/|\/\*)/.test(src.slice(src.lastIndexOf("\n", m.index) + 1, m.index))) continue;   // a comment line, not a request
     let depth = 0; let quote: string | null = null; let i = m.index!;
     for (; i < src.length; i++) {
       const c = src[i];
@@ -88,6 +91,9 @@ describe("each form names its act with a key (AC-93)", () => {
     expect(requests(`run({ url: "/a", body: { key: k } })`).map((r) => hasKey(r.text))).toEqual([false]);
     expect(requests(`run({ url: "/a", key: "act", body: {} })`).map((r) => hasKey(r.text))).toEqual([true]);
     expect(requests(`run({ url: \`/a/\${x}\`, body: { a: { key: 1 } } }, "ok")`).map((r) => hasKey(r.text))).toEqual([false]);
+    expect(requests(`send({ url, body: { reason } })`).map((r) => hasKey(r.text))).toEqual([false]);   // the shorthand url
+    expect(requests(`send({ url, key: "act", body: {} })`).map((r) => hasKey(r.text))).toEqual([true]);
+    expect(requests(` *  goes through the hook with the { url, body } form`)).toEqual([]);   // a comment line is not a request
   });
 });
 
@@ -177,6 +183,34 @@ describe("a changed resend after a lost answer (AC-93)", () => {
     answer = { ok: false, status: 503, data: { error: "UNAVAILABLE" } }; await call(6);
     answer = { ok: true, status: 201, data: {} }; await call(7); await call(8);
     expect(ids).toEqual(["id-1", "id-2", "id-3", "id-4", "id-4", "id-4", "id-4", "id-5"]);
+  });
+  it("an intent in doubt: a 401, 403, 422, 429 or 503 keeps the id; a success with no readable body keeps it; a success with a body ends it (review of 828bbf16a)", async () => {
+    let n = 0; const ids: string[] = []; const answers: Array<{ ok: boolean; status: number; data: unknown }> = [];
+    const send = intentSender(intentIds(() => `id-${++n}`), async (_u: string, b?: unknown) => { ids.push((b as { requestId: string }).requestId); return answers.shift()!; });
+    const call = (q: number) => send({ url: "/api/v1/projects", key: "project-create", body: { q } });
+    answers.push({ ok: false, status: 0, data: null }, ...[401, 403, 422, 429, 503].map((status) => ({ ok: false, status, data: { error: "X" } })),
+      { ok: true, status: 201, data: null }, { ok: true, status: 201, data: { project_id: "p" } }, { ok: true, status: 201, data: {} });
+    for (let q = 1; q <= 9; q++) await call(q);
+    expect(ids).toEqual([...Array(8).fill("id-1"), "id-2"]);
+  });
+  it("a call with its own settled still ends on the conflict of an id used again (review of 828bbf16a, L-2)", async () => {
+    const s = server(); let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), s.fetcher);
+    const propose = (content: string) => send({ url: "/api/v1/conversations/c/proposals", key: "proposal", body: { content }, settled: () => false });
+    expect((await propose("v1")).ok).toBe(true);
+    expect(idUsedAgain(await propose("v1 edited"))).toBe(true);
+    expect((await propose("v1 edited")).ok).toBe(true);   // a new id after the conflict: no second reload words
+    expect(n).toBe(2);
+  });
+  it("the words for a success with no readable body: the result is not known, never \"could not be reached\", and no lead (review of 828bbf16a, H-2)", () => {
+    const cut = { ok: true, status: 201, data: null };
+    expect(resultUnknown(cut)).toBe(true);
+    expect(resultUnknown({ ok: true, status: 201, data: {} })).toBe(false);
+    expect(resultUnknown({ ok: false, status: 0, data: null })).toBe(false);
+    expect(refusalSentence(cut)).toBe(RESULT_UNKNOWN);
+    const shownText = text(refusal(cut, "Not created: ")).replace(/&#x27;/g, "'");
+    expect(shownText.startsWith(RESULT_UNKNOWN)).toBe(true);   // the lead "Not created" is not true here, so it is left out
+    expect(RESULT_UNKNOWN).toMatch(/press the button again/); expect(RESULT_UNKNOWN_RELOAD).not.toMatch(/press/);
+    expect(RESULT_UNKNOWN_RELOAD).toMatch(/reload the page/);
   });
   it("a chain keeps its first step's id until its last step is answered (discovery: propose, then apply)", async () => {
     const s = server(); let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), s.fetcher);

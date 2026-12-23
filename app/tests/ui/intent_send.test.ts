@@ -34,12 +34,17 @@ describe("one request id per intent (UI-1)", () => {
     expect((await f.send(Q)).ok).toBe(true);
     expect(idOf(f.sent[1])).toBe(idOf(f.sent[0]));
   });
-  it("no answer keeps the id for the retry; a refusal or a success ends the intent, so the same text sent again is a new request (review of ee682482c, H-2)", async () => {
+  it("no answer puts the intent in doubt: a later refusal keeps the id, and only a success ends it (review of 828bbf16a, H-1)", async () => {
     const f = fake([NO_ANSWER, REFUSED, OK, OK]);
     await f.send(Q); await f.send(Q); await f.send(Q); await f.send(Q);
     expect(idOf(f.sent[1])).toBe(idOf(f.sent[0]));
-    expect(idOf(f.sent[2])).not.toBe(idOf(f.sent[1]));
+    expect(idOf(f.sent[2])).toBe(idOf(f.sent[1]));
     expect(idOf(f.sent[3])).not.toBe(idOf(f.sent[2]));
+  });
+  it("an intent not in doubt ends on a refusal that arrived, so the same text sent again is a new request (review of ee682482c, H-2)", async () => {
+    const f = fake([REFUSED, OK]);
+    await f.send(Q); await f.send(Q);
+    expect(idOf(f.sent[1])).not.toBe(idOf(f.sent[0]));
   });
   it("another body, route or method is another intent", async () => {
     const f = fake([NO_ANSWER]);

@@ -2,7 +2,7 @@
 // shared by client components and server pages, so each state is tested without a browser. Refusals are worded by @/ui/refusal
 // (T-PILOT01-09, AC-55): one sentence saying what to do, the code in a detail.
 import type { ReactNode } from "react";
-import { idUsedAgain, refusal } from "@/ui/refusal";
+import { idUsedAgain, refusal, resultUnknown } from "@/ui/refusal";
 import type { InferenceAllowance } from "@/domain/inference";
 
 // ---------- AI unavailable states (F-055) ----------
@@ -104,38 +104,44 @@ export const applyDisabled = (pending: boolean, proposal: string): boolean => pe
 export const intentRequest = (prev: { key: string; id: string } | null, key: string, fresh: () => string): { key: string; id: string } =>
   prev && prev.key === key ? prev : { key, id: fresh() };
 
-/** An action area's request ids, one per intent (REC-AUDIT-005 db-delivery-2#5, review round 1): with one intent per area, A sent
- *  with no answer (but committed), then B succeeding, gave the retry of A a new id and recorded it twice. An intent keeps its id
- *  until the server answers it (`answered` with true); no answer or a server error keeps it for the retry. */
-/** Did the screen receive the server's answer to this request? A success or a refusal (2xx to 4xx) is an answer: the server
- *  either stored it under the id (a success, or a stored refusal such as already_decided, blocked or stale) or stored nothing (a
- *  refusal that it raises). So the intent ends: a stored answer must not answer the next act, and an id with nothing stored under
- *  it is not needed again. No answer (status 0) or a server error (5xx) keeps the id, because the server may have recorded the
- *  request; the retry then gets its first answer (REQ-UI-03 (7); T-STATE02-08, review of ee682482c, H-2). */
-export const answerReceived = (r: { status?: number } | null): boolean => !!r && typeof r.status === "number" && r.status >= 200 && r.status < 500;
+/** Did the request get no answer that the screen can read? No answer (status 0), a server error (5xx), or a success whose body
+ *  did not arrive in full (resultUnknown). The server may have recorded the request (T-STATE02-08, review of 828bbf16a, H-2). */
+export const noAnswer = (r: { ok?: boolean; status?: number; data?: unknown } | null): boolean =>
+  !r || typeof r.status !== "number" || r.status === 0 || r.status >= 500 || resultUnknown(r);
 
+/** An action area's request ids, one per intent (REC-AUDIT-005 db-delivery-2#5, review round 1): with one intent per area, A sent
+ *  with no answer (but committed), then B succeeding, gave the retry of A a new id and recorded it twice.
+ *  `settle(key, r, own)` holds the rule of REQ-UI-03 (7) (T-STATE02-08, reviews of ee682482c H-2 and 828bbf16a H-1):
+ *  - After a send with no answer (noAnswer), the intent is in doubt: the server may have recorded it.
+ *  - An intent in doubt ends only on a success with a body, on the conflict of an id used again, or on its own `settled`. A later
+ *    refusal (401, 403, 422, 429 ...) says nothing about the first send, so the id stays for the next press.
+ *  - An intent not in doubt ends on each answer that the screen received, a stored refusal included (already_decided, blocked).
+ *  `answered(key, true)` ends an intent directly. */
 export function intentIds(fresh: () => string) {
-  const ids = new Map<string, string>();
+  const ids = new Map<string, string>(); const doubt = new Set<string>();
+  const end = (key: string) => { ids.delete(key); doubt.delete(key); };
   return {
     id: (key: string): string => { let id = ids.get(key); if (id === undefined) ids.set(key, (id = fresh())); return id; },
-    answered: (key: string, ok: boolean) => { if (ok) ids.delete(key); },
+    answered: (key: string, ok: boolean) => { if (ok) end(key); },
+    settle: (key: string, r: { ok: boolean; status?: number; data?: unknown }, own?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean) => {
+      if (idUsedAgain(r)) return end(key);
+      const ends = own ? own(r) : noAnswer(r) ? false : !doubt.has(key) || r.ok;
+      if (ends) end(key); else if (noAnswer(r)) doubt.add(key);
+    },
   };
 }
 
 /** A request that an action sends: the route, its JSON body without the request id, and the method (POST when not given).
  *  `idIn: "query"` sends the request id in the query string, for a route that reads it there (a DELETE has no body).
- *  `settled(r)` says that the intent ends; the default is answerReceived(r): each answer of the server that the screen received
- *  ends it, a stored refusal included, so the next click does not get the old refusal after the cause is gone (REC-AUDIT-006
- *  review round 1, H-1; review of ee682482c, H-2). A call gives its own `settled` only to keep an intent across a chain (the
- *  propose step of discovery) or to keep the id after an answer that may change (a refused AI request that the server did not store).
+ *  `settled(r)` says that the intent ends, in place of the rule of intentIds.settle (REC-AUDIT-006 review round 1, H-1). A call
+ *  gives its own `settled` only to keep an intent across a chain (the propose step of discovery) or to keep the id after an answer
+ *  that may change (a refused AI request that the server did not store). The conflict of an id used again always ends it.
  *  `version`: the version of the state that the screen showed when the person clicked. It is a part of the intent. A retry of
  *  the same intent sends the same id, so the server gives its first answer again (REQ-UI-03 (7)). A new version marks a new
- *  intent: the state that the screen showed has changed. useAction gives each call a default version (announce.tsx defaultVersion): the
- *  count of the area's successes, none for a form's keyed call that is not `stateful`. A call that can come back to the same body
- *  after a change (`stateful`) adds the page's read id.
+ *  intent: the state that the screen showed has changed. useAction gives each call a default version (see announce.tsx defaultVersion).
  *  A call gives its own version only when one intent spans more than one success (a chain).
  *  `key`: what names the intent in place of the method, the route and the body: the act of one form (spec REQ-UI-03 (7);
- *  T-STATE02-08). A form keeps one request id for its act until the server answers it (`settled`), so after a lost
+ *  T-STATE02-08). A form keeps one request id for its act as intentIds.settle says, so after a lost
  *  answer a changed resend uses the same id, also when it names another target. A row of a list with its own button is its own
  *  form, so its key holds the row's id. The server compares the inputs of each request with those that it recorded for the id
  *  (migration 0230): the same inputs get its first answer; other inputs, when it recorded a request, get the conflict
@@ -146,8 +152,8 @@ export type IntentCall = { url: string; body: Record<string, unknown>; method?: 
 
 /** Sends each request with the request id of its intent (DEC-248 clause 5; REC-AUDIT-006 UI-1). The intent is the method, the
  *  route and the body (or `key` alone), and `version` when given. Two sends of one intent before an answer, or a retry after no
- *  answer or a server error, use the same id, so the server records the intent once and replays its answer. An answer that the
- *  screen received ends the intent (or what `settled` says), and so does the conflict of an id used again: the next send is new. */
+ *  answer or a server error, use the same id, so the server records the intent once and replays its answer. intentIds.settle
+ *  says when the intent ends; then the next send is new. */
 export function intentSender<R extends { ok: boolean }>(intents: ReturnType<typeof intentIds>, fetcher: (url: string, body?: unknown, method?: string) => Promise<R>) {
   return async (c: IntentCall): Promise<R> => {
     const key = JSON.stringify([...(c.key === undefined ? [c.method ?? "POST", c.url, c.body] : ["key", c.key]), ...(c.version === undefined ? [] : [c.version])]);
@@ -155,8 +161,8 @@ export function intentSender<R extends { ok: boolean }>(intents: ReturnType<type
     const r = c.idIn === "query"
       ? await fetcher(`${c.url}${c.url.includes("?") ? "&" : "?"}requestId=${encodeURIComponent(id)}`, undefined, c.method ?? "POST")
       : await fetcher(c.url, { ...c.body, requestId: id }, c.method ?? "POST");
-    // the conflict of an id used again with other inputs also ends the intent: the server keeps its first request (T-STATE02-08)
-    intents.answered(key, (c.settled ? c.settled(r) : answerReceived(r as { status?: number })) || idUsedAgain(r as unknown as Resp));
+    // the rule of intentIds.settle: in doubt after no answer; the conflict ends the intent (T-STATE02-08)
+    intents.settle(key, r as unknown as { ok: boolean; status?: number; data?: unknown }, c.settled);
     return r;
   };
 }

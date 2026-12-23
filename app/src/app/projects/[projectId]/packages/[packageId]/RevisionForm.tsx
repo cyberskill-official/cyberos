@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { Panel } from "@/ui/Panel";
-import { refusal } from "@/ui/refusal";
+import { refusal, resultUnknown } from "@/ui/refusal";
 import { revisionStatusText } from "@/ui/revisionStatus";
 import { selectedDraft } from "@/ui/outcomes";
 import { PRIMARY } from "@/ui/primary";
@@ -118,7 +118,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
     const refused = formRefusal(form); if (refused) { s.fail(refusal(refused, "Not created: ")); return; }
     let content; try { content = formToContent(form); } catch (e) { s.fail((e as Error).message); return; }
     const r = await send({ url: `/api/v1/packages/${packageId}/revisions`, key: "revision-create", body: { predecessorId: pred || null, content } });
-    if (!r.ok) { s.fail(refusal(r, "Not created: ")); return; }
+    if (!r.ok || resultUnknown(r)) { s.fail(refusal(r, "Not created: ")); return; }
     // a navigation to the new revision, not a refresh of this page: the new page starts at its top (T-QUAL01-06)
     // busy stays on until the new page opens, so a second click cannot create a second revision (REC-AUDIT-006 UI-4)
     s.say("Revision created (unapproved)."); leave(); router.refresh(); router.push(`/projects/${projectId}/packages/${packageId}/revisions/${r.data.revision_id}`);

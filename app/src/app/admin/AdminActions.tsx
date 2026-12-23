@@ -212,8 +212,9 @@ export function OwnerRecoveryCancel({ decisionId, email }: { decisionId: string;
   );
 }
 
-/** One request id per intent (the same name and approver until a success), so a resubmit after a lost answer replays the
- *  project created, never a second one (REC-AUDIT-005 db-discovery-ai-4#0). */
+/** One request id for the act (key "project-create"; intentIds.settle says when it ends), so a resubmit after a lost answer
+ *  replays the project created, never a second one; an edited resubmit gets the conflict (REC-AUDIT-005 db-discovery-ai-4#0;
+ *  T-STATE02-08). */
 export function CreateProjectForm({ users }: { users: AdminUser[] }) {
   const { run, region, busy } = useAdminAction(); const [name, setName] = useState(""); const [approver, setApprover] = useState(users[0]?.user_id ?? "");
   return (
