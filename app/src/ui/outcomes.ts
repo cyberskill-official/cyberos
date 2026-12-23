@@ -67,9 +67,9 @@ export function gate2Refusal(r: Resp, cited: string, current: string | null): Ga
 
 // ---------- responses the client must classify before rendering (F-056) ----------
 /** A route response as the shared api() helper returns it. A request that got no answer is status 0 from api() itself, or null
- *  where a caller still wraps it in `.catch(() => null)`; @/ui/refusal words both the same way. */
-/** `reloadOnly`: useAction sets it on a stateful call whose result is not known; the next press of that call can send a new id,
- *  so the screen asks only for a reload (refusalSentence). */
+ *  where a caller still wraps it in `.catch(() => null)`; @/ui/refusal words both the same way. `reloadOnly`: useAction sets it on
+ *  a stateful call whose result is not known; the next press of that call can send a new id, so the screen asks only for a reload
+ *  (refusalSentence). */
 export type Resp = { ok: boolean; status: number; data: unknown; reloadOnly?: boolean } | null;
 const field = (d: unknown, k: string): string | undefined => (d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined);
 
@@ -110,13 +110,16 @@ export const intentRequest = (prev: { key: string; id: string } | null, key: str
  *  did not arrive in full (resultUnknown). The server may have recorded the request (T-STATE02-08, review of 828bbf16a, H-2). */
 export const noAnswer = (r: { ok?: boolean; status?: number; data?: unknown } | null): boolean =>
   !r || typeof r.status !== "number" || r.status === 0 || r.status >= 500 || resultUnknown(r);
+/** The answer of a read, for a screen: a success whose body did not arrive in full gives `ok: false`, so the screen reads no null
+ *  body and shows its refusal words (T-STATE02-08, review of 3892c33f5, L-3). */
+export const readAnswer = <R extends { ok: boolean; status?: number; data?: unknown } | null>(r: R): R => (r?.ok && noAnswer(r) ? { ...r, ok: false } : r);
 
 /** The refusals that the server stores under the request id and sends with an `error` (a STALE answer). Only codes that a screen
  *  can get are here. agent:runner_spend_refused is stored too, but only the runner CLI gets it, so no screen needs it. */
 export const STORED_REFUSAL_CODES: readonly string[] = ["god:statement_stale", "agent:request_stale"];
 
 /** Did the server store this refusal under the request id, so that the same id gives it again (REQ-UI-03 (7): "a success, or a
- *  refusal that the server stores under the id")? A stored refusal comes with a string `status` and no `error`, or with a code of
+ *  refusal that the server stores under the id")? A stored refusal comes with a string `status` and no `error`, or with a `reason` of
  *  STORED_REFUSAL_CODES. A refusal that the server did not store comes with an `error` (a thrown refusal, or a route that adds
  *  `error`). tests/ui/stored_refusal.test.ts finds each stored refusal in the schema and holds this mark (T-STATE02-08, review of
  *  a64cd8a33, H-1). */
@@ -124,7 +127,7 @@ export function storedRefusal(r: { ok?: boolean; status?: number; data?: unknown
   if (!r || r.ok || noAnswer(r) || !r.data || typeof r.data !== "object") return false;
   const d = r.data as Record<string, unknown>;
   if (typeof d.status === "string" && d.error === undefined) return true;
-  return STORED_REFUSAL_CODES.some((c) => d.reason === c || (typeof d.message === "string" && d.message.startsWith(`[${c}]`)));
+  return typeof d.reason === "string" && STORED_REFUSAL_CODES.includes(d.reason);
 }
 
 /** An action area's request ids, one per intent (REC-AUDIT-005 db-delivery-2#5, review round 1): with one intent per area, A sent
@@ -137,13 +140,16 @@ export function storedRefusal(r: { ok?: boolean; status?: number; data?: unknown
  *    first send, so the id stays for the next press.
  *  - An intent not in doubt ends on each answer that the screen received.
  *  - An answer for an id that is not the intent's id now (a late answer of an earlier send) changes nothing.
- *  `answered(key, true)` ends an intent directly. */
+ *  The limit (review of 3892c33f5, L-5): two sends of one intent in flight at the same time have the same id. If the second gets a
+ *  refusal first, the intent ends. Then the first gets no answer, and it is ignored. The next press gets a new id, and if the server
+ *  recorded the first send, it records the act twice. The action buttons are disabled while their call is in flight, so they do
+ *  not send one intent twice at the same time. The evidence file input of the delivery form stays enabled (REQ-UI-01: focus), so
+ *  this order is possible there when the same file is picked again on the same row while its first send is in flight. */
 export function intentIds(fresh: () => string) {
   const ids = new Map<string, string>(); const doubt = new Set<string>();
   const end = (key: string) => { ids.delete(key); doubt.delete(key); };
   return {
     id: (key: string): string => { let id = ids.get(key); if (id === undefined) ids.set(key, (id = fresh())); return id; },
-    answered: (key: string, ok: boolean) => { if (ok) end(key); },
     settle: (key: string, id: string, r: { ok: boolean; status?: number; data?: unknown }, own?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean) => {
       if (ids.get(key) !== id) return;   // the intent already ended, and a new id was given (review of a64cd8a33, L-3)
       if (idUsedAgain(r)) return end(key);

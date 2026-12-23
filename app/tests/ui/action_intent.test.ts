@@ -195,7 +195,7 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
     expect(hook).toMatch(/const send = useCallback\(async \(\{ stateful, \.\.\.c \}: ActionCall\)[^\n]*\n\s*const r = await sendIntent\(\{ \.\.\.c, version: c\.version \?\? defaultVersion\(c, stateful, readId, changed\.n\) \}\)/);
     expect(hook).toMatch(/const readId = useContext\(PageReadContext\);/);
     expect(hook).toMatch(/if \(r\.ok\) \{ if \(opt\.leaves\) leave\(\); opt\.onOk\?\.\(r\); changed\.n \+= 1;/);
-    expect(hook).toMatch(/const r = c instanceof Promise \? await c : await send\(c\);/);
+    expect(hook).toMatch(/const r: ApiResult & \{ reloadOnly\?: boolean \} = c instanceof Promise \? await c : await send\(c\);/);
     expect(hook).toMatch(/export function useIntentSend\(\)[\s\S]*intentSender\(intentIds\(rid\), api\)/);
     // the Shell and the home page give a new read id at each server read of the page
     expect(readFileSync(join(SRC, "ui/Shell.tsx"), "utf8")).toMatch(/<PageRead id=\{crypto\.randomUUID\(\)\}><PageStatus>\{children\}<\/PageStatus><\/PageRead>/);
@@ -313,7 +313,7 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
   });
   it("a lost apply does not refresh the page; after a refresh with a new read id the retry still sends the same id (round 3, H-1)", async () => {
     const d = readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx"), "utf8");
-    expect(d).toMatch(/if \(!a\?\.ok\) \{ s\.fail\(refused\("Not applied", a\)\); if \(!c\.propose && !keepsLoaded\(a\)\) router\.refresh\(\); return; \}/);
+    expect(d).toMatch(/if \(!a\?\.ok\) \{ s\.fail\(refused\("Not applied", a\)\); if \(!c\.propose && !keep\) router\.refresh\(\); return; \}/);
     expect(d).toMatch(/else \{ s\.fail\(refused\("Not discarded", r\)\); if \(!noAnswer\(r\)\) router\.refresh\(\); \}/);
     const ids: string[] = []; let lose = true;
     const fetcher = async (_url: string, body?: unknown) => { ids.push((body as { requestId: string }).requestId); if (lose) { lose = false; return { ok: false, status: 0, data: null }; } return { ok: true, status: 200, data: { version: 2 } }; };

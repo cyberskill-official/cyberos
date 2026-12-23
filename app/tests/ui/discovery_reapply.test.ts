@@ -41,8 +41,7 @@ describe("a retried apply replays, it does not propose and apply a second time (
     // and its version is the count of decided applies; the apply intent ends on each answer that the screen received
     expect(src).toMatch(/const p = await send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/proposals`, key: "proposal", body: \{ baseVersion: base, content, source: "manual" \},\s*version: decided\.current, settled: \(\) => false \}\);/);
     expect(src).toMatch(/const a = await send\(\{ url: `\/api\/v1\/proposals\/\$\{id\}\/apply`, key: `proposal-apply:\$\{id\}`, body: c\.body \}\);/);   // each answer ends the apply (review of ee682482c, H-2)
-    expect(src).toMatch(/if \(a\?\.ok \|\| a\?\.status === 409\) decided\.current \+= 1;/);
-    expect(src).toMatch(/if \(!keepsLoaded\(a\)\) setAiLoaded\(null\);/);   // keepsLoaded: the rule, a tested function (fccd8aed0)
+    expect(src).toMatch(/const keep = keepsLoaded\(a\);\n\s*if \(!keep\) \{ setAiLoaded\(null\); decided\.current \+= 1; \}/);   // keepsLoaded: the rule, a tested function (fccd8aed0); a decided apply also ends the propose intent
     expect(src).not.toMatch(/requestId/);
   });
   it("the same calls sent again after a lost answer: one proposal, applied once, no conflict version", async () => {

@@ -6,9 +6,9 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { composeOutcome, gate2Refusal, inferenceSettled, intentIds, intentSender } from "@/ui/outcomes";
+import { composeOutcome, gate2Refusal, inferenceSettled, intentIds, intentSender, readAnswer } from "@/ui/outcomes";
 import { keepsLoaded } from "@/app/projects/[projectId]/discovery/[conversationId]/Discovery";
-import { cancelRequest, pollJob } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
+import { asCancelled, cancelRequest, pollJob } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import { ID_USED_AGAIN, RESULT_UNKNOWN, RESULT_UNKNOWN_RELOAD, idUsedAgain, refusal, refusalSentence, resultUnknown } from "@/ui/refusal";
 import { defaultVersion } from "@/ui/announce";
 import { createRequire } from "node:module";
@@ -348,7 +348,7 @@ describe("a success whose body cannot be read, in one place for each screen (rev
     expect(words((gate2Refusal(mapped, "a".repeat(64), null) as { message: ReactNode }).message)).toContain(RESULT_UNKNOWN);
     expect(words(refusal(mapped, "Not recorded: "))).not.toMatch(/^Not recorded/);
     expect(keepsLoaded(mapped)).toBe(true);
-    expect(keepsLoaded({ status: 422, data: { error: "X" } })).toBe(false);
+    expect(keepsLoaded({ ok: false, status: 422, data: { error: "X", reason: "sdd:proposal_decided" } })).toBe(false);
   });
   it("a stateful call's unknown result (reloadOnly) gives the reload words in each refusal branch (review of a64cd8a33, L-1)", () => {
     const cut = { ok: false, status: 201, data: null };
@@ -361,6 +361,19 @@ describe("a success whose body cannot be read, in one place for each screen (rev
     await cancelRequest("j1", { call: async () => ({ ok: true, status: 200, data: { id: "j1", state: "cancelled" } }), setJob: () => undefined,
       say: (m) => said.push(m), fail: (m) => said.push(m), cancel: async () => ({ ok: false, status: 200, data: null }) });
     expect(said).toEqual([RESULT_UNKNOWN_RELOAD]);
+  });
+  it("a cancel that worked, then a read with a cut body: the screen reads no body, shows the request cancelled and says so (review of 3892c33f5, L-3)", async () => {
+    const said: ReactNode[] = []; const jobs: unknown[] = [];
+    await cancelRequest("j1", { call: async () => ({ ok: true, status: 200, data: null }), setJob: (f) => jobs.push(f),
+      say: (m) => said.push(m), fail: (m) => said.push(m), cancel: async () => ({ ok: true, status: 200, data: { id: "j1", state: "cancelled" } }) });
+    expect(said).toEqual(["Request cancelled."]);
+    expect(jobs).toEqual([asCancelled]);   // the screen marks the job cancelled from the cancel, not from the cut read
+  });
+  it("readAnswer: a read whose success body was cut gives ok false; each other answer is as it came; the discovery read uses it (L-3)", () => {
+    expect(readAnswer({ ok: true, status: 200, data: null })).toEqual({ ok: false, status: 200, data: null });
+    for (const r of [{ ok: true, status: 200, data: { a: 1 } }, { ok: false, status: 0, data: null }, { ok: false, status: 404, data: { error: "X" } }]) expect(readAnswer(r)).toBe(r);
+    const d = readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx"), "utf8");
+    expect(d).toMatch(/const r = readAnswer\(await call\(`\/api\/v1\/conversations\/\$\{conversationId\}`\)\);\n\s*if \(r\?\.ok\) setState/);
   });
   it("a poll whose body was cut is no answer: it polls again and reads no body (review of a64cd8a33, M-1)", async () => {
     let set = 0;
@@ -395,6 +408,6 @@ describe("a success whose body cannot be read, in one place for each screen (rev
   });
   it("run() of useAction checks resultUnknown before its success branch, for a promise too", () => {
     const code = readFileSync(join(SRC, "ui/announce.tsx"), "utf8");
-    expect(code).toMatch(/if \(resultUnknown\(r\)\) s\.say\(c instanceof Promise \|\| c\.stateful \? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN,[^\n]*\n\s*else if \(r\.ok\)/);
+    expect(code).toMatch(/if \(resultUnknown\(r\)\) s\.say\(c instanceof Promise \|\| r\.reloadOnly \? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN,[^\n]*\n\s*else if \(r\.ok\)/);
   });
 });

@@ -212,10 +212,11 @@ export function useAction(o: { lead?: string } = {}) {
     s.begin();
     const lead = opt.lead ?? o.lead ?? "";
     try {
-      const r = c instanceof Promise ? await c : await send(c);
+      const r: ApiResult & { reloadOnly?: boolean } = c instanceof Promise ? await c : await send(c);
       // a success whose answer did not arrive in full: the result is not known, and the page is not read again (H-2 of 828bbf16a).
-      // A stateful call or a request already started can get a new id on the next press, so these ask only for a reload.
-      if (resultUnknown(r)) s.say(c instanceof Promise || c.stateful ? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN, { tone: "alert", refresh: false });
+      // A request already started (a promise) and a stateful call (send gives it reloadOnly) can get a new id on the next press, so
+      // these ask only for a reload.
+      if (resultUnknown(r)) s.say(c instanceof Promise || r.reloadOnly ? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN, { tone: "alert", refresh: false });
       else if (r.ok) { if (opt.leaves) leave(); opt.onOk?.(r); changed.n += 1; s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
       else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });
       return r;

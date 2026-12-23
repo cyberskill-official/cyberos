@@ -70,6 +70,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const toggleRun = (id: string, on: boolean) => setNamed((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)));
   // Stage → upload → bind (spec section 7 steps 1-2; REC-AUDIT-004 F-052): the digest is computed here, the bytes go straight to
   // the private bucket through the signed upload URL, and the server verifies them before binding them to the project.
+  // The file input stays enabled while its row uploads (REQ-UI-01: focus). So the same file picked again on a row while its first
+  // send is in flight sends the same request id twice at the same time: the limit of intentIds.settle (review of 3892c33f5, L-5).
   async function attach(i: number, file: File | undefined) {
     if (!file) return;
     const pick = (picks.current[i] = (picks.current[i] ?? 0) + 1);

@@ -3,10 +3,16 @@
 // reads. This file holds the mark against the schema and the real routes:
 // 1. The schema scan. It reads each function of the schema (pg_proc after all migrations) that stores an answer under a request id:
 //    a caller of log_and_return or god_log_and_return, a function that writes request_log, and each function that calls one of
-//    these. In these functions it finds each refusal status that is not a plain `return jsonb_build_object(...)` (which stores
-//    nothing), and each status that comes from an expression. The scan cannot tell from the SQL alone if a status from an
+//    these. It reads each SQL statement of these functions as one line, with its comments removed. In each statement it finds each
+//    refusal status (`'status', 'refused'` or `"status":"refused"`) that is not a plain `return jsonb_build_object(...)` (which
+//    stores nothing), and each status that comes from an expression. The scan cannot tell from the SQL alone if a status from an
 //    expression is a refusal, or how a route sends it, so the tables below give that, one row for each function. A new function
-//    that stores a refusal, a new status from an expression, or a new status word makes the test fail until a row says its form.
+//    that stores a refusal in one of these forms, a new status from an expression, or a new status word makes the test fail until a
+//    row says its form.
+//    The scan does not see these forms (review of 3892c33f5, L-1). A review of each new storing function must find them:
+//    - a refusal that a called function makes and the caller stores (the status is in the called function, which stores nothing);
+//    - a refusal word inside an expression of a function that is already in DYNAMIC;
+//    - a function that writes request_log, then returns a refusal with a plain `return`.
 // 2. The forms. A stored refusal that a screen gets comes with a string `status` and no `error`, or with a code of
 //    STORED_REFUSAL_CODES. The routes are run on PGlite for the draft save and the proposal apply, and the shared route wrapper
 //    for the two STALE codes.
@@ -92,12 +98,12 @@ describe("the schema scan of stored refusals (H-1)", () => {
   it("each stored refusal has a row that gives its form, and each row is still in the schema", () => {
     const found = new Set<string>(); const words = new Set<string>(); const dynamic = new Set<string>();
     for (const f of storing()) {
-      for (const line of funcs[f].split("\n")) {
-        for (const m of line.matchAll(/(?<!>)'status'\s*,\s*'([a-z_-]+)'/g)) {
+      for (const stmt of funcs[f].replace(/--[^\n]*/g, "").split(";").map((x) => x.replace(/\s+/g, " "))) {
+        for (const m of [...stmt.matchAll(/(?<!>)'status'\s*,\s*'([a-z_-]+)'/g), ...stmt.matchAll(/"status"\s*:\s*"([a-z_-]+)"/g)]) {
           words.add(m[1]);
-          if (REFUSAL_WORDS.includes(m[1]) && !/return\s+jsonb_build_object\(\s*'status'/.test(line)) found.add(`${f} ${m[1]}`);
+          if (REFUSAL_WORDS.includes(m[1]) && !/return\s+jsonb_build_object\(\s*'status'/.test(stmt)) found.add(`${f} ${m[1]}`);
         }
-        if (/(?<!>)'status'\s*,\s*[^'\s]/.test(line)) dynamic.add(f);   // (?<!>): not the read of a key (v->>'status')
+        if (/(?<!>)'status'\s*,\s*[^'\s]/.test(stmt)) dynamic.add(f);   // (?<!>): not the read of a key (v->>'status')
       }
     }
     expect([...found].sort()).toEqual(Object.keys(STORED).sort());

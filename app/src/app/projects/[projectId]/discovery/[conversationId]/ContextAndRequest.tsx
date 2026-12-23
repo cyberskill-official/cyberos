@@ -11,7 +11,7 @@ import type { FailureReason } from "@/domain/connector";
 import type { CloudFailureReason } from "@/domain/providers";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
-import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, noAnswer, refusalPausedReason, type Resp } from "@/ui/outcomes";
+import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, noAnswer, readAnswer, refusalPausedReason, type Resp } from "@/ui/outcomes";
 import { RESULT_UNKNOWN_RELOAD, refusal, resultUnknown } from "@/ui/refusal";
 import { sha } from "@/ui/Panel";
 
@@ -110,7 +110,7 @@ export async function cancelRequest(jobId: string, d: { call: (url: string, body
   /** Sends the cancel; the screen passes the action hook's send, so a retry of the same cancel keeps its request id (UI-1). */
   cancel: (jobId: string) => Promise<Resp> }) {
   const r = await d.cancel(jobId);
-  const j = await d.call(`/api/v1/inference/jobs/${jobId}`);
+  const j = readAnswer(await d.call(`/api/v1/inference/jobs/${jobId}`));
   if (j?.ok) { const v = j.data as JobView; d.setJob((cur) => nextJob(cur, v)); } else if (r?.ok) d.setJob(asCancelled);
   // after a cut answer the read above can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)
   if (r?.ok) d.say("Request cancelled."); else d.fail(resultUnknown(r) ? RESULT_UNKNOWN_RELOAD : refusal(r, "Not cancelled: "));

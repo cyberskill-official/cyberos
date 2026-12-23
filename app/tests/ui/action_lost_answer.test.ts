@@ -39,6 +39,9 @@ const { POST: revisionsRoute } = await import("@/app/api/v1/packages/[packageId]
 const { POST: contributionsRoute } = await import("@/app/api/v1/revisions/[revisionId]/contributions/route");
 const { POST: readyRoute } = await import("@/app/api/v1/revisions/[revisionId]/ready/route");
 const { POST: approveRoute } = await import("@/app/api/v1/revisions/[revisionId]/approve/route");
+const { POST: applyRoute } = await import("@/app/api/v1/proposals/[proposalId]/apply/route");
+const { POST: proposeRoute } = await import("@/app/api/v1/conversations/[conversationId]/proposals/route");
+const { applyCall, keepsLoaded, loadedToApply } = await import("@/app/projects/[projectId]/discovery/[conversationId]/Discovery");
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 
@@ -62,6 +65,8 @@ const ROUTES: Array<[RegExp, (r: Request, m: RegExpExecArray) => Promise<Respons
   [/^\/api\/v1\/projects\/([^/]+)\/packages$/, (r, m) => packagesRoute(r, ctx({ projectId: m[1] }))],
   [/^\/api\/v1\/revisions\/([^/]+)\/approve$/, (r, m) => approveRoute(r, ctx({ revisionId: m[1] }))],
   [/^\/api\/v1\/revisions\/([^/]+)\/ready$/, (r, m) => readyRoute(r, ctx({ revisionId: m[1] }))],
+  [/^\/api\/v1\/proposals\/([^/]+)\/apply$/, (r, m) => applyRoute(r, ctx({ proposalId: m[1] }))],
+  [/^\/api\/v1\/conversations\/([^/]+)\/proposals$/, (r, m) => proposeRoute(r, ctx({ conversationId: m[1] }))],
 ];
 async function route(url: string, init: RequestInit): Promise<Response> {
   const req = new Request(`http://test.local${url}`, { method: init.method, headers: { "content-type": "application/json" }, body: init.body as string });
@@ -227,5 +232,71 @@ describe("Mark ready after a lost answer: the stored blocked refusal ends the in
     const after = await ready();
     expect(after?.status).toBe(200);
     expect((after?.data as { status?: string })?.status).toBe("ready");
+  });
+});
+
+// Review of 3892c33f5, M-1: "Apply to draft" with a loaded AI proposal, through the real hook and the real routes. The steps below
+// are those of proposeAndApply in Discovery.tsx, with its own functions (applyCall, loadedToApply, keepsLoaded). Only an answer
+// that decides the proposal drops it. After a 401, 403 or 429, the next press applies the same proposal by its id, and never files
+// a manual copy of an act that the server recorded or can still record.
+describe("Apply to draft with a loaded AI proposal: only an answer that decides it drops it (review of 3892c33f5, M-1)", () => {
+  const q = async (fn: string, args: unknown[]) =>
+    (await state.db!.query<{ r: Record<string, string> }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+  type Screen = { conversation: string; draft: string; loaded: string | null; decided: number; base: number; listed: Array<{ id: string }> };
+  async function screen(): Promise<Screen> {
+    const draft = (await q("create_draft", [state.project, `Apply ${randomUUID().slice(0, 8)}`, U.stephen, randomUUID()])).draft_id;
+    await q("save_draft", [state.project, draft, 0, JSON.stringify({ intent: "first" }), U.stephen, randomUUID()]);
+    const conversation = (await q("start_conversation", [state.project, draft, "apply", U.stephen, randomUUID()])).conversation_id;
+    const ai = (await state.db!.query<{ id: string }>(
+      `insert into proposals (conversation_id, project_id, source, base_version, content, status, created_by)
+       values ($1, $2, 'ai', 1, $3, 'proposed', $4) returning id`, [conversation, state.project, JSON.stringify({ intent: "ai" }), U.stephen])).rows[0].id;
+    return { conversation, draft, loaded: ai, decided: 0, base: 1, listed: [{ id: ai }] };
+  }
+  /** One press of "Apply to draft", as proposeAndApply does it. */
+  async function press(x: Screen) {
+    const content = { intent: "ai, edited" };
+    const c = applyCall(loadedToApply(x.loaded, x.listed), content);
+    let id = c.proposalId;
+    if (c.propose) {
+      const p = await render().send({ url: `/api/v1/conversations/${x.conversation}/proposals`, key: "proposal", body: { baseVersion: x.base, content, source: "manual" },
+        version: x.decided, settled: () => false });
+      if (!p?.ok) return p;
+      id = (p.data as { proposal_id: string }).proposal_id;
+    }
+    const a = await render().send({ url: `/api/v1/proposals/${id}/apply`, key: `proposal-apply:${id}`, body: c.body });
+    if (!keepsLoaded(a)) { x.loaded = null; x.decided += 1; }
+    if (a?.ok) x.base = (a.data as { version: number }).version;   // the screen sets its version from each success
+    return a;
+  }
+  const rows = async (x: Screen) => (await state.db!.query<{ source: string; status: string }>(
+    `select source, status from proposals where conversation_id = $1 order by source, status`, [x.conversation])).rows;
+  const versions = async (x: Screen) => (await state.db!.query<{ v: number }>(`select current_version as v from drafts where id = $1`, [x.draft])).rows[0].v;
+
+  for (const between of [401, 403, 429]) {
+    it(`the server applied it and the answer was lost, then ${between}, then a press: the same proposal by its id, one record, no manual copy`, async () => {
+      const x = await screen(); faults.push("lose", between);
+      expect((await press(x))?.status).toBe(0);
+      expect((await press(x))?.status).toBe(between);
+      expect(x.loaded).not.toBeNull();   // the refusal does not decide the proposal
+      expect((await press(x))?.status).toBe(200);
+      expect(await rows(x)).toEqual([{ source: "ai", status: "applied" }]);
+      expect(await versions(x)).toBe(2);
+    });
+  }
+  it("a plain 401 with nothing lost, then a press: a new id, the same proposal is applied once, no manual copy", async () => {
+    const x = await screen(); faults.push(401);
+    expect((await press(x))?.status).toBe(401);
+    expect(x.loaded).not.toBeNull();
+    expect((await press(x))?.status).toBe(200);
+    expect(await rows(x)).toEqual([{ source: "ai", status: "applied" }]);
+    expect(await versions(x)).toBe(2);
+  });
+  it("an apply that decides the proposal drops it: the next press files the text as a manual proposal", async () => {
+    const x = await screen();
+    expect((await press(x))?.status).toBe(200);
+    expect(x.loaded).toBeNull();
+    x.listed = [];   // the page read again no longer lists it
+    expect((await press(x))?.status).toBe(200);
+    expect(await rows(x)).toEqual([{ source: "ai", status: "applied" }, { source: "manual", status: "applied" }]);
   });
 });

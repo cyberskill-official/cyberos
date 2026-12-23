@@ -91,7 +91,16 @@ describe("the discovery page offers every stored AI proposal, and applying one e
     expect(loadedToApply("p-ai", [{ id: "p-x" }, { id: "p-ai" }])).toBe("p-ai");
     expect(loadedToApply("p-gone", [{ id: "p-x" }])).toBeNull();   // the page no longer lists it: filed as manual text
     expect(loadedToApply(null, [{ id: "p-x" }])).toBeNull();
-    for (const status of [200, 409, 422, 403]) expect(keepsLoaded({ status, data: { status: "x" } })).toBe(false);   // any answer ends the loaded proposal
+    // only an answer that decides the proposal drops it (review of 3892c33f5, M-1): a success, the stored draft conflict, and a
+    // refusal that the proposal is no longer open
+    expect(keepsLoaded({ ok: true, status: 200, data: { status: "applied" } })).toBe(false);
+    expect(keepsLoaded({ ok: false, status: 409, data: { status: "conflict" } })).toBe(false);
+    for (const reason of ["sdd:proposal_decided", "sdd:record_missing"]) expect(keepsLoaded({ ok: false, status: 422, data: { error: "E", reason } })).toBe(false);
+    // each other answer keeps it, so the next press applies the same proposal by its id, never a manual copy
+    for (const status of [401, 403, 423, 429]) expect(keepsLoaded({ ok: false, status, data: { error: "REFUSED" } })).toBe(true);
+    expect(keepsLoaded({ ok: false, status: 404, data: { error: "NOT_FOUND", reason: "C-06-membership" } })).toBe(true);
+    expect(keepsLoaded({ ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "content must be an object" } })).toBe(true);
+    expect(keepsLoaded({ ok: false, status: 409, data: { conflict: "request_id_reused" } })).toBe(true);
     expect(keepsLoaded({ status: 0 })).toBe(true); expect(keepsLoaded(null)).toBe(true);     // no answer: the retry sends the same id
     expect(keepsLoaded({ status: 201, data: null })).toBe(true);   // a success with no readable body is no answer (review of 828bbf16a, H-2)
     expect(keepsLoaded({ status: 504, data: { error: "GATEWAY_TIMEOUT" } })).toBe(true);   // a 5xx: the server may have applied it (review of a64cd8a33, M-1)
