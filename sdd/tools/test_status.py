@@ -4,7 +4,7 @@ ledger must pass. Runs against a throw-away clone, never the working repository.
 
   python3 -m unittest sdd/tools/test_status.py
 """
-import contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, unittest
+import atexit, contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -5108,8 +5108,40 @@ from test_records_archive import Archive  # noqa: E402,F401
 from test_status_perf import BatchExists  # noqa: E402,F401  (status.py batched git lookups)
 
 
+# The slowest tests, and the slice (of the gate's 24) that runs each one. The numbers balance the gate's eight processes,
+# with the other test modules of each process counted. The time is processor seconds on one Mac, 2026-12-23.
+SLOW = {
+    "test_god_lines_merged_while_the_kit_was_off_are_judged_when_it_is_turned_on": 7,   # 325 s
+    "test_god_off_span_replay_fails_closed": 9,   # 234 s
+    "test_god_off_span_replay_survives_a_momentary_turn_on": 4,   # 205 s
+    "test_god_rules_after_the_kit_was_off_judge_as_with_it_on": 0,   # 144 s
+    "test_a_name_in_branch_aliases_is_the_working_branch": 6,   # 130 s
+    "test_god_off_span_replay_fails_what_the_gate_fails": 3,   # 124 s
+    "test_a_line_break_other_than_newline_in_the_progress_log_fails": 2,   # 122 s
+    "test_god_off_span_commits_are_replayed_as_pushes": 9,   # 118 s
+    "test_the_base_is_never_taken_from_the_change_s_own_configuration": 12,   # 100 s
+    "test_god_off_span_replay_passes_what_the_gate_passes": 4,   # 98 s
+    "test_decision_numbers_rise_through_the_added_rows": 7,   # 77 s
+    "test_a_session_ending_off_the_working_branch_names_its_branch_or_pull_request": 3,   # 73 s
+}
+
+
+def slice_of(test_id, n):
+    """The slice of n that runs a test: the number in SLOW, or a checksum of the class and the name. So a new test moves no
+    other test, and the module's path in the id (it changes with the command) has no effect."""
+    name = ".".join(test_id.split(".")[-2:])
+    return SLOW.get(name.split(".")[-1], zlib.crc32(name.encode())) % n
+
+
+def slow_slice(seconds, limit=16):
+    """The warning of a gate process that took more than `limit` of the job's 20 minutes, or "" (GitHub shows it on the run)."""
+    if seconds <= limit * 60: return ""
+    return (f"::warning::test_status.py: this process took {seconds / 60:.0f} of the job's 20 minutes. Find the slow tests in the "
+            "--durations list, and give each a slice of a faster process in SLOW (sdd/tools/test_status.py)\n")
+
+
 def shard(tests, spec):
-    """The tests SDD_TEST_SHARD="<i>[,<j>…]/<n>" keeps: those whose position in id order is i (or j …) modulo n. The gate
+    """The tests SDD_TEST_SHARD="<i>[,<j>…]/<n>" keeps: those whose slice of n (slice_of) is i (or j …). The gate
     runs this module in slices on a two-core runner; together they are every test once (ShardSplit). No spec: all."""
     if not spec: return tests
     m = re.fullmatch(r"(\d+(?:,\d+)*)/(\d+)", spec)
@@ -5117,12 +5149,14 @@ def shard(tests, spec):
     if not m or not n or any(k >= n for k in keep): raise ValueError(f"SDD_TEST_SHARD={spec!r} is not <i>[,<j>…]/<n> with each i below n")
     def flat(s):
         for t in s: yield from (flat(t) if isinstance(t, unittest.TestSuite) else [t])
-    return unittest.TestSuite(t for i, t in enumerate(sorted(flat(tests), key=lambda t: t.id())) if i % n in keep)
+    return unittest.TestSuite(t for t in sorted(flat(tests), key=lambda t: t.id()) if slice_of(t.id(), n) in keep)
 
 
 def load_tests(loader, tests, pattern):
     spec = os.environ.get("SDD_TEST_SHARD", "")
     if spec: print(f"test_status.py: only the slice SDD_TEST_SHARD={spec}", file=sys.stderr)   # never silent (review 3 N2)
+    if spec and os.environ.get("GITHUB_ACTIONS"):
+        start = time.monotonic(); atexit.register(lambda: print(slow_slice(time.monotonic() - start), end="", flush=True))
     return shard(tests, spec)
 
 
@@ -5214,6 +5248,18 @@ class ShardSplit(unittest.TestCase):
             self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
         for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
             with self.assertRaises(ValueError, msg=bad): shard(whole, bad)
+        names = [i.split(".")[-1] for i in everything]
+        self.assertEqual({t: names.count(t) for t in SLOW}, dict.fromkeys(SLOW, 1))   # a renamed test keeps its slice
+
+    def test_a_slice_does_not_depend_on_the_other_tests(self):
+        a_slow_one = next(iter(SLOW))
+        for path in ("test_status", "sdd.tools.test_status", "__main__"):   # one number for each Python version and each command
+            self.assertEqual(slice_of(f"{path}.StatusCheck.test_x", 24), 5)
+            self.assertEqual(slice_of(f"{path}.StatusCheck.{a_slow_one}", 24), SLOW[a_slow_one])
+
+    def test_a_process_near_the_time_limit_gives_a_warning(self):
+        self.assertEqual(slow_slice(16 * 60), "")
+        self.assertTrue(slow_slice(17 * 60).startswith("::warning::test_status.py: this process took 17 of the job's 20 minutes."))
 
 if __name__ == "__main__":
     unittest.main()
