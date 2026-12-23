@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-557)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-558)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 356 quy tắc, 6 bảo mật, 152 ghi nhận, 43 kỹ thuật nội bộ. 229 mục còn hiệu lực, 201 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 356 quy tắc, 6 bảo mật, 153 ghi nhận, 43 kỹ thuật nội bộ. 229 mục còn hiệu lực, 202 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3644,6 +3644,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Danh sách và văn bản nêu thêm hai trường hợp. Trường hợp đầu đã xây; việc xây mới T-OWNER01-04 làm trường hợp thứ hai, là một PR nguy hiểm cần bạn duyệt. Bản sửa đổi v0.39 ghi văn bản.
 - Rủi ro: một agent vừa được cấp lệnh cho phép đúng lúc đó có thể bị từ chối một lần và phải thử lại.
 - Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau. Lợi: danh sách ngắn hơn. Hại: các việc ghi lại phải chờ một yêu cầu không có quyền.
+- Nên xem lại: không
+
+### DEC-558 - Gate 1 duyệt bản sửa đổi v0.39
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.39 ghi hai câu trả lời của bạn tối 23/12 (DEC-556: hai nút không ghi trùng sau khi trang được đọc lại; DEC-557: từ chối ngay thêm hai trường hợp không có quyền) và quyết định về Quang (DEC-554, đã quyết, chưa kiểm tra lại trên GitHub). Review độc lập chạy qua ba bản, bản cuối 0 lỗi.
+- Đã quyết: Ngày 24/12 lúc 00:05, bạn duyệt Gate 1 trên commit 121abaf0d (chế độ một người), nên spec v0.48, plan v0.52 và tasks v0.53 có hiệu lực. Việc xây mới: T-STATE02-09 và T-OWNER01-04, mỗi việc là một PR nguy hiểm cần bạn duyệt.
+- Rủi ro: sáu nút vẫn có thể gây nhầm trong trường hợp hiếm; một agent vừa nhận lệnh cho phép có thể bị từ chối một lần; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner

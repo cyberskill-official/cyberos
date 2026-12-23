@@ -2,7 +2,7 @@
 id: REV-SDD-039
 title: Revision v0.39 - change manifest (a second press after a new read, two more checks with no lock, the owner texts of DEC-554)
 date: 2026-12-23
-status: candidate 3 (the fixes of reviews 1 and 2), not approved; the texts of section 2 govern only after a Gate 1 verdict that names the package commit. The PRG and DEC numbers of this branch are provisional.
+status: approved at Gate 1 (DEC-558, package 121abaf0d, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of section 2 of candidate 3. Spec v0.48, plan v0.52 and tasks v0.53 govern from DEC-558; candidate 3 was reviewed at ae7768367 to 0 high, 0 medium and 0 low, as the coordinator reports it. The PRG and DEC numbers of this branch are provisional.
 derives_from: Stephen's answers DEC-556 and DEC-557 (sdd/records/evidence/stephen-questions-2026-12-23.md); DEC-554; the open items stateful-new-read-exception (PRG-4610), agent-no-token-wait (PRG-4588), owner-quang-texts (PRG-4553) and pr364-n8-text (PRG-4401); the manifest of revision v0.38 (E, F)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v039-2026-12-23
@@ -158,11 +158,11 @@ Khi câu trả lời của máy chủ bị mất, màn hình nói: bấm lại, 
 
 - Review 1 of candidate 1 (independent agent review of head ec9c12923): 0 high, 3 medium, 7 low. M-1: the E question did not say that the approved text promises the id until an answer, with no reload exception; the options now say what stays possible, and option 1 asks only for another press. M-2: the order of the early check of T-OWNER01-04 could not agree with the locked path; the locked path moves its block (way a). M-3: item C stated the owner role as done; the texts now say decided, not yet read back. L-1: 29 forms, not 27 (`correct_god_entry`, `record_migration_dry_run`); the other six do not record twice. L-2: option 2 needs no new way to drop an old id. L-3: the probe is computed on the server; the deviation sentence and the DEC-556 risk clause are gone. L-4: "that does not run unattended" in ADR-015 and AC-64. L-5: the cost of B in the Gate 1 option. L-6: the T-STATE02-08 AC cell names only the calls that can record. L-7: the long sentence of REQ-UI-03 (7) is split.
 - Review 2 of candidate 2 (independent agent review of head 58eab18aa): 0 high, 0 medium, 2 low; the ten findings of review 1 are fixed. L-1: `create_pairing_code` always inserts for a new id, so 30 forms, not 29. L-2: the early direction check also comes before a rule code and the owner cause, so T-OWNER01-04, section 2 B and section 8 name that list.
-- Candidate 3: this text.
+- Candidate 3 (package 121abaf0d): review 3 of the records head ae7768367, 0 high, 0 medium, 0 low, as the coordinator reports it.
 
-## 10. The Gate 1 question (Vietnamese, as it will be asked)
+## 10. The Gate 1 question (Vietnamese, as Stephen saw it)
 
-Header: Gate 1 v0.39. The text is in gate1-v039.json and below; <PACKAGE> and <REVIEW> take the package commit and the review result.
+Header: Gate 1 v0.39. Asked by AskUserQuestion toolu_01MJvWPkgPv6p7VpmckRqC6U, shown 21:21:58 +07 on 2026-12-23 and answered 00:05:37 +07 on 2026-12-24; the answer: Duyệt (Recommended). The text below is the text as asked; <PACKAGE> stood for 121abaf0dec4caab6b060918ba8da2392dbadf58 and <REVIEW> for "0 lỗi cao, 0 trung bình, 0 nhỏ".
 
 Gate 1 cho bản sửa đổi v0.39 (gói tại commit <PACKAGE>; review độc lập: <REVIEW>). Bản này ghi hai câu trả lời của bạn tối nay và quyết định về Quang. (1) Nếu mất câu trả lời rồi trang được đọc lại, bấm lại nút lưu cấu hình công cụ ngoài hoặc nút thêm tài liệu vào ngữ cảnh AI không tạo bản trùng: máy chủ trả lời bằng bản đã có. Văn bản nêu tên sáu nút còn lại là chấp nhận được: ba nút có thể ghi việc ngược lại, ba nút có thể báo từ chối dù việc đã xong. (2) Hai trường hợp được từ chối ngay, không làm ai chờ: yêu cầu duyệt kèm một việc GOD không còn dùng được (mã đã làm vậy), và tài khoản agent có quyền GOD nhưng không có lệnh cho phép của người phụ trách. (3) Văn bản ghi quyết định cho Quang làm chủ sở hữu tổ chức, cùng cấp với Ryan và Justin; việc đổi quyền trên GitHub chưa xong và chưa được kiểm tra lại. (4) Có hai việc xây mới, mỗi việc có một thay đổi cơ sở dữ liệu, nên cần bạn duyệt PR. Câu hỏi về việc tải lại trang là câu riêng, không thuộc gói này. Bạn có duyệt không?
 
