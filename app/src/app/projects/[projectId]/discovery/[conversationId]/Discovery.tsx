@@ -178,7 +178,8 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     // the next press applies the same proposal (keepsLoaded)
     const keep = keepsLoaded(a);
     if (!keep) { setAiLoaded(null); decided.current += 1; }
-    // a request id used again with other inputs is not a draft conflict: it ends the chain and gives the reload words (T-STATE02-08)
+    // a request id used again with other inputs is not a draft conflict: it ends the apply intent, the loaded id stays
+    // (keepsLoaded), and the screen gives the reload words (T-STATE02-08)
     if (a?.status === 409 && !idUsedAgain(a)) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); s.fail("Not applied: someone saved a newer draft version (both are shown below)."); if (!c.propose) router.refresh(); return; }
     // only an answer that decides the proposal refreshes the page (round 3, H-1; review of 3892c33f5, M-1)
     if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose && !keep) router.refresh(); return; }
@@ -246,7 +247,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
         <p>The draft is at version {version}.</p>
         <p>Edit freely; applying saves a new draft version. It never changes a package or an approval.</p>
         {proposals === null && <p>The proposals could not be loaded, so none is listed here. Reload the page to try again; a proposal you type still applies.</p>}
-        {aiProposals.length > 0 && <p>{aiProposals.length === 1 ? "An AI proposal is ready." : `${aiProposals.length} AI proposals are ready, newest first.`} Load one into the box to edit and apply it; nothing is applied until you choose Apply to draft.{proposal.trim() !== "" && !aiLoaded ? " The box already holds text; clear it to load one." : ""}</p>}
+        {aiProposals.length > 0 && <p>{aiProposals.length === 1 ? "An AI proposal is ready." : `${aiProposals.length} AI proposals are ready, newest first.`} Load one into the box to edit and apply it; nothing is applied until you choose Apply to draft.{proposal.trim() !== "" && !aiProposals.some((x) => x.id === aiLoaded) ? " The box already holds text; clear it to load one." : ""}</p>}
         {proposals && proposals.length > 0 && (
           <>
             <p>Proposals not applied, newest first. Discarding one keeps its text stored with the conversation and changes no draft.</p>

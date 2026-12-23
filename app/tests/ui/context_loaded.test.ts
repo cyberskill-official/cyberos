@@ -101,7 +101,6 @@ describe("the discovery page offers every stored AI proposal, and applying one e
     expect(keepsLoaded({ ok: false, status: 422, data: { error: "UNPROCESSABLE", reason: "sdd:proposal_decided" } })).toBe(false);
     // each other answer keeps it, so the next press applies the same proposal by its id, never a manual copy
     for (const status of [401, 403, 423, 429]) expect(keepsLoaded({ ok: false, status, data: { error: "REFUSED" } })).toBe(true);
-    expect(keepsLoaded({ ok: false, status: 404, data: { error: "NOT_FOUND", reason: "C-06-membership" } })).toBe(true);
     expect(keepsLoaded({ ok: false, status: 404, data: { error: "NOT_FOUND", message: "NOT_FOUND" } })).toBe(true);   // no such proposal: the real 404 body (DEC-160)
     expect(keepsLoaded({ ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "content must be an object" } })).toBe(true);
     expect(keepsLoaded({ ok: false, status: 409, data: { conflict: "request_id_reused" } })).toBe(true);

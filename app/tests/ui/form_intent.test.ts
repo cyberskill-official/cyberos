@@ -391,11 +391,17 @@ describe("a success whose body cannot be read, in one place for each screen (rev
     ]);
   });
   it("each read of a screen through api() goes through readAnswer, so a cut success body gives the person words (review of 548784a10, L-4)", () => {
-    // a read is api() with the address only; a write has a body and goes through intentSender (the test below)
-    const reads = modules().flatMap((rel) => readFileSync(join(SRC, rel), "utf8").split("\n").filter((l) => !/^\s*(\*|\/\/)/.test(l))
-      .flatMap((l) => [...l.matchAll(/(readAnswer\(\s*)?await api\(`[^`]*`\)/g)].map((m) => `${rel} ${m[1] ? "readAnswer" : "BARE"}`)));
-    expect(reads.filter((x) => x.endsWith("BARE"))).toEqual([]);
-    expect(reads.length).toBeGreaterThanOrEqual(5);   // RevisionForm, HandoffPanel, ProjectionsPanel, RevisionActions, ReviewActions
+    // A read is api() with the address only. A write has a body and goes through intentSender (the test below). The scan reads the
+    // whole file without its comments, so a read on two lines counts too. "=>" permits the two aliases call(url) and d.call(url)
+    // of the discovery screen. Limit: the scan does not see a bare read through such an alias.
+    const reads = modules().filter((rel) => rel !== "ui/api.ts").flatMap((rel) => {
+      const src = readFileSync(join(SRC, rel), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+      return [...src.matchAll(/(readAnswer\(\s*(?:await\s+)?|=>\s*)?(?<![\w.])api\(\s*(?:`[^`]*`|"[^"]*"|'[^']*'|[\w.]+)\s*,?\s*\)/g)]
+        .map((m) => `${rel} ${!m[1] ? "BARE" : m[1].startsWith("=>") ? "alias" : "readAnswer"}`);
+    });
+    expect(reads.filter((x) => x.endsWith("BARE")), "wrap the read: readAnswer(await api(...)), so that a cut body gives the person words").toEqual([]);
+    expect(reads.filter((x) => x.endsWith("alias")).map((x) => x.split("/").pop()).sort()).toEqual(["ContextAndRequest.tsx alias", "Discovery.tsx alias"]);
+    expect(reads.filter((x) => x.endsWith("readAnswer")).length).toBeGreaterThanOrEqual(5);   // RevisionForm, HandoffPanel, ProjectionsPanel, RevisionActions, ReviewActions
   });
   it("no screen sends a write around intentSender, except the two key saves, which run() checks", () => {
     // api() with a body (a write) or fetch() straight from a screen module would not get the ok-false result of intentSender
