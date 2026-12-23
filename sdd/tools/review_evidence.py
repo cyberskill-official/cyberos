@@ -750,13 +750,11 @@ def _guarded_changes(base, head, root):
         if not tree or names is None:
             return None
         return sorted(_guarded_in(root, {n for n in names.split("\0") if n}, tip, tree))
-    last = ([l.strip() for l in (err or "").split("\n") if l.strip()] or [""])[-1]
-    if rc != 128 or last != "fatal: unknown rev --write-tree":
+    import sdd_config
+    if not sdd_config.no_write_tree(rc, err):
         # a conflict (1), no git (None) or any other failure (a 128 with another message, such as a failed lazy
         # fetch, included): the rule applies; only a git before 2.38, which reads --write-tree as a revision and
-        # exits 128 with `unknown rev --write-tree`, takes the fallback (review round 10, L2; round 11, M1). The last
-        # line that is not empty is the one git exits on, so a warning before it does not hide another failure, and a
-        # failure after it is not read as an old git (kitoff-r12-l1)
+        # exits 128 with `unknown rev --write-tree`, takes the fallback (review round 10, L2; round 11, M1)
         return None
     bases = (_git(root, "merge-base", "--all", tip, head) or "").split()
     if not bases:

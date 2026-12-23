@@ -288,7 +288,7 @@ def changed(root, base):
 
 def gate_step(text):
     """The governed-paths step of a workflow text, from its `- name:` line to the next step; None when absent. YAML ends
-    a line at a "\\r" too, so this function and the two below read the lines as YAML does, not as git does."""
+    a line at a "\\r" too, so this function and workflow_lines read the lines as YAML does, not as git does."""
     m = re.search(r"(?m)^( *)- name: Governed paths\b.*\n(?:\1  .*\n|[ \t]*\n)*", re.sub(r"\r\n?", "\n", text or ""))
     return m.group(0).rstrip() if m else None
 
@@ -304,11 +304,23 @@ REQUIRED = ("gate", "review-evidence")   # the contexts ruleset protect-impl-fir
 WORKFLOWS = ".github/workflows/"
 
 
+# The other characters that str.splitlines() reads as a line end. YAML readers do not agree on U+0085, U+2028 and U+2029:
+# YAML 1.1 (libyaml, go-yaml) ends a line there, and YAML 1.2 does not. libyaml and go-yaml refuse the control characters.
+OTHER_LINE_END = re.compile("[\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def workflow_lines(text):
+    """The lines of a workflow text without its comment and blank lines. A line ends at "\\r\\n", "\\r" or "\\n". A line that
+    holds an OTHER_LINE_END is kept whole, a comment too, because a part of it can be a setting or a command."""
+    return [l if OTHER_LINE_END.search(l) else l.rstrip() for l in re.split(r"\r\n|\r|\n", text or "")
+            if OTHER_LINE_END.search(l) or (l.strip() and not l.lstrip().startswith("#"))]
+
+
 def workflow_jobs(text):
     """{job id: (key lines, [step lines, ...])} of a workflow text, read by indentation (two spaces per level, as this
     repository writes it), not with a YAML parser. Comment and blank lines are dropped; key lines are everything of the
     job but its steps."""
-    lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    lines = workflow_lines(text)
     jobs, section, job, in_steps = {}, None, None, False
     for l in lines:
         if indent(l) == 0: section, job = l.split(":", 1)[0].strip(), None; continue
@@ -327,7 +339,8 @@ def workflow_jobs(text):
 def gate_prelude(text):
     """(top-level settings, the governed-paths job, how gate requires it, the secret-preflight job, the records job) of a workflow text,
     each None when absent: the units whose change is an enforcement change (review 6138206684 M1).
-    - Top-level: every key but jobs (env, defaults, permissions, on).
+    - Top-level: every key but jobs (env, defaults, permissions, on), and each line that holds an OTHER_LINE_END, at every
+      place of the file, because such a line can start a job or a key that this function does not see.
     - The governed-paths job: the whole job, its keys and every step. The check runs there alone, and nothing else shares
       its runner.
     - The secret-preflight job: the whole job. Every job that runs the repository's code waits for it. Its keys alone would
@@ -339,8 +352,8 @@ def gate_prelude(text):
       that is moved, weakened or removed, and a step that is put before it.
     Comment and blank lines are dropped. This reads the YAML by indentation. It cannot stop a pull request's own workflow,
     which is what runs (the module docstring)."""
-    lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
-    top, section = [], None
+    lines = workflow_lines(text)
+    top, section = [l for l in lines if OTHER_LINE_END.search(l)], None
     for l in lines:
         if indent(l) == 0: section = l.split(":", 1)[0].strip()
         if section != "jobs": top.append(l)
@@ -496,7 +509,7 @@ def merge_pairs(root, base, head):
         tree = sdd_config.git_text(r.stdout).split("\n", 1)[0].strip()
         must(root, "cat-file", "-e", f"{tree}^{{tree}}")
         return tip, [(tip, tree)]
-    if r.returncode == 128 and sdd_config.git_text(r.stderr).strip().startswith("fatal: unknown rev --write-tree"):
+    if sdd_config.no_write_tree(r.returncode, sdd_config.git_text(r.stderr)):
         bases = must(root, "merge-base", "--all", tip, one).split()
         if not bases: raise SystemExit("governed paths: no merge base of the base and the head; failing closed")
         return tip, [(mb, one) for mb in bases]

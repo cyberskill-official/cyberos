@@ -389,14 +389,22 @@ def repo_path(entry):
     return all(x and x not in (".", "..") and x.casefold() != ".git" and not x.endswith((".", " ")) for x in parts)
 
 
-# The one way a tool calls git and reads its output. The tools decide from that output, so no setting of a user, of a
-# checkout or of a committed .gitmodules file may change it, and no byte of it may be lost.
+# How a tool of the gate calls git and reads its output. The tool decides from that output, so a setting of a user, of a
+# checkout or of a committed .gitmodules file must not hide a line of it, and no byte of it may be lost.
+# Three tools call git themselves. They print no diff:
+# - kit.py is one standard-library file that is committed alone into a project, so it cannot import this module.
+# - install_contract.py lists the names of the files in a work tree. It does not read their content from git.
+# - kit_release.py reads the files of one commit as bytes, with --no-replace-objects.
+# GIT_CONFIG sets the one setting that has no option: a log lists the change of the first commit too.
 # - GIT_DIFF holds the options of each command that prints a diff. A change of a submodule is always listed. No external
 #   program, no text conversion and no color changes the text. A hunk joins no other hunk, and each path counts from the
-#   top of the repository.
+#   top of the repository. The two names in the header of a file start with a/ and b/.
 # - GIT_ENV_OFF holds the variables that change a diff or the meaning of a path. They are not given to git.
+# A caller's GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE are given to git, and GIT_DIR has priority over `root`. The caller is
+# responsible for them.
+GIT_CONFIG = ("-c", "log.showRoot=true")
 GIT_DIFF = ("--ignore-submodules=none", "--submodule=short", "--no-ext-diff", "--no-textconv", "--no-color", "--no-relative",
-            "--inter-hunk-context=0")
+            "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/")
 GIT_OPTIONS = {**dict.fromkeys(("diff", "diff-tree", "diff-index", "diff-files"), GIT_DIFF),
                **dict.fromkeys(("log", "show"), (*GIT_DIFF, "--no-show-signature")), "status": ("--ignore-submodules=none",)}
 GIT_ENV_OFF = ("GIT_DIFF_OPTS", "GIT_EXTERNAL_DIFF", "GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS",
@@ -412,7 +420,7 @@ def git_env():
 def run_git(root, *args, timeout=None, input=None):
     """The result of `git <args>` in `root`, with stdout and stderr as bytes. The options of GIT_OPTIONS come directly
     after the subcommand, so an option of the caller is read after them."""
-    return subprocess.run(["git", "-C", str(root), *args[:1], *GIT_OPTIONS.get(args[0], ()), *args[1:]], capture_output=True,
+    return subprocess.run(["git", "-C", str(root), *GIT_CONFIG, *args[:1], *GIT_OPTIONS.get(args[0], ()), *args[1:]], capture_output=True,
                           env=git_env(), timeout=timeout, input=input)
 
 
@@ -428,6 +436,14 @@ def git_lines(text):
     at "\r", U+2028 and other characters, so it must not read such a text."""
     lines = (text or "").split("\n")
     return lines[:-1] if not lines[-1] else lines
+
+
+def no_write_tree(returncode, stderr):
+    """True when `git merge-tree --write-tree` failed because git is older than 2.38. That git reads --write-tree as a
+    revision and exits 128. Only the last line of the text `stderr` that is not empty decides: git exits on that line. So a
+    warning before it changes nothing, and a different failure after it is not read as an old git (kitoff-r12-l1)."""
+    lines = [l.strip() for l in (stderr or "").split("\n") if l.strip()]
+    return returncode == 128 and lines[-1:] == ["fatal: unknown rev --write-tree"]
 
 
 def branch_name(name):

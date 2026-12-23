@@ -1510,10 +1510,14 @@ class DangerousChanges(unittest.TestCase):
         real = subprocess.run
         def old_git(args, *a, **k):
             if "merge-tree" in args:
-                return subprocess.CompletedProcess(args, 128, b"", b"fatal: unknown rev --write-tree\n")
+                return subprocess.CompletedProcess(args, 128, b"", err)
             return real(args, *a, **k)
-        with unittest.mock.patch.object(gp.subprocess, "run", old_git):
-            self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"discipline"})
+        for err in (b"fatal: unknown rev --write-tree\n", b"warning: ignoring broken ref refs/x\nfatal: unknown rev --write-tree\n"):
+            with self.subTest(err), unittest.mock.patch.object(gp.subprocess, "run", old_git):
+                self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"discipline"})
+        err = b"fatal: unknown rev --write-tree\nfatal: could not fetch 0123abcd from promisor remote\n"   # another failure
+        with unittest.mock.patch.object(gp.subprocess, "run", old_git), self.assertRaises(SystemExit):
+            gp.dangerous_changes(self.root, "main", head)
 
     def write_bytes(self, rel, data):
         p = self.root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
@@ -1550,6 +1554,18 @@ class DangerousChanges(unittest.TestCase):
         wf = "on: push\njobs:\n  gate:\n    # a note\n    steps:\n      - run: x\n"
         self.assertNotEqual(gp.gate_prelude(wf), gp.gate_prelude(wf.replace("# a note", "# a note\r    if: false")))
 
+    def test_a_workflow_line_with_another_separator_is_judged(self):   # review 2 of D1, L-1
+        """Some YAML parsers end a line at U+0085, U+2028 or U+2029, and others do not. A line with such a character, or
+        with a control character that str.splitlines() reads as a line end, is judged whole, at each place."""
+        wf = ("on: push\njobs:\n  gate:\n    steps:\n      - run: python3 sdd/tools/status.py --check\n"
+              "  app:\n    # a note\n    steps:\n      - run: x\n")
+        for sep in ("\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+            for old, new in (("--check\n", f"--check{sep}# || true\n"), ("--check\n", f"--check{sep}\n"),
+                             ("    # a note\n", f"    # a note{sep}  gate:\n"), ("    # a note\n", f"{sep}# a note\n")):
+                with self.subTest(sep=sep, new=new):
+                    self.assertNotEqual(gp.gate_prelude(wf), gp.gate_prelude(wf.replace(old, new, 1)))
+        self.assertEqual(gp.gate_prelude(wf), gp.gate_prelude(wf.replace("# a note", "# another note")))
+
     def test_a_submodule_change_is_always_seen(self):   # governed-paths-gitmodules
         def pin(sha):
             git(self.root, "update-index", "--add", "--cacheinfo", f"160000,{sha},sdd/tools/ext")
@@ -1569,14 +1585,19 @@ class DangerousChanges(unittest.TestCase):
         self.write("app/long.ts", "".join(f"{'x' if n in (2, 6) else n}\n" for n in range(12))); self.commit("two edits")
         new = git(self.root, "rev-parse", "HEAD")
         want = (["2", "6"], ["x", "x"])
-        for key, value in (("diff.interHunkContext", "9"), ("diff.context", "5"), ("color.ui", "always"), ("diff.external", "false")):
+        for key, value in (("diff.interHunkContext", "9"), ("diff.context", "5"), ("color.ui", "always"), ("diff.external", "false"),
+                           ("diff.srcPrefix", "x/"), ("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true")):
             with self.subTest(key):
                 git(self.root, "config", key, value)
                 self.assertEqual(gp.diff_lines(self.root, old, new), want)
+                self.assertIn("--- a/app/long.ts\n+++ b/app/long.ts\n", gp.git(self.root, "diff", old, new))
                 git(self.root, "config", "--unset", key)
         for key, value in (("GIT_DIFF_OPTS", "--unified=5"), ("GIT_EXTERNAL_DIFF", "false"), ("GIT_LITERAL_PATHSPECS", "1")):
             with self.subTest(key), unittest.mock.patch.dict(os.environ, {key: value}):
                 self.assertEqual(gp.diff_lines(self.root, old, new, ":(glob)**/*.ts"), want)
+        git(self.root, "config", "log.showRoot", "false")   # review 2 of D1, L-2: the first commit is listed too
+        first = git(self.root, "rev-list", "--max-parents=0", "HEAD")
+        self.assertIn("+++ b/", gp.git(self.root, "log", "-p", first))
 
     def test_cannot_tell_fails_closed(self):
         head = self.branch("pr", {"app/b.ts": "export {}\n"})
