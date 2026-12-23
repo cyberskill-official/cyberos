@@ -28,7 +28,8 @@ async function pglite() {
   const client = { rpc: async (fn: string, args: Record<string, unknown>) => {
     const k = Object.keys(args);
     return { data: (await db.query<{ r: unknown }>(`select ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) as r`, k.map((n) => args[n]))).rows[0].r, error: null };
-  } } as unknown as SupabaseClient;
+  }, from: () => ({ select: () => ({ eq: (_: string, id: string) => ({ maybeSingle: async () =>   // saveKey reads the profile's adapter
+    ({ data: (await db.query(`select adapter from profiles where id = $1`, [id])).rows[0] ?? null, error: null }) }) }) }) } as unknown as SupabaseClient;
   const profile = async () => (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256) values ($1, 'cloud:anthropic', 'cloud', 'm', repeat('a', 64)) returning id`, [`c-${randomUUID()}`])).rows[0].id;
   const save = async (version: number, kek: Buffer) =>
     saveKey(client, { profileId: await profile(), ownerKind: "organization", key: KEY, actorId: U.stephen, requestId: randomUUID() }, { current: version, keys: new Map([[version, kek]]) });

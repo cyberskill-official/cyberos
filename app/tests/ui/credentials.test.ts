@@ -242,7 +242,7 @@ describe("the lists and the revocation (REQ-CH-03: the person and S revoke; S se
     const { credential, id } = await pair(U.demo, "s list");
     as(U.stephen);
     const html = await page((AdminPage as unknown as () => Promise<ReactElement>)());
-    const section = html.slice(html.indexOf('id="paired-credentials"'), html.indexOf('id="admission-end"'));
+    const section = html.slice(html.indexOf('id="paired-credentials"'), html.indexOf('id="owner-handover"'));
     expect(section).toMatch(/reviewer\.synthetic@example\.test: <strong>s list<\/strong>/);
     expect(section).toContain("Revoke the credential of s list of reviewer.synthetic@example.test");
     expect(section).not.toContain(credential);

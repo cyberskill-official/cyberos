@@ -9,17 +9,21 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
-import { Panel } from "@/ui/Shell";
+import { Panel } from "@/ui/Panel";
 import { refusal } from "@/ui/refusal";
+import { revisionStatusText } from "@/ui/revisionStatus";
 import { selectedDraft } from "@/ui/outcomes";
+import { PRIMARY } from "@/ui/primary";
 
 type Rest = Record<string, unknown>;   // a predecessor's keys the form does not edit, written back as they were
 type Criterion = { id: string; text: string; check: string; rest?: Rest };
 type Task = { id: string; title: string; criteria: string; rest?: Rest };   // criteria covered, comma-separated in the form
 export type RevisionFormState = { title: string; text: string; requirements: string; criteria: Criterion[]; plan: string; tasks: Task[]; nonGoals: string; policy: string; other: string;
   specRest?: Rest; planRest?: Rest; planAs?: "string" | "json" };
+// The policy version starts empty and is required: the author names it, the form gives no default (Stephen's decision Q8, lows triage
+// 2026-12-17; drill D6b, ux01-walk-lows).
 export const EMPTY_FORM: RevisionFormState = { title: "", text: "", requirements: "", criteria: [], plan: "", tasks: [], nonGoals: "",
-  policy: "CONST-SDD-001 v0.7", other: JSON.stringify({ adr_refs: [], open_inputs: [], attachments: [] }, null, 2) };
+  policy: "", other: JSON.stringify({ adr_refs: [], open_inputs: [], attachments: [] }, null, 2) };
 
 const FORM_KEYS = ["spec_set", "criteria", "plan", "tasks", "non_goals", "policy_version"];
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -33,6 +37,10 @@ const keep = (orig: unknown, edited: string[]): unknown => {
   const s = strs(orig);
   return s.length === edited.length && s.every((x, i) => x === edited[i]) ? orig : [...edited, ...orig.filter((x) => typeof x !== "string")];
 };
+/** The refusal of a revision with no policy version: the code UNPROCESSABLE and the message of the readiness check ("policy version missing"). */
+export const POLICY_MISSING = { ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "policy version missing; name the policy version" } } as const;
+/** The refusal the form gives before it sends, or null when the form may be sent: a policy version that is empty or only spaces. */
+export const formRefusal = (f: Pick<RevisionFormState, "policy">) => (f.policy.trim() ? null : POLICY_MISSING);
 const num = (p: string, i: number) => `${p}-${String(i + 1).padStart(2, "0")}`;
 
 /** A draft's fields (connector/runtime.ts DISCOVERY_FIELDS) onto the revision form; policy and other fields stay as they were. */
@@ -68,6 +76,12 @@ export function formToContent(f: RevisionFormState): Record<string, unknown> {
     ...(nonGoals.length ? { non_goals: nonGoals } : {}) };
 }
 
+/** The address without the arrival's fromDraft parameter (ux01-05 review: a reload filled the form again over the edits). */
+export function withoutFromDraft(href: string): string {
+  const u = new URL(href); u.searchParams.delete("fromDraft");
+  return u.pathname + u.search + u.hash;
+}
+
 export function RevisionForm({ projectId, packageId, currentApproved, revisions, drafts, initial, fillFrom = null, primary = false }: {
   projectId: string; packageId: string; currentApproved: string | null; revisions: Array<{ id: string; rev: number; status: string; content: unknown }>;
   drafts: Array<{ draft_id: string; title: string }>; initial?: RevisionFormState;
@@ -90,6 +104,9 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
     const r = await api(`/api/v1/projects/${projectId}/drafts/${draft}`);
     if (!r.ok) { s.fail(refusal(r, "Not filled: ")); return; }
     setForm((f) => draftToForm({ title: r.data.title, ...obj(r.data.current?.content) }, f));
+    // the address loses fromDraft, so a reload keeps the person's edits and does not fill again (ux01-05 review); the history API
+    // changes only the address, never the page's props, so the open form stays open
+    window.history.replaceState(window.history.state, "", withoutFromDraft(window.location.href));
     s.say("Filled from the draft's latest version; review it, then create the revision.");
   });
   // arriving from the draft's screen: fill once from that draft, as the "Fill the form from draft" button does
@@ -97,6 +114,8 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   useEffect(() => { if (fillFrom && !filled.current && draft === fillFrom) { filled.current = true; void fillFromDraft(); } });   // once, on arrival (the ref guards a second run)
   const create = () => guard(async () => {
     s.begin();
+    // a required field, refused before the request with the code and the words of the readiness check (DEC-248 clause 4)
+    const refused = formRefusal(form); if (refused) { s.fail(refusal(refused, "Not created: ")); return; }
     let content; try { content = formToContent(form); } catch (e) { s.fail((e as Error).message); return; }
     const r = await send({ url: `/api/v1/packages/${packageId}/revisions`, body: { predecessorId: pred || null, content } });
     if (!r.ok) { s.fail(refusal(r, "Not created: ")); return; }
@@ -108,7 +127,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   return (
     <Panel title="New revision" id="new-revision">
       <p>The predecessor is the revision you are editing; the new one is fixed once created.</p>
-      <p><label>Predecessor <select value={pred} onChange={(e) => pickPredecessor(e.target.value)}><option value="">none (first revision)</option>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.rev} ({r.status})</option>)}</select></label></p>
+      <p><label>Predecessor <select value={pred} onChange={(e) => pickPredecessor(e.target.value)}><option value="">none (first revision)</option>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.rev} ({revisionStatusText(r.status)})</option>)}</select></label></p>
       <p><label>Draft <select value={draft} onChange={(e) => setDraft(e.target.value)}>{drafts.length === 0 && <option value="">no drafts</option>}{drafts.map((d) => <option key={d.draft_id} value={d.draft_id}>{d.title}</option>)}</select></label>{" "}
         <button onClick={() => void fillFromDraft()} disabled={busy || !draft}>Fill the form from draft</button></p>
       <fieldset><legend>Specification</legend>
@@ -138,11 +157,11 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
         <button onClick={() => set({ tasks: [...form.tasks, { id: `T-${String(form.tasks.length + 1).padStart(2, "0")}`, title: "", criteria: "" }] })}>Add task</button>
       </fieldset>
       <p><label>Non-goals (one per line)<br /><textarea value={form.nonGoals} onChange={(e) => set({ nonGoals: e.target.value })} rows={3} {...area} /></label></p>
-      <p><label>Policy version <input value={form.policy} onChange={(e) => set({ policy: e.target.value })} /></label></p>
+      <p><label>Policy version (required) <input required value={form.policy} onChange={(e) => set({ policy: e.target.value })} /></label></p>
       <details><summary>Other fields (advanced)</summary>
         <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} className="app-w-full app-mono" /></label>
       </details>
-      <p><button disabled={busy} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void create()}>Create revision</button></p>
+      <p><button disabled={busy} {...(primary ? PRIMARY : {})} onClick={() => void create()}>Create revision</button></p>
       {region}
     </Panel>
   );

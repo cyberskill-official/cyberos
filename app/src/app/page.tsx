@@ -15,6 +15,7 @@ import { TeamLabel } from "@/ui/TeamLabel";
 import { FirstRun, type FirstRunProject, type SetupView } from "@/ui/FirstRun";
 import { NoticeSetting } from "@/ui/NoticeSetting";
 import { HELP_PART_WORDS, helpShows, listWords } from "@/ui/help";
+import { PRIMARY } from "@/ui/primary";
 
 type Resume = { projects: Array<Omit<FirstRunProject, "recent"> & { is_approver: boolean; waiting: Item[]; in_progress?: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
 // a last action in plain words, never the operation name the records keep (REQ-UI-05, AC-70); an operation not listed reads as a recorded action
@@ -26,6 +27,9 @@ const ACTIONS: Record<string, string> = {
   record_projection: "made a toolkit export", record_release: "recorded a release",
 };
 const actionPhrase = (op: string) => ACTIONS[op] ?? "recorded an action";
+
+/** The count line of "Your turn" (pr566 review L5). */
+const waitingWords = (n: number) => (n === 1 ? "1 item waits on you." : `${n} items wait on you.`);
 
 export default async function Home({ searchParams }: { searchParams?: Promise<{ signin?: string | string[]; signout?: string | string[] }> }) {
   const moduleOff = await offScreen("/"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
@@ -91,8 +95,10 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const listed = [...projects, ...resume.projects.filter((r) => !projects.some((p) => p.project_id === r.project_id))];
   const list = (items: GroupedItem[], primary = false) => <ul className="app-queue">{items.filter((w) => { const h = w.href ?? ADMIN_HREF[w.kind]; return !h || ok(h); }).map((w, i) => { const href = w.href ?? ADMIN_HREF[w.kind];
     // a decide or accept item shows the case its gate will apply, in the label's words (REQ-TEAM-06)
-    return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />{w.building ? <> <small>{w.building}</small></> : null}
-      {primary && i === 0 && href ? <> <Link href={href} className="cs-button" data-variant="primary" data-primary-action>{w.act}</Link></> : null}</li>; })}</ul>;
+    // the primary item's sentence is plain text: its button is the one link to the place (ux01-04 review, no repeated link)
+    const lead = primary && i === 0 && href;
+    return <li key={i}>{href && !lead ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />{w.building ? <> <small>{w.building}</small></> : null}
+      {primary && i === 0 && href ? <> <Link href={href} {...PRIMARY}>{w.act}</Link></> : null}</li>; })}</ul>;
   // a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1)
   return (<PageRead id={crypto.randomUUID()}>{frame}
     <main>
@@ -105,7 +111,8 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
       {rvError ? <p>Your work queue is unavailable right now{error || projectsOff ? "" : "; your projects are listed below"}.</p>
         : !first && groups["in progress"].length === 0 ? <p>Nothing waits on you and nothing is in progress.{projectsOff ? "" : " Your projects are listed below."}</p>
         : <>
-            <Panel title="Your turn">{first ? list(groups["your turn"], true) : <p>Nothing waits on you.</p>}</Panel>
+            {/* how many items wait on the person, as the old panel title said (pr566 review L5, ux01-04 review) */}
+            <Panel title="Your turn">{first ? <><p>{waitingWords(groups["your turn"].length)}</p>{list(groups["your turn"], true)}</> : <p>Nothing waits on you.</p>}</Panel>
             <Panel title="In progress">{groups["in progress"].length ? list(groups["in progress"]) : <p>No approved work waits for a delivery.</p>}</Panel>
           </>}
       {!rvError && groups["for your information"].length > 0 && <Panel title="For your information">{list(groups["for your information"])}</Panel>}

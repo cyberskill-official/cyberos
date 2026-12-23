@@ -3,6 +3,8 @@
 // Rendered as server markup of the real package page against the PGlite-backed harness, and posted through the real route.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 import { boot, as, state, serverMock, req, res, ctx } from "../api/_harness";
@@ -10,7 +12,8 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
-import { RevisionForm, draftToForm, contentToForm, formToContent, EMPTY_FORM } from "@/app/projects/[projectId]/packages/[packageId]/RevisionForm";
+import { RevisionForm, draftToForm, contentToForm, formToContent, EMPTY_FORM, POLICY_MISSING, formRefusal, withoutFromDraft } from "@/app/projects/[projectId]/packages/[packageId]/RevisionForm";
+import { refusalDetail, refusalSentence } from "@/ui/refusal";
 import { POST as revisionsPost } from "@/app/api/v1/packages/[packageId]/revisions/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -36,7 +39,7 @@ describe("package from a draft (T-PILOT01-01, AC-49)", () => {
     expect(stored.plan).toEqual({ text: "Add the zip route\nAdd the download button" });
     expect(stored.tasks).toEqual([{ id: "T-01", title: "Add the zip route", criteria: [] }, { id: "T-02", title: "Add the download button", criteria: [] }]);
     expect(stored.non_goals).toEqual(["No PDF export"]);
-    expect(stored.policy_version).toBe(EMPTY_FORM.policy);
+    expect(stored.policy_version).toBe("");   // the form gives no default policy version (decision Q8)
   });
 
   it("a form round-trips a predecessor's content, keeping fields the form does not show", () => {
@@ -105,5 +108,27 @@ describe("package from a draft (T-PILOT01-01, AC-49)", () => {
     expect(html).toMatch(/<input/);
     const outside = html.replace(/<label\b[^>]*>[\s\S]*?<\/label>/g, "").match(/<(input|select|textarea)\b[^>]*>/g) ?? [];
     expect(outside.filter((t) => !/aria-label="[^"]+"/.test(t))).toEqual([]);
+  });
+
+  it("the policy version starts empty and is required; an empty one is refused with a code (decision Q8, drill D6b)", () => {
+    expect(EMPTY_FORM.policy).toBe("");
+    expect(draftToForm(DRAFT).policy).toBe("");
+    const html = renderToStaticMarkup(createElement(RevisionForm, { projectId: "p", packageId: "k", currentApproved: null, revisions: [], drafts: [] }));
+    expect(html).toMatch(/Policy version \(required\) <input required="" value=""/);
+    expect(refusalSentence(POLICY_MISSING)).toBe("Policy version missing; name the policy version.");
+    expect(refusalDetail(POLICY_MISSING)).toBe("UNPROCESSABLE (422): policy version missing; name the policy version");
+    // the form's own check before it sends (N2 review L-1): an empty or blank policy version is refused, a named one is not
+    expect(formRefusal({ policy: "" })).toBe(POLICY_MISSING);
+    expect(formRefusal({ policy: "   " })).toBe(POLICY_MISSING);
+    expect(formRefusal({ policy: "CONST-SDD-001 v0.7" })).toBeNull();
+    expect(formRefusal(EMPTY_FORM)).toBe(POLICY_MISSING);
+  });
+  it("after the arrival fill, the address loses fromDraft only, so a reload does not fill again over the edits (ux01-05 review)", () => {
+    expect(withoutFromDraft("https://h.test/projects/p/packages/k?fromDraft=d1")).toBe("/projects/p/packages/k");
+    expect(withoutFromDraft("https://h.test/projects/p/packages/k?tab=work&fromDraft=d1#revise")).toBe("/projects/p/packages/k?tab=work#revise");
+    expect(withoutFromDraft("https://h.test/projects/p/packages/k?tab=work")).toBe("/projects/p/packages/k?tab=work");
+    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "RevisionForm.tsx"), "utf8");
+    const fill = src.slice(src.indexOf("const fillFromDraft"), src.indexOf("const filled = useRef"));
+    expect(fill).toMatch(/setForm\([\s\S]*window\.history\.replaceState\(window\.history\.state, "", withoutFromDraft\(window\.location\.href\)\)/);
   });
 });

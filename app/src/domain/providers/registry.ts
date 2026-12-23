@@ -8,6 +8,8 @@ import { anthropic } from "./anthropic";
  *  body, and the provider's answer into text, model, finish reason and usage. */
 export type CloudAdapter = {
   name: string; label: string; host: string; defaultEndpoint: string;
+  /** What every key of this provider looks like, beyond the general shape, and the rule in words (domain/keys.ts saveKey). */
+  keyShape: { pattern: RegExp; words: string };
   headers(key: string): Record<string, string>;
   buildBody(chat: { model: string; system: string; user: string; maxTokens: number }): Record<string, unknown>;
   readResponse(raw: unknown): { text: string | null; model: string | null; finishReason: string | null; usage: Record<string, number | null> };

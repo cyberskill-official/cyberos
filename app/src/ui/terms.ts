@@ -77,7 +77,8 @@ export const SHOWN_VALUE_ATTR = "data-shown-value";
 export const SHOWN_VALUES = ["pairing code", "command", "stale subject", "subject to approve", "subject to override", "subject to review", "package identifier"] as const;
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const wordOf = (r: string) => (r === "S" ? /(?<![\w.'’-])S(?![\w'’-])/ : new RegExp(`(?<![\\w-])${esc(r)}s?(?![\\w-])`, "i"));
+// the role letter "S" in its possessive form too ("S's approval"), as the other terms match their plural (ux01-02 review)
+const wordOf = (r: string) => (r === "S" ? /(?<![\w.'’-])S(?:['’]s)?(?![\w'’-])/ : new RegExp(`(?<![\\w-])${esc(r)}s?(?![\\w-])`, "i"));
 /** Replaced terms found in shown text, after removing the allowed shown forms that contain one (the gates' names and their
  *  buttons), without regard to case. Whole words, a plural included; the role letter "S" is matched case-sensitively. */
 export function replacedTerms(text: string, terms: Term[] = TERMS): string[] {

@@ -24,7 +24,7 @@ const node = (name: string, o: Record<string, unknown> = {}) => ({ name, isConne
 
 describe("M-1: the page keeps a live region that outlives the components acting in it", () => {
   it("the Shell renders a page-level status region and alert region before the page content", () => {
-    const html = renderToStaticMarkup(createElement(Shell, { crumbs: [{ label: "x" }], children: createElement("p", null, "content") }));
+    const html = renderToStaticMarkup(createElement(Shell, { trail: [{ href: "/x", label: "x" }], children: createElement("p", null, "content") }));
     expect(html).toMatch(/<div class="action-status" data-page-status="">.*role="status".*role="alert".*<\/div><p>content<\/p>/);
   });
 });

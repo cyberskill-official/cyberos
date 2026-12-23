@@ -4,7 +4,7 @@
 // declaration. Incompatible or unavailable adapters disable projections only — native work is unaffected.
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
-import { Panel, sha } from "@/ui/Shell";
+import { Panel, sha } from "@/ui/Panel";
 import { when } from "@/ui/ItemList";
 type Probe = { compatible: boolean; declaredVersion: string; supportedRange: string; reasons: string[]; adapterVersion: string | null } | null;
 type Cfg = { adapter: string; enabled: boolean; generation: number; declared: { version?: string; commit?: string }; probe: Probe; adapter_version: string | null; by?: string; at?: string };

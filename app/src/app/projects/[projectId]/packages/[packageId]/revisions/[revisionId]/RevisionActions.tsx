@@ -10,7 +10,7 @@ import { useState } from "react";
 import { api } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
-import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
+import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Panel";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
 import { Plain, refusal, ruleName } from "@/ui/refusal";
@@ -20,6 +20,8 @@ import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
 import type { TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
+import { verdictText } from "@/ui/verdict";
+import { PRIMARY } from "@/ui/primary";
 
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
@@ -49,6 +51,10 @@ export type RevisionView = {
 export const overrideProposed = (rule: string, subject: string, actId: string, on: "content" | "version" = "content") =>
   <>Override of {ruleName(rule)} proposed on {on} {sha(subject)}: it is recorded only after its statement of the risks is approved. <a href={`/god/acts/${actId}`}>Read and approve the statement</a>.</>;
 
+/** Findings of a review, one per line (T-PILOT01-03): each is numbered, so a blocking one can be resolved on its own (REQ-J03-06).
+ *  A line that only says there is none ("none", "None.", "-", "n/a") is no finding: the approver guide says to write none in an
+ *  empty section, and that word must not become an open finding (drill 2026-11-13, D6a). */
+export const findingLines = (t: string) => t.split("\n").map((x) => x.trim()).filter((x) => x && !/^(?:none|-|n\/a)\.?$/i.test(x));
 export function RevisionActions({ projectId, packageId, view: v, actorId, trace = null, projections = null }: { projectId: string; packageId: string; view: RevisionView; actorId: string;
   trace?: ReactNode; projections?: ReactNode }) {
   const rev = v.revision; const subject = rev.content_sha256;   // the digest this client loaded — cited on every decision
@@ -82,9 +88,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     downloadZip(`task-bundle-${r.data.export_id}`, r.data); s.say("Task bundle exported; its contents are listed above.", { refresh: true });
   });
-  // findings of a review, one per line (T-PILOT01-03): each is numbered, so a blocking one can be resolved on its own (REQ-J03-06)
-  const lines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
-  const reviewFindings = [...lines(blockingText).map((text) => ({ severity: "blocking", text })), ...lines(otherText).map((text) => ({ severity: "non_blocking", text }))];
+  const reviewFindings = [...findingLines(blockingText).map((text) => ({ severity: "blocking", text })), ...findingLines(otherText).map((text) => ({ severity: "non_blocking", text }))];
   // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083)
   const decides = v.is_approver || !!v.for_owner;
   // the members' controls: a GOD holder who is no member reads the screen only to record the owner's verdict
@@ -104,8 +108,6 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // a draft the approver contributed to with no review by another member needs the readiness condition and the review overridden,
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
-
-  const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
   // the first open blocking finding stops Gate 1 (REQ-J03-06), so to resolve it is the approver's primary act (REQ-J01-06, AC-66)
   const firstOpen = decides && decidable && rev.status === "ready"
@@ -121,7 +123,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   return (
     <>
       <Panel title="Before approval">
-      <section><h3>Readiness</h3><p>The checks add no gate.</p>
+      {/* the checks block Mark ready and are no gate of their own (REQ-J03-04); said so that the line does not read as a contradiction of the list (day walk P-1) */}
+      <section><h3>Readiness</h3><p>Mark ready needs every readiness check to pass. The checks are not a gate of their own.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
         {member && rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
@@ -150,12 +153,12 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
               <button {...(key === firstOpen ? PRIMARY : {})} disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, stateful: true, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
                 () => setResolutions((cur) => ({ ...cur, [key]: "" })))}>Resolve the finding</button></>}</li>; })}</ul>}</li>; })}</ul>
-        {canReview && <p>
-          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />{" "}
-          <br /><label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
-          <br /><label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label><br />
-          <button {...(!reviewedOnSubject ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: lines(blockingText).length } }, "Review recorded.",
-            () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></p>}
+        {canReview && <div className="app-fields">
+          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />
+          <label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
+          <label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label>
+          <button {...(!reviewedOnSubject ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
+            () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></div>}
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
       {(v.team_case === "one" || v.independent_reviews.length > 0) && <IndependentReviewForm projectId={projectId} kind="revision" subjectId={rev.id} subjectSha={subject}
@@ -166,7 +169,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         <p>The project approver&apos;s plan approval (Gate 1) of this exact content.</p>
 
         {v.decisions.length === 0 && <p>No plan approval (Gate 1) decision is recorded yet. The project approver decides on this exact content once it is ready.</p>}
-        <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
+        <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{verdictText(d.verdict)}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /><TeamLabel view={d.team_label} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.for_owner && decidable && <p>You act for the organization owner, who is the approver here. You record this verdict for the owner, and the decision names the owner and you.</p>}
         {decides && decidable && (
@@ -182,7 +185,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {rev.out_of_date && <p>This revision cannot be approved: it builds on a revision that is no longer the current approved one.
           To go on, make a new revision from the current approved revision on the <a href={`/projects/${projectId}/packages/${packageId}`}>package page</a>.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={reload} />}
-        {decided && <div><strong>Already decided:</strong> {decided.verdict} by <details className="app-inline-block"><summary>the recorded person</summary><code>{decided.actor_id}</code></details> at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
+        {decided && <div><strong>Already decided:</strong> {verdictText(decided.verdict)} by <details className="app-inline-block"><summary>the recorded person</summary><code>{decided.actor_id}</code></details> at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
       </Panel>
       {(rev.status === "approved" || projections) && <Panel title="Exports">
         {rev.status === "approved" && <>

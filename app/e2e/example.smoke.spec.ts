@@ -23,6 +23,9 @@ const counts = async () => Object.fromEntries(await Promise.all(TABLES.map(async
   return [t, error ? "unreadable" : (data ?? []).length] as const;
 })));
 
+// this smoke signs in as its own waiting person and admits them after it, so J-01 still admits the last waiting person (open low 8)
+test.afterEach(async ({ harness }) => { await harness.admitIfWaiting("example"); });
+
 test("example signed out, from the waiting statement, every stage for every role, GET only, nothing written", async ({ page, harness }) => {
   test.setTimeout(300_000);
   await harness.people("approver"); await harness.signOut();
@@ -31,7 +34,7 @@ test("example signed out, from the waiting statement, every stage for every role
   await expect(page.getByText("Example, not a record")).toHaveCount(0);
 
   // a person not admitted: My work's waiting statement, Help, the journey's link to the example
-  await harness.signInAs("pending");
+  await harness.signInAs("example");
   await page.goto("/");
   await page.locator("[data-purpose]").getByRole("link", { name: "Help" }).click();
   await page.locator("#stage-plan-approval").getByRole("link", { name: "See the example at this stage" }).click();

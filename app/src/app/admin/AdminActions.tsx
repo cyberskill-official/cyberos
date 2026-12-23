@@ -11,6 +11,7 @@ import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
 import type { DirectionTokenView } from "@/domain/godActs";
 import { IDENTITY_PURPOSES, type IdentityPurpose } from "@/domain/agents";
+import { PRIMARY } from "@/ui/primary";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -26,7 +27,7 @@ export function AdmissionList({ pending, primary = false }: { pending: Array<{ u
   return (
     <div>
       <ul>{pending.map((u, i) => <li key={u.user_id}>{u.email} <small>{u.ended ? `admission ended ${u.ended}` : `signed in ${u.signedIn}`}</small>{" "}
-        <button aria-label={u.ended ? `Admit ${u.email} again` : `Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run({ url: "/api/v1/admin/users", stateful: true, body: { userId: u.user_id, email: u.email } }, `${u.email} admitted.`)}>{u.ended ? "Admit this person again" : "Admit this person"}</button></li>)}</ul>
+        <button aria-label={u.ended ? `Admit ${u.email} again` : `Admit ${u.email}`} {...(primary && i === 0 ? PRIMARY : {})} disabled={busy} onClick={() => void run({ url: "/api/v1/admin/users", stateful: true, body: { userId: u.user_id, email: u.email } }, `${u.email} admitted.`)}>{u.ended ? "Admit this person again" : "Admit this person"}</button></li>)}</ul>
       {region}
     </div>
   );
@@ -306,15 +307,17 @@ export function removalText(member: string, project: string, isReviewer: boolean
  *  side. A removal is stated and confirmed too. Each trigger stays where it is (aria-expanded), focus moves into the form when it
  *  opens and back to the trigger on Cancel (DEC-146). Every request goes through the shared action hook with the { url, body }
  *  form, so one request id per intent (DEC-248 clause 5). */
-export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members, team, viewerId = "" }: {
+export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members, team, viewerId = "", initialOpen = null }: {
   projectId: string; name: string; approverId: string; reviewerId: string; users: AdminUser[]; members: Array<{ user_id: string; email: string }>;
   /** the server's statement of who counts (project_team_case, 0129): read, never derived here (DEC-248 clause 2) */
   team?: { counted: number; case: string; full_separation_required: boolean; packages: unknown[] };
   /** who is looking: only the project's approver adds members on its page, so only they get the link there */
   viewerId?: string;
+  /** the form open at the first render (a test renders the removal step this way: w1f1 review L3); else none */
+  initialOpen?: null | "approver" | "reviewer" | { remove: string };
 }) {
   const { run, region, busy } = useAdminAction();
-  const [open, setOpen] = useState<null | "approver" | "reviewer" | { remove: string }>(null);
+  const [open, setOpen] = useState<null | "approver" | "reviewer" | { remove: string }>(initialOpen);
   const [pick, setPick] = useState("");
   const triggers = useRef<Record<string, HTMLButtonElement | null>>({});
   const emailOf = (id: string) => users.find((u) => u.user_id === id)?.email ?? members.find((m) => m.user_id === id)?.email ?? null;
@@ -392,18 +395,52 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
   );
 }
 
+/** The confirmation step of recovery as a rule (dist01-ev7-02; N2 review L-2): what each control does to the step, and whether it
+ *  sends the request. Only Confirm sends; Start only opens or closes the step; Cancel and a changed reason close it. */
+export type RecoveryEvent = "start" | "confirm" | "cancel" | "edit";
+export function recoveryStep(asking: boolean, e: RecoveryEvent): { asking: boolean; send: boolean } {
+  if (e === "start") return { asking: !asking, send: false };
+  if (e === "confirm") return { asking: false, send: asking };
+  return { asking: false, send: false };
+}
+/** Where focus goes after a control of the step (review L-1 of N2): to the statement when the step opens, back to Start when Cancel
+ *  closes it; elsewhere it stays (Confirm moves it to the result through the action region). */
+export function recoveryFocus(asking: boolean, e: RecoveryEvent): "statement" | "start" | null {
+  const n = recoveryStep(asking, e);
+  return n.asking && !asking ? "statement" : e === "cancel" && asking ? "start" : null;
+}
+
+/** The step before recovery starts (dist01-ev7-02): what starting it does, then Confirm or Cancel. */
+export function RecoveryConfirm({ reason, busy, onConfirm, onCancel }: { reason: string; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  // the statement takes focus when the step opens, so a keyboard or screen reader user reads it first (review L-1 of N2)
+  const text = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { text.current?.focus(); }, []);
+  return <div role="group" aria-label="Confirm the start of recovery" id="recovery-confirm">
+    <p id="recovery-confirm-text" tabIndex={-1} ref={text}>Recovery makes the system read-only for every person. The system refuses each write until you end recovery. Every page shows your reason: {reason}</p>
+    <button aria-describedby="recovery-confirm-text" disabled={busy} onClick={onConfirm}>Confirm: start recovery</button>{" "}
+    <button disabled={busy} onClick={onCancel}>Cancel</button>
+  </div>;
+}
+
 /** S starts or ends recovery (spec section 13 "Recovery in progress", DEC-126): while it runs every write is refused and every
- *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. */
+ *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. Starting it has a
+ *  confirmation step (dist01-ev7-02). */
 export function MaintenanceControl({ active }: { active: boolean }) {
-  const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState("");
-  const send = (on: boolean) => void run({ url: "/api/v1/admin/maintenance", stateful: true, body: { active: on, reason: reason.trim() || null } }, on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) setReason(""); });
+  const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState(""); const [asking, setAsking] = useState(false);
+  const start = useRef<HTMLButtonElement>(null);
+  const step = (e: RecoveryEvent) => {
+    const n = recoveryStep(asking, e); setAsking(n.asking); if (n.send) send(true);
+    if (recoveryFocus(asking, e) === "start") start.current?.focus();   // Cancel gives focus back to Start (the statement focuses itself)
+  };
+  const send = (on: boolean) => void run({ url: "/api/v1/admin/maintenance", stateful: true, body: { active: on, reason: reason.trim() || null } }, on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) { setReason(""); setAsking(false); } });
   return (
     <div>
-      <input aria-label={active ? "Note on ending recovery" : "Recovery reason"} value={reason} onChange={(e) => setReason(e.target.value)}
+      <input aria-label={active ? "Note on ending recovery" : "Recovery reason"} value={reason} onChange={(e) => { setReason(e.target.value); step("edit"); }}
         placeholder={active ? "note (optional, kept in the history)" : "reason (shown to every user)"} />{" "}
       {active
         ? <button disabled={busy} onClick={() => send(false)}>End recovery</button>
-        : <button disabled={busy || !reason.trim()} onClick={() => send(true)}>Start recovery (read-only)</button>}
+        : <button ref={start} aria-expanded={asking} aria-controls="recovery-confirm" disabled={busy || !reason.trim()} onClick={() => step("start")}>Start recovery (read-only)</button>}
+      {!active && asking && reason.trim() && <RecoveryConfirm reason={reason.trim()} busy={busy} onConfirm={() => step("confirm")} onCancel={() => step("cancel")} />}
       {region}
     </div>
   );

@@ -97,6 +97,22 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     expect(src).toMatch(/if \(n === TURN_OFF\) return null;/);
     expect(src).toMatch(/document\.title = n === TURN_OFF \|\| n === TURN_SIGNED_OUT \? TITLE : titleFor\(n\);/);
   });
+  // N2 review L-4: after an off answer a new server render shows a number; the next failed read then shows "not known", since the
+  // guard reads what the screen shows, not the last answer
+  it("off, then a new render shows a number: a failed read after it is handed on, not dropped", async () => {
+    vi.useFakeTimers();
+    try {
+      const doc = fakeDoc(); const answers: TurnRead[] = [TURN_OFF, null]; const read = vi.fn(async () => answers.shift()!);
+      let screen: TurnRead = 2; const seen: TurnRead[] = [];
+      const stop = startTurnRefresh({ doc, read, set: (n) => { seen.push(n); screen = n; }, shown: () => screen });
+      await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS);
+      expect(seen).toEqual([TURN_OFF]);
+      screen = 4;   // the new server render
+      await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS);
+      expect(seen).toEqual([TURN_OFF, null]);
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
   // review round 10, M1 (REQ-DAY-04): SDD switched on again while the page is open shows the count again without a reload
   it("polling continues after TURN_OFF, and a later number shows the count again", async () => {
     vi.useFakeTimers();
@@ -109,9 +125,24 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     expect(shown[1]).toBe(""); expect(shown[2]).toBe("");
     expect(shown[3]).toMatch(/<span class="app-turn-count" data-turn-count="5"[^>]*>5<\/span>/);
     stop();
-    // a fresh server-rendered number is not lost to useState's first value
+  });
+  // review round 11, L-c (mod01-off-unread): off, then a failed read, keeps the count hidden; a later number shows it again
+  it("after TURN_OFF a failed read does not show not known; the next number shows the count", async () => {
+    vi.useFakeTimers();
+    const doc = fakeDoc(); const answers: TurnRead[] = [3, null, TURN_OFF, null, null, 5, null]; const read = vi.fn(async () => answers.shift()!); const seen: TurnRead[] = [];
+    const stop = startTurnRefresh({ doc, read, set: (n) => { seen.push(n); } });
+    await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS * 7);
+    expect(read).toHaveBeenCalledTimes(7);
+    expect(seen).toEqual([3, null, TURN_OFF, 5, null]);   // a failed read before off still shows not known
+    stop();
+  });
+  // review round 11, L-b (mod01-turncount-token): each server render replaces the shown number, also an equal one
+  it("each server render gives the part a new token, and the number of that render replaces the shown one", () => {
     const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
-    expect(src).toMatch(/if \(initial !== shownInitial\) \{ setShownInitial\(initial\); setN\(initial\); \}/);
+    expect(src).toMatch(/const render = rendered \?\? String\(initial\);/);
+    expect(src).toMatch(/if \(render !== shownRender\) \{ setShownRender\(render\); setN\(initial\); \}/);
+    const shell = readFileSync(new URL("../../src/ui/Shell.tsx", import.meta.url), "utf8");
+    expect(shell).toMatch(/<TurnCount initial=\{admitted \? count : 0\} poll=\{admitted\} rendered=\{globalThis\.crypto\.randomUUID\(\)\} \/>/);
   });
   it("a person not yet admitted: the frame asks nothing; the part stores nothing in the browser", () => {
     const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");

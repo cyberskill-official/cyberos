@@ -204,9 +204,17 @@ export const turnCount = (v: QueueView): number => groupQueue(v, () => "")["your
 export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "my-ai-keys" | "organization"
   | "statement"   // the statement of the risks of an override act (/god/acts/:actId; revision v0.26.8)
   | "my-account";   // the person's own direction tokens (/account; spec section 13, SPEC v0.27; review of 7977ca3a9, M-2)
+/** Each screen of the table in words, as help names it (a screen added to `Screen` must be named here: the type says so). */
+export const SCREEN_WORDS: Record<Screen, string> = {
+  "sign-in": "Sign in", "my-work": "My work", project: "Project", draft: "Draft", discovery: "Discovery", package: "Package",
+  revision: "Revision", submit: "Submit a delivery", delivery: "Delivery", capabilities: "Capabilities and releases", coverage: "Coverage",
+  "my-workstation": "My workstation", "my-ai-keys": "My AI keys", organization: "Organization", statement: "Statement of the risks",
+  "my-account": "My account",
+};
 export type Viewer = "anyone" | "member" | "project approver" | "evidence reviewer" | "submitter" | "organization owner" | "approver of the act";
 /** Per screen, viewer and state, the one act marked primary; `null` where the viewer has none in that state. */
-export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: string; action: string | null }> = [
+export type PrimaryRow = { screen: Screen; viewer: Viewer; when: string; action: string | null };
+export const PRIMARY_ACTIONS: PrimaryRow[] = [
   { screen: "sign-in", viewer: "anyone", when: "signed out", action: "Sign in" },
   { screen: "my-work", viewer: "member", when: "an item waits in your turn", action: "Open the first item of your turn" },
   { screen: "my-work", viewer: "member", when: "nothing waits", action: null },
@@ -220,7 +228,7 @@ export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: stri
   { screen: "discovery", viewer: "member", when: "a question is open", action: "Record answer" },
   // ponytail: a question and a proposal open at once share the screen, so the queue's proposal item lands behind the answer
   { screen: "discovery", viewer: "member", when: "no question is open, a proposal waits", action: "Apply to draft, else load the newest AI proposal, else discard the first" },
-  { screen: "package", viewer: "member", when: "the stage's actor", action: "The stage's action (STAGES)" },
+  { screen: "package", viewer: "member", when: "the stage's actor", action: "The next step of the stage, as the list of stages says" },
   { screen: "package", viewer: "member", when: "another person takes the next step", action: null },
   { screen: "package", viewer: "project approver", when: "external work is paused, on the Work tab", action: "Resume external work" },
   { screen: "revision", viewer: "member", when: "draft", action: "Mark ready for plan approval" },
@@ -253,6 +261,15 @@ export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: stri
   // My account (spec section 13, REQ-GOD-09): the revoke control of the person's first valid direction token
   { screen: "my-account", viewer: "member", when: "one of your direction tokens is valid", action: "Revoke the first valid token" },
   { screen: "my-account", viewer: "member", when: "none of your direction tokens is valid", action: null },
+];
+/** Acts of a role that no screen marks primary, and that help must name with the role (REQ-DAY-07; review of N2b, L-5): the screen,
+ *  the viewer, the act in words, and the words of each control of the act. tests/ui/roles compares the controls with the screens. */
+export type OtherAct = { screen: Screen; viewer: Viewer; action: string; controls: string[] };
+export const OTHER_ACTS: OtherAct[] = [
+  { screen: "organization", viewer: "organization owner", action: "Create a project and choose its approver", controls: ["Create project", "Appoint approver"] },
+  { screen: "organization", viewer: "organization owner", action: "Designate the evidence reviewer", controls: ["Designate evidence reviewer"] },
+  { screen: "project", viewer: "project approver", action: "Add or remove members and pause AI assistance", controls: ["Add member", "Remove from project", "Pause AI"] },
+  { screen: "package", viewer: "project approver", action: "Pause external work", controls: ["Pause external work"] },
 ];
 /** The declared act for this screen, viewer and state, or null; throws when the table declares no such row. */
 export function primaryAction(screen: Screen, viewer: Viewer, when: string): string | null {

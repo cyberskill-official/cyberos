@@ -41,6 +41,7 @@ import { DiagnosticsError, diagnose, diagnosticsText, parseUpgradeReport } from 
 import { blobStore, installationIdentity } from "./god-anchor.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
 import { PreflightError, RELEASE_NAME, ambientRefusals, compareMigrations, preflight, releaseName } from "./preflight.mjs";
+import { refusal } from "./refusals.mjs";
 import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "./report.mjs";
 import { SignatureError, pinnedSigner } from "./signature.mjs";
 import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
@@ -278,7 +279,7 @@ export async function main(argv, io = {}) {
     }
     if (opts.mode === "upgrade") {   // authorization names the target; the backup goes to a new directory
       // the exact build: a candidate is named with its number, and no candidate stands for its release (DEC-247)
-      if (opts.target !== releaseName(release.manifest)) throw new PreflightError(`--target ${opts.target} is not this release (sdd ${releaseName(release.manifest)}); name the release you mean to install`);
+      if (opts.target !== releaseName(release.manifest)) throw new PreflightError(refusal("target_not_release", `--target ${opts.target}, archive sdd ${releaseName(release.manifest)}`));
       if (!opts.resume) {   // a resume takes no backup: the first run's --backup may be named again
         if (existsSync(opts.backup)) throw new PreflightError(`${opts.backup} already exists; the backup goes to a new directory`);
         try { accessSync(dirname(resolvePath(opts.backup)), fsConstants.W_OK); }
@@ -366,7 +367,7 @@ export async function main(argv, io = {}) {
     // (5) apply, (6) verify, (7) report
     const startedAt = new Date().toISOString();
     let steps = [], checks = [], outcome, extra = {}, done, unconfirmed = null;
-    const world = { release, values, catalog, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env };
+    const world = { release, values, catalog, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env, ...(io.wait ? { wait: io.wait } : {}) };
     if (opts.mode === "upgrade") {
       const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, resume: opts.resume ?? null, entitlement });
       ({ steps, checks, outcome } = r);
@@ -398,7 +399,7 @@ export async function main(argv, io = {}) {
       }
       if (outcome === "installed") {   // (5b) the application build, only onto a verified database
         try {
-          const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, ambient: env, log: out });
+          const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, ambient: env, log: out, ...(io.wait ? { wait: io.wait } : {}) });
           steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: new Date().toISOString() });
         } catch (e) {
           if (!(e instanceof DeployError)) throw e;

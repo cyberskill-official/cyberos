@@ -32,4 +32,14 @@ describe("S's removal control on the Organization screen (AC-82)", () => {
     expect(panel).toMatch(/const \{ run, region, busy \} = useAdminAction\(\)/);
     expect(panel).toContain('run({ url: `/api/v1/projects/${projectId}/members/${m.user_id}`, stateful: true, body: {}, method: "DELETE", idIn: "query" }');   // the intent form (T-STATE02-02)
   });
+  // w1f1 review L3: the removal step was tested only as source; it is rendered here with the step open
+  it("an open removal states the removal, then offers the named Remove and a Cancel; the destructive button does not take focus", () => {
+    const open = renderToStaticMarkup(createElement(ProjectRoles, { projectId: "p1", name: "Alpha", approverId: "u2", reviewerId: "", users,
+      members: [{ user_id: "u2", email: "person2@example.test" }, { user_id: "u3", email: "person3@example.test" }], initialOpen: { remove: "u3" } }));
+    expect(open).toMatch(/<button[^>]*aria-label="Remove from project: person3@example.test \(Alpha\)" aria-expanded="true"[^>]*>Remove from project<\/button>/);
+    expect(open).toMatch(/<span id="removal-p1-u3" tabindex="-1">[^<]*person3@example.test[^<]*<\/span>/);
+    expect(open).toMatch(/<button aria-label="Remove person3@example.test from Alpha" aria-describedby="removal-p1-u3"[^>]*>Remove person3@example.test<\/button> <button>Cancel<\/button>/);
+    expect(open).not.toMatch(/<button[^>]*autofocus[^>]*>Remove person3/i);
+    expect(html).not.toContain('id="removal-p1-u3"');   // closed by default
+  });
 });

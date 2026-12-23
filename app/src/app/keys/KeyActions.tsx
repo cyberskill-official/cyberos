@@ -3,8 +3,7 @@ import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import type { SlotState } from "@/domain/keys";
-
-const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
+import { PRIMARY } from "@/ui/primary";
 
 /** The person's own key for one cloud profile (T-KEYS01-03; REQ-KEY-03, REQ-KEY-08; ADR-010 point 3): typed into a password field
  *  with autocomplete off and cleared as it is sent, saved or replaced only where member keys are allowed (`allowed`), removed

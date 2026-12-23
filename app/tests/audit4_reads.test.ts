@@ -39,6 +39,14 @@ describe("REC-AUDIT-005 H11 the spend cap reaches no account that is not admitte
       .filter((f) => /\.tsx?$/.test(f) && /allowance_status|allowanceStatus/.test(readFileSync(join(src, f), "utf8")));
     expect(users).toEqual([]);
   });
+  // sm-batch-a review: the two cases above already passed before the fix; this one did not. The route that served the cap to any
+  // signed-in account (api/v1/allowance) is gone, and no route path names the allowance
+  it("no API route serves the allowance: the route that the fix removed is not there", () => {
+    const api = join(__dirname, "..", "src", "app", "api");
+    const routes = (readdirSync(api, { recursive: true }) as string[]).filter((f) => /(^|[/\\])route\.ts$/.test(f));
+    expect(routes.length).toBeGreaterThan(20);
+    expect(routes.filter((f) => /allowance/i.test(f))).toEqual([]);
+  });
   it("and a session cannot call the function itself", async () => {
     await asUser(db, U.pending, async () => {
       await expect(db.query(`select allowance_status()`)).rejects.toThrow(/permission denied/);

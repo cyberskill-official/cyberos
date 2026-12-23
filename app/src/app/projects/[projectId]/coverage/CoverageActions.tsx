@@ -2,7 +2,8 @@
 import { useId, useState } from "react";
 import { CLASSES } from "@/domain/source";
 import { useAction } from "@/ui/announce";
-import { Panel } from "@/ui/Shell";
+import { Panel } from "@/ui/Panel";
+import { PRIMARY } from "@/ui/primary";
 type Current = { unit: string; classification: string; eligibility: string };
 /** The version a re-record starts from: the unit's current classification and eligibility, so a member editing a generated unit's
  *  rationale keeps it generated instead of taking it out of generated scope, which only the approver may (REQ-SRC-08). */
@@ -27,7 +28,7 @@ export function CoverageActions({ projectId, units, isApprover, primary = false 
         <select aria-label="Eligibility" value={elig} onChange={(e) => setElig(e.target.value)}>{["eligible", "ineligible", "retired", "unavailable"].map((c) => <option key={c}>{c}</option>)}</select></p>
       {options.length === 1 && <p><small>This unit is generated; only the approver takes a unit out of generated scope.</small></p>}
       <div><input aria-label="Rationale" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="rationale" className="app-w-md" />{" "}
-        <button disabled={busy || !unit.trim() || !why.trim()} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void run({ url: `/api/v1/projects/${projectId}/coverage`, body: { unit, classification: cls, rationale: why, eligibility: elig } }, "Recorded.",
+        <button disabled={busy || !unit.trim() || !why.trim()} {...(primary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/projects/${projectId}/coverage`, body: { unit, classification: cls, rationale: why, eligibility: elig } }, "Recorded.",
           { onOk: () => { setUnit(""); setWhy(""); } })}>Record the unit</button></div>
       {region}
     </Panel>

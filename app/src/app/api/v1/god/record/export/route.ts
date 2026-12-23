@@ -7,7 +7,7 @@
 // a refused caller causes no read of the store (security review S2). The store is read afresh on every export (no cache), so the
 // manifest's check is against the newest backup at that time. Nothing is stored: it reads.
 import { NextResponse } from "next/server";
-import { runtimeEnv } from "@/config/installation";
+import { supabaseOrigin } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
 import { installationIdentity, exportGodRecord, godAnchor, requireGodRecordExportRight } from "@/ops/godRecord";
@@ -18,7 +18,7 @@ export const GET = (req: Request) => handle(req, async () => {
   const db = transitionClient();
   await requireGodRecordExportRight(db, actorId);   // the right first, the anchor only after it (S2)
   const configured = mirrorConfigured();
-  const anchor = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? installationIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null);
+  const anchor = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? installationIdentity(supabaseOrigin()) : null);
   const r = await exportGodRecord(db, { actorId, anchor });
   return NextResponse.json(r, { headers: { "content-disposition": `attachment; filename="god-record-${r.export_id}.json"`, "cache-control": "no-store" } });
 });

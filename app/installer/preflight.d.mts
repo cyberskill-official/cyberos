@@ -12,7 +12,7 @@ export declare function ambientRefusals(env: Record<string, string | undefined>)
 export declare function checkTools(run: ToolRun, nodeVersion?: string): void;
 export declare function pathRefusal(path: string): string | null;
 export declare function resolveLink(name: string, links: Map<string, string>, files: Set<string>): string;
-export declare function readArchive(archive: Uint8Array): { files: Map<string, Buffer>; links: Map<string, string> };
+export declare function readArchive(archive: Uint8Array, bounds?: { maxMember?: number; maxArchive?: number }): { files: Map<string, Buffer>; links: Map<string, string> };
 export declare function verifyRelease(archive: Uint8Array, signature: Uint8Array | string, signer: string): { manifest: Manifest; files: Map<string, Buffer>; links: Map<string, string> };
 export declare function releaseName(manifest: Manifest): string;
 export declare const RELEASE_NAME: RegExp;

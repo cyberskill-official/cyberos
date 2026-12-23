@@ -111,7 +111,11 @@ describe("work-queue kinds (REQ-J01-06)", () => {
 
 describe("primary actions (REQ-UI-04)", () => {
   it("every screen is declared, and a lookup outside the table throws", () => {
-    const screens: Screen[] = ["sign-in", "my-work", "project", "draft", "package", "revision", "submit", "delivery", "capabilities", "coverage", "my-workstation", "organization", "statement", "my-account"];
+    // every member of Screen, so the compiler names a screen added to the type and not to this list (ux01-evidence-nb2 NB-6:
+    // "discovery" and "my-ai-keys" were missing)
+    const every: Record<Screen, true> = { "sign-in": true, "my-work": true, project: true, draft: true, discovery: true, package: true, revision: true,
+      submit: true, delivery: true, capabilities: true, coverage: true, "my-workstation": true, "my-ai-keys": true, organization: true, statement: true, "my-account": true };
+    const screens = Object.keys(every) as Screen[];
     expect(screens.filter((s) => !PRIMARY_ACTIONS.some((r) => r.screen === s))).toEqual([]);
     expect(primaryAction("organization", "organization owner", "nobody waits")).toBeNull();
     expect(primaryAction("revision", "project approver", "ready")).toBe("Approve this plan");

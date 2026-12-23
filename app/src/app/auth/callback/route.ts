@@ -87,7 +87,13 @@ export async function GET(req: Request) {
     else if (!(r.reason === "god:not_owner" && r.cause === "closed")) {
       console.error(`auth/callback: first-owner step refused: ${r.reason}${r.reason === "god:not_owner" ? ` (${r.cause})` : ""}`);
     }
-  } catch (e) { console.error("auth/callback: first-owner step failed:", (e as Error).message); }
+  } catch (e) {
+    console.error("auth/callback: first-owner step failed:", (e as Error).message);
+    // The database can commit the admission although its answer is lost. The next sign-in then answers "closed" and lands on "/".
+    // Nothing tells the person that they are S. Read the role one more time. S lands on the admin page (pr364-review-lows N10).
+    try { if ((await service.rpc("is_org_admin", { p_user: data.user.id })).data === true) landing = "/admin"; }
+    catch { console.error("auth/callback: owner read after a failed first-owner step failed"); }
+  }
   if (wellFormed(parseCookieHeader(req.headers.get("cookie")).find((c) => c.name === SHELL_CHALLENGE_COOKIE)?.value)) landing = "/auth/shell/finish";
   await markUsed(binding);
   return withCookies(NextResponse.redirect(`${url.origin}${landing}`));

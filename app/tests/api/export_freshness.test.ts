@@ -11,7 +11,11 @@ import { boot, state, serverMock, authEnv, req, res, SUPA } from "./_harness";
 import { U } from "../db";
 
 vi.mock("@/db/server", () => serverMock());
-import { GET as health } from "@/app/api/v1/health/route";
+import { GET as healthRoute } from "@/app/api/v1/health/route";
+import { forgetPublicProbe } from "@/ops/health";
+// the public probe keeps a result for 15 s (pr348-review-lows L-5); these tests change a check's state between calls, so each
+// call starts with no kept result
+const health = (r: Request) => { forgetPublicProbe(); return healthRoute(r); };
 import { GET as healthCheck } from "@/app/api/v1/ops/health-check/route";
 
 const SECRET = ["freshness", "test", "bearer", "value"].join("-");   // built at runtime: no key-like literal in the source
