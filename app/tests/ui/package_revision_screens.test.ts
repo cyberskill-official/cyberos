@@ -11,7 +11,7 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
-import { QUEUE_KINDS, STAGES, groupQueue, type QueueView } from "@/ui/steps";
+import { QUEUE_KINDS, STAGES, groupQueue, primaryAction, type QueueView } from "@/ui/steps";
 import { REVISION_STATUSES, revisionStatusText, type RevisionStatus } from "@/ui/revisionStatus";
 import { wordingProblems } from "../../e2e/support/wording";
 
@@ -233,10 +233,11 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
     if (open > 0 && person !== U.demo && person !== OTHER) expect(answer).toContain(`[C-10]`);
     const queue = groupQueue(await q("resume_view", [U.stephen]) as QueueView, () => "")["your turn"].filter((x) => x.href?.endsWith(`/revisions/${r.id}`) && (x.kind === "blocked" || x.kind === "decide"));
     expect(queue.map((x) => x.kind)).toEqual([open > 0 ? "blocked" : "decide"]);
+    expect(primaries(html).length, "at most one primary mark").toBeLessThanOrEqual(1);
     return { primary: primaries(html), ask: /<p>(\d+ unresolved blocking[^<]*)<\/p>/.exec(html)?.[1] ?? null, resolves: html.split(">Resolve the finding</button>").length - 1 };
   };
-  const ask = (n: number) => n === 1 ? "1 unresolved blocking finding stops this plan approval: ask the project approver or the member who raised it to resolve it."
-    : `${n} unresolved blocking findings stop this plan approval: ask the project approver or the member who raised each finding to resolve it.`;
+  const ask = (n: number, raiserHere = true) => (n === 1 ? "1 unresolved blocking finding stops this plan approval: ask the project approver" + (raiserHere ? " or the member who raised it" : "") + " to resolve it."
+    : `${n} unresolved blocking findings stop this plan approval: ask the project approver to resolve each finding` + (raiserHere ? ", or a member who raised one to resolve that one." : "."));
 
   it("two open findings: a GOD holder who is not the approver sees no primary act, and one sentence says who resolves them", async () => {
     const r = await ready("Two open"); const rv = await review(r, two);
@@ -245,9 +246,10 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
     // another member reads the same sentence, and the server refuses that person for the reason that it gives
     expect(await screen(r, OTHER, 2)).toEqual({ primary: [], ask: ask(2), resolves: 0 });
     await expect(q("resolve_review_finding", [rv, 1, "tests added", OTHER, rid()])).rejects.toThrow(/only the approver or the member who raised a finding resolves it/);
-    // the approver resolves the first one; the person who raised them can resolve each, and gives no verdict
+    // the first one is the primary act of the approver, and of the person who raised them, who gives no verdict (REQ-UI-03 (3))
     expect(await screen(r, U.stephen, 2)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 2 });
-    expect(await screen(r, U.demo, 2)).toEqual({ primary: [], ask: null, resolves: 2 });
+    expect(await screen(r, U.demo, 2)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 2 });
+    expect(primaryAction("revision", "member", "ready, a blocking finding that you raised is open")).toBe("Resolve the finding");
     await q("resolve_review_finding", [rv, 1, "tests added", U.demo, rid()]);
     expect(await screen(r, U.outsider, 1)).toEqual({ primary: [], ask: ask(1), resolves: 0 });
     await q("resolve_review_finding", [rv, 2, "plan added", U.stephen, rid()]);
@@ -268,6 +270,45 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
     const rv = await review(r, [two[0]], FORMER);
     await q("remove_member", [state.project, FORMER, U.stephen, rid()]);
     await expect(q("resolve_review_finding", [rv, 1, "tests added", FORMER, rid()])).rejects.toThrow(/C-06-membership/);
-    expect(await screen(r, FORMER, 1)).toEqual({ primary: [], ask: ask(1), resolves: 0 });
+    // the sentence names no person who left: only the approver can resolve this one
+    for (const person of [FORMER, U.outsider, OTHER]) expect(await screen(r, person, 1)).toEqual({ primary: [], ask: ask(1, false), resolves: 0 });
+    // a second finding, by a current member: each part of the sentence is true, and the member resolves their own finding only
+    const own = await review(r, [two[1]]);
+    expect(await screen(r, U.outsider, 2)).toEqual({ primary: [], ask: ask(2), resolves: 0 });
+    expect(await screen(r, U.demo, 2)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 1 });
+    await q("resolve_review_finding", [own, 1, "plan added", U.demo, rid()]);
+    expect(await screen(r, U.demo, 1)).toEqual({ primary: [], ask: ask(1, false), resolves: 0 });
+  });
+
+  it("two findings of a person who left: the sentence names the approver only", async () => {
+    const r = await ready("Two of a former member");
+    await q("add_member", [state.project, FORMER, U.stephen, rid()]);
+    await review(r, two, FORMER);
+    await q("remove_member", [state.project, FORMER, U.stephen, rid()]);
+    expect(await screen(r, U.outsider, 2)).toEqual({ primary: [], ask: ask(2, false), resolves: 0 });
+  });
+
+  it("a GOD holder who is a member and can record the verdict has one primary mark, Approve, also with no review recorded", async () => {
+    const r = await ready("Holder and member");
+    await db().query(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [OTHER, U.stephen]);
+    expect(await screen(r, OTHER, 0)).toEqual({ primary: [expect.stringMatching(APPROVE)], ask: null, resolves: 0 });
+    await review(r, [two[0]], OTHER);
+    expect(await screen(r, OTHER, 1)).toEqual({ primary: ["Resolve the finding"], ask: null, resolves: 1 });
+  });
+
+  it("an out-of-date revision: the person who raised a finding has no primary mark on it", async () => {
+    const r = await ready("Out of date"); await review(r, [two[0]]);
+    const newer = await q("create_revision", [r.pkg, null, content, U.demo, rid()]);
+    await q("declare_contribution", [newer.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await q("mark_ready", [newer.revision_id, newer.content_sha256, U.demo, rid()]);
+    await q("gate1_approve", [newer.revision_id, newer.content_sha256, U.stephen, rid(), null]);
+    expect((await q("revision_view", [r.id, U.demo])).revision).toMatchObject({ out_of_date: true, status: "ready" });
+    for (const person of [U.demo, U.stephen, U.outsider]) {
+      as(person);
+      const html = renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: r.pkg, revisionId: r.id }) }));
+      expect(primaries(html)).toEqual([]);
+      expect(html).not.toContain("unresolved blocking");
+      expect(html).toContain("This revision cannot be approved");
+    }
   });
 });

@@ -113,11 +113,14 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // of unresolved_blocking_findings, which gate1_approve calls. The view gives no count yet (revision-view-blocking-count)
   const resolvable = (f: { can_resolve: boolean; resolution: unknown }) => !f.resolution && f.can_resolve && member;   // resolve_review_finding refuses a person who is no member
   const openBlocking = v.reviews.filter((r) => r.subject_sha256 === subject)
-    .flatMap((r) => r.items.filter((f) => f.severity === "blocking" && !f.resolution).map((f) => ({ key: `${r.id}:${f.seq}`, mine: resolvable(f) })));
-  // the first one that this person can resolve is their primary act, where they decide (REQ-J01-06, AC-66)
-  const firstOpen = decides && decidable && rev.status === "ready" ? openBlocking.find((f) => f.mine)?.key : undefined;
-  // this person can resolve none: the screen says who does
+    .flatMap((r) => r.items.filter((f) => f.severity === "blocking" && !f.resolution).map((f) => ({ key: `${r.id}:${f.seq}`, mine: resolvable(f), raiserHere: v.members.some((m) => m.user_id === r.reviewer_id) })));
+  // the first one that this person can resolve is their primary act: the approver's, and the act of the member who raised it
+  // (REQ-UI-03 (3), REQ-J01-06, AC-66)
+  const firstOpen = rev.status === "ready" && !rev.out_of_date ? openBlocking.find((f) => f.mine)?.key : undefined;
+  // this person can resolve none: the screen says who does. A person who raised one and left the project cannot, so the text then
+  // names the approver only
   const askResolver = decidable && openBlocking.length > 0 && !openBlocking.some((f) => f.mine);
+  const raiserHere = openBlocking.some((f) => f.raiserHere);
   // Approve is primary only where the verdict can be recorded: decidable, no open blocking finding, not two overrides, and no
   // own-contribution review missing
   const approveIsPrimary = decides && decidable && openBlocking.length === 0 && !twoOverrides && (!needsReview || reviewOverride !== null);
@@ -163,7 +166,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />
           <label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
           <label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label>
-          <button {...(!reviewedOnSubject ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
+          <button {...(!reviewedOnSubject && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
             () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></div>}
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
@@ -178,8 +181,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{verdictText(d.verdict)}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /><TeamLabel view={d.team_label} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.for_owner && decidable && <p>You act for the organization owner, who is the approver here. You record this verdict for the owner, and the decision names the owner and you.</p>}
-        {askResolver && <p>{openBlocking.length === 1 ? "1 unresolved blocking finding stops this plan approval: ask the project approver or the member who raised it to resolve it."
-          : `${openBlocking.length} unresolved blocking findings stop this plan approval: ask the project approver or the member who raised each finding to resolve it.`}</p>}
+        {askResolver && <p>{openBlocking.length === 1 ? `1 unresolved blocking finding stops this plan approval: ask the project approver${raiserHere ? " or the member who raised it" : ""} to resolve it.`
+          : `${openBlocking.length} unresolved blocking findings stop this plan approval: ask the project approver to resolve each finding${raiserHere ? ", or a member who raised one to resolve that one" : ""}.`}</p>}
         {decides && decidable && (
           <p>{needsReview && !reviewOverride && <span>{oneCase ? "No independent review of this exact content is recorded: record one first." : "You contributed to this content: a review by another member is required first."} </span>}
             {needsReview && reviewOverride && !twoOverrides && <span>{oneCase ? "No independent review of this exact content" : "You contributed to this content; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}

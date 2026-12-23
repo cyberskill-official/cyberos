@@ -235,6 +235,7 @@ export const PRIMARY_ACTIONS: PrimaryRow[] = [
   { screen: "revision", viewer: "member", when: "draft, no contribution declared", action: "Declare the contribution" },
   { screen: "revision", viewer: "member", when: "draft, content missing", action: "Write a new revision" },
   { screen: "revision", viewer: "member", when: "ready, no review recorded on this content", action: "Record the review" },
+  { screen: "revision", viewer: "member", when: "ready, a blocking finding that you raised is open", action: "Resolve the finding" },
   { screen: "revision", viewer: "project approver", when: "ready", action: "Approve this plan" },
   { screen: "revision", viewer: "project approver", when: "ready, a blocking finding is open", action: "Resolve the finding" },
   // Gate 1 refuses while the approver's own contribution has no review by another member: the screen says so and marks nothing

@@ -52,6 +52,7 @@ describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
       }
     for (const r of ROLES.filter((x) => x.id !== "rule-override")) expect(r.does, r.id).toMatch(/^On [A-Z]/);
     for (const s of Object.values(STAGES)) if (s.action) expect(ROLES.map((r) => r.does).join(" ")).toContain(s.action);
+    expect(acts("member")).toContain("Record the review; Resolve the finding; Export the handoff.");   // the finding that the member raised
     expect(acts("member")).toMatch(/On Package: Write the first revision; Open the revision; Submit a delivery; Submit a new version\./);
     for (const r of ROLES) expect(r.does, r.id).not.toMatch(/The next step of the stage/);   // the row's words point to the list; a role names the acts
     expect(PRIMARY_ACTIONS.filter((r) => /STAGES|\([A-Z]+\)/.test(r.action ?? ""))).toEqual([]);   // help shows the row to a person
