@@ -201,8 +201,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     s.begin();
     const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, key: "context-add", stateful: true, body: { refType, refId } });
     if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
-    const b = r.data as { selection_id: string; content_sha256: string };
-    setSelections((cur) => withSelection(cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 })); s.say(`Selected ${refType}:${refId} as context.`);
+    const b = r.data as { status: string; selection_id: string; content_sha256: string };
+    setSelections((cur) => withSelection(cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 })); s.say(b.status === "unchanged" ? `${refType}:${refId} is already in the context.` : `Selected ${refType}:${refId} as context.`);
   });
   // the route reads the request id from the query string (a DELETE has no body)
   const remove = (id: string) => guard(async () => {

@@ -83,7 +83,7 @@ describe("AC-93 a lost answer, a new read of the page and the same press", () =>
     expect(message(await press(view(false), "Enable Spec Kit"))).toMatch(/^Not saved: /);
     expect(await versions()).toBe(1);
     readAgain();
-    expect(message(await press(view(true), "Save declaration (new settings version)"))).toMatch(/^Nothing changed: these settings are already settings version 1/);
+    expect(message(await press(view(true), "Save declaration"))).toMatch(/^Nothing changed: these settings are already settings version 1/);
     expect(new Set(sent).size).toBe(2); expect(await versions()).toBe(1);
     expect(message(await press(view(true), "Disable Spec Kit"))).toMatch(/^Saved as settings version 2/);
     expect(await versions()).toBe(2);
@@ -99,9 +99,17 @@ describe("AC-93 a lost answer, a new read of the page and the same press", () =>
     expect(listed(await press(view, "Add to the context"))).toBe(0); expect(await kept()).toBe(1);   // the answer is lost: the list does not show the row
     for (const n of [2, 3]) {
       readAgain(); const els = await press(view, "Add to the context");
-      expect(listed(els)).toBe(1); expect(message(els)).toBe(`Selected draft:${draft} as context.`);
+      expect(listed(els)).toBe(1); expect(message(els)).toBe(`draft:${draft} is already in the context.`);
       expect(new Set(sent).size).toBe(n); expect(await kept()).toBe(1);
     }
+  });
+  it("a first selection says that it is selected, a second identical one that it is in the context already", async () => {
+    const draft = (await q("create_draft", [state.project, "Words", U.stephen, randomUUID()])).draft_id;
+    await q("save_draft", [state.project, draft, 0, JSON.stringify({ intent: "x" }), U.stephen, randomUUID()]);
+    const conversation = (await q("start_conversation", [state.project, draft, "c", U.stephen, randomUUID()])).conversation_id;
+    const view = () => elements(ContextAndRequest({ conversationId: conversation, draftId: draft }), []);
+    expect(message(await press(view, "Add to the context"))).toBe(`Selected draft:${draft} as context.`);
+    expect(message(await press(view, "Add to the context"))).toBe(`draft:${draft} is already in the context.`);
   });
   it("a selection that the list has is not added; another one goes last", () => {
     const [a, b] = ["a", "b"].map((id) => ({ id, refType: "draft", refId: "r", sha: "s" }));

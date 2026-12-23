@@ -36,7 +36,7 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
       {c.enabled && c.probe?.compatible && <div><small>Compatible with the declared configuration ({c.probe.declaredVersion}); supported {c.probe.supportedRange}.</small></div>}
       {isApprover && <div>
         <input aria-label={`Declared ${NAMES[c.adapter] ?? c.adapter} version`} value={version} onChange={(e) => setVersion(e.target.value)} placeholder="declared tool version" className="app-w-sm" />{" "}
-        <button disabled={busy} onClick={() => void save(true)}>{c.enabled ? "Save declaration (new settings version)" : `Enable ${NAMES[c.adapter] ?? c.adapter}`}</button>{" "}
+        <button disabled={busy} onClick={() => void save(true)}>{c.enabled ? "Save declaration" : `Enable ${NAMES[c.adapter] ?? c.adapter}`}</button>{" "}
         {c.enabled && <button disabled={busy} onClick={() => void save(false)}>Disable {NAMES[c.adapter] ?? c.adapter}</button>}
         {c.generation > 0 && others.map((o) => <button key={o.adapterVersion} disabled={busy} onClick={() => void migrate("dry_run", o.adapterVersion)}>Dry-run migration to {o.adapterVersion}</button>)}
         {last?.step === "dry_run" && last.from_version === c.adapter_version && <button disabled={busy} onClick={() => void migrate("apply", last.to_version, last.report_sha256)}>Apply dry-run to {last.to_version}</button>}
