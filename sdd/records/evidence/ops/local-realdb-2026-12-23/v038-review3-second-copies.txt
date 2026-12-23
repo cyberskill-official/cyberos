@@ -1,0 +1,42 @@
+Two copies of one request at the same time: what the second copy gets while the first runs
+commit read: 8d246bb0bac8653f5736e0fd611134251d4d077e
+date: 2026-12-23 (+07)
+source: the table of the agent review of 465969b8c (reviewer ab8ed4f). It is by reading, except the rows marked "measured". The implementer read the ten bodies of group (b) again and found the same order.
+
+In each case the first copy is done, the second copy writes nothing, and a copy sent after the first one ended gets the stored answer.
+
+(a) The second copy reached a clash on <table>_request_id_key and got a 500. Since 8d246bb0b it gets 503 core:request_in_progress.
+
+table | function
+adapter_configs | set_adapter_config
+adapter_migrations | record_migration_dry_run
+assessments | record_assessment
+device_attestations | record_attestation
+entitlement_fetch_switches | set_entitlement_fetch (measured by the reviewer: the clash)
+exports | export_project_archive, export_review_bundle, export_task_bundle, record_handoff with no previous handoff
+findings | raise_finding (measured by the implementer: tests/audit4_races.test.ts, the 503 and then the stored answer)
+god_direction_tokens | create_direction_token in a browser session
+independent_reviews | record_independent_review
+inference_jobs | create_inference_request, only when the first copy is stored as refused
+object_uploads | stage_attachment
+releases | record_release
+run_manifests | record_run_manifest
+submission_reviews | record_submission_review
+submissions | submit_delivery
+
+(b) The second copy gets a false refusal, although the first copy was done. OPEN: second-copy-false-refusal.
+Cause: the replay comes before the exclusive lock and is not made again after it, so the second copy waits for the lock and then checks the state that the first copy changed. In create_direction_token the wait is for the row of the used act, which the first copy used.
+
+function | false answer to the second copy
+end_admission (measured by the reviewer) | refused, core:admission_not_current
+resolve_finding | sdd:finding_state
+resolve_review_finding | sdd:finding_state
+reconcile_capability | sdd:subject_changed or sdd:nothing_to_reconcile
+import_project_archive | sdd:archive_imported
+apply_adapter_migration | sdd:dry_run_missing
+rollback_adapter_migration | sdd:no_migration
+create_inference_request, first copy queued | sdd:request_in_flight
+record_handoff with a previous handoff | sdd:handoff_continued
+create_direction_token by a bearer | god:act_not_usable
+Proposal of the reviewer: a second replay after the lock in each function.
+Not in the table of the reviewer, by reading of the implementer: propose_god_act by an agent that runs unattended can answer god:subject_stale to the second copy, when the first copy changed the subject.
