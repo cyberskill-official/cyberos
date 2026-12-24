@@ -8,7 +8,7 @@ import type { ReactElement, ReactNode } from "react";
 import { boot, as, ctx, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import type { AgentAccountChoice } from "@/domain/agents";
+import type { AgentAccountChoice, ProjectMember } from "@/domain/agents";
 
 const h = { slots: [] as unknown[], i: 0, contexts: new Map<unknown, unknown>(), reads: 0 };
 const slot = (init: () => unknown) => { const k = h.i++; if (!(k in h.slots)) h.slots[k] = init(); return k; };
@@ -31,6 +31,8 @@ const { PageRead } = await import("@/ui/announce");
 const { AddAgentAccount, ProjectAdminPanel } = await import("@/app/admin/AdminActions");
 const { AGENT_CODES } = await import("@/domain/agents");
 const { POST: membersRoute } = await import("@/app/api/v1/projects/[projectId]/members/route");
+const { DELETE: memberRoute } = await import("@/app/api/v1/projects/[projectId]/members/[userId]/route");
+const { POST: pauseRoute } = await import("@/app/api/v1/projects/[projectId]/ai-pause/route");
 
 type El = ReactElement<Record<string, unknown>>;
 const elements = (n: ReactNode): El[] => Array.isArray(n) ? n.flatMap(elements) : !n || typeof n !== "object" || !("props" in n) ? []
@@ -44,15 +46,17 @@ const TRIGGER = "Add an agent account"; const SEND = "Add this agent account";
 let accounts: AgentAccountChoice[] = []; let lose = false; const sent: string[] = [];
 const view = () => { h.i = 0; return elements(AddAgentAccount({ projectId: state.project, name: "Alpha", accounts })); };
 /** The approver's panel; the control inside it has its own state, and this view does not open it. */
-const panel = (candidates: Array<{ user_id: string; email: string }>) => () => { h.i = 0; return elements(ProjectAdminPanel({ projectId: state.project, name: "Alpha",
-  members: [], candidates, ai: { paused: false, reason: null, updated_by: null } })); };
+const panel = (candidates: Array<{ user_id: string; email: string }>, members: ProjectMember[] = [], paused = false) => () => { h.i = 0;
+  return elements(ProjectAdminPanel({ projectId: state.project, name: "Alpha", members, candidates, ai: { paused, reason: null, updated_by: null } })); };
 const readAgain = () => { h.contexts.set((PageRead({ id: randomUUID(), children: null }) as El).type, randomUUID()); };
 const press = (label: string, make = view) => { const b = button(make(), label); expect(b, label).toBeDefined(); expect(b!.props.disabled, label).toBe(false); (b!.props.onClick as () => void)(); };
 const choose = (id: string) => { (view().find((e) => e.type === "select")!.props.onChange as (e: unknown) => void)({ target: { value: id } }); };
 async function settled(make = view) { for (let n = 0; n < 2_000 && message(make()) === ""; n++) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 20)); return make(); }
 async function fetcher(url: string, init: RequestInit): Promise<Response> {
-  sent.push(JSON.parse(init.body as string).requestId);
-  const r = await membersRoute(new Request(`http://test.local${url}`, { method: init.method, headers: { "content-type": "application/json" }, body: init.body as string }), ctx({ projectId: url.split("/")[4] }));
+  const [, , , , projectId, part, userId] = url.split("?")[0].split("/");
+  sent.push(new URLSearchParams(url.split("?")[1]).get("requestId") ?? JSON.parse(init.body as string).requestId);
+  const request = new Request(`http://test.local${url}`, { method: init.method, headers: { "content-type": "application/json" }, body: init.body as string });
+  const r = userId ? await memberRoute(request, ctx({ projectId, userId })) : await (part === "ai-pause" ? pauseRoute : membersRoute)(request, ctx({ projectId }));
   if (lose) { lose = false; throw new TypeError("network error"); }   // the server recorded it
   return r;
 }
@@ -61,6 +65,9 @@ const register = async (name: string) => (await q("register_service_identity", [
   credentialDigest(newCredential()), U.stephen, randomUUID(), "session"])).identity_id;
 const read = async () => { accounts = (await q("project_admin_view", [state.project, U.stephen])).agent_accounts; };
 const rows = async (id: string) => (await state.db!.query<{ n: number }>(`select count(*)::int as n from memberships where project_id = $1 and user_id = $2 and effective_to is null`, [state.project, id])).rows[0].n;
+
+const pause = (on: boolean) => state.db!.query(`select set_ai_pause($1, $2, $3, $4, $5)`, [state.project, on, on ? "Synthetic reason" : null, U.stephen, randomUUID()]);
+const paused = async () => (await state.db!.query<{ p: boolean }>(`select coalesce((select ai_paused from project_settings where project_id = $1), false) as p`, [state.project])).rows[0].p;
 
 beforeAll(async () => { await boot(); });
 beforeEach(() => {
@@ -108,10 +115,24 @@ describe("the control that adds an agent account", () => {
       const make = panel([{ user_id: U.outsider, email: "outsider@example.test" }]); as(actor);
       press("Add member", make); expect(message(await settled(make))).toContain(says); expect(h.reads).toBe(1); expect(await rows(U.outsider)).toBe(0);
     });
+    // the other controls of the approver on this screen (review of 663380408): the real routes refuse, and nothing is changed
+    it(`"Remove" reads the page again when ${state_}`, async () => {
+      const make = panel([], [{ user_id: U.demo, email: "demo@example.test", is_approver: false } as ProjectMember]); as(actor);
+      press("Remove", make); expect(message(await settled(make))).toContain(says); expect(h.reads).toBe(1); expect(await rows(U.demo)).toBe(1);
+    });
+    for (const [label, was] of [["Pause AI", false], ["Resume AI", true]] as const) it(`"${label}" reads the page again when ${state_}`, async () => {
+      await pause(was); const make = panel([], [], was); as(actor);
+      if (!was) (make().find((e) => e.props["aria-label"] === "Pause reason")!.props.onChange as (e: unknown) => void)({ target: { value: "Synthetic reason" } });
+      press(label, make); expect(message(await settled(make))).toContain(says); expect(h.reads).toBe(1); expect(await paused()).toBe(was);
+    });
   }
-  it("another refusal does not read the page again", async () => {
+  it("a person whose admission ended after the page was read: the page is read again, so the person leaves the list", async () => {
     const make = panel([{ user_id: U.pending, email: "pending@example.test" }]);
-    press("Add member", make); expect(message(await settled(make))).toContain("must be an admitted person"); expect(h.reads).toBe(0);
+    press("Add member", make); expect(message(await settled(make))).toContain("must be an admitted person"); expect(h.reads).toBe(1);
+  });
+  it("a refusal that says nothing of the state does not read the page again", async () => {
+    const make = panel([{ user_id: "not-a-person-id", email: "wrong@example.test" }]);
+    press("Add member", make); expect(message(await settled(make))).toMatch(/^Not done: /); expect(h.reads).toBe(0);
   });
   it("Cancel closes the form and gives the focus back to the button that opened it", async () => {
     await register("Cancelled agent"); await read(); press(TRIGGER);

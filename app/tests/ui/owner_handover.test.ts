@@ -12,6 +12,7 @@ import { createElement, type ReactElement } from "react";
 import { boot, as, req, res, state, serverMock } from "../api/_harness";
 import { AUTH_STAND_IN, U } from "../db";
 import { when } from "@/ui/ItemList";
+import { pageStateMoved } from "@/ui/outcomes";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
   forbidden: () => { throw new Error("403 forbidden page"); }, notFound: () => { throw new Error("404 page"); } }));
@@ -144,9 +145,10 @@ describe("the owner recovery cancel control (AC-65)", () => {
   it("a refusal as replaced is announced by the hook and the page is re-read, so the one pending now is shown", () => {
     const src = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
     const fn = src.slice(src.indexOf("export function OwnerRecoveryCancel("), src.indexOf("\n}\n", src.indexOf("export function OwnerRecoveryCancel(")));
-    expect(fn).toContain(`{ refreshAfter: (r) => r.data?.reason === "core:recovery_replaced" }`);
+    expect(fn).toContain("useAdminAction()"); expect(src).toContain(`useAction({ lead: "Not done: ", refreshAfter: pageStateMoved })`);
+    expect(pageStateMoved({ status: 409, data: { reason: "core:recovery_replaced" } })).toBe(true);
     const hook = readFileSync(join(__dirname, "..", "..", "src", "ui", "announce.tsx"), "utf8");
-    expect(hook).toContain(`else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });`);
+    expect(hook).toContain(`else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: (opt.refreshAfter ?? o.refreshAfter)?.(r) ?? false });`);
   });
 });
 

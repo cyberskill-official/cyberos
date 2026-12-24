@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
 import type { PairingRequest } from "@/domain/pairing";
-import type { IntentCall } from "@/ui/outcomes";
+import { pageStateMoved, type IntentCall } from "@/ui/outcomes";
 import { PRIMARY } from "@/ui/primary";
 
 /** When an approval ends its intent (spec REQ-UI-03 (7), AC-93). A success ends it. A 409 ends it too.
@@ -56,7 +56,7 @@ export function RevokeCredential({ credentialId, device, person }: { credentialI
     s.begin(); setBusy(true);
     const r = await sendIntent({ url: `/connect/credentials/${credentialId}`, body: {}, method: "DELETE", idIn: "query" });
     if (r.ok) s.say(`The credential of ${what} is revoked. Its next request is refused.`, { refresh: true });   // stays busy: the refreshed page shows it revoked, with no control
-    else { s.fail(refusal(r, "Not revoked: ")); setBusy(false); }
+    else { s.say(refusal(r, "Not revoked: "), { tone: "alert", refresh: pageStateMoved(r) }); setBusy(false); }
   }
   return <div><button disabled={busy} onClick={() => void revoke()}>Revoke the credential of {what}</button>{s.region}</div>;
 }

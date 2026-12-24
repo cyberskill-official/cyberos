@@ -290,3 +290,19 @@ export function allowanceWords(a: InferenceAllowance): string {
  *  staged upload's own path (project, SHA-256, upload id). The PUT does not overwrite (`x-upsert: false`). A 409 means that the
  *  bytes are at the path. The bind measures them. So after a 409 the form goes on to bind. */
 export const putStored = (r: { ok: boolean; status: number }) => r.ok || r.status === 409;
+
+/** The codes of a refusal that say, with another status than those below, that the state is not the state that the page shows. The
+ *  page offered the person, the profile, the version or the text that the server now refuses, or a maintenance window started. */
+export const MOVED_CODES: readonly string[] = ["agent:account_not_current", "core:answerable_not_admitted", "core:conditions_not_confirmed", "core:identity_retired",
+  "core:maintenance", "core:not_admitted", "core:record_missing", "core:statement_not_confirmed", "god:holder_not_admitted", "god:identity_retired", "god:not_owner",
+  "sdd:adapter_not_configured", "sdd:adapter_pinned", "sdd:approver_removal", "sdd:no_migration", "sdd:person_not_admitted", "sdd:person_not_member",
+  "sdd:profile_not_enabled", "sdd:separation_of_duties", "team:removal_lowers_case"];
+/** Whether a refusal tells of a newer state than the page shows, for a control that the page offers only to a person who has the
+ *  right to use it. The page is then read again (DEC-248 clause 4). 403: the person does not have the right now, or a module is off.
+ *  404: the record, or the person's membership, ended. 409 and 412: another act came first. A request id used again is a 409 too,
+ *  but it says nothing of the state. An input that the server cannot accept does not read the page again. */
+export const pageStateMoved = (r: { status?: number; data?: unknown } | null): boolean => {
+  if (!r || idUsedAgain(r)) return false;
+  const reason = (r.data as { reason?: unknown } | null | undefined)?.reason;
+  return [403, 404, 409, 412].includes(r.status ?? 0) || (typeof reason === "string" && MOVED_CODES.includes(reason));
+};

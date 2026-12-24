@@ -5,7 +5,7 @@ import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
-import { selectedDraft } from "@/ui/outcomes";
+import { pageStateMoved, selectedDraft } from "@/ui/outcomes";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
 import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
@@ -16,8 +16,9 @@ import { PRIMARY } from "@/ui/primary";
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
 /** Runs one action and announces its result, refreshing the page on success (organization administration, REC-AUDIT-004 F-053;
- *  live region and focus return, T-QUAL01-06), through the shared action hook (REC-AUDIT-005 db-delivery-2#5). */
-const useAdminAction = () => useAction({ lead: "Not done: " });
+ *  live region and focus return, T-QUAL01-06), through the shared action hook (REC-AUDIT-005 db-delivery-2#5). A refusal that tells of
+ *  a newer state than the page shows reads the page again (pageStateMoved, DEC-248 clause 4): this is the rule of each control here. */
+const useAdminAction = () => useAction({ lead: "Not done: ", refreshAfter: pageStateMoved });
 
 /** The people waiting for admission, with one result region for the list: an admitted person's row (and its button) leaves the
  *  refreshed page, so the result is announced, and focused, outside the rows. */
@@ -206,8 +207,7 @@ export function OwnerRecoveryCancel({ decisionId, email }: { decisionId: string;
   return (
     <div>
       <button aria-label={`Cancel the owner recovery naming ${email}`} disabled={busy}
-        onClick={() => void run({ url: "/api/v1/admin/owner/recovery/cancel", key: `owner-recovery-cancel:${decisionId}`, body: { decisionId } }, `The owner recovery naming ${email} is cancelled; nobody takes the role through it.`,
-          { refreshAfter: (r) => r.data?.reason === "core:recovery_replaced" })}>Cancel the owner recovery</button>
+        onClick={() => void run({ url: "/api/v1/admin/owner/recovery/cancel", key: `owner-recovery-cancel:${decisionId}`, body: { decisionId } }, `The owner recovery naming ${email} is cancelled; nobody takes the role through it.`)}>Cancel the owner recovery</button>
       {region}
     </div>
   );
@@ -217,7 +217,9 @@ export function OwnerRecoveryCancel({ decisionId, email }: { decisionId: string;
  *  replays the project created, never a second one; an edited resubmit gets the conflict (REC-AUDIT-005 db-discovery-ai-4#0;
  *  T-STATE02-08). */
 export function CreateProjectForm({ users }: { users: AdminUser[] }) {
-  const { run, region, busy } = useAdminAction(); const [name, setName] = useState(""); const [approver, setApprover] = useState(users[0]?.user_id ?? "");
+  const { run, region, busy } = useAdminAction(); const [name, setName] = useState(""); const [chosen, setApprover] = useState(users[0]?.user_id ?? "");
+  // the approver shown is the one sent: the choice while it is listed, else the first (a page read again can lose the person chosen)
+  const approver = selectedDraft(chosen, users.map((u) => ({ id: u.user_id })));
   return (
     <form aria-label="Create project" onSubmit={(e) => { e.preventDefault(); void run({ url: "/api/v1/projects", key: "project-create", body: { name, approverId: approver } }, `Project "${name}" created.`).then((r) => { if (r?.ok) setName(""); }); }}>
       <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>{" "}
@@ -307,10 +309,6 @@ export function removalText(member: string, project: string, isReviewer: boolean
 /** What the application says when it added the account, or when the account was already in the project. */
 export const accountAddedText = (r: { data?: { status?: unknown } | null }, account: string, project: string): string =>
   r.data?.status === "unchanged" ? `${account} was already in ${project}.` : `${account} added to ${project}.`;
-/** Whether the refusal of an added member tells of a newer state than the page shows. The page is then read again (DEC-248 clause 4).
- *  The agent account ended, another person is the approver now, or the project is no longer this person's (404). */
-export const addStateMoved = (r: { status?: number; data?: { reason?: unknown } | null }): boolean =>
-  r.status === 404 || r.data?.reason === "sdd:not_approver" || r.data?.reason === "agent:account_not_current";
 
 /** The control that adds an agent account to a project (REQ-AGT-02). The organization owner has it on the Organization screen for each
  *  project, and the project's approver has it on the project's page. The server gives the accounts to choose from, and
@@ -335,7 +333,7 @@ export function AddAgentAccount({ projectId, name, accounts, initialOpen = false
         {account && <p id={`agent-change-${projectId}`}>{account.name} gets the rights of a member of {name}. It is never the approver or the evidence reviewer.</p>}
         <button aria-describedby={account ? `agent-change-${projectId}` : undefined} disabled={busy || !account}
           onClick={() => { if (account) void run({ url: `/api/v1/projects/${projectId}/members`, key: `agent-add:${projectId}`, stateful: true, body: { userId: account.user_id } },
-            (r) => accountAddedText(r, account.name, name), { refreshAfter: addStateMoved }).then((r) => { if (r?.ok) close(); }); }}>Add this agent account</button>{" "}
+            (r) => accountAddedText(r, account.name, name)).then((r) => { if (r?.ok) close(); }); }}>Add this agent account</button>{" "}
         <button disabled={busy} onClick={() => { close(); trigger.current?.focus(); }}>Cancel</button>
       </div>}
       {region}
@@ -509,7 +507,7 @@ export function ProjectAdminPanel({ projectId, name, members, agent_accounts = [
       <ul aria-label="People on the project">{members.filter((m) => !isAgentMember(m)).map(memberRow)}</ul>
       {members.some(isAgentMember) && <><h3>Agent accounts</h3><ul aria-label="Agent accounts on the project">{members.filter(isAgentMember).map(memberRow)}</ul></>}
       <p><select aria-label="Add member" value={add} onChange={(e) => setAdd(e.target.value)}>{candidates.length === 0 && <option value="">(no admitted user to add)</option>}{candidates.map((c) => <option key={c.user_id} value={c.user_id}>{c.email}</option>)}</select>{" "}
-        <button disabled={busy || !add} onClick={() => void run({ url: `/api/v1/projects/${projectId}/members`, key: `member-add:${projectId}`, stateful: true, body: { userId: add } }, `${candidates.find((c) => c.user_id === add)?.email ?? "Member"} added to the project.`, { refreshAfter: addStateMoved })}>Add member</button></p>
+        <button disabled={busy || !add} onClick={() => void run({ url: `/api/v1/projects/${projectId}/members`, key: `member-add:${projectId}`, stateful: true, body: { userId: add } }, `${candidates.find((c) => c.user_id === add)?.email ?? "Member"} added to the project.`)}>Add member</button></p>
       <p>AI assistance: {ai.paused ? `paused (${ai.reason ?? "no reason given"})${ai.updated_by ? ` by ${ai.updated_by}` : ""}` : "active"}{" "}
         {ai.paused
           ? <button disabled={busy} onClick={() => void run({ url: `/api/v1/projects/${projectId}/ai-pause`, key: `ai-resume:${projectId}`, stateful: true, body: { paused: false } }, "AI assistance resumed.")}>Resume AI</button>
@@ -602,10 +600,17 @@ export function AddProfileForm() {
   );
 }
 
+/** A confirmation that belongs to the text the person read, named by `of`. When the page is read again with another text, the
+ *  confirmation is off, so nobody confirms a text that they did not see (DEC-248 clause 4). */
+function useConfirmed(of: string): [boolean, (on: boolean) => void] {
+  const [read, setRead] = useState<string | null>(null);
+  return [read === of, (on) => setRead(on ? of : null)];
+}
+
 /** S enables or disables one inference profile (REQ-DIST-08, REQ-AI-01; 0095). AI is off until then: before the Enable control S
  *  reads the D-022 conditions (the server's text) and confirms them; the server refuses an enable without that confirmation. */
 export function ProfileControl({ profileId, name, enabled, conditions, conditionsSha256 }: { profileId: string; name: string; enabled: boolean; conditions: string; conditionsSha256: string }) {
-  const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
+  const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useConfirmed(conditionsSha256);
   const send = (on: boolean) => void run({ url: `/api/v1/admin/profiles/${profileId}/enablement`, key: `profile-enablement:${profileId}:${on}`, stateful: true, body: { enabled: on, conditionsSha256: on && confirmed ? conditionsSha256 : null } },
     on ? `Profile ${name} enabled.` : `Profile ${name} disabled.`).then((r) => { if (r?.ok) setConfirmed(false); });
   // one wrapper in both states, so the result region stays mounted when the state flips and its announcement is read
@@ -645,7 +650,7 @@ export function OrganizationKeyControl({ profileId, name, state }: { profileId: 
  *  statement (the server's text) and confirms it; its SHA-256 is recorded with the decision. Withdrawing removes every member key of
  *  the profile; the control says so before S confirms. */
 export function MemberKeysControl({ profileId, name, allowed, statement, statementSha256 }: { profileId: string; name: string; allowed: boolean; statement: string; statementSha256: string }) {
-  const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
+  const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useConfirmed(`${allowed}:${statementSha256}`);
   const send = (on: boolean) => void run({ url: `/api/v1/admin/profiles/${profileId}/member-keys`, key: `member-keys:${profileId}:${on}`, stateful: true, body: { allowed: on, statementSha256: on && confirmed ? statementSha256 : null } },
     on ? `Members' own keys allowed for ${name}.` : `Members' own keys withdrawn for ${name}; every member key of this profile was removed.`).then((r) => { if (r?.ok) setConfirmed(false); });
   return (
