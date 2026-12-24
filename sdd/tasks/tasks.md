@@ -1,9 +1,9 @@
 ---
 id: TASKS-SDD-001
 title: SDD first usable GUI — bounded tasks
-version: 0.56
+version: 0.57
 approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
-derives_from: SPEC-SDD-001 v0.50 (revision v0.41); PLAN-SDD-001 v0.52 (revision v0.39); BASELINE-SDD-001 v0.11 (pending acceptance; part A, D-080 and D-081, for T-MERGE01-16 to -22; part B, D-082 and D-083, for T-GOD03-01 to -10); BASELINE-SDD-001 v0.10 accepted subject sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437 (DEC-431), extending v0.9 sha256 8e47644904d9cff91ea5db5b6f890f07bd598bd1f108cd2e46fcc6649b0ff9ef (DEC-383), v0.8 sha256 381a2830ed596611edeeae064f26abf56670cf2a1ad122e2429963607189d62d (DEC-380), v0.7 sha256 dd4b0f0bdc7d95a38d50658bd430573a55fd4d89301fa361f9858a0f70c2639e (DEC-358), v0.6 sha256 422033b3491710fbf618f19f18f8d2037c27861cd74db91a99d0bac7ec7e553d (DEC-341) and v0.5 sha256 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347 (DEC-313), extending v0.4 sha256 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52 (DEC-289), v0.3 sha256 aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da (DEC-165) and v0.2 sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+derives_from: SPEC-SDD-001 v0.51 (revision v0.43); PLAN-SDD-001 v0.53 (revision v0.43); BASELINE-SDD-001 v0.11 (pending acceptance; part A, D-080 and D-081, for T-MERGE01-16 to -22; part B, D-082 and D-083, for T-GOD03-01 to -10); BASELINE-SDD-001 v0.10 accepted subject sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437 (DEC-431), extending v0.9 sha256 8e47644904d9cff91ea5db5b6f890f07bd598bd1f108cd2e46fcc6649b0ff9ef (DEC-383), v0.8 sha256 381a2830ed596611edeeae064f26abf56670cf2a1ad122e2429963607189d62d (DEC-380), v0.7 sha256 dd4b0f0bdc7d95a38d50658bd430573a55fd4d89301fa361f9858a0f70c2639e (DEC-358), v0.6 sha256 422033b3491710fbf618f19f18f8d2037c27861cd74db91a99d0bac7ec7e553d (DEC-341) and v0.5 sha256 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347 (DEC-313), extending v0.4 sha256 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52 (DEC-289), v0.3 sha256 aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da (DEC-165) and v0.2 sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 owner: Stephen Cheng
 ---
 
@@ -79,6 +79,7 @@ owner: Stephen Cheng
 | v0.40 package: Stephen's answer DEC-559: a form that leaves the screen, a full reload included, ends its intent, and the screen asks only for another press after a lost answer (T-STATE02-08, new T-STATE02-10) | manifest sdd/plan/ops/revision-v0.40.md | tasks v0.54 section 1 and the rows named |
 | v0.41 package: the answers without a secret (a direction token, the approval of a pairing, a workstation pairing code) and no count of pairing guesses by address (DEC-561); spec text only, no task changes | manifest sdd/plan/ops/revision-v0.41.md | tasks v0.55 section 1 |
 | v0.42 package: the constitution moves byte for byte to `docs/constitution.md` (DEC-563, DEC-564); new package SDD-CONST-01 (T-CONST01-01, T-CONST01-02) and the definition of a Gate 1 package | manifest sdd/plan/ops/revision-v0.42.md | tasks v0.56 section 1 and section 44 |
+| v0.43 package: the texts that the remaining SDD work needs before its Gate 2s (DEC-573, DEC-574, DEC-578); one task row changed (T-MOD01-05: `publish_event` is granted to no role) | manifest sdd/plan/ops/revision-v0.43.md | tasks v0.57 section 1 and the row named |
 
 ## 2. SDD-BOOT-01 — bootstrap records and custody (before first Gate 1)
 
