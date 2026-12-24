@@ -1,4 +1,4 @@
-# Questions to Stephen of 2026-12-24 afternoon as shown (evidence for DEC-564, DEC-565 and DEC-571 to DEC-573, provisional numbers)
+# Questions to Stephen of 2026-12-24 afternoon as shown (evidence for DEC-566, DEC-567 and DEC-573 to DEC-575)
 
 This file gives three questions exactly as Stephen saw them in one AskUserQuestion call of the coordinator session, with each option label and description, and his answer. Text is verbatim; nothing is translated or shortened. A line break inside a question or an option description is shown here as a new paragraph for the question and as one space for an option. The answer to the first question is text that Stephen typed in place of an option label; it is a question back, not a choice, so no decision is recorded for it.
 
@@ -18,7 +18,7 @@ Options:
 
 Answer: repo khác là repo nào vậy?
 
-### Question (Lỗi nhẹ): DEC-564 (provisional)
+### Question (Lỗi nhẹ): DEC-566
 
 Quy tắc hiện nay: khi xin Gate 2 cho một gói, cả repo không còn lỗi nhẹ nào mở. Repo còn nhiều lỗi nhẹ cũ không thuộc gói đang xin duyệt. Với gói runner, bạn đã chọn chỉ sửa lỗi của chính gói đó (DEC-537).
 
@@ -31,7 +31,7 @@ Options:
 
 Answer: Hết mọi lỗi trong repo
 
-### Question (GitHub): DEC-565 (provisional)
+### Question (GitHub): DEC-567
 
 Còn một số việc chỉ bạn làm được trên GitHub: bật tự động merge, đổi tên nhánh chính thành main, thêm quy tắc cho repo .github, rồi trả lại cho agent quyền sửa workflow. Các việc này không chặn Gate 2 của gói nào.
 
@@ -48,7 +48,7 @@ Answer: Làm ngay
 
 The bad point of its option A was wrong. It said that without an entitlement file only a module that is switched off cannot be switched on again. By migration 0175 (entitlement_state, module_status) and docs/guide/operator.md section 15, without a file that verifies every module except the core is not entitled (state `missing`), so SDD itself is off and only the core runs. A staging run without a file therefore cannot test the packages. The coordinator corrects this to Stephen and asks again, with his question on the repository of the entitlement issuer answered.
 
-## AskUserQuestion toolu_0186bpn1q7agGFvyc3jdY4FL: shown 17:50:28, answered 17:56:27 +07 (10:50:28 and 10:56:27 UTC); evidence for DEC-571 to DEC-573 (provisional numbers)
+## AskUserQuestion toolu_0186bpn1q7agGFvyc3jdY4FL: shown 17:50:28, answered 17:56:27 +07 (10:50:28 and 10:56:27 UTC); evidence for DEC-573 to DEC-575
 
 The call held four questions. The result names an answer for three of them, given below verbatim. The fourth question (header "Cảnh báo", the place of the organization alert) has no answer in the result, so it is not given here and no decision is recorded for it.
 

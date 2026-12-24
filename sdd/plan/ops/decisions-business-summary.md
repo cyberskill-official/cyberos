@@ -1,4 +1,4 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-573)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-575)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
@@ -2599,7 +2599,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Trước đây các lỗi nhỏ (low) được gom sửa hằng tháng.
-- Đã quyết: PR chỉ merge khi không còn lỗi mức trung bình trở lên. Mỗi đợt việc sửa mọi lỗi nhỏ đang mở. Không đưa gói nào ra nghiệm thu khi còn lỗi nhỏ mở. DEC-411 và DEC-414 nói rõ cách áp dụng. DEC-564 giữ nguyên luật này cho các gói còn lại.
+- Đã quyết: PR chỉ merge khi không còn lỗi mức trung bình trở lên. Mỗi đợt việc sửa mọi lỗi nhỏ đang mở. Không đưa gói nào ra nghiệm thu khi còn lỗi nhỏ mở. DEC-411 và DEC-414 nói rõ cách áp dụng. DEC-566 giữ nguyên luật này cho các gói còn lại.
 - Nếu muốn đổi: Sửa hết lỗi nhỏ trước mỗi lần merge. Lợi: chất lượng cao nhất. Hại: mỗi PR chậm hơn nhiều.
 
 ### DEC-409 - Bốn chuẩn bắt buộc cho mọi PR có đổi mã
@@ -2892,7 +2892,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 ### DEC-453 - Đổi tên nhánh tích hợp thành main
 - Loại: Kỹ thuật nội bộ
 - Trạng thái: Còn hiệu lực
-- Chuyện gì: Nhánh tích hợp đổi tên thành main; trong thời gian chuyển, mọi luật về main áp dụng cho cả hai tên. DEC-565: bạn làm các bước của mình ngay, song song với việc xây.
+- Chuyện gì: Nhánh tích hợp đổi tên thành main; trong thời gian chuyển, mọi luật về main áp dụng cho cả hai tên. DEC-567: bạn làm các bước của mình ngay, song song với việc xây.
 
 ### DEC-454 - Gate 1 duyệt bản sửa đổi v0.27.2
 - Loại: Ghi nhận
@@ -2956,7 +2956,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: Mỗi lần đẩy thay đổi cơ sở dữ liệu lên staging cần lời của bạn, nên công việc chậm.
 - Đã quyết: Tới Gate 2, mọi lần đẩy lên staging được cho phép trước, nếu thay đổi đã merge, công cụ đã review, và có báo cáo sau mỗi lần. Production vẫn cần lời của bạn mỗi lần.
 - Nếu muốn đổi: Hỏi mỗi lần như trước. Lợi: Bạn kiểm soát từng bước. Hại: chậm.
-- Sau đó: DEC-573 giữ lời cho phép này tới Gate 2 cuối cùng của SDD, với cùng bốn điều kiện.
+- Sau đó: DEC-575 giữ lời cho phép này tới Gate 2 cuối cùng của SDD, với cùng bốn điều kiện.
 
 ### DEC-465 - Agent tự merge PR không nguy hiểm
 - Loại: Quy tắc
@@ -3264,7 +3264,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Đã quyết: Gộp gói này sau khi đánh số lại hồ sơ. Không triển khai lên môi trường thử hoặc môi trường thật cho đến khi hệ thống cấp giấy phép sẵn sàng.
 - Nếu muốn đổi: Triển khai ngay. Lợi: khách hàng có tính năng sớm hơn. Hại: chưa có nơi cấp giấy phép, nên module có thể bị khóa sai.
 - Nên xem lại: có
-- Sau đó: DEC-569 thu hẹp quy tắc này: staging được nhận phần giấy phép, với khóa thử của bộ test; môi trường thật vẫn chờ.
+- Sau đó: DEC-571 thu hẹp quy tắc này: staging được nhận phần giấy phép, với khóa thử của bộ test; môi trường thật vẫn chờ.
 
 ### DEC-514 - Cập nhật dấu kiểm của bộ chặn xuất khóa
 - Loại: Kỹ thuật nội bộ
@@ -3702,7 +3702,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Chuyển sau bản phát hành đầu. Lợi: SDD không chậm lại. Hại: hiến chương nằm trong thư mục SDD lâu hơn, và EVOLVE, CHAT có thể bắt đầu trước khi chuyển.
 - Nên xem lại: không
 
-### DEC-564 - Hết mọi lỗi nhỏ trong repo trước mỗi Gate 2
+### DEC-566 - Hết mọi lỗi nhỏ trong repo trước mỗi Gate 2
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Repo còn nhiều lỗi nhỏ cũ không thuộc gói nào đang chờ Gate 2. Với gói runner, bạn đã cho chỉ sửa lỗi của chính gói (DEC-537). Ngày 24/12, lúc 14:38, bạn chọn "Hết mọi lỗi trong repo", không phải phương án được đề xuất (chỉ lỗi của chính gói).
@@ -3711,7 +3711,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Mỗi gói chỉ cần hết lỗi của chính nó. Lợi: gói nào xong thì xin Gate 2 ngay. Hại: lúc duyệt repo vẫn còn lỗi cũ, và các lỗi đó dồn lại trước bản phát hành.
 - Nên xem lại: không
 
-### DEC-565 - Làm ngay các việc GitHub của bạn trong SDD-MERGE-01
+### DEC-567 - Làm ngay các việc GitHub của bạn trong SDD-MERGE-01
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (từng việc chờ bạn làm và được đọc lại)
 - Chuyện gì: Còn một số việc chỉ bạn làm được trên GitHub: bật tự động merge, đổi tên nhánh chính thành main, thêm quy tắc cho repo .github, rồi trả lại cho agent quyền sửa workflow. Ngày 24/12, lúc 14:38, bạn chọn "Làm ngay", không phải phương án được đề xuất (sau các Gate 2).
@@ -3720,16 +3720,16 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Làm sau các Gate 2. Lợi: bạn chỉ tập trung vào Gate 2. Hại: bạn vẫn phải tự commit mỗi thay đổi workflow lâu hơn.
 - Nên xem lại: không
 
-### DEC-566 - Bật tự động merge
+### DEC-568 - Bật tự động merge
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (chờ bạn làm và được đọc lại)
-- Chuyện gì: Theo câu trả lời "Làm ngay" (DEC-565), bạn bật "Allow auto-merge" của repo cyberos. Đây là dòng quyết định trước khi bạn làm.
+- Chuyện gì: Theo câu trả lời "Làm ngay" (DEC-567), bạn bật "Allow auto-merge" của repo cyberos. Đây là dòng quyết định trước khi bạn làm.
 - Đã quyết: Một PR thường của agent tự merge khi các kiểm tra đạt. PR nguy hiểm vẫn cần bạn duyệt. Các việc khác của bạn đã có dòng quyết định: DEC-490, DEC-500, DEC-503 Q31 và DEC-453.
 - Rủi ro: PR thường merge mà bạn không thấy trước; kiểm tra tự động là hàng rào duy nhất.
 - Nếu muốn đổi: Tắt lại. Lợi: bạn thấy mọi PR. Hại: agent phải chờ bạn hoặc tự merge từng PR.
 - Nên xem lại: không
 
-### DEC-567 - Thêm main vào quy tắc bảo vệ nhánh trước khi đổi tên
+### DEC-569 - Thêm main vào quy tắc bảo vệ nhánh trước khi đổi tên
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (chờ bạn làm và được đọc lại)
 - Chuyện gì: Văn bản đã duyệt nói bạn sửa quy tắc bảo vệ nhánh sau khi đổi tên. Hồ sơ không cho biết GitHub có tự đổi tên nhánh trong quy tắc hay không.
@@ -3738,7 +3738,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Làm đúng thứ tự cũ. Lợi: theo đúng văn bản. Hại: có thể có một lúc nhánh main không được bảo vệ.
 - Nên xem lại: không
 
-### DEC-568 - Sửa cấu hình Dependabot sau khi đổi tên cũng được
+### DEC-570 - Sửa cấu hình Dependabot sau khi đổi tên cũng được
 - Loại: Kỹ thuật nội bộ
 - Trạng thái: Còn hiệu lực (chờ PR)
 - Chuyện gì: Cấu hình Dependabot ghi tên nhánh cũ. Việc bỏ dòng đó có thể vào PR đầu tiên sau khi đổi tên.
@@ -3747,7 +3747,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Sửa trước khi đổi tên. Lợi: không có lần chạy hỏng. Hại: thêm một PR phải merge trước khi bạn đổi tên.
 - Nên xem lại: không
 
-### DEC-569 - Staging dùng khóa thử và giấy phép thử
+### DEC-571 - Staging dùng khóa thử và giấy phép thử
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Bảy gói còn lại cần chạy thử trên staging trước Gate 2, nhưng DEC-513 chặn mọi lần đưa phần giấy phép lên staging. Bộ test trên staging tự cài một khóa thử và một giấy phép thử.
@@ -3756,7 +3756,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Giữ DEC-513 như cũ. Lợi: staging không có dữ liệu thử. Hại: không chạy thử được, nên các Gate 2 chờ hoặc đi không có staging.
 - Nên xem lại: không
 
-### DEC-570 - Thứ tự làm phần giấy phép, không làm module LICENSE
+### DEC-572 - Thứ tự làm phần giấy phép, không làm module LICENSE
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Bạn hỏi có nên làm module LICENSE cho CyberOS. Phần kiểm tra giấy phép đã có trong lõi; phần cấp giấy phép thuộc phía CyberSkill.
@@ -3765,7 +3765,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Làm cả máy chủ tự gia hạn trước bản phát hành đầu tiên. Lợi: khách không phải cài giấy phép bằng tay. Hại: thêm việc trước khi bán được.
 - Nên xem lại: không
 
-### DEC-571 - Yêu cầu đã từ chối đổi thành "đã duyệt" khi việc được duyệt sau
+### DEC-573 - Yêu cầu đã từ chối đổi thành "đã duyệt" khi việc được duyệt sau
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
 - Chuyện gì: Một agent xin bạn duyệt một việc, ví dụ một bản sửa đổi. Nếu bạn từ chối yêu cầu trong hộp duyệt rồi sau đó tự duyệt chính việc đó ở màn hình khác, yêu cầu vẫn ghi "đã từ chối" mãi, nên agent hiểu sai.
@@ -3774,7 +3774,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Giữ "đã từ chối" và ghi thêm trạng thái thật bên cạnh. Lợi: quyết định cũ không bao giờ đổi. Hại: phải đọc hai trạng thái; agent chỉ đọc trạng thái đầu vẫn hiểu sai.
 - Nên xem lại: không
 
-### DEC-572 - Chỉ người đã đăng nhập mới gửi ghi chú góp ý
+### DEC-574 - Chỉ người đã đăng nhập mới gửi ghi chú góp ý
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
 - Chuyện gì: Ghi chú góp ý được gửi ra ngoài hệ thống tới nơi làm ra module. Một công cụ hoặc agent mà thành viên cho phép làm việc thay cũng gửi được, và hồ sơ ghi là chính thành viên đó gửi, dù có thể chưa ai đọc nội dung.
@@ -3783,7 +3783,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Nếu muốn đổi: Cho agent gửi, hồ sơ ghi rằng ghi chú đi qua agent. Lợi: không đổi cách làm việc. Hại: nội dung có thể rời khỏi hệ thống mà chưa người nào đọc.
 - Nên xem lại: không
 
-### DEC-573 - Cho phép trước việc đẩy lên staging tới hết SDD
+### DEC-575 - Cho phép trước việc đẩy lên staging tới hết SDD
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (tới Gate 2 cuối cùng của SDD)
 - Chuyện gì: DEC-464 cho phép trước mọi lần đẩy thay đổi cơ sở dữ liệu lên staging "cho tới Gate 2", với bốn điều kiện. Gate 2 đầu tiên đã qua, nên chưa rõ lời cho phép còn hiệu lực không.
