@@ -179,9 +179,11 @@ self_test() {
   local got
   got="$("$here/set_version.sh" --tag apps-v2027.1.3-candidate.2 --tags <(printf 'apps-v0.1.0
 apps-v2027.1.2
+apps-v2027.1.3-candidate.1
 ') --at 2027-01-20T00:00:00+00:00)"
   [[ "$got" == "MARKETING_VERSION=2027.1.3 CURRENT_PROJECT_VERSION=3.2" ]] || { echo "self-test: set_version printed $got" >&2; exit 1; }
-  for bad in "apps-v2027.1.4-candidate.1" "apps-v2027.2.3-candidate.1" "apps-v2027.1.3"; do
+  # apps-v2027.1.3-candidate.2 with no published candidate 1: the number is not the next one (T-STATE02-07)
+  for bad in "apps-v2027.1.4-candidate.1" "apps-v2027.1.3-candidate.2" "apps-v2027.2.3-candidate.1" "apps-v2027.1.3"; do
     if "$here/set_version.sh" --tag "$bad" --tags <(printf 'apps-v2027.1.2
 ') --at 2027-01-20T00:00:00+00:00 >/dev/null 2>&1; then
       echo "self-test: set_version let through $bad" >&2; exit 1; fi
