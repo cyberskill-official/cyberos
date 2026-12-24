@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-564)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-565)
 
-This file gives thirty-one questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label, then two questions after the pilot of the paid runs in two more calls (the first gave a wrong result for run 4; the second corrected it, and Stephen answered it in his own words), then two questions in one more call: a second press after a new read of the page, and two more checks with no lock (shown 20:19:05 +07, which is 13:19:05 UTC on 2026-12-23; the exact time of the answer is not recorded: between 20:19 and 20:46 +07), then the Gate 1 question of revision v0.39 in one more call (shown 21:21:58 +07 on 2026-12-23, answered 00:05:37 +07 on 2026-12-24; the same call held a second question, on a full reload, DEC-559), then the Gate 1 question of revision v0.40 in one more call (shown 00:38:01 +07 on 2026-12-24; answered between 00:38 and 01:21 +07, exact time not recorded), then the question on pairing guesses in one more call (answered on 2026-12-24 before 10:02 +07, shown time not recorded; DEC-561), then the Gate 1 question of revision v0.41 in one more call (shown 11:00:41 +07 on 2026-12-24, answered 11:22:14 +07; the same call held a second question, on the place of the rules for all modules, DEC-563), then Q1 of revision v0.42, the folder of the constitution, in one more call (shown 11:34:45 +07, answered 11:35:08 +07 on 2026-12-24; DEC-564). The other times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives thirty-two questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label, then two questions after the pilot of the paid runs in two more calls (the first gave a wrong result for run 4; the second corrected it, and Stephen answered it in his own words), then two questions in one more call: a second press after a new read of the page, and two more checks with no lock (shown 20:19:05 +07, which is 13:19:05 UTC on 2026-12-23; the exact time of the answer is not recorded: between 20:19 and 20:46 +07), then the Gate 1 question of revision v0.39 in one more call (shown 21:21:58 +07 on 2026-12-23, answered 00:05:37 +07 on 2026-12-24; the same call held a second question, on a full reload, DEC-559), then the Gate 1 question of revision v0.40 in one more call (shown 00:38:01 +07 on 2026-12-24; answered between 00:38 and 01:21 +07, exact time not recorded), then the question on pairing guesses in one more call (answered on 2026-12-24 before 10:02 +07, shown time not recorded; DEC-561), then the Gate 1 question of revision v0.41 in one more call (shown 11:00:41 +07 on 2026-12-24, answered 11:22:14 +07; the same call held a second question, on the place of the rules for all modules, DEC-563), then Q1 of revision v0.42, the folder of the constitution, in one more call (shown 11:34:45 +07, answered 11:35:08 +07 on 2026-12-24; DEC-564), then the Gate 1 question of revision v0.42 in one more call (shown 13:44:53 +07 on 2026-12-24, answered before 13:52 +07; the log gives no exact time; DEC-565). The other times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -433,3 +433,39 @@ Options:
 - Thư mục mới riêng: Tạo một thư mục mới ở gốc repo, chỉ cho quy tắc chung của CyberOS. Lợi: tên thư mục nói rõ đây là quy tắc chung; ngang hàng với thư mục riêng của SDD và sau này là EVOLVE. Hại: phải đổi cấu hình kiểm tra để cho phép thư mục mới trước khi chuyển. Mình có thể đưa thay đổi đó vào PR sắp mở, nên không thêm lần approve, nhưng PR đó phải review thêm và mở chậm hơn.
 
 Answer: Thư mục docs có sẵn (Recommended)
+
+## AskUserQuestion toolu_01LK74rLYi6xY1gmdS2fL962: shown 13:44:53 +07 on 2026-12-24 (06:44:53 UTC), answered before 13:52 +07 (the log gives no exact time)
+
+### Question (Gate 1 v0.42): DEC-565
+
+Gate 1 cho bản sửa đổi v0.42 (gói tại commit a5f7a0e8174be2698355bf34537200ee5a9f36ef; review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này chuyển hiến chương CyberOS từ thư mục của SDD sang docs/constitution.md, như bạn đã chọn.
+
+(1) Nội dung hiến chương không đổi một ký tự; mã CONST-SDD-001 và phiên bản 0.16 giữ nguyên. Sau khi chuyển, mọi thay đổi trong hiến chương vẫn cần bạn duyệt.
+
+(2) Các lần duyệt Gate 1 trước vẫn đúng: mỗi lần duyệt gắn với một commit, và các commit cũ vẫn giữ hiến chương ở chỗ cũ.
+
+(3) Không có thay đổi trong .github.
+
+(4) Việc xây sau khi duyệt: sửa bốn chỗ còn đọc chỗ cũ (công cụ đóng gói bản phát hành, bộ cài, công cụ của lần sinh mã thử, và hướng dẫn cho agent), cùng phép thử; không đổi cơ sở dữ liệu. Gói và việc xây đi chung một PR, vì ba phép thử (hai của lần sinh mã thử, một của hướng dẫn cho agent) hỏng cho tới khi xây xong.
+
+(5) Các quy tắc chỉ của SDD, của EVOLVE và của mọi repo vẫn nằm trong hiến chương; một bản sửa đổi sau sẽ tách chúng.
+
+(6) Một rủi ro cũ, nay ghi thành mục mở: hộp duyệt của ứng dụng chỉ nhận ra hiến chương ở chỗ cũ. Với một dự án để hiến chương ở chỗ khác, một yêu cầu đổi hiến chương có thể đến người duyệt của dự án thay vì bạn. Ở repo này người duyệt là bạn, nên hôm nay chưa ảnh hưởng.
+
+Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: hiến chương ở đúng chỗ chung trước khi EVOLVE và CHAT bắt đầu; nội dung không đổi; việc xây nhỏ.
+
+Hại: SDD chậm thêm một PR; PR đó cần bạn duyệt vì nó đổi văn bản đã duyệt và cấu hình kiểm tra.
+
+- Yêu cầu sửa: Lợi: bạn có thể đổi một điểm trước khi chuyển, ví dụ tách luôn quy tắc riêng của SDD.
+
+Hại: thêm một vòng soạn và review; tách quy tắc thì phải đổi lời hiến chương, và bạn phải thông qua một phiên bản mới.
+
+- Từ chối: Lợi: không phải chuyển gì.
+
+Hại: trái với quyết định của bạn; hiến chương vẫn ở thư mục SDD.
+
+Answer: Duyệt (Recommended)

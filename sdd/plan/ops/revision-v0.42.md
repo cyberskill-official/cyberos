@@ -2,7 +2,7 @@
 id: REV-SDD-042
 title: Revision v0.42 - change manifest (the constitution moves to a common folder)
 date: 2026-12-24
-status: candidate 5, the fix of review 3 of candidate 4; not yet reviewed. Stephen answered Q1 (DEC-564: docs/constitution.md). Next: the independent review, then Gate 1. The PRG and DEC numbers of this branch are provisional until it merges.
+status: approved at Gate 1 (DEC-565, package a5f7a0e81, scope SDD-CONST-01, in one-person mode with the overrides of DEC-283); the texts of candidate 5. Tasks v0.56 and ADR-006 govern from DEC-565, and the constitution is docs/constitution.md; candidate 5 was reviewed at e9371c583 to 0 high, 0 medium and 0 low, as the coordinator reports it. Next: T-CONST01-02. The PRG and DEC numbers of this branch are provisional until it merges.
 derives_from: Stephen's answers DEC-563 and DEC-564; open item constitution-common-folder (DEC-563); approved texts of DEC-562 (package 4458ad526)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v042-2026-12-24 (from 7161132e4, the head of the records of DEC-563)
@@ -180,14 +180,38 @@ Hiến chương sẽ chuyển ra khỏi thư mục của SDD, như bạn đã ch
 - Candidate 2 (commits 8745710b9 and 278616371, records af0a718fe): review 1, 0 high, 2 medium, 8 low. M-1: the package is more than one commit, so the check of the rename names the base 7161132e4 and the commit that the Gate 1 verdict names. M-2: constitution-common-folder closes with the merge of the pull request of the package and the build, not with Gate 2. L-1: "kept" removed, or given its condition. L-2: the quoted ADR-006 paragraph is the text of the ADR. L-3: test_sdd_config.py removed from the readers. L-4: the Gate 1 question names three failing tests. L-5: the slice proof recipes are frozen inputs; a new run needs a new recipe version. L-6: T-CONST01-01 names its commits. L-7: active voice, one idea in each sentence. L-8: no blank line at the end of tasks.md. The review confirmed: a byte-identical move, and a later edit of docs/constitution.md is an approved-text change (a throwaway commit on the head).
 - Candidate 3 (commit e75d34ed1): the fixes of review 1. Review 2: the ten findings of review 1 are closed; 0 high, 1 medium, 0 low. M-1: the grep check of T-CONST01-02 failed on correct work, and tasks.md and this manifest did not say the same. Fix: one `git grep -l` command with its exclusions and the exact list of the files that it prints, in tasks.md section 44; section 5 of this manifest points to it.
 - Candidate 4 (commit dfcde55ff): the fix of review 2. Review 3: the grep check is proved on a simulated build; 0 high, 1 medium, 0 low. M-1: the preflight cases could not fail, because at the top level the allow-list refuses both paths without `APPROVED`. Fix: cases inside an allowed folder that assert the reason "is an approved-subject file", and a proof that each fails without its `APPROVED` entry. The analyst read each other deciding check of T-CONST01-01 and -02 for the same fault and made two more of them able to fail: C-13 with an edit of docs/constitution.md, and the reason of the seed of test_sdd_release.py.
-- Candidate 5 (this text): the fix of review 3; not yet reviewed.
+- Candidate 5 (package a5f7a0e81): the fix of review 3. Review 4 of the records head e9371c583: 0 high, 0 medium, 0 low, as the coordinator reports it. Gate 1 approved it (DEC-565).
 
-## 11. The Gate 1 question (Vietnamese; draft, asked after the review)
+## 11. The Gate 1 question (Vietnamese, as Stephen saw it)
 
-Header: Gate 1 v0.42
+Header: Gate 1 v0.42. Asked by AskUserQuestion toolu_01LK74rLYi6xY1gmdS2fL962, shown 13:44:53 +07 on 2026-12-24 and answered before 13:52 +07 (the log gives no exact time); the answer: Duyệt (Recommended) (DEC-565). The text below is the text as asked; the coordinator filled in the package commit and the review, and added the second sentence of item (1).
 
-Gate 1 cho bản sửa đổi v0.42 (gói tại commit <PACKAGE>; review độc lập: <REVIEW>). Bản này chuyển hiến chương CyberOS từ thư mục của SDD sang docs/constitution.md, như bạn đã chọn. (1) Nội dung hiến chương không đổi một ký tự; mã CONST-SDD-001 và phiên bản 0.16 giữ nguyên. (2) Các lần duyệt Gate 1 trước vẫn đúng: mỗi lần duyệt gắn với một commit, và các commit cũ vẫn giữ hiến chương ở chỗ cũ. (3) Không có thay đổi trong .github. (4) Việc xây sau khi duyệt: sửa bốn chỗ còn đọc chỗ cũ (công cụ đóng gói bản phát hành, bộ cài, công cụ của lần sinh mã thử, và hướng dẫn cho agent), cùng phép thử; không đổi cơ sở dữ liệu. Gói và việc xây đi chung một PR, vì ba phép thử (hai của lần sinh mã thử, một của hướng dẫn cho agent) hỏng cho tới khi xây xong. (5) Các quy tắc chỉ của SDD, của EVOLVE và của mọi repo vẫn nằm trong hiến chương; một bản sửa đổi sau sẽ tách chúng. (6) Một rủi ro cũ, nay ghi thành mục mở: hộp duyệt của ứng dụng chỉ nhận ra hiến chương ở chỗ cũ. Với một dự án để hiến chương ở chỗ khác, một yêu cầu đổi hiến chương có thể đến người duyệt của dự án thay vì bạn. Ở repo này người duyệt là bạn, nên hôm nay chưa ảnh hưởng. Bạn có duyệt không?
+Gate 1 cho bản sửa đổi v0.42 (gói tại commit a5f7a0e8174be2698355bf34537200ee5a9f36ef; review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này chuyển hiến chương CyberOS từ thư mục của SDD sang docs/constitution.md, như bạn đã chọn.
 
-- Duyệt (Recommended): Lợi: hiến chương ở đúng chỗ chung trước khi EVOLVE và CHAT bắt đầu; nội dung không đổi; việc xây nhỏ. Hại: SDD chậm thêm một PR; PR đó cần bạn duyệt vì nó đổi văn bản đã duyệt và cấu hình kiểm tra.
-- Yêu cầu sửa: Lợi: bạn có thể đổi một điểm trước khi chuyển, ví dụ tách luôn quy tắc riêng của SDD. Hại: thêm một vòng soạn và review; tách quy tắc thì phải đổi lời hiến chương, và bạn phải thông qua một phiên bản mới.
-- Từ chối: Lợi: không phải chuyển gì. Hại: trái với quyết định của bạn; hiến chương vẫn ở thư mục SDD.
+(1) Nội dung hiến chương không đổi một ký tự; mã CONST-SDD-001 và phiên bản 0.16 giữ nguyên. Sau khi chuyển, mọi thay đổi trong hiến chương vẫn cần bạn duyệt.
+
+(2) Các lần duyệt Gate 1 trước vẫn đúng: mỗi lần duyệt gắn với một commit, và các commit cũ vẫn giữ hiến chương ở chỗ cũ.
+
+(3) Không có thay đổi trong .github.
+
+(4) Việc xây sau khi duyệt: sửa bốn chỗ còn đọc chỗ cũ (công cụ đóng gói bản phát hành, bộ cài, công cụ của lần sinh mã thử, và hướng dẫn cho agent), cùng phép thử; không đổi cơ sở dữ liệu. Gói và việc xây đi chung một PR, vì ba phép thử (hai của lần sinh mã thử, một của hướng dẫn cho agent) hỏng cho tới khi xây xong.
+
+(5) Các quy tắc chỉ của SDD, của EVOLVE và của mọi repo vẫn nằm trong hiến chương; một bản sửa đổi sau sẽ tách chúng.
+
+(6) Một rủi ro cũ, nay ghi thành mục mở: hộp duyệt của ứng dụng chỉ nhận ra hiến chương ở chỗ cũ. Với một dự án để hiến chương ở chỗ khác, một yêu cầu đổi hiến chương có thể đến người duyệt của dự án thay vì bạn. Ở repo này người duyệt là bạn, nên hôm nay chưa ảnh hưởng.
+
+Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: hiến chương ở đúng chỗ chung trước khi EVOLVE và CHAT bắt đầu; nội dung không đổi; việc xây nhỏ.
+
+Hại: SDD chậm thêm một PR; PR đó cần bạn duyệt vì nó đổi văn bản đã duyệt và cấu hình kiểm tra.
+
+- Yêu cầu sửa: Lợi: bạn có thể đổi một điểm trước khi chuyển, ví dụ tách luôn quy tắc riêng của SDD.
+
+Hại: thêm một vòng soạn và review; tách quy tắc thì phải đổi lời hiến chương, và bạn phải thông qua một phiên bản mới.
+
+- Từ chối: Lợi: không phải chuyển gì.
+
+Hại: trái với quyết định của bạn; hiến chương vẫn ở thư mục SDD.
