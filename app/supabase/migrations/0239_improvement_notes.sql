@@ -21,7 +21,8 @@
 -- write_note         a person or an agent account writes a note: in a project where it is a current member, or outside a project.
 -- edit_note          a reader of the note changes its text. A sent note is not changed (core:note_sent).
 -- send_notes         marks the notes sent, after the application made the preview and found no flag (src/domain/notes.ts). Only a
---                    person sends (core:note_sender_not_person). A note that was sent before keeps its first sender and time, and the
+--                    person sends (core:note_sender_not_person), and only in the signed-in browser session: each other channel is
+--                    refused first, also for a repeated request (core:note_send_needs_session). The row keeps the channel. A note that was sent before keeps its first sender and time, and the
 --                    answer is then unchanged. The function makes no request, and neither does the application: the person opens the
 --                    issue in his own browser, or takes the export file.
 -- note_preview       the notes for a preview, and the stored files of their projects that have no digests yet.
@@ -42,7 +43,7 @@
 --                    each cell is a line too. src/domain/noteText.ts does the same for a stored file and for the note, tested equal.
 --                    The rule reads the records as they are at the preview, so a record that changed a moment ago counts.
 -- GOD                god_operations() declares write_note and edit_note (god.ts GOD_OPERATIONS). send_notes is outside a GOD act: an act
---                    has no preview, and a note leaves only after one. god_not_a_rule_codes() adds the four facts of notes, and
+--                    has no preview, and a note leaves only after one. god_not_a_rule_codes() adds the five facts of notes, and
 --                    god_kind_names() names the two tables. A GOD change of the row can still write each column of a note, also
 --                    after the send. D-082 gives an act no limit there, and the GOD record keeps the change.
 -- Privileges: no function has EXECUTE for PUBLIC, anon or authenticated. The route functions have EXECUTE for service_role. No client
@@ -64,8 +65,9 @@ create table improvement_notes (
   edited_by_other boolean not null default false,
   sent_at timestamptz,
   sent_by uuid references users(id),
+  sent_channel text check (sent_channel = 'session'),
   constraint improvement_notes_edited check ((edited_at is null) = (edited_by is null)),
-  constraint improvement_notes_sent check ((sent_at is null) = (sent_by is null))
+  constraint improvement_notes_sent check ((sent_at is null) = (sent_by is null) and (sent_at is null) = (sent_channel is null))
 );
 create index improvement_notes_project on improvement_notes (project_id, written_at desc);
 alter table improvement_notes enable row level security;
@@ -118,7 +120,7 @@ language sql stable security definer set search_path = public as $$
     'evidence', n.evidence, 'state', note_state(n), 'content_sha256', note_sha256(n), 'written_by', n.written_by,
     'written_by_name', note_person_name(n.written_by), 'written_at', n.written_at, 'edited_by', n.edited_by,
     'edited_by_name', note_person_name(n.edited_by), 'edited_at', n.edited_at, 'sent_by', n.sent_by,
-    'sent_by_name', note_person_name(n.sent_by), 'sent_at', n.sent_at)
+    'sent_by_name', note_person_name(n.sent_by), 'sent_at', n.sent_at, 'sent_channel', n.sent_channel)
 $$;
 revoke execute on function note_json(improvement_notes) from public, anon, authenticated, service_role;
 
@@ -232,10 +234,13 @@ grant execute on function edit_note(uuid, text, text, text, text, text, text, te
 
 -- The stored answer holds the sent text: the secret scan read it before, and a repeated request must get it again.
 -- p_sha256s names the digest of each note of p_notes, in the same order: the text that the application checked and showed
-create function send_notes(p_notes uuid[], p_sha256s text[], p_actor uuid, p_request_id uuid) returns jsonb
+create function send_notes(p_notes uuid[], p_sha256s text[], p_actor uuid, p_request_id uuid, p_channel text default 'session') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_resp jsonb; n improvement_notes; v_n int := coalesce(cardinality(p_notes), 0); v_new int := 0; i int;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [core:note_send_needs_session] A note is sent only in the person''s signed-in browser session, never with a credential. Open the Notes page and send it there.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'send_notes', p_actor); if v_resp is not null then return v_resp; end if;
   perform 1 from improvement_notes where id = any(p_notes) order by id for update;   -- one order, so two sends never wait for each other
@@ -263,13 +268,13 @@ begin
       raise exception 'ERR_STALE: [core:note_changed] A note changed after you read its text, so nothing is done: make the preview again and check the text' using errcode = 'P0001';
     end if;
   end loop;
-  update improvement_notes set sent_at = now(), sent_by = p_actor where id = any(p_notes) and sent_at is null;
+  update improvement_notes set sent_at = now(), sent_by = p_actor, sent_channel = p_channel where id = any(p_notes) and sent_at is null;
   get diagnostics v_new = row_count;
   return log_and_return(p_request_id, 'send_notes', p_actor, jsonb_build_object('status', case when v_new > 0 then 'sent' else 'unchanged' end,
     'notes', (select jsonb_agg(note_json(m) order by x.k) from unnest(p_notes) with ordinality x(id, k) join improvement_notes m on m.id = x.id)));
 end $$;
-revoke execute on function send_notes(uuid[], text[], uuid, uuid) from public, anon, authenticated;
-grant execute on function send_notes(uuid[], text[], uuid, uuid) to service_role;
+revoke execute on function send_notes(uuid[], text[], uuid, uuid, text) from public, anon, authenticated;
+grant execute on function send_notes(uuid[], text[], uuid, uuid, text) to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the reads of the screens and the API
@@ -507,6 +512,7 @@ begin
     ('core:note_sent', 'The note was sent, so its text stays as it is.'),
     ('core:note_changed', 'A note changed after you read its text, so nothing is done.'),
     ('core:note_sender_not_person', 'Only a person sends a note, after the preview of its text.'),
+    ('core:note_send_needs_session', 'A note is sent only in the person''s signed-in browser session, never with a credential. Open the Notes page and send it there.'),
     ('core:note_flagged', 'The preview flags a line of the note, so nothing is sent.')$a$),
     ('god_operations()',
      $a$    ('submit_delivery', 'submit_delivery', 'packages', 'p_package', null, 'none',

@@ -111,6 +111,8 @@ describe("GET /api/v1/tools lists what the caller's rights allow (REQ-CH-02, REQ
     const agentList = async () => { as(null); try { return await list({ authorization: `Bearer ${credential}` }); } finally { as(U.stephen); } };
     const s = await agentList(); expect(s.status).toBe(200);
     expect(names(s.body)).toEqual(all(["admitted_or_agent"])); expect(names(s.body)).toEqual(["note_edit", "note_preview", "note_write", "notes_list"]);
+    // no tool sends a note: a send needs the signed-in browser session
+    expect(MODULES.flatMap((m) => m.tools ?? []).filter((t) => t.route === "/api/v1/notes/send")).toEqual([]);
     as(id); expect(names((await list()).body)).toEqual(names(s.body));
     await state.db!.query(`update service_credentials set ended_at = now() where identity = $1`, [id]);
     expect(names((await list()).body)).toEqual([]); as(U.stephen); expect((await agentList()).status).toBe(401);

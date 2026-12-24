@@ -14,6 +14,8 @@ import { asRole, U } from "../db";
 import { teamFixtures } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { EVIDENCE_BUCKET } from "@/domain/readpaths";
+import { GOD_NOT_A_RULE_CODES } from "@/domain/god";
+import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
 import { COMPARED_FILE_MAX, HIDDEN_LINE, previewNotes, sendNotes } from "@/domain/notes";
 import { comparedLines, NOTE_LIMITS, NOTE_STATES, noteOfLine, previewText, sentText, SENT_TEXT_MAX, type NotePreview } from "@/domain/noteText";
 vi.mock("@/db/server", () => serverMock());
@@ -48,6 +50,8 @@ const codes = (p: NotePreview) => p.flags.map((x) => `${x.line}:${x.code}`);
 const SECRET = ["AK", "IA", "Q7M2X5RT3VNPK6WZ"].join("");
 
 let writer: string; let member: string; let outsider: string; let project: string; let agent: { id: string; credential: string };
+/** The paired credential of the writer. */
+let paired: { credential: string };
 async function conversation(p: string, text: string) {
   const who = (await q<{ u: string }>(`select user_id as u from memberships where project_id = $1 and effective_to is null order by effective_from limit 1`, [p]))[0].u;
   const d = (await q<{ id: string }>(`insert into drafts (project_id, title, created_by) values ($1, 'Draft', $2) returning id`, [p, who]))[0].id;
@@ -74,6 +78,10 @@ beforeAll(async () => {
   const r = await f.rpc("register_service_identity", ["Note agent", U.stephen, false, "agent", new Date(Date.now() + 864e5).toISOString(), credentialDigest(credential), U.stephen, randomUUID(), "session"]);
   await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, r.identity_id, U.stephen]);
   agent = { id: r.identity_id, credential };
+  const code = newPairingCode(); const verifier = "v".repeat(43); const key = newPairedCredential();
+  await f.rpc("approve_pairing", [secretDigest(code), "cyberos cli", "notes laptop", "cli", createHash("sha256").update(verifier).digest("base64url"), "http://127.0.0.1:5000/callback", writer, randomUUID()]);
+  await f.rpc("redeem_pairing_code", [secretDigest(code), verifier, "cyberos cli", "http://127.0.0.1:5000/callback", secretDigest(key)]);
+  paired = { credential: key };
 }, 120_000);
 
 describe("the declaration equals the database (DEC-248 clause 1)", () => {
@@ -358,10 +366,26 @@ describe("the preview (REQ-NOTE-02, REQ-NOTE-04)", () => {
 });
 
 describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
-  it("only a person sends: an agent account is refused core:note_sender_not_person", async () => {
-    const n = await note(agent); const p = await previewAs(agent, n.id); expect(p.status).toBe(200);
-    const r = await sendAs(agent, [n.id], p.body.text_sha256);
-    expect([r.status, r.body.reason]).toEqual([403, "core:note_sender_not_person"]); expect((await oneAs(agent, n.id)).body.state).toBe("written");
+  it("only the signed-in session sends: a paired credential and an agent account write and preview, and are refused, also with a used request id", async () => {
+    const refused = [403, "core:note_send_needs_session", `[core:note_send_needs_session] ${GOD_NOT_A_RULE_CODES["core:note_send_needs_session"]}`];
+    for (const who of [agent, paired]) {
+      const n = await note(who); const p = await previewAs(who, n.id); expect(p.status).toBe(200); const id = randomUUID();
+      const r = await sendAs(who, [n.id], p.body.text_sha256, id); expect([r.status, r.body.reason, r.body.message]).toEqual(refused);
+      expect((await oneAs(who, n.id)).body).toMatchObject({ state: "written", sent_by: null, sent_channel: null });
+      // the same request in the session of the person then sends, and the credential does not get that answer
+      const s = await sendAs(writer, [n.id], p.body.text_sha256, id); expect([s.status, s.body.status]).toEqual([200, "sent"]);
+      const again = await sendAs(who, [n.id], p.body.text_sha256, id); expect([again.status, again.body.reason, again.body.text]).toEqual([403, refused[1], undefined]);
+      expect((await oneAs(writer, n.id)).body).toMatchObject({ state: "sent", sent_by: writer, sent_by_name: "Note writer", sent_channel: "session" });
+    }
+  });
+  it("send_notes refuses each channel but session, a repeated request too, and an identity on the session channel", async () => {
+    const n = await note(writer); const id = randomUUID(); const args = (actor: string, r: string) => [[n.id], [n.content_sha256], actor, r];
+    for (const c of ["paired", "agent", "other", null]) await expect(f.rpc("send_notes", [...args(writer, id), c]), String(c)).rejects.toThrow(/ERR_FORBIDDEN: \[core:note_send_needs_session\]/);
+    await expect(f.rpc("send_notes", [...args(agent.id, randomUUID()), "session"])).rejects.toThrow(/core:note_sender_not_person/);
+    expect((await oneAs(writer, n.id)).body.state).toBe("written");
+    expect((await f.rpc("send_notes", [...args(writer, id), "session"])).status).toBe("sent");
+    await expect(f.rpc("send_notes", [...args(writer, id), "paired"])).rejects.toThrow(/core:note_send_needs_session/);
+    await expect(q(`update improvement_notes set sent_channel = 'paired' where id = $1`, [n.id])).rejects.toThrow(/sent_channel/);
   });
   it("gives exactly the previewed text and the prefilled issue, and marks the note; it is never changed after that", async () => {
     const n = await note(agent, { problem: "A quote's (mark) & 100% #1\nand T\u00edn hi\u1ec7u." }); const p = await previewAs(member, n.id); const r = await sendAs(member, [n.id], p.body.text_sha256);

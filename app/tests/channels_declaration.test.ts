@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import {
   ACTOR_GOD_FUNCTIONS, APPROVAL_FUNCTIONS, CHANNEL_CODES, CHANNEL_FUNCTIONS, CHANNEL_RULE_CODES, CHANNELS, CREDENTIAL_SOURCES,
-  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, SESSION_ONLY_GOD_FUNCTIONS,
+  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, SESSION_ONLY_GOD_FUNCTIONS, SESSION_SEND_FUNCTIONS,
   channelRefusal, loggableUrl, takesChannel,
 } from "@/domain/channels";
 import { GOD_CODES } from "@/domain/god";
@@ -157,6 +157,13 @@ describe("only the reader sets the channel (ADR-017 point 4; DEC-248 clause 1)",
       }
     }
     expect(GOD_CODES.session_only.sentence).toMatch(/signed-in browser session/);
+  });
+  it("each function of SESSION_SEND_FUNCTIONS refuses each channel but session before anything else (T-NOTE01-01)", () => {
+    for (const fn of SESSION_SEND_FUNCTIONS) {
+      const forms = routines.filter((r) => r.fn === fn); expect(forms.length, fn).toBe(1);
+      expect(/^\s*(?:declare[\s\S]*?)?begin\s+([\s\S]*?end if;)/i.exec(forms[0].body)?.[1] ?? "", fn)
+        .toMatch(/^if p_channel is distinct from 'session' then\s+raise exception 'ERR_FORBIDDEN: \[core:note_send_needs_session\]/);
+    }
   });
   it("each call of a channel function from a SQL function names the channel; god_run_operation gives it (revision v0.27.1)", () => {
     // ADR-017 point 4: a call from a SQL function names p_channel, by name or as its last argument; only tests and app/scripts

@@ -669,7 +669,7 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "a person or an agent account writes a note (REQ-NOTE-01); the service role's, called with the actor" },
   { kind: "function", object: "public.edit_note(uuid, text, text, text, text, text, text, text, uuid, uuid)", since: "0239",
     reason: "a reader of a note changes its text (REQ-NOTE-02); the service role's, called with the actor" },
-  { kind: "function", object: "public.send_notes(uuid[], text[], uuid, uuid)", since: "0239",
+  { kind: "function", object: "public.send_notes(uuid[], text[], uuid, uuid, text)", since: "0239",
     reason: "marks notes sent after the preview (REQ-NOTE-02); the service role's, called with the person" },
   { kind: "function", object: "public.notes_view(uuid, uuid)", since: "0239",
     reason: "the notes the actor reads (REQ-NOTE-01); the service role's, called with the actor" },

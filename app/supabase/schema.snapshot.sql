@@ -1081,6 +1081,7 @@ CREATE TABLE public.improvement_notes (
   edited_by_other boolean DEFAULT false NOT NULL,
   sent_at timestamp with time zone,
   sent_by uuid,
+  sent_channel text,
   CONSTRAINT improvement_notes_edited CHECK (((edited_at IS NULL) = (edited_by IS NULL))),
   CONSTRAINT improvement_notes_evidence_check CHECK (((length(btrim(evidence)) >= 1) AND (length(btrim(evidence)) <= 8000))),
   CONSTRAINT improvement_notes_module_check CHECK ((module ~ '^[a-z][a-z0-9_]{0,39}$'::text)),
@@ -1088,7 +1089,8 @@ CREATE TABLE public.improvement_notes (
   CONSTRAINT improvement_notes_place_check CHECK ((((length(btrim(place)) >= 1) AND (length(btrim(place)) <= 500)) AND (place !~ '[\n\r]'::text))),
   CONSTRAINT improvement_notes_problem_check CHECK (((length(btrim(problem)) >= 1) AND (length(btrim(problem)) <= 8000))),
   CONSTRAINT improvement_notes_proposal_check CHECK (((length(btrim(proposal)) >= 1) AND (length(btrim(proposal)) <= 8000))),
-  CONSTRAINT improvement_notes_sent CHECK (((sent_at IS NULL) = (sent_by IS NULL))),
+  CONSTRAINT improvement_notes_sent CHECK ((((sent_at IS NULL) = (sent_by IS NULL)) AND ((sent_at IS NULL) = (sent_channel IS NULL)))),
+  CONSTRAINT improvement_notes_sent_channel_check CHECK ((sent_channel = 'session'::text)),
   CONSTRAINT improvement_notes_edited_by_fkey FOREIGN KEY (edited_by) REFERENCES users(id),
   CONSTRAINT improvement_notes_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id),
   CONSTRAINT improvement_notes_sent_by_fkey FOREIGN KEY (sent_by) REFERENCES users(id),
@@ -8904,6 +8906,7 @@ AS $function$
     ('core:note_sent', 'The note was sent, so its text stays as it is.'),
     ('core:note_changed', 'A note changed after you read its text, so nothing is done.'),
     ('core:note_sender_not_person', 'Only a person sends a note, after the preview of its text.'),
+    ('core:note_send_needs_session', 'A note is sent only in the person''s signed-in browser session, never with a credential. Open the Notes page and send it there.'),
     ('core:note_flagged', 'The preview flags a line of the note, so nothing is sent.')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_not_a_rule_codes()
@@ -12250,7 +12253,7 @@ AS $function$
     'evidence', n.evidence, 'state', note_state(n), 'content_sha256', note_sha256(n), 'written_by', n.written_by,
     'written_by_name', note_person_name(n.written_by), 'written_at', n.written_at, 'edited_by', n.edited_by,
     'edited_by_name', note_person_name(n.edited_by), 'edited_at', n.edited_at, 'sent_by', n.sent_by,
-    'sent_by_name', note_person_name(n.sent_by), 'sent_at', n.sent_at)
+    'sent_by_name', note_person_name(n.sent_by), 'sent_at', n.sent_at, 'sent_channel', n.sent_channel)
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_json(n improvement_notes)
 
@@ -17375,7 +17378,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.select_project_profile(p_project uuid, p_profile uuid, p_selected boolean, p_default boolean, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- send_notes
-CREATE OR REPLACE FUNCTION public.send_notes(p_notes uuid[], p_sha256s text[], p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.send_notes(p_notes uuid[], p_sha256s text[], p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -17383,6 +17386,9 @@ CREATE OR REPLACE FUNCTION public.send_notes(p_notes uuid[], p_sha256s text[], p
 AS $function$
 declare v_resp jsonb; n improvement_notes; v_n int := coalesce(cardinality(p_notes), 0); v_new int := 0; i int;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [core:note_send_needs_session] A note is sent only in the person''s signed-in browser session, never with a credential. Open the Notes page and send it there.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'send_notes', p_actor); if v_resp is not null then return v_resp; end if;
   perform 1 from improvement_notes where id = any(p_notes) order by id for update;   -- one order, so two sends never wait for each other
@@ -17410,12 +17416,12 @@ begin
       raise exception 'ERR_STALE: [core:note_changed] A note changed after you read its text, so nothing is done: make the preview again and check the text' using errcode = 'P0001';
     end if;
   end loop;
-  update improvement_notes set sent_at = now(), sent_by = p_actor where id = any(p_notes) and sent_at is null;
+  update improvement_notes set sent_at = now(), sent_by = p_actor, sent_channel = p_channel where id = any(p_notes) and sent_at is null;
   get diagnostics v_new = row_count;
   return log_and_return(p_request_id, 'send_notes', p_actor, jsonb_build_object('status', case when v_new > 0 then 'sent' else 'unchanged' end,
     'notes', (select jsonb_agg(note_json(m) order by x.k) from unnest(p_notes) with ordinality x(id, k) join improvement_notes m on m.id = x.id)));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.send_notes(p_notes uuid[], p_sha256s text[], p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.send_notes(p_notes uuid[], p_sha256s text[], p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- separation_view
 CREATE OR REPLACE FUNCTION public.separation_view(p_actor uuid)

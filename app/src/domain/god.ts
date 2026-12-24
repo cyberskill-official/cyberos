@@ -439,6 +439,7 @@ export const GOD_NOT_A_RULE_CODES = {
   "core:note_sent": "The note was sent, so its text stays as it is.",
   "core:note_changed": "A note changed after you read its text, so nothing is done.",
   "core:note_sender_not_person": "Only a person sends a note, after the preview of its text.",
+  "core:note_send_needs_session": "A note is sent only in the person's signed-in browser session, never with a credential. Open the Notes page and send it there.",
   "core:note_flagged": "The preview flags a line of the note, so nothing is sent.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;

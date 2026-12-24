@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { moduleOrigin } from "@/config/installation";
+import { currentChannel } from "@/db/channel";
 import { DomainError, fromPostgres, serviceRefusal } from "./errors";
 import { GOD_NOT_A_RULE_CODES } from "./god";
 import { secretFlags } from "./noteScan";
@@ -134,13 +135,15 @@ type Sent = { status: "sent" | "unchanged"; notes: Note[] };
 /** The answer of a send, made from the stored answer of send_notes, so a repeated request gets the same text. */
 function sendAnswer(s: Sent, origin: string | null): NoteSend {
   const said = sentText(s.notes); const text = previewText(said); const { module, module_version } = s.notes[0];
-  return { status: s.status, notes: s.notes.map(({ id, state, sent_at, sent_by_name }) => ({ id, state, sent_at, sent_by_name })), title: said.title, text,
+  return { status: s.status, notes: s.notes.map(({ id, state, sent_at, sent_by_name, sent_channel }) => ({ id, state, sent_at, sent_by_name, sent_channel })), title: said.title, text,
     text_sha256: sha256(text), ...issueAddress(origin, said), file_name: `improvement-note-${module}-${module_version}.txt` };
 }
 
 /** A person sends the notes: the text of the preview, when it still is the text and nothing flags it (REQ-NOTE-02). A repeated
- *  request gets the first answer, so the stored answer is looked for before the checks and again before each refusal of them. */
+ *  request gets the first answer, so the stored answer is looked for before the checks and again before each refusal of them.
+ *  Only the signed-in browser session sends. A credential is refused first, so it does not get a stored answer either. */
 export async function sendNotes(db: SupabaseClient, a: { noteIds: string[]; textSha256: string; actorId: string; requestId: string }): Promise<NoteSend> {
+  if (currentChannel() !== "session") throw new DomainError("FORBIDDEN", `[core:note_send_needs_session] ${GOD_NOT_A_RULE_CODES["core:note_send_needs_session"]}`);
   const origin = moduleOrigin();   // read first: a malformed address refuses the send before a note is marked
   const first = () => replayed<Sent>(db, a.requestId, "send_notes", a.actorId);
   const before = await first(); if (before) return sendAnswer(before, origin);

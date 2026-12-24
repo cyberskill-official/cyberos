@@ -21,7 +21,7 @@ export type Note = {
   id: string; project_id: string | null; project_name: string | null; module: string; module_version: string; place: string;
   problem: string; proposal: string; evidence: string; state: NoteState; content_sha256: string;
   written_by: string; written_by_name: string | null; written_at: string; edited_by: string | null; edited_by_name: string | null;
-  edited_at: string | null; sent_by: string | null; sent_by_name: string | null; sent_at: string | null;
+  edited_at: string | null; sent_by: string | null; sent_by_name: string | null; sent_at: string | null; sent_channel: "session" | null;
 };
 /** A note without its four texts, as the answer of a write and of an edit gives it (note_brief). The request log keeps each answer. */
 export type NoteBrief = Omit<Note, "place" | "problem" | "proposal" | "evidence">;
@@ -35,7 +35,7 @@ export type NotePreview = { notes: { id: string; content_sha256: string; state: 
   text_sha256: string; flags: NoteFlag[]; files_left_out: number };
 /** The answer of a send. `issue_url` is null when the installation names no origin, or when the address is too long. `no_issue` then says
  *  which, and the export file holds the text. */
-export type NoteSend = { status: "sent" | "unchanged"; notes: Pick<Note, "id" | "state" | "sent_at" | "sent_by_name">[]; title: string; text: string;
+export type NoteSend = { status: "sent" | "unchanged"; notes: Pick<Note, "id" | "state" | "sent_at" | "sent_by_name" | "sent_channel">[]; title: string; text: string;
   text_sha256: string; issue_url: string | null; no_issue: "no_origin" | "too_long" | null; file_name: string };
 
 /** The modules a note can be about: each one of the module declaration, with its name for the form. */

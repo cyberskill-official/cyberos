@@ -89,6 +89,11 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
  *  T-GOD03-02). */
 export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const satisfies readonly (typeof APPROVAL_FUNCTIONS)[number][];
 
+/** The functions that only a browser session runs and that are no approval (T-NOTE01-01): the send of a note. Each takes `p_channel`
+ *  and first refuses every channel but `session`, with `[core:note_send_needs_session]` (god.ts GOD_NOT_A_RULE_CODES): a text that
+ *  leaves the installation needs a person who reads it in the browser (Stephen's answer of 2026-12-24). */
+export const SESSION_SEND_FUNCTIONS = ["send_notes"] as const;
+
 /** The functions a route reaches that ask whether the caller holds GOD (ADR-017 point 2): each takes `p_channel` and asks the
  *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). */
 export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_record_view", "god_subject_digest", "package_view",
@@ -117,7 +122,7 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  Some functions ask is_current_god about another person: the subject of an act, the holder of an act, or a listed person.
  *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes
  *  `agent`, because only the credential of an agent or a service identity reaches it. */
-export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS] as const;
+export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...SESSION_SEND_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS] as const;
 export const takesChannel = (fn: string): boolean => (CHANNEL_FUNCTIONS as readonly string[]).includes(fn);
 
 /** The parameters of the pairing flows that are never logged (REQ-CH-08): the reader removes them from what it logs. */

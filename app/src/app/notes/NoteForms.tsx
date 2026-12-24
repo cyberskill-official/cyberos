@@ -134,7 +134,7 @@ export function NoteList({ notes, more, modules, maySend }: { notes: Note[]; mor
         <li key={n.id} data-note-state={n.state}>
           <label><input type="checkbox" checked={picked.includes(n.id)} disabled={busy} onChange={(e) => { clear(); setPicked(e.target.checked ? [...picked, n.id] : picked.filter((x) => x !== n.id)); }} />{" "}
             <strong id={`note-${n.id}`}>{modules.find((m) => m.id === n.module)?.name ?? n.module} {n.module_version}: {n.place}</strong></label>
-          <p>{NOTE_STATE_WORDS[n.state]}{n.sent_at ? ` by ${n.sent_by_name ?? "a person"}, ${when(n.sent_at)}` : ""}. {n.project_name ? `Project: ${n.project_name}.` : "No project."} Written
+          <p>{NOTE_STATE_WORDS[n.state]}{n.sent_at ? ` by ${n.sent_by_name ?? "a person"} in the browser, ${when(n.sent_at)}` : ""}. {n.project_name ? `Project: ${n.project_name}.` : "No project."} Written
             by {n.written_by_name ?? "a person or an agent"}, {when(n.written_at)}{n.edited_at ? `; changed by ${n.edited_by_name ?? "a person or an agent"}, ${when(n.edited_at)}` : ""}.</p>
           {editing === n.id && n.state === "written" ? <NoteEdit key={n.content_sha256} note={n} modules={modules} done={() => { clear(); setEditing(null); }} />
             : n.state === "written" ? <button disabled={busy} aria-describedby={`note-${n.id}`} onClick={() => { clear(); setEditing(n.id); }}>Edit the note</button> : null}

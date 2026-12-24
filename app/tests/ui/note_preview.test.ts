@@ -121,7 +121,7 @@ describe("the address of the prefilled issue", () => {
 const modules = noteModules();
 const aNote = (o: Partial<Note> = {}): Note => ({ id: "n1", project_id: "p1", project_name: "Example project", module: "sdd", module_version: "1.0", place: "the screen", problem: "a", proposal: "b", evidence: "c",
   state: "written", content_sha256: "0".repeat(64), written_by: "u1", written_by_name: "Build agent", written_at: "2026-12-24T08:00:00Z", edited_by: null, edited_by_name: null, edited_at: null,
-  sent_by: null, sent_by_name: null, sent_at: null, ...o });
+  sent_by: null, sent_by_name: null, sent_at: null, sent_channel: null, ...o });
 const aPreview = (o: Partial<NotePreview> = {}): NotePreview => ({ notes: [{ id: "n1", content_sha256: "0".repeat(64), state: "written" }], module: "sdd", module_version: "1.0", title: "T", text: "T\n\nbody <b>\n",
   text_sha256: "1".repeat(64), flags: [], files_left_out: 0, ...o });
 
@@ -129,7 +129,7 @@ describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
   it("each state has its words, and the list shows the server's state, the writer and the sender", () => {
     expect(Object.keys(NOTE_STATE_WORDS)).toEqual([...NOTE_STATES]);
     const h = html(createElement(NoteList, { notes: [aNote(), aNote({ id: "n2", state: "sent", sent_at: "2026-12-24T09:00:00Z", sent_by_name: "A person" })], more: false, modules, maySend: true }));
-    expect(h).toContain("Not sent. Project: Example project. Written"); expect(h).toContain("Sent by A person"); expect(h).toContain("by Build agent");
+    expect(h).toContain("Not sent. Project: Example project. Written"); expect(h).toContain("Sent by A person in the browser, "); expect(h).toContain("by Build agent");
     expect(h.match(/Edit the note/g)).toHaveLength(1);   // a sent note has no edit control
     expect(h).not.toContain(">Send<");                   // no send before a preview
     expect(h).not.toContain("data-notes-more");
