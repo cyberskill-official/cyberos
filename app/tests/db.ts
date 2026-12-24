@@ -127,16 +127,37 @@ export async function authStandIn(db: Db): Promise<void> {
   await db.exec(AUTH_STAND_IN);
 }
 
-/** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
- *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */
-async function migrated(upTo?: string): Promise<PGlite> {
+/** The template of a migrated database: the migration files it holds, and the file in the temporary folder that keeps it. The file
+ *  name comes from the content of this file, the migrations and the lockfile. */
+export function template(upTo?: string): { dir: string; files: string[]; cache: string } {
   const dir = join(__dirname, "..", "supabase", "migrations");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql") && (!upTo || f.slice(0, 4) <= upTo)).sort();
   const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json"))).update(`upTo:${upTo ?? "all"}\0`);
   for (const f of files) key.update(`${f}\0`).update(readFileSync(join(dir, f))).update("\0");
-  const cache = join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`);
-  const load = async (tar: Buffer) => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };
-  try { return await load(readFileSync(cache)); } catch { /* none yet, or unreadable (cut short): built again below */ }
+  return { dir, files, cache: join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`) };
+}
+
+const load = async (tar: Buffer): Promise<PGlite> => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };
+/** The template that this process uses, by the name of its file. The migrations and the harness write the time of the build into
+ *  rows (entitlement_signers.added_at). Two workers that start with no file each build one, and the last one stays on the disk. A
+ *  process that read the file at each open then got two databases of different builds (backup-test-two-databases). */
+const templates = new Map<string, Promise<Buffer>>();
+
+/** A new database with every migration applied. The template is built once, then each open loads a copy of that data directory
+ *  (about 150 ms instead of about 1 s, which the suite paid once per file). All databases of one process are copies of one build. */
+async function migrated(upTo?: string): Promise<PGlite> {
+  const t = template(upTo);
+  const known = templates.get(t.cache);
+  if (known) return load(await known);
+  const first = readOrBuild(t);
+  const tar = first.then((f) => f.tar); templates.set(t.cache, tar);
+  tar.catch(() => templates.delete(t.cache));   // a failed build is not kept: the next open tries again
+  return (await first).db;
+}
+
+/** The template from the disk, or a new build of it when there is none, and a first database of it. */
+async function readOrBuild({ dir, files, cache }: ReturnType<typeof template>): Promise<{ tar: Buffer; db: PGlite }> {
+  try { const tar = readFileSync(cache); return { tar, db: await load(tar) }; } catch { /* none yet, or unreadable (cut short): built again below */ }
   const db = new PGlite();
   await db.exec(`
     create schema if not exists auth;
@@ -178,7 +199,7 @@ async function migrated(upTo?: string): Promise<PGlite> {
     try { if (statSync(join(tmpdir(), f)).mtimeMs < dayAgo) rmSync(join(tmpdir(), f)); } catch { /* gone already, or not ours */ }
   const part = `${cache}.${process.pid}`;   // written whole, then renamed: a parallel worker never loads half a file
   writeFileSync(part, tar); renameSync(part, cache);
-  return load(tar);   // a loaded copy, as every later open gets (the build's own session differs, e.g. client_min_messages)
+  return { tar, db: await load(tar) };   // a loaded copy, as every later open gets (the build's own session differs, e.g. client_min_messages)
 }
 
 /** The client-facing database roles a test may assume (plus the server's service role). */
