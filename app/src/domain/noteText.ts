@@ -1,0 +1,71 @@
+// The text of a module-improvement note that leaves the installation, and the declarations of a note (T-NOTE01-01; spec REQ-NOTE-01
+// to REQ-NOTE-04; plan section 26). The screens and the server read this file, so it uses nothing of the server. The kit's
+// sdd/tools/sdd_note.py makes the same text from a note file in a repository, so a note at the origin has one form.
+import { MODULES } from "./modules";
+
+/** The states of a note, in their order (note_state in migration improvement_notes, tested equal). */
+export const NOTE_STATES = ["written", "sent"] as const;
+export type NoteState = (typeof NOTE_STATES)[number];
+
+/** The longest text of each field, in characters, and the most notes of one send (the checks of migration improvement_notes). */
+export const NOTE_LIMITS = { version: 100, place: 500, text: 8000, batch: 20 } as const;
+/** The longest text of one send, in characters. The time of the secret scan grows faster than the text, so a longer text is refused. */
+export const SENT_TEXT_MAX = 30_000;
+/** A line shorter than this is too common to show a copy: the project-content rule leaves it out (note_lines). */
+export const COMPARED_LINE_MIN = 20;
+/** Browsers and hosts cut a longer address, so such a send gives the export file only. */
+export const ISSUE_ADDRESS_MAX = 8000;
+
+/** A note, as note_json gives it. `content_sha256` is the digest of what it says: an edit and a send name the text they act on. */
+export type Note = {
+  id: string; project_id: string | null; project_name: string | null; module: string; module_version: string; place: string;
+  problem: string; proposal: string; evidence: string; state: NoteState; content_sha256: string;
+  written_by: string; written_by_name: string | null; written_at: string; edited_by: string | null; edited_by_name: string | null;
+  edited_at: string | null; sent_by: string | null; sent_by_name: string | null; sent_at: string | null;
+};
+/** `projects` are those where the actor writes a note. `reads_outside`: the actor reads the notes written outside a project (S). */
+export type NotesView = { notes: Note[]; projects: { id: string; name: string }[]; reads_outside: boolean; may_write: boolean; may_send: boolean };
+/** What the preview flags on a line (counted from 1): a secret, with the rule that found it, or a line of project content. */
+export type NoteFlag = { line: number; code: `secret:${string}` | "project-content"; what: string };
+/** The preview. `text` is exactly the text that a send gives, when `flags` is empty. When the secret scan flags a line, `text` shows
+ *  a mark in its place, so no secret goes to another screen or log. A send names `text_sha256`, the digest of the text itself. */
+export type NotePreview = { notes: { id: string; content_sha256: string; state: NoteState }[]; module: string; module_version: string; title: string; text: string;
+  text_sha256: string; flags: NoteFlag[]; files_left_out: number };
+/** The answer of a send. `issue_url` is null when the installation names no origin, or when the address is too long. `no_issue` then says
+ *  which, and the export file holds the text. */
+export type NoteSend = { status: "sent" | "unchanged"; notes: Pick<Note, "id" | "state" | "sent_at" | "sent_by_name">[]; title: string; text: string;
+  text_sha256: string; issue_url: string | null; no_issue: "no_origin" | "too_long" | null; file_name: string };
+
+/** The modules a note can be about: each one of the module declaration, with its name for the form. */
+export const noteModules = (): { id: string; name: string }[] => MODULES.map((m) => ({ id: m.id, name: m.name }));
+
+type Said = Pick<Note, "module" | "module_version" | "place" | "problem" | "proposal" | "evidence">;
+/** The title and the body of one note, or of one batch of one module and version. The writer's name and the time stay here: the
+ *  person who sends shows the identity that he chooses. */
+export function sentText(notes: readonly Said[]): { title: string; body: string } {
+  const { module, module_version: version, place } = notes[0];
+  const parts = notes.map((n, i) => [...(notes.length > 1 ? [`Note ${i + 1} of ${notes.length}`] : []), `Module: ${module} ${version}`, `Place: ${n.place}`, "",
+    "Problem:", n.problem, "", "Proposal:", n.proposal, "", "Evidence:", n.evidence].join("\n"));
+  return { title: notes.length === 1 ? `Module-improvement note: ${module} ${version}: ${place}` : `Module-improvement notes: ${module} ${version} (${notes.length} notes)`,
+    body: `${parts.join("\n\n---\n\n")}\n` };
+}
+/** The one text that the preview shows, the scan and the rule read, and the export file holds. */
+export const previewText = (t: { title: string; body: string }): string => `${t.title}\n\n${t.body}`;
+
+const SPACES = /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g;   // the class of note_lines, tested equal
+/** A line as the project-content rule compares it: white space is one space, and the ends are removed. */
+export const comparedLine = (line: string): string => line.replace(SPACES, " ").replace(/^ | $/g, "");
+/** The lines of a text that the rule compares, as note_lines gives them: each line, and each cell of a Markdown table row, that is
+ *  not too short. */
+export function comparedLines(text: string): string[] {
+  return text.split("\n").flatMap((l) => [l, ...(/^\s*\|/.test(l) ? l.split(/(?<!\\)\|/).map((c) => c.replaceAll("\\|", "|")) : [])])
+    .map(comparedLine).filter((l) => [...l].length >= COMPARED_LINE_MIN);
+}
+
+/** The address of a prefilled issue at the origin repository (moduleOrigin in installation.ts), or why there is none. */
+export function issueAddress(origin: string | null, t: { title: string; body: string }): Pick<NoteSend, "issue_url" | "no_issue"> {
+  if (origin === null) return { issue_url: null, no_issue: "no_origin" };
+  const part = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const url = `${origin}/issues/new?title=${part(t.title)}&body=${part(t.body)}`;
+  return url.length > ISSUE_ADDRESS_MAX ? { issue_url: null, no_issue: "too_long" } : { issue_url: url, no_issue: null };
+}

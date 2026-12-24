@@ -435,6 +435,11 @@ export const GOD_NOT_A_RULE_CODES = {
   // T-OWNER01-03 (ADR-015 point 2): a change of the owner, a GOD change or a GOD delete waited for the other writes, and the wait
   // ended (owner_lock). A fact, so no act sets it aside; the person tries again
   "core:owner_lock_busy": "All other writes must stop while this runs, and they did not stop in time.",
+  // T-NOTE01-01: facts of a module-improvement note; no act changes a sent note or sends one without its preview
+  "core:note_sent": "The note was sent, and a sent note is never changed.",
+  "core:note_changed": "A note changed after you read its text, so nothing is done.",
+  "core:note_sender_not_person": "Only a person sends a note, after the preview of its text.",
+  "core:note_flagged": "The preview flags a line of the note, so nothing is sent.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
 /** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the
@@ -1017,6 +1022,13 @@ export const GOD_OPERATIONS = {
   submit_delivery: { fn: "submit_delivery", subjectKind: "packages", idArg: "p_package", change: "none",
     effect: "Submits the delivered version below for the package named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  // the module-improvement notes (T-NOTE01-01). send_notes is outside a GOD act: an act has no preview (REQ-NOTE-02)
+  write_note: { fn: "write_note", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Writes the module-improvement note below in the project named as the subject.",
+    undo: "It is not undone by this act: the note is edited until it is sent; it stays in the installation." },
+  edit_note: { fn: "edit_note", subjectKind: "improvement_notes", idArg: "p_note", change: "change",
+    effect: "Changes the text of the module-improvement note named as the subject to the text below.",
+    undo: "The record changes in place: a later edit puts another text back until the note is sent; the GOD record keeps the fingerprint of what was there before." },
   // the runner's acts (T-RUN01-01; ADR-019 point 4; AC-89). Their guards ask god_set_aside with the operation's subject. The runner's
   // own acts name the holder's own record: a GOD holder runs them only as the runner's agent account.
   set_runner: { fn: "set_runner", subjectKind: "users", idArg: "p_agent_account", change: "none",
@@ -1192,6 +1204,8 @@ export const GOD_RECORD_KIND_NAMES = {
   paired_credentials: "paired credentials",
   pairing_authorizations: "approved pairings",
   approval_requests: "approval requests",
+  improvement_notes: "module-improvement notes",
+  object_line_digests: "line fingerprints of stored files",
   request_grants: "grants and declines of approval requests",
   service_identities: "agent identities",
   service_identity_answerable_changes: "changes of an agent's answerable person",
@@ -1317,7 +1331,7 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *    point 2; revision v0.29, DEC-429).
  *  - the read-only functions.
  *  - the sign-in functions. Each acts only for the person who signs in.
- *  - the functions that take no actor: pair_device, cloud_claim, cloud_fail, cloud_result and record_object_mirror. The key module
+ *  - the functions that take no actor: pair_device, cloud_claim, cloud_fail, cloud_result, record_object_mirror and record_object_lines. The key module
  *    declares its two in keys.ts, as KEY_FUNCTIONS_WITHOUT_ACTOR. Thus only the key module and the sender name its secret function
  *    (REQ-KEY-08).
  *  - the connector functions, the device-token and the p_actor overloads alike.
@@ -1327,6 +1341,8 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *    section 24a).
  *  - the functions that only the job routes call.
  *  - the reads of the approval inbox (T-AGT01-02).
+ *  - the reads, the preview and the send of the module-improvement notes (T-NOTE01-01). A GOD act has no preview, and a note leaves
+ *    the installation only after one (REQ-NOTE-02), so no act sends a note.
  *  tests/god_declaration.test.ts fails on a called function that is in neither GOD_OPERATIONS nor this list (with keys.ts
  *  KEY_FUNCTIONS_WITHOUT_ACTOR). It also fails on a function in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
@@ -1347,13 +1363,14 @@ export const GOD_OUTSIDE_OPERATIONS = {
     // the runner contract's reads and the API reader's write check (T-RUN01-01)
     "runners_view", "work_items_view", "work_item_view", "runner_write_check"],
   signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
-  noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
+  noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror", "record_object_lines"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
   credential: ["resolve_service_credential", "resolve_paired_credential", "redeem_pairing_code"],
   job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
   // the approval inbox's reads (ADR-019 points 2 and 3; T-AGT01-02). Its four functions that change a request are operations, and
   // their guards ask god_set_aside (revision v0.29, Q32 A, DEC-507: agt01-inbox-setaside settled; T-GOD03-02)
   inbox: ["requests_view", "request_view", "requests_waiting"],
+  notes: ["notes_view", "note_view", "note_preview", "note_content_lines", "send_notes"],
   // the entitlement (REQ-ENT-04; ADR-018 points 3 to 6; T-ENT01-01 and -03): the vendor's licence term, outside a GOD act. The
   // installer and the fetch job install a file; the Modules tab reads it; S alone turns the fetch on or off, in the session only
   entitlement: ["install_entitlement", "installation_id", "current_entitlement", "entitlement_state", "entitlement_view",

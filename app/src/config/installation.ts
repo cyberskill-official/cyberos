@@ -143,10 +143,23 @@ export function providerKeyEncryptionKeys(env: Env = process.env): ProviderKeks 
 export const ENTITLEMENT_ENDPOINT = "ENTITLEMENT_ENDPOINT";
 export function entitlementEndpoint(env: Env = process.env): URL | null {
   const raw = env[ENTITLEMENT_ENDPOINT]?.trim();
-  if (!raw) return null;
-  const malformed = () => new InstallationConfigError(ENTITLEMENT_ENDPOINT, "malformed", "the issuer's entitlement endpoint, an https address with no user, query or fragment");
+  return raw ? bareHttps(raw, ENTITLEMENT_ENDPOINT, "the issuer's entitlement endpoint, an https address with no user, query or fragment") : null;
+}
+/** An https address with no user, query or fragment, or the refusal that names its variable. */
+function bareHttps(raw: string, name: string, expect: string): URL {
+  const malformed = () => new InstallationConfigError(name, "malformed", expect);
   let u: URL;
   try { u = new URL(raw); } catch { throw malformed(); }
   if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash || raw.includes("?") || raw.includes("#")) throw malformed();
   return u;
+}
+
+/** MODULE_ORIGIN (T-NOTE01-01; spec REQ-NOTE-02): optional, no default. The address of the origin repository of the modules of this
+ *  release, with no slash at its end. A sent module-improvement note opens as a prefilled issue there, in the browser of the person
+ *  who sends it. The application makes no request to it. Null when unset (a send then gives the export file only), and refused with
+ *  its name when of another form. Never a value in the source (AC-DIST-06). */
+export const MODULE_ORIGIN = "MODULE_ORIGIN";
+export function moduleOrigin(env: Env = process.env): string | null {
+  const raw = env[MODULE_ORIGIN]?.trim();
+  return raw ? bareHttps(raw, MODULE_ORIGIN, "the address of the modules' origin repository, an https address with no user, query or fragment").href.replace(/\/+$/, "") : null;
 }

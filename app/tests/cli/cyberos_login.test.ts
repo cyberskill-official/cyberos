@@ -107,7 +107,7 @@ describe("cyberos tools and cyberos call (REQ-CH-02, REQ-CH-05)", () => {
     await login({ installation: ORIGIN, keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: file });
     const api = await apiClient({ keychain, settings: readSettings(file), fetchImpl: installationFetch });
     const writes = MODULES.flatMap((m) => m.tools ?? []).filter((t) => t.kind === "write");
-    expect(writes.map((t) => t.name).sort()).toEqual(["finding_add", "finding_resolve", "god_act_cancel", "progress_report", "revision_ready"]);
+    expect(writes.map((t) => t.name).sort()).toEqual(["finding_add", "finding_resolve", "god_act_cancel", "note_edit", "note_write", "progress_report", "revision_ready"]);
     for (const tool of writes) {
       expect(ROUTE_PATTERNS, tool.name).toContain(`${tool.method} ${tool.route}`);
       // a value of each field's shape; the request id differs between the two calls, so neither is a replay of the other

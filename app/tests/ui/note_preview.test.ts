@@ -1,0 +1,114 @@
+// T-NOTE01-01 deciding evidence, the scan and the screens (plan section 6 row NOTE-01; spec REQ-NOTE-02, REQ-NOTE-04, AC-NOTE-01). The
+// secret rules are those of the gate's gitleaks configuration, exported into a file that is current. The scan finds a secret in plain
+// text and in encoded text, and its time on a long hostile text has a limit. The preview screen shows the exact text and each flag, and
+// offers no send while a line is flagged. After a send it offers the prefilled issue as a link and the export file.
+import { describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createElement, type ReactElement } from "react";
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import { rulesText } from "../../scripts/gitleaks-rules.mjs";
+import rules from "@/domain/noteSecretRules.json";
+import { InstallationConfigError, moduleOrigin } from "@/config/installation";
+import { MODULES } from "@/domain/modules";
+import { secretFlags } from "@/domain/noteScan";
+import { ISSUE_ADDRESS_MAX, issueAddress, NOTE_STATES, noteModules, sentText, SENT_TEXT_MAX, type Note, type NotePreview, type NoteSend } from "@/domain/noteText";
+import { fieldsOf, flagWords, isComplete, NOTE_STATE_WORDS, NoteForm, NoteList, PreviewText, SentText, sendWords } from "@/app/notes/NoteForms";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+const html = (el: ReactElement) => renderToStaticMarkup(el);
+// synthetic keys, made here from parts, so this file holds none
+const AWS = ["AK", "IA", "Q7M2X5RT3VNPK6WZ"].join(""); const PEM = (kind: string) => `-----${kind} PRIVATE KEY-----`;
+const ids = (text: string) => secretFlags(text).map((x) => x.rule);
+
+describe("the exported rules (AC-NOTE-01: the scan of the gate)", () => {
+  it("noteSecretRules.json is the export of .github/gitleaks.toml as it is now", () => {
+    expect(readFileSync("src/domain/noteSecretRules.json", "utf8")).toBe(rulesText(readFileSync("../.github/gitleaks.toml", "utf8")));
+    expect(rules.rules.length).toBeGreaterThan(200);
+  });
+});
+
+describe("the secret scan", () => {
+  it("finds a key, a private key over more than one line, and an assigned secret, with the lines", () => {
+    expect(secretFlags(`one\ntwo ${AWS} end\nthree`)).toEqual([{ from: 2, to: 2, rule: "aws-access-token" }]);
+    const pem = secretFlags(`a\n${PEM("BEGIN")}\n${"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo".repeat(2)}\n${PEM("END")}\nz`);
+    expect(pem.some((x) => x.rule === "private-key" && x.from === 2 && x.to >= 3)).toBe(true);
+    expect(ids(`api_${"key"} = "${["q7Zp2Lm9", "Xv4Rt6Wb", "8Nc3Hd5K"].join("")}"`)).toContain("generic-api-key");
+  });
+  it("finds a key inside base64, hexadecimal and percent-encoded text", () => {
+    for (const s of [Buffer.from(`key ${AWS} ok`).toString("base64"), Buffer.from(`key ${AWS} ok`).toString("hex"), [...`key ${AWS} ok`].map((c) => `%${c.charCodeAt(0).toString(16)}`).join("")])
+      expect([s.slice(0, 12), ids(`x\nvalue ${s} y`)]).toEqual([s.slice(0, 12), expect.arrayContaining(["aws-access-token"])]);
+  });
+  it("gives no flag for ordinary text of a note", () => {
+    expect(secretFlags("The button on /admin has no label.\nSee docs/guide/agent.md and commit 2833902c8.\nThe key of the map is not shown.")).toEqual([]);
+  });
+  it("ends in a few seconds on the longest text with hostile repeats", () => {
+    for (const s of ["curl -u ", "key ", PEM("BEGIN"), "QUFB", "secret\n"]) {
+      const t = performance.now(); secretFlags(s.repeat(Math.ceil(SENT_TEXT_MAX / s.length)).slice(0, SENT_TEXT_MAX));
+      expect([s, performance.now() - t < 20_000]).toEqual([s, true]);   // about 2 seconds on an idle machine
+    }
+  }, 120_000);
+});
+
+describe("the declaration", () => {
+  it("the tools that write a note take each module of the installation, and no other", () => {
+    for (const t of MODULES.flatMap((m) => m.tools ?? []).filter((x) => x.name === "note_write" || x.name === "note_edit"))
+      expect([...t.inputSchema.properties.module.enum!].sort()).toEqual(noteModules().map((m) => m.id).sort());
+  });
+  it("no tool sends a note (REQ-NOTE-02: a person sends)", () => {
+    expect(MODULES.flatMap((m) => m.tools ?? []).filter((t) => t.route.startsWith("/api/v1/notes")).map((t) => t.name).sort()).toEqual(["note_edit", "note_preview", "note_write", "notes_list"]);
+  });
+});
+
+describe("the address of the prefilled issue", () => {
+  const said = { module: "sdd", module_version: "1", place: "p", problem: "a & b = c #1 ?\n'x' (y) *", proposal: "p", evidence: "e" };
+  const origin = "https://code.example.test/origin/modules";
+  it("the origin is installation configuration: https only, none by default (AC-DIST-06)", () => {
+    expect(moduleOrigin({})).toBeNull(); expect(moduleOrigin({ MODULE_ORIGIN: ` ${origin}/ ` })).toBe(origin);
+    for (const bad of ["http://code.example.test/x", "javascript:alert(1)", `${origin}?a=1`, `${origin}#a`, "https://u:p@code.example.test/x", "origin"]) expect(() => moduleOrigin({ MODULE_ORIGIN: bad }), bad).toThrow(InstallationConfigError);
+  });
+  it("the address holds the exact text", () => {
+    const t = sentText([said]); const u = new URL(issueAddress(origin, t).issue_url!); expect(`${u.origin}${u.pathname}`).toBe(`${origin}/issues/new`);
+    expect([u.searchParams.get("title"), u.searchParams.get("body")]).toEqual([t.title, t.body]);
+  });
+  it("there is none with no origin and for a text that is too long, and the answer says why", () => {
+    expect(issueAddress(null, sentText([said]))).toEqual({ issue_url: null, no_issue: "no_origin" });
+    expect(issueAddress(origin, sentText([{ ...said, evidence: "x".repeat(ISSUE_ADDRESS_MAX) }]))).toEqual({ issue_url: null, no_issue: "too_long" });
+  });
+});
+
+const modules = noteModules();
+const aNote = (o: Partial<Note> = {}): Note => ({ id: "n1", project_id: "p1", project_name: "Example project", module: "sdd", module_version: "1.0", place: "the screen", problem: "a", proposal: "b", evidence: "c",
+  state: "written", content_sha256: "0".repeat(64), written_by: "u1", written_by_name: "Build agent", written_at: "2026-12-24T08:00:00Z", edited_by: null, edited_by_name: null, edited_at: null,
+  sent_by: null, sent_by_name: null, sent_at: null, ...o });
+const aPreview = (o: Partial<NotePreview> = {}): NotePreview => ({ notes: [{ id: "n1", content_sha256: "0".repeat(64), state: "written" }], module: "sdd", module_version: "1.0", title: "T", text: "T\n\nbody <b>\n",
+  text_sha256: "1".repeat(64), flags: [], files_left_out: 0, ...o });
+
+describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
+  it("each state has its words, and the list shows the server's state, the writer and the sender", () => {
+    expect(Object.keys(NOTE_STATE_WORDS)).toEqual([...NOTE_STATES]);
+    const h = html(createElement(NoteList, { notes: [aNote(), aNote({ id: "n2", state: "sent", sent_at: "2026-12-24T09:00:00Z", sent_by_name: "A person" })], modules, maySend: true }));
+    expect(h).toContain("Not sent. Project: Example project. Written"); expect(h).toContain("Sent by A person"); expect(h).toContain("by Build agent");
+    expect(h.match(/Edit the note/g)).toHaveLength(1);   // a sent note has no edit control
+    expect(h).not.toContain(">Send<");                   // no send before a preview
+  });
+  it("the preview shows the exact text and each flag, and no control that sets a flag aside", () => {
+    const clean = html(createElement(PreviewText, { p: aPreview() })); expect(clean).toContain("T\n\nbody &lt;b&gt;\n"); expect(clean).toContain("Nothing is flagged");
+    const h = html(createElement(PreviewText, { p: aPreview({ files_left_out: 1, flags: [{ line: 3, code: "secret:aws-access-token", what: "The secret scan finds a possible secret." }, { line: 4, code: "project-content", what: "A project record or an attachment holds this line." }] }) }));
+    expect(h).toContain("Line 3: The secret scan finds a possible secret. Rule: aws-access-token."); expect(h).toContain("Line 4: A project record");
+    expect(h).toContain("nobody can ignore a flag"); expect(h).toContain("did not read 1 attachment"); expect(h).not.toMatch(/<button|<input|<a /);
+    expect(flagWords({ line: 2, code: "project-content", what: "X." })).toBe("Line 2: X.");
+  });
+  it("after a send: a link that the person opens in his own browser, and the export file; too long gives the file only", () => {
+    const s: NoteSend = { status: "sent", notes: [], title: "T", text: "T\n\nb\n", text_sha256: "1", issue_url: "https://code.example.test/origin/modules/issues/new?title=T", no_issue: null, file_name: "f.txt" };
+    const h = html(createElement(SentText, { s })); expect(h).toMatch(/<a href="https:\/\/code\.example\.test[^"]+" target="_blank" rel="noopener noreferrer">/); expect(h).toContain("Save the export file"); expect(h).toContain("nothing is filed until you submit it");
+    const long = html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "too_long" } })); expect(long).toContain("too long"); expect(long).not.toContain("<a "); expect(long).toContain("Save the export file");
+    expect(html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "no_origin" } }))).toContain("names no origin repository");
+    expect(sendWords({ ok: true, status: 200, data: { status: "unchanged" } })).toContain("sent before"); expect(sendWords({ ok: true, status: 200, data: { status: "sent" } })).toContain("Marked as sent");
+  });
+  it("the form says who reads the note, and an empty field stops the write", () => {
+    expect(html(createElement(NoteForm, { projects: [{ id: "p1", name: "Example project" }], modules, readsOutside: false }))).toContain("The current members of this project read the note.");
+    expect(html(createElement(NoteForm, { projects: [], modules, readsOutside: false }))).toContain("You do not see it on this page after you write it.");
+    expect(isComplete(fieldsOf(aNote()))).toBe(true); expect(isComplete({ ...fieldsOf(aNote()), evidence: " \n" })).toBe(false);
+  });
+});

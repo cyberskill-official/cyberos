@@ -11,6 +11,7 @@ import { ENTITLEMENT_CODE, ENTITLEMENT_RULE_CODE, entitlementIn, entitlementMess
 export const SERVICE_CODES = {
   "core:storage_unavailable": "The file storage did not answer.",
   "core:request_in_progress": "This request is still being processed; try again to get its result.",
+  "core:note_files_unread": "The preview reads the attachments of the projects for the first time, and this takes more than one try; make the preview again to go on.",
 } as const;
 export type ServiceCode = keyof typeof SERVICE_CODES;
 const isServiceCode = (c: string): c is ServiceCode => Object.hasOwn(SERVICE_CODES, c);

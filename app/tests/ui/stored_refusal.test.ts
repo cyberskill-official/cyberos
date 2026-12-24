@@ -36,10 +36,10 @@ const REFUSAL_WORDS = ["already_decided", "blocked", "conflict", "failed", "refu
 /** The status words of answers that are not refusals. A new word must go in one of the two lists. */
 const ANSWER_WORDS = ["accepted", "added", "admitted", "already-loaded", "already_bound", "answered", "applied", "appointed", "approved",
   "assessed", "attested", "bound", "busy", "cancelled", "changed", "claimed", "cleared", "configured", "created", "declared", "deleted",
-  "designated", "discarded", "ended", "exported", "frozen", "granted", "imported", "issued", "issued_before", "loaded", "none", "nothing",
+  "designated", "discarded", "edited", "ended", "exported", "frozen", "granted", "imported", "issued", "issued_before", "loaded", "none", "nothing",
   "paired", "proposed", "published", "queued", "raised", "ready", "reconciled", "recorded", "registered", "removed", "renewed", "reported",
   "reserved", "resolved", "retired", "reviewed", "revoked", "rolled_back", "rotated", "saved", "selected", "set", "staged", "started", "stopped",
-  "stored", "submitted", "unchanged", "withdrawn"];
+  "stored", "submitted", "unchanged", "withdrawn", "written"];
 
 /** Each stored refusal: the form in which a screen gets it ("status": a string status and no error; a code of
  *  STORED_REFUSAL_CODES), or why no screen gets it. */
@@ -70,6 +70,7 @@ const DYNAMIC: Record<string, string> = {
   revoke_god: "revoked or unchanged", save_provider_key: "saved or replaced", select_project_profile: "selected or deselected",
   set_ai_pause: "paused or active", set_assumption_status: "confirmed or retracted", set_authorization: "active or paused",
   set_member_keys: "allowed or withdrawn", set_profile_enabled: "enabled or disabled", set_runner: "created or changed",
+  send_notes: "sent or unchanged",
   settle_reservation: "a reservation state; not a screen", staged_attachment: "a field of a read row", trace_revision: "a field of a read row",
 };
 

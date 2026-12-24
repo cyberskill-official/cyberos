@@ -89,6 +89,9 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
               : "Shows what the person's other roles show."}</p>
           </dd></div>; })}</dl>
       </section>
+
+      {/* the core's, whatever the states: where a person writes what to improve in a module (REQ-NOTE-01; T-NOTE01-01) */}
+      <p>Did a part of CyberOS not help you? <Link href="/notes">Write a module-improvement note</Link>. It stays in this installation until a person sends it.</p>
     </Shell>
   );
 }

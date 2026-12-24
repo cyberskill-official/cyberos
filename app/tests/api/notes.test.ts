@@ -1,0 +1,313 @@
+// T-NOTE01-01 deciding evidence, the API part (plan section 6 row NOTE-01; spec REQ-NOTE-01 to REQ-NOTE-04, AC-NOTE-01, REQ-UI-03 (7);
+// DEC-248). A person or an agent account writes a note; the current members of its project read it, and S reads a note written outside a
+// project. The preview is exactly the text that a send gives. A secret or a line of project content is flagged, and no input sets a
+// flag aside. Only a person sends. The installation makes no request while a note is written, previewed and sent. A note changes no
+// record of a project. Security-sensitive (access rules, text that leaves): reviewed at high effort.
+import { describe, it, expect, afterAll, beforeAll, vi } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { boot, as, ctx, res, rpcCalls, state, serverMock } from "./_harness";
+import { asRole, U } from "../db";
+import { teamFixtures } from "../team-fixtures";
+import { credentialDigest, newCredential } from "@/domain/identities";
+import { EVIDENCE_BUCKET } from "@/domain/readpaths";
+import { COMPARED_FILE_MAX, HIDDEN_LINE, sendNotes } from "@/domain/notes";
+import { comparedLines, NOTE_STATES, previewText, sentText, type NotePreview } from "@/domain/noteText";
+vi.mock("@/db/server", () => serverMock());
+import { GET as list, POST as write } from "@/app/api/v1/notes/route";
+import { GET as one, PUT as edit } from "@/app/api/v1/notes/[noteId]/route";
+import { GET as preview } from "@/app/api/v1/notes/preview/route";
+import { POST as send } from "@/app/api/v1/notes/send/route";
+
+const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
+const sha = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
+const f = teamFixtures(() => state.db!);
+const at = "http://test.local/api/v1/notes";
+type Who = string | { credential: string };
+/** Runs a route as a person (by id) or as an agent account (by its credential). */
+async function by<T>(who: Who, call: (headers: Record<string, string>) => Promise<T>): Promise<T> {
+  as(typeof who === "string" ? who : null);
+  try { return await call({ "content-type": "application/json", ...(typeof who === "string" ? {} : { authorization: `Bearer ${who.credential}` }) }); } finally { as(U.stephen); }
+}
+const FIELDS = { module: "sdd", moduleVersion: "2026.12.1", place: "the /admin screen", problem: "The button has no label.", proposal: "Give the button a label.", evidence: "Seen on a phone." };
+const writeAs = (who: Who, o: Record<string, unknown> = {}) => by(who, (headers) => res(write(new Request(at, { method: "POST", headers, body: JSON.stringify({ projectId: project, ...FIELDS, requestId: randomUUID(), ...o }) }))));
+const editAs = (who: Who, id: string, expectedSha256: string, o: Record<string, unknown> = {}) => by(who, (headers) =>
+  res(edit(new Request(`${at}/${id}`, { method: "PUT", headers, body: JSON.stringify({ expectedSha256, ...FIELDS, requestId: randomUUID(), ...o }) }), ctx({ noteId: id }))));
+const listAs = (who: Who, p?: string) => by(who, (headers) => res(list(new Request(p ? `${at}?projectId=${p}` : at, { headers }))));
+const oneAs = (who: Who, id: string) => by(who, (headers) => res(one(new Request(`${at}/${id}`, { headers }), ctx({ noteId: id }))));
+const previewAs = (who: Who, ...ids: string[]) => by(who, (headers) => res(preview(new Request(`${at}/preview?notes=${ids.join(",")}`, { headers }))));
+const sendAs = (who: Who, ids: string[], textSha256: string, requestId: string = randomUUID()) => by(who, (headers) =>
+  res(send(new Request(`${at}/send`, { method: "POST", headers, body: JSON.stringify({ notes: ids, textSha256, requestId }) }))));
+/** Writes a note and gives its id and its digest. */
+const note = async (who: Who, o: Record<string, unknown> = {}) => { const r = await writeAs(who, o); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body.note as { id: string; content_sha256: string }; };
+const codes = (p: NotePreview) => p.flags.map((x) => `${x.line}:${x.code}`);
+/** A synthetic key of the form of one rule, made here, so this file holds no key. */
+const SECRET = ["AK", "IA", "Q7M2X5RT3VNPK6WZ"].join("");
+
+let writer: string; let member: string; let outsider: string; let project: string; let other: string; let agent: { id: string; credential: string };
+async function conversation(p: string, text: string) {
+  const who = (await q<{ u: string }>(`select user_id as u from memberships where project_id = $1 and effective_to is null order by effective_from limit 1`, [p]))[0].u;
+  const d = (await q<{ id: string }>(`insert into drafts (project_id, title, created_by) values ($1, 'Draft', $2) returning id`, [p, who]))[0].id;
+  const c = (await f.rpc("start_conversation", [p, d, "Synthetic intent", who, randomUUID()])).conversation_id;
+  await q(`insert into assumptions (conversation_id, project_id, text, created_by) values ($1, $2, $3, $4)`, [c, p, text, writer]);
+}
+async function attach(p: string, bytes: Uint8Array<ArrayBuffer>, o: { stored?: boolean; size?: number } = {}) {
+  const s = sha(bytes); const path = `${p}/${s}`;
+  await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, $2, 'text/plain', $3, $4)`, [s, o.size ?? bytes.length, path, writer]);
+  await q(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [s, p, writer]);
+  if (o.stored !== false) state.blobs.set(`${EVIDENCE_BUCKET}/${path}`, bytes);
+  return { sha: s, key: `${EVIDENCE_BUCKET}/${path}`, bytes };
+}
+const utf8 = (s: string) => new TextEncoder().encode(s) as Uint8Array<ArrayBuffer>;
+
+const ORIGIN = "https://code.example.test/origin/modules";
+afterAll(() => { delete process.env.MODULE_ORIGIN; });
+beforeAll(async () => {
+  process.env.MODULE_ORIGIN = ORIGIN;
+  await boot();
+  writer = await f.person("Note writer"); member = await f.person("Note member"); outsider = await f.person("Note outsider");
+  ({ project } = await f.project(writer, [member])); ({ project: other } = await f.project(await f.person("Other approver"), []));
+  const credential = newCredential();
+  const r = await f.rpc("register_service_identity", ["Note agent", U.stephen, false, "agent", new Date(Date.now() + 864e5).toISOString(), credentialDigest(credential), U.stephen, randomUUID(), "session"]);
+  await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, r.identity_id, U.stephen]);
+  agent = { id: r.identity_id, credential };
+}, 120_000);
+
+describe("the declaration equals the database (DEC-248 clause 1)", () => {
+  it("note_state gives the states of NOTE_STATES", async () => {
+    const def = (await q<{ d: string }>(`select pg_get_functiondef('note_state(improvement_notes)'::regprocedure) as d`))[0].d;
+    expect([...def.matchAll(/(?:then|else) '([a-z_]+)'/g)].map((m) => m[1])).toEqual([...NOTE_STATES]);
+  });
+  it("note_lines and comparedLines give the same lines", async () => {
+    const spaces = ["\t", "\v", "\f", "\r", "\u00a0", "\u1680", "\u2000", "\u200a", "\u2028", "\u2029", "\u202f", "\u205f", "\u3000", "\u200b", "\u0085"];
+    const texts = [...spaces.map((s) => `${s}one two${s}${s}three four five${s}`), "short", "exactly twenty chars", "nineteen characters", "", "\n\n",
+      "| a cell that is long enough | short | another \\| cell that is long |\nnot | a table row because no bar starts it", "  | an indented row with a long cell |",
+      "a line\r\nwith a carriage return at its end\r\n", "\u{1F600}".repeat(19), "\u{1F600}".repeat(20), "Ti\u1ebfng Vi\u1ec7t c\u00f3 d\u1ea5u trong m\u1ed9t d\u00f2ng"];
+    for (const t of texts) expect([t, (await q<{ l: string }>(`select l from note_lines($1) l`, [t])).map((x) => x.l).sort()]).toEqual([t, comparedLines(t).sort()]);
+  });
+});
+
+describe("who writes and who reads (REQ-NOTE-01)", () => {
+  it("a member and an agent account write a note in their project; each current member reads it", async () => {
+    const a = await writeAs(writer); const b = await writeAs(agent);
+    expect([a.status, a.body.status, a.body.note.state, a.body.note.written_by]).toEqual([200, "written", "written", writer]);
+    expect([b.status, b.body.note.written_by, b.body.note.written_by_name]).toEqual([200, agent.id, "Note agent"]);
+    for (const who of [writer, member, agent]) {
+      expect((await oneAs(who, b.body.note.id)).body.id).toBe(b.body.note.id);
+      expect((await listAs(who)).body.notes.map((n: { id: string }) => n.id)).toEqual(expect.arrayContaining([a.body.note.id, b.body.note.id]));
+    }
+  });
+  it("a person who is not a member gets 404 for the project and for its note, and S does too when he is not a member", async () => {
+    const n = await note(writer);
+    for (const who of [outsider, U.stephen]) {
+      expect((await writeAs(who)).status).toBe(404); expect((await oneAs(who, n.id)).status).toBe(404); expect((await previewAs(who, n.id)).status).toBe(404);
+      expect((await editAs(who, n.id, n.content_sha256, { problem: "Changed." })).status).toBe(404); expect((await sendAs(who, [n.id], "0".repeat(64))).status).toBe(404);
+      expect((await listAs(who, project)).body.notes).toEqual([]);
+    }
+  });
+  it("a membership that ended ends the reading", async () => {
+    const left = await f.person("Left member"); await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, left, U.stephen]);
+    const n = await note(left);
+    await q(`update memberships set effective_to = now(), ended_by = $3 where project_id = $1 and user_id = $2`, [project, left, U.stephen]);
+    expect((await oneAs(left, n.id)).status).toBe(404); expect((await oneAs(member, n.id)).status).toBe(200);
+  });
+  it("a note with no project: any admitted person writes it, and only S reads it", async () => {
+    const n = await note(outsider, { projectId: null });
+    expect((await oneAs(U.stephen, n.id)).status).toBe(200);
+    for (const who of [outsider, writer, agent]) expect((await oneAs(who, n.id)).status).toBe(404);
+    expect((await writeAs(U.pending, { projectId: null })).status).toBe(403);
+  });
+  it("a field of the wrong shape is refused 422, and nothing is stored", async () => {
+    const before = await q(`select count(*) from improvement_notes`);
+    for (const o of [{ module: "other" }, { moduleVersion: "" }, { moduleVersion: "a b" }, { place: "two\nlines" }, { place: "x".repeat(501) }, { problem: "  " }, { proposal: "x".repeat(8001) }, { evidence: 5 }])
+      expect([o, (await writeAs(writer, o)).status]).toEqual([o, 422]);
+    expect(await q(`select count(*) from improvement_notes`)).toEqual(before);
+  });
+  it("no client role and not the service role reads or writes the two tables", async () => {
+    for (const role of ["anon", "authenticated", "service_role"] as const) for (const t of ["improvement_notes", "object_line_digests"])
+      await expect(asRole(state.db!, role, () => q(`select 1 from ${t}`))).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("an edit (REQ-NOTE-02: the person edits until nothing is flagged)", () => {
+  it("changes the text, says who changed it, and refuses an edit of an older text with 412", async () => {
+    const n = await note(agent);
+    const r = await editAs(member, n.id, n.content_sha256, { problem: "The button has no name." });
+    expect([r.status, r.body.status, r.body.note.edited_by, r.body.note.written_by]).toEqual([200, "edited", member, agent.id]);
+    const late = await editAs(writer, n.id, n.content_sha256, { problem: "Mine." }); expect([late.status, late.body.reason]).toEqual([412, "core:note_changed"]);
+    expect((await editAs(writer, n.id, r.body.note.content_sha256, { problem: "The button has no name." })).body.status).toBe("unchanged");
+  });
+  it("a repeated request gets the first answer, also after a later change", async () => {
+    const n = await note(writer); const requestId = randomUUID();
+    const a = await editAs(writer, n.id, n.content_sha256, { problem: "First.", requestId });
+    await editAs(member, n.id, a.body.note.content_sha256, { problem: "Second." });
+    expect(await editAs(writer, n.id, n.content_sha256, { problem: "First.", requestId })).toEqual(a);
+  });
+});
+
+describe("the preview (REQ-NOTE-02, REQ-NOTE-04)", () => {
+  it("is exactly the text of the note, with no name and no time of the writer, and its project's name is not in it", async () => {
+    const n = await note(writer); const p = await previewAs(writer, n.id);
+    expect(p.status).toBe(200); expect(p.body.flags).toEqual([]);
+    expect(p.body.text).toBe(["Module-improvement note: sdd 2026.12.1: the /admin screen", "", "Module: sdd 2026.12.1", "Place: the /admin screen", "", "Problem:", FIELDS.problem, "",
+      "Proposal:", FIELDS.proposal, "", "Evidence:", FIELDS.evidence, ""].join("\n"));
+    expect(p.body.text_sha256).toBe(sha(p.body.text));
+  });
+  it("flags a secret, hides its line, and the send is refused core:note_flagged; no input sets the flag aside", async () => {
+    const n = await note(writer, { evidence: `Before.\nkey ${SECRET}\nAfter.` }); const p = await previewAs(writer, n.id);
+    const line = p.body.text.split("\n").indexOf(HIDDEN_LINE) + 1;
+    expect(codes(p.body)).toEqual([`${line}:secret:aws-access-token`]); expect(line).toBeGreaterThan(1);
+    expect(JSON.stringify(p.body)).not.toContain(SECRET); expect(p.body.text).toContain("Before.\n"); expect(p.body.text).toContain("\nAfter.");
+    const s = await by(writer, (headers) => res(send(new Request(`${at}/send`, { method: "POST", headers, body: JSON.stringify({ notes: [n.id], textSha256: p.body.text_sha256, requestId: randomUUID(), force: true, ignoreFlags: true }) }))));
+    expect([s.status, s.body.reason]).toEqual([409, "core:note_flagged"]); expect(JSON.stringify(s.body)).not.toContain(SECRET);
+    expect((await oneAs(writer, n.id)).body.state).toBe("written");
+  });
+  it("flags a line that a record of the project holds, in any table and inside JSON, also with other white space", async () => {
+    await conversation(project, "Head of the text\nThe synthetic customer wants a blue export button\n| cell with a long synthetic text | x |");
+    const n = await note(writer, { problem: "I saw this:\nThe synthetic   customer wants a blue\texport button\nand this:\ncell with a long synthetic text\nand no more" });
+    const p = await previewAs(writer, n.id); const lines = p.body.text.split("\n");
+    expect(p.body.flags.map((x: { line: number; code: string }) => [x.code, lines[x.line - 1]])).toEqual([
+      ["project-content", "The synthetic   customer wants a blue\texport button"], ["project-content", "cell with a long synthetic text"]]);
+    expect((await sendAs(writer, [n.id], p.body.text_sha256)).body.reason).toBe("core:note_flagged");
+    // a text deep inside a JSON value, and the project's own name
+    const { project: p1 } = await f.project(writer, []); await q(`update projects set name = 'A synthetic project with a long name' where id = $1`, [p1]);
+    const d = (await q<{ id: string }>(`insert into drafts (project_id, created_by) values ($1, $2) returning id`, [p1, writer]))[0].id;
+    await q(`insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, request_id, created_by) values ($1, $2, 'accepted', 1, 0, $3, $4, $5, $6)`,
+      [d, p1, JSON.stringify({ a: [{ b: { text: "one\nA synthetic line deep in a draft\ntwo" } }] }), "0".repeat(64), randomUUID(), writer]);
+    const deep = await note(writer, { projectId: p1, problem: "A synthetic line deep in a draft", evidence: "A synthetic project with a long name" });
+    expect((await previewAs(writer, deep.id)).body.flags.map((x: { code: string }) => x.code)).toEqual(["project-content", "project-content"]);
+    const j = await note(writer, { place: "A synthetic intent of the long kind" });
+    await conversation(project, "A synthetic intent of the long kind");
+    const pj = await previewAs(writer, j.id);
+    expect(pj.body.flags.length).toBeGreaterThan(0); expect(pj.body.text.split("\n")[pj.body.flags[0].line - 1]).toContain("A synthetic intent of the long kind");   // the place goes out after a label
+  });
+  it("flags a line of another project that the writer can read, and names no project", async () => {
+    const both = await f.person("Member of two"); for (const p of [project, other]) await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, both, U.stephen]);
+    await conversation(other, "A synthetic secret plan of the other project");
+    const n = await note(both, { problem: "A synthetic secret plan of the other project" });
+    const p = await previewAs(member, n.id);
+    expect(p.body.flags.map((x: { code: string }) => x.code)).toEqual(["project-content"]); expect(JSON.stringify(p.body)).not.toContain(other);
+    const mine = await note(member, { problem: "A synthetic secret plan of the other project" });   // nobody of this note can read that project
+    expect((await previewAs(member, mine.id)).body.flags).toEqual([]);
+  });
+  it("flags a line of an attachment; it reads each file one time, and says how many it left out", async () => {
+    const { project: p1 } = await f.project(writer, []);
+    const file = await attach(p1, utf8("# Report\nThe attachment holds this synthetic sentence\n"));
+    await attach(p1, new Uint8Array([0, 1, 2, 3]) as Uint8Array<ArrayBuffer>);            // binary: no lines, not left out
+    await attach(p1, new Uint8Array([0xff, 0xfe, 0x41]) as Uint8Array<ArrayBuffer>);      // not UTF-8 text
+    await attach(p1, utf8("too large"), { stored: false, size: COMPARED_FILE_MAX + 1 });  // not read at all
+    const n = await note(writer, { projectId: p1, evidence: "The attachment holds this synthetic sentence" });
+    const p = await previewAs(writer, n.id);
+    expect(p.body.flags.map((x: { code: string }) => x.code)).toEqual(["project-content"]); expect(p.body.files_left_out).toBe(2);
+    state.blobs.delete(file.key); rpcCalls.length = 0;
+    expect((await previewAs(writer, n.id)).body).toEqual(p.body); expect(rpcCalls.map((c) => c.fn)).not.toContain("record_object_lines");
+  });
+  it("the rule stays fast on a large project: 500 draft versions with about 14 megabytes of different text", async () => {
+    const { project: p1 } = await f.project(writer, []);
+    const text = Array.from({ length: 40 }, (_, i) => `Line ${i} of a synthetic draft text with some words in it.`).join("\n");
+    const d = (await q<{ id: string }>(`insert into drafts (project_id, created_by) values ($1, $2) returning id`, [p1, writer]))[0].id;
+    await q(`insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, request_id, created_by)
+      select $1, $2, 'accepted', g, g - 1, replace($3, 'Line ', 'Line ' || g || '.')::jsonb, repeat('0', 64), gen_random_uuid(), $4 from generate_series(1, 500) g`,
+      [d, p1, JSON.stringify({ sections: Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, title: `Section ${i}`, text })) }), writer]);
+    const n = await note(writer, { projectId: p1, problem: Array.from({ length: 200 }, (_, i) => `Sentence ${i} that no record holds`).join("\n"), evidence: "Line 499.7 of a synthetic draft text with some words in it." });
+    const t0 = performance.now(); const p = await previewAs(writer, n.id); const ms = performance.now() - t0;
+    expect(p.body.flags.map((x: { code: string }) => x.code)).toEqual(["project-content"]);
+    expect(ms, "milliseconds of one preview").toBeLessThan(30_000);   // a guard against a slow form of the query, with room for a busy machine
+  }, 90_000);
+  it("a file that the storage does not give refuses the preview and the send (503), and a changed file too", async () => {
+    const { project: p1 } = await f.project(writer, []); const n = await note(writer, { projectId: p1 });
+    const file = await attach(p1, utf8("Synthetic file of the storage test"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      state.storageDown = true;
+      for (const r of [await previewAs(writer, n.id), await sendAs(writer, [n.id], "0".repeat(64))]) expect([r.status, r.body.reason]).toEqual([503, "core:storage_unavailable"]);
+      state.storageDown = false; state.blobs.set(file.key, utf8("Other bytes"));
+      expect((await previewAs(writer, n.id)).status).toBe(503);
+    } finally { state.storageDown = false; log.mockRestore(); }
+    state.blobs.set(file.key, file.bytes); expect((await previewAs(writer, n.id)).status).toBe(200);
+  });
+});
+
+describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
+  it("only a person sends: an agent account is refused core:note_sender_not_person", async () => {
+    const n = await note(agent); const p = await previewAs(agent, n.id); expect(p.status).toBe(200);
+    const r = await sendAs(agent, [n.id], p.body.text_sha256);
+    expect([r.status, r.body.reason]).toEqual([403, "core:note_sender_not_person"]); expect((await oneAs(agent, n.id)).body.state).toBe("written");
+  });
+  it("gives exactly the previewed text and the prefilled issue, and marks the note; it is never changed after that", async () => {
+    const n = await note(agent, { problem: "A quote's (mark) & 100% #1\nand T\u00edn hi\u1ec7u." }); const p = await previewAs(member, n.id); const r = await sendAs(member, [n.id], p.body.text_sha256);
+    expect([r.status, r.body.status, r.body.text]).toEqual([200, "sent", p.body.text]);
+    const u = new URL(r.body.issue_url);
+    expect(`${u.origin}${u.pathname}`).toBe(`${ORIGIN}/issues/new`);
+    expect(`${u.searchParams.get("title")}\n\n${u.searchParams.get("body")}`).toBe(p.body.text);
+    const now = (await oneAs(member, n.id)).body; expect([now.state, now.sent_by]).toEqual(["sent", member]);
+    const e = await editAs(member, n.id, n.content_sha256, { problem: "Other." }); expect([e.status, e.body.reason]).toEqual([409, "core:note_sent"]);
+  });
+  it("a repeated request gets the first answer, also when a flag came later; a new request says unchanged and keeps the first sender", async () => {
+    const n = await note(writer, { problem: "The repeated send has this synthetic line" }); const p = await previewAs(writer, n.id); const id = randomUUID();
+    const a = await sendAs(writer, [n.id], p.body.text_sha256, id);
+    const again = await sendAs(member, [n.id], p.body.text_sha256); expect([again.body.status, again.body.text]).toEqual(["unchanged", a.body.text]);
+    expect(again.body.notes[0].sent_by_name).toBe("Note writer");
+    await conversation(project, "The repeated send has this synthetic line");
+    expect(await sendAs(writer, [n.id], p.body.text_sha256, id)).toEqual(a);
+    expect((await sendAs(writer, [n.id], p.body.text_sha256)).body.reason).toBe("core:note_flagged");
+  });
+  it("the first copy can end while the second copy checks: the second copy gets the first answer, not a refusal", async () => {
+    const n = await note(writer, { problem: "The two copies have this synthetic line" }); const p = await previewAs(writer, n.id); const id = randomUUID();
+    const db = serverMock().transitionClient() as unknown as SupabaseClient; const real = db.rpc.bind(db); let first: unknown = null;
+    const slow = { ...db, rpc: async (fn: string, args: Record<string, unknown>) => {
+      const r = await real(fn, args);
+      if (fn === "note_content_lines" && !first) { first = await sendNotes(db, a); await conversation(project, "The two copies have this synthetic line"); return real(fn, args); }
+      return r; } } as unknown as SupabaseClient;
+    const a = { noteIds: [n.id], textSha256: p.body.text_sha256, actorId: writer, requestId: id };
+    expect(await sendNotes(slow, a)).toEqual(first);
+  });
+  it("a text that changed after the preview is refused 412, by the route and by the database", async () => {
+    const n = await note(writer); const p = await previewAs(writer, n.id);
+    const e = await editAs(member, n.id, n.content_sha256, { problem: "Changed after the preview." });
+    const late = await sendAs(writer, [n.id], p.body.text_sha256); expect([late.status, late.body.reason]).toEqual([412, "core:note_changed"]);
+    await expect(f.rpc("send_notes", [[n.id], [n.content_sha256], writer, randomUUID()])).rejects.toThrow(/ERR_STALE/);
+    expect(e.body.note.state).toBe("written"); expect((await oneAs(writer, n.id)).body.state).toBe("written");
+  });
+  it("a batch is one text in the order given, of one module and one version", async () => {
+    const a = await note(writer, { place: "first place" }); const b = await note(agent, { place: "second place" }); const c = await note(writer, { moduleVersion: "2026.12.2" });
+    const p = await previewAs(writer, b.id, a.id);
+    expect(p.body.text).toBe(previewText(sentText([{ ...FIELDS, module_version: FIELDS.moduleVersion, place: "second place" }, { ...FIELDS, module_version: FIELDS.moduleVersion, place: "first place" }])));
+    expect(p.body.text).toContain("(2 notes)");
+    const s = await sendAs(writer, [b.id, a.id], p.body.text_sha256); expect([s.status, s.body.text, s.body.notes.length]).toEqual([200, p.body.text, 2]);
+    for (const r of [await previewAs(writer, a.id, c.id), await previewAs(writer, a.id, a.id)]) expect([r.status, r.body.reason]).toEqual([422, "core:input_shape"]);
+    await expect(f.rpc("send_notes", [[a.id, c.id], [a.content_sha256, c.content_sha256], writer, randomUUID()])).rejects.toThrow(/core:input_shape/);
+  });
+  it("a text that is too long for an address gives the export file only", async () => {
+    const n = await note(writer, { evidence: "long evidence ".repeat(500) }); const p = await previewAs(writer, n.id); const s = await sendAs(writer, [n.id], p.body.text_sha256);
+    expect([s.status, s.body.issue_url, s.body.no_issue, s.body.text]).toEqual([200, null, "too_long", p.body.text]); expect(s.body.file_name).toBe("improvement-note-sdd-2026.12.1.txt");
+  });
+  it("with no origin set, a send gives the export file only; a malformed origin refuses before a note is marked", async () => {
+    const n = await note(writer); const p = await previewAs(writer, n.id); const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      process.env.MODULE_ORIGIN = "http://code.example.test/x"; expect((await sendAs(writer, [n.id], p.body.text_sha256)).status).toBeGreaterThanOrEqual(500);
+      expect((await oneAs(writer, n.id)).body.state).toBe("written");
+      delete process.env.MODULE_ORIGIN; const s = await sendAs(writer, [n.id], p.body.text_sha256); expect([s.status, s.body.issue_url, s.body.no_issue]).toEqual([200, null, "no_origin"]);
+    } finally { process.env.MODULE_ORIGIN = ORIGIN; log.mockRestore(); }
+  });
+  it("the installation makes no request while a note is written, previewed and sent (AC-NOTE-01)", async () => {
+    const seen: string[] = []; const no = (what: string) => ((...a: unknown[]) => { seen.push(`${what} ${String(a[0])}`); throw new Error("no network in this test"); }) as never;
+    const spies = [vi.spyOn(globalThis, "fetch").mockImplementation(no("fetch")), vi.spyOn(http, "request").mockImplementation(no("http")), vi.spyOn(https, "request").mockImplementation(no("https")),
+      vi.spyOn(net.Socket.prototype, "connect").mockImplementation(no("connect"))];
+    try {
+      const n = await note(writer); const p = await previewAs(writer, n.id); const s = await sendAs(writer, [n.id], p.body.text_sha256); expect(s.body.status).toBe("sent");
+      expect(seen).toEqual([]);
+      expect(() => http.request("http://example.test")).toThrow(); expect(seen.length).toBe(1);   // the double records a request
+    } finally { spies.forEach((x) => x.mockRestore()); }
+  });
+  it("a note changes no other record: no project state and no gate (REQ-NOTE-03)", async () => {
+    const tables = (await q<{ t: string }>(`select relname as t from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relname not in ('improvement_notes', 'object_line_digests', 'request_log') order by 1`)).map((x) => x.t);
+    const all = async () => { const o: Record<string, unknown> = {}; for (const t of tables) o[t] = (await q<{ d: string }>(`select md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as d from ${t} x`))[0].d; return o; };
+    const before = await all(); const n = await note(writer); const e = await editAs(writer, n.id, n.content_sha256, { problem: "Another text." });
+    const p = await previewAs(writer, n.id); await sendAs(writer, [n.id], p.body.text_sha256); expect(e.status).toBe(200);
+    expect(await all()).toEqual(before);
+  });
+});

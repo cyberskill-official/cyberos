@@ -126,6 +126,7 @@ const STATEFUL = [
   "app/projects/[projectId]/packages/[packageId]/PackageActions.tsx `/api/v1/packages/${packageId}/authorization`",
   "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ReviewActions.tsx `/api/v1/findings/${finding}/resolutions`",
   "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`",
+  "app/notes/NoteForms.tsx `/api/v1/notes/${note.id}`",
   "app/runners/RunnerList.tsx `/api/v1/runners/${r.id}/stop`",
   "app/runners/RunnerList.tsx `/api/v1/runners/${r.id}/stop/clearance`",
   "ui/NoticeSetting.tsx \"/api/v1/me/notices\"",
