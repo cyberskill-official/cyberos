@@ -18,6 +18,9 @@ const git = (dir, ...a) => execFileSync("git", ["-C", dir, ...a], { encoding: "u
 const json = (p) => JSON.parse(readFileSync(p, "utf8"));
 const atCommit = (path) => sha(execFileSync("git", ["-C", repo, "show", `${commit}:${path}`], { maxBuffer: 1 << 26 }));
 
+// the constitution is at docs/constitution.md; a commit before revision v0.42 holds it at sdd/constitution.md (DEC-564)
+const constitution = git(repo, "ls-tree", "--name-only", commit, "docs/constitution.md").trim() || "sdd/constitution.md";
+
 const contractText = readFileSync(contractPath);
 const contract = JSON.parse(contractText);
 const before = json(join(ws, "obs/before.json")), after = json(join(ws, "obs/after.json")), results = json(join(ws, "results.json"));
@@ -40,7 +43,7 @@ console.log(JSON.stringify({
   contract: { name: contract.name, file: basename(contractPath), contract_sha256: sha(contractText), recipe_sha256: contract.recipe_sha256 },
   source_hashes: {
     commit,
-    package: Object.fromEntries(["sdd/specs/sdd-first-gui/spec.md", "sdd/constitution.md", "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/tasks/tasks.md"].map((p) => [p, atCommit(p)])),
+    package: Object.fromEntries(["sdd/specs/sdd-first-gui/spec.md", constitution, "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/tasks/tasks.md"].map((p) => [p, atCommit(p)])),
     adr: Object.fromEntries(adrs.map((p) => [p, atCommit(p)])),
   },
   task_scope: { task, slice: "discovery draft persistence (architecture §8)", criteria: ["AC-32", "AC-33"], recipe: results.recipe },
