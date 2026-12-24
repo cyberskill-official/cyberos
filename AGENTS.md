@@ -8,7 +8,7 @@ CyberOS is a brand-new product. SDD is its first module and the means of buildin
 - `docs/product/baseline-v0.2.md` — **Product Baseline v0.2, accepted** (Stephen Cheng, 2026-10-02T16:27:47Z, DEC-046): v0.1 plus the additive GOD-role deltas of OPS-PROP-001 §1 (role GOD, D-026, recorded-override clauses). Frozen subject 102,176 bytes, SHA-256 `2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba`; tag `baseline-v0.2-accepted`. Never edit. Where v0.1 and v0.2 differ, v0.2 governs.
 - `docs/product/baseline-v0.3.md` — **Product Baseline v0.3, accepted** (Stephen Cheng, 2026-10-20T10:47:00Z, DEC-165): v0.2 plus the additive self-hosted distribution deltas of DEC-157 (D-027 to D-035, AC-DIST-01 to 09, U-07 to U-19 answered per DEC-162 except U-11 licence terms; readable deltas in `baseline-v0.3-draft.md`). Frozen subject 137,500 bytes, SHA-256 `aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da`; tag `baseline-v0.3-accepted`. Never edit. Where v0.2 and v0.3 differ, v0.3 governs.
 - `docs/product/baseline-v0.4.md` — **Product Baseline v0.4, accepted** (Stephen Cheng, 2026-11-19T05:52:09Z, DEC-289): v0.3 plus the additive deltas for member-supplied AI keys and the macOS and iOS application shells (D-036, D-037, AC-KEY-01 to 04, AC-APP-01 to 03; readable deltas in `baseline-v0.4-draft.md`). Frozen subject 146,840 bytes, SHA-256 `1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52`; tag `baseline-v0.4-accepted`. Never edit. Where v0.3 and v0.4 differ, v0.4 governs.
-- `sdd/constitution.md` — governing constraints (version and adoption: the generated block below).
+- `docs/constitution.md` — governing constraints (version and adoption: the generated block below).
 - `sdd/specs/sdd-first-gui/spec.md` — the versioned specification set for the first usable GUI.
 - `sdd/plan/plan.md`, `sdd/plan/architecture.md` and `sdd/plan/adr/` — engineering plan, architecture proposals and architecture decision records.
 - `sdd/tasks/tasks.md` — bounded tasks, dependencies, deciding evidence.
@@ -48,7 +48,7 @@ Status is derived from the records, never narrated by the previous agent. On arr
 
 Conventions the status tool depends on:
 
-- **Approved subject** (immutable once a Gate 1 names it): `sdd/constitution.md`, `sdd/specs/**`, `sdd/plan/plan.md`, `sdd/plan/architecture.md`, `sdd/plan/adr/**`, `sdd/tasks/**`. **Living records and annexes** (append or update freely, dated): `sdd/records/**`, `sdd/plan/ops/**`, `sdd/plan/eval/**`, `sdd/tools/**`.
+- **Approved subject** (immutable once a Gate 1 names it): `docs/constitution.md`, `sdd/specs/**`, `sdd/plan/plan.md`, `sdd/plan/architecture.md`, `sdd/plan/adr/**`, `sdd/tasks/**`. **Living records and annexes** (append or update freely, dated): `sdd/records/**`, `sdd/plan/ops/**`, `sdd/plan/eval/**`, `sdd/tools/**`.
 - Gate verdict rows carry machine-readable tokens: `gate:1 verdict:approve subject:<commit> scope:<SDD-XXX-nn,...>` (or `gate:2 verdict:accept|reject subject:<commit>`), in addition to the prose. The register's `authorized-packages:` lines carry the same for verdicts recorded before this convention.
 - Task rows carry `task:<T-ID>` in the subject cell and the task's status in the status cell (`not started / in progress / blocked / reported complete`); the board shows the latest row per task.
 - Open-item ids are task ids (`T-…`), finding ids (`F-nn`), decision ids (`P0x-n`) or a slug **defined in the row that opens it**; `resolves:` reuses the exact id (not a suffixed variant).

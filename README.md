@@ -32,7 +32,7 @@ Staged Spec-as-Truth / Spec-as-Source; a native SDD core with independently opti
 
 ```
 docs/product/            accepted records and their review evidence (frozen)
-sdd/constitution.md      governing constraints
+docs/constitution.md     governing constraints for every module
 sdd/specs/               versioned specification sets
 sdd/plan/                engineering plan, architecture, ADRs; ops/ and eval/ living annexes
 sdd/tasks/               bounded tasks and deciding evidence
