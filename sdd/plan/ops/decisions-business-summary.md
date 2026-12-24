@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 373 quy tắc, 6 bảo mật, 156 ghi nhận, 43 kỹ thuật nội bộ. 245 mục còn hiệu lực, 206 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 372 quy tắc, 6 bảo mật, 156 ghi nhận, 44 kỹ thuật nội bộ. 245 mục còn hiệu lực, 206 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -3741,7 +3741,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-568 - Bật tự động merge
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ bạn làm và được đọc lại)
+- Trạng thái: Còn hiệu lực (bạn đã bật; đã đọc lại ngày 25/12, PRG-4820)
 - Chuyện gì: Theo câu trả lời "Làm ngay" (DEC-567), bạn bật "Allow auto-merge" của repo cyberos. Đây là dòng quyết định trước khi bạn làm.
 - Đã quyết: Một PR thường của agent tự merge khi các kiểm tra đạt. PR nguy hiểm vẫn cần bạn duyệt. Các việc khác của bạn đã có dòng quyết định: DEC-490, DEC-500, DEC-503 Q31 và DEC-453.
 - Rủi ro: PR thường merge mà bạn không thấy trước; kiểm tra tự động là hàng rào duy nhất.
@@ -3750,7 +3750,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-569 - Thêm main vào quy tắc bảo vệ nhánh trước khi đổi tên
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ bạn làm và được đọc lại)
+- Trạng thái: Còn hiệu lực (bạn đã thêm main; đã đọc lại ngày 25/12, PRG-4821)
 - Chuyện gì: Văn bản đã duyệt nói bạn sửa quy tắc bảo vệ nhánh sau khi đổi tên. Hồ sơ không cho biết GitHub có tự đổi tên nhánh trong quy tắc hay không.
 - Đã quyết: Bạn thêm tên main vào quy tắc trước khi đổi tên, và giữ tên cũ. Đây là một chỗ làm khác thứ tự đã duyệt, có ghi lý do.
 - Rủi ro: không có; trước khi đổi tên, chưa có nhánh main nên quy tắc chưa có tác dụng.
