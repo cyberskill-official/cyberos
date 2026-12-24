@@ -362,11 +362,19 @@ Answer: Duyệt (Recommended)
 
 ### Question (Đoán mã ghép): DEC-561
 
-Khi ghép một máy trạm, người dùng nhập một mã dùng một lần gồm 20 ký tự, có hạn 10 phút. Tháng 10 bạn chọn để đợt sau làm việc giới hạn số lần đoán sai theo từng địa chỉ mạng của người gửi. Việc này chưa được làm. Hiện nay máy chủ đếm số lần đoán sai của cả tổ chức. Quá 1000 lần trong 10 phút, máy chủ chỉ nhắc người gửi thử lại sau. Mã đúng luôn dùng được, nên kẻ phá không khóa được người dùng thật. Máy chủ không biết chắc địa chỉ mạng của người gửi. Ở một số nơi cài đặt, người gửi có thể tự ghi địa chỉ giả. Mã có khoảng một triệu tỷ tỷ giá trị. Nếu đoán 1000 lần mỗi giây suốt 10 phút, cơ hội trúng một mã nhỏ hơn 1 phần tỷ tỷ. Bạn muốn làm thế nào với giới hạn theo địa chỉ mạng?
+Khi ghép một máy trạm, người dùng nhập một mã dùng một lần gồm 20 ký tự, có hạn 10 phút. Tháng 10 bạn chọn để đợt sau làm việc giới hạn số lần đoán sai theo từng địa chỉ mạng của người gửi. Việc này chưa được làm.
 
-Options, as the coordinator reported them (the full option texts were not given to the analyst word for word):
+Hiện nay máy chủ đếm số lần đoán sai của cả tổ chức. Quá 1000 lần trong 10 phút, máy chủ chỉ nhắc người gửi thử lại sau. Mã đúng luôn dùng được, nên kẻ phá không khóa được người dùng thật.
 
-- Không làm, ghi rõ lý do (Recommended): its Hại: "bỏ một việc bạn đã chọn trước đây; người đoán mã liên tục không bị chặn riêng, chỉ có độ dài của mã bảo vệ".
-- Option 2, a limit by address: it did not say that a valid code sent from a blocked address would also be refused until the block ends.
+Máy chủ không biết chắc địa chỉ mạng của người gửi. Ở một số nơi cài đặt, người gửi có thể tự ghi địa chỉ giả. Mã có khoảng một triệu tỷ tỷ giá trị. Nếu đoán 1000 lần mỗi giây suốt 10 phút, cơ hội trúng một mã nhỏ hơn 1 phần tỷ tỷ.
+
+Bạn muốn làm thế nào với giới hạn theo địa chỉ mạng?
+
+Options:
+
+- Không làm, ghi rõ lý do (Recommended): Lợi: không phải xây thêm; không có cài đặt nào để làm sai; đặc tả nói rõ vì sao không giới hạn theo địa chỉ; người quản trị vẫn có thể tự thêm giới hạn ở tầng mạng. Hại: bỏ một việc bạn đã chọn trước đây; người đoán mã liên tục không bị chặn riêng, chỉ có độ dài của mã bảo vệ.
+- Xây giới hạn theo địa chỉ: Lợi: chặn sớm một nguồn đoán sai nhiều lần; đúng với lựa chọn tháng 10 của bạn. Hại: thêm việc xây, một thay đổi cơ sở dữ liệu và một cài đặt cho mỗi nơi cài; nếu cài đặt sai, kẻ đoán có thể giả địa chỉ, hoặc nhiều người dùng chung một mạng bị chặn cùng lúc; đặc tả cần thêm một vòng soạn và review trước Gate 1.
 
 Answer: Không làm, ghi rõ lý do (Recommended)
+
+Analyst's note, not part of the question: option 2 did not say that a valid code sent from a blocked address would also be refused until the block ends; that is one more disadvantage of the option that Stephen did not choose (revision v0.41 review 1, M-3).
