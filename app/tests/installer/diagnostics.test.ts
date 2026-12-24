@@ -15,7 +15,8 @@ import { readOnly, verifySignIn } from "../../installer/verify.mjs";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { AUTH_STAND_IN, seed } from "../db";
 import { MIGRATIONS, archiveOf, makeSigner, release } from "./_release";
-import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
+import { secretsIn } from "./_secrets";
+import { DB_PASSWORD, configFile, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 import { OWNER, RELEASE_MIGRATIONS, installed } from "./_installed";
 
 const MANIFEST = { format: "x", version: "1.2.3", schema_version: RELEASE_MIGRATIONS[RELEASE_MIGRATIONS.length - 1].version, files: [] };
@@ -172,13 +173,12 @@ describe("cli.mjs diagnostics", () => {
     const code = await main(["diagnostics", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir)], w.io);
     const out = w.output() + stdout;
     const diag = JSON.parse(stdout) as { checks: { ok: boolean }[] };   // stdout is the JSON alone; progress lines go to stderr
+    expect(secretsIn(out)).toEqual([]);
     expect(w.output()).toMatch(/^preflight: /);
     expect(code).toBe(diag.checks.every((c) => c.ok) ? 0 : 1);
     expect(diag.checks.some((c) => !c.ok)).toBe(true);   // this world's database answers no catalog privileges: verify fails, exit 1
     expect(out).toContain(DIAGNOSTICS_FORMAT);
     expect(out).toContain(configDigest(values()));
-    for (const n of SECRET_NAMES) expect(out).not.toContain(values()[n]);
-    expect(out).not.toContain(DB_PASSWORD);
     expect(readdirSync(dir).filter((f) => f.endsWith("report.json"))).toEqual([]);
     expect([w.calls.cli.length, w.calls.vercel.length]).toEqual([0, 0]);
     expect(w.calls.queries).toContain("begin read only");

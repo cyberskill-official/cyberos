@@ -16,7 +16,8 @@ import { OWNER_RECOVERY_REFUSALS, main, parseArgs } from "../../installer/cli.mj
 import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
 import { AUTH_STAND_IN, U, seed } from "../db";
 import { installed } from "./_installed";
-import { DB_PASSWORD, SECRET_NAMES, VERCEL_TOKEN_FIXTURE, configFile, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
+import { secretsIn } from "./_secrets";
+import { DB_PASSWORD, VERCEL_TOKEN_FIXTURE, configFile, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const NEW_OWNER = `new.owner@${FIXTURE_DOMAIN}`;
 const REASON = "The owner left on 2026-11-01; their account is closed";
@@ -39,7 +40,6 @@ const rows = async (db: Awaited<ReturnType<typeof installed>>, sql: string) => (
 const roles = async (db: Awaited<ReturnType<typeof installed>>) => ({
   owners: await rows(db, `select * from org_admins order by id`), users: await rows(db, `select * from users order by id`),
   memberships: await rows(db, `select * from memberships order by id`), god: await rows(db, `select * from god_holders order by id`) });
-const secretsIn = (text: string) => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD].filter((s) => text.includes(s));
 
 describe("recover-owner: the command line (exit 2)", () => {
   it("takes --email, --operator and --reason, with --config and --report; no release, nothing else", async () => {
