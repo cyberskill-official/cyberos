@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-563)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-564)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 359 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 231 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 360 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 232 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3698,6 +3698,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Quy tắc áp dụng cho mọi module thuộc CyberOS; quy tắc của một module thuộc module đó. Hiến chương chuyển ra một thư mục chung ngay, trước khi SDD xong, bằng bản sửa đổi v0.42 và một Gate 1 riêng. Cách chia, theo tin nhắn trước đó gửi bạn (không nằm trong câu hỏi): mọi module dùng hiến chương và phần lõi; cách viết, duyệt và nghiệm thu đặc tả thuộc SDD; vòng kiểm tra và sửa thuộc EVOLVE; tin nhắn thuộc CHAT; quy tắc cho mọi repo của công ty thuộc repo .github. Quyết định này sửa DEC-307 (thư mục riêng chỉ sau bản phát hành) và mở rộng phạm vi "xong SDD" của DEC-407.
 - Rủi ro: SDD xong chậm hơn; việc chuyển phải sửa các công cụ kiểm tra và bộ kit.
 - Nếu muốn đổi: Chuyển sau bản phát hành đầu. Lợi: SDD không chậm lại. Hại: hiến chương nằm trong thư mục SDD lâu hơn, và EVOLVE, CHAT có thể bắt đầu trước khi chuyển.
+- Nên xem lại: không
+
+### DEC-564 - Hiến chương đặt tại docs/constitution.md
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (việc chuyển chờ Gate 1 của bản sửa đổi v0.42)
+- Chuyện gì: Sau DEC-563, cần chọn thư mục mới cho hiến chương. Ngày 24/12, lúc 11:35, bạn chọn "Thư mục docs có sẵn (Recommended)".
+- Đã quyết: Hiến chương chuyển nguyên văn sang docs/constitution.md, cạnh các bản baseline của sản phẩm. Mã CONST-SDD-001 và phiên bản 0.16 giữ nguyên. Không có thay đổi nào trong .github.
+- Rủi ro: tên docs không nói rõ đây là quy tắc bắt buộc; hiến chương nằm chung với hướng dẫn và ghi chú phát hành.
+- Nếu muốn đổi: Chuyển sang một thư mục mới riêng ở gốc repo. Lợi: tên nói rõ đây là quy tắc chung. Hại: phải đổi cấu hình kiểm tra trước và chuyển thêm một lần.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
