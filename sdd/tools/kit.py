@@ -1223,7 +1223,8 @@ def _read_names(text: str, where) -> dict:
         if _opens_triple(line): refuse(i)
         if line.strip().startswith("["):
             m = _HEADER.match(line)
-            table = m.group(1) if m else None
+            if not m: refuse(i)
+            table = m.group(1) if not line.strip().startswith("[[") else "[["
             continue
         if table is None and _IMPLEMENTATION_LIKE.match(line): refuse(i)
         if table != "implementation" or not _NAMES_LIKE.match(line): continue
