@@ -52,14 +52,14 @@ Error: ENOENT: no such file or directory, open '<worktree>/sdd/constitution.md'
       Tests  2 failed | 31 skipped (33)
 ## manifest.mjs reads only the old path
      x manifest.mjs builds the run manifest from the workspace after a session, and refuses a model the contract has no route for 549ms
-Error: Command failed: node <worktree>/app/generation/slice-proof/manifest.mjs handoff /var/folders/_y/_146p7896hx2xff62q19j4540000gn/T/slice-manifest-F2830i/ws /var/folders/_y/_146p7896hx2xff62q19j4540000gn/T/slice-manifest-F2830i/c.json HEAD T-SOURCE01-04 So
+Error: Command failed: node <worktree>/app/generation/slice-proof/manifest.mjs handoff <tmp>/slice-manifest-F2830i/ws <tmp>/slice-manifest-F2830i/c.json HEAD T-SOURCE01-04 So
 fatal: path 'sdd/constitution.md' does not exist in 'HEAD'
 Error: Command failed: git -C <worktree> show HEAD:sdd/constitution.md
 fatal: path 'sdd/constitution.md' does not exist in 'HEAD'
       Tests  1 failed | 1 passed | 31 skipped (33)
 ## manifest.mjs reads only the new path
      x manifest.mjs builds the run manifest from the workspace after a session, and refuses a model the contract has no route for 1120ms
-Error: Command failed: node <worktree>/app/generation/slice-proof/manifest.mjs handoff /var/folders/_y/_146p7896hx2xff62q19j4540000gn/T/slice-manifest-SdHB8M/ws /var/folders/_y/_146p7896hx2xff62q19j4540000gn/T/slice-manifest-SdHB8M/c.json 9e9c1f23954d34a4b5d07
+Error: Command failed: node <worktree>/app/generation/slice-proof/manifest.mjs handoff <tmp>/slice-manifest-SdHB8M/ws <tmp>/slice-manifest-SdHB8M/c.json 9e9c1f23954d34a4b5d07
 fatal: path 'docs/constitution.md' exists on disk, but not in '9e9c1f23954d34a4b5d075d3be8b1dd478417f6c'
 Error: Command failed: git -C <worktree> show 9e9c1f23954d34a4b5d075d3be8b1dd478417f6c:docs/constitution.md
 fatal: path 'docs/constitution.md' exists on disk, but not in '9e9c1f23954d34a4b5d075d3be8b1dd478417f6c'
@@ -121,3 +121,8 @@ wider runs at e01c452ee:
   the same, 11 test files that name tasks.md, AGENTS.md, README.md or a plan path: 174 passed, 0 failed
   npx --no-install tsc --noEmit: exit 0. eslint on the 5 changed files of app/: exit 0
   test_sdd_release.py 53, test_install_contract.py 20, test_governed_paths.py 115, test_sdd_config.py 24, test_kit.py 162 tests: 0 failures
+
+second part of the tool tests that tasks.md section 44 and the manifest section 3 name (no file of the build changed after e01c452ee):
+  test_status.py, all 24 slices (SDD_TEST_SHARD=<n>/24), 258 tests: 0 failures. Slices 0 to 9 ran at 1b88537f4, and slices 10 to 23 at 88e82a9f5. The two commits have the same tree
+  at 88e82a9f5: test_kit_off.py 23, test_release_notes.py 13, test_review_evidence.py 100, test_kit.py 162 tests: 0 failures
+  the runs were in groups, because the disk guard of the runner (6 GB free) refused some groups before they started. Each refused group ran later. No test failed, and no test was repeated because of a time limit
