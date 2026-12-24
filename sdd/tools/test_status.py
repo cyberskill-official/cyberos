@@ -44,12 +44,23 @@ def fast_export_items(stream):
             yield line, None
 
 
-def working_ref(root):
-    """The copy's ref of origin's working branch, refs/remotes/origin/<implementation.branch>, as the copy's
-    sdd/sdd.toml names it (status.py reads the base from it)."""
+def working_refs(root):
+    """The refs of origin's working branch, refs/remotes/origin/<name>, one for each of its names in the sdd/sdd.toml at
+    `root`: implementation.branch, then each name of implementation.branch_aliases, as in status.py."""
     sys.path.insert(0, str(REPO / "sdd/tools"))
     import sdd_config
-    return "refs/remotes/origin/" + sdd_config.load(Path(root) / "sdd/sdd.toml")[0]["implementation"]["branch"]
+    return [f"refs/remotes/origin/{n}" for n in sdd_config.working_branches(sdd_config.load(Path(root) / "sdd/sdd.toml")[0]["implementation"])]
+
+
+def names_a_commit(repo, ref):
+    return subprocess.run(["git", "rev-parse", "-q", "--verify", f"{ref}^{{commit}}"], cwd=repo, capture_output=True).returncode == 0
+
+
+def working_ref(root, probe=None):
+    """The ref of origin's working branch (status.py reads the base from it): the first of working_refs(root) that names a
+    commit in the repository `probe`, or in `root` without `probe`. When none does, the ref of implementation.branch."""
+    refs = working_refs(root)
+    return next((ref for ref in refs if names_a_commit(probe or root, ref)), refs[0])
 
 
 def unset_god_key(root):
@@ -222,6 +233,28 @@ def without_commit_subjects(out):
     return re.sub(r"recent commits:\n.*\n?(?:  .*\n?)*", "", out)
 
 
+class WorkingRef(unittest.TestCase):   # the rename of impl/first-wave to main (DEC-453)
+    def test_the_ref_is_that_of_the_first_name_that_resolves(self):
+        """After the rename on GitHub, a checkout holds only the ref of the alias. The probe is the repository that must
+        hold the ref; the names come from the root."""
+        with tempfile.TemporaryDirectory(prefix="sdd-working-ref-") as d:
+            root, probe = Path(d) / "root", Path(d) / "probe"
+            g = lambda at, *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=at, capture_output=True, text=True, check=True).stdout.strip()
+            for at in (root, probe):
+                at.mkdir(); g(at, "init", "-q")
+                g(at, "commit", "-q", "--allow-empty", "--no-verify", "--no-gpg-sign", "-m", "fixture")
+            (root / "sdd").mkdir()
+            (root / "sdd/sdd.toml").write_text('[implementation]\nbranch = "wave-fixture"\nbranch_aliases = ["trunk-fixture"]\n', encoding="utf-8")
+            first, alias = "refs/remotes/origin/wave-fixture", "refs/remotes/origin/trunk-fixture"
+            self.assertEqual(working_ref(root), first)               # no name resolves
+            g(root, "update-ref", alias, "HEAD")
+            self.assertEqual(working_ref(root), alias)               # only the alias resolves
+            self.assertEqual(working_ref(root, probe=probe), first)  # the probe holds neither
+            g(probe, "update-ref", alias, "HEAD"); g(root, "update-ref", first, "HEAD")
+            self.assertEqual(working_ref(root), first)               # both resolve: implementation.branch is first
+            self.assertEqual(working_ref(root, probe=probe), alias)
+
+
 class StatusCheck(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -241,9 +274,13 @@ class StatusCheck(unittest.TestCase):
         # A person's clone mirrors it too: the copy's origin/* refs are the repository's local branches, and a stale local
         # branch would give the copy an older base than status.py reads in the repository itself, which judges every
         # record line added since as added (review round 13, L-4)
-        wk = working_ref(cls.root)
-        src = subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=REPO, capture_output=True, text=True).stdout.strip()
-        if src: subprocess.run(["git", "fetch", "-q", str(REPO), f"+{wk}:{wk}"], cwd=cls.root, check=True)
+        wk = working_ref(cls.root, probe=REPO)   # the copy does not hold the ref before the fetch below
+        if names_a_commit(REPO, wk):
+            subprocess.run(["git", "fetch", "-q", str(REPO), f"+{wk}:{wk}"], cwd=cls.root, check=True)
+            # after the rename to main, a person's clone can still have a local branch with the old name: the copy then
+            # holds a stale ref of a name that origin does not have, and status.py would take the base from it
+            for ref in working_refs(cls.root):
+                if not names_a_commit(REPO, ref): subprocess.run(["git", "update-ref", "-d", ref], cwd=cls.root, check=True)
         ids = unset_god_key(cls.root)   # the copy never sets the repository's own key; a test that needs the key sets it
         if ids:
             carry_commit_ids(cls.root, ids)   # a report of a recent commit stays valid in the copy
@@ -3098,13 +3135,7 @@ class StatusCheck(unittest.TestCase):
     def working_branch_at(self, g, rev):
         """origin's working branch (refs/remotes/origin/impl/first-wave) at `rev` for the block, as a merge leaves it; the
         base status.py judges GOD rows and the key against is its merge-base with HEAD."""
-        ref = "refs/remotes/origin/impl/first-wave"
-        was = subprocess.run(["git", "rev-parse", "-q", "--verify", ref], cwd=self.root, capture_output=True, text=True).stdout.strip()
-        g("update-ref", ref, g("rev-parse", rev))
-        try:
-            yield
-        finally:
-            g("update-ref", ref, was) if was else g("update-ref", "-d", ref)
+        with self.refs_at(g, {self.WK_REF: rev}): yield
 
     def test_the_god_key_once_set_is_never_switched_off(self):   # M1: one sdd.toml edit does not switch the check off
         cfg = self.root / "sdd/sdd.toml"
@@ -3470,7 +3501,10 @@ class StatusCheck(unittest.TestCase):
 
     @contextlib.contextmanager
     def refs_at(self, g, refs):
-        """Fully qualified refs {ref: commit, or None to delete it} for the block, put back afterwards."""
+        """Fully qualified refs {ref: commit, or None to delete it} for the block, put back afterwards. After the rename to
+        main, the copy holds the working branch at main. So a ref of impl/first-wave in `refs` also takes out the same ref
+        of main, unless `refs` gives it: the block then has one ref of the working branch, as before the rename."""
+        refs = {**{r[:-len("impl/first-wave")] + "main": None for r in refs if r in (self.WK_REF, "refs/heads/impl/first-wave")}, **refs}
         was = {r: subprocess.run(["git", "rev-parse", "-q", "--verify", r], cwd=self.root, capture_output=True, text=True).stdout.strip() for r in refs}
         try:
             for r, v in refs.items():
