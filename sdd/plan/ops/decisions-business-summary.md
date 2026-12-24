@@ -3824,8 +3824,8 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (cảnh báo chỉ chạy khi cyberos là riêng tư)
 - Chuyện gì: CyberOS cần một cảnh báo tự động khi cài đặt bảo vệ của tổ chức trên GitHub bị đổi. Repo cyberos đang công khai, nên ai cũng đọc được cảnh báo đặt ở đó.
-- Đã quyết: Ngày 25/12, lúc 02:41, bạn viết: "lưu vào cyberos đầy đủ, tôi sẽ chuyển nó về private sau". Cách làm: workflow được xây đầy đủ trong cyberos, nhưng khi repo còn công khai, nó không đọc, không ghi và không tải lên gì; nó hỏi GitHub repo có riêng tư không trước tiên, và dừng nếu không. Cảnh báo bắt đầu chạy khi repo riêng tư, và việc đó phải xong trước khi cấp quyền GOD.
-- Rủi ro: cho tới khi repo riêng tư, không có cảnh báo nào; việc chuyển repo về riêng tư có thể làm hỏng những thứ đang dựa vào việc repo công khai (danh sách cần kiểm tra trước).
+- Đã quyết: Ngày 25/12, lúc 02:41, bạn viết: "lưu vào cyberos đầy đủ, tôi sẽ chuyển nó về private sau". Cách làm: workflow được xây đầy đủ trong cyberos, nhưng khi repo còn công khai, nó không đọc, không ghi và không tải lên gì; nó hỏi GitHub repo có riêng tư không trước tiên. Nếu repo công khai, lần chạy kết thúc bình thường với một dòng ghi chú, không đọc gì; nếu không hỏi được, lần chạy báo lỗi. Cảnh báo bắt đầu chạy khi repo riêng tư, và việc đó phải xong trước khi cấp quyền GOD.
+- Rủi ro: cho tới khi repo riêng tư, không có cảnh báo nào; việc chuyển repo về riêng tư có thể làm hỏng những thứ đang dựa vào việc repo công khai (danh sách cần kiểm tra trước); nếu sau này repo công khai lại, các cảnh báo cũ (tên thành viên, repo riêng, tên khách hàng) sẽ lộ, nên phải xoá hoặc chuyển chúng trước.
 - Nếu muốn đổi: Tạo một repo riêng tư mới cho cảnh báo. Lợi: cảnh báo chạy ngay. Hại: thêm một repo và một khóa đọc.
 - Nên xem lại: có
 
