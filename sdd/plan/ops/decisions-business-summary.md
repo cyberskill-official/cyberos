@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-565)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-568)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 361 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 233 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 364 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 236 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3716,6 +3716,33 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Bạn làm các việc này ngay, song song với việc xây. Thứ tự, dòng quyết định trước và dòng đọc lại sau mỗi việc vẫn như tasks.md và DEC-122. Analyst đưa bạn danh sách từng bước, kèm việc kiểm tra trước, việc đọc lại sau, cách hoàn tác và thời điểm an toàn nhất để đổi tên nhánh.
 - Rủi ro: bạn có nhiều việc cùng lúc; sau khi đổi tên nhánh và dọn tên cũ, các nhánh đang xây phải cập nhật lại.
 - Nếu muốn đổi: Làm sau các Gate 2. Lợi: bạn chỉ tập trung vào Gate 2. Hại: bạn vẫn phải tự commit mỗi thay đổi workflow lâu hơn.
+- Nên xem lại: không
+
+### DEC-566 - Bật tự động merge
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bạn làm và được đọc lại)
+- Chuyện gì: Theo câu trả lời "Làm ngay" (DEC-565), bạn bật "Allow auto-merge" của repo cyberos. Đây là dòng quyết định trước khi bạn làm.
+- Đã quyết: Một PR thường của agent tự merge khi các kiểm tra đạt. PR nguy hiểm vẫn cần bạn duyệt. Các việc khác của bạn đã có dòng quyết định: DEC-490, DEC-500, DEC-503 Q31 và DEC-453.
+- Rủi ro: PR thường merge mà bạn không thấy trước; kiểm tra tự động là hàng rào duy nhất.
+- Nếu muốn đổi: Tắt lại. Lợi: bạn thấy mọi PR. Hại: agent phải chờ bạn hoặc tự merge từng PR.
+- Nên xem lại: không
+
+### DEC-567 - Thêm main vào quy tắc bảo vệ nhánh trước khi đổi tên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bạn làm và được đọc lại)
+- Chuyện gì: Văn bản đã duyệt nói bạn sửa quy tắc bảo vệ nhánh sau khi đổi tên. Hồ sơ không cho biết GitHub có tự đổi tên nhánh trong quy tắc hay không.
+- Đã quyết: Bạn thêm tên main vào quy tắc trước khi đổi tên, và giữ tên cũ. Đây là một chỗ làm khác thứ tự đã duyệt, có ghi lý do.
+- Rủi ro: không có; trước khi đổi tên, chưa có nhánh main nên quy tắc chưa có tác dụng.
+- Nếu muốn đổi: Làm đúng thứ tự cũ. Lợi: theo đúng văn bản. Hại: có thể có một lúc nhánh main không được bảo vệ.
+- Nên xem lại: không
+
+### DEC-568 - Sửa cấu hình Dependabot sau khi đổi tên cũng được
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực (chờ PR)
+- Chuyện gì: Cấu hình Dependabot ghi tên nhánh cũ. Việc bỏ dòng đó có thể vào PR đầu tiên sau khi đổi tên.
+- Đã quyết: Trong lúc chờ, chỉ lần chạy hằng tuần kế tiếp của Dependabot hỏng và không mở PR. Cập nhật bảo mật vẫn chạy.
+- Rủi ro: chậm một tuần các bản cập nhật thư viện thường.
+- Nếu muốn đổi: Sửa trước khi đổi tên. Lợi: không có lần chạy hỏng. Hại: thêm một PR phải merge trước khi bạn đổi tên.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
