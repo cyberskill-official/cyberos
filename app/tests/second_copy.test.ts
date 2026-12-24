@@ -113,6 +113,8 @@ const REPAIRED = ["add_catalog_profile", "answer_question", "apply_adapter_migra
 /** The functions of migration 0237 whose fault the reader does not see: a check before the first wait, or an insert that waits on a
  *  unique key with no handler (the limits in tests/_second_copy.ts). propose_god_act has both faults and is in REPAIRED. */
 const NOT_SEEN = ["approve_god_act", "create_generation_contract", "first_owner", "recover_owner", "set_entitlement_fetch", "set_runner"];
+/** Functions made after migration 0237 that look again after their wait: their second copy gets the first answer. */
+const MADE_LATER = ["set_remote_mcp"];
 
 /** The late refusals of each function in a database, by name, without the names that have none. */
 async function lateIn(d: On): Promise<Record<string, string[]>> {
@@ -368,6 +370,7 @@ const CASES: Case[] = [
   ["end_admission", async () => ["end_admission", { p_user: await F.person(), p_reason: "left", ...F.S, ...F.id() }]],
   ["set_full_separation", async () => ["set_full_separation", { p_required: true, ...F.S, ...F.id() }]],
   ["set_module_state", async () => ["set_module_state", { p_module: "evolve", p_state: "off", ...F.S, ...F.id() }]],
+  ["set_remote_mcp", async () => ["set_remote_mcp", { p_state: "on", ...F.S, ...F.id() }]],
   ["reconcile_capability", async () => {
     const { p, user } = await F.place();
     const one = await F.revision(p, user, { approved: true }); await F.revision(p, user, { approved: true });
@@ -512,7 +515,6 @@ const EXCEPTED: Case[] = [
     return ["select_project_profile", { p_project: p, p_profile: c.request.p_profile, p_selected: true, p_default: true, ...F.S, ...F.id() }];
   }],
   ["set_entitlement_fetch", async () => ["set_entitlement_fetch", await F.fetchSwitch()]],   // no exception: it takes no lock, so its second copy waits at the insert
-  ["set_remote_mcp", async () => ["set_remote_mcp", { p_state: "on", ...F.S, ...F.id() }]],   // no exception: it looks again after its lock (migration mcp_clients)
   ["withdraw_request", async () => { const c = await F.asked(); return ["withdraw_request", { p_request: c.request, p_actor: c.user, ...F.id() }]; }],
   ["decline_request", async () => { const c = await F.asked(); return ["decline_request", { p_request: c.request, ...F.S, ...F.id() }]; }],
 ];
@@ -533,7 +535,7 @@ async function contents(on: On): Promise<Json> {
 describe("the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer", () => {
   it("each repaired function has a case", () => {
     const noRace = ["first_owner", "recover_owner", "set_entitlement_fetch"];   // the first two have a test on a new installation; the third is in EXCEPTED
-    expect([...new Set(CASES.map(([title]) => title.split(/[ ,]/)[0]))].sort()).toEqual([...REPAIRED, ...NOT_SEEN].filter((name) => !noRace.includes(name)).sort());
+    expect([...new Set(CASES.map(([title]) => title.split(/[ ,]/)[0]))].sort()).toEqual([...REPAIRED, ...NOT_SEEN, ...MADE_LATER].filter((name) => !noRace.includes(name)).sort());
   });
   it.each([...CASES, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
     const [fn, args] = await fixture();
