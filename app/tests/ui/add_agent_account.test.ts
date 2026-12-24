@@ -28,7 +28,7 @@ vi.mock("react", async (orig) => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => { h.reads += 1; }, push: () => undefined }) }));
 vi.mock("@/db/server", () => serverMock());
 const { PageRead } = await import("@/ui/announce");
-const { AddAgentAccount } = await import("@/app/admin/AdminActions");
+const { AddAgentAccount, ProjectAdminPanel } = await import("@/app/admin/AdminActions");
 const { AGENT_CODES } = await import("@/domain/agents");
 const { POST: membersRoute } = await import("@/app/api/v1/projects/[projectId]/members/route");
 
@@ -43,10 +43,13 @@ const TRIGGER = "Add an agent account"; const SEND = "Add this agent account";
 
 let accounts: AgentAccountChoice[] = []; let lose = false; const sent: string[] = [];
 const view = () => { h.i = 0; return elements(AddAgentAccount({ projectId: state.project, name: "Alpha", accounts })); };
+/** The approver's panel; the control inside it has its own state, and this view does not open it. */
+const panel = (candidates: Array<{ user_id: string; email: string }>) => () => { h.i = 0; return elements(ProjectAdminPanel({ projectId: state.project, name: "Alpha",
+  members: [], candidates, ai: { paused: false, reason: null, updated_by: null } })); };
 const readAgain = () => { h.contexts.set((PageRead({ id: randomUUID(), children: null }) as El).type, randomUUID()); };
-const press = (label: string) => { const b = button(view(), label); expect(b, label).toBeDefined(); expect(b!.props.disabled, label).toBe(false); (b!.props.onClick as () => void)(); };
+const press = (label: string, make = view) => { const b = button(make(), label); expect(b, label).toBeDefined(); expect(b!.props.disabled, label).toBe(false); (b!.props.onClick as () => void)(); };
 const choose = (id: string) => { (view().find((e) => e.type === "select")!.props.onChange as (e: unknown) => void)({ target: { value: id } }); };
-async function settled() { for (let n = 0; n < 2_000 && message(view()) === ""; n++) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 20)); return view(); }
+async function settled(make = view) { for (let n = 0; n < 2_000 && message(make()) === ""; n++) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 20)); return make(); }
 async function fetcher(url: string, init: RequestInit): Promise<Response> {
   sent.push(JSON.parse(init.body as string).requestId);
   const r = await membersRoute(new Request(`http://test.local${url}`, { method: init.method, headers: { "content-type": "application/json" }, body: init.body as string }), ctx({ projectId: url.split("/")[4] }));
@@ -94,6 +97,26 @@ describe("the control that adds an agent account", () => {
     expect(h.reads).toBe(1); expect(await rows(id)).toBe(0);
     await register("Next agent"); await read();   // the page as it is read again
     expect(view().find((e) => e.type === "select")!.props.value).toBe(""); expect(button(view(), SEND)!.props.disabled).toBe(true);
+  });
+  // the project's approver changed, or the person's membership ended, after the page was read (review of 5cfdc1e81, L-3)
+  for (const [state_, actor, says] of [["another person is the approver", U.demo, "only the project's designated approver"], ["the project is no longer theirs", U.outsider, "Not done: "]] as const) {
+    it(`the new control reads the page again when ${state_}`, async () => {
+      const id = await register(`Refused ${actor}`); await read(); press(TRIGGER); choose(id); as(actor);
+      press(SEND); expect(message(await settled())).toContain(says); expect(h.reads).toBe(1); expect(await rows(id)).toBe(0);
+    });
+    it(`"Add member" reads the page again when ${state_}`, async () => {
+      const make = panel([{ user_id: U.outsider, email: "outsider@example.test" }]); as(actor);
+      press("Add member", make); expect(message(await settled(make))).toContain(says); expect(h.reads).toBe(1); expect(await rows(U.outsider)).toBe(0);
+    });
+  }
+  it("another refusal does not read the page again", async () => {
+    const make = panel([{ user_id: U.pending, email: "pending@example.test" }]);
+    press("Add member", make); expect(message(await settled(make))).toContain("must be an admitted person"); expect(h.reads).toBe(0);
+  });
+  it("Cancel closes the form and gives the focus back to the button that opened it", async () => {
+    await register("Cancelled agent"); await read(); press(TRIGGER);
+    const focus = vi.fn(); (button(view(), TRIGGER)!.props.ref as { current: unknown }).current = { focus };
+    press("Cancel"); expect(focus).toHaveBeenCalledTimes(1); expect(button(view(), "Cancel")).toBeUndefined();
   });
   it("a lost answer and a second press after a new read: one membership, and the control says that the account was already in the project", async () => {
     const id = await register("Lost agent"); await read(); press(TRIGGER); choose(id); lose = true;

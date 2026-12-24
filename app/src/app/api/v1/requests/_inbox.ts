@@ -21,8 +21,9 @@ export type ApprovalRequest = {
   /** Only in the inbox: true when the reader is a current GOD holder who sees the request because S grants it (D-083). The reader
    *  grants it for S, or makes the gate's own act for S, and does not decline it. */
   as_holder?: boolean;
-  /** Only in the inbox: true when the reader may grant the request for S (request_holder_may_grant, the rule that the guard of the
-   *  grant reads). It is false for an as_holder request that S raised, because S's own request is not granted for S. */
+  /** Only in the inbox, beside as_holder (request_holder_may_grant, the rule that the guard of the grant reads): false only when S
+   *  raised the request and its kind has no act of its own. It does not say that a direct grant succeeds: a gate kind is granted on
+   *  its own screen, an agent holder grants by a GOD act, and the state must be pending. */
   holder_may_grant?: boolean;
 };
 /** The inbox (the requests who_grants names the actor for, and for a current GOD holder the requests S grants other than a GOD act

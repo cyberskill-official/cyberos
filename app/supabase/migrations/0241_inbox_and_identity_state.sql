@@ -11,6 +11,8 @@
 --    agent account as a member with an address.
 -- 5. agent_accounts_to_add is the one list of the agent accounts that a project can add. org_admin_view gives it to S for each project,
 --    and project_admin_view gives it to the project's approver (REQ-AGT-02). add_member makes its own checks, as before.
+-- 6. revision_view gives as members only the current members who are admitted people. The two screens that read this list offer it as
+--    the people who can be accountable, and declare_contribution and submit_delivery refuse each other member (is_admitted).
 -- Each body below is a copy of the body in the schema snapshot of migration 0238, with the change that the comment above it names.
 -- No table changes and no stored row changes.
 
@@ -152,11 +154,12 @@ $$;
 revoke all on function project_members_json(uuid) from public, anon, authenticated, service_role;
 
 -- The agent accounts that p_project can add now: current accounts with no membership here. The membership row decides, as in
--- add_member. A job identity, an account that is retired or has no current credential, and an account in the project are not in it.
+-- add_member. A job identity, an account that is retired or has no current credential, and an account in the project are not in it. answerable_email is null when the
+-- person who answers for the account is not admitted now: the approver then reads no address that candidates does not give.
 create function agent_accounts_to_add(p_project uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('user_id', s.user_id, 'name', s.name, 'purpose', s.purpose,
-           'answerable_email', (select email from users where id = s.answerable_user_id)) order by s.name, s.user_id), '[]'::jsonb)
+           'answerable_email', case when is_admitted(s.answerable_user_id) then (select email from users where id = s.answerable_user_id) end) order by s.name, s.user_id), '[]'::jsonb)
     from service_identities s
    where agent_account_current(s.user_id)   -- true only for the purpose agent, not retired, with a credential that works now
      and not exists (select 1 from memberships m where m.project_id = p_project and m.user_id = s.user_id and m.effective_to is null)
@@ -262,4 +265,62 @@ begin
                   'decision_override', (select decision_override(d.id) from decisions d where d.revision_id = p.current_approved_revision and d.gate = 1)) order by p.created_at) from packages p where p.project_id = p_project), '[]'::jsonb),
     'override_count', (select count(*) from overrides where project_id = p_project),
     'overrides', overrides_for_project(p_project));
+end $function$;
+
+-- The change: the members are admitted people, by the rule of the refusal (is_admitted).
+CREATE OR REPLACE FUNCTION public.revision_view(p_revision uuid, p_actor uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_owner uuid; v_project uuid; v_package uuid; v_content jsonb; v_sha text; v_open jsonb; v_open_n integer;
+begin
+  select project_id, package_id, content, content_sha256 into v_project, v_package, v_content, v_sha from package_revisions where id = p_revision;
+  if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  -- S, when the reader is a current GOD holder and S is the approver: the holder records S's verdict here (D-083; 0185)
+  v_owner := approver_owner_for(v_project, p_actor, p_channel);
+  if not is_current_member(v_project, p_actor) and v_owner is null then if not god_set_aside_record('C-06-membership', 'package_revisions', p_revision) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  -- the open blocking findings of the current text, read one time: the count and blocks_gate1 of each item come from this list.
+  -- The list is a jsonb object with one key "review id:seq" for each finding, so each item finds its key by a lookup.
+  select count(*)::integer, coalesce(jsonb_object_agg(o.review_id::text || ':' || o.seq, true), '{}'::jsonb) into v_open_n, v_open
+    from open_blocking_findings(p_revision, v_sha) o;
+  return jsonb_build_object(
+    'revision', (select jsonb_build_object('id', id, 'package_id', package_id, 'project_id', project_id, 'rev', rev, 'status', status, 'predecessor_id', predecessor_id, 'content_sha256', content_sha256, 'ready_at', ready_at, 'created_at', created_at, 'created_by', created_by, 'out_of_date', revision_out_of_date(id)) from package_revisions where id = p_revision),
+    'content', v_content,
+    'is_approver', is_current_approver(v_project, p_actor), 'for_owner', v_owner is not null,
+    'reader_member', is_current_member(v_project, p_actor),
+    'is_god', is_current_god(p_actor, p_channel),
+    'actor_contributed', exists (select 1 from contributions where revision_id = p_revision and human_id = p_actor),
+    'review_condition_met', review_condition_met('revision', p_revision, coalesce(v_owner, p_actor), team_case(v_package)->>'case')
+      and holder_review_condition_met('revision', p_revision, case when v_owner is not null and v_owner <> p_actor then p_actor end),   -- 0132 (M-1): the gate's condition
+    'readiness_blockers', readiness_blockers(v_content, p_revision),
+    'unresolved_blocking_findings', v_open_n,   -- the count of unresolved_blocking_findings: the rows of open_blocking_findings
+    'contributions', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'human_id', c.human_id, 'email', u.email, 'kind', c.kind, 'agent_label', c.agent_label)) from contributions c join users u on u.id = c.human_id where c.revision_id = p_revision), '[]'::jsonb),
+    'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', rv.id, 'reviewer_id', rv.reviewer_id, 'reviewer_email', (select email from users where id = rv.reviewer_id), 'examined', rv.examined, 'findings', rv.findings, 'blocking_count', rv.blocking_count, 'subject_sha256', rv.subject_sha256, 'at', rv.created_at,
+        -- 0083 (REQ-J03-06): the review's findings, each with its resolution and whether this viewer may resolve it
+        'items', coalesce((select jsonb_agg(jsonb_build_object('seq', f.seq, 'severity', f.severity, 'text', f.body,
+                   'can_resolve', cr.can_resolve,   -- the one rule (finding_resolver_refusals), for each different raiser
+                   'raiser_can_resolve', cr.raiser_can_resolve,   -- whether the raiser may resolve it now (the same rule, the raiser as actor)
+                   'blocks_gate1', v_open ? (rv.id::text || ':' || f.seq),   -- the finding stops Gate 1 of the current text (open_blocking_findings)
+                   'resolution', (select jsonb_build_object('id', x.id, 'text', x.resolution, 'by', (select email from users where id = x.actor_id), 'at', x.created_at)
+                                    from review_finding_resolutions x where x.review_id = rv.id and x.seq = f.seq)) order by f.seq)
+                   from review_findings_of(rv.id) f), '[]'::jsonb)) order by rv.created_at) from reviews rv
+        join (select d.reviewer_id, cardinality(finding_resolver_refusals(v_project, d.reviewer_id, p_actor)) = 0 as can_resolve,
+                     cardinality(finding_resolver_refusals(v_project, d.reviewer_id, d.reviewer_id)) = 0 as raiser_can_resolve
+                from (select distinct x.reviewer_id from reviews x where x.revision_id = p_revision) d offset 0) cr   -- offset 0: two calls for each raiser, one for the reader and one for the raiser
+          on cr.reviewer_id is not distinct from rv.reviewer_id
+       where rv.revision_id = p_revision), '[]'::jsonb),
+    'decisions', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'gate', gate, 'verdict', verdict, 'actor_id', actor_id, 'actor_email', (select u.email from users u where u.id = decisions.actor_id), 'decided_at', decided_at, 'subject_sha256', subject_sha256, 'override_id', override_id, 'override', decision_override(id), 'rationale', rationale,
+                    'team_label', team_label_view(id))) from decisions where revision_id = p_revision), '[]'::jsonb),
+    'overrides', overrides_for_subject('revision', p_revision),
+    'override_rules', to_jsonb(override_rules()),
+    'current_approved_revision', (select current_approved_revision from packages where id = v_package),
+    -- 0123 (REQ-TEAM-05, AC-81): the package's case and this revision's independent reviews
+    'team_case', team_case(v_package)->>'case',
+    'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined,
+                          'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),
+                          'recorded_at', ir.recorded_at) order by ir.recorded_at, ir.id)
+                          from independent_reviews ir where ir.subject_kind = 'revision' and ir.subject_id = p_revision), '[]'::jsonb),
+    'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email) order by u.email) from memberships m join users u on u.id = m.user_id where m.project_id = v_project and m.effective_to is null and is_admitted(m.user_id)), '[]'::jsonb));
 end $function$;

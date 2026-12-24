@@ -3000,7 +3000,7 @@ CREATE OR REPLACE FUNCTION public.agent_accounts_to_add(p_project uuid)
  SET search_path TO 'public'
 AS $function$
   select coalesce(jsonb_agg(jsonb_build_object('user_id', s.user_id, 'name', s.name, 'purpose', s.purpose,
-           'answerable_email', (select email from users where id = s.answerable_user_id)) order by s.name, s.user_id), '[]'::jsonb)
+           'answerable_email', case when is_admitted(s.answerable_user_id) then (select email from users where id = s.answerable_user_id) end) order by s.name, s.user_id), '[]'::jsonb)
     from service_identities s
    where agent_account_current(s.user_id)   -- true only for the purpose agent, not retired, with a credential that works now
      and not exists (select 1 from memberships m where m.project_id = p_project and m.user_id = s.user_id and m.effective_to is null)
@@ -16068,7 +16068,7 @@ begin
                           'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),
                           'recorded_at', ir.recorded_at) order by ir.recorded_at, ir.id)
                           from independent_reviews ir where ir.subject_kind = 'revision' and ir.subject_id = p_revision), '[]'::jsonb),
-    'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email) order by u.email) from memberships m join users u on u.id = m.user_id where m.project_id = v_project and m.effective_to is null), '[]'::jsonb));
+    'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email) order by u.email) from memberships m join users u on u.id = m.user_id where m.project_id = v_project and m.effective_to is null and is_admitted(m.user_id)), '[]'::jsonb));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.revision_view(p_revision uuid, p_actor uuid, p_channel text) TO service_role;
 

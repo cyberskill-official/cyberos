@@ -26,8 +26,12 @@ export const identityName = (purpose: unknown): string => (isIdentityPurpose(pur
 /** A current member of a project as project_members_json gives it (migration 0241). The fields after `email` are absent in the views
  *  that do not use that function. `kind` is users.kind: `person`, or `service` for an identity. For a person, `name`, `purpose` and `not_current` are null. */
 export type ProjectMember = { user_id: string; email: string; is_approver?: boolean; kind?: string; name?: string | null; purpose?: string | null; not_current?: string | null };
-/** An agent account that a project can add now, as agent_accounts_to_add gives it (migration 0241). */
+/** An agent account that a project can add now, as agent_accounts_to_add gives it (migration 0241). `answerable_email` is null when the
+ *  person who answers for the account is not admitted now. */
 export type AgentAccountChoice = { user_id: string; name: string; purpose: string; answerable_email: string | null };
+/** An agent account in the list of choices: its name, what it is, and who answers for it. */
+export const accountChoiceText = (a: AgentAccountChoice): string =>
+  `${a.name} (${identityName(a.purpose)}; ${a.answerable_email ? `${a.answerable_email} answers for it` : "the person who answers for it is not admitted now"})`;
 export const isAgentMember = (m: ProjectMember): boolean => m.kind !== undefined && m.kind !== "person";
 /** What the screens call a member: a person by the email address, an agent account by its registered name. */
 export const memberName = (m: ProjectMember): string => (isAgentMember(m) ? (m.name ?? m.email) : m.email);

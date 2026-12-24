@@ -10,7 +10,7 @@ import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/re
 import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
 import type { DirectionTokenView } from "@/domain/godActs";
-import { IDENTITY_PURPOSES, agentMemberText, identityName, isAgentMember, memberName, type AgentAccountChoice, type IdentityPurpose, type ProjectMember } from "@/domain/agents";
+import { IDENTITY_PURPOSES, accountChoiceText, agentMemberText, identityName, isAgentMember, memberName, type AgentAccountChoice, type IdentityPurpose, type ProjectMember } from "@/domain/agents";
 import { PRIMARY } from "@/ui/primary";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
@@ -307,8 +307,10 @@ export function removalText(member: string, project: string, isReviewer: boolean
 /** What the application says when it added the account, or when the account was already in the project. */
 export const accountAddedText = (r: { data?: { status?: unknown } | null }, account: string, project: string): string =>
   r.data?.status === "unchanged" ? `${account} was already in ${project}.` : `${account} added to ${project}.`;
-/** Whether the refusal says that the account ended after the page was read. The page is then read again. */
-export const accountEnded = (r: { data?: { reason?: unknown } | null }): boolean => r.data?.reason === "agent:account_not_current";
+/** Whether the refusal of an added member tells of a newer state than the page shows. The page is then read again (DEC-248 clause 4).
+ *  The agent account ended, another person is the approver now, or the project is no longer this person's (404). */
+export const addStateMoved = (r: { status?: number; data?: { reason?: unknown } | null }): boolean =>
+  r.status === 404 || r.data?.reason === "sdd:not_approver" || r.data?.reason === "agent:account_not_current";
 
 /** The control that adds an agent account to a project (REQ-AGT-02). The organization owner has it on the Organization screen for each
  *  project, and the project's approver has it on the project's page. The server gives the accounts to choose from, and
@@ -329,11 +331,11 @@ export function AddAgentAccount({ projectId, name, accounts, initialOpen = false
       {open && !none && <div id={`agent-form-${projectId}`} role="group" aria-label={`Agent account for ${name}`}>
         <label>Agent account for {name} <select autoFocus value={account?.user_id ?? ""} onChange={(e) => setPick(e.target.value)}>
           <option value="">(choose an agent account)</option>
-          {accounts.map((a) => <option key={a.user_id} value={a.user_id}>{a.name} ({identityName(a.purpose)}; {a.answerable_email ?? "no person"} answers for it)</option>)}</select></label>
+          {accounts.map((a) => <option key={a.user_id} value={a.user_id}>{accountChoiceText(a)}</option>)}</select></label>
         {account && <p id={`agent-change-${projectId}`}>{account.name} gets the rights of a member of {name}. It is never the approver or the evidence reviewer.</p>}
         <button aria-describedby={account ? `agent-change-${projectId}` : undefined} disabled={busy || !account}
           onClick={() => { if (account) void run({ url: `/api/v1/projects/${projectId}/members`, key: `agent-add:${projectId}`, stateful: true, body: { userId: account.user_id } },
-            (r) => accountAddedText(r, account.name, name), { refreshAfter: accountEnded }).then((r) => { if (r?.ok) close(); }); }}>Add this agent account</button>{" "}
+            (r) => accountAddedText(r, account.name, name), { refreshAfter: addStateMoved }).then((r) => { if (r?.ok) close(); }); }}>Add this agent account</button>{" "}
         <button disabled={busy} onClick={() => { close(); trigger.current?.focus(); }}>Cancel</button>
       </div>}
       {region}
@@ -507,7 +509,7 @@ export function ProjectAdminPanel({ projectId, name, members, agent_accounts = [
       <ul aria-label="People on the project">{members.filter((m) => !isAgentMember(m)).map(memberRow)}</ul>
       {members.some(isAgentMember) && <><h3>Agent accounts</h3><ul aria-label="Agent accounts on the project">{members.filter(isAgentMember).map(memberRow)}</ul></>}
       <p><select aria-label="Add member" value={add} onChange={(e) => setAdd(e.target.value)}>{candidates.length === 0 && <option value="">(no admitted user to add)</option>}{candidates.map((c) => <option key={c.user_id} value={c.user_id}>{c.email}</option>)}</select>{" "}
-        <button disabled={busy || !add} onClick={() => void run({ url: `/api/v1/projects/${projectId}/members`, key: `member-add:${projectId}`, stateful: true, body: { userId: add } }, `${candidates.find((c) => c.user_id === add)?.email ?? "Member"} added to the project.`)}>Add member</button></p>
+        <button disabled={busy || !add} onClick={() => void run({ url: `/api/v1/projects/${projectId}/members`, key: `member-add:${projectId}`, stateful: true, body: { userId: add } }, `${candidates.find((c) => c.user_id === add)?.email ?? "Member"} added to the project.`, { refreshAfter: addStateMoved })}>Add member</button></p>
       <p>AI assistance: {ai.paused ? `paused (${ai.reason ?? "no reason given"})${ai.updated_by ? ` by ${ai.updated_by}` : ""}` : "active"}{" "}
         {ai.paused
           ? <button disabled={busy} onClick={() => void run({ url: `/api/v1/projects/${projectId}/ai-pause`, key: `ai-resume:${projectId}`, stateful: true, body: { paused: false } }, "AI assistance resumed.")}>Resume AI</button>

@@ -10,7 +10,7 @@ import { createElement, type ReactElement } from "react";
 import { boot, as, ctx, req, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import type { AgentAccountChoice, ProjectMember } from "@/domain/agents";
+import { accountChoiceText, type AgentAccountChoice, type ProjectMember } from "@/domain/agents";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import AdminPage from "@/app/admin/page";
@@ -60,6 +60,44 @@ describe("the agent accounts that a project can add (REQ-AGT-02)", () => {
     expect(p.members.find((m) => m.user_id === lapsed)).toMatchObject({ kind: "service", purpose: "agent", not_current: "the agent account has no current credential" });
     as(U.demo);
     expect(await project(other)).toContain("Lapsed account (an agent account; the agent account has no current credential)");
+  });
+});
+
+describe("a removal, the approver's row and who can read the lists (review of 5cfdc1e81)", () => {
+  it("an account that is removed leaves the members, is offered again, and is added again", async () => {
+    const id = await register("Returning account", "agent"); const now = async () => { const p = await ofProject(other); return [ids(p.members).includes(id), ids(p.agent_accounts).includes(id)]; };
+    await q("add_member", [other, id, U.stephen, randomUUID()]); expect(await now()).toEqual([true, false]);
+    await q("remove_member", [other, id, U.demo, randomUUID()]); expect(await now()).toEqual([false, true]);
+    expect((await q("project_view", [other, U.demo])).members.map((m) => m.user_id)).not.toContain(id);
+    as(U.demo); expect(await add(other, id)).toMatchObject({ status: 201, body: { status: "added" } }); expect(await now()).toEqual([true, false]);
+  });
+  it("the approver's own row says so and has no Remove button", async () => {
+    as(U.demo); expect(/<ul aria-label="People on the project">(.*?)<\/ul>/.exec(await project(other))?.[1]).toMatch(/^<li>[^<]+@[^<]+ \(approver\)<\/li>$/);
+  });
+  it("no role can call the read functions directly", async () => {
+    for (const fn of ["project_members_json(uuid)", "agent_accounts_to_add(uuid)", "request_holder_may_grant(approval_requests, uuid)"])
+      for (const role of ["anon", "authenticated", "service_role"])
+        expect([fn, role, (await state.db!.query<{ x: boolean }>(`select has_function_privilege($1, $2, 'execute') as x`, [role, fn])).rows[0].x]).toEqual([fn, role, false]);
+  });
+  it("the address of the person who answers for an account is given only while that person is admitted", async () => {
+    const id = await register("Unanswered account", "agent"); const choice = async () => (await q("project_admin_view", [other, U.demo])).agent_accounts.find((a) => a.user_id === id)!;
+    expect(accountChoiceText(await choice())).toMatch(/^Unanswered account \(an agent account; \S+@\S+ answers for it\)$/);
+    const gone = randomUUID();   // a person whose admission ended: this state needs a GOD act that sets aside core:person_is_answerable
+    await state.db!.query(`insert into users (id, email) values ($1, 'ended@example.test')`, [gone]);
+    await state.db!.query(`update service_identities set answerable_user_id = $2 where user_id = $1`, [id, gone]);
+    expect(await choice()).toMatchObject({ answerable_email: null });
+    expect(accountChoiceText(await choice())).toBe("Unanswered account (an agent account; the person who answers for it is not admitted now)");
+  });
+});
+
+describe("the people who can be accountable (agt01-accountable-human-choice)", () => {
+  it("revision_view offers the admitted members only, and the server refuses an agent account as accountable", async () => {
+    const pkg = (await q("create_package", [other, "Accountable", U.demo, randomUUID()])).package_id;
+    const rev = await q("create_revision", [pkg, null, JSON.stringify({ outcome: "x" }), U.demo, randomUUID()]);
+    const offered = ids((await q("revision_view", [rev.revision_id, U.demo])).members);
+    const people = (await ofProject(other)).members.filter((m) => m.kind === "person");
+    expect(offered).toEqual(ids(people)); expect(offered).toContain(U.demo); expect(offered).not.toContain(inside);
+    await expect(q("declare_contribution", [rev.revision_id, inside, "authored", null, U.demo, randomUUID()])).rejects.toThrow(/sdd:person_not_admitted/);
   });
 });
 
