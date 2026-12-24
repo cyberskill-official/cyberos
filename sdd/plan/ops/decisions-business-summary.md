@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-570)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-573)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 366 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 238 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 369 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 241 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -2956,6 +2956,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: Mỗi lần đẩy thay đổi cơ sở dữ liệu lên staging cần lời của bạn, nên công việc chậm.
 - Đã quyết: Tới Gate 2, mọi lần đẩy lên staging được cho phép trước, nếu thay đổi đã merge, công cụ đã review, và có báo cáo sau mỗi lần. Production vẫn cần lời của bạn mỗi lần.
 - Nếu muốn đổi: Hỏi mỗi lần như trước. Lợi: Bạn kiểm soát từng bước. Hại: chậm.
+- Sau đó: DEC-573 giữ lời cho phép này tới Gate 2 cuối cùng của SDD, với cùng bốn điều kiện.
 
 ### DEC-465 - Agent tự merge PR không nguy hiểm
 - Loại: Quy tắc
@@ -3762,6 +3763,33 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Không làm module LICENSE. Thứ tự: bây giờ dùng giấy phép thử trên staging; trước bản phát hành đầu tiên có giấy phép: một repo riêng tư, khóa thật và công cụ ký nhỏ nhất; khi có khách trả tiền: máy chủ tự gia hạn, quản lý khách và thanh toán. Máy chủ tự gia hạn được tách khỏi việc trước bản phát hành; người vận hành cài từng giấy phép bằng tay.
 - Rủi ro: cho tới khi có máy chủ tự gia hạn, mỗi giấy phép mới phải được cài bằng tay.
 - Nếu muốn đổi: Làm cả máy chủ tự gia hạn trước bản phát hành đầu tiên. Lợi: khách không phải cài giấy phép bằng tay. Hại: thêm việc trước khi bán được.
+- Nên xem lại: không
+
+### DEC-571 - Yêu cầu đã từ chối đổi thành "đã duyệt" khi việc được duyệt sau
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
+- Chuyện gì: Một agent xin bạn duyệt một việc, ví dụ một bản sửa đổi. Nếu bạn từ chối yêu cầu trong hộp duyệt rồi sau đó tự duyệt chính việc đó ở màn hình khác, yêu cầu vẫn ghi "đã từ chối" mãi, nên agent hiểu sai.
+- Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Chuyển thành "đã duyệt"" (phương án được đề xuất). Khi việc được duyệt sau đó, yêu cầu đổi theo kết quả thật. Lịch sử vẫn giữ lần từ chối.
+- Rủi ro: một yêu cầu đã từ chối có thể đổi trạng thái về sau.
+- Nếu muốn đổi: Giữ "đã từ chối" và ghi thêm trạng thái thật bên cạnh. Lợi: quyết định cũ không bao giờ đổi. Hại: phải đọc hai trạng thái; agent chỉ đọc trạng thái đầu vẫn hiểu sai.
+- Nên xem lại: không
+
+### DEC-572 - Chỉ người đã đăng nhập mới gửi ghi chú góp ý
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
+- Chuyện gì: Ghi chú góp ý được gửi ra ngoài hệ thống tới nơi làm ra module. Một công cụ hoặc agent mà thành viên cho phép làm việc thay cũng gửi được, và hồ sơ ghi là chính thành viên đó gửi, dù có thể chưa ai đọc nội dung.
+- Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Chỉ người đã đăng nhập" (phương án được đề xuất). Agent vẫn soạn và xem trước được, nhưng người đó phải tự bấm gửi trên trang web.
+- Rủi ro: người quen làm qua công cụ trên máy phải mở trang web để gửi.
+- Nếu muốn đổi: Cho agent gửi, hồ sơ ghi rằng ghi chú đi qua agent. Lợi: không đổi cách làm việc. Hại: nội dung có thể rời khỏi hệ thống mà chưa người nào đọc.
+- Nên xem lại: không
+
+### DEC-573 - Cho phép trước việc đẩy lên staging tới hết SDD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (tới Gate 2 cuối cùng của SDD)
+- Chuyện gì: DEC-464 cho phép trước mọi lần đẩy thay đổi cơ sở dữ liệu lên staging "cho tới Gate 2", với bốn điều kiện. Gate 2 đầu tiên đã qua, nên chưa rõ lời cho phép còn hiệu lực không.
+- Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Còn hiệu lực tới hết SDD" (phương án được đề xuất). Lời cho phép áp dụng tới Gate 2 cuối cùng của SDD, giữ nguyên bốn điều kiện. Production vẫn cần lời của bạn mỗi lần.
+- Rủi ro: bạn chỉ biết sau khi staging đã thay đổi.
+- Nếu muốn đổi: Hỏi bạn từng lần. Lợi: bạn quyết trước mọi thay đổi. Hại: mỗi phần còn lại phải chờ bạn trả lời.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
