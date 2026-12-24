@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-563)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-565)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 359 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 231 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 361 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 233 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -2599,7 +2599,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Trước đây các lỗi nhỏ (low) được gom sửa hằng tháng.
-- Đã quyết: PR chỉ merge khi không còn lỗi mức trung bình trở lên. Mỗi đợt việc sửa mọi lỗi nhỏ đang mở. Không đưa gói nào ra nghiệm thu khi còn lỗi nhỏ mở. DEC-411 và DEC-414 nói rõ cách áp dụng.
+- Đã quyết: PR chỉ merge khi không còn lỗi mức trung bình trở lên. Mỗi đợt việc sửa mọi lỗi nhỏ đang mở. Không đưa gói nào ra nghiệm thu khi còn lỗi nhỏ mở. DEC-411 và DEC-414 nói rõ cách áp dụng. DEC-564 giữ nguyên luật này cho các gói còn lại.
 - Nếu muốn đổi: Sửa hết lỗi nhỏ trước mỗi lần merge. Lợi: chất lượng cao nhất. Hại: mỗi PR chậm hơn nhiều.
 
 ### DEC-409 - Bốn chuẩn bắt buộc cho mọi PR có đổi mã
@@ -2892,7 +2892,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 ### DEC-453 - Đổi tên nhánh tích hợp thành main
 - Loại: Kỹ thuật nội bộ
 - Trạng thái: Còn hiệu lực
-- Chuyện gì: Nhánh tích hợp đổi tên thành main; trong thời gian chuyển, mọi luật về main áp dụng cho cả hai tên.
+- Chuyện gì: Nhánh tích hợp đổi tên thành main; trong thời gian chuyển, mọi luật về main áp dụng cho cả hai tên. DEC-565: bạn làm các bước của mình ngay, song song với việc xây.
 
 ### DEC-454 - Gate 1 duyệt bản sửa đổi v0.27.2
 - Loại: Ghi nhận
@@ -3698,6 +3698,24 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Quy tắc áp dụng cho mọi module thuộc CyberOS; quy tắc của một module thuộc module đó. Hiến chương chuyển ra một thư mục chung ngay, trước khi SDD xong, bằng bản sửa đổi v0.42 và một Gate 1 riêng. Cách chia, theo tin nhắn trước đó gửi bạn (không nằm trong câu hỏi): mọi module dùng hiến chương và phần lõi; cách viết, duyệt và nghiệm thu đặc tả thuộc SDD; vòng kiểm tra và sửa thuộc EVOLVE; tin nhắn thuộc CHAT; quy tắc cho mọi repo của công ty thuộc repo .github. Quyết định này sửa DEC-307 (thư mục riêng chỉ sau bản phát hành) và mở rộng phạm vi "xong SDD" của DEC-407.
 - Rủi ro: SDD xong chậm hơn; việc chuyển phải sửa các công cụ kiểm tra và bộ kit.
 - Nếu muốn đổi: Chuyển sau bản phát hành đầu. Lợi: SDD không chậm lại. Hại: hiến chương nằm trong thư mục SDD lâu hơn, và EVOLVE, CHAT có thể bắt đầu trước khi chuyển.
+- Nên xem lại: không
+
+### DEC-564 - Hết mọi lỗi nhỏ trong repo trước mỗi Gate 2
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Repo còn nhiều lỗi nhỏ cũ không thuộc gói nào đang chờ Gate 2. Với gói runner, bạn đã cho chỉ sửa lỗi của chính gói (DEC-537). Ngày 24/12, lúc 14:38, bạn chọn "Hết mọi lỗi trong repo", không phải phương án được đề xuất (chỉ lỗi của chính gói).
+- Đã quyết: Luật cũ giữ nguyên: trước mỗi Gate 2 của các gói còn lại, mọi lỗi nhỏ đang mở trong repo phải đóng. Ngoại lệ của DEC-537 chỉ dành cho gói runner. Đợt sửa lỗi nhỏ phải xong trước câu hỏi Gate 2 kế tiếp, không chờ tới bản phát hành thử.
+- Rủi ro: các Gate 2 còn lại chờ đợt sửa lỗi nhỏ, kể cả lỗi không liên quan tới gói.
+- Nếu muốn đổi: Mỗi gói chỉ cần hết lỗi của chính nó. Lợi: gói nào xong thì xin Gate 2 ngay. Hại: lúc duyệt repo vẫn còn lỗi cũ, và các lỗi đó dồn lại trước bản phát hành.
+- Nên xem lại: không
+
+### DEC-565 - Làm ngay các việc GitHub của bạn trong SDD-MERGE-01
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (từng việc chờ bạn làm và được đọc lại)
+- Chuyện gì: Còn một số việc chỉ bạn làm được trên GitHub: bật tự động merge, đổi tên nhánh chính thành main, thêm quy tắc cho repo .github, rồi trả lại cho agent quyền sửa workflow. Ngày 24/12, lúc 14:38, bạn chọn "Làm ngay", không phải phương án được đề xuất (sau các Gate 2).
+- Đã quyết: Bạn làm các việc này ngay, song song với việc xây. Thứ tự, dòng quyết định trước và dòng đọc lại sau mỗi việc vẫn như tasks.md và DEC-122. Analyst đưa bạn danh sách từng bước, kèm việc kiểm tra trước, việc đọc lại sau, cách hoàn tác và thời điểm an toàn nhất để đổi tên nhánh.
+- Rủi ro: bạn có nhiều việc cùng lúc; sau khi đổi tên nhánh và dọn tên cũ, các nhánh đang xây phải cập nhật lại.
+- Nếu muốn đổi: Làm sau các Gate 2. Lợi: bạn chỉ tập trung vào Gate 2. Hại: bạn vẫn phải tự commit mỗi thay đổi workflow lâu hơn.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
