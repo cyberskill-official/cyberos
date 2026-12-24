@@ -151,7 +151,7 @@ describe("AC-28 migration: dry-run, apply exactly that dry-run, rollback; failur
     expect(content(await filesOf(p.projection_id))).toEqual(content(await filesOf(first.projection_id)));
     const side = async (id: string) => { const s = JSON.parse((await rpc("projection_files", [id, U.demo])).files.find((f: any) => f.path.endsWith("sidecar.json")).content); delete s.config_generation; return s; };
     expect(await side(p.projection_id)).toEqual(await side(first.projection_id));
-    await expect(rollback()).rejects.toThrow(/no applied migration/);
+    await expect(rollback()).rejects.toMatchObject({ code: "UNPROCESSABLE", reason: "sdd:no_migration" });   // the code that the screen reads (review of 6bef89b0d, M-1)
     const m = (await rpc("project_adapters", [project, U.demo])).migrations.map((x: any) => x.step);
     expect(m.slice(0, 4)).toEqual(["rolled_back", "applied", "dry_run", "dry_run"]);
     await expect(db.exec(`update adapter_migrations set step = 'applied'`)).rejects.toThrow(/immutable/);

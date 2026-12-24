@@ -58,5 +58,5 @@ export function RevokeCredential({ credentialId, device, person }: { credentialI
     if (r.ok) s.say(`The credential of ${what} is revoked. Its next request is refused.`, { refresh: true });   // stays busy: the refreshed page shows it revoked, with no control
     else { s.say(refusal(r, "Not revoked: "), { tone: "alert", refresh: pageStateMoved(r) }); setBusy(false); }
   }
-  return <div><button disabled={busy} onClick={() => void revoke()}>Revoke the credential of {what}</button>{s.region}</div>;
+  return <div><button disabled={busy || s.refreshing} onClick={() => void revoke()}>Revoke the credential of {what}</button>{s.region}</div>;
 }

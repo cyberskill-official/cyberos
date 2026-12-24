@@ -5,7 +5,8 @@ import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
-import { pageStateMoved, selectedDraft } from "@/ui/outcomes";
+import { pageStateMoved, selectedDraft, stillListed } from "@/ui/outcomes";
+import { KEY_NOT_KEPT, refusal } from "@/ui/refusal";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
 import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
@@ -16,8 +17,8 @@ import { PRIMARY } from "@/ui/primary";
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
 /** Runs one action and announces its result, refreshing the page on success (organization administration, REC-AUDIT-004 F-053;
- *  live region and focus return, T-QUAL01-06), through the shared action hook (REC-AUDIT-005 db-delivery-2#5). A refusal that tells of
- *  a newer state than the page shows reads the page again (pageStateMoved, DEC-248 clause 4): this is the rule of each control here. */
+ *  live region and focus return, T-QUAL01-06), through the shared action hook (REC-AUDIT-005 db-delivery-2#5). A refusal reads the
+ *  page again, except one that says nothing of the state (pageStateMoved, DEC-248 clause 4): this is the rule of each control here. */
 const useAdminAction = () => useAction({ lead: "Not done: ", refreshAfter: pageStateMoved });
 
 /** The people waiting for admission, with one result region for the list: an admitted person's row (and its button) leaves the
@@ -98,11 +99,11 @@ export function IdentityRegister({ people }: { people: AdminUser[] }) {
   const [name, setName] = useState(""); const [answerable, setAnswerable] = useState(people[0]?.user_id ?? "");
   const [purpose, setPurpose] = useState<IdentityPurpose>("job");   // as before this choice: a job identity
   const [unattended, setUnattended] = useState(false); const [expires, setExpires] = useState(""); const [shown, setShown] = useState<string | false | null>(null);
-  const toId = selectedDraft(answerable, people.map((p) => ({ id: p.user_id })));
+  const toId = stillListed(answerable, people);
   return (
     <div>
       <p><label>Name <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></label>{" "}
-        <label>Answers for it <select value={toId} onChange={(e) => setAnswerable(e.target.value)}>
+        <label>Answers for it <select value={toId} onChange={(e) => setAnswerable(e.target.value)}>{!toId && <option value="">(choose a person)</option>}
           {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.email}</option>)}</select></label>{" "}
         <label>Purpose <select value={purpose} onChange={(e) => setPurpose(e.target.value as IdentityPurpose)}>
           {IDENTITY_PURPOSES.map((p) => <option key={p} value={p}>{IDENTITY_PURPOSE_WORDS[p]}</option>)}</select></label>{" "}
@@ -124,10 +125,10 @@ export function AnswerableControl({ identity, people }: { identity: AdminIdentit
   const { run, region, busy } = useAdminAction();
   const others = people.filter((p) => p.user_id !== identity.answerable_user_id);
   const [chosen, setChosen] = useState(others[0]?.user_id ?? "");
-  const toId = selectedDraft(chosen, others.map((p) => ({ id: p.user_id }))); const to = others.find((p) => p.user_id === toId);
+  const toId = stillListed(chosen, others); const to = others.find((p) => p.user_id === toId);
   if (others.length === 0) return <p>No other admitted person can answer for {identity.name}; admit them first.</p>;
   return (
-    <div><p><label>Another answerable person for {identity.name} <select value={toId} onChange={(e) => setChosen(e.target.value)}>
+    <div><p><label>Another answerable person for {identity.name} <select value={toId} onChange={(e) => setChosen(e.target.value)}>{!toId && <option value="">(choose a person)</option>}
       {others.map((p) => <option key={p.user_id} value={p.user_id}>{p.email}</option>)}</select></label>{" "}
       <button disabled={busy || !to} onClick={() => to ? void run({ url: `/api/v1/admin/identities/${identity.user_id}/answerable`, key: `identity-answerable:${identity.user_id}`, stateful: true, body: { personId: to.user_id } },
         `${to.email} now answers for ${identity.name}; the change is recorded.`) : undefined}>Give {identity.name} this answerable person</button></p>
@@ -218,12 +219,11 @@ export function OwnerRecoveryCancel({ decisionId, email }: { decisionId: string;
  *  T-STATE02-08). */
 export function CreateProjectForm({ users }: { users: AdminUser[] }) {
   const { run, region, busy } = useAdminAction(); const [name, setName] = useState(""); const [chosen, setApprover] = useState(users[0]?.user_id ?? "");
-  // the approver shown is the one sent: the choice while it is listed, else the first (a page read again can lose the person chosen)
-  const approver = selectedDraft(chosen, users.map((u) => ({ id: u.user_id })));
+  const approver = stillListed(chosen, users);   // the approver shown is the one sent, and always a person that somebody chose
   return (
     <form aria-label="Create project" onSubmit={(e) => { e.preventDefault(); void run({ url: "/api/v1/projects", key: "project-create", body: { name, approverId: approver } }, `Project "${name}" created.`).then((r) => { if (r?.ok) setName(""); }); }}>
       <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>{" "}
-      <label>Approver <select value={approver} onChange={(e) => setApprover(e.target.value)}>{users.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>{" "}
+      <label>Approver <select value={approver} onChange={(e) => setApprover(e.target.value)}>{!approver && <option value="">(choose a person)</option>}{users.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>{" "}
       <button type="submit" disabled={busy || !name.trim() || !approver}>Create project</button>{region}
     </form>
   );
@@ -538,7 +538,7 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
     for (const line of map.split("\n").map((l) => l.trim()).filter(Boolean)) {
       const [id, email] = line.split(/\s+/); const u = users.find((x) => x.email === email);
       if (!id || !u) {   // refused here, announced in the form's one result region like a server refusal
-        await run(Promise.resolve({ ok: false, status: 422, data: { error: "UNPROCESSABLE", message: `identity map line "${line}" needs an archive actor id and the email of an admitted user` } }), "");
+        await run(Promise.resolve({ ok: false, status: 422, data: { error: "UNPROCESSABLE", reason: "core:input_shape", message: `identity map line "${line}" needs an archive actor id and the email of an admitted user` } }), "");
         return;
       }
       identityMap[id] = u.user_id;
@@ -633,7 +633,8 @@ export function OrganizationKeyControl({ profileId, name, state }: { profileId: 
   const { run, region, busy } = useAdminAction(); const [key, setKey] = useState("");
   // This save uses the promise form and a new request id for each save, by design (spec REQ-UI-03 (7), AC-93). The intent form
   // keys a retry by the body, so the hook would keep the typed key after the send. The save clears the field as it sends the key.
-  const save = () => { const k = key; setKey(""); void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { key: k, requestId: rid() }), `Organization key for ${name} saved; it is never shown again.`); };
+  const save = () => { const k = key; setKey(""); void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { key: k, requestId: rid() }), `Organization key for ${name} saved; it is never shown again.`,
+    { fail: (r) => (r.status === 401 ? refusal(r, "Not done: ", KEY_NOT_KEPT) : null) }); };
   const has = state === "saved" || state === "invalid";
   return (
     <form aria-label={`Organization key for ${name}`} onSubmit={(e) => { e.preventDefault(); save(); }}>

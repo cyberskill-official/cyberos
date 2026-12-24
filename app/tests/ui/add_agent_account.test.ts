@@ -130,9 +130,9 @@ describe("the control that adds an agent account", () => {
     const make = panel([{ user_id: U.pending, email: "pending@example.test" }]);
     press("Add member", make); expect(message(await settled(make))).toContain("must be an admitted person"); expect(h.reads).toBe(1);
   });
-  it("a refusal that says nothing of the state does not read the page again", async () => {
-    const make = panel([{ user_id: "not-a-person-id", email: "wrong@example.test" }]);
-    press("Add member", make); expect(message(await settled(make))).toMatch(/^Not done: /); expect(h.reads).toBe(0);
+  it("the session ended: the page is not read again, and the refusal says to sign in again in another tab", async () => {
+    const make = panel([{ user_id: U.outsider, email: "outsider@example.test" }]); as(null);
+    press("Add member", make); expect(message(await settled(make))).toContain("sign in again in another tab, then press the button again. What you typed stays here."); expect(h.reads).toBe(0);
   });
   it("Cancel closes the form and gives the focus back to the button that opened it", async () => {
     await register("Cancelled agent"); await read(); press(TRIGGER);

@@ -291,18 +291,24 @@ export function allowanceWords(a: InferenceAllowance): string {
  *  bytes are at the path. The bind measures them. So after a 409 the form goes on to bind. */
 export const putStored = (r: { ok: boolean; status: number }) => r.ok || r.status === 409;
 
-/** The codes of a refusal that say, with another status than those below, that the state is not the state that the page shows. The
- *  page offered the person, the profile, the version or the text that the server now refuses, or a maintenance window started. */
-export const MOVED_CODES: readonly string[] = ["agent:account_not_current", "core:answerable_not_admitted", "core:conditions_not_confirmed", "core:identity_retired",
-  "core:maintenance", "core:not_admitted", "core:record_missing", "core:statement_not_confirmed", "god:holder_not_admitted", "god:identity_retired", "god:not_owner",
-  "sdd:adapter_not_configured", "sdd:adapter_pinned", "sdd:approver_removal", "sdd:no_migration", "sdd:person_not_admitted", "sdd:person_not_member",
-  "sdd:profile_not_enabled", "sdd:separation_of_duties", "team:removal_lowers_case"];
-/** Whether a refusal tells of a newer state than the page shows, for a control that the page offers only to a person who has the
- *  right to use it. The page is then read again (DEC-248 clause 4). 403: the person does not have the right now, or a module is off.
- *  404: the record, or the person's membership, ended. 409 and 412: another act came first. A request id used again is a 409 too,
- *  but it says nothing of the state. An input that the server cannot accept does not read the page again. */
+/** The codes of a refusal that is only about the input: the form shows the state correctly, and the person corrects the form. Each
+ *  code of the declarations that is not here tells of the state (tests/ui/refused_controls.test.ts names the side of each code). */
+export const INPUT_CODES: readonly string[] = ["core:catalog_entry_incomplete", "core:estimate_not_cloud", "core:evaluation_missing", "core:input_shape",
+  "core:member_keys_cloud_only", "core:tier_not_allowed", "core:workstation_route_local", "core:workstation_runtime", "god:standing_statement_missing",
+  "god:statement_not_for_person", "sdd:input_shape", "sdd:provenance_missing"];
+/** Whether the page is read again after a refusal (DEC-248 clause 4). The answer is yes for each refusal of the server, except those
+ *  below. A read too many does no harm, because typed text stays while the person can still use the page. A read too few leaves a false
+ *  state on the screen. So a code that nobody named here, or a refusal with no code, reads the page again. The exceptions:
+ *  - A code of INPUT_CODES, and a request id used again (409): they say nothing of the state.
+ *  - 401, the session ended. The new page would be the sign-in screen, and the typed text would be lost. The person signs in again in
+ *    another tab and presses again. The refusal says so (ui/refusal.tsx).
+ *  - No answer that the screen can read (noAnswer: also a fault of the server, 5xx). It is not a refusal. One 503 is a refusal: a maintenance window is open. */
 export const pageStateMoved = (r: { status?: number; data?: unknown } | null): boolean => {
-  if (!r || idUsedAgain(r)) return false;
+  if (!r || idUsedAgain(r) || r.status === 401) return false;
   const reason = (r.data as { reason?: unknown } | null | undefined)?.reason;
-  return [403, 404, 409, 412].includes(r.status ?? 0) || (typeof reason === "string" && MOVED_CODES.includes(reason));
+  if (typeof reason === "string" && INPUT_CODES.includes(reason)) return false;
+  return reason === "core:maintenance" || !noAnswer(r);
 };
+/** The person chosen in a list, or none when the list of the page as it is read again does not hold that person. The form then asks for
+ *  a choice, so it never sends a person whom nobody chose. */
+export const stillListed = (chosen: string, people: ReadonlyArray<{ user_id: string }>): string => (people.some((p) => p.user_id === chosen) ? chosen : "");

@@ -9,6 +9,7 @@ import { ADAPTER_VERSIONS, adapterAt, type VersionRegistry } from "@/adapters";
 import { readProjectionManifest } from "@/adapters/manifest";
 import type { ExternalToolConfig, Projection } from "@/adapters/types";
 import { DomainError, fromPostgres } from "./errors";
+import { GOD_SDD_CODES } from "./god";
 import { requireUuid } from "./membership";
 import { requireSha } from "./packages";
 import { pinnedVersion, probeFor, replayed, toRevisionInput } from "./projections";
@@ -106,7 +107,7 @@ export async function rollbackMigration(db: SupabaseClient, projectId: string, b
   if (!last || last.step !== "applied") {
     const first = await replayed<RolledBack>(db, requestId, "rollback_adapter_migration", actorId);   // a copy of this request can have rolled it back since the look above
     if (first) return first;
-    throw new DomainError("UNPROCESSABLE", "no applied migration to roll back");
+    throw new DomainError("UNPROCESSABLE", `[sdd:no_migration] ${GOD_SDD_CODES.no_migration} Detail: no applied migration to roll back for the pinned version`);
   }
   const cfg = v.adapters.find((a) => a.adapter === adapter)!;
   return call<RolledBack>(db, "rollback_adapter_migration", {

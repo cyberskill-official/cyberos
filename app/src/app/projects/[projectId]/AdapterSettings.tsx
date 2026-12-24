@@ -15,7 +15,8 @@ export type AdaptersView = { is_approver: boolean; adapters: Cfg[]; migrations: 
 const NAMES: Record<string, string> = { speckit: "Spec Kit", openspec: "OpenSpec" };
 
 function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: string; c: Cfg; isApprover: boolean; shipped: AdaptersView["shipped"]; migrations: Migration[] }) {
-  const [version, setVersion] = useState(c.declared?.version ?? "");
+  // the declared version of the page as it is read again, until the person types another one
+  const [typed, setVersion] = useState<string | null>(null); const version = typed ?? c.declared?.version ?? "";
   const { run, busy, region } = useAction({ refreshAfter: pageStateMoved });   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const save = (enabled: boolean) => run({ url: `/api/v1/projects/${projectId}/adapters`, key: `adapter:${c.adapter}`, stateful: true, body: { adapter: c.adapter, enabled, declared: version ? { version } : {} } },
     (r) => `${r.data.status === "unchanged" ? `Nothing changed: these settings are already settings version ${r.data.generation}` : `Saved as settings version ${r.data.generation}`}${r.data.probe && !r.data.probe.compatible ? " — incompatible: projections stay disabled" : ""}.`, { lead: "Not saved: " });

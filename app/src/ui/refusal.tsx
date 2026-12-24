@@ -10,7 +10,7 @@ import { entitlementIn, entitlementStatement } from "@/domain/entitlement";
 /** Per error code the API returns (architecture §3: DomainError codes, plus INTERNAL from the route layer): what happened, used
  *  only when the server gave no message, and what to do. */
 const SENTENCE: Record<string, [string, string]> = {
-  UNAUTHENTICATED: ["Your session has ended", "sign in again and repeat the action"],
+  UNAUTHENTICATED: ["Your session has ended", "sign in again in another tab, then press the button again"],
   FORBIDDEN: ["Your role does not allow this here", "ask the project's approver or your organization owner if you need it"],
   NOT_FOUND: ["The record was not found or you cannot see it", "reload the page and check the link"],
   CONFLICT: ["This clashes with the record's current state or a process rule", "reload the page, check what changed and try again"],
@@ -85,7 +85,9 @@ export function refusalSentence(r: Resp): string {
   const team = codeOf(r.data, "team");
   if (isTeamCode(team) && (str(r.data, "message") ?? "").startsWith(`[team:${team}]`)) return `${TEAM_CODES[team].sentence} ${teamClears(team, str(r.data, "message"))}`;
   const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
-  const msg = str(r.data, "message"), said = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
+  const msg = str(r.data, "message"), own = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
+  // the server says "sign in again" too; the words of SENTENCE say where and what to do after it, so they stand in place of it
+  const said = key === "UNAUTHENTICATED" ? own.replace(/;\s*sign in again$/i, "") : own;
   if (!said) return `${what}; ${todo}.`;
   return `${said[0].toUpperCase()}${said.slice(1)}${REMEDY.test(said) ? "" : `; ${AFTER_MESSAGE[key] ?? todo}`}.`;
 }
@@ -100,9 +102,12 @@ export function refusalDetail(r: Resp): string | null {
   return code ? `${code} (${r.status})${msg && msg !== code ? `: ${msg}` : ""}` : `HTTP ${r.status}`;
 }
 
+/** The text after a refusal whose session ended: the page stays, so the typed text stays too. A key field is the exception. */
+const TEXT_KEPT = " What you typed stays here.";
+export const KEY_NOT_KEPT = " Type the key again first, because this screen does not keep it.";
 /** The refusal as shown: an optional lead ("Not saved: "), the sentence, and the detail folded away. Render it in a <div> or
  *  <span> container, never in a <p> (a <details> cannot sit in a paragraph). */
-export function refusal(r: Resp, lead = "", tail = ""): ReactNode {
+export function refusal(r: Resp, lead = "", tail = r?.status === 401 ? TEXT_KEPT : ""): ReactNode {
   const d = refusalDetail(r);
   // the detail carries REFUSAL_ATTR, so a check (e2e/a11y.ts) finds a refusal by its mark, not by its wording (PR #350 review N-7)
   // an unknown result is not a refusal: the lead ("Not created: ") would say what the screen does not know
