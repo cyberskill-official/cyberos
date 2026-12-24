@@ -15,7 +15,7 @@ vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRout
 import AdminPage from "@/app/admin/page";
 import ConnectPage from "@/app/connect/page";
 import { RemoteMcpSwitch, remoteMcpSwitched } from "@/app/admin/AdminActions";
-import { REMOTE_MCP_OFF_NOTE } from "@/app/connect/text";
+import { credentialText, REMOTE_MCP_OFF_NOTE } from "@/app/connect/text";
 import { PUT } from "@/app/api/v1/admin/remote-mcp/route";
 import { REMOTE_MCP_OFF_STATEMENT, REMOTE_MCP_STATEMENT } from "@/domain/remoteMcp";
 
@@ -61,6 +61,24 @@ describe("the switch on the Maintenance tab", () => {
     expect(remoteMcpSwitched({ status: "set", state: "off" })).toBe("Remote MCP is now off.");
     expect(remoteMcpSwitched({ status: "unchanged", state: "on" })).toBe("Remote MCP was already on; nothing changed.");
     expect(remoteMcpSwitched({})).toContain("the server did not say its state");
+  });
+});
+
+describe("the name of a remote MCP credential in the two lists (REQ-CH-03)", () => {
+  it("each list shows the client's name and never its id; two clients with one name have controls that differ by the time", async () => {
+    const ids: string[] = [], times = [10, 20].map((d) => new Date(Date.now() - d * 86_400_000).toISOString());
+    for (const [hash, at] of [["b", times[0]], ["c", times[1]]]) {
+      const [{ id }] = await state.db!.query<{ id: string }>(`insert into mcp_clients (id, client_name, redirect_uris, created_at) values (gen_random_uuid(), 'Twin client', array['https://client.example.test/cb'], now()) returning id`).then((r) => r.rows);
+      ids.push(id);
+      await state.db!.query(`insert into paired_credentials (user_id, device_label, source, hash, created_at, expires_at) values ($1, $2, 'remote_mcp', $3, $4, now() + interval '30 days')`, [U.stephen, id, hash.repeat(64), at]);
+    }
+    for (const html of [await connect(), await admin("people")]) {
+      expect(html.split("<strong>Twin client</strong>").length).toBe(3);
+      for (const id of ids) expect(html).not.toContain(id);
+      for (const at of times) expect(html).toContain(credentialText({ name: "Twin client", source: "remote_mcp", created_at: at }));
+    }
+    expect(credentialText({ name: "laptop", source: "cli", created_at: "2026-01-02T03:04:00Z" })).toBe("laptop");
+    await state.db!.query(`delete from paired_credentials where device_label = any($1::text[])`, [ids]);
   });
 });
 

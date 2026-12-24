@@ -5,42 +5,48 @@
 // encoding of RFC 6749 and JSON. No session and no bearer play a part (_lib.ts SIGN_IN_BY.none): the single-use code proves the approval.
 // A registered remote MCP client (T-CH01-05) is refused while S's switch of remote MCP is off, before its code is used up: 400
 // unauthorized_client with [channel:remote_mcp_off]. When it names the address of another server, it gets 400 invalid_target (RFC
-// 8707). Any other client id goes to redeem_pairing_code, which refuses it and uses the code up.
+// 8707). The pairing of such a client holds its short id, so the route gives that id to redeem_pairing_code. For a client id that this
+// installation did not issue it gives an empty id: redeem_pairing_code then refuses, and uses the code up.
 // Errors are in the form of RFC 6749 section 5.2, so a standard client reads them: 400 invalid_request, unsupported_grant_type or
 // invalid_grant (its description is the channel refusal [channel:credential_invalid]); 503 temporarily_unavailable while the
 // installation cannot redeem (a maintenance window); 500 server_error for any other fault. Another refusal of the database
 // keeps its own answer through handle().
 import { NextResponse } from "next/server";
+import { requestOriginFrom } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { channelRefusal } from "@/domain/channels";
 import { DomainError } from "@/domain/errors";
-import { CLI_CLIENT_ID, redeemPairingCode } from "@/domain/pairing";
-import { isOwnResource, mcpClient, originOf, remoteMcpState } from "@/domain/remoteMcp";
+import { CLI_CLIENT_ID, flowParamsOf, one, redeemPairingCode, repeatedParameter, type FlowParams } from "@/domain/pairing";
+import { CLIENT_ID_MAX, isOwnResource, mcpClient, remoteMcpState } from "@/domain/remoteMcp";
 import { handle } from "@/app/api/_lib";
 
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" };
 const oauthError = (error: string, description: string, status = 400) =>
   NextResponse.json({ error, error_description: description }, { status, headers: NO_STORE });
 
-/** The fields of the request: the form encoding of RFC 6749, else a JSON object. A body that is neither gives no fields. */
-async function fields(req: Request): Promise<Record<string, unknown>> {
+/** The fields of the request: the form encoding of RFC 6749, else a JSON object. A body that is neither gives no fields. A field
+ *  that the form repeats is a list. */
+async function fields(req: Request): Promise<FlowParams> {
   const type = req.headers.get("content-type") ?? "";
-  if (type.startsWith("application/x-www-form-urlencoded")) return Object.fromEntries(new URLSearchParams(await req.text()));
+  if (type.startsWith("application/x-www-form-urlencoded")) return flowParamsOf(new URLSearchParams(await req.text()));
   const b = await req.json().catch(() => null);
-  return b && typeof b === "object" && !Array.isArray(b) ? b as Record<string, unknown> : {};
+  return b && typeof b === "object" && !Array.isArray(b) ? b as FlowParams : {};
 }
-const text = (v: unknown) => (typeof v === "string" && v.length > 0 && v.length <= 2000 ? v : null);
+const text = (f: FlowParams, k: string, max = 2000) => { const v = one(f, k); return v !== null && v.length > 0 && v.length <= max ? v : null; };
 
 export const POST = (req: Request) => handle(req, async () => {
-  const f = await fields(req);
+  const f = await fields(req), repeated = repeatedParameter(f);
+  if (repeated) return oauthError("invalid_request", `The request is refused: ${repeated}.`);   // the code is not used up
   if (f.grant_type !== "authorization_code") return oauthError("unsupported_grant_type", "Only the grant type authorization_code is accepted.");
-  const code = text(f.code), codeVerifier = text(f.code_verifier), client = text(f.client_id), redirectUri = text(f.redirect_uri);
-  if (!code || !codeVerifier || !client || !redirectUri) return oauthError("invalid_request", "The request gives code, code_verifier, client_id and redirect_uri.");
+  const code = text(f, "code"), codeVerifier = text(f, "code_verifier"), clientId = text(f, "client_id", CLIENT_ID_MAX), redirectUri = text(f, "redirect_uri");
+  if (!code || !codeVerifier || !clientId || !redirectUri) return oauthError("invalid_request", "The request gives code, code_verifier, client_id and redirect_uri.");
   try {
-    if (client !== CLI_CLIENT_ID && await mcpClient(transitionClient(), client)) {
+    const mcp = clientId === CLI_CLIENT_ID ? null : await mcpClient(transitionClient(), clientId);
+    if (mcp) {
       if (await remoteMcpState(transitionClient()) === "off") return oauthError("unauthorized_client", channelRefusal("remote_mcp_off"));
-      if (!isOwnResource(f.resource, originOf(req))) return oauthError("invalid_target", "The request names the address of another server.");
+      if (!isOwnResource(f.resource, requestOriginFrom(req.headers))) return oauthError("invalid_target", "The request names the address of another server.");
     }
+    const client = clientId === CLI_CLIENT_ID ? clientId : mcp?.id ?? "";
     const r = await redeemPairingCode(transitionClient(), { code, codeVerifier, client, redirectUri });
     const expiresIn = Math.max(0, Math.floor((new Date(r.expires_at).getTime() - Date.now()) / 1000));
     return NextResponse.json({ access_token: r.credential, token_type: "Bearer", expires_in: expiresIn, credential_id: r.credential_id, source: r.source },

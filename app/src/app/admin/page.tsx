@@ -16,7 +16,7 @@ import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/go
 import { ENTITLEMENT_REASON_TEXT, isEntitlementState, type EntitlementState } from "@/domain/entitlement";
 import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, ModuleSwitch, RemoteMcpSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { RevokeCredential } from "../connect/ConnectActions";
-import { REMOTE_MCP_OFF_NOTE, SOURCE_TEXT, STATE_TEXT } from "../connect/text";
+import { credentialText, REMOTE_MCP_OFF_NOTE, SOURCE_TEXT, STATE_TEXT } from "../connect/text";
 import type { PairedCredentialAdminRow } from "@/domain/pairing";
 import { REMOTE_MCP_OFF_STATEMENT, REMOTE_MCP_STATEMENT } from "@/domain/remoteMcp";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
@@ -176,11 +176,11 @@ export default async function AdminPage(props?: AdminProps) {
           <p>A paired credential lets a person&apos;s CLI or MCP client act with the rights of that person. It lasts 90 days or less. Revoke a credential that must not act. Its next request is then refused.</p>
           {remoteMcp === "off" && credentials?.some((c) => c.source === "remote_mcp" && c.state === "valid") && <p>{REMOTE_MCP_OFF_NOTE}</p>}
           {!credentials ? <p>The paired credentials are unavailable right now.</p> : credentials.length === 0 ? <p>No person has a paired credential.</p> :
-            <ul>{credentials.map((c) => <li key={c.id} data-credential-state={c.state}>{c.email}: <strong>{c.device_label}</strong> <small>through {SOURCE_TEXT[c.source]}</small>{" "}
+            <ul>{credentials.map((c) => <li key={c.id} data-credential-state={c.state}>{c.email}: <strong>{c.name}</strong> <small>through {SOURCE_TEXT[c.source]}</small>{" "}
               <span className="app-tag">{STATE_TEXT[c.state]}</span>{" "}
               <small>paired {when(c.created_at)}, {c.state === "expired" ? "expired" : "expires"} {when(c.expires_at)}, {c.last_used_at ? `last used ${when(c.last_used_at)}` : "never used"}
                 {c.revoked_at ? `, revoked ${when(c.revoked_at)}${c.revoked_by_email ? ` by ${c.revoked_by_email}` : ""}` : ""}</small>
-              {c.state === "valid" && <RevokeCredential credentialId={c.id} device={c.device_label} person={c.email} />}</li>)}</ul>}
+              {c.state === "valid" && <RevokeCredential credentialId={c.id} device={credentialText(c)} person={c.email} />}</li>)}</ul>}
         </Panel>
       </section>
       <section id="owner-handover">

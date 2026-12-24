@@ -36,10 +36,12 @@ const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => state
  *  session, then the redemption with the PKCE verifier. Returns the credential, shown once. */
 async function pair(person: string, device = "laptop", source: "cli" | "remote_mcp" = "cli") {
   const code = newPairingCode(), verifier = randomBytes(32).toString("base64url"), credential = newPairedCredential();
-  await q(`select approve_pairing($1, 'cyberos cli', $2, $3, $4, 'http://127.0.0.1:5000/callback', $5, $6)`,
-    [sha(code), device, source, challengeOf(verifier), person, randomUUID()]);
+  // a remote MCP client is registered, and the label of its credential is its short id (T-CH01-05); "device" is then its name
+  const client = source === "cli" ? { client_id: "cyberos cli", id: "cyberos cli" } : (await q<{ c: { client_id: string; id: string } }>(`select mcp_client(mcp_client_issue($1, array['http://127.0.0.1:5000/callback'])) as c`, [device]))[0].c;
+  await q(`select approve_pairing($1, $2, $3, $4, $5, 'http://127.0.0.1:5000/callback', $6, $7)`,
+    [sha(code), client.client_id, source === "cli" ? device : client.id, source, challengeOf(verifier), person, randomUUID()]);
   const [r] = await q<{ r: { status: string; credential_id: string } }>(
-    `select redeem_pairing_code($1, $2, 'cyberos cli', 'http://127.0.0.1:5000/callback', $3) as r`, [sha(code), verifier, sha(credential)]);
+    `select redeem_pairing_code($1, $2, $4, 'http://127.0.0.1:5000/callback', $3) as r`, [sha(code), verifier, sha(credential), client.id]);
   expect(r.r.status).toBe("paired");
   return { credential, id: r.r.credential_id, code, verifier };
 }

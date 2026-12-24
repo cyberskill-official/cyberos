@@ -10,9 +10,11 @@
 import { createServerClient, combineChunks, stringFromBase64URL } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
-import { configuredAppOrigin, runtimeEnv, supabaseOrigin } from "@/config/installation";
+import { isLocalhost, requestOriginFrom, runtimeEnv, supabaseOrigin } from "@/config/installation";
 import { withChannel } from "./channel";
 import { requestHashFetch } from "./requestHash";
+
+export { isLocalhost, requestOriginFrom } from "@/config/installation";   // the one origin function; its callers of the session read it here
 
 /** Idle bound: a session unused this long needs a new sign-in (DEC-072, AC-37). */
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
@@ -25,15 +27,6 @@ export type CookieOptions = { path: string; httpOnly: boolean; sameSite: "lax"; 
 type CookieToSet = { name: string; value: string; options?: { maxAge?: number } };
 export type CookieSink = { set(name: string, value: string, options: CookieOptions): unknown };
 export type CookieSource = { getAll(): Array<{ name: string; value: string }> };
-
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-/** True for localhost origins (development and in-process tests); `host` may be a URL, an origin or a host[:port]. */
-export function isLocalhost(host: string | URL): boolean {
-  let h: string;
-  try { h = (host instanceof URL ? host : new URL(/^[a-z]+:\/\//i.test(host) ? host : `http://${host}`)).hostname; }
-  catch { return false; }
-  return LOCAL_HOSTS.has(h) || h.endsWith(".localhost");
-}
 
 /** The ONE cookie-options function (AC-37): no route, client or middleware sets its own attributes. */
 export function sessionCookieOptions(origin: string | URL, opts: { remove?: boolean } = {}): CookieOptions {
@@ -55,18 +48,6 @@ export function cookieClient(source: CookieSource, sink: CookieSink, origin: str
   });
 }
 
-/** The request's origin for the Secure decision (AC-37; REC-AUDIT-004 F-041). Client-supplied forwarded headers are never trusted
- *  on their own: a configured APP_ORIGIN wins (read through the installation configuration, so a malformed one is refused by name); X-Forwarded-Host/-Proto count only behind a proxy that sets them itself (Vercel, or
- *  TRUST_PROXY_HEADERS=1 for a self-hosted proxy that strips client copies); otherwise the Host header, https unless localhost. */
-export function requestOriginFrom(h: { get(name: string): string | null }, env: Record<string, string | undefined> = process.env): string {
-  const configured = configuredAppOrigin(env);
-  if (configured) return configured;
-  const trusted = env.VERCEL === "1" || env.TRUST_PROXY_HEADERS === "1";
-  const host = (trusted ? h.get("x-forwarded-host") : null) ?? h.get("host") ?? "localhost";
-  const fwdProto = trusted ? h.get("x-forwarded-proto") : null;
-  const proto = fwdProto === "http" || fwdProto === "https" ? fwdProto : isLocalhost(host) ? "http" : "https";
-  return `${proto}://${host}`;
-}
 async function requestOrigin(): Promise<string> {
   return requestOriginFrom(await headers());
 }

@@ -6,7 +6,7 @@ import type { PairedCredentialRow } from "@/domain/pairing";
 import { configuredAppOrigin } from "@/config/installation";
 import { REMOTE_MCP_ENDPOINT } from "@/domain/remoteMcp";
 import { RevokeCredential } from "./ConnectActions";
-import { REMOTE_MCP_OFF_NOTE, SOURCE_TEXT, STATE_TEXT } from "./text";
+import { credentialText, REMOTE_MCP_OFF_NOTE, SOURCE_TEXT, STATE_TEXT } from "./text";
 export const dynamic = "force-dynamic";
 
 // Connected devices (T-CH01-02; spec REQ-CH-03; ADR-017 points 2 and 5; plan §25; DEC-248 clauses 2 and 4): the person's paired
@@ -38,11 +38,11 @@ export default async function ConnectPage() {
         {refusedNow && <p>{REMOTE_MCP_OFF_NOTE}</p>}
         {rows.length === 0 ? <p>You have no paired credential.</p> : <ul>{rows.map((c) => (
           <li key={c.id} data-credential-state={c.state}>
-            <strong>{c.device_label}</strong> <small>through {SOURCE_TEXT[c.source]}</small>{" "}
+            <strong>{c.name}</strong> <small>through {SOURCE_TEXT[c.source]}</small>{" "}
             <span className="app-tag">{STATE_TEXT[c.state]}</span>{" "}
             <small>paired {when(c.created_at)}, {c.state === "expired" ? "expired" : "expires"} {when(c.expires_at)}, {c.last_used_at ? `last used ${when(c.last_used_at)}` : "never used"}
               {c.revoked_at ? `, revoked ${when(c.revoked_at)}${c.revoked_by_email ? ` by ${c.revoked_by_email}` : ""}` : ""}</small>
-            {c.state === "valid" && <RevokeCredential credentialId={c.id} device={c.device_label} />}
+            {c.state === "valid" && <RevokeCredential credentialId={c.id} device={credentialText(c)} />}
           </li>))}</ul>}
       </Panel>
     </Shell>

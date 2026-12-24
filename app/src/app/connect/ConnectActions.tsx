@@ -49,14 +49,17 @@ export function ApprovePairing({ request }: { request: PairingRequest }) {
   </form>;
 }
 
+/** What the approval of a remote MCP client sends: the request that the page checked, without the name, which the server reads. */
+export const mcpApprovalBody = ({ clientId, redirectUri, codeChallenge, codeChallengeMethod, state, resource }: McpPairingRequest) =>
+  ({ clientId, redirectUri, codeChallenge, codeChallengeMethod, state, resource });
 /** The approval of a remote MCP client (T-CH01-05). It sends as ApprovePairing does. The label of the credential is the client's
- *  name, so there is no name to give. The browser then takes the one-time code to the address that the client registered. */
+ *  id, so there is no name to give. The browser then takes the one-time code to the address that the client registered. */
 export function ApproveMcpPairing({ request }: { request: McpPairingRequest }) {
   const router = useRouter(); const s = useActionStatus(router); const sendIntent = useIntentSend(); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
-  const { clientName, ...body } = request;
+  const { clientName } = request;
   async function approve() {
     s.begin(); setBusy(true);
-    const r = await approveOnce(sendIntent, { url: "/connect/authorize", body, settled: approvalSettled });
+    const r = await approveOnce(sendIntent, { url: "/connect/authorize", body: mcpApprovalBody(request), settled: approvalSettled });
     if (r.ok && typeof r.data?.redirect === "string") {
       setDone(true);
       s.say(`Connection of ${clientName} approved. Go back to the MCP client; this page can be closed.`);

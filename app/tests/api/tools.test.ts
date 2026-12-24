@@ -1,8 +1,8 @@
 // T-CH01-03 deciding evidence (plan §6 rows CH-01, the tool list, and CH-03; spec §27 REQ-CH-02, REQ-CH-05, REQ-CH-06; ADR-017
 // point 3): each declared tool names a route file of its own entry's operations, with the method of its kind; no tool names an
 // approval route or a route that reads through sessionClient(); GET /api/v1/tools lists to each caller the tools their rights
-// allow, the same for a person's session and the person's paired credential, none to a caller who is not admitted, and 401 to an
-// anonymous caller. Security-sensitive (access rules): reviewed at high effort.
+// allow, the same for a person's session and the person's paired credential, the tools for an admitted person to a current agent
+// account (REQ-CH-03; ADR-017 point 7), none to another caller who is not admitted, and 401 to an anonymous caller. Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { boot, as, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 import { isApprovalRoute, moduleOf, MODULES, TOOL_RIGHTS } from "@/domain/modules";
+import { credentialDigest, newCredential } from "@/domain/identities";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
 vi.mock("@/db/server", () => serverMock());
 import { GET as listTools } from "@/app/api/v1/tools/route";
@@ -79,6 +80,60 @@ describe("the declaration's tools (REQ-CH-05, REQ-CH-06)", () => {
       expect(isApprovalRoute(t.method, t.route), `${t.method} ${t.route}`).toBe(false);   // the route and the method (revision v0.27.1)
       expect(readFileSync(routeFile(t.route), "utf8"), t.name).not.toMatch(/\bsessionClient\b/);
     }
+  });
+});
+
+describe("GET /api/v1/tools for an agent account (REQ-CH-03; ADR-017 point 7; ADR-019)", () => {
+  const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
+  const wanted = (kinds: string[]) => declared.filter((t) => t.rights === "admitted" && kinds.includes(t.kind)).map((t) => t.name).sort();
+  /** A new service identity of the purpose, and its list as its own credential gets it. */
+  async function identity(purpose: "agent" | "job", o: { god?: boolean; member?: boolean } = {}) {
+    const credential = newCredential();
+    const id = (await q<{ r: { identity_id: string } }>(`select register_service_identity($1, $2, false, $3, now() + interval '30 days', $4, $2, $5, 'session') as r`,
+      [`Tools ${purpose} ${randomUUID().slice(0, 8)}`, U.stephen, purpose, credentialDigest(credential), randomUUID()]))[0].r.identity_id;
+    if (o.god) await q(`insert into god_holders (user_id, granted_by, standing_statement, standing_statement_sha256) values ($1, $2, $3, $4)`, [id, U.stephen, "The risks.", createHash("sha256").update("The risks.").digest("hex")]);
+    if (o.member) await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, id, U.stephen]);
+    const listed = async () => { as(null); try { return await list({ authorization: `Bearer ${credential}` }); } finally { as(U.stephen); } };
+    return { id, listed };
+  }
+  it("an agent account, a member of a project or of none, sees each tool for an admitted person and no owner's tool", async () => {
+    for (const member of [true, false]) {
+      const r = await (await identity("agent", { member })).listed();
+      expect([r.status, names(r.body)], String(member)).toEqual([200, wanted(["read", "write"])]);
+    }
+  });
+  it("an agent account that holds GOD keeps its list when the holding ends, and never sees an owner's tool", async () => {
+    const a = await identity("agent", { god: true });
+    expect(names((await a.listed()).body)).toEqual(wanted(["read", "write"]));
+    await q(`update god_holders set effective_to = now(), revoked_by = $2 where user_id = $1 and effective_to is null`, [a.id, U.stephen]);
+    expect(names((await a.listed()).body)).toEqual(wanted(["read", "write"]));
+  });
+  it("a service identity for jobs sees no tool, with GOD and without it", async () => {
+    for (const god of [true, false]) expect(await (await identity("job", { god })).listed(), String(god)).toMatchObject({ status: 200, body: { tools: [] } });
+  });
+  it("an agent account whose credential ended or that was retired gets 401 and no list", async () => {
+    const ended = await identity("agent"), retired = await identity("agent");
+    await q(`update service_credentials set created_at = now() - interval '2 hours', expires_at = now() - interval '1 minute' where identity = $1`, [ended.id]);
+    await q(`update service_identities set retired_at = now(), retired_by = $2 where user_id = $1`, [retired.id, U.stephen]);
+    for (const a of [ended, retired]) expect((await a.listed()).status).toBe(401);
+  });
+  it("while its runner must not write, an agent account sees the read tools only (ADR-019 point 4)", async () => {
+    const a = await identity("agent", { member: true });
+    const [{ id: profile }] = await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, 'T1') returning id`, [`tools-${randomUUID()}`]);
+    await q(`update org_policy set cap_usd = 100000 where id = 1`);
+    const [{ r }] = await q<{ r: { runner: { id: string } } }>(`select set_runner($1, 'Tools runner', $2, 10, 100, true, $3, $4, 'session') as r`, [a.id, profile, U.stephen, randomUUID()]);
+    expect(names((await a.listed()).body)).toEqual(wanted(["read", "write"]));
+    await q(`select set_runner_stop($1, $2, $3)`, [r.runner.id, U.stephen, randomUUID()]);
+    expect(names((await a.listed()).body)).toEqual(wanted(["read"]));
+  });
+  it("fails closed: a right that cannot be read is a 500, never a list", async () => {
+    await q(`alter function agent_account_current(uuid) rename to agent_account_current_away`);
+    try {
+      expect((await list()).status).toBe(500);
+      await q(`create function agent_account_current(p_user uuid) returns boolean language sql as 'select null::boolean'`);   // an answer that is no answer
+      expect((await list()).status).toBe(500);
+      await q(`drop function agent_account_current(uuid)`);
+    } finally { await q(`alter function agent_account_current_away(uuid) rename to agent_account_current`); }
   });
 });
 

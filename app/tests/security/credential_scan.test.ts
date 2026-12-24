@@ -31,10 +31,12 @@ describe("no raw credential, code or verifier is kept or written (REQ-CH-03; ADR
     for (const [person, device, source] of [[U.demo, "scan laptop", "cli"], [U.demo, "scan laptop", "cli"], [U.stephen, "scan mcp", "remote_mcp"]] as const) {
       const code = newPairingCode(), verifier = randomBytes(32).toString("base64url"), credential = newPairedCredential();
       secrets.push(code, verifier, credential);
-      await q(`select approve_pairing($1, 'cyberos cli', $2, $3, $4, 'http://127.0.0.1:5000/callback', $5, $6)`,
-        [secretDigest(code), device, source, createHash("sha256").update(verifier).digest("base64url"), person, randomUUID()]);
-      const [r] = await q<{ r: { status: string } }>(`select redeem_pairing_code($1, $2, 'cyberos cli', 'http://127.0.0.1:5000/callback', $3) as r`,
-        [secretDigest(code), verifier, secretDigest(credential)]);
+      // the label of a remote MCP credential is the short id of its registered client (T-CH01-05)
+      const client = source === "cli" ? { client_id: "cyberos cli", id: "cyberos cli" } : (await q<{ c: { client_id: string; id: string } }>(`select mcp_client(mcp_client_issue($1, array['http://127.0.0.1:5000/callback'])) as c`, [device]))[0].c;
+      await q(`select approve_pairing($1, $2, $3, $4, $5, 'http://127.0.0.1:5000/callback', $6, $7)`,
+        [secretDigest(code), client.client_id, source === "cli" ? device : client.id, source, createHash("sha256").update(verifier).digest("base64url"), person, randomUUID()]);
+      const [r] = await q<{ r: { status: string } }>(`select redeem_pairing_code($1, $2, $4, 'http://127.0.0.1:5000/callback', $3) as r`,
+        [secretDigest(code), verifier, secretDigest(credential), client.id]);
       expect(r.r.status).toBe("paired");
       as(null);
       try {

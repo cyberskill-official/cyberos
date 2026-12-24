@@ -6,13 +6,14 @@
 // approve_pairing refuses every channel but session. Body: { clientId, redirectUri, codeChallenge, codeChallengeMethod, state,
 // requestId }, and deviceLabel for the CLI or resource for a remote MCP client. The CLI has its own client id and a loopback
 // redirect address. Any other client id is a registered MCP client (T-CH01-05): /connect/mcp shows its name and its redirect host,
-// the credential has the source remote_mcp, and its label is the client's name. S's switch refuses it while it is off.
+// the credential has the source remote_mcp, and its label is the client's short id. approve_pairing verifies the client id itself. S's switch refuses it while it is off.
 import { NextResponse } from "next/server";
+import { requestOriginFrom } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
 import { requireUuid } from "@/domain/membership";
 import { approvePairing, CLI_CLIENT_ID, newPairingCode, pairingCodeMatches, pairingRequestOf, redirectWithCode, type FlowParams } from "@/domain/pairing";
-import { mcpClient, mcpPairingRequestOf, originOf, requireRemoteMcpOn } from "@/domain/remoteMcp";
+import { mcpClient, mcpPairingRequestOf, requireRemoteMcpOn } from "@/domain/remoteMcp";
 import { actor, handle, json } from "@/app/api/_lib";
 
 const bad = (what: string) => new DomainError("UNPROCESSABLE", `[core:input_shape] An input is not of the shape the operation takes: ${what}`);
@@ -33,9 +34,9 @@ async function mcpApproval(req: Request, b: Record<string, unknown>, flow: FlowP
   const client = await mcpClient(db, b.clientId);
   if (client) await requireRemoteMcpOn(db);   // a client that is not registered is refused as such, whatever the switch
   if (b.resource != null && typeof b.resource !== "string") throw bad("the resource is text");
-  const p = mcpPairingRequestOf({ ...flow, response_type: "code", resource: b.resource ?? undefined }, client, originOf(req));
+  const p = mcpPairingRequestOf({ ...flow, response_type: "code", resource: b.resource ?? undefined }, client, requestOriginFrom(req.headers));
   if ("invalid" in p) throw bad(p.invalid);
-  return { client: p.clientId, deviceLabel: p.clientName, source: "remote_mcp", codeChallenge: p.codeChallenge, redirectUri: p.redirectUri, state: p.state };
+  return { client: p.clientId, deviceLabel: p.label, source: "remote_mcp", codeChallenge: p.codeChallenge, redirectUri: p.redirectUri, state: p.state };
 }
 
 export const POST = (req: Request) => handle(req, async () => {

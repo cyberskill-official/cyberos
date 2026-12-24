@@ -8,10 +8,10 @@
 // A tool is a call of its route with the same credential (_tools.ts), so its route checks again. Nothing here logs a header or a
 // body (REQ-CH-08). Security-sensitive (a public endpoint, credentials): reviewed at high effort.
 import { NextResponse } from "next/server";
+import { requestOriginFrom } from "@/config/installation";
 import { channelRefusal } from "@/domain/channels";
 import { DomainError } from "@/domain/errors";
 import { answerMcp, REMOTE_PROTOCOL_VERSION, rpcFailure } from "@/domain/mcp";
-import { originOf } from "@/domain/remoteMcp";
 import { GET as listTools } from "../tools/route";
 import { actorIsBearer, handle, mcpAuthorization } from "../../_lib";
 import { answerOf, callToolRoute } from "./_tools";
@@ -33,7 +33,7 @@ export const POST = (req: Request) => handle(req, async () => {
   const version = req.headers.get("mcp-protocol-version");
   if (version !== null && version !== REMOTE_PROTOCOL_VERSION && (msg as { method?: unknown } | null)?.method !== "initialize")
     return NextResponse.json(rpcFailure(null, -32600, `This endpoint speaks the protocol version ${REMOTE_PROTOCOL_VERSION}.`), { status: 400 });
-  const origin = originOf(req);
+  const origin = requestOriginFrom(req.headers);
   const answer = await answerMcp({
     list: async () => answerOf(await listTools(new Request(new URL("/api/v1/tools", origin), { headers: { authorization } }))),
     call: (c) => callToolRoute(c, { origin, authorization }),

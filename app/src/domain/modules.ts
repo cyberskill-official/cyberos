@@ -80,7 +80,7 @@ export type EventKind = { kind: string; source: EventSource };
  *  `cyberos.core_write = <name>` and is accepted by that name. An `owner session` (the operator's restore and the upgrade's
  *  migration apply, each the installer script at `path`) is accepted when the session's role (the `role` setting, else the login
  *  role) is a member of the role that owns the guarded table, never by a name alone; no request can take that role. */
-/** Who may see a tool (REQ-CH-05): `admitted` any admitted person, `owner` the organization owner (S) only. The route the tool
+/** Who may see a tool (REQ-CH-05): `admitted` any admitted person and any current agent account (ADR-017 point 7), `owner` the organization owner (S) only. The route the tool
  *  calls checks again, as for the browser (REQ-CH-02): a tool listed is never a right of its own. */
 export const TOOL_RIGHTS = ["admitted", "owner"] as const;
 export type ToolRights = (typeof TOOL_RIGHTS)[number];
@@ -235,7 +235,7 @@ const CORE: ModuleEntry = {
     "god_acts", "god_direction_tokens",            // GOD acts and the direction tokens of directed agents (migration 0148; ADR-016 point 3)
     "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
     "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
-    "mcp_clients",                                  // the registered remote MCP clients (migration mcp_clients; T-CH01-05)
+    "mcp_clients",                                  // the approved remote MCP clients (migration mcp_clients; T-CH01-05)
     "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
     "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
     "entitlement_fetch_switches",                                // S's switch of the entitlement fetch (T-ENT01-03)

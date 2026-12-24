@@ -16,6 +16,7 @@
 // exports of the module (modules.ts `exports`) pass, and the route then makes its own checks. Security-sensitive (access rules).
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NextResponse } from "next/server";
+import { requestOriginFrom } from "@/config/installation";
 import { currentUserId, transitionClient } from "@/db/server";
 import { runWithChannel, setChannel } from "@/db/channel";
 import { runWithRequestHash } from "@/db/requestHashInputs";
@@ -27,7 +28,7 @@ import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { isApprovalRoute, isExportRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { entitlementMessage, isEntitlementState } from "@/domain/entitlement";
 import { resolvePairedCredential, secretDigest } from "@/domain/pairing";
-import { originOf, REMOTE_MCP_ENDPOINT, requireRemoteMcpOn, resourceMetadataUrl } from "@/domain/remoteMcp";
+import { REMOTE_MCP_ENDPOINT, requireRemoteMcpOn, resourceMetadataUrl } from "@/domain/remoteMcp";
 import { jobGate } from "./_jobGate";
 import { refusalWords } from "../../../connector/refusal.ts";
 
@@ -154,7 +155,7 @@ async function remoteMcpGuard(req: Request): Promise<void> {
   if (servedPath(req.url) !== REMOTE_MCP_ENDPOINT) return;
   await requireRemoteMcpOn(transitionClient());
   const from = req.headers.get("origin");
-  if (from !== null && from !== originOf(req)) throw new DomainError("FORBIDDEN", channelRefusal("foreign_origin"));
+  if (from !== null && from !== requestOriginFrom(req.headers)) throw new DomainError("FORBIDDEN", channelRefusal("foreign_origin"));
   const store = signedIn.getStore();
   if (store) store.mcpAuthorization = req.headers.get("authorization") ?? undefined;   // bearerActor removes it from the request
 }
@@ -163,7 +164,7 @@ async function remoteMcpGuard(req: Request): Promise<void> {
 function remoteMcpHeaders(req: Request, res: NextResponse): NextResponse {
   if (servedPath(req.url) !== REMOTE_MCP_ENDPOINT) return res;
   res.headers.set("cache-control", "no-store");
-  if (res.status === 401) res.headers.set("www-authenticate", `Bearer resource_metadata="${resourceMetadataUrl(originOf(req))}"`);
+  if (res.status === 401) res.headers.set("www-authenticate", `Bearer resource_metadata="${resourceMetadataUrl(requestOriginFrom(req.headers))}"`);
   return res;
 }
 

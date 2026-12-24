@@ -12,6 +12,7 @@
 // service_role that give one through a membership (PRG-3247); per-table row counts and project names (main must hold only
 // labelled test rows — DEC-043, DEC-066). Exit 1 when a privilege or RLS expectation fails.
 import { connectClient } from "./pg-connect.mjs";
+import { PRIVATE_SCHEMA, privateSchemaAccess } from "../installer/sweep.mjs";
 import { loadPrivilegeCatalog, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors, PLATFORM_DEFAULT_OWNER, SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES,
   serviceRoleForbiddenTableGrants, serviceRoleForbiddenMemberHolds, serviceRoleForbiddenDefaults } from "./privilege-catalog.mjs";
 
@@ -53,10 +54,17 @@ try {
     if (extra.length) problems.push(`function ${f.name} executable by ${extra.join(" and ")}${note}`);
   }
 
-  const noRls = await q(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
-                         where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity order by 1`);
-  console.log(`\npublic tables without row-level security: ${noRls.length}${noRls.length ? " — " + noRls.map((r) => r.relname).join(", ") : ""}`);
+  const noRls = await q(`select case when n.nspname = 'public' then c.relname else n.nspname || '.' || c.relname end as relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                         where n.nspname in ('public', '${PRIVATE_SCHEMA}') and c.relkind = 'r' and not c.relrowsecurity order by 1`);
+  console.log(`\ntables of public and ${PRIVATE_SCHEMA} without row-level security: ${noRls.length}${noRls.length ? " — " + noRls.map((r) => r.relname).join(", ") : ""}`);
   for (const r of noRls) problems.push(`table ${r.relname} without RLS`);
+
+  const access = await privateSchemaAccess(client);
+  console.log(`\nprivileges of anon, authenticated and service_role in ${PRIVATE_SCHEMA}: ${access.length}`);
+  for (const a of access) {
+    console.log(`  FAIL ${a.grantee} ${a.privilege} on ${a.kind} ${a.object}`);
+    problems.push(`${a.grantee} holds ${a.privilege} on ${a.kind} ${a.object}`);
+  }
 
   const defacl = await q(`
     select pg_get_userbyid(d.defaclrole) as owner, d.defaclobjtype as kind, d.defaclacl::text as acl

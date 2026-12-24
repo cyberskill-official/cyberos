@@ -28,10 +28,15 @@ function refusalText(r: RouteAnswer): string {
   return [d.reason ?? d.error ?? `HTTP ${r.status}`, d.message && d.message !== d.error ? d.message : null].filter(Boolean).join(": ");
 }
 
+/** Whether each text in an input is well-formed Unicode. A lone surrogate has no UTF-8 form, so no address can carry it. */
+const wellFormed = (v: unknown): boolean => typeof v === "string" ? !/\p{Cs}/u.test(v)
+  : typeof v !== "object" || v === null || Object.entries(v).every(([k, x]) => wellFormed(k) && wellFormed(x));
+
 /** The request that a tool makes (ADR-017 point 3): each `[name]` of the route from the input, the other fields in the query of a
  *  GET and in the body of any other method. An input that the schema does not list is refused before any request. */
 export function toolRequest(tool: ListedTool, input: Record<string, unknown>): ToolCall | { invalid: string } {
   for (const k of Object.keys(input)) if (!Object.hasOwn(tool.inputSchema.properties, k)) return { invalid: `The tool ${tool.name} takes no input "${k}".` };
+  for (const [k, v] of Object.entries(input)) if (!wellFormed(v)) return { invalid: `The input "${k}" of the tool ${tool.name} is not well-formed text.` };
   for (const k of tool.inputSchema.required) if (input[k] === undefined) return { invalid: `The tool ${tool.name} needs "${k}".` };
   const rest = { ...input };
   const params: Record<string, string> = {};
@@ -64,7 +69,7 @@ export async function answerMcp(api: McpApi, msg: unknown): Promise<Record<strin
   switch (msg.method) {
     case "initialize":
       return result(id, { protocolVersion: REMOTE_PROTOCOL_VERSION, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO,
-        instructions: "The tools of a CyberOS installation, with the paired person's rights. An approval is never a tool: it stays in the person's browser session." });
+        instructions: "The tools of a CyberOS installation, with the rights of the person or the agent account of the credential. An approval is never a tool: it stays in the person's browser session." });
     case "ping": return result(id, {});
     case "tools/list": {
       const tools = await openTools(api);

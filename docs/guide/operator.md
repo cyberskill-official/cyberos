@@ -216,7 +216,8 @@ overwritten). What happens, in order, each step printed:
 4. **Apply**: the release's database migrations, through the pinned Supabase CLI over a verified TLS connection, then the first
    owner's email is written into the database.
 5. **Verify**, read-only: the database holds exactly the release's migrations; every table has row-level security; the database
-   grants exactly the release's privilege catalog to the public roles and nothing more; the first owner's email is set; Google
+   grants exactly the release's privilege catalog to the public roles and nothing more; no role of the API has access to the
+   schema `cyberos_private`; the first owner's email is set; Google
    sign-in is enabled and new users may sign up in the Supabase project.
 6. **Deploy**: only onto a verified database, the release's prebuilt application to your Vercel project's production.
 7. **Report**: `install-report.json` with the release version, every file's digest, the schema version, the configuration
@@ -395,6 +396,8 @@ whose admission has ended included, so after any restore from a platform backup,
 ```sh
 node installer/cli.mjs keys reset --cause restored --config restore.env
 ```
+
+An MCP client that a person approved before the restore works as before. A client that no person approved yet must register again, because the new project makes its own key for the registrations: start the connection again in the client.
 
 The database's tables; each person's sign-in account, re-created with the same identity and
 email, which their next Google sign-in with that email reaches (shown on a live project in the 2026-11-13 recovery drill, check

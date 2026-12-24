@@ -4,11 +4,13 @@
 // them with the declared catalog app/supabase/privilege-catalog.ts: any privilege outside it, and any declared privilege the
 // database does not hold, fails. Also: role changes in the tests happen only inside asRole (tests/db.ts).
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { open, withRollback, type Db } from "./db";
+import { buildSnapshot, PRIVATE_SCHEMA as SNAPSHOT_SCHEMA } from "../scripts/schema-snapshot.mjs";
 import { PRIVILEGE_CATALOG, type CatalogEntry } from "../supabase/privilege-catalog";
-import { key, sweep as sweepWith, sweepReport as report, type SweepResult } from "../installer/sweep.mjs";
+import { key, PRIVATE_SCHEMA, privateSchemaAccess, sweep as sweepWith, sweepReport as report, type SweepResult } from "../installer/sweep.mjs";
 
 const GRANTEES = ["PUBLIC", "anon", "authenticated"] as const;
 
@@ -116,5 +118,46 @@ describe("REC-AUDIT-002 F-09: role changes only in the asRole helper", () => {
         .filter(({ line }) => ROLE_CHANGE.some((re) => re.test(line)))
         .map(({ p, i }) => `${relative(join(__dirname, ".."), p)}:${i + 1}`));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("the private schema (T-CH01-05): the catalog covers public only, so this schema has its own check", () => {
+  it("no role of the API has access to it, and each seeded way in is found", async () => {
+    expect(await privateSchemaAccess(db)).toEqual([]);
+    for (const [sql, found] of [
+      [`grant usage on schema cyberos_private to public`, ["anon|schema|USAGE", "authenticated|schema|USAGE", "service_role|schema|USAGE"]],
+      [`grant update on cyberos_private.mcp_client_key to anon`, ["anon|table|UPDATE"]],
+      [`grant select (key) on cyberos_private.mcp_client_key to service_role`, ["service_role|table|SELECT"]],
+      [`create function cyberos_private.seeded() returns int language sql as 'select 1'; revoke all on function cyberos_private.seeded() from public; grant execute on function cyberos_private.seeded() to authenticated`, ["authenticated|function|EXECUTE"]],
+    ] as const)
+      await withRollback(db, async () => {
+        await db.exec(sql);
+        expect((await privateSchemaAccess(db)).map((a) => `${a.grantee}|${a.kind}|${a.privilege}`), sql).toEqual(found);
+      });
+  });
+  it("one name for the schema: the snapshot, the installer's check and the migration", () => {
+    expect(SNAPSHOT_SCHEMA).toBe(PRIVATE_SCHEMA);
+    expect(readFileSync(join(__dirname, "..", "supabase", "migrations", "0240_mcp_clients.sql"), "utf8").match(/^create schema (\w+);$/m)?.[1]).toBe(PRIVATE_SCHEMA);
+  });
+  it("the operator's read-only check and the API settings know the schema", () => {
+    const read = (f: string) => readFileSync(join(__dirname, "..", f), "utf8");
+    expect(read("scripts/readonly-checks.mjs")).toMatch(/privateSchemaAccess\(client\)/);
+    expect(read("supabase/config.toml").match(/^(schemas|extra_search_path) = .*$/gm)?.join()).not.toContain(PRIVATE_SCHEMA);
+  });
+  it("the schema snapshot shows the schema, its table and no row, and stops at a schema or a thing that it does not show", async () => {
+    const snapshot = async (sql: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "snapshot-"));
+      try { writeFileSync(join(dir, "0001_seeded.sql"), sql); return (await buildSnapshot(dir)).text; }
+      finally { rmSync(dir, { recursive: true, force: true }); }
+    };
+    const table = `create schema cyberos_private; create table cyberos_private.seeded (x text primary key); insert into cyberos_private.seeded values ('the row');`;
+    const text = await snapshot(`${table} alter table cyberos_private.seeded enable row level security; grant usage on schema cyberos_private to anon; grant select on cyberos_private.seeded to anon;`);
+    for (const line of ["CREATE TABLE cyberos_private.seeded (", "ALTER TABLE cyberos_private.seeded ENABLE ROW LEVEL SECURITY;", "GRANT USAGE ON SCHEMA cyberos_private TO anon;", "GRANT SELECT ON TABLE cyberos_private.seeded TO anon;"]) expect(text).toContain(line);
+    expect(text).not.toContain("the row");
+    expect(await snapshot(table)).toContain("-- no privilege beyond the owner: SCHEMA cyberos_private");
+    await expect(snapshot(`create schema seeded_schema;`)).rejects.toThrow("the snapshot does not show the schema seeded_schema");
+    await expect(snapshot(`${table} create view cyberos_private.seeded_view as select 1 as x;`)).rejects.toThrow("it holds seeded_view");
+    await expect(snapshot(`${table} create function cyberos_private.seeded_fn() returns int language sql as 'select 1';`)).rejects.toThrow("it holds seeded_fn");
+    expect(readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8")).toContain("CREATE TABLE cyberos_private.mcp_client_key (");
   });
 });

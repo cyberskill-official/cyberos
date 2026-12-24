@@ -235,7 +235,7 @@ describe("end to end on PGlite: install, verify and report", () => {
     expect(rep.operator).toBe("Test Operator");
     expect(rep.files.length).toBe(r.files.size);
     expect(rep.checks.map((c: { name: string; ok: boolean }) => [c.name, c.ok])).toEqual([
-      ["migrations", true], ["row-level security", true], ["privilege catalog", true], ["anon executes nothing beyond the catalog", true], ["first owner", true], ["sign-in", true]]);
+      ["migrations", true], ["row-level security", true], ["privilege catalog", true], ["anon executes nothing beyond the catalog", true], ["private schema", true], ["first owner", true], ["sign-in", true]]);
     expect((await db.query<{ e: string }>(`select first_owner_email as e from installation_settings`)).rows[0].e).toBe(values().FIRST_OWNER_EMAIL);
   });
 });

@@ -11,6 +11,8 @@ import type { ReactElement } from "react";
 import { boot, as, res, rpcCalls, state, serverMock } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
+const pageHeaders = vi.hoisted(() => ({ now: {} as Record<string, string> }));
+vi.mock("next/headers", async (orig) => ({ ...(await orig<object>()), headers: async () => new Headers(pageHeaders.now) }));
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import * as Mcp from "@/app/api/v1/mcp/route";
 import { TOOL_ROUTES } from "@/app/api/v1/mcp/_tools";
@@ -27,7 +29,8 @@ import { CHANNEL_CODES, channelRefusal } from "@/domain/channels";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { approvalMark, isApprovalRoute, MODULES } from "@/domain/modules";
 import { CLI_CLIENT_ID } from "@/domain/pairing";
-import { redirectUriFault, clientNameFault } from "@/domain/remoteMcp";
+import { REDIRECT_URIS_LENGTH_MAX, redirectUriFault, redirectUrisFault, clientNameFault } from "@/domain/remoteMcp";
+import { mcpApprovalBody } from "@/app/connect/ConnectActions";
 import { answerMcp, toolRequest, type McpApi } from "@/domain/mcp";
 import { handleMessage } from "../../cli/mcp.mjs";
 import { toolRequest as cliToolRequest, type Api } from "../../cli/lib.mjs";
@@ -63,8 +66,8 @@ async function approve(person: string | null, p: Record<string, string>, headers
   as(person);
   try {
     return await res(authorize(new Request(`${ORIGIN}/connect/authorize`, { method: "POST", headers: { ...JSON_TYPE, ...headers },
-      body: JSON.stringify({ clientId: p.client_id, redirectUri: p.redirect_uri, codeChallenge: p.code_challenge, codeChallengeMethod: p.code_challenge_method,
-        state: p.state ?? null, resource: p.resource ?? null, requestId: randomUUID() }) })));
+      body: JSON.stringify({ ...mcpApprovalBody({ clientId: p.client_id, label: "", clientName: "", redirectUri: p.redirect_uri, codeChallenge: p.code_challenge,
+        codeChallengeMethod: p.code_challenge_method as "S256", state: p.state ?? null, resource: p.resource ?? null }), requestId: randomUUID() }) })));
   } finally { as(U.stephen); }
 }
 async function turnSwitch(s: unknown, who: string | null = U.stephen, o: { id?: string; headers?: Record<string, string> } = {}) {
@@ -72,6 +75,9 @@ async function turnSwitch(s: unknown, who: string | null = U.stephen, o: { id?: 
   try { return await res(setSwitch(new Request(`${ORIGIN}/api/v1/admin/remote-mcp`, { method: "PUT", headers: { ...JSON_TYPE, ...o.headers }, body: JSON.stringify({ state: s, requestId: o.id ?? randomUUID() }) }))); }
   finally { as(U.stephen); }
 }
+
+/** The short id in a client id: the label of the client's credentials. */
+const idOf = (clientId: string) => JSON.parse(Buffer.from(clientId.split(".")[1], "base64url").toString("utf8")).r as string;
 
 /** The MCP client test double. It knows the endpoint's address and nothing else of the installation. */
 class McpClient {
@@ -281,6 +287,13 @@ describe("the protocol of the endpoint (ADR-017 point 6)", () => {
     }
   });
   it("a tool that changes a record writes through its own route, as the paired person (REQ-CH-02)", async () => {
+    const pkg = (await q<{ r: { package_id: string } }>(`select create_package($1, 'Remote tool', $2, $3) as r`, [state.project, U.demo, randomUUID()]))[0].r.package_id;
+    const c = new McpClient(); await c.connect(U.demo);
+    const r = (await c.call("tools/call", { name: "progress_report", arguments: { packageId: pkg, status: "in progress", note: "from a tool", requestId: randomUUID() } })).result;
+    expect(r.isError, r.content[0].text).toBeUndefined();
+    expect(await q(`select status, note, created_by from progress_reports where package_id = $1`, [pkg])).toEqual([{ status: "in progress", note: "from a tool", created_by: U.demo }]);
+  });
+  it("the tool's route checks the credential again: one that ends between the listing and the call is refused by the route (REQ-CH-02)", async () => {
     // each of the 401, the switch and the runner check is made again by the tool's route: a credential that ends between the
     // listing and the call is refused by the route itself
     const c = new McpClient(); const { credentialId } = await c.connect(U.demo);
@@ -294,19 +307,116 @@ describe("the protocol of the endpoint (ADR-017 point 6)", () => {
   });
 });
 
+describe("text that is not well-formed (review L-4)", () => {
+  it("an input with a lone surrogate, in a value or in the path, is refused as an input and never fails the endpoint", async () => {
+    const c = new McpClient(); await c.connect(U.demo);
+    const lone = '"\\ud800"';   // the JSON text has the escape, so the parse gives a lone surrogate
+    for (const [name, args] of [["revision_trace", `{"revisionId":${lone}}`], ["progress_report", `{"packageId":"${randomUUID()}","status":"blocked","note":${lone},"requestId":"${randomUUID()}"}`]]) {
+      const r = await c.post(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"${name}","arguments":${args}}}`);
+      expect(r.status, name).toBe(200);
+      const x = (await body(r)).result;
+      expect([x.isError, x.content[0].text], name).toEqual([true, expect.stringMatching(/^\[core:input_shape\] The input "\w+" of the tool \w+ is not well-formed text\.$/)]);
+    }
+    const tool = MODULES.flatMap((m) => m.tools ?? []).find((t) => t.name === "progress_report") as unknown as Parameters<typeof toolRequest>[0];
+    expect(toolRequest(tool, { packageId: "p", status: "blocked", requestId: "r", note: { deep: ["ok", "\udc00"] } })).toEqual({ invalid: 'The input "note" of the tool progress_report is not well-formed text.' });
+    expect("invalid" in toolRequest(tool, { packageId: "p", status: "blocked", requestId: "r", note: "\ud83d\ude00 \u5ba2" })).toBe(false);   // a pair is well-formed
+  });
+});
+
+describe("an agent account on the endpoint (REQ-CH-05; ADR-017 point 7; ADR-019 points 1 and 4)", () => {
+  /** A client with the credential of a new agent account, a member of the seeded project or of none. */
+  async function agent(inProject: boolean) {
+    const credential = newCredential(), c = new McpClient();
+    const id = (await q<{ r: { identity_id: string } }>(`select register_service_identity($1, $2, false, 'agent', now() + interval '30 days', $3, $2, $4, 'session') as r`,
+      [`Endpoint agent ${randomUUID().slice(0, 8)}`, U.stephen, credentialDigest(credential), randomUUID()]))[0].r.identity_id;
+    if (inProject) await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, id, U.stephen]);
+    c.credential = credential;
+    return { c, id };
+  }
+  const tools = async (c: McpClient) => ((await c.call("tools/list")).result.tools as Array<{ name: string }>).map((t) => t.name).sort();
+  const declared = (kinds: string[]) => MODULES.flatMap((m) => m.tools ?? []).filter((t) => t.rights === "admitted" && kinds.includes(t.kind)).map((t) => t.name).sort();
+  const report = (c: McpClient, pkg: string) => c.call("tools/call", { name: "progress_report", arguments: { packageId: pkg, status: "in progress", requestId: randomUUID() } });
+  const newPackage = async () => (await q<{ r: { package_id: string } }>(`select create_package($1, 'Agent tool', $2, $3) as r`, [state.project, U.demo, randomUUID()]))[0].r.package_id;
+  it("in a project: it initializes, lists the tools for its rights, and writes a record as itself", async () => {
+    const { c, id } = await agent(true), pkg = await newPackage();
+    expect((await c.call("initialize", { protocolVersion: "2025-06-18" })).result.serverInfo.name).toBe("cyberos");
+    expect(await tools(c)).toEqual(declared(["read", "write"]));
+    expect((await report(c, pkg)).result.isError).toBeUndefined();
+    expect(await q(`select created_by from progress_reports where package_id = $1`, [pkg])).toEqual([{ created_by: id }]);
+  });
+  it("in no project: the same list, and the route refuses the project's record", async () => {
+    const { c } = await agent(false), pkg = await newPackage();
+    expect(await tools(c)).toEqual(declared(["read", "write"]));
+    const r = (await report(c, pkg)).result;
+    expect([r.isError, r.content[0].text]).toEqual([true, expect.stringMatching(/^The installation refused the call \(HTTP 404\)/)]);
+    expect((await c.call("tools/call", { name: "projects_list", arguments: {} })).result.isError).toBeUndefined();
+    expect(await q(`select 1 from progress_reports where package_id = $1`, [pkg])).toEqual([]);
+  });
+  it("with a stopped runner: the endpoint still answers, it lists the read tools only, and a write is refused", async () => {
+    const { c, id } = await agent(true), pkg = await newPackage();
+    const [{ id: profile }] = await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, 'T1') returning id`, [`endpoint-${randomUUID()}`]);
+    await q(`update org_policy set cap_usd = 100000 where id = 1`);
+    const [{ r: made }] = await q<{ r: { runner: { id: string } } }>(`select set_runner($1, 'Endpoint runner', $2, 10, 100, true, $3, $4, 'session') as r`, [id, profile, U.stephen, randomUUID()]);
+    await q(`select set_runner_stop($1, $2, $3)`, [made.runner.id, U.stephen, randomUUID()]);
+    expect((await c.call("initialize", { protocolVersion: "2025-06-18" })).result.protocolVersion).toBe("2025-06-18");
+    expect(await tools(c)).toEqual(declared(["read"]));
+    expect((await c.call("tools/call", { name: "projects_list", arguments: {} })).result.isError).toBeUndefined();
+    expect((await report(c, pkg)).result).toMatchObject({ isError: true });
+    // the reader refuses the write itself, whatever the list says
+    const direct = await outsideWrite(pkg, c.credential!);
+    expect([direct.status, direct.body.reason]).toEqual([403, "agent:runner_stopped"]);
+    expect(await q(`select 1 from progress_reports where package_id = $1`, [pkg])).toEqual([]);
+  });
+  async function outsideWrite(pkg: string, credential: string) {
+    const route = await TOOL_ROUTES["/api/v1/packages/[packageId]/progress"]() as unknown as { POST: (r: Request, c: { params: Promise<{ packageId: string }> }) => Promise<Response> };
+    as(null);
+    try {
+      return await res(route.POST(new Request(`${ORIGIN}/api/v1/packages/${pkg}/progress`, { method: "POST", headers: { ...JSON_TYPE, authorization: `Bearer ${credential}` },
+        body: JSON.stringify({ status: "blocked", requestId: randomUUID() }) }), { params: Promise.resolve({ packageId: pkg }) }));
+    } finally { as(U.stephen); }
+  }
+});
+
 describe("the registration and the redirect address (ADR-017 point 6)", () => {
   const reg = async (b: unknown) => { const r = await outside("POST", `${ORIGIN}/connect/mcp/register`, { headers: JSON_TYPE, body: typeof b === "string" ? b : JSON.stringify(b) }); return { status: r.status, body: await body(r) }; };
   it("gives a public client: an id, its name and its addresses, and no secret", async () => {
     const r = await reg({ client_name: " Desk client ", redirect_uris: [CALLBACK, "http://localhost:3000/cb"], grant_types: ["authorization_code", "refresh_token"], token_endpoint_auth_method: "client_secret_post" });
     expect(r.status).toBe(201);
-    expect(r.body).toEqual({ client_id: expect.stringMatching(/^[0-9a-f-]{36}$/), client_id_issued_at: expect.any(Number), client_name: "Desk client", redirect_uris: [CALLBACK, "http://localhost:3000/cb"],
+    expect(r.body).toEqual({ client_id: expect.stringMatching(/^mcp1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/), client_id_issued_at: expect.any(Number), client_name: "Desk client", redirect_uris: [CALLBACK, "http://localhost:3000/cb"],
       grant_types: ["authorization_code"], response_types: ["code"], token_endpoint_auth_method: "none" });
+    expect(Math.abs(r.body.client_id_issued_at - Date.now() / 1000)).toBeLessThan(600);
+  });
+  it("many registrations store nothing, in no table (R-58; review H-1)", async () => {
+    const sizes = () => q(`select relname, n from (select c.relname, (xpath('/row/n/text()', query_to_xml('select count(*) as n from public.' || quote_ident(c.relname), false, true, '')))[1]::text as n
+      from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind = 'r') x order by relname`);
+    const before = await sizes(), ids = new Set<string>();
+    for (let i = 0; i < 30; i++) ids.add((await reg({ client_name: "Same", redirect_uris: [CALLBACK] })).body.client_id);
+    expect(ids.size).toBe(30);
+    expect(await sizes()).toEqual(before);
+  });
+  it("the largest registration goes through the page, the approval and the token endpoint, and the page's address is below 4 KB", async () => {
+    const callback = "https://client.example.test/callback?tenant=a&path=".padEnd(500, "x"), rest = (n: number) => `https://client.example.test/${n}`.padEnd((REDIRECT_URIS_LENGTH_MAX - 500) / 4, "y");
+    const c = new McpClient(), b = await c.begin();
+    const r = await reg({ client_name: "\u{20000}".repeat(120), redirect_uris: [callback, rest(1), rest(2), rest(3), rest(4)] });
+    expect(r.status).toBe(201);
+    const params = { ...b.params, client_id: r.body.client_id as string, redirect_uri: callback, state: "s".repeat(500) };
+    expect(`${ORIGIN}/connect/mcp?${new URLSearchParams(params)}`.length).toBeLessThan(4096);
+    // the worst case is a name of 4 bytes for each character, and 500 characters that all need an escape in the address and in the
+    // state: still below 8 KB
+    const worst = "https://client.example.test/?".padEnd(500, "/");
+    const w = await reg({ client_name: "\u{20000}".repeat(120), redirect_uris: [worst, rest(1), rest(2), rest(3), rest(4)] });
+    expect(`${ORIGIN}/connect/mcp?${new URLSearchParams({ ...params, client_id: w.body.client_id, redirect_uri: worst, state: "/".repeat(500) })}`.length).toBeLessThan(8192);
+    expect((await reg({ client_name: "\u{20000}".repeat(121), redirect_uris: [CALLBACK] })).body.error).toBe("invalid_client_metadata");
+    expect(await page(U.demo, params)).toContain("Approve the connection of \u{20000}");
+    const a = await approve(U.demo, params);
+    const t = await c.exchange({ code: new URL(a.body.redirect).searchParams.get("code")!, code_verifier: b.verifier, client_id: params.client_id, redirect_uri: callback });
+    expect([t.status, t.body.source]).toEqual([200, "remote_mcp"]);
   });
   it("refuses a request with no name or with an address that is not https or on this device; nothing is stored", async () => {
     const n = (await q(`select 1 from mcp_clients`)).length;
     for (const b of ["no json", [], {}, { client_name: " ", redirect_uris: [CALLBACK] }, { client_name: "a\u202eb", redirect_uris: [CALLBACK] }, { client_name: "x".repeat(121), redirect_uris: [CALLBACK] }])
       expect([(await reg(b)).status, (await reg(b)).body.error], JSON.stringify(b)).toEqual([400, "invalid_client_metadata"]);
-    for (const u of [undefined, [], Array(11).fill(CALLBACK), ["http://client.example.test/cb"], ["javascript:alert(1)"], ["https://a.example.test/cb#x"], ["https://user:pw@a.example.test/"], ["custom:/cb"], [7], [CALLBACK, "x"]]) {
+    for (const u of [undefined, [], Array(6).fill(CALLBACK), [[CALLBACK]], ["https:///x/cb"], Array(3).fill(CALLBACK.padEnd(400, "x")), ["https://\u4f8b.example.test/cb"], ["http://localhost:/cb"], ["http://client.example.test/cb"], ["javascript:alert(1)"], ["https://a.example.test/cb#x"], ["https://user:pw@a.example.test/"], ["custom:/cb"], [7], [CALLBACK, "x"]]) {
       const r = await reg({ client_name: "x", redirect_uris: u });
       expect([r.status, r.body.error], JSON.stringify(u)).toEqual([400, "invalid_redirect_uri"]);
     }
@@ -314,15 +424,27 @@ describe("the registration and the redirect address (ADR-017 point 6)", () => {
   });
   it("the database keeps the same rule as the application", async () => {
     for (const u of [CALLBACK, "http://localhost/cb", "http://127.0.0.1:1/cb", "http://[::1]:80/cb", "https://a.example.test", "http://client.example.test/cb", "http://localhost.example.test/", "http://127.0.0.1.example.test/",
-      "https://a.example.test/#f", "https://u@a.example.test/", "https://a.example.test/ b", "https://a.example.test\\@b", "ftp://a.example.test/", "", "x".repeat(2001)])
+      "https://a.example.test/#f", "https://u@a.example.test/", "https://a.example.test/ b", "https://a.example.test\\@b", "ftp://a.example.test/", "",
+      "https:///x/cb", "https:////x", "https:/a.example.test/cb", "HTTPS://a.example.test/cb", "https://?x", "http://localhost:/cb", "http://localhost:x/cb", "http://localhost:3000?x=1", "http://localhost:3000x/",
+      "https://\u4f8b.example.test/cb", "https://a.example.test/\"cb", "https://a.example.test/{id}", "https://a.example.test/<cb>", "https://a.example.test/cb?a=1&b=%20;c=$(d),*'!@:[]~_",
+      `https://a.example.test/${"x".repeat(477)}`, `https://a.example.test/${"x".repeat(478)}`])
       expect((await q<{ ok: boolean }>(`select mcp_redirect_uri_allowed($1) as ok`, [u]))[0].ok, u.slice(0, 60)).toBe(redirectUriFault(u) === null);
+    for (const list of [[], Array(5).fill(CALLBACK), Array(6).fill(CALLBACK), ["https://a.example.test/".padEnd(500, "x"), "https://a.example.test/".padEnd(500, "x")], ["https://a.example.test/".padEnd(500, "x"), "https://a.example.test/".padEnd(499, "x"), "https://b"], ["x"]])
+      expect((await q<{ ok: boolean }>(`select mcp_redirect_uris_allowed($1::text[]) as ok`, [list]))[0].ok, `${list.length}`).toBe(redirectUrisFault(list) === null);
     expect(clientNameFault("Client")).toBeNull();
     await expect(q(`select register_mcp_client('a', array['http://x.example.test/'])`)).rejects.toThrow("[core:input_shape]");
+  });
+  it("a name that a person cannot see is refused, and a name in any script is accepted", async () => {
+    for (const no of ["\u3164", "\u2800", "\u115f\u1160", "a\u3164", "a\u200bb", "a\ufe0fb", "...", "- -"]) {
+      expect(clientNameFault(no), JSON.stringify(no)).not.toBeNull();
+      expect((await reg({ client_name: no, redirect_uris: [CALLBACK] })).body.error, JSON.stringify(no)).toBe("invalid_client_metadata");
+    }
+    for (const yes of ["Desk client", "Tr\u1ee3 l\u00fd", "\u5ba2\u6237\u7aef", "7", "C++ (dev)"]) expect(clientNameFault(yes), yes).toBeNull();
   });
   it("the page and the approval take only an address that is equal to a registered one, S256 and this server's address", async () => {
     const { params } = await new McpClient().begin();
     for (const [change, why] of [[{ redirect_uri: `${CALLBACK}&x=1` }, "not one that the client registered"], [{ redirect_uri: CALLBACK.replace("callback", "Callback") }, "not one that the client registered"],
-      [{ client_id: randomUUID() }, "not registered"], [{ client_id: "nobody" }, "not registered"], [{ code_challenge_method: "plain" }, "S256"], [{ code_challenge: "short" }, "S256"],
+      [{ client_id: randomUUID() }, "did not register the client"], [{ client_id: "nobody" }, "did not register the client"], [{ client_id: `${params.client_id.slice(0, -43)}${"A".repeat(43)}` }, "did not register the client"], [{ code_challenge_method: "plain" }, "S256"], [{ code_challenge: "short" }, "S256"],
       [{ state: "x".repeat(501) }, "state"], [{ resource: "https://other.example.test/mcp" }, "another server"]] as Array<[Record<string, string>, string]>) {
       const p = { ...params, ...change }, html = await page(U.demo, p), a = await approve(U.demo, p);
       expect(html, JSON.stringify(change)).toContain('data-refusal="pairing_request_invalid"');
@@ -331,18 +453,126 @@ describe("the registration and the redirect address (ADR-017 point 6)", () => {
     }
     expect(await page(U.demo, { ...params, response_type: "token" })).toContain("response type");
   });
+  it("a request that gives a parameter more than once is refused on the page, at the approval and at the token endpoint; the code is not used up", async () => {
+    const c = new McpClient(); const b = await c.begin();
+    for (const key of Object.keys(b.params)) {
+      const twice = { ...b.params, [key]: [b.params[key], b.params[key]] } as unknown as Record<string, string>;
+      expect(await page(U.demo, twice), key).toContain("it gives a parameter more than once");
+      if (key !== "response_type") expect((await approve(U.demo, twice)).status, key).toBe(422);
+    }
+    const code = new URL((await approve(U.demo, b.params)).body.redirect).searchParams.get("code")!;
+    const fields = { grant_type: "authorization_code", code, code_verifier: b.verifier, client_id: b.clientId, redirect_uri: b.redirect, resource: b.params.resource };
+    for (const [key, value] of Object.entries(fields)) {
+      const form = new URLSearchParams(fields); form.append(key, value);
+      const r = await outside("POST", `${ORIGIN}/connect/token`, { headers: { "content-type": "application/x-www-form-urlencoded" }, body: form.toString() });
+      expect([r.status, (await body(r)).error], key).toEqual([400, "invalid_request"]);
+    }
+    expect((await c.exchange(fields)).status).toBe(200);
+  });
+  it("with no APP_ORIGIN, the page and the routes find one origin, and none believes a forwarded header", async () => {
+    const { params } = await new McpClient().begin();
+    vi.stubEnv("APP_ORIGIN", "");
+    try {
+      const h = { host: "cyberos.example.test", "x-forwarded-proto": "http", "x-forwarded-host": "other.example.test" };
+      pageHeaders.now = h;
+      expect(await page(U.demo, params)).toContain("Approve the connection");   // the resource is https://cyberos.example.test/api/v1/mcp
+      const meta = await body(await outside("GET", `${ORIGIN}/.well-known/oauth-protected-resource/api/v1/mcp`, { headers: h }));
+      expect(meta.resource).toBe(params.resource);
+      expect((await approve(U.demo, params, h)).status).toBe(200);
+    } finally { vi.stubEnv("APP_ORIGIN", ORIGIN); pageHeaders.now = {}; }
+  });
 });
 
 describe("the approval and the code (REQ-CH-06, REQ-CH-08)", () => {
-  it("/connect/mcp shows the client's name and its redirect host to the signed-in person; the credential's label is that name", async () => {
+  it("/connect/mcp shows the client's name, its redirect host and both warnings to the signed-in person; the credential's label is the client's short id", async () => {
     const c = new McpClient("Desk <b>client</b>"); const b = await c.begin();
     const html = await page(U.demo, b.params);
     expect(html).toContain("<strong>Desk &lt;b&gt;client&lt;/b&gt;</strong>");
     expect(html).toContain("<code>client.example.test</code>");
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Approve the connection of Desk &lt;b&gt;client&lt;\/b&gt;<\/button>/);
     expect(await page(null, b.params)).not.toContain("Approve the connection");
-    await c.connect(U.demo);
-    expect((await q(`select device_label, source, user_id from paired_credentials order by created_at desc limit 1`))[0]).toEqual({ device_label: "Desk <b>client</b>", source: "remote_mcp", user_id: U.demo });
+    expect(html).toContain("The client gave this name itself; CyberOS did not check it.");
+    expect(html).toContain("If you did not start this connection just now, close this page.");
+    expect(html).toContain("Approve only if you know this host.");
+    expect(html).not.toContain("data-replaces");
+    const { clientId } = await c.connect(U.demo);
+    expect((await q(`select device_label, source, user_id from paired_credentials order by created_at desc limit 1`))[0]).toEqual({ device_label: idOf(clientId), source: "remote_mcp", user_id: U.demo });
+  });
+  it("an address on the person's device: the page says that the code goes to a program there", async () => {
+    const b = await new McpClient("Local client").begin("http://127.0.0.1:4100/cb");
+    const html = await page(U.demo, b.params);
+    expect(html).toMatch(/goes to a program on this device, at <strong><code>127\.0\.0\.1:4100<\/code><\/strong>\. Approve only if you started that program\./);
+    expect(html).not.toContain("Approve only if you know this host.");
+  });
+  /** Approves one request again, with a fresh code, and exchanges the code. */
+  const again = async (c: McpClient, b: Awaited<ReturnType<McpClient["begin"]>>) => {
+    const a = await approve(U.demo, b.params);
+    const t = await c.exchange({ code: new URL(a.body.redirect).searchParams.get("code")!, code_verifier: b.verifier, client_id: b.clientId, redirect_uri: b.redirect });
+    expect(t.status).toBe(200);
+    return { credential: t.body.access_token as string, id: t.body.credential_id as string };
+  };
+  const works = async (credential: string) => (await outside("GET", `${ORIGIN}/api/v1/me/turn`, { headers: { authorization: `Bearer ${credential}` } })).status === 200;
+  it("the page names the credential that the approval ends, and that credential does end; another client with the same name ends nothing (REQ-CH-03)", async () => {
+    const c = new McpClient("Twin client"); const b = await c.connect(U.demo); const first = c.credential!;
+    const other = new McpClient("Twin client"); const pending = await other.begin();
+    const twin = await page(U.demo, pending.params);
+    expect(twin).not.toContain("data-replaces");
+    expect(twin).toMatch(/data-same-name="1">This approval does not end your other valid credentials of a client with this name: paired [^<;]+\. A client that registers again gets a new credential each time\. Revoke a credential that you do not use on <a href="\/connect">Connected devices<\/a>\./);
+    expect(await page(U.stephen, pending.params)).not.toContain("data-same-name");
+    expect(await page(U.stephen, b.params)).not.toContain("data-replaces");   // the credential is another person's
+    await other.connect(U.demo);
+    expect([await works(first), await works(other.credential!)]).toEqual([true, true]);
+    const html = await page(U.demo, b.params);
+    expect(html).toMatch(new RegExp(`data-replaces="${b.credentialId}">This client already has a valid credential of yours: <strong>Twin client</strong>, paired [^<]+\\. If you approve, the new credential replaces it, and the earlier one is revoked\\.`));
+    expect(html).toContain('data-same-name="1"');   // the credential of the other client, and not the one that ends
+    const second = await again(c, b);
+    expect([await works(first), await works(second.credential), await works(other.credential!)]).toEqual([false, true, true]);
+  });
+  it("the page says that the credentials could not be read, and then names none", async () => {
+    const c = new McpClient(); const b = await c.connect(U.demo);
+    await q(`alter function my_paired_credentials(uuid) rename to my_paired_credentials_away`);
+    try {
+      const html = await page(U.demo, b.params);
+      expect(html).toContain("Your paired credentials could not be read. If this client already has a credential of yours, the new one replaces it.");
+      expect(html).not.toContain("data-replaces");
+    } finally { await q(`alter function my_paired_credentials_away(uuid) rename to my_paired_credentials`); }
+  });
+  it("a changed id that names an approved client gets nothing more than that client: the name and the addresses come from the row", async () => {
+    const c = new McpClient(); const b = await c.connect(U.demo);
+    const [form, payload, mac] = b.params.client_id.split("."), j = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { n: string; u: string[] };
+    const thief = "https://thief.example.test/cb", real = j.n;
+    const client_id = `${form}.${Buffer.from(JSON.stringify({ ...j, n: "Forged name", u: [thief, ...j.u] })).toString("base64url")}.${mac}`;
+    const html = await page(U.demo, { ...b.params, client_id });
+    expect(html).toContain(`Approve the connection of ${real}`);
+    const away = { ...b.params, client_id, redirect_uri: thief }, refused = await page(U.demo, away), a = await approve(U.demo, away);
+    expect(refused).toContain("This request is not valid");
+    expect([a.status, a.body.reason]).toEqual([422, "core:input_shape"]);
+    for (const h of [html, refused]) expect(h).not.toContain("Forged name");
+  });
+  it("a client that this installation did not register: the page and the approval say to connect again, and nothing is stored", async () => {
+    const { params } = await new McpClient().begin(), n = (await q(`select 1 from mcp_clients`)).length;
+    const p = { ...params, client_id: params.client_id.replace(/^mcp1\../, "mcp1.A") };
+    const html = await page(U.demo, p), a = await approve(U.demo, p);
+    expect(html).toContain("This request is not valid: this installation did not register the client, or the client registered more than 24 hours ago and no person approved it. Start the connection again in the MCP client, so that it registers again.");
+    expect([a.status, a.body.reason]).toEqual([422, "core:input_shape"]);
+    expect((await q(`select 1 from mcp_clients`)).length).toBe(n);
+  });
+  it("the key of the client ids is new, as after a restore: an approved client gets a new credential, and one that no person approved connects again", async () => {
+    const c = new McpClient("Before the restore"); const known = await c.connect(U.demo), fresh = await new McpClient().begin();
+    const [{ key }] = await q<{ key: string }>(`select encode(key, 'hex') as key from cyberos_private.mcp_client_key`);
+    await q(`update cyberos_private.mcp_client_key set key = sha256('another key')`);
+    try {
+      expect(await works(c.credential!)).toBe(true);
+      expect(await works((await again(c, known)).credential)).toBe(true);
+      expect(await page(U.demo, fresh.params)).toContain("did not register the client");
+      expect((await approve(U.demo, fresh.params)).status).toBe(422);
+    } finally { await q(`update cyberos_private.mcp_client_key set key = decode($1, 'hex')`, [key]); }
+  });
+  it("the page and the approval check the stored name and address again: a row that no route wrote is refused", async () => {
+    const { params, clientId } = await new McpClient().connect(U.demo);
+    await q(`update mcp_clients set client_name = $2 where id = $1`, [idOf(clientId), "\u2800\u3164"]);
+    expect(await page(U.demo, params)).toContain('data-refusal="pairing_request_invalid"');
+    expect((await approve(U.demo, params)).status).toBe(422);
   });
   it("only a signed-in browser session approves: no session, the client's own credential and a CLI's credential are refused", async () => {
     const c = new McpClient(); await c.connect(U.demo);
@@ -360,17 +590,20 @@ describe("the approval and the code (REQ-CH-06, REQ-CH-08)", () => {
     const good = await fresh();
     expect((await c.exchange(good)).status).toBe(200);
     expect((await c.exchange(good)).body.error).toBe("invalid_grant");
-    for (const wrong of [{ code_verifier: "v".repeat(43) }, { client_id: randomUUID() }, { redirect_uri: "https://client.example.test/other" }, { client_id: CLI_CLIENT_ID }])
+    for (const wrong of [{ code_verifier: "v".repeat(43) }, { client_id: randomUUID() }, { client_id: "" + (await fresh()).client_id }, { redirect_uri: "https://client.example.test/other" }, { client_id: CLI_CLIENT_ID }])
       expect((await c.exchange({ ...(await fresh()), ...wrong })).body.error, JSON.stringify(wrong)).toBe("invalid_grant");
+    const short = await fresh();
+    expect((await c.exchange({ ...short, client_id: idOf(short.client_id) })).body.error).toBe("invalid_grant");   // the short id is no client id
     expect((await c.exchange({ ...(await fresh()), resource: "https://other.example.test/mcp" })).body.error).toBe("invalid_target");
   });
   it("no log line holds the code, the verifier or the credential", async () => {
     const lines: string[] = [];
     const spies = (["log", "info", "warn", "error"] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a: unknown[]) => { lines.push(a.map(String).join(" ")); }));
-    const c = new McpClient(); const { code, verifier } = await c.connect(U.demo);
+    const c = new McpClient(); const { code, verifier, clientId } = await c.connect(U.demo);
     await c.call("tools/call", { name: "my_turn", arguments: {} }); await c.post("bad json");
     spies.forEach((s) => s.mockRestore());
-    for (const secret of [code, verifier, c.credential!]) expect(lines.join("\n")).not.toContain(secret);
+    const [{ key }] = await q<{ key: string }>(`select encode(key, 'hex') as key from cyberos_private.mcp_client_key`);
+    for (const secret of [code, verifier, c.credential!, key, clientId]) expect(lines.join("\n")).not.toContain(secret);
   });
 });
 
