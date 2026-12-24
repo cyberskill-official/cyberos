@@ -2,8 +2,10 @@
 // transaction early and commit what follows, which on staging is a storage row only the Storage API can remove; a
 // failed rollback or reset must not hide the test's own error. Runs on PGlite and, in remote mode, on staging.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { asRole, asUser, open, openLocalAt, seed, template, U, withRollback, type Db } from "./db";
+import { testDir } from "./support/test_dir";
 
 let db: Db;
 beforeAll(async () => { db = await open(); await seed(db); });
@@ -29,6 +31,16 @@ describe("the template of the in-process database", () => {
     const [a, b] = await Promise.all([openLocalAt(at), openLocalAt(at)]);
     const read = async (d: typeof a) => (await d.query(`select added_at::text from entitlement_signers order by seq`)).rows;
     try { expect(await read(a)).toEqual(await read(b)); } finally { await a.close(); await b.close(); rmSync(template(at).cache, { force: true }); }
+  });
+  it("a failed build is not kept: the next open builds again", async () => {
+    const before = process.env.TMPDIR, dir = join(testDir("db-helpers-"), "missing");
+    process.env.TMPDIR = dir;   // the template is written to a folder that does not exist yet
+    try {
+      await expect(openLocalAt("9996")).rejects.toThrow(/ENOENT/);
+      mkdirSync(dir);
+      const d = await openLocalAt("9996");
+      try { expect((await d.query(`select 1 as n`)).rows).toEqual([{ n: 1 }]); } finally { await d.close(); }
+    } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
   });
 });
 
