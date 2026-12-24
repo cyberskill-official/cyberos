@@ -1,0 +1,150 @@
+---
+id: REV-SDD-043
+title: Revision v0.43 - change manifest (the texts that the remaining SDD work needs before its Gate 2s)
+date: 2026-12-24
+status: draft, candidate 0 (the items that need no answer; items B1 and C wait for Stephen's answers to Q1 and Q2 of section 5). The PRG and DEC numbers of this branch are provisional until it merges.
+derives_from: the state audits of SDD-INST-01 (INST-2) and of T-AGT01-04 (AGT-1) at a2ec7c9e7; the review of batch 1b (the send of a note with a paired credential); open items inbox-constitution-path (PRG-4771, revision v0.42 branch), god-key-invalid-send (PRG-4219), mod01-publish-event-grant (PRG-2705), ent01-row-trigger-writer (PRG-3728), god02-mod01-merge-point (PRG-2688)
+owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
+branch: analyst/revision-v043-2026-12-24
+---
+
+# Revision v0.43 - the texts that the remaining SDD work needs before its Gate 2s
+
+## 0. Id, versions and what governs until Gate 1
+
+Id REV-SDD-043. Proposed versions: spec v0.51, tasks v0.57, plan v0.53. Revision v0.42 takes tasks to v0.56 and keeps spec v0.50 and plan v0.52; this branch starts from a2ec7c9e7, before v0.42, so the headers, the "Decided for" paragraph, the source table row and the changelog rows are written after v0.42 merges, when this branch merges it (item V).
+
+Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-INST-01 (item A), SDD-AGT-01 (items B1, B2, E), SDD-NOTE-01 and SDD-CH-01 (item C), SDD-KEYS-01 and SDD-GOD-02 (item F), SDD-MOD-01 (item G).
+
+Each "Old" text is quoted from the approved texts at a2ec7c9e7. The code named is the code at a2ec7c9e7.
+
+## 1. The items
+
+| # | Item | Text change? | Build |
+|---|---|---|---|
+| A | The three setup cases and a setup that stopped (INST-2; with INST-1) | Yes: plan section 28 | INST-1 refusal (batch 2 of the lows plan, in work) |
+| B1 | What an act-kind request reads when its act is done after a decline (AGT-1, scenario 1) | Yes, after Q1: REQ-INB-03, AC-INB-01, ADR-019 point 3 | The act triggers, or request_json (after Gate 1) |
+| B2 | A gate request whose subject can no longer be approved (AGT-1, scenario 2) | Yes: REQ-INB-03, ADR-019 point 3 | request_state reads it stale (after Gate 1) |
+| C | Who sends an improvement note (the paired credential) | Yes, after Q2: REQ-CH-06 or REQ-NOTE-02 | Depends on the answer |
+| D | The core writer kind row trigger (ent01-row-trigger-writer) | No: ADR-014 points 1 and 4 already name it (revision v0.30) | None; the item closes with evidence |
+| E | The constitution's path in the inbox (inbox-constitution-path) | Yes: ADR-019 point 2 | raise_request marks both paths (after Gate 1 and after v0.42) |
+| F | A GOD act that sets aside `sdd:key_invalid` (god-key-invalid-send) | Yes: REQ-KEY-06, ADR-010 point 4 | The statement of the risks names the effect (a code low) |
+| G | `publish_event` is granted to no role (mod01-publish-event-grant) | Yes: T-MOD01-05 | None: 0145_module_events.sql:136 already revokes it |
+| V | Versions and headers | Yes, after v0.42 merges | None |
+
+## 2. The change
+
+### A. The three setup cases
+
+Problem. Plan section 28 says "greenfield: no `sdd/`; brownfield: files but no `sdd/sdd.toml`; bluefield: an `sdd/sdd.toml` from an earlier kit". A repository with source files and no `sdd/` is both greenfield and brownfield by that text. The code (install_contract.detect_case), its module text and the guide (docs/guide/kit.md:82) use another rule, and spec REQ-INST-01 ("a new repository (greenfield), an existing one (brownfield)") agrees with the code. A setup that stopped before it wrote `sdd/sdd.toml` is brownfield by the code; the audit (INST-1) showed that a second setup then writes over the first one's record.
+
+Text:
+- plan.md section 28, Mechanism. Old: "detects the case (greenfield: no `sdd/`; brownfield: files but no `sdd/sdd.toml`; bluefield: an `sdd/sdd.toml` from an earlier kit);" New: "detects the case (revision v0.43: greenfield, nothing but `.git` and the git-ignored `.sdd/`; brownfield, other files and no `sdd/sdd.toml`; bluefield, an `sdd/sdd.toml` from an earlier setup; a repository with source files and no `sdd/` is brownfield);"
+- plan.md section 28, Mechanism. Old: "and a new `sdd_init.py undo` restores that tree. The EVOLVE package" New: "and a new `sdd_init.py undo` restores that tree. (Revision v0.43) A setup that stopped before it wrote `sdd/sdd.toml` is brownfield by this rule, and its record `.sdd/setup.json` stays: while that record exists, a new setup writes nothing and names the undo of the earlier one as the first step. The EVOLVE package"
+
+The spec is not changed: REQ-INST-03 already asks that the undo returns the tree taken before setup, which the refusal keeps true.
+
+### B1. A request after a later act (waits for Q1)
+
+Problem (AGT-1, scenario 1). For the kinds `gate1`, `gate2`, `acceptance` and `god_act`, the act's own trigger closes the request only while it is `pending`. The person that the rule names can decline the request in the inbox and later do the act on the gate's or the act's own screen. The request then reads `declined` for all time, while the act's own record says that it was done. ADR-019 point 3 says that the act's own record is the grant, so two records of one subject disagree. The texts say nothing of this order.
+
+Text: written after Stephen answers Q1 (section 5). Option A: the act's trigger also closes a `declined` request of an act kind as `granted` when the act's record comes; the decline record stays. Option B: the request stays `declined`, and the request's answer and the inbox show the act's own state beside it.
+
+### B2. A gate request whose subject can no longer be approved
+
+Problem (AGT-1, scenario 2). An agent raises a `gate1` request for revision R1. The approver approves a newer revision R2 that does not build on R1. `gate1_approve` then refuses R1 (`sdd:revision_superseded`), but R1's digest does not change, so `request_state` never reads the request stale. It stays "Waiting" in the inbox and in each notice count until a person declines it.
+
+Text:
+- spec REQ-INB-03. Old: "a request whose subject changed is shown as stale and cannot be granted, and its raiser raises a new one." New: the same sentence, then "(Revision v0.43) A request of kind `gate1`, `gate2` or `acceptance` is also stale when the gate's own rule refuses its subject because a newer approved revision exists that the subject does not build on (`sdd:revision_superseded`). It then leaves the waiting list of the inbox and the waiting count of the email notices."
+- ADR-019 point 3. Old: "(ADR-016's `god_canonical_json`)." New: the same, then "(Revision v0.43) `request_state` also reads a pending `gate1`, `gate2` or `acceptance` request stale while the gate's own function would refuse its subject with `sdd:revision_superseded`; it reads this through the same function that the gate's guard calls, so the two cannot disagree (DEC-248 clause 2)."
+
+A GOD act can set aside `sdd:revision_superseded` and approve such a revision. Then the act is done after the request went stale; that is the case of item B1, and Q1's answer governs it.
+
+### C. Who sends an improvement note (waits for Q2)
+
+Problem. A paired credential (REQ-CH-03) has the person's rights. REQ-CH-06 has a closed list of the acts that need the person's signed-in session, and the send of an improvement note is not in it. So a program that holds a member's paired credential previews and sends a note, and the record says that the member sent it. Against that: the matrix row "only a person sends, after the preview" (spec line 94), REQ-NOTE-02 and R-60. The review of batch 1b found no text that settles it.
+
+Text: written after Stephen answers Q2. Option A: the send is added to the closed list of REQ-CH-06; the preview stays open to the paired credential. Option B: REQ-NOTE-02 and the matrix row say that the send by a paired credential is the person's send, and the record names the channel.
+
+### D. The core writer kind row trigger
+
+Item ent01-row-trigger-writer (PRG-3728) asks that ADR-014 points 1 and 4 name the core writer kind `row trigger`, as ADR-018 point 5a needs. At a2ec7c9e7, ADR-014 point 1 names "kind `row trigger`: a trigger function on a module's table that keeps only the rows it allows (ADR-018 point 5a)", and point 4 lists "*A row trigger* (revision v0.30; `exports_entitled_export`, ADR-018 point 5a)" as the third way. Revision v0.30 (DEC-512) made these texts. No change; the item closes with this evidence.
+
+### E. The constitution's path in the inbox
+
+Problem (inbox-constitution-path, PRG-4771). `raise_request` marks a change to approved text as a change to the constitution (`constitution: true`, which sends it to S, REQ-INB-04) only for the path `sdd/constitution.md`. Revision v0.42 moves the constitution of this repository to `docs/constitution.md`. A project that keeps it there would send such a change to its approver, not to S. No approved text names the path.
+
+Text:
+- ADR-019 point 2. Old: "when its subject marks a change to the constitution (`constitution: true`), else" New: "when its subject marks a change to the constitution (`constitution: true`; revision v0.43: `raise_request` sets the mark for a file at each path where the kit keeps the constitution, `sdd/constitution.md` and `docs/constitution.md`, so a project that keeps it at either path sends the change to S), else"
+
+A second path can only send more changes to S, never fewer. The build follows the merge of v0.42.
+
+### F. A GOD act that sets aside `sdd:key_invalid`
+
+Problem (god-key-invalid-send, PRG-4219). A GOD act may set aside `sdd:key_invalid`, and then the request is created on a key in the state invalid (migration 0156). The check before the send (`cloud_job_refusal`, called by `cloud_claim`) still refuses it `key_invalid`, so the act has no effect there. D-082 gives a GOD act no limit except the named ones, so the set-aside list and the code stay. The send needs a key that the provider accepts; that is a fact of the provider, not a rule that an act sets aside. The text says so, and the statement of the risks says it before the approval.
+
+Text:
+- spec REQ-KEY-06. Old: "After that check, if the chosen key is in the state invalid, the request ends refused with the reason key invalid, and its reservation follows the rule for key unavailable." New: the same sentence, then "(Revision v0.43) A GOD act that sets aside `sdd:key_invalid` lets the request be created on a key in the state invalid (ADR-010 point 4). It does not change the check before the send: the provider refused that key, so no send can use it, and the request ends refused with the reason key invalid until the key's owner saves a new key. This is a fact of the provider, not a rule that an act sets aside. The statement of the risks of such an act says so before its approval (REQ-GOD-04)."
+- ADR-010 point 4. Old: "A request whose chosen key is invalid is refused `key_invalid` at creation." New: the same, then "(Revision v0.43) A GOD act that sets this aside creates the request, but the check before sending still refuses the key (`cloud_job_refusal`), because the provider refused it; the act's statement of the risks says so (spec REQ-KEY-06)."
+
+Build: today the statement of the risks shows the rule's plain sentence and undo note from app/src/domain/god.ts (`key_invalid`: "This is refused because the provider refused the stored key. Save a new key.", undo GOD_UNDO_RECORDED). It does not say that the send still refuses. A small code item adds that line to the statement for `sdd:key_invalid` (lows plan).
+
+### G. `publish_event` is granted to no role
+
+Problem (mod01-publish-event-grant, PRG-2705). T-MOD01-05 says "`read_module_events` (`[module:stream_not_permitted]`), granted to service_role only"; a reader can take "granted to service_role only" for `publish_event` too. Migration 0145_module_events.sql:136 revokes `publish_event` from public, anon, authenticated and service_role.
+
+Text:
+- tasks.md T-MOD01-05. Old: "and `read_module_events` (`[module:stream_not_permitted]`), granted to service_role only, and the `AFTER INSERT OR UPDATE` publishing trigger" New: "and `read_module_events` (`[module:stream_not_permitted]`), granted to service_role only (`publish_event` is granted to no role: only the database's own functions and the publishing trigger call it; tasks v0.57), and the `AFTER INSERT OR UPDATE` publishing trigger"
+
+### V. Versions and headers
+
+After v0.42 merges into this branch: spec 0.50 to 0.51 (the header, the paragraph "Decided for SPEC v0.51", one row of the source table); tasks 0.56 to 0.57 (the header, derives_from, one changelog row); plan 0.52 to 0.53 (the header, derives_from).
+
+## 3. Changes to the approved subject
+
+| File | Items |
+|---|---|
+| sdd/plan/plan.md | A, V |
+| sdd/specs/sdd-first-gui/spec.md | B1, B2, C, F, V |
+| sdd/plan/adr/ADR-019-agent-account-inbox-runner.md | B1, B2, E |
+| sdd/plan/adr/ADR-010-provider-keys.md | F |
+| sdd/tasks/tasks.md | G, V |
+
+## 4. The state rule (DEC-248)
+
+| Item | States touched | Clauses |
+|---|---|---|
+| A | The case of a repository; a setup in progress | (1) one definition in the code, the plan and the guide; (3) the refusal guards the record |
+| B1 | The request of an act kind after its act | (2) one answer for the request and the act; (4) the reader sees the act's outcome |
+| B2 | A gate request whose subject is superseded | (2) the stale reading and the gate's guard read one function |
+| C | The note's sent state | (3) who may set it |
+| E | The constitution mark of a request | (1) the paths are named once |
+| F | A request created by a GOD act on an invalid key | (5) the statement names the outcome before the act |
+| G | None | none |
+
+## 5. Questions for Stephen
+
+The questions are in the coordinator's hands (scratchpad/v043-questions.md), asked with the approval of v0.42. Q1 governs item B1 and Q2 item C. Q3 (the place of the organization alert) and Q4 (whether DEC-464 still covers staging pushes) need no text in this revision; their answers become decision rows.
+
+## 6. Items reviewed and not included
+
+- god02-mod01-merge-point (PRG-2688): ADR-014 point 4 accepts a write while a module is off when a GOD act that sets the switch aside applies or when a declared core writer writes; ADR-016 point 4 makes `god_set_aside` the reader of the applying act. Both apply, so neither "governs" the other, and no text is needed. The open part is in the code: `god_acts_guard` and some functions, `create_pairing_code` among them, select the applying act inline and not through one function such as `god_act_subject_id`, against DEC-248 clause 2. That is a code low (lows plan), not a question.
+- sm2-revision (PRG-2832): revision v0.26.8 was approved (DEC-415); it closes with evidence.
+- sm-audit-gaps (PRG-1810): audit work, not text.
+- db1-10-views-flag, db1-9-admission-ended, c8-authority-first: the text was done (v0.28; DEC-416); code only.
+- ent01-03-files-conflict (PRG-3715): tasks.md lists app/src/domain/notices.ts, app/src/config/installation.ts and app/installer/** for T-ENT01-03 at a2ec7c9e7; it closes with evidence.
+- agt01-gate2-known-gap (PRG-3263): named in the Gate 2 question of SDD-AGT-01 (DEC-469).
+- AGT-4: the row stays in the holder's inbox (REQ-INB-04); the Grant control and the waiting count follow the guard. Code only.
+- INST-3 to INST-11, AGT-2, AGT-3, AGT-5: code, tests or guide words.
+- Acts of Stephen, packages outside the remaining eight, and items due at the release candidate, after SDD or with the CHAT revision: not before a Gate 2 of the remaining packages.
+
+## 7. Path to governing and the build work (ordered, no dates; DEC-359)
+
+1. Stephen answers Q1 to Q4; the texts of B1 and C are written; v0.42 merges into this branch and item V is written.
+2. An independent review of the candidate to 0 high, 0 medium and 0 low.
+3. The Gate 1 question to Stephen, naming the package commit.
+4. Build after Gate 1: B1 and B2 (the act triggers, request_state, one function for the superseded check; a migration), C (by the answer), E (raise_request; a migration), F (the statement line for `sdd:key_invalid`). INST-1 is built in batch 2 now, because REQ-INST-03 already asks for it.
+
+## 8. Review history
+
+None yet.
