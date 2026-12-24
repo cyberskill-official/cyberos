@@ -55,6 +55,7 @@ It does not run git: commit yourself (an installed project runs `python3 sdd/kit
 """
 import argparse, contextlib, datetime, hashlib, json, os, re, shlex, subprocess, sys
 from pathlib import Path, PurePosixPath
+sys.dont_write_bytecode = True   # before the modules below: an undo by the repository's own copy must not make a __pycache__ there
 
 HERE = Path(__file__).resolve().parent
 KIT_ROOT = HERE.parents[1]
@@ -382,6 +383,19 @@ def status_step(target):
     return f"SDD_ROOT={shlex.quote(str(target))} python3 {shlex.quote(str(HERE / 'sdd_docs.py'))} --write"
 
 
+def docs_step(target, flag=None):
+    """Run sdd_docs.py of this kit against `target` (no bytecode left behind). Without a flag it prints the status block."""
+    return subprocess.run([sys.executable, "-B", str(HERE / "sdd_docs.py"), *([flag] if flag else [])], capture_output=True, text=True, encoding="utf-8",
+                          env={**os.environ, "SDD_ROOT": str(target), "PYTHONIOENCODING": "utf-8"})
+
+
+def with_block(data, block):
+    """The bytes of a planned file after `sdd_docs.py --write` puts `block` in it (the same replacement, in memory)."""
+    text, (begin, end) = data.decode("utf-8"), (block.splitlines()[0], block.splitlines()[-1])
+    if begin not in text or end not in text: return data
+    return (text[: text.index(begin)] + block + text[text.index(end) + len(end):]).replace("\n", os.linesep).encode("utf-8")
+
+
 def first_refusals(target, mode, case):
     """[(code, detail)]: the refusals that need no project value. `scaffold` looks for them before it asks for the values.
     It looks again under the lock, because another setup can finish while a person answers."""
@@ -391,9 +405,13 @@ def first_refusals(target, mode, case):
     if not install_contract.record_refusal(target) and os.path.lexists(record):   # INST-1
         undo = f"run the undo, `{undo_command(target)}`, then run {mode} again. "
         if case != "bluefield":   # with its files kept, the directory is not empty, so only adopt can go on
-            return [("record-exists", undo + f"To keep the files of the earlier setup as they are, delete {record}, then run adopt; that setup has no undo from then on")]
-        if install_contract.unfinished(target):   # every file is there, but the setup stopped before its last step (review L-3)
-            return [("record-exists", undo + f"To keep that setup, do its last step, `{status_step(target)}`, then run `sdd_init.py verify`")]
+            return [("record-exists", undo + f"To keep the files of the earlier setup, delete {record}, then run adopt. That setup has no undo from then on")]
+        left = install_contract.unfinished(target)
+        if left and docs_step(target, "--check").returncode != 0:   # it passes: a person did the last step (review L-4)
+            if left == "whole":   # every file is there, but the setup stopped before its last step (review L-3)
+                return [("record-exists", undo + f"To keep that setup, do its last step, `{status_step(target)}`, then run `sdd_init.py verify`")]
+            return [("record-exists", undo + "The record does not show that sdd/sdd.toml is complete. To keep the files as they are,"
+                     f" delete {record}, then repair sdd/sdd.toml until `sdd_init.py verify` passes, then run `{status_step(target)}`. That setup has no undo from then on")]
     if mode == "init" and case != "greenfield":
         extra = sorted(p.name for p in target.iterdir() if p.name not in install_contract.OUTSIDE_TREE)
         return [("not-empty", f"{target} holds {', '.join(extra[:5]) or 'sdd/sdd.toml'}")]
@@ -420,11 +438,13 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     writes a vendored copy of the tools instead."""
     release = running_release() if release is False else release
     target = Path(target).resolve()
-    try: case = install_contract.detect_case(target)
+    try:
+        case = install_contract.detect_case(target)
+        # refusals that need no project value come first, so nobody is asked for values that a refusal then throws away
+        first = first_refusals(target, mode, case)
     except install_contract.Undone as e: raise SystemExit(f"{e}; nothing is written") from None
     report = install_contract.Report(f"sdd_init.py {mode}", target, case, None, undo_command(target))
-    # refusals that need no project value come first, so nobody is asked for values that a refusal then throws away
-    report.refusals += first_refusals(target, mode, case)
+    report.refusals += first
     if report.refusals: raise SystemExit(report.render())
     given = {k: (toml_list_text(v, k) if isinstance(v, list) else v) for k, v in (values or {}).items()}
     v = collect(asked(mode), given, derived_defaults(mode, target), None if mode == "init" else target, interactive, ask, out)
@@ -525,7 +545,10 @@ def _write_setup(target, mode, v, report, lock, now, out, release):
     if report.refusals: raise SystemExit(report.render())
     out(report.render())
     dirs = install_contract.new_dirs(target, [record] + [rel for rel, _, _ in plan])
+    # Each SHA-256 comes from the content in memory. The disk is never its source: a person can edit there (review M-1).
     written = {}   # {path: the SHA-256 of what this setup wrote there}
+    later = {}     # {path: the SHA-256 after the last step}, known before that step writes
+    busy = None    # the path that this setup writes now
     if lock:   # another run can make the same directory first: then the second look under the lock refuses this one
         try: target.mkdir(parents=True, exist_ok=True)
         except OSError as e: raise SystemExit(f"{mode} cannot make {target} ({type(e).__name__}: {e}); no file is written") from e
@@ -535,32 +558,40 @@ def _write_setup(target, mode, v, report, lock, now, out, release):
         for rel, data, src in plan:
             p = target / rel
             p.parent.mkdir(parents=True, exist_ok=True)
+            busy = rel
             try: install_contract.create_file(p, data, src)
             except FileExistsError:   # not this setup's file: neither the setup nor its undo may touch it (INST-6)
+                busy = None
                 raise FileExistsError(f"{rel} appeared after the report; it is not changed. Move it before the undo") from None
             written[rel] = planned[rel]
         install_contract.write_record(target, report, dirs, written, now=now)
-        # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
-        try:
-            r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_docs.py"), "--write"], capture_output=True, text=True,
-                               env={**os.environ, "SDD_ROOT": str(target)})
-        finally:   # the step writes in these files, so their SHA-256 is read again
-            written.update({rel: install_contract.file_entry(target, rel)[1] for rel in targets})
-        install_contract.write_record(target, report, dirs, written, now=now, finished=r.returncode == 0)
+        # the generated status blocks: first the block itself, so the record knows the files before the step writes them
+        r = docs_step(target)
+        if r.returncode == 0:
+            block = r.stdout.removesuffix("\n")
+            later = {rel: hashlib.sha256(with_block(data, block)).hexdigest() for rel, data, _ in plan if rel in targets}
+            install_contract.write_record(target, report, dirs, written, now=now, planned=later)
+            r = docs_step(target, "--write")
+            if r.returncode == 0:
+                written.update(later)
+                install_contract.write_record(target, report, dirs, written, now=now, finished=True)
     except BaseException as e:
         if not os.path.lexists(target / record):   # nothing to undo (review L-2)
             raise SystemExit(f"{mode} stopped before its first file ({type(e).__name__}: {e}); no file is written. Fix the cause, then run {mode} again") from e
+        # a stop just after a write, before this setup noted it: the file is its own when it holds the planned content (review L-5)
+        with contextlib.suppress(OSError, install_contract.Undone):
+            if busy and install_contract.file_entry(target, busy)[1] == planned[busy]: written.setdefault(busy, planned[busy])
         for rel in planned:   # the record then names only the files that this setup wrote and that are there (review H-1)
             if rel not in written or not os.path.lexists(target / rel):
                 written.pop(rel, None); report.leave(rel, "this setup did not write it")
-        try: install_contract.write_record(target, report, dirs, written, now=now)
+        try: install_contract.write_record(target, report, dirs, written, now=now, planned=later)
         except BaseException: pass   # the record before stays, and its planned digests name the files of this setup
         raise SystemExit(f"{mode} stopped before it finished ({type(e).__name__}: {e}); written so far:\n  "
                          + "\n  ".join(written or ["nothing"]) + f"\nto recover: {undo_command(target)}, then run {mode} again") from e
     if r.returncode != 0:
         raise SystemExit(f"sdd_docs.py --write failed:\n{r.stdout}{r.stderr}\nevery other file is written; fix the cause, then the only"
-                         f" remaining step is: {status_step(target)}"
-                         f"\nthat step changes {' and '.join(targets)}, so an undo after it needs --force: {undo_command(target)} --force")
+                         f" remaining step is: {status_step(target)}" + ("" if later else
+                         f"\nthat step changes {' and '.join(targets)}, so an undo after it needs --force: {undo_command(target)} --force"))
     return target, list(written), aside, skipped
 
 
@@ -699,7 +730,11 @@ def main(argv=None):
     if a.cmd == "undo":
         try: install_contract.undo(Path(a.target).resolve(), a.force)
         except install_contract.Undone as e: print(e, file=sys.stderr); return 1
-        except OSError as e: print(f"the undo stopped ({e}); the setup record stays: fix the cause, then run the undo again", file=sys.stderr); return 1
+        except OSError as e:
+            there = os.path.lexists(Path(a.target).resolve() / install_contract.RECORD)
+            print(f"the undo stopped ({e}); " + ("the setup record stays: fix the cause, then run the undo again" if there else
+                  "the setup record is gone: every file of the setup is removed already"), file=sys.stderr)
+            return 1
         return 0
     interactive = sys.stdin.isatty() and not a.no_input
     values = {n: getattr(a, n) for n in FLAGS if getattr(a, n, None) is not None}

@@ -28,8 +28,8 @@ agree.
 
 Standard library only, Python 3.10+.
 """
-import contextlib, datetime, hashlib, json, os, shutil, subprocess, tempfile, unicodedata
-from pathlib import Path
+import contextlib, datetime, hashlib, json, os, shutil, stat, subprocess, tempfile, unicodedata
+from pathlib import Path, PurePosixPath
 try: import fcntl
 except ImportError: fcntl = None   # no flock on this system: create_file still stops a write over a file
 
@@ -55,6 +55,7 @@ REFUSALS = {
     "changed-since-setup": "a file setup wrote has changed since; pass --force to remove it all the same",
     "tree-differs": "the tree after the undo would not match the tree before setup; nothing is removed. Move each new path away, put back each path that is gone or changed, then run the undo again",
     "tree-differs-after-removal": "the setup's files are removed, but the tree does not match the tree before setup; the record stays. Move each new path away, put back each path that is gone or changed, then run the undo again",
+    "cannot-remove": "this account may not remove a file or a directory of the setup. Nothing is removed. Unlock it, or get the right to write in its directory, then run the undo again",
     "bad-record": "the setup record cannot be read, is not in the form that setup writes, or names a path outside the repository, a path in .git or .sdd, or a directory where setup wrote a file",
     "kit-dir-unsafe": ".sdd is a symbolic link or not a directory; move it away, then run the command again",
 }
@@ -85,6 +86,31 @@ def _git_files(root, version=RECORD_VERSION):
         return None
     if r.returncode != 0: return None
     return {p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p}
+
+
+def hidden_files(root, gone, version=RECORD_VERSION):
+    """The files below root that only a .gitignore of `gone` hides from git. Git shows them when `gone` is removed. A file
+    that another rule hides too (.git/info/exclude, the user's own excludes file, another .gitignore) is not one."""
+    gone = [p for p in gone if Path(p).name == ".gitignore"]
+    if not gone or _git_files(root, version) is None: return set()
+    def git(*args, paths=None):
+        return subprocess.run(["git", *args], capture_output=True, input=None if paths is None else "\0".join(paths).encode("utf-8", "surrogateescape"))
+    split = lambda r: r.stdout.decode("utf-8", "surrogateescape").split("\0")
+    top, git_dir, prefix = [os.fsdecode(git("-C", str(root), "rev-parse", a).stdout).removesuffix("\n") for a in ("--show-toplevel", "--absolute-git-dir", "--show-prefix")]
+    ignored = [p for p in split(git("-C", str(root), "ls-files", "-z", "-o", "-i", "--exclude-standard")) if p and p.split("/", 1)[0] not in OUTSIDE_TREE]
+    if not ignored: return set()
+    gone = {prefix + p for p in gone}   # git names the source of a rule from the top of the work tree
+    out = split(git("-C", str(root), "check-ignore", "-v", "-z", "--stdin", paths=ignored))   # source, line, pattern, path
+    hits = {prefix + path for source, path in zip(out[0::4], out[3::4]) if source in gone}
+    if not hits: return set()
+    # ask git again in a scratch work tree that holds only the other .gitignore files
+    with tempfile.TemporaryDirectory(prefix="sdd-undo-") as tmp:
+        for rel in {(d / ".gitignore").as_posix() for h in hits for d in PurePosixPath(h).parents} - gone:
+            if Path(top, rel).is_file() and not Path(top, rel).is_symlink():   # git reads no .gitignore through a link
+                Path(tmp, rel).parent.mkdir(parents=True, exist_ok=True)
+                with contextlib.suppress(PermissionError): shutil.copyfile(Path(top, rel), Path(tmp, rel))
+        hits -= set(split(git("-C", tmp, "--git-dir", git_dir, "--work-tree", tmp, "check-ignore", "--no-index", "-z", "--stdin", paths=sorted(hits))))
+    return {h[len(prefix):] for h in hits}
 
 
 def tree_files(root, version=RECORD_VERSION):
@@ -166,13 +192,17 @@ def setup_lock(root):
 
 def create_file(path, data, like=None):
     """Write a new file; FileExistsError when anything is at the path, a link included (INST-6). A write that stops
-    removes its part of the file. `like`: the file whose mode and times the new file gets."""
+    removes its part of the file, but never a file that came to the path after it. `like`: the file whose mode and
+    times the new file gets."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o666)
+    mine = os.fstat(fd)
     try:
         with os.fdopen(fd, "wb") as f: f.write(data)
         if like is not None: shutil.copystat(like, path)
     except BaseException:
-        os.unlink(path)
+        with contextlib.suppress(FileNotFoundError):   # an editor can rename its own file over the path
+            now = os.lstat(path)
+            if (now.st_dev, now.st_ino) == (mine.st_dev, mine.st_ino): os.unlink(path)
         raise
 
 
@@ -250,7 +280,8 @@ def new_dirs(root, paths):
 def write_record(root, report, dirs, digests=None, now=None, planned=None, finished=False):
     """Write the setup record. Before the first write it holds the tree and `planned`, the SHA-256 of each file that the
     setup is about to write, so the undo of a killed setup knows its files. After the writes it holds `digests`, the
-    SHA-256 of each file that the setup wrote. `finished`: the last step of the setup is done too."""
+    SHA-256 of each file that the setup wrote. Before the last step, `planned` holds the SHA-256 that this step will give
+    its files. Each SHA-256 comes from the content in memory, never from the disk. `finished`: the last step is done."""
     root = Path(root)
     rec = {"version": RECORD_VERSION, "tool": report.tool, "case": report.case, "tree": report.tree, "paths": report.writes(), "dirs": dirs,
            "digests": digests or {}, "planned": planned or {}, "finished": finished, "at": (now or datetime.datetime.now().astimezone()).strftime("%Y-%m-%d %H:%M %z")}
@@ -285,10 +316,13 @@ def record_refusal(root):
 
 
 def unfinished(root):
-    """True when the record of root is there and says that its setup stopped before its last step."""
+    """None when the setup of root did its last step, or its record cannot be read. "whole" when only the last step is
+    missing: sdd/sdd.toml, the last file, has the recorded SHA-256. "part" when the record does not show that."""
     try: rec = json.loads((Path(root) / RECORD).read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError): return False
-    return isinstance(rec, dict) and (not rec.get("finished") if rec.get("version", 1) != 1 else not rec.get("digests"))
+    except (OSError, ValueError, RecursionError): return None
+    if not isinstance(rec, dict) or (rec.get("finished") if rec.get("version", 1) != 1 else rec.get("digests")): return None
+    known = [d["sdd/sdd.toml"] for d in (rec.get("planned"), rec.get("digests")) if isinstance(d, dict) and d.get("sdd/sdd.toml")]
+    return "whole" if file_entry(root, "sdd/sdd.toml")[1] in known else "part"
 
 
 class Undone(Exception):
@@ -318,12 +352,24 @@ def same_files(root, paths, others):
     return {q for q in others if q in paths or (fold(q) in mine and os.path.lexists(Path(root) / q) and ids(q) in mine[fold(q)])}
 
 
+def not_removable(root, files, dirs):
+    """The paths that this account may not remove: no right to write in the directory, or a locked file (macOS)."""
+    locked = lambda q: getattr(os.lstat(q), "st_flags", 0) & (stat.UF_IMMUTABLE | stat.SF_IMMUTABLE)
+    bad = []
+    for p in [*files, *dirs, RECORD]:
+        q = root / p
+        if not os.path.lexists(q): continue
+        if not os.access(q.parent, os.W_OK | os.X_OK) or locked(q) or locked(q.parent) or (p in dirs and not os.access(q, os.R_OK)): bad.append(p)
+    return bad
+
+
 def _undo(root, force, out):
     """Remove what the recorded setup wrote and check that the tree matches the tree before setup. Returns the tree hash.
     Refuses (Undone) with nothing removed and the record kept: no-record, bad-record, path-through-link, path-blocked,
-    cannot-read, changed-since-setup (a written file changed and force is off) and tree-differs (the tree after the undo would not
-    be the tree before setup). When the tree after the removal still differs, the files are removed already: it refuses
-    with tree-differs-after-removal and keeps the record."""
+    cannot-read, changed-since-setup (a written file changed and force is off), tree-differs (the tree after the undo would
+    not be the tree before setup) and cannot-remove. Each condition that the undo can see before the removal is one of
+    these. When something changes during the removal and the tree differs then, it refuses with
+    tree-differs-after-removal and keeps the record."""
     bad = record_refusal(root)
     if bad: raise Undone(bad[0], f"{bad[1]}; nothing is removed")
     if not os.path.lexists(root / RECORD): raise Undone("no-record", str(root / RECORD))
@@ -368,23 +414,31 @@ def _undo(root, force, out):
     others = []
     if version > 1:
         others = [p for p in paths if p not in digests and os.path.lexists(root / p) and (not planned.get(p) or planned[p] != file_entry(root, p)[1])]
-        digests = {**planned, **digests}
         paths = [p for p in paths if p not in others]
+    own = {p: [d[p] for d in ((planned, digests) if version > 1 else (digests,)) if d.get(p)] for p in paths}   # before or after the last step
     # in a record of version 1, a path with no digest (a setup that stopped early) counts as changed: the person may have
     # made it. An empty digest matches no file: a FIFO or a device at the path ("missing", "") counts as changed too
-    changed = [p for p in paths if os.path.lexists(root / p) and (not digests.get(p) or digests.get(p) != file_entry(root, p)[1])]
+    changed = [p for p in paths if os.path.lexists(root / p) and file_entry(root, p)[1] not in own[p]]
     if changed and not force:
-        early = "" if digests else "; the setup stopped before it recorded what it wrote, so a listed file can be yours: look at each one first"
+        early = "" if digests or planned else "; the setup stopped before it recorded what it wrote, so a listed file can be yours: look at each one first"
         raise Undone("changed-since-setup", ", ".join(changed) + early)
     if rec.get("tree") is not None:   # the result is checked before anything is removed (review M4)
         # The recorded paths of the tree before setup, and every path git shows now. A .gitignore that the setup
-        # wrote can hide a file of the tree before setup, so git alone does not give the old paths (review N2).
-        now_there = set(tree_files(root, version))
+        # wrote can hide a file of the tree before setup, so git alone does not give the old paths (review N2). It can
+        # also hide a file that came after the setup. Git shows that file when the .gitignore is gone (review M-2).
+        hidden = hidden_files(root, [p for p in paths if os.path.lexists(root / p)], version)
+        now_there = set(tree_files(root, version)) | hidden
         state = tree_state(root, (now_there | set(files or [])) - same_files(root, set(paths), now_there))
         will = state_hash(state)
         if will != rec["tree"]:
+            hidden = sorted(p for p in hidden if p not in (before or {}))
             raise Undone("tree-differs", f"before setup {rec['tree']}, after the undo {will}; " + differences(root, before, state)
-                         + (f"; the setup did not write, or did not finish, {', '.join(others)}" if others else ""))
+                         + (f"; the setup did not write, or did not finish, {', '.join(others)}" if others else "")
+                         + (f"; the .gitignore of the setup hides these files from git: {', '.join(hidden[:10])}" + (f" and {len(hidden) - 10} more" if len(hidden) > 10 else "")
+                            + ". The setup did not write them, so the undo does not delete them. Usually a tool made them after the setup: sdd_view.py"
+                              " makes .sdd-view/, and Python makes __pycache__/. You can move them away or delete them" if hidden else ""))
+    bad = not_removable(root, paths, dirs)
+    if bad: raise Undone("cannot-remove", ", ".join(bad[:10]) + (f" and {len(bad) - 10} more" if len(bad) > 10 else ""))
     out(f"undo of {rec.get('tool')} (case: {rec.get('case')}, at {rec.get('at')}):")
     for p in paths:
         if os.path.lexists(root / p):
@@ -403,6 +457,8 @@ def _undo(root, force, out):
     for d in reversed(dirs):
         if d != ".sdd": remove_dir(d)
     (root / RECORD).unlink(missing_ok=True)   # after the checks, so a refused undo keeps its record (review L1)
-    if ".sdd" in dirs: remove_dir(".sdd")
+    if ".sdd" in dirs:   # the record is gone, so a failure here is only an empty directory outside the tree (review L-6)
+        try: remove_dir(".sdd")
+        except OSError as e: out(f"  the empty directory .sdd stays ({e}); you can remove it")
     if now is not None: out(f"tree restored: {now}")
     return now
