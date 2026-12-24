@@ -77,7 +77,7 @@ owner: Stephen Cheng
 | v0.38 package: corrections that the v0.37 build found: the words after an edited resend (T-STATE02-08), the refusal code of `mark_ready` (T-PILOT01-13), the lock order of `set_maintenance` as a GOD act and of `create_direction_token`, and checks with no lock before the owner lock (T-OWNER01-03), the reservation of a sent request and the stored reason `holding_revoked` (T-GOD03-11); no new task | manifest sdd/plan/ops/revision-v0.38.md | tasks v0.52 section 1 and the rows named |
 | v0.39 package: Stephen's answers DEC-556 and DEC-557 and the texts of DEC-554: a second identical press after a new read (T-STATE02-08, new T-STATE02-09), two more checks with no lock before the owner lock (T-OWNER01-03, new T-OWNER01-04) | manifest sdd/plan/ops/revision-v0.39.md | tasks v0.53 section 1 and the rows named |
 | v0.40 package: Stephen's answer DEC-559: a form that leaves the screen, a full reload included, ends its intent, and the screen asks only for another press after a lost answer (T-STATE02-08, new T-STATE02-10) | manifest sdd/plan/ops/revision-v0.40.md | tasks v0.54 section 1 and the rows named |
-| v0.41 package: the answers without a secret (a direction token, the approval of a pairing) and no count of pairing guesses by address; spec text only, no task changes | manifest sdd/plan/ops/revision-v0.41.md | tasks v0.55 section 1 |
+| v0.41 package: the answers without a secret (a direction token, the approval of a pairing, a workstation pairing code) and no count of pairing guesses by address (DEC-561); spec text only, no task changes | manifest sdd/plan/ops/revision-v0.41.md | tasks v0.55 section 1 |
 
 ## 2. SDD-BOOT-01 — bootstrap records and custody (before first Gate 1)
 
