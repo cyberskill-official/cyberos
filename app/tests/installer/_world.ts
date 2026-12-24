@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll } from "vitest";
+import { testDir } from "../support/test_dir";
 import type { Io } from "../../installer/cli.mjs";
 import type { Migration } from "../../installer/preflight.mjs";
 
@@ -44,11 +44,9 @@ export function values(): Record<string, string> {
 export const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN"];
 
 const made: string[] = [];
-/** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). */
-export function tmp(): string { const d = mkdtempSync(join(tmpdir(), "sdd-installer-")); made.push(d); return d; }
-/** Each test file removes the directories it made, also when a test failed (installer-test-leftovers). This hook runs after the last
- *  test, so scanReports has read the reports before. A worker that is killed leaves its directories. */
-afterAll(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
+/** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). testDir removes it
+ *  after the last test of the file, so scanReports has read the reports before. */
+export function tmp(): string { const d = testDir("sdd-installer-"); made.push(d); return d; }
 
 const GITLEAKS_TOML = fileURLToPath(new URL("../../../.github/gitleaks.toml", import.meta.url));
 export const HAS_GITLEAKS = spawnSync("gitleaks", ["version"], { encoding: "utf8" }).status === 0;

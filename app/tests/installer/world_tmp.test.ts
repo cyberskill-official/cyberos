@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
 
 const seen: string[] = [];
-// Vitest runs the afterAll hooks of a file in the reverse order of their registration. This check is registered before _world.ts
-// registers its removal (the import below), so it runs after the removal.
+// Vitest runs the afterAll hooks of a file in the reverse order of their registration. This check is registered before the
+// import below registers the removal (support/test_dir.ts), so it runs after the removal.
 afterAll(() => { expect(seen).toHaveLength(2); expect(seen.filter((d) => existsSync(d))).toEqual([]); });
 const { scanReports, tmp } = await import("./_world");
 

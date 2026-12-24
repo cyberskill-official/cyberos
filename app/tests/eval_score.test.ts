@@ -2,10 +2,10 @@
 // rubric disagreements of 2 or more and any disagreement on a gold-key column wait for the adjudicator; agreement and weighted kappa
 // are reported; isolation is read from the captures; a thresholds file gives each profile label its hard-gate verdict.
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { testDir } from "./support/test_dir";
 import { blindRuns, runEvaluation } from "../connector/eval.ts";
 import { parseCsv, scoreEvaluation, weightedKappa, type Thresholds } from "../connector/eval-score.ts";
 import type { RuntimeConfig } from "../connector/runtime.ts";
@@ -37,7 +37,7 @@ const toolCall = { choices: [{ message: { content: null, tool_calls: [{ function
 
 let dir: string; let fixtures: string; let thresholds: string;
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), "score-")); fixtures = join(dir, "fixtures.json"); writeFileSync(fixtures, JSON.stringify(SET));
+  dir = testDir("score-"); fixtures = join(dir, "fixtures.json"); writeFileSync(fixtures, JSON.stringify(SET));
   thresholds = join(dir, "thresholds.json"); writeFileSync(thresholds, JSON.stringify(THRESHOLDS));
 });
 const run = (label: string, fetchFn: typeof fetch) => runEvaluation({ fixturesPath: fixtures, outDir: join(dir, "runs"), runtime: RT, label, repeats: 2, seed: 3, fetchFn,
