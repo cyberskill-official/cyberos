@@ -460,7 +460,8 @@ def working_branches(impl):
     """The names of the working branch, from an [implementation] table. implementation.branch is first. Each name of
     implementation.branch_aliases follows it. The function leaves out a name that is empty, that is not a string or that
     is a repeat. The list is empty when implementation.branch is empty. Only this function reads the two keys together
-    (DEC-453, step 2)."""
+    (DEC-453, step 2). kit.py stands alone, so it has its own reader, kit.working_names(); test_kit.py holds the two to
+    the same answers."""
     branch = impl.get("branch", "") if isinstance(impl, dict) else ""
     if not isinstance(branch, str) or not branch: return []
     aliases = impl.get("branch_aliases", [])

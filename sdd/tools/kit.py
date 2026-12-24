@@ -18,7 +18,9 @@ lives at sdd/tools/kit.py). Everything else comes from the release, unpacked int
                                                                   (writes nothing while the kit is off)
   python3 sdd/kit.py state         [--root DIR] [--config PATH] [--ref REF]
                                    print "on", or "off since <commit>": the newest commit on REF's first-parent history
-                                   (default HEAD, reading the working file) whose change of the file set [kit] off
+                                   whose change of the file set [kit] off. Without --ref, REF is the revision that
+                                   status.py reads: on a person's machine origin/<implementation.branch>, as last fetched.
+                                   The revision goes to stderr
   python3 sdd/kit.py verify ARCHIVE SIGNATURE --signer "<key line>"   offline check (release workflow)
 
 A release is an OCI artifact: an empty config, the archive (gzip tar) and an SSHSIG signature over the archive made
@@ -1158,7 +1160,8 @@ def off_since(root: Path, config: Path, ref: str = "HEAD") -> str:
     if (_git(root, "rev-parse", "--is-shallow-repository") or "").strip() == "true":
         raise KitError("the clone is shallow: finding the commit that turned the kit off needs the base branch's "
                        "whole history (fetch it, e.g. actions/checkout with fetch-depth: 0)")
-    log = _git(root, "log", "--first-parent", "--format=%H", ref, "--", rel)
+    # rev-list, not log: with log.showSignature on, git log prints the signature before the id (audit KO-9)
+    log = _git(root, "rev-list", "--first-parent", ref, "--", rel)
     if log is None:
         raise KitError(f"cannot read the history of {rel} on {ref}")
     for commit in log.split():
@@ -1173,7 +1176,8 @@ def off_since(root: Path, config: Path, ref: str = "HEAD") -> str:
 
 def state(root: Path, config: Path, ref: str | None = None) -> str:
     """"on", or "off since <commit>". With `ref`, the file is read as committed there and the commit is looked for
-    on its history (a check reads the base branch, REQ-KITOFF-04); without, the working file and HEAD's history.
+    on its history (a check reads the base branch, REQ-KITOFF-04). A `ref` that holds no such file is on: no kit is set
+    up there. Without `ref`, the working file and HEAD's history (the command does this only when HEAD has no commit).
     This file stands alone, so it judges only the [kit] table (and, with tomllib, that the file is TOML): a
     configuration with a problem elsewhere still reads off here, where review_evidence.kit_state, which loads the
     whole configuration with sdd_config, reads it as on. The update job, the only user of this reading in CI, then
@@ -1185,10 +1189,107 @@ def state(root: Path, config: Path, ref: str | None = None) -> str:
         rel = _repo_rel(root, config)
         text = _committed_text(root, ref, rel)   # strict, as install reads it: invalid UTF-8 is refused, never "off"
         if text is None:
-            raise KitError(f"cannot read {rel} at {ref}")
+            if (_git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{tree}}") is None
+                    or _git(root, "rev-parse", "--verify", "--quiet", f"{ref}:{rel}") is not None):
+                raise KitError(f"cannot read {rel} at {ref}")   # no such revision, or a file whose object is missing
+            return "on"
         table = _parse_kit(text, f"{ref}:{rel}")
         off = table is not None and table.get(OFF_KEY) is True
     return f"off since {off_since(root, config, ref or 'HEAD')}" if off else "on"
+
+
+# The names of the working branch and the revision that a check reads. This file stands alone (a project runs it before the
+# kit is installed), so it reads the two keys of [implementation] itself: sdd_config.working_branches() gives the same
+# names, and test_kit.py holds the two to the same answers. default_ref() is the one function that selects the revision:
+# review_evidence.kit_ref() gives it to status.py and to sdd_init.py (audit KO-3).
+_NAME = r'"([^"\\]*)"'
+_BRANCH_LINE = re.compile(rf"\s*branch\s*=\s*{_NAME}\s*(?:#.*)?$")
+_ALIASES_LINE = re.compile(r"\s*branch_aliases\s*=\s*(\[.*)$")
+_ALIASES = re.compile(rf"\[\s*(?:{_NAME}\s*,\s*)*(?:{_NAME}\s*)?\]\s*$")
+_NAMES_LIKE = re.compile(r"""\s*["']?(?:branch|branch_aliases)["']?\s*=""")
+_IMPLEMENTATION_LIKE = re.compile(r"""\s*["']?implementation["']?\s*[.=]""")
+
+
+def _read_names(text: str, where) -> dict:
+    """The keys branch and branch_aliases of [implementation], for Python 3.10 (no tomllib). A form that this reader does
+    not take is refused, never read as a key that is not set."""
+    def refuse(n):
+        raise KitError(f"{where}:{n}: this form of implementation.branch or branch_aliases cannot be read without tomllib "
+                       "(Python 3.10); name the revision with --ref")
+    _fallback_refusals(text, where)
+    out, table, lines, i = {}, None, _toml_lines(text), 0
+    while i < len(lines):
+        line = lines[i]; i += 1
+        if _opens_triple(line): refuse(i)
+        if line.strip().startswith("["):
+            m = _HEADER.match(line)
+            table = m.group(1) if m else None
+            continue
+        if table is None and _IMPLEMENTATION_LIKE.match(line): refuse(i)
+        if table != "implementation" or not _NAMES_LIKE.match(line): continue
+        m, a = _BRANCH_LINE.match(line), _ALIASES_LINE.match(line)
+        if m:
+            out["branch"] = m.group(1)
+        elif a:
+            value = re.sub(r"\s*#.*$", "", a.group(1))
+            while "]" not in value and i < len(lines):
+                value += " " + re.sub(r"\s*#.*$", "", lines[i]); i += 1
+            if not _ALIASES.match(value): refuse(i)
+            out["branch_aliases"] = re.findall(_NAME, value)
+        else:
+            refuse(i)
+    return out
+
+
+def working_names(config: Path) -> list[str]:
+    """The names of the working branch in the file `config`: implementation.branch, then each name of branch_aliases that
+    is not empty and not a repeat. Empty when implementation.branch is not set."""
+    text, tomllib = _read_text(config), None
+    if os.environ.get("SDD_FORCE_TOML_FALLBACK") != "1":
+        try:
+            import tomllib
+        except ImportError:
+            pass
+    if tomllib is None:
+        table = _read_names(text, config)
+    else:
+        try:
+            table = tomllib.loads(text).get("implementation")
+        except tomllib.TOMLDecodeError as e:
+            raise KitError(f"{config}: {e}") from None
+    if not isinstance(table, dict): return []
+    branch, aliases = table.get("branch"), table.get("branch_aliases")
+    if not isinstance(branch, str) or not branch: return []
+    return list(dict.fromkeys([branch, *(a for a in (aliases if isinstance(aliases, list) else []) if isinstance(a, str) and a)]))
+
+
+def default_ref(root: Path, names: list[str]) -> tuple[str, str | None]:
+    """(revision, note): the revision where the kit's state is read when a caller names none. SDD_KIT_REF comes first, and
+    the gate sets it. Next comes the remote base branch of a pull-request run. Next, a run in CI reads HEAD, because a push
+    run checks what it pushed. Any other run is local: it reads origin/<name> for the first of `names` (the working
+    branch's) that resolves, and it reads HEAD when none does. The note is the line that a local run prints; else None.
+    git is not asked to fetch: a remote branch is read as the last fetch left it."""
+    if os.environ.get("SDD_KIT_REF"): return os.environ["SDD_KIT_REF"], None
+    if os.environ.get("GITHUB_BASE_REF"): return f"origin/{os.environ['GITHUB_BASE_REF']}", None
+    if os.environ.get("GITHUB_ACTIONS") == "true": return "HEAD", None
+    if not names: return "HEAD", "kit state read at HEAD: implementation.branch is not set"
+    refs = [f"refs/remotes/origin/{n}" for n in names]
+    for ref in refs:
+        if _git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}"): return ref, f"kit state read at {ref}"
+    return "HEAD", (f"kit state read at HEAD: {' and '.join(refs)} do{'es' if len(refs) == 1 else ''} not resolve here. The"
+                    f" gate reads the base branch. To read it here, run {' or '.join(f'git fetch origin {n}' for n in names)},"
+                    " for the name that origin holds")
+
+
+def _state_ref(root: Path, config: Path, ref: str | None) -> tuple[str | None, str]:
+    """(revision, the line that names it) for the command `state`. None: HEAD has no commit, so only the working file can
+    be read."""
+    if ref is not None: return ref, f"kit state read at {ref}"
+    ref, note = default_ref(root, working_names(config))
+    commit = (_git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}") or "").strip()
+    if ref == "HEAD" and not commit: return None, "kit state read in the working file: this folder has no commit"
+    note = note or f"kit state read at {ref}"
+    return ref, note + (f" (commit {commit[:12]}, as this clone last fetched it)" if ref.startswith("refs/remotes/") else "")
 
 
 def find_root(root: str | None, config: str | None) -> tuple[Path, Path]:
@@ -1217,7 +1318,7 @@ def main(argv=None) -> int:
         s.add_argument("--config", help="sdd.toml holding the [kit] pin (default: <root>/sdd/sdd.toml)")
         if name == "state":
             s.add_argument("--ref", help="read the file as committed at REF and search REF's history (default: the "
-                                         "working file and HEAD)")
+                                         "revision that status.py reads, origin/<implementation.branch> on your machine)")
     v = sub.add_parser("verify")
     v.add_argument("archive")
     v.add_argument("signature")
@@ -1234,7 +1335,9 @@ def main(argv=None) -> int:
             return 0
         root, config = find_root(a.root, a.config)
         if a.cmd == "state":
-            print(state(root, config, a.ref))
+            ref, line = _state_ref(root, config, a.ref)
+            print(line, file=sys.stderr)
+            print(state(root, config, ref))
             return 0
         pin = read_pin(config)
         if a.cmd == "install":

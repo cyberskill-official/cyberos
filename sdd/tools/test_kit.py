@@ -958,6 +958,10 @@ class KitOff(unittest.TestCase):
         self.root = self.tmp / "p"
         (self.root / "sdd").mkdir(parents=True)
         self.toml = self.root / "sdd/sdd.toml"
+        # a local run, also when these tests run in CI: the variables that select the revision are removed
+        env = unittest.mock.patch.dict(os.environ)
+        env.start(); self.addCleanup(env.stop)
+        for k in ("SDD_KIT_REF", "GITHUB_BASE_REF", "GITHUB_ACTIONS"): os.environ.pop(k, None)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -984,6 +988,13 @@ class KitOff(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = kit.main(list(args))
         return code, out.getvalue() + err.getvalue()
+
+    def state_(self, *args, root=None):
+        """(exit code, stdout, stderr) of `kit.py state`."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = kit.main(["state", "--root", str(root or self.root), *args])
+        return code, out.getvalue().strip(), err.getvalue().strip()
 
     def test_off_sits_beside_the_pin_and_is_never_a_pin_key(self):
         self.write(PIN_TOML + OFF_LINE)
@@ -1130,8 +1141,9 @@ class KitOff(unittest.TestCase):
         # a later change of another line keeps the same commit; the state's output on the command line is the same
         self.write(PIN_TOML.replace('name = "Pilot"', 'name = "Pilot 2"') + OFF_LINE)
         self.commit("project: rename")
-        code, out = self.main_("state", "--root", str(self.root))
-        self.assertEqual((code, out.strip()), (0, f"off since {merge}"))
+        code, out, err = self.state_()
+        self.assertEqual((code, out), (0, f"off since {merge}"))
+        self.assertIn("kit state read at HEAD: implementation.branch is not set", err)
         # turned on, then off again directly on main: the newest setting commit is named
         self.write(PIN_TOML)
         self.commit("kit: on")
@@ -1150,8 +1162,7 @@ class KitOff(unittest.TestCase):
         # the pull request that turns it on is judged with the base's state (REQ-KITOFF-04)
         self.assertEqual(kit.state(self.root, self.toml), "on")
         self.assertEqual(kit.state(self.root, self.toml, "main"), f"off since {off}")
-        code, out = self.main_("state", "--root", str(self.root), "--ref", "main")
-        self.assertEqual((code, out.strip()), (0, f"off since {off}"))
+        self.assertEqual(self.state_("--ref", "main"), (0, f"off since {off}", "kit state read at main"))
         code, out = self.main_("state", "--root", str(self.root), "--ref", "no-such-ref")
         self.assertEqual(code, 1, out)
         self.assertIn("cannot read sdd/sdd.toml at no-such-ref", out)
@@ -1175,21 +1186,19 @@ class KitOff(unittest.TestCase):
         self.write(PIN_TOML + OFF_LINE)   # off again, not committed: the newest committed state is on
         with self.assertRaisesRegex(kit.KitError, "is the change not committed yet"):
             kit.state(self.root, self.toml)
-        code, out = self.main_("state", "--root", str(self.root))
-        self.assertEqual(code, 1, out)
-        self.assertNotIn("off since", out)
+        self.assertEqual(self.state_()[:2], (0, "on"))   # the command reads a commit, not the working file (KO-3)
 
     def test_state_refuses_what_it_cannot_decide(self):
         self.init_repo()
         self.write(PIN_TOML + OFF_LINE)   # off in the working file, in no commit
-        code, out = self.main_("state", "--root", str(self.root))
-        self.assertEqual(code, 1, out)
-        self.assertIn("no commit on the first-parent history of HEAD sets [kit] off", out)
-        self.commit("kit: off")
+        with self.assertRaisesRegex(kit.KitError, r"no commit on the first-parent history of HEAD sets \[kit\] off"):
+            kit.state(self.root, self.toml)
+        self.assertEqual(self.state_()[:2], (0, "on"))
         self.write(PIN_TOML + "off = false\n")   # a refused value is never read as on or off
-        code, out = self.main_("state", "--root", str(self.root))
-        self.assertEqual(code, 1, out)
-        self.assertIn("off must be true", out)
+        self.commit("kit: a refused value")
+        code, out, err = self.state_()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("off must be true", err)
         self.write(PIN_TOML + OFF_LINE)
         (self.root / "README.md").write_text("one more commit, so the shallow clone cuts the history\n")
         self.commit("docs: readme")
@@ -1207,8 +1216,80 @@ class KitOff(unittest.TestCase):
         code, out = self.main_("state", "--root", str(nogit), "--config", str(nogit / "sdd/sdd.toml"))
         self.assertEqual(code, 1, out)
         (nogit / "sdd/sdd.toml").write_text(PIN_TOML)
-        code, out = self.main_("state", "--root", str(nogit))   # on needs no history
-        self.assertEqual((code, out.strip()), (0, "on"))
+        code, out, err = self.state_(root=nogit)   # on needs no history
+        self.assertEqual((code, out), (0, "on"))
+        self.assertIn("kit state read in the working file", err)
+
+    WITH_BRANCH = PIN_TOML.replace("[kit]", '[implementation]\nbranch = "main"\n\n[kit]')
+
+    def test_state_reads_the_remote_working_branch(self):   # audit KO-3, REQ-KITOFF-04
+        git(self.root, "init", "-q", "-b", "main")
+        self.write(self.WITH_BRANCH); on = self.commit("kit: pin")
+        remote = "refs/remotes/origin/main"
+        git(self.root, "checkout", "-q", "-b", "turn-off")
+        self.write(self.WITH_BRANCH + OFF_LINE); off = self.commit("kit: off")
+        for force in self.parsers():
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                # no remote, or a remote that was not fetched: HEAD is read, and the line says why and what to do
+                git(self.root, "update-ref", "-d", remote)
+                code, out, err = self.state_()
+                self.assertEqual((code, out), (0, f"off since {off}"))
+                self.assertIn(f"kit state read at HEAD: {remote} does not resolve here", err)
+                self.assertIn("run git fetch origin main", err)
+                # an off line on the branch alone does not switch the kit off
+                git(self.root, "update-ref", remote, on)
+                code, out, err = self.state_()
+                self.assertEqual((code, out), (0, "on"))
+                self.assertEqual(err, f"kit state read at {remote} (commit {on[:12]}, as this clone last fetched it)")
+                self.assertEqual(self.state_("--ref", "HEAD")[:2], (0, f"off since {off}"))
+                # the base is off and the branch is older
+                git(self.root, "update-ref", remote, off); git(self.root, "checkout", "-q", "main")
+                self.assertEqual(self.state_()[:2], (0, f"off since {off}"))
+                # the same choice as status.py: SDD_KIT_REF, then the base of a pull-request run, then HEAD in CI
+                for env, want in (({"SDD_KIT_REF": "HEAD"}, "on"), ({"GITHUB_BASE_REF": "main"}, f"off since {off}"),
+                                  ({"GITHUB_ACTIONS": "true"}, "on"), ({"GITHUB_ACTIONS": "false"}, f"off since {off}")):
+                    with self.subTest(env), unittest.mock.patch.dict(os.environ, env):
+                        self.assertEqual(self.state_()[:2], (0, want))
+                git(self.root, "checkout", "-q", "turn-off")
+        # a base that holds no configuration yet (the pull request that adopts the kit) is on
+        git(self.root, "checkout", "-q", "--orphan", "empty"); git(self.root, "rm", "-rfq", "--cached", ".")
+        git(self.root, *IDENTITY, "commit", "-q", "--allow-empty", "-m", "no kit")
+        git(self.root, "update-ref", remote, "HEAD")
+        self.assertEqual(self.state_()[:2], (0, "on"))
+
+    def test_kit_reads_the_working_branch_names_as_sdd_config_does(self):   # audit KO-3: kit.py stands alone
+        for body in ('branch = "main"', 'branch = "a/b"  # why "x"\nbranch_aliases = ["main", "main", "", "a/b", "c"]', 'dir = "app"',
+                     'branch = ""\nbranch_aliases = ["x"]', 'branch = "a"\nbranch_aliases = [\n  "b",  # one\n  "c",\n]\ndir = "x"',
+                     'branch = "a"\nbranch_aliases = []', 'branch="a"\nbranch_aliases=["b"]#x'):
+            self.write(PIN_TOML.replace("[kit]", f'[implementation]\n{body}\n\n[kit]') + '\n[other]\nbranch = "no"\n')
+            for force in self.parsers():
+                with self.subTest(body=body, force=force), \
+                        unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                    want = sdd_config.working_branches(sdd_config.loads(self.toml.read_text(encoding="utf-8"))["implementation"])
+                    self.assertEqual(kit.working_names(self.toml), want)
+        # a form that the 3.10 reader does not take is refused, never read as "not set"
+        with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "1"}):
+            for text in ("[implementation]\nbranch = 'main'\n", '[implementation]\n"branch" = "main"\n', 'implementation.branch = "main"\n',
+                         'implementation = { branch = "main" }\n', '[implementation]\nbranch = "a"\nbranch_aliases = ["b", 1]\n',
+                         '[implementation]\nbranch = "a"\nbranch_aliases = ["b"\n', '[a]\nx = """\n[implementation]\n"""\n'):
+                with self.subTest(text=text):
+                    self.write(text)
+                    with self.assertRaisesRegex(kit.KitError, "--ref"): kit.working_names(self.toml)
+        self.write("[implementation\n")
+        with self.assertRaisesRegex(kit.KitError, "sdd.toml"): kit.working_names(self.toml)
+
+    def test_a_signed_commit_is_found_with_log_show_signature_on(self):   # audit KO-9
+        key = self.tmp / "key"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True, capture_output=True)
+        self.init_repo()
+        self.write(PIN_TOML + OFF_LINE)
+        git(self.root, "add", "-A")
+        git(self.root, "-c", "user.name=kit-test", "-c", "user.email=kit@test.invalid", "-c", "gpg.format=ssh",
+            "-c", f"user.signingkey={key}", "commit", "-q", "-S", "-m", "kit: off, signed")
+        off = git(self.root, "rev-parse", "HEAD")
+        git(self.root, "config", "log.showSignature", "true"); git(self.root, "config", "gpg.format", "ssh")
+        self.assertNotEqual(git(self.root, "log", "-1", "--format=%H"), off)   # git prints the signature before the id here
+        self.assertEqual(kit.state(self.root, self.toml, "HEAD"), f"off since {off}")
 
     def test_a_root_commit_that_sets_it_is_named(self):
         git(self.root, "init", "-q", "-b", "main")
