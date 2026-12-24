@@ -50,16 +50,19 @@ describe("the handover control (AC-64)", () => {
     expect(onScreen(html)).not.toMatch(/\bGOD\b/);
     expect(onScreen(html)).not.toMatch(RULE_IDS);
   });
-  it("names every current holder, the agents and service identities among them marked as agents (REQ-DIST-14, REQ-GOD-01; review round 1, M2)", () => {
-    const identity = (n: number, is_god: boolean, retired_at: string | null = null): AdminIdentity => ({ user_id: `s${n}`, name: `nightly agent ${n}`, kind: "agent",
+  it("names every current holder, each agent account and service identity among them marked as what it is (REQ-DIST-14, REQ-GOD-01; review round 1, M2; AGT-2)", () => {
+    const identity = (n: number, is_god: boolean, retired_at: string | null = null, purpose: string | null = "job"): AdminIdentity => ({ user_id: `s${n}`, name: `nightly agent ${n}`, kind: "agent", purpose,
       answerable_email: "person1@example.test", unattended: true, created_at: "2026-11-01T00:00:00Z", retired_at, credential_expires_at: null, is_god,
       standing_statement_sha256: is_god ? "a".repeat(64) : null });
     const withAgents = onScreen(renderToStaticMarkup(createElement(OwnerHandover, { users, identities: [identity(1, true), identity(2, false), identity(3, false, "2026-11-02T00:00:00Z")] })));
-    expect(withAgents).toContain("People who may record rule overrides now: person1@example.test, person3@example.test, nightly agent 1 (agent).");
+    expect(withAgents).toContain("People who may record rule overrides now: person1@example.test, person3@example.test, nightly agent 1 (a job identity).");
     expect(withAgents).not.toContain("nightly agent 2");
     // only an agent holding it: it is named, so the list never reads "nobody" while an agent holds the right
     expect(onScreen(renderToStaticMarkup(createElement(OwnerHandover, { users: [user(1, { is_org_admin: true }), user(2)], identities: [identity(1, true)] }))))
-      .toContain("rule overrides now: nightly agent 1 (agent).");
+      .toContain("rule overrides now: nightly agent 1 (a job identity).");
+    // an agent account is named as one, and a purpose that the application does not know is said as unknown
+    expect(onScreen(renderToStaticMarkup(createElement(OwnerHandover, { users, identities: [identity(4, true, null, "agent"), identity(5, true, null, "other")] }))))
+      .toContain("nightly agent 4 (an agent account), nightly agent 5 (an identity of unknown purpose).");
   });
 
   it("with nobody to take the role it says so and offers no button", () => {
@@ -103,7 +106,14 @@ describe.skipIf(!!process.env.STAGING_DATABASE_URL)("the administration screen (
     await state.db!.query(`select grant_god($1, 'The risks of acting unattended (R-54).', $2, $3, 'session')`, [agent, U.stephen, randomUUID()]);
     const before = await admin();
     expect(before).toContain('<section id="owner-handover">');
-    expect(onScreen(before)).toContain("People who may record rule overrides now: approver.synthetic@example.test, handover agent (agent).");
+    expect(onScreen(before)).toContain("People who may record rule overrides now: approver.synthetic@example.test, handover agent (a job identity).");
+    // the role list and the list of identities name each identity as what it is, from the purpose the server gives (AGT-2)
+    const account = (await state.db!.query<{ r: { identity_id: string } }>(`select register_service_identity('handover account', $1, false, 'agent', now() + interval '30 days', $2, $1, $3, 'session') as r`,
+      [U.stephen, "d".repeat(64), randomUUID()])).rows[0].r.identity_id;
+    await state.db!.query(`select grant_god($1, 'The risks of acting for the owner (R-54).', $2, $3, 'session')`, [account, U.stephen, randomUUID()]);
+    const named = onScreen(await admin()).replace(/\s+/g, " ");
+    for (const who of ["handover agent (a job identity)", "handover account (an agent account)"])
+      for (const place of [`${who} \u2014 may record overrides`, `${who} \u2014 answered for by `]) expect(named).toContain(place);
     expect(before).toContain(`Hand over the organization owner role to `);
     expect(onScreen(before)).not.toMatch(RULE_IDS);
     expect((await res(handover(req("POST", { userId: heir, requestId: randomUUID() })))).status).toBe(200);

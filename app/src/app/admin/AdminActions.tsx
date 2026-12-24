@@ -10,7 +10,7 @@ import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/re
 import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
 import type { DirectionTokenView } from "@/domain/godActs";
-import { IDENTITY_PURPOSES, type IdentityPurpose } from "@/domain/agents";
+import { IDENTITY_PURPOSES, identityName, type IdentityPurpose } from "@/domain/agents";
 import { PRIMARY } from "@/ui/primary";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
@@ -47,8 +47,9 @@ export function AttestationList({ rows }: { rows: Array<{ id: string; device: st
   );
 }
 
-/** A service identity as org_admin_view lists it (migration 0147; REQ-GOD-01, REQ-GOD-02): always an agent. */
-export type AdminIdentity = { user_id: string; name: string; kind: "agent"; answerable_email: string; unattended: boolean; created_at: string;
+/** A service identity as org_admin_view lists it (migration 0147; REQ-GOD-01, REQ-GOD-02). Its kind is always `agent`. Its purpose
+ *  says what it is: an agent account or a job identity (migration 0241). */
+export type AdminIdentity = { user_id: string; name: string; kind: "agent"; purpose?: string | null; answerable_email: string; unattended: boolean; created_at: string;
   retired_at: string | null; credential_expires_at: string | null; is_god: boolean; standing_statement_sha256: string | null;
   /** The current credential's state from the function the sign-in reads (service_credential_state; null without a current one), and
    *  whether the answerable person is admitted now (state audit of T-GOD02-08, L-6). */
@@ -108,7 +109,7 @@ export function IdentityRegister({ people }: { people: AdminUser[] }) {
         <label>Credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label></p>
       <button disabled={busy || !name.trim() || !toId || !expires} onClick={() => void run({ url: "/api/v1/admin/identities", key: "identity-register",
         body: identityBody({ name, answerableUserId: toId, purpose, unattended, expiresAt: expiryOf(expires) }) },
-        (r) => `${name} registered as ${r.data?.purpose === "agent" ? "an agent account" : "a job identity"}.`,
+        (r) => `${name} registered as ${identityName(r.data?.purpose)}.`,
         { onOk: (r) => { setShown(credentialShown(r)); setName(""); } })}>Register the identity</button>
       <ShownOnce credential={shown} />
       {region}
@@ -176,7 +177,7 @@ export const confirmsName = (email: string, typed: string): boolean => typed.tri
 export function OwnerHandover({ users, identities = [] }: { users: AdminUser[]; identities?: AdminIdentity[] }) {
   const { run, region, busy } = useAdminAction();
   const candidates = users.filter((u) => !u.is_org_admin);
-  const holders = [...users.filter((u) => u.is_god).map((u) => u.email), ...identities.filter((i) => i.is_god).map((i) => `${i.name} (agent)`)];
+  const holders = [...users.filter((u) => u.is_god).map((u) => u.email), ...identities.filter((i) => i.is_god).map((i) => `${i.name} (${identityName(i.purpose)})`)];
   // the person shown, named and sent is one value: the choice while it is listed, else the first listed (selectedDraft)
   const [chosen, setChosen] = useState(candidates[0]?.user_id ?? ""); const [typed, setTyped] = useState("");
   const toId = selectedDraft(chosen, candidates.map((c) => ({ id: c.user_id }))); const to = candidates.find((c) => c.user_id === toId);

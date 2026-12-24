@@ -5,7 +5,8 @@
 // For a gate, acceptance or override act request, the inbox links to the act's own screen. The person makes the act there: the
 // inbox is a way in, not a second way to approve (REQ-INB-01). The person can also decline such a request here.
 // For the other kinds, the inbox offers grant and decline. The raiser can withdraw its own waiting request. A current GOD holder
-// also sees a request that the organization owner grants (D-083): it grants it for the owner, and the inbox offers no decline.
+// also sees a request that the organization owner grants (D-083): it grants it for the owner, and the inbox offers no decline. The
+// server says when the holder cannot grant it (holder_may_grant): the inbox then offers no grant and says why.
 // Grant, decline and withdraw use the shared action hook: busy until settled, one request id for each intent, the result read
 // back from the server's answer and announced, and the page read again.
 import { useAction } from "@/ui/announce";
@@ -33,6 +34,19 @@ export function doneWords(r: ApiResult, done: string): string {
   return done;
 }
 
+/** A refusal that tells of a newer state of the request changes what the list shows, so the page is read again (DEC-248 clause 4):
+ *  412, the request is stale; 403, the rule names another person now; 404, the request is no longer this person's. */
+export const requestStateMoved = (r: Pick<ApiResult, "status">) => r.status === 412 || r.status === 403 || r.status === 404;
+
+/** For a waiting request, why no person can grant it now, else null. The rule names nobody, or it names the person who raised the
+ *  request. A request of an act kind that names its raiser is not such a request: the act's own rules decide (REQ-INB-04). */
+export function nobodyGrants(r: Pick<ApprovalRequest, "kind" | "state" | "granter" | "raised_by">): string | null {
+  if (r.state !== "pending") return null;
+  if (r.granter === null) return "Nobody can grant this request now, because the rule names no person. For example, the project has no approver. Withdraw the request, or ask the organization owner.";
+  if (r.granter === r.raised_by && !isActKind(r.kind)) return "Nobody can grant this request now. The rule names you, and you raised the request. Withdraw it.";
+  return null;
+}
+
 /** The subject as name and value lines: what the request is about, as the agent raised it. */
 const subjectLines = (s: Record<string, unknown>) =>
   Object.entries(s).map(([k, v]) => <li key={k}><code>{k}</code>: <code>{typeof v === "string" ? v : JSON.stringify(v)}</code></li>);
@@ -41,8 +55,11 @@ const subjectLines = (s: Record<string, unknown>) =>
 export function RequestList({ requests, list }: { requests: ApprovalRequest[]; list: "inbox" | "raised" }) {
   const { run, region, busy } = useAction({ lead: "Not done: " });
   if (requests.length === 0) return <p>{list === "inbox" ? "No request waits for you." : "You raised no request."}</p>;
-  // the inbox's primary action is the way in of the first waiting request: the grant control, or the link to the act's screen
-  const first = list === "inbox" ? requests.find((r) => r.state === "pending")?.id : undefined;
+  // a request that the organization owner raised: a holder does not grant it for the owner
+  const ownersOwn = (r: ApprovalRequest) => r.as_holder === true && r.holder_may_grant === false;
+  // the inbox's primary action is the way in of the first waiting request that this person can grant: the grant control, or the
+  // link to the act's screen
+  const first = list === "inbox" ? requests.find((r) => r.state === "pending" && !ownersOwn(r))?.id : undefined;
   const primary = (id: string) => (id === first ? PRIMARY : {});
   return (
     <div>
@@ -62,16 +79,18 @@ export function RequestList({ requests, list }: { requests: ApprovalRequest[]; l
             {list === "inbox" && waiting && isActKind(r.kind) && (act
               ? <>{" "}<a href={act} {...about} {...primary(r.id)}>Open the act&apos;s own screen</a></>
               : <p>The act&apos;s own screen is not available to you here.</p>)}
-            {list === "inbox" && waiting && !isActKind(r.kind) && <>{" "}
+            {list === "inbox" && waiting && !isActKind(r.kind) && !ownersOwn(r) && <>{" "}
               <button disabled={busy} {...about} {...primary(r.id)} onClick={() => void run({ url: `/api/v1/requests/${r.id}/grant`, body: {} },
-                (x) => doneWords(x, `Granted. ${r.if_granted}`))}>Grant this request</button></>}
-            {list === "inbox" && waiting && r.as_holder && <p>You act for the organization owner here. You grant this request for the owner. For a gate request, you record the owner&apos;s verdict on its own screen. The record names the owner and you. Only the owner declines the request.</p>}
+                (x) => doneWords(x, `Granted. ${r.if_granted}`), { refreshAfter: requestStateMoved })}>Grant this request</button></>}
+            {list === "inbox" && waiting && ownersOwn(r) && <p>The organization owner raised this request, so you cannot grant it for the owner. Only the owner withdraws it.</p>}
+            {list === "inbox" && waiting && r.as_holder && !ownersOwn(r) && <p>You act for the organization owner here. You grant this request for the owner. For a gate request, you record the owner&apos;s verdict on its own screen. The record names the owner and you. Only the owner declines the request.</p>}
             {list === "inbox" && waiting && !r.as_holder && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/decline`, body: {} },
-                (x) => doneWords(x, `Declined. ${r.if_declined}`))}>Decline this request</button></>}
+                (x) => doneWords(x, `Declined. ${r.if_declined}`), { refreshAfter: requestStateMoved })}>Decline this request</button></>}
             {list === "raised" && waiting && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/withdrawal`, body: {} },
                 (x) => doneWords(x, "The request is withdrawn."))}>Withdraw this request</button></>}
+            {list === "raised" && nobodyGrants(r) && <p>{nobodyGrants(r)}</p>}
             {r.state === "stale" && <p>Nobody can grant a stale request. The raiser raises a new request for the subject as it is now.</p>}
           </li>);
       })}</ul>

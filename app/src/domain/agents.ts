@@ -18,6 +18,10 @@ export const IDENTITY_PURPOSES = ["agent", "job"] as const;
 export type IdentityPurpose = (typeof IDENTITY_PURPOSES)[number];
 export const isIdentityPurpose = (v: unknown): v is IdentityPurpose =>
   typeof v === "string" && (IDENTITY_PURPOSES as readonly string[]).includes(v);
+/** What an identity is, in the lists of the Organization screen and in the result of a registration (DEC-248 clause 4). */
+export const IDENTITY_NAMES = { agent: "an agent account", job: "a job identity" } as const satisfies Record<IdentityPurpose, string>;
+/** The name for the purpose that the server gave. A purpose that agents.ts does not declare is said as unknown, never as a job. */
+export const identityName = (purpose: unknown): string => (isIdentityPurpose(purpose) ? IDENTITY_NAMES[purpose] : "an identity of unknown purpose");
 
 /** The kinds of an approval request (ADR-019 point 2; REQ-INB-02). The first four have an act of their own; the inbox links to that
  *  act's screen. The others get a grant record. `dangerous_merge` is the kind of revision v0.28 (REQ-INB-02, REQ-MERGE-01). */

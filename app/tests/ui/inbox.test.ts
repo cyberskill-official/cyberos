@@ -9,11 +9,11 @@ import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
-import { RequestList, actScreen, doneWords } from "@/app/inbox/RequestList";
+import { RequestList, actScreen, doneWords, nobodyGrants } from "@/app/inbox/RequestList";
 import { REQUEST_KIND_WORDS, REQUEST_STATE_WORDS } from "@/app/inbox/words";
 import { IDENTITY_PURPOSE_WORDS, IdentityRegister, identityBody, offersUnattended } from "@/app/admin/AdminActions";
 import { Frame } from "@/ui/Shell";
-import { IDENTITY_PURPOSES, REQUEST_KINDS, REQUEST_STATES, type RequestKind, type RequestState } from "@/domain/agents";
+import { IDENTITY_NAMES, IDENTITY_PURPOSES, identityName, REQUEST_KINDS, REQUEST_STATES, type RequestKind, type RequestState } from "@/domain/agents";
 import { noticeMessage } from "@/domain/notices";
 import type { ApprovalRequest } from "@/app/api/v1/requests/_inbox";
 
@@ -39,6 +39,9 @@ describe("the words are keyed by agents.ts (AC-91)", () => {
     expect(Object.keys(REQUEST_KIND_WORDS)).toEqual([...REQUEST_KINDS]);
     expect(Object.keys(REQUEST_STATE_WORDS)).toEqual([...REQUEST_STATES]);
     expect(Object.keys(IDENTITY_PURPOSE_WORDS)).toEqual([...IDENTITY_PURPOSES]);
+    expect(Object.keys(IDENTITY_NAMES)).toEqual([...IDENTITY_PURPOSES]);
+    expect(["agent", "job", "other", null, undefined].map(identityName)).toEqual(["an agent account", "a job identity",
+      "an identity of unknown purpose", "an identity of unknown purpose", "an identity of unknown purpose"]);
   });
 });
 
@@ -77,6 +80,29 @@ describe("the inbox: each request with its subject and both outcomes (REQ-INB-01
     expect(item(html, "open_choice")).toContain("Withdraw this request");
     expect(html).not.toMatch(/Grant this request|Decline this request/);
     expect(html).not.toContain("data-primary-action");
+  });
+  it("the raiser's list says when nobody can grant a waiting request: the rule names no person, or it names the raiser (T-AGT01-04, AGT-5)", () => {
+    const none = "Nobody can grant this request now, because the rule names no person.";
+    const own = "Nobody can grant this request now. The rule names you, and you raised the request.";
+    const html = render([request("open_choice", "pending", { granter: null }), request("refused_action"), request("spending", "granted", { granter: null }),
+      request("approved_text_change", "pending", { granter: "s1", raised_by: "s1" }), request("gate1", "pending", { granter: "s1", raised_by: "s1" }),
+      request("gate2", "pending", { granter: null })], "raised");
+    for (const k of ["open_choice", "gate2"]) expect(item(html, k)).toContain(none);
+    expect(item(html, "open_choice")).toContain("Withdraw this request");
+    expect(item(html, "approved_text_change")).toContain(own);
+    for (const k of ["refused_action", "spending", "gate1"]) expect(item(html, k)).not.toContain("Nobody can grant");
+    // a stale request has its own line
+    expect(nobodyGrants(request("open_choice", "stale", { granter: null }))).toBeNull();
+  });
+  it("a request that the organization owner raised: a holder gets no grant control and reads why; the next one is the primary action (T-AGT01-04, AGT-4)", () => {
+    const html = render([request("open_choice", "pending", { as_holder: true, holder_may_grant: false }), request("spending", "pending", { as_holder: true, holder_may_grant: true })]);
+    const owners = item(html, "open_choice"); const theirs = item(html, "spending");
+    expect(owners).toContain("The organization owner raised this request, so you cannot grant it for the owner.");
+    expect(owners).not.toMatch(/Grant this request|Decline this request|data-primary-action|You act for the organization owner here/);
+    expect(theirs).toContain("Grant this request");
+    expect(theirs).toContain('data-primary-action="true"');
+    expect(theirs).toContain("You act for the organization owner here.");
+    expect(theirs).not.toContain("Decline this request");
   });
   it("an empty list says so", () => {
     expect(render([])).toContain("No request waits for you.");

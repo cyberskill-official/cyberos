@@ -3,6 +3,8 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { REQUEST_KIND_WORDS } from "@/app/inbox/words";
+import { ACT_REQUEST_KINDS, IDENTITY_NAMES } from "@/domain/agents";
 
 const root = join(__dirname, "..", "..");
 const guide = readFileSync(join(root, "docs", "guide", "org-admin.md"), "utf8");
@@ -20,5 +22,28 @@ describe("org-admin guide describes the real controls (audit4-F054)", () => {
       expect(guide, `guide names ${control}`).toContain(`"${control}"`);
       expect(admin, `page has ${control}`).toContain(control);
     }
+  });
+});
+
+// T-AGT01-04 (REQ-AGT-01, REQ-AGT-02, REQ-INB-01 to REQ-INB-05): the owner's guide to agent accounts and the inbox, and the approver's
+// guide to granting, name only controls that exist, with the words of the screens.
+describe("the guides to agent accounts, the approval inbox and granting (T-AGT01-04)", () => {
+  const approver = readFileSync(join(root, "docs", "guide", "approver.md"), "utf8");
+  const section = (text: string, start: string) => { const i = text.indexOf(start); expect(i, start).toBeGreaterThan(-1); const end = text.indexOf("\n\n**", i + 2); return text.slice(i, end < 0 ? undefined : end); };
+  const accounts = section(guide, "**Agent accounts"); const inbox = section(guide, "**The approval inbox"); const granting = section(approver, "**Granting a request in the approval inbox");
+  it("each control and list that a section names is on the screen", () => {
+    const list = (src("inbox/RequestList.tsx") + src("inbox/page.tsx")).replace(/&apos;/g, "'");
+    for (const [text, names] of [[inbox, ["Waiting for you", "Raised by you", "Grant this request", "Decline this request", "Withdraw this request"]],
+      [granting, ["Waiting for you", "Grant this request", "Decline this request", "Open the act's own screen", "You act for the organization owner here"]]] as const)
+      for (const n of names) { expect(text).toContain(`"${n}"`); expect(list, n).toContain(n); }
+    const admin = src("admin/AdminActions.tsx") + src("admin/page.tsx");
+    for (const n of ["Agents and service identities", "Credential expires", "Register the identity", "Runs unattended, as a scheduled job", "Remove from project", "Remove", "Project roles", "An agent account"]) {
+      expect(accounts).toContain(`"${n}"`); expect(admin, n).toContain(n);
+    }
+    for (const n of Object.values(IDENTITY_NAMES)) expect(accounts).toContain(`"${n}"`);
+    for (const text of [inbox, granting]) expect(text).toContain('"Approval inbox" in the frame (`/inbox`)');
+  });
+  it("the approver's section names each kind that a project's approver grants, in the inbox's words", () => {
+    for (const k of [...ACT_REQUEST_KINDS, "approved_text_change", "open_choice", "refused_action"] as const) expect(granting, k).toContain(`"${REQUEST_KIND_WORDS[k]}"`);
   });
 });

@@ -21,6 +21,9 @@ export type ApprovalRequest = {
   /** Only in the inbox: true when the reader is a current GOD holder who sees the request because S grants it (D-083). The reader
    *  grants it for S, or makes the gate's own act for S, and does not decline it. */
   as_holder?: boolean;
+  /** Only in the inbox: true when the reader may grant the request for S (request_holder_may_grant, the rule that the guard of the
+   *  grant reads). It is false for an as_holder request that S raised, because S's own request is not granted for S. */
+  holder_may_grant?: boolean;
 };
 /** The inbox (the requests who_grants names the actor for, and for a current GOD holder the requests S grants other than a GOD act
  *  request) and the requests the actor raised. */
