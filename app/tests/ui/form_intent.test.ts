@@ -211,8 +211,21 @@ describe("a changed resend after a lost answer (AC-93)", () => {
     expect(refusalSentence(cut)).toBe(RESULT_UNKNOWN);
     const shownText = text(refusal(cut, "Not created: ")).replace(/&#x27;/g, "'");
     expect(shownText.startsWith(RESULT_UNKNOWN)).toBe(true);   // the lead "Not created" is not true here, so it is left out
-    expect(RESULT_UNKNOWN).toMatch(/press the button again/); expect(RESULT_UNKNOWN_RELOAD).not.toMatch(/press/);
+    expect(RESULT_UNKNOWN).toMatch(/press the button again/); expect(RESULT_UNKNOWN).not.toMatch(/reload/i); expect(RESULT_UNKNOWN_RELOAD).not.toMatch(/press/);
     expect(RESULT_UNKNOWN_RELOAD).toMatch(/reload the page/);
+  });
+  it("a 2xx answer with no readable body, for a form that keeps its id: the words ask only for another press, and that press sends the same id and gets the first answer (T-STATE02-10)", async () => {
+    const s = server(); const ids: string[] = []; let n = 0; let cut = true;
+    const send = intentSender(intentIds(() => `id-${++n}`), async (url: string, body?: unknown) => {
+      ids.push((body as { requestId: string }).requestId); const r = await s.fetcher(url, body);
+      if (!cut) return r;
+      cut = false; return { ok: true, status: 201, data: null };   // the server recorded the act, and its answer was cut
+    });
+    const press = () => send({ url: "/api/v1/projects", key: "project-create", body: { name: "A" } });
+    const shownWords = text(refusal(await press(), "Not created: ")).replace(/&#x27;/g, "'");
+    expect(shownWords).toBe("The server's answer did not arrive in full, so the result is not known; press the button again.");
+    expect(await press()).toEqual({ ok: true, status: 201, data: { n: 1 } });
+    expect(ids).toEqual(["id-1", "id-1"]); expect(s.made).toHaveLength(1);
   });
   it("a chain keeps its first step's id until its last step is answered (discovery: propose, then apply)", async () => {
     const s = server(); let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), s.fetcher);

@@ -57,9 +57,10 @@ export const ID_USED_AGAIN = "The server already answered your first request, an
 export function resultUnknown(r: { ok?: boolean; status?: number; data?: unknown } | null): boolean {
   return !!r && typeof r.status === "number" && r.status >= 200 && r.status < 300 && (r.data === null || r.data === undefined);
 }
-/** What the screen says on that result. It is screen text only: no approved text names this case. RESULT_UNKNOWN_RELOAD is for a
- *  place where a second press can send a new id (a stateful call, or a request already started), so it asks only for a reload. */
-export const RESULT_UNKNOWN = "The server's answer did not arrive in full, so the result is not known; press the button again, or reload the page to see the current state.";
+/** What the screen says on that result (spec REQ-UI-03 (7), AC-93; revision v0.40). RESULT_UNKNOWN is for a form whose next press
+ *  sends the same id: it asks only for that press, which gets the first answer. RESULT_UNKNOWN_RELOAD is for a call whose next press
+ *  can be a new request (a stateful call, a promise call such as a key save, the cancel of an AI request): it asks only for a reload. */
+export const RESULT_UNKNOWN = "The server's answer did not arrive in full, so the result is not known; press the button again.";
 export const RESULT_UNKNOWN_RELOAD = "The server's answer did not arrive in full, so the result is not known; reload the page to see the current state.";
 
 /** What happened and what to do, in one sentence; never the code. */

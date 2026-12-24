@@ -122,7 +122,8 @@ describe("AC-28 migration: dry-run, apply exactly that dry-run, rollback; failur
   it("apply is refused with another report digest or after the configuration changed; applying the fresh dry-run re-pins with the old generation kept as backup", async () => {
     let r = await dry("0.2.0");
     await expect(apply("0.2.0", "f".repeat(64))).rejects.toThrow(/changed since the dry-run/);
-    await setAdapterConfig(client(), project, { adapter: "speckit", enabled: true, declared: { version: "1.0.14.dev0" }, requestId: randomUUID() }, U.stephen, REG);
+    // off and on again: a save of the same settings makes no new generation (T-STATE02-09)
+    for (const enabled of [false, true]) await setAdapterConfig(client(), project, { adapter: "speckit", enabled, declared: { version: "1.0.14.dev0" }, requestId: randomUUID() }, U.stephen, REG);
     await expect(apply("0.2.0", r.report_sha256)).rejects.toThrow(/changed since the dry-run/);
     r = await dry("0.2.0");
     const g = (await cfg()).generation;

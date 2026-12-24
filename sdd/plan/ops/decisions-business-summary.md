@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-555)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-560)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 354 quy tắc, 6 bảo mật, 152 ghi nhận, 43 kỹ thuật nội bộ. 227 mục còn hiệu lực, 201 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 357 quy tắc, 6 bảo mật, 154 ghi nhận, 43 kỹ thuật nội bộ. 229 mục còn hiệu lực, 204 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3622,12 +3622,57 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-555 - Chạy đủ 70 lần ngay, trần 250 USD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (đến khi chạy xong)
+- Trạng thái: Đã xong (việc một lần)
 - Chuyện gì: Sau đợt chạy thử, câu hỏi đầu (16:26) nói sai rằng cả hai bộ quy tắc đều không đạt ở việc khó, và bạn chọn dừng. Câu hỏi sửa lại (16:30) nói đúng: việc dễ thì cả hai đều đạt; việc khó thì quy tắc cũ đạt, quy tắc mới không đạt; mỗi ô chỉ có một lần chạy. Lúc 16:37 bạn trả lời: "Chạy đủ luôn bây giờ đi". Câu trả lời này thay câu trả lời "dừng" dựa trên số liệu sai.
-- Đã quyết: Chạy đủ 70 lần mới ngay bây giờ (4 lần chạy thử không tính vào, vì bài chạy đủ cần đủ 7 việc mẫu cố định và thứ tự xáo trộn). Trần cứng 250 USD, tính cả 7,90 USD đã tiêu; ước tính khoảng 140 USD (60 tới 220 USD). Trước khi chạy, một agent mới làm phần việc mẫu T2, T3, T4, T6 và T7. Quy tắc mới vẫn giữ như đã duyệt trong lúc chạy.
+- Đã quyết: Chạy đủ 70 lần mới ngay bây giờ (4 lần chạy thử không tính vào, vì bài chạy đủ cần đủ 7 việc mẫu cố định và thứ tự xáo trộn). Trần cứng 250 USD, tính cả 7,90 USD đã tiêu; ước tính khoảng 140 USD (60 tới 220 USD). Trước khi chạy, một agent mới làm phần việc mẫu T2, T3, T4, T6 và T7. Quy tắc mới vẫn giữ như đã duyệt trong lúc chạy. Kết quả: Đã chạy đủ 70 lần, tốn 95,61 USD tính cả đợt chạy thử. Quy tắc cũ đạt 29 trên 35 lần, quy tắc mới đạt 33 trên 35; khác biệt này có thể là ngẫu nhiên, nên chưa kết luận được quy tắc nào tốt hơn, theo chiều nào cũng vậy. Khác biệt lớn nhất trong bảng là dòng "Not checked:" trong báo cáo (5 trên 5 lần với quy tắc mới, 0 trên 5 với quy tắc cũ, không kiểm định), dòng mà chỉ quy tắc mới yêu cầu; ở việc khó T5 và ở hai cách đếm phụ, quy tắc cũ đạt hơn một lần, và quy tắc cũ tốn ít tiền hơn. Quy tắc mới vẫn giữ, vì đã được duyệt và đang có hiệu lực, và bài chạy thử không cho lý do nào để đổi. Chi tiết trong sdd/records/evidence/agent-rules-trial-2026-12-23.md.
 - Rủi ro: tốn đến 250 USD hoặc phần hạn mức gói tương đương; máy bận hơn trong lúc làm SDD; khác biệt dưới khoảng 30 điểm phần trăm vẫn không thấy được.
 - Nếu muốn đổi: Ghi một DEC mới để dừng giữa chừng. Lợi: không tốn thêm. Hại: kết quả không đủ để kết luận.
-- Nên xem lại: có, khi chạy xong
+- Nên xem lại: không
+### DEC-556 - Bấm lại sau khi trang được đọc lại: sửa hai nút ghi trùng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (đã quyết, chưa xây xong)
+- Chuyện gì: Khi câu trả lời của máy chủ bị mất rồi trang được đọc lại, lần bấm sau là một yêu cầu mới. Có 8 nút gây nhầm: hai nút ghi trùng (lưu cấu hình công cụ ngoài, thêm tài liệu vào ngữ cảnh AI), ba nút có thể ghi việc ngược lại, ba nút có thể báo từ chối dù việc đã xong. Ngày 23/12, trong khoảng 20:19 đến 20:46 (không ghi giờ chính xác), bạn chọn "Sửa hai nút ghi trùng (Recommended)".
+- Đã quyết: Máy chủ thấy cấu hình hoặc tài liệu đã có thì trả lời bằng bản đã có và không ghi thêm. Văn bản nêu tên sáu nút còn lại là chấp nhận được. Bản sửa đổi v0.39 ghi văn bản; việc xây mới T-STATE02-09 là một PR nguy hiểm cần bạn duyệt.
+- Rủi ro: sáu nút vẫn có thể gây nhầm trong trường hợp hiếm; người dùng sửa bằng một lần bấm hoặc tải lại trang.
+- Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau. Lợi: sửa thêm các nút còn lại. Hại: việc lớn hơn vài lần.
+- Nên xem lại: không
+
+### DEC-557 - Từ chối ngay thêm hai trường hợp không có quyền
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (đã quyết, chưa xây xong)
+- Chuyện gì: Bản v0.38 cho phép từ chối ngay một yêu cầu không có quyền làm việc GOD, theo một danh sách đóng. Khi xây có thêm hai trường hợp: yêu cầu duyệt kèm một việc GOD không còn dùng được (mã đã từ chối ngay), và tài khoản agent có quyền GOD nhưng không có lệnh cho phép của người phụ trách (hiện chờ khoảng 0,8 giây và làm việc ghi khác chờ). Ngày 23/12, trong khoảng 20:19 đến 20:46 (không ghi giờ chính xác), bạn chọn "Thêm cả hai (Recommended)".
+- Đã quyết: Danh sách và văn bản nêu thêm hai trường hợp. Trường hợp đầu đã xây; việc xây mới T-OWNER01-04 làm trường hợp thứ hai, là một PR nguy hiểm cần bạn duyệt. Bản sửa đổi v0.39 ghi văn bản.
+- Rủi ro: một agent vừa được cấp lệnh cho phép đúng lúc đó có thể bị từ chối một lần và phải thử lại.
+- Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau. Lợi: danh sách ngắn hơn. Hại: các việc ghi lại phải chờ một yêu cầu không có quyền.
+- Nên xem lại: không
+
+### DEC-558 - Gate 1 duyệt bản sửa đổi v0.39
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.39 ghi hai câu trả lời của bạn tối 23/12 (DEC-556: hai nút không ghi trùng sau khi trang được đọc lại; DEC-557: từ chối ngay thêm hai trường hợp không có quyền) và quyết định về Quang (DEC-554, đã quyết, chưa kiểm tra lại trên GitHub). Review độc lập chạy qua ba bản, bản cuối 0 lỗi.
+- Đã quyết: Ngày 24/12 lúc 00:05, bạn duyệt Gate 1 trên commit 121abaf0d (chế độ một người), nên spec v0.48, plan v0.52 và tasks v0.53 có hiệu lực. Việc xây mới: T-STATE02-09 và T-OWNER01-04, mỗi việc là một PR nguy hiểm cần bạn duyệt.
+- Rủi ro: sáu nút vẫn có thể gây nhầm trong trường hợp hiếm; một agent vừa nhận lệnh cho phép có thể bị từ chối một lần; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-559 - Tải lại trang: màn hình chỉ mời bấm lại
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (đã quyết, chưa xây xong)
+- Chuyện gì: Khi câu trả lời của máy chủ bị mất, màn hình mời bấm lại hoặc tải lại trang. Tải lại trang làm biểu mẫu quên lần gửi đầu, nên 30 nút có thể ghi bản thứ hai nếu người dùng nhập lại và bấm. Văn bản đã duyệt hứa biểu mẫu giữ mã lần gửi cho tới khi có câu trả lời, nhưng mã chưa làm vậy. Ngày 24/12 lúc 00:05, bạn chọn "Chỉ mời bấm lại (Recommended)".
+- Đã quyết: Màn hình chỉ nói "hãy bấm lại", không mời tải lại trang. Văn bản ghi rằng tải lại trang kết thúc lần gửi, và sau khi tải lại thì người dùng xem bản đầu đã có chưa. Bản sửa đổi v0.40 ghi văn bản; việc xây là một câu trên màn hình và phép thử của nó.
+- Rủi ro: ai tự tải lại trang rồi bấm vẫn có thể ghi bản thứ hai (nặng nhất: một mục sửa ở lại mãi trong sổ GOD, một việc AI tốn thêm tiền); một lời hứa của văn bản đã duyệt được sửa.
+- Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau. Lợi: có thể cho trình duyệt nhớ lần gửi qua tải lại. Hại: đổi cơ chế chung của mọi biểu mẫu.
+- Nên xem lại: không
+
+### DEC-560 - Gate 1 duyệt bản sửa đổi v0.40
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.40 ghi câu trả lời của bạn lúc 00:05 ngày 24/12 về việc tải lại trang (DEC-559). Khi soạn, mình thấy thêm: rời màn hình cũng làm biểu mẫu quên lần gửi đầu, như tải lại trang; câu hỏi Gate 1 nói rõ điều này. Review độc lập chạy qua ba bản, bản cuối 0 lỗi.
+- Đã quyết: Ngày 24/12, trong khoảng 00:38 đến 01:21 (không ghi giờ chính xác), bạn duyệt Gate 1 trên commit ce1765208 (chế độ một người), nên spec v0.49 và tasks v0.54 có hiệu lực. Khi câu trả lời của máy chủ bị mất, màn hình chỉ mời bấm lại; các nút mà lần bấm sau có thể là một yêu cầu mới vẫn mời tải lại. Việc xây: T-STATE02-10, một câu trên màn hình, một ghi chú trong mã và phép thử; không đổi cơ sở dữ liệu.
+- Rủi ro: ai tải lại trang hoặc rời màn hình rồi bấm lại vẫn có thể ghi bản thứ hai; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
 ### Chi tiêu AI và runner
 
 Runner là máy chạy việc AI cho một tài khoản agent. Mỗi runner có hạn mức chi tiêu theo ngày và theo tháng, và có nút dừng.

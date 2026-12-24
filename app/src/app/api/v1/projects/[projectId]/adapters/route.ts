@@ -1,6 +1,7 @@
 // POST /api/v1/projects/:id/adapters {adapter, enabled, declared?, requestId} — the approver enables or disables an adapter from the
 // catalog for this project and declares the external-tool configuration; each change is a new generation carrying the server's probe
-// of the pinned contract against the declaration (T-ADAPT01-01/03; REQ-ADP-02/04; U-04). 201 (probe in the body, compatible or not) ·
+// of the pinned contract against the declaration (T-ADAPT01-01/03; REQ-ADP-02/04; U-04). 201 (probe in the body, compatible or not;
+// status `unchanged` and the newest generation when the settings are the same, T-STATE02-09) ·
 // 401 · 403 not the approver · 422 bad body or adapter outside the catalog.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

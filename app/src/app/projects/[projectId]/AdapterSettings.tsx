@@ -17,7 +17,7 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
   const [version, setVersion] = useState(c.declared?.version ?? "");
   const { run, busy, region } = useAction();   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const save = (enabled: boolean) => run({ url: `/api/v1/projects/${projectId}/adapters`, key: `adapter:${c.adapter}`, stateful: true, body: { adapter: c.adapter, enabled, declared: version ? { version } : {} } },
-    (r) => `Saved as settings version ${r.data.generation}${r.data.probe && !r.data.probe.compatible ? " — incompatible: projections stay disabled" : ""}.`, { lead: "Not saved: " });
+    (r) => `${r.data.status === "unchanged" ? `Nothing changed: these settings are already settings version ${r.data.generation}` : `Saved as settings version ${r.data.generation}`}${r.data.probe && !r.data.probe.compatible ? " — incompatible: projections stay disabled" : ""}.`, { lead: "Not saved: " });
   const migrate = (action: "dry_run" | "apply" | "rollback", toVersion?: string, reportSha256?: string) =>
     run({ url: `/api/v1/projects/${projectId}/adapters/migrations`, key: `adapter-migration:${c.adapter}:${action}`, body: { action, adapter: c.adapter, toVersion, reportSha256 } },
       (r) => action === "dry_run" ? <>Dry-run {r.data.status === "failed" ? "FAILED — nothing changes" : "recorded"} (report {sha(String(r.data.report_sha256))}).</> : action === "apply" ? `Now pinned to ${r.data.to_version} (backup: settings version ${r.data.backup_generation}).` : `Rolled back to ${r.data.to_version}.`,
@@ -36,7 +36,7 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
       {c.enabled && c.probe?.compatible && <div><small>Compatible with the declared configuration ({c.probe.declaredVersion}); supported {c.probe.supportedRange}.</small></div>}
       {isApprover && <div>
         <input aria-label={`Declared ${NAMES[c.adapter] ?? c.adapter} version`} value={version} onChange={(e) => setVersion(e.target.value)} placeholder="declared tool version" className="app-w-sm" />{" "}
-        <button disabled={busy} onClick={() => void save(true)}>{c.enabled ? "Save declaration (new settings version)" : `Enable ${NAMES[c.adapter] ?? c.adapter}`}</button>{" "}
+        <button disabled={busy} onClick={() => void save(true)}>{c.enabled ? "Save declaration" : `Enable ${NAMES[c.adapter] ?? c.adapter}`}</button>{" "}
         {c.enabled && <button disabled={busy} onClick={() => void save(false)}>Disable {NAMES[c.adapter] ?? c.adapter}</button>}
         {c.generation > 0 && others.map((o) => <button key={o.adapterVersion} disabled={busy} onClick={() => void migrate("dry_run", o.adapterVersion)}>Dry-run migration to {o.adapterVersion}</button>)}
         {last?.step === "dry_run" && last.from_version === c.adapter_version && <button disabled={busy} onClick={() => void migrate("apply", last.to_version, last.report_sha256)}>Apply dry-run to {last.to_version}</button>}

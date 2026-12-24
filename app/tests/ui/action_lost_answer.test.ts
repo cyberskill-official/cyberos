@@ -126,7 +126,7 @@ describe("a lost answer, then another answer, then the next press: one record (H
     faults.push("cut");
     const first = await create(t);
     expect(first).toMatchObject({ ok: false, status: 201, data: null });   // intentSender: no success for the screen
-    expect(shown()).toContain(RESULT_UNKNOWN);
+    expect(shown()).toBe(RESULT_UNKNOWN);   // another press only, no reload (T-STATE02-10)
     expect(shown()).not.toMatch(/could not be reached/);
     expect((await create(t))?.status).toBe(201);
     expect(await packages(t)).toBe(1);
@@ -140,6 +140,14 @@ describe("a lost answer, then another answer, then the next press: one record (H
     faults.push("cut");
     const plain = await render().send({ url: `/api/v1/projects/${state.project}/packages`, key: "package-create-2", body: { title: `${t} plain` } });
     expect(plain).not.toHaveProperty("reloadOnly");
+  });
+  it("run() of a stateful call and of a promise (a key save) whose body was cut: the reload words, no other press (T-STATE02-10)", async () => {
+    faults.push("cut");
+    await render().run({ url: `/api/v1/projects/${state.project}/packages`, key: "package-create", stateful: true, body: { title: `Cut run ${randomUUID().slice(0, 8)}` } }, "Package made.");
+    expect(shown()).toBe(RESULT_UNKNOWN_RELOAD);
+    h.slots = []; h.effects = [];   // a new area
+    await render().run(Promise.resolve({ ok: true, status: 201, data: null }), "Saved.");
+    expect(shown()).toBe(RESULT_UNKNOWN_RELOAD);
   });
   it("a success whose body was cut, then an edited form: the conflict and the reload words, one record (H-2)", async () => {
     const t = `Cut edited ${randomUUID().slice(0, 8)}`;

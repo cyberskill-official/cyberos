@@ -1,0 +1,41 @@
+commit tested: cbb301564a0ed03492e5a852dad925315a02a2c1
+date: 2026-12-24 (+07)
+database: throwaway local Supabase stack project_id cyberos-v37-throwaway, database service only, 127.0.0.1:58322, marked cyberos.throwaway in pg_db_role_setting
+server: PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+image: public.ecr.aws/supabase/postgres:17.12.0.006 sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 (gotrue v2.199.0 and storage-api v1.103.0 only make their schemas)
+migrations applied: 236 (0001..0236)
+supabase CLI: 3.5.0; OrbStack
+paths of this machine are replaced by <worktree>, <clone>, <scratch>; the database URL is not shown
+command: STAGING_DATABASE_URL=<127.0.0.1:58322> THROWAWAY_DATABASE=127.0.0.1:58322 npx --no-install vitest run --reporter=verbose <the test file of the function>
+method: each mutation replaces the function on the stack, the tests run, then the function of the migration is put back. A line with a cross is a test that failed
+----
+== propose_god_act: no early check of the direction token
+      Tests  3 failed | 40 passed | 2 skipped (45)
+ × tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function of the list refuses with no lock only the callers that the list names (revision v0.39: also an agent with no valid direction tok
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a directed agent with no direction token: refused at once behind a long writing function,
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in with nothing to change and a caller with no right wait for no long writing func
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+== propose_god_act: the locked block at its old place
+      Tests  3 failed | 40 passed | 2 skipped (45)
+ × tests/api/owner_handover.test.ts > AC-64 the checks with no lock (revision v0.38), in one session > the direction token is checked before the operation, the rule codes, the owner cause, the subject and its fingerprint, for each kind of holder (T-OWNER01-04)
+ × tests/api/owner_handover.test.ts > AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2) > each function of the list refuses with no lock only the callers that the list names (revision v0.39: also an agent with no valid direction tok
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a direction token that ends while the proposal waits for its locks: the check under the l
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+== propose_god_act: the early check does not read the state of the token
+      Tests  1 failed | 42 passed | 2 skipped (45)
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in with nothing to change and a caller with no right wait for no long writing func
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+== propose_god_act: the early check does not compare the identity
+      Tests  1 failed | 42 passed | 2 skipped (45)
+ × tests/api/owner_handover.test.ts > AC-64 the window's lock and the checks with no lock on two sessions (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > a sign-in with nothing to change and a caller with no right wait for no long writing func
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+== set_adapter_config: no adapter lock
+      Tests  1 failed | 9 passed (10)
+ × tests/identical_second_press.test.ts > AC-93 two identical copies in flight (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > the second save waits for the first and answers its generation
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+== select_context: no lock on the conversation
+      Tests  1 failed | 9 passed (10)
+ × tests/identical_second_press.test.ts > AC-93 two identical copies in flight (NOT RUN without STAGING_DATABASE_URL: PGlite has one session) > the second selection waits for the first and answers it
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+== no mutation
+      Tests  53 passed | 2 skipped (55)

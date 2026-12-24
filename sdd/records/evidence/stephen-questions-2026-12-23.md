@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-555)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-560)
 
-This file gives twenty-two questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label, then two questions after the pilot of the paid runs in two more calls (the first gave a wrong result for run 4; the second corrected it, and Stephen answered it in his own words). The times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives twenty-seven questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label, then two questions after the pilot of the paid runs in two more calls (the first gave a wrong result for run 4; the second corrected it, and Stephen answered it in his own words), then two questions in one more call: a second press after a new read of the page, and two more checks with no lock (shown 20:19:05 +07, which is 13:19:05 UTC on 2026-12-23; the exact time of the answer is not recorded: between 20:19 and 20:46 +07), then the Gate 1 question of revision v0.39 in one more call (shown 21:21:58 +07 on 2026-12-23, answered 00:05:37 +07 on 2026-12-24; the same call held a second question, on a full reload, DEC-559), then the Gate 1 question of revision v0.40 in one more call (shown 00:38:01 +07 on 2026-12-24; answered between 00:38 and 01:21 +07, exact time not recorded). The other times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -292,3 +292,68 @@ Options:
 - Chạy đủ, để sau: Chạy 70 lần sau khi SDD xong, trần cứng 250 USD. Lợi: có câu trả lời tốt nhất trong các lựa chọn. Hại: tốn khoảng 140 USD, và vẫn chỉ thấy khác biệt khoảng 30 điểm phần trăm trở lên.
 
 Answer (his own words): Chạy đủ luôn bây giờ đi
+
+## AskUserQuestion toolu_01CdhmJYFe4ykUSmqaqpGT6w: shown 20:19:05 +07 (13:19:05 UTC); answered between 20:19 and 20:46 +07, exact time not recorded
+
+### Question (Bấm lại): DEC-556
+
+Đôi khi mạng mất đúng lúc: máy chủ đã ghi việc của bạn nhưng bạn không thấy câu trả lời. Nếu trang được đọc lại rồi bạn bấm lần nữa, 8 nút vẫn có thể gây nhầm. Trường hợp này hiếm. (1) Hai nút ghi trùng: lưu cấu hình công cụ ngoài, và thêm tài liệu vào ngữ cảnh AI. Hậu quả: AI nhận một tài liệu hai lần và tốn tiền hơn, hoặc một lần xuất dữ liệu đang chạy bị hỏng. (2) Ba nút đổi sang việc ngược lại, ví dụ tạm dừng thành tiếp tục, nên bấm theo thói quen sẽ ghi việc ngược lại. (3) Ba nút báo từ chối dù việc đã xong, không có dữ liệu sai. Văn bản đã duyệt nói không được ghi hai lần và không nêu ngoại lệ. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Sửa hai nút ghi trùng (Recommended): Máy chủ thấy cấu hình hoặc tài liệu đã có thì trả lời bằng bản đã có, không ghi thêm. Văn bản ghi rõ nhóm 2 và 3 là chấp nhận được. Lợi: hết ghi trùng ở hai chỗ gây tốn tiền hoặc hỏng việc xuất, kể cả khi dùng máy khác; việc nhỏ. Hại: cần thêm một thay đổi cơ sở dữ liệu mà bạn phải duyệt; nhóm 2 và 3 vẫn có thể xảy ra, người dùng sửa bằng một lần bấm hoặc tải lại trang.
+- Sửa cả ba nhóm: Thêm vào cách trên: màn hình gửi kèm trạng thái mà người dùng đã thấy, máy chủ từ chối nếu trạng thái đã khác, và trả lời đúng khi việc đã xong. Lợi: văn bản không còn ngoại lệ nào. Hại: việc lớn gấp vài lần và làm chậm các việc khác, trong khi nhóm 2 và 3 không làm sai dữ liệu một cách âm thầm.
+- Chỉ ghi ngoại lệ vào văn bản: Không sửa mã, văn bản nêu tên 8 nút này. Lợi: không tốn công, không thêm rủi ro mới. Hại: hai nút ở nhóm 1 vẫn ghi trùng, nên AI có thể nhận một tài liệu hai lần cho tới khi có người gỡ bớt, và một lần xuất dữ liệu có thể hỏng.
+
+Answer: Sửa hai nút ghi trùng (Recommended)
+
+### Question (Từ chối ngay): DEC-557
+
+Bản v0.38 cho phép từ chối ngay một yêu cầu không có quyền làm việc GOD, để mọi người khác không phải chờ. Bạn đã duyệt một danh sách đóng các trường hợp này. Khi xây, có thêm hai trường hợp ngoài danh sách. (1) Yêu cầu duyệt kèm một việc GOD không còn dùng được: mã đã từ chối ngay, nhưng văn bản không nêu. (2) Một tài khoản agent có quyền GOD nhưng không có lệnh cho phép của người phụ trách mà lại đề xuất xoá dữ liệu: hiện nó chờ khoảng 0,8 giây rồi được mời thử lại, và trong lúc đó các việc ghi khác phải chờ. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Thêm cả hai (Recommended): Văn bản nêu thêm hai trường hợp, và mã từ chối ngay cả trường hợp 2. Lợi: không ai phải chờ vì một yêu cầu không có quyền, và agent nhận đúng lý do. Hại: người vừa được cấp quyền đúng lúc đó có thể bị từ chối một lần và phải thử lại, như các trường hợp bạn đã duyệt; thêm một thay đổi nhỏ của cơ sở dữ liệu mà bạn phải duyệt.
+- Giữ danh sách như cũ: Mã bỏ việc từ chối sớm ở trường hợp 1, và trường hợp 2 vẫn chờ. Lợi: danh sách ngắn hơn, ít ngoại lệ phải nhớ. Hại: mỗi yêu cầu như vậy làm các việc ghi khác chờ tới khoảng 1 giây và báo sai lý do; một agent cấu hình sai mà thử lại liên tục có thể làm chậm cả hệ thống.
+
+Answer: Thêm cả hai (Recommended)
+
+## AskUserQuestion toolu_01MJvWPkgPv6p7VpmckRqC6U: shown 21:21:58 +07 on 2026-12-23, answered 00:05:37 +07 on 2026-12-24 (14:21:58 and 17:05:37 UTC on 2026-12-23)
+
+### Question (Gate 1 v0.39): DEC-558
+
+Gate 1 cho bản sửa đổi v0.39 (gói tại commit 121abaf0dec4caab6b060918ba8da2392dbadf58; review độc lập: 0 lỗi cao, 0 trung bình, 0 nhỏ). Bản này ghi hai câu trả lời của bạn tối nay và quyết định về Quang. (1) Nếu mất câu trả lời rồi trang được đọc lại, bấm lại nút lưu cấu hình công cụ ngoài hoặc nút thêm tài liệu vào ngữ cảnh AI không tạo bản trùng: máy chủ trả lời bằng bản đã có. Văn bản nêu tên sáu nút còn lại là chấp nhận được: ba nút có thể ghi việc ngược lại, ba nút có thể báo từ chối dù việc đã xong. (2) Hai trường hợp được từ chối ngay, không làm ai chờ: yêu cầu duyệt kèm một việc GOD không còn dùng được (mã đã làm vậy), và tài khoản agent có quyền GOD nhưng không có lệnh cho phép của người phụ trách. (3) Văn bản ghi quyết định cho Quang làm chủ sở hữu tổ chức, cùng cấp với Ryan và Justin; việc đổi quyền trên GitHub chưa xong và chưa được kiểm tra lại. (4) Có hai việc xây mới, mỗi việc có một thay đổi cơ sở dữ liệu, nên cần bạn duyệt PR. Câu hỏi về việc tải lại trang là câu riêng, không thuộc gói này. Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: hết ghi trùng ở hai nút gây tốn tiền AI hoặc hỏng việc xuất; agent không có quyền không làm người khác chờ; văn bản ghi đúng quyết định về Quang. Hại: sáu nút vẫn có thể gây nhầm trong trường hợp hiếm; một agent vừa nhận lệnh cho phép đúng lúc đó có thể bị từ chối một lần và phải thử lại; có thêm hai PR nguy hiểm cần bạn duyệt.
+- Yêu cầu sửa: Lợi: bạn đổi hoặc bỏ một điểm trước khi xây. Hại: thêm một vòng soạn và review; hai việc xây phải chờ.
+- Từ chối: Lợi: văn bản giữ nguyên. Hại: văn bản vẫn trái với hai câu trả lời của bạn và với quyết định về Quang; hai nút vẫn có thể ghi trùng.
+
+Answer: Duyệt (Recommended)
+
+### Question (Tải lại): DEC-559
+
+Khi câu trả lời của máy chủ bị mất, màn hình nói: bấm lại, hoặc tải lại trang. Bấm lại thì an toàn, vì máy chủ trả lại câu trả lời đầu. Tải lại trang thì biểu mẫu quên lần gửi đầu, nên nếu người dùng nhập lại và bấm, 30 nút sẽ ghi thêm một bản thứ hai. Ví dụ: tạo bản nháp, gửi yêu cầu AI (tốn thêm tiền), xuất dữ liệu, và sửa một mục trong sổ GOD (mục sửa thứ hai ở lại mãi, vì sổ GOD không xoá được). Văn bản đã duyệt nói biểu mẫu giữ mã của lần gửi cho tới khi máy chủ trả lời, và không nêu trường hợp tải lại trang; mã hiện nay chưa làm đúng điều đó. Trường hợp này hiếm. Bạn muốn xử lý thế nào?
+
+Options:
+
+- Chỉ mời bấm lại (Recommended): Màn hình chỉ nói "hãy bấm lại", không mời tải lại trang, nên ai làm theo màn hình sẽ nhận câu trả lời đầu. Văn bản đã duyệt được sửa: tải lại trang kết thúc lần gửi, và sau khi tải lại thì xem bản đầu đã có chưa. Lợi: việc rất nhỏ (một câu trên màn hình), không đổi cơ sở dữ liệu. Hại: ai tự tải lại trang rồi bấm vẫn có thể ghi bản thứ hai; phải sửa một lời hứa trong văn bản đã duyệt.
+- Nhớ lần gửi qua tải lại: Trình duyệt giữ mã của lần gửi chưa có câu trả lời trong tab đó, đúng như văn bản đã duyệt. Lợi: hết bản thứ hai trong cùng tab; không sửa văn bản. Hại: đổi cơ chế chung của mọi biểu mẫu; nếu người dùng cố ý nhập nội dung khác sau khi tải lại, lần bấm đầu bị từ chối một lần và màn hình mời tải lại, rồi lần bấm sau mới ghi; không giúp khi dùng tab hay máy khác.
+- Chỉ sửa văn bản: Văn bản ghi rằng tải lại trang kết thúc lần gửi; màn hình giữ nguyên. Lợi: không tốn công. Hại: màn hình vẫn mời tải lại, nên bản thứ hai vẫn có thể xuất hiện, kể cả mục sửa ở lại mãi trong sổ GOD; phải sửa một lời hứa trong văn bản đã duyệt.
+
+Answer: Chỉ mời bấm lại (Recommended)
+
+## AskUserQuestion toolu_01AZFZyMBeqtprKHdFuL16hT: shown 00:38:01 +07 on 2026-12-24 (17:38:01 UTC on 2026-12-23); answered between 00:38 and 01:21 +07, exact time not recorded
+
+### Question (Gate 1 v0.40): DEC-560
+
+Gate 1 cho bản sửa đổi v0.40 (gói tại commit ce1765208e751f4affb03a463dcad8769c0c3692; review độc lập: 0 lỗi cao, 0 trung bình, 0 nhỏ). Bản này ghi câu trả lời của bạn lúc 00:05 về việc tải lại trang. (1) Khi câu trả lời của máy chủ bị mất, màn hình chỉ nói "hãy bấm lại", không mời tải lại trang; bấm lại thì máy chủ trả lại câu trả lời đầu. Các nút đổi một trạng thái theo điều màn hình đã đọc (bật/tắt, thêm hoặc bớt, cấp hoặc thu quyền, lưu cấu hình), nút lưu khoá và nút huỷ yêu cầu AI vẫn mời tải lại, như hôm nay, vì lần bấm sau của chúng có thể là một yêu cầu mới. (2) Điều mới bạn cần biết: không chỉ tải lại trang, mà rời màn hình (sang màn hình khác, chuyển giữa hai thẻ Write và Discover của bản nháp, hoặc đăng nhập lại) cũng làm biểu mẫu quên lần gửi đầu. Mã hôm nay đã như vậy. Văn bản chấp nhận cả hai: sau đó, bấm là một yêu cầu mới và có thể ghi bản thứ hai. Đổi giữa các thẻ Work, People and settings và Records của trang dự án, các thẻ của trang gói và của trang tổ chức, hoặc khi trang tự đọc lại dữ liệu, thì biểu mẫu không quên, trừ khi trang vẽ lại phần đó cho một trạng thái mới. (3) Việc xây là một câu trên màn hình, một ghi chú trong mã và phép thử; không đổi cơ sở dữ liệu. Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: màn hình không còn mời bước làm ghi bản thứ hai; văn bản nói đúng điều mã làm khi tải lại trang hoặc rời màn hình; việc xây rất nhỏ. Hại: ai tải lại trang hoặc rời màn hình rồi bấm lại vẫn có thể ghi bản thứ hai (nặng nhất: một mục sửa ở lại mãi trong sổ GOD, một việc AI tốn thêm tiền); một lời hứa của văn bản đã duyệt được thu hẹp.
+- Yêu cầu sửa: Lợi: bạn có thể đòi biểu mẫu nhớ lần gửi khi rời màn hình, hoặc đổi câu trên màn hình, trước khi xây. Hại: thêm một vòng soạn và review; nhớ lần gửi qua các màn hình là việc xây lớn hơn; việc xây phải chờ.
+- Từ chối: Lợi: văn bản giữ lời hứa cũ. Hại: văn bản vẫn trái với câu trả lời của bạn và với mã; màn hình vẫn mời tải lại trang, nên bản thứ hai vẫn có thể xuất hiện.
+
+Answer: Duyệt (Recommended)

@@ -125,6 +125,9 @@ export type OpenJob = { id: string; mine: boolean; view: JobView | null };
 /** One live context selection as the list shows it. */
 export type ContextSelection = { id: string; refType: string; refId: string; sha: string };
 
+/** The list with a selection that the server returned. The server can return one that exists (T-STATE02-09): it is listed once. */
+export const withSelection = (cur: ContextSelection[], x: ContextSelection): ContextSelection[] => (cur.some((y) => y.id === x.id) ? cur : [...cur, x]);
+
 /** Remove one selection. Not optimistic: the list changes only when the server removed it (AC-05: what is shown is what is
  *  sent), and it changes from the list as it is when the answer arrives, not as it was at the click, so two quick removals whose
  *  answers cross do not put the first one back (REC-AUDIT-005). The message depends on the answer alone. */
@@ -198,8 +201,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     s.begin();
     const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, key: "context-add", stateful: true, body: { refType, refId } });
     if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
-    const b = r.data as { selection_id: string; content_sha256: string };
-    setSelections((cur) => [...cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 }]); s.say(`Selected ${refType}:${refId} as context.`);
+    const b = r.data as { status: string; selection_id: string; content_sha256: string };
+    setSelections((cur) => withSelection(cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 })); s.say(b.status === "unchanged" ? `${refType}:${refId} is already in the context.` : `Selected ${refType}:${refId} as context.`);
   });
   // the route reads the request id from the query string (a DELETE has no body)
   const remove = (id: string) => guard(async () => {

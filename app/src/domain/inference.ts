@@ -16,8 +16,10 @@ export function requireRefType(v: unknown): RefType {
   return v;
 }
 
+/** Selects a reference as context. `unchanged`: the same reference with the same content is selected already, and `selection_id` is that
+ *  selection (T-STATE02-09). */
 export const selectContext = (db: SupabaseClient, a: { conversationId: string; refType: RefType; refId: string; actorId: string; requestId: string }) =>
-  call<{ status: "selected"; selection_id: string; content_sha256: string }>(db, "select_context", { p_conversation: a.conversationId, p_ref_type: a.refType, p_ref_id: a.refId, p_actor: a.actorId, p_request_id: a.requestId });
+  call<{ status: "selected" | "unchanged"; selection_id: string; content_sha256: string }>(db, "select_context", { p_conversation: a.conversationId, p_ref_type: a.refType, p_ref_id: a.refId, p_actor: a.actorId, p_request_id: a.requestId });
 export const deselectContext = (db: SupabaseClient, a: { selectionId: string; actorId: string; requestId: string }) =>
   call<{ status: "removed" }>(db, "deselect_context", { p_selection: a.selectionId, p_actor: a.actorId, p_request_id: a.requestId });
 

@@ -1,4 +1,5 @@
-// POST /api/v1/conversations/:id/context {refType, refId, requestId} — only this project's references (404 otherwise).
+// POST /api/v1/conversations/:id/context {refType, refId, requestId} — only this project's references (404 otherwise). 201;
+// status `unchanged` and the first selection when the same reference with the same content is selected already (T-STATE02-09).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireRefType, selectContext } from "@/domain/inference";

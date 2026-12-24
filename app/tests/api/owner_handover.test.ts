@@ -165,8 +165,17 @@ async function functions(): Promise<Fn[]> {
  *  export_snapshot, which writes nothing: its dynamic SQL is a read, so it takes only the maintenance half. */
 const NO_OWNER_LOCK = ["authorize_object_access", "connector_held_job", "export_snapshot", "own_upload", "resolve_paired_credential", "staged_attachment"];
 
-/** The functions that make a check with no lock before their first lock (tasks T-OWNER01-03, revision v0.38). This is the whole list. */
-const CHECK_BEFORE_LOCK = ["approve_god_act", "first_owner", "propose_god_act", "recover_owner", "set_maintenance"];
+/** The functions that make a check with no lock before their first lock, each with the codes that it refuses there (tasks T-OWNER01-03,
+ *  revisions v0.38 and v0.39). This is the whole list. An answer with nothing to change has no code. approve_god_act also refuses a
+ *  channel that names no used act, which reads no record; god_act_usable_codes refuses a used act that is not usable. */
+const CHECKS_BEFORE_LOCK: Record<string, string[]> = {
+  approve_god_act: ["channel:approval_needs_session", "god:not_act_party", "god_act_usable_codes"],
+  first_owner: [],
+  propose_god_act: ["god:direction_missing", "god:not_god_holder"],
+  recover_owner: [],
+  set_maintenance: ["core:not_owner"],
+};
+const CHECK_BEFORE_LOCK = Object.keys(CHECKS_BEFORE_LOCK);
 
 describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 point 2)", () => {
   it("the path reader finds a lock, a write or an owner read before the owner lock, also in one branch and through a helper", () => {
@@ -237,6 +246,18 @@ describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 p
     // if an agent holds GOD; it makes no act of the owner.)
     const g = callGraph(fns);
     expect(NO_OWNER_LOCK.filter((n) => reach(g, n).has("is_org_admin"))).toEqual([]);
+  });
+
+  it("each function of the list refuses with no lock only the callers that the list names (revision v0.39: also an agent with no valid direction token)", async () => {
+    const fns = await functions();
+    for (const [name, codes] of Object.entries(CHECKS_BEFORE_LOCK)) {
+      const src = fns.find((f) => f.name === name)!.src.replace(/--.*$/gm, "");
+      const lock = src.search(/lock table|owner_lock\(|maintenance_guard\(/); expect(lock, name).toBeGreaterThan(0);
+      expect([...new Set([...src.slice(0, lock).matchAll(/raise exception '[^']*?\[([\w:-]+)\]|\b(god_act_usable_codes)\(/g)].map((m) => m[1] ?? m[2]))].sort(), name).toEqual(codes);
+    }
+    // under the locks, propose_god_act makes the check of the direction token right after its check of a current GOD holder, so the two orders agree
+    const src = fns.find((f) => f.name === "propose_god_act")!.src.replace(/--.*$/gm, ""); const locked = src.slice(src.indexOf("owner_lock("));
+    expect([...locked.matchAll(/\[([\w:-]+)\]/g)].slice(0, 5).map((m) => m[1])).toEqual(["god:not_god_holder", "core:input_shape", "god:direction_missing", "god:direction_missing", "core:input_shape"]);
   });
 
   it("no function asks for the exclusive mode when it has the shared mode; each table lock of the owner has the exclusive mode just before it", async () => {
@@ -406,6 +427,29 @@ const WINDOW_ACTS: Record<string, (s: string, holder: string) => Promise<Call>> 
   "an approved act of set_maintenance": (_s, holder) => windowAct(holder),
   "an act of set_maintenance that applies at its proposal": (s) => unattendedWindow(s),
 };
+/** An agent identity that holds GOD and does not run unattended, its answerable person, and a direction token of that person. */
+async function directedAgent(s: string) {
+  const answers = await person("lock.answers"); const far = new Date(Date.now() + 86_400_000).toISOString();
+  const { identity_id: id } = (await q(sql("register_service_identity", 7), [`lock-${rid().slice(0, 8)}`, answers, false, far, hex(), s, rid()])).rows[0].r as { identity_id: string };
+  await q(sql("grant_god", 5), [id, "Standing statement: the test agent proposes acts that a person directs.", s, rid(), "session"]);
+  const token = async (session: string) => { const sha = hex(); const r = (await q(sql("create_direction_token", 6), [id, session, far, sha, answers, rid()])).rows[0].r as { token_id: string }; return { sha, id: r.token_id }; };
+  return { id, answers, token };
+}
+type Proposal = { op?: string; codes?: unknown; kind?: string; subject: string; args?: unknown; token?: string | null; session?: string | null; channel?: string };
+/** A proposal by `who`. Its subject fingerprint matches no record. */
+const proposal = (who: string, p: Proposal): Call => ({ what: `propose_god_act ${JSON.stringify({ ...p, subject: undefined })}`, sql: sql("propose_god_act", p.channel ? 11 : 10),
+  args: [p.op ?? "god_delete", JSON.stringify(p.codes ?? ["C-26"]), p.kind ?? "users", p.subject, "0".repeat(64), JSON.stringify(p.args ?? {}), p.token ?? null, p.session ?? null, who, rid(), ...(p.channel ? [p.channel] : [])] });
+const NO_DIRECTION = /^ERR_FORBIDDEN: \[god:direction_missing\] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session\.$/;
+/** Each proposal of a directed agent that names no valid direction token, with the answer (T-OWNER01-04). */
+async function undirected(s: string): Promise<{ call: Call; answer: RegExp }[]> {
+  const agent = await directedAgent(s); const valid = await agent.token("lock-1"); const ended = await agent.token("lock-1");
+  await q(sql("revoke_direction_token", 3), [ended.id, agent.answers, rid()]);
+  const other = await (await directedAgent(s)).token("lock-1");
+  const no = (p: Partial<Proposal>, answer = NO_DIRECTION) => ({ call: proposal(agent.id, { subject: s, ...p }), answer });
+  return [no({}), no({ channel: "agent" }), no({ op: "god_change", args: { p_fields: {} } }), no({ op: "set_maintenance", codes: ["core:not_owner"], kind: "installation" }), no({ op: "probe_of_no_file" }),
+    no({ token: valid.sha }), no({ session: "lock-1" }), no({ token: valid.sha, session: "lock-2" }), no({ token: other.sha, session: "lock-1" }), no({ token: hex(), session: "lock-1" }),
+    no({ token: ended.sha, session: "lock-1" }, /^ERR_FORBIDDEN: \[god:direction_missing\] .* Detail: the direction token is revoked$/)];
+}
 const signIn = (who: string): Call[] => [{ what: "recover_owner", sql: sql("recover_owner", 2), args: [who, rid()] },
   { what: "first_owner", sql: sql("first_owner", 3), args: [who, rid(), null] }];
 /** The approval of `a` by `who` on a channel that is no browser session, with the used act `used`. */
@@ -436,6 +480,7 @@ async function noWait(s: string, holder: string): Promise<{ call: Call; answer: 
     { call: windowCall(who, true), answer: /^ERR_FORBIDDEN: \[core:not_owner\]/ },
     ...approvals,
     { call: prop, answer: /^ERR_FORBIDDEN: \[god:not_god_holder\]/ },
+    ...await undirected(s),
     ...["agent", "paired"].map((ch) => ({ call: { ...prop, sql: sql("propose_god_act", 11), args: [...prop.args.slice(0, 9), rid(), ch] }, answer: /^ERR_FORBIDDEN: \[god:not_god_holder\]/ })),
   ];
 }
@@ -449,6 +494,24 @@ describe("AC-64 the checks with no lock (revision v0.38), in one session", () =>
       if (answer instanceof RegExp) await expect(run(call), call.what).rejects.toThrow(answer); else expect(await run(call), call.what).toEqual(answer);
     }
     expect(await world()).toEqual(before); expect(await stored()).toBe(n);
+  });
+  it("the direction token is checked before the operation, the rule codes, the owner cause, the subject and its fingerprint, for each kind of holder (T-OWNER01-04)", async () => {
+    const { s, holder } = await ownerAndHolder(); const agent = await directedAgent(s); const token = await agent.token("lock-1");
+    const unattended = (await unattendedWindow(s)).args[8] as string;
+    // each call fails one more check, which comes after the check of the direction token
+    const calls: [Partial<Proposal>, RegExp][] = [[{ op: "probe_of_no_file" }, /^ERR_UNPROCESSABLE: \[core:input_shape\] .*the operation probe_of_no_file is not one/],
+      [{ codes: [] }, /^ERR_UNPROCESSABLE: \[core:input_shape\] .*name every rule code/], [{ codes: ["god:statement_not_approved"] }, /^ERR_FORBIDDEN: \[god:statement_not_approved\]/],
+      [{ codes: ["god:god_record_append_only"] }, /^ERR_FORBIDDEN: \[god:god_record_append_only\]/], [{}, /\[god:not_owner\]/],
+      [{ subject: rid() }, /^ERR_NOT_FOUND: \[core:record_missing\]/], [{ subject: await person("lock.subject") }, /^ERR_STALE: \[god:subject_stale\]/]];
+    const A_TOKEN = { token: hex(), session: "lock-1" };
+    for (const [p, later] of calls) {
+      const by = (who: string, o: Partial<Proposal> = {}) => proposal(who, { subject: s, ...p, ...o });
+      await expect(run(by(agent.id)), by(agent.id).what).rejects.toThrow(NO_DIRECTION);
+      await expect(run(by(unattended, A_TOKEN))).rejects.toThrow(/^ERR_UNPROCESSABLE: \[core:input_shape\] .*this identity runs unattended/);
+      await expect(run(by(holder, A_TOKEN))).rejects.toThrow(/^ERR_UNPROCESSABLE: \[core:input_shape\] .*a person approves their own act/);
+      // with a valid direction, or with none for a holder who needs none, the other check answers as before
+      for (const c of [by(agent.id, { token: token.sha, session: "lock-1" }), by(unattended), by(holder)]) await expect(run(c), c.what).rejects.toThrow(later);
+    }
   });
   it("a bearer with a usable act who is no party to the act to approve is refused, and the act stays unused; the approver's own act is used", async () => {
     const { s, holder } = await ownerAndHolder(); const a = await CHANGES["a GOD change of the owner row"](s, holder);
@@ -640,6 +703,35 @@ describe.skipIf(!REMOTE)("AC-64 the window's lock and the checks with no lock on
       const r = await p; expect(r.ok).toBe(false);
       if (!r.ok) expect(fromPostgres(r.e)).toMatchObject({ code: "UNAVAILABLE", status: 503, reason: "core:request_in_progress" });
       expect(await run(c, second)).toEqual(done);
+    });
+  }, 180_000);
+
+  it("a directed agent with no direction token: refused at once behind a long writing function, and a write of another person does not wait; with a valid token the proposal waits as before", async () => {
+    const { s } = await ownerAndHolder(); const agent = await directedAgent(s); const token = await agent.token("lock-1");
+    await withSessions(state.db!, 3, async ([long, agents, writer]) => {
+      await long.query("begin"); await run(memberAct(), long);   // a write that does not end
+      await agents.query("set lock_timeout = '50ms'"); await writer.query("set lock_timeout = '50ms'");   // a wait for a lock ends as an error
+      const none = settle(proposal(agent.id, { subject: s }), agents); const write = settle(memberAct(), writer);
+      const r = await none; expect(r.ok).toBe(false); if (!r.ok) expect(r.e.message).toMatch(NO_DIRECTION);
+      expect(await write).toMatchObject({ ok: true, r: { draft_id: expect.any(String) } });
+      // the valid token: the proposal waits for the long write, a write of another person waits behind it, and the short wait ends
+      await agents.query("reset lock_timeout"); await writer.query("reset lock_timeout");
+      const directed = settle(proposal(agent.id, { subject: s, token: token.sha, session: "lock-1" }), agents);
+      await blockedOn(agents, long, "the proposal with a valid token to wait for the long write");
+      const late = settle(memberAct(), writer); await blockedOn(writer, agents, "the write to wait behind the proposal");
+      const d = await directed; expect(d.ok).toBe(false); if (!d.ok) expect(d.e.message).toMatch(BUSY);
+      expect(await late).toMatchObject({ ok: true });
+      await long.query("commit");
+    });
+  }, 180_000);
+  it("a direction token that ends while the proposal waits for its locks: the check under the locks refuses it, before the subject fingerprint", async () => {
+    const { s } = await ownerAndHolder(); const agent = await directedAgent(s); const token = await agent.token("lock-1"); const subject = await person("lock.subject");
+    await withSessions(state.db!, 2, async ([revoker, agents]) => {
+      await revoker.query("begin"); await revoker.query("lock table maintenance_windows in exclusive mode");   // the first lock of each write
+      expect(await run({ what: "revoke_direction_token", sql: sql("revoke_direction_token", 3), args: [token.id, agent.answers, rid()] }, revoker)).toMatchObject({ status: "revoked" });
+      const p = settle(proposal(agent.id, { subject, token: token.sha, session: "lock-1" }), agents); await blockedOn(agents, revoker, "the proposal to wait for the revocation");
+      await revoker.query("commit");
+      const r = await p; expect(r.ok).toBe(false); if (!r.ok) expect(r.e.message).toMatch(/^ERR_FORBIDDEN: \[god:direction_missing\] .* Detail: the direction token is revoked$/);
     });
   }, 180_000);
 
