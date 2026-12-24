@@ -23,6 +23,17 @@ export const IDENTITY_NAMES = { agent: "an agent account", job: "a job identity"
 /** The name for the purpose that the server gave. A purpose that agents.ts does not declare is said as unknown, never as a job. */
 export const identityName = (purpose: unknown): string => (isIdentityPurpose(purpose) ? IDENTITY_NAMES[purpose] : "an identity of unknown purpose");
 
+/** A current member of a project as project_members_json gives it (migration 0241). The fields after `email` are absent in the views
+ *  that do not use that function. `kind` is users.kind: `person`, or `service` for an identity. For a person, `name`, `purpose` and `not_current` are null. */
+export type ProjectMember = { user_id: string; email: string; is_approver?: boolean; kind?: string; name?: string | null; purpose?: string | null; not_current?: string | null };
+/** An agent account that a project can add now, as agent_accounts_to_add gives it (migration 0241). */
+export type AgentAccountChoice = { user_id: string; name: string; purpose: string; answerable_email: string | null };
+export const isAgentMember = (m: ProjectMember): boolean => m.kind !== undefined && m.kind !== "person";
+/** What the screens call a member: a person by the email address, an agent account by its registered name. */
+export const memberName = (m: ProjectMember): string => (isAgentMember(m) ? (m.name ?? m.email) : m.email);
+/** An agent account in a list of members: its name, what it is, and why the application refuses it now, if it does. */
+export const agentMemberText = (m: ProjectMember): string => `${memberName(m)} (${identityName(m.purpose)}${m.not_current ? `; ${m.not_current}` : ""})`;
+
 /** The kinds of an approval request (ADR-019 point 2; REQ-INB-02). The first four have an act of their own; the inbox links to that
  *  act's screen. The others get a grant record. `dangerous_merge` is the kind of revision v0.28 (REQ-INB-02, REQ-MERGE-01). */
 export const REQUEST_KINDS = ["gate1", "gate2", "acceptance", "god_act", "spending", "db_push", "tag_release",

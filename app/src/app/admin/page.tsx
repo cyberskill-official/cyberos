@@ -22,6 +22,7 @@ import type { PairedCredentialAdminRow } from "@/domain/pairing";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
+import type { AgentAccountChoice, ProjectMember } from "@/domain/agents";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
 import { TeamStatement } from "@/ui/TeamStatement";
 import { TERMS } from "@/ui/terms";
@@ -40,7 +41,7 @@ type View = {
   users: AdminUser[];
   identities: AdminIdentity[];
   projects: Array<{ project_id: string; name: string; approver: { user_id: string; email: string } | null; evidence_reviewer: { user_id: string; email: string } | null;
-    members: Array<{ user_id: string; email: string }>; team: TeamStatementView }>;   // team: 0129, higher-case packages by identifier only
+    members: ProjectMember[]; agent_accounts?: AgentAccountChoice[]; team: TeamStatementView }>;   // team: 0129, higher-case packages by identifier only
 };
 type RecoveryImport = { import_id: string; project: string; export_id: string; provenance: string; origin: string | null; complete: boolean;
   imported_by: string; created_at: string } & Pick<Imported, "records" | "events" | "attachments" | "actors">;
@@ -207,7 +208,7 @@ export default async function AdminPage(props?: AdminProps) {
           <section key={p.project_id}>
             <h3>{p.name}</h3>
             <ProjectRoles projectId={p.project_id} name={p.name} approverId={p.approver?.user_id ?? ""} reviewerId={p.evidence_reviewer?.user_id ?? ""}
-              users={v.users} members={p.members} team={p.team} viewerId={l.actorId} />
+              users={v.users} members={p.members} agentAccounts={p.agent_accounts} team={p.team} viewerId={l.actorId} />
             <TeamStatement view={{ ...p.team, approver: p.approver?.email ?? null, evidence_reviewer: p.evidence_reviewer?.email ?? null }} name={p.name}
               viewerApproves={!!p.approver && p.approver.user_id === l.actorId} />
           </section>))}

@@ -38,7 +38,7 @@ describe("a module named by a literal guards records and paths of that declared 
   it("each function reads or writes the kinds listed for it", () => {
     const all = new Map(functionsOf(read("supabase/schema.snapshot.sql")).map((f) => [f.name, f.body]));
     // the functions through which the gated part reaches a kind
-    const through: Record<string, string[]> = { is_member_here: ["is_current_member"], set_profile_enabled: ["expire_jobs", "settle_job_reservation"], resume_view: ["is_current_member"], org_admin_view: ["current_evidence_reviewer"] };
+    const through: Record<string, string[]> = { is_member_here: ["is_current_member"], set_profile_enabled: ["expire_jobs", "settle_job_reservation"], resume_view: ["is_current_member"], org_admin_view: ["current_evidence_reviewer", "project_members_json"] };
     for (const [name, kinds] of Object.entries(SQL)) {
       const text = [name, ...through[name]].map((n) => all.get(n) ?? "").join("\n");
       for (const kind of kinds) expect(new RegExp(`\\b${kind}\\b`).test(text), `${name}: ${kind}`).toBe(true);

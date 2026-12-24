@@ -2723,7 +2723,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (557 names, 571 signatures): final definitions after all migrations
+-- Functions (559 names, 573 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2991,6 +2991,21 @@ AS $function$
     from service_identities s where s.user_id = p_user and s.purpose = 'agent';
 $function$;
 GRANT EXECUTE ON FUNCTION public.agent_account_not_current_detail(p_user uuid) TO service_role;
+
+-- agent_accounts_to_add
+CREATE OR REPLACE FUNCTION public.agent_accounts_to_add(p_project uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', s.user_id, 'name', s.name, 'purpose', s.purpose,
+           'answerable_email', (select email from users where id = s.answerable_user_id)) order by s.name, s.user_id), '[]'::jsonb)
+    from service_identities s
+   where agent_account_current(s.user_id)   -- true only for the purpose agent, not retired, with a credential that works now
+     and not exists (select 1 from memberships m where m.project_id = p_project and m.user_id = s.user_id and m.effective_to is null)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.agent_accounts_to_add(p_project uuid)
 
 -- agent_has_runner
 CREATE OR REPLACE FUNCTION public.agent_has_runner(p_user uuid)
@@ -12235,8 +12250,8 @@ begin
                          'approver', (select jsonb_build_object('user_id', a.user_id, 'email', u.email) from approver_assignments a join users u on u.id = a.user_id
                                        where a.project_id = p.id and a.effective_to is null limit 1),
                          'evidence_reviewer', current_evidence_reviewer(p.id),
-                         'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email) order by u.email)
-                                     from memberships m join users u on u.id = m.user_id where m.project_id = p.id and m.effective_to is null), '[]'::jsonb),
+                         'members', project_members_json(p.id),
+                         'agent_accounts', agent_accounts_to_add(p.id),
                          -- 0129 (REQ-TEAM-09): the current members' case and each higher-case package by identifier and reason, never its title
                          'team', (select jsonb_build_object('counted', jsonb_array_length(c->'counted'), 'case', c->>'case',
                                     'full_separation_required', c->'full_separation_required',
@@ -12875,8 +12890,8 @@ AS $function$
 begin
   if not is_current_approver(p_project, p_actor) then if not god_set_aside_record('sdd:not_approver', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver.' using errcode = 'P0001'; end if; end if;
   return jsonb_build_object(
-    'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email, 'is_approver', is_current_approver(p_project, m.user_id)) order by u.email)
-                 from memberships m join users u on u.id = m.user_id where m.project_id = p_project and m.effective_to is null), '[]'::jsonb),
+    'members', project_members_json(p_project),
+    'agent_accounts', agent_accounts_to_add(p_project),
     'candidates', coalesce((select jsonb_agg(jsonb_build_object('user_id', u.id, 'email', u.email) order by u.email) from users u
                  where u.admitted_at is not null and not is_current_member(p_project, u.id)), '[]'::jsonb),
     'ai', coalesce((select jsonb_build_object('paused', s.ai_paused, 'reason', s.paused_reason, 'updated_at', s.updated_at,
@@ -12913,6 +12928,21 @@ begin
     where d.project_id = p_project group by d.id order by 4 desc;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.project_drafts(p_project uuid, p_actor uuid) TO service_role;
+
+-- project_members_json
+CREATE OR REPLACE FUNCTION public.project_members_json(p_project uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email, 'is_approver', is_current_approver(p_project, m.user_id),
+           'kind', u.kind, 'name', s.name, 'purpose', s.purpose, 'not_current', agent_account_not_current_detail(m.user_id))
+           order by u.kind = 'person' desc, coalesce(s.name, u.email), m.user_id), '[]'::jsonb)
+    from memberships m join users u on u.id = m.user_id left join service_identities s on s.user_id = m.user_id
+   where m.project_id = p_project and m.effective_to is null
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.project_members_json(p_project uuid)
 
 -- project_profiles_view
 CREATE OR REPLACE FUNCTION public.project_profiles_view(p_project uuid, p_actor uuid)
@@ -12998,7 +13028,7 @@ begin
     'is_approver', is_current_approver(p_project, p_actor),
     'is_god', is_current_god(p_actor, p_channel),
     'approver_id', (select user_id from approver_assignments where project_id = p_project and effective_to is null),
-    'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email) order by u.email) from memberships m join users u on u.id = m.user_id where m.project_id = p_project and m.effective_to is null), '[]'::jsonb),
+    'members', project_members_json(p_project),
     'drafts', coalesce((select jsonb_agg(jsonb_build_object('draft_id', draft_id, 'title', title, 'current_version', current_version, 'updated_at', updated_at)) from project_drafts(p_project, p_actor)), '[]'::jsonb),
     'conversations', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'draft_id', draft_id, 'intent', intent, 'status', status) order by created_at desc) from conversations where project_id = p_project), '[]'::jsonb),
     'packages', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'current_approved_revision', p.current_approved_revision, 'authorization', current_authorization(p.id),

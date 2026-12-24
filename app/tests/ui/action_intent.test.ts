@@ -104,6 +104,7 @@ const STATEFUL = [
   "app/admin/AdminActions.tsx `/api/v1/admin/modules/${id}`",
   "app/admin/AdminActions.tsx \"/api/v1/admin/entitlement/fetch\"",
   "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/approver`",
+  "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/members`",   // AddAgentAccount (REQ-AGT-02)
   "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/evidence-reviewer`",
   "app/admin/AdminActions.tsx `/api/v1/admin/projects/${projectId}/members/${m.user_id}`",
   "app/admin/AdminActions.tsx \"/api/v1/admin/maintenance\"",

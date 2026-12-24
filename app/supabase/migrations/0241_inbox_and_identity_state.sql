@@ -6,6 +6,11 @@
 --    requests and the inbox's Grant control call it. Before, a holder saw a Grant control and got notices for a request that S raised,
 --    and the guard refused each grant.
 -- 3. requests_view gives holder_may_grant beside as_holder. The request stays in the holder's inbox (REQ-INB-04).
+-- 4. project_members_json is the one list of a project's members for the screens. It says for each member whether it is a person or an
+--    agent account, and what the account is. org_admin_view, project_admin_view and project_view give it. Before, the screens showed an
+--    agent account as a member with an address.
+-- 5. agent_accounts_to_add is the one list of the agent accounts that a project can add. org_admin_view gives it to S for each project,
+--    and project_admin_view gives it to the project's approver (REQ-AGT-02). add_member makes its own checks, as before.
 -- Each body below is a copy of the body in the schema snapshot of migration 0238, with the change that the comment above it names.
 -- No table changes and no stored row changes.
 
@@ -134,7 +139,31 @@ AS $function$
                           from mine m where m.raised), '[]'::jsonb))
 $function$;
 
--- The change: the purpose of each identity.
+-- The current members of a project, for the screens. p_project's caller makes the check of the reader. For a person, purpose and
+-- not_current are null. For an agent account, name is its registered name, and not_current says why the application refuses it now.
+create function project_members_json(p_project uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email, 'is_approver', is_current_approver(p_project, m.user_id),
+           'kind', u.kind, 'name', s.name, 'purpose', s.purpose, 'not_current', agent_account_not_current_detail(m.user_id))
+           order by u.kind = 'person' desc, coalesce(s.name, u.email), m.user_id), '[]'::jsonb)
+    from memberships m join users u on u.id = m.user_id left join service_identities s on s.user_id = m.user_id
+   where m.project_id = p_project and m.effective_to is null
+$$;
+revoke all on function project_members_json(uuid) from public, anon, authenticated, service_role;
+
+-- The agent accounts that p_project can add now: current accounts with no membership here. The membership row decides, as in
+-- add_member. A job identity, an account that is retired or has no current credential, and an account in the project are not in it.
+create function agent_accounts_to_add(p_project uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', s.user_id, 'name', s.name, 'purpose', s.purpose,
+           'answerable_email', (select email from users where id = s.answerable_user_id)) order by s.name, s.user_id), '[]'::jsonb)
+    from service_identities s
+   where agent_account_current(s.user_id)   -- true only for the purpose agent, not retired, with a credential that works now
+     and not exists (select 1 from memberships m where m.project_id = p_project and m.user_id = s.user_id and m.effective_to is null)
+$$;
+revoke all on function agent_accounts_to_add(uuid) from public, anon, authenticated, service_role;
+
+-- The changes: the purpose of each identity, and for each project its members and the agent accounts that it can add.
 CREATE OR REPLACE FUNCTION public.org_admin_view(p_actor uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -181,12 +210,56 @@ begin
                          'approver', (select jsonb_build_object('user_id', a.user_id, 'email', u.email) from approver_assignments a join users u on u.id = a.user_id
                                        where a.project_id = p.id and a.effective_to is null limit 1),
                          'evidence_reviewer', current_evidence_reviewer(p.id),
-                         'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email) order by u.email)
-                                     from memberships m join users u on u.id = m.user_id where m.project_id = p.id and m.effective_to is null), '[]'::jsonb),
+                         'members', project_members_json(p.id),
+                         'agent_accounts', agent_accounts_to_add(p.id),
                          -- 0129 (REQ-TEAM-09): the current members' case and each higher-case package by identifier and reason, never its title
                          'team', (select jsonb_build_object('counted', jsonb_array_length(c->'counted'), 'case', c->>'case',
                                     'full_separation_required', c->'full_separation_required',
                                     'packages', coalesce((select jsonb_agg(e.h - 'title' order by e.n) from jsonb_array_elements(team_higher_packages(p.id)) with ordinality e(h, n)), '[]'::jsonb))
                                   from project_team_case(p.id) c))
                          order by p.created_at, p.id) from projects p), '[]'::jsonb) else '[]'::jsonb end);
+end $function$;
+
+-- The changes: the members, and the agent accounts that the project can add.
+CREATE OR REPLACE FUNCTION public.project_admin_view(p_project uuid, p_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not is_current_approver(p_project, p_actor) then if not god_set_aside_record('sdd:not_approver', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver.' using errcode = 'P0001'; end if; end if;
+  return jsonb_build_object(
+    'members', project_members_json(p_project),
+    'agent_accounts', agent_accounts_to_add(p_project),
+    'candidates', coalesce((select jsonb_agg(jsonb_build_object('user_id', u.id, 'email', u.email) order by u.email) from users u
+                 where u.admitted_at is not null and not is_current_member(p_project, u.id)), '[]'::jsonb),
+    'ai', coalesce((select jsonb_build_object('paused', s.ai_paused, 'reason', s.paused_reason, 'updated_at', s.updated_at,
+                 'updated_by', (select email from users where id = s.updated_by)) from project_settings s where s.project_id = p_project),
+                 jsonb_build_object('paused', false, 'reason', null, 'updated_at', null, 'updated_by', null)));
+end $function$;
+
+-- The change: the members.
+CREATE OR REPLACE FUNCTION public.project_view(p_project uuid, p_actor uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  return jsonb_build_object(
+    'project', (select jsonb_build_object('id', id, 'name', name) from projects where id = p_project),
+    'is_approver', is_current_approver(p_project, p_actor),
+    'is_god', is_current_god(p_actor, p_channel),
+    'approver_id', (select user_id from approver_assignments where project_id = p_project and effective_to is null),
+    'members', project_members_json(p_project),
+    'drafts', coalesce((select jsonb_agg(jsonb_build_object('draft_id', draft_id, 'title', title, 'current_version', current_version, 'updated_at', updated_at)) from project_drafts(p_project, p_actor)), '[]'::jsonb),
+    'conversations', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'draft_id', draft_id, 'intent', intent, 'status', status) order by created_at desc) from conversations where project_id = p_project), '[]'::jsonb),
+    'packages', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'current_approved_revision', p.current_approved_revision, 'authorization', current_authorization(p.id),
+                  'revisions', (select count(*) from package_revisions r where r.package_id = p.id),
+                  'override_count', ((select count(*) from overrides o join package_revisions r on r.id = o.subject_id and o.subject_kind = 'revision' where r.package_id = p.id) + (select count(*) from overrides o join submissions s2 on s2.id = o.subject_id and o.subject_kind = 'delivery' where s2.package_id = p.id)),
+                  'decision_override', (select decision_override(d.id) from decisions d where d.revision_id = p.current_approved_revision and d.gate = 1)) order by p.created_at) from packages p where p.project_id = p_project), '[]'::jsonb),
+    'override_count', (select count(*) from overrides where project_id = p_project),
+    'overrides', overrides_for_project(p_project));
 end $function$;

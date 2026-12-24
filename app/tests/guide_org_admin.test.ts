@@ -37,9 +37,12 @@ describe("the guides to agent accounts, the approval inbox and granting (T-AGT01
       [granting, ["Waiting for you", "Grant this request", "Decline this request", "Open the act's own screen", "You act for the organization owner here"]]] as const)
       for (const n of names) { expect(text).toContain(`"${n}"`); expect(list, n).toContain(n); }
     const admin = src("admin/AdminActions.tsx") + src("admin/page.tsx");
-    for (const n of ["Agents and service identities", "Credential expires", "Register the identity", "Runs unattended, as a scheduled job", "Remove from project", "Remove", "Project roles", "An agent account"]) {
+    for (const n of ["Agents and service identities", "Credential expires", "Register the identity", "Runs unattended, as a scheduled job", "Remove from project", "Remove", "Project roles", "An agent account", "Add an agent account", "Add this agent account"]) {
       expect(accounts).toContain(`"${n}"`); expect(admin, n).toContain(n);
     }
+    // the approver's bullet names the same control, and no guide sends a person to a direct request for this step
+    expect(approver).toContain('"Add an agent account"');
+    for (const text of [guide, approver]) { expect(text).not.toContain("/members`"); expect(text).not.toContain("@service.invalid"); }
     for (const n of Object.values(IDENTITY_NAMES)) expect(accounts).toContain(`"${n}"`);
     for (const text of [inbox, granting]) expect(text).toContain('"Approval inbox" in the frame (`/inbox`)');
   });
