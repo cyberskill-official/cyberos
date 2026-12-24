@@ -1,5 +1,5 @@
 import { arrange } from "@/ui/roles";
-import { admissionEndsNow, loadView, frameData, hiddenWhy, moduleStatesNow, offered } from "@/ui/load";
+import { admissionEndsNow, loadView, frameData, hiddenWhy, moduleStatesNow, offered, remoteMcpNow } from "@/ui/load";
 import { Term } from "@/ui/Term";
 import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
@@ -14,10 +14,11 @@ import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { DirectionTokenList } from "@/ui/DirectionTokens";
 import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
 import { ENTITLEMENT_REASON_TEXT, isEntitlementState, type EntitlementState } from "@/domain/entitlement";
-import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
+import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, ModuleSwitch, RemoteMcpSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { RevokeCredential } from "../connect/ConnectActions";
-import { SOURCE_TEXT, STATE_TEXT } from "../connect/text";
+import { REMOTE_MCP_OFF_NOTE, SOURCE_TEXT, STATE_TEXT } from "../connect/text";
 import type { PairedCredentialAdminRow } from "@/domain/pairing";
+import { REMOTE_MCP_OFF_STATEMENT, REMOTE_MCP_STATEMENT } from "@/domain/remoteMcp";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
@@ -111,6 +112,7 @@ export default async function AdminPage(props?: AdminProps) {
   // every paired credential by person and device (REQ-CH-03; migration 0174; T-CH01-02): the core's record, read on every tab as the others
   const pcv = await loadView<PairedCredentialAdminRow[]>("paired_credentials_admin_view", {});
   const credentials = "data" in pcv ? pcv.data : null;
+  const remoteMcp = await remoteMcpNow();   // S's switch of remote MCP (T-CH01-05); null when the read failed
   const or = await loadView<OwnerRecoveryView>("owner_recovery_view", {});
   const recovery = "data" in or ? or.data : null;
   const sv = ok(tabHref("projects")) ? await loadView<SeparationView>("separation_view", {}) : null;   // the setting as the server holds it (REQ-TEAM-07, REQ-TEAM-10)
@@ -172,6 +174,7 @@ export default async function AdminPage(props?: AdminProps) {
       <section id="paired-credentials">
         <Panel title="Paired credentials">
           <p>A paired credential lets a person&apos;s CLI or MCP client act with the rights of that person. It lasts 90 days or less. Revoke a credential that must not act. Its next request is then refused.</p>
+          {remoteMcp === "off" && credentials?.some((c) => c.source === "remote_mcp" && c.state === "valid") && <p>{REMOTE_MCP_OFF_NOTE}</p>}
           {!credentials ? <p>The paired credentials are unavailable right now.</p> : credentials.length === 0 ? <p>No person has a paired credential.</p> :
             <ul>{credentials.map((c) => <li key={c.id} data-credential-state={c.state}>{c.email}: <strong>{c.device_label}</strong> <small>through {SOURCE_TEXT[c.source]}</small>{" "}
               <span className="app-tag">{STATE_TEXT[c.state]}</span>{" "}
@@ -282,6 +285,15 @@ export default async function AdminPage(props?: AdminProps) {
         {sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>
           : <p>Not loaded. The seed is loaded once, by the organization owner, with the load script at handover; this page then shows it.</p>}
       </Panel>}
+      <section id="remote-mcp">
+        <Panel title="Remote MCP">
+          <p>{REMOTE_MCP_STATEMENT}</p>
+          <p>{REMOTE_MCP_OFF_STATEMENT}</p>
+          {remoteMcp === null ? <p>The state of remote MCP is unavailable right now; try again shortly.</p> : <>
+            <p>Remote MCP is <strong>{remoteMcp}</strong>.</p>
+            <RemoteMcpSwitch state={remoteMcp} /></>}
+        </Panel>
+      </section>
       <section id="owner-recovery">
         <Panel title="Owner recovery">
           {!recovery ? <p>The owner recovery state is unavailable right now.</p> : !recovery.pending

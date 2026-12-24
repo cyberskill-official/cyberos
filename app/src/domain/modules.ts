@@ -161,11 +161,16 @@ const CORE: ModuleEntry = {
     "/account",                                 // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
     "/inbox",                                   // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
     "/connect", "/connect/cli",                 // the person's paired credentials and the CLI's pairing approval (T-CH01-02)
+    "/connect/mcp",                             // the approval of a remote MCP client (T-CH01-05)
     "/runners"],                                // the runner screens: each runner's state, work and spending; work items (T-RUN01-02)
   operations: [
     "/auth/*",
     "/connect/authorize", "/connect/token",     // pairing: the authorization-code and token endpoints (ADR-017 points 2 and 5; T-CH01-02)
     "/connect/credentials/*",                   // the revocation of a paired credential by its person or S (T-CH01-02)
+    "/connect/mcp/register",                    // the registration of a remote MCP client (ADR-017 point 6; T-CH01-05)
+    "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/api/v1/mcp",   // the metadata of the MCP authorization flow (T-CH01-05)
+    "/api/v1/mcp",                              // remote MCP (REQ-CH-04; T-CH01-05)
+    "/api/v1/admin/remote-mcp",                 // S's switch of remote MCP (the Maintenance tab; T-CH01-05)
     "/api/v1/admin/users/*",            // admission and its end
     "/api/v1/admin/owner/*",            // the owner's handover and recovery
     "/api/v1/admin/god/*",              // GOD grants and revocations
@@ -197,6 +202,7 @@ const CORE: ModuleEntry = {
     "DELETE /api/v1/admin/users/[userId]/admission",                        // end_admission
     "PUT /api/v1/admin/modules/[module]",                                   // set_module_state
     "PUT /api/v1/admin/entitlement/fetch",                                  // set_entitlement_fetch (REQ-UPD-02; T-ENT01-03)
+    "PUT /api/v1/admin/remote-mcp",                                         // set_remote_mcp (REQ-CH-04; T-CH01-05)
     "POST /api/v1/requests/[requestId]/grant",                              // grant_request (ADR-019 point 3; T-AGT01-02)
     "POST /api/v1/requests/[requestId]/decline",                            // decline_request
     "POST /connect/authorize",                                              // approve_pairing (ADR-017 point 4; T-CH01-02)
@@ -229,6 +235,7 @@ const CORE: ModuleEntry = {
     "god_acts", "god_direction_tokens",            // GOD acts and the direction tokens of directed agents (migration 0148; ADR-016 point 3)
     "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
     "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
+    "mcp_clients",                                  // the registered remote MCP clients (migration mcp_clients; T-CH01-05)
     "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
     "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
     "entitlement_fetch_switches",                                // S's switch of the entitlement fetch (T-ENT01-03)

@@ -1,11 +1,12 @@
 import { offScreen } from "@/ui/ModuleOff";
-import { frameData, loadView } from "@/ui/load";
+import { frameData, loadView, remoteMcpNow } from "@/ui/load";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import type { PairedCredentialRow } from "@/domain/pairing";
 import { configuredAppOrigin } from "@/config/installation";
+import { REMOTE_MCP_ENDPOINT } from "@/domain/remoteMcp";
 import { RevokeCredential } from "./ConnectActions";
-import { SOURCE_TEXT, STATE_TEXT } from "./text";
+import { REMOTE_MCP_OFF_NOTE, SOURCE_TEXT, STATE_TEXT } from "./text";
 export const dynamic = "force-dynamic";
 
 // Connected devices (T-CH01-02; spec REQ-CH-03; ADR-017 points 2 and 5; plan §25; DEC-248 clauses 2 and 4): the person's paired
@@ -19,6 +20,9 @@ export default async function ConnectPage() {
   if ("error" in v) return <Gate state={v.error} />;
   const frame = await frameData();
   const rows = v.data;
+  // S's switch of remote MCP (T-CH01-05): while it is off, a valid remote MCP credential is refused, and the list says so
+  const remoteMcp = await remoteMcpNow();
+  const refusedNow = remoteMcp === "off" && rows.some((c) => c.source === "remote_mcp" && c.state === "valid");
   const here = configuredAppOrigin() ?? "<this installation's address>";
   return (
     <Shell frame={frame}>
@@ -27,7 +31,11 @@ export default async function ConnectPage() {
       <Panel title="Pair the CLI">
         <p data-shown-value="command">On the device, run <code>cyberos login {here}</code>. Your browser opens this installation; approve the pairing there.</p>
       </Panel>
+      {remoteMcp === "on" && <Panel title="Connect an MCP client">
+        <p>In the MCP client, add the address <code>{here}{REMOTE_MCP_ENDPOINT}</code>. Your browser opens this installation; approve the connection there.</p>
+      </Panel>}
       <Panel title="Your paired credentials" id="paired-credentials">
+        {refusedNow && <p>{REMOTE_MCP_OFF_NOTE}</p>}
         {rows.length === 0 ? <p>You have no paired credential.</p> : <ul>{rows.map((c) => (
           <li key={c.id} data-credential-state={c.state}>
             <strong>{c.device_label}</strong> <small>through {SOURCE_TEXT[c.source]}</small>{" "}

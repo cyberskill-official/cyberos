@@ -1002,6 +1002,9 @@ export const GOD_OPERATIONS = {
   set_module_state: { fn: "set_module_state", subjectKind: "installation", idArg: null, change: "none",
     effect: "Switches the module named below on or off on the installation, as given.",
     undo: "It is not undone by this act: it is switched the other way, as a new record; this one stays." },
+  set_remote_mcp: { fn: "set_remote_mcp", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Turns remote MCP on or off for the installation, as given. While it is on, MCP clients on other machines reach the installation at a public address.",
+    undo: "It is not undone by this act: it is turned the other way, as a new record; this one stays." },
   set_notice_setting: { fn: "set_notice_setting", subjectKind: "users", idArg: null, change: "none",
     effect: "Turns the email notices of the person or identity named as the subject on or off, as given.",
     undo: "It is not undone by this act: it is turned the other way, as a new record; this one stays." },
@@ -1191,6 +1194,7 @@ export const GOD_RECORD_KIND_NAMES = {
   service_credentials: "agent credentials",
   paired_credentials: "paired credentials",
   pairing_authorizations: "approved pairings",
+  mcp_clients: "registered MCP clients",
   approval_requests: "approval requests",
   request_grants: "grants and declines of approval requests",
   service_identities: "agent identities",
@@ -1317,7 +1321,8 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *    point 2; revision v0.29, DEC-429).
  *  - the read-only functions.
  *  - the sign-in functions. Each acts only for the person who signs in.
- *  - the functions that take no actor: pair_device, cloud_claim, cloud_fail, cloud_result and record_object_mirror. The key module
+ *  - the functions that take no actor: pair_device, cloud_claim, cloud_fail, cloud_result, record_object_mirror and
+ *    register_mcp_client (a client registers before a person signs in; it gives no access; T-CH01-05). The key module
  *    declares its two in keys.ts, as KEY_FUNCTIONS_WITHOUT_ACTOR. Thus only the key module and the sender name its secret function
  *    (REQ-KEY-08).
  *  - the connector functions, the device-token and the p_actor overloads alike.
@@ -1345,9 +1350,11 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "resume_view", "revision_projections", "revision_view", "run_candidates", "separation_view", "staged_attachment",
     "trace_label_names", "trace_revision", "verify_handoff",
     // the runner contract's reads and the API reader's write check (T-RUN01-01)
-    "runners_view", "work_items_view", "work_item_view", "runner_write_check"],
+    "runners_view", "work_items_view", "work_item_view", "runner_write_check",
+    // S's switch of remote MCP and one registered client (T-CH01-05)
+    "remote_mcp_state", "mcp_client"],
   signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
-  noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
+  noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror", "register_mcp_client"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
   credential: ["resolve_service_credential", "resolve_paired_credential", "redeem_pairing_code"],
   job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],

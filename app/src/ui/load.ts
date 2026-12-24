@@ -3,6 +3,7 @@ import { cache } from "react";
 import { currentUserId, transitionClient } from "@/db/server";
 import { leadingErrTag } from "@/domain/errors";
 import { readAdmissionEnds } from "@/domain/membership";
+import { remoteMcpStateOrNull } from "@/domain/remoteMcp";
 import { MODULES, PART_OPERATIONS, hiddenWhy, moduleOf, moduleStates, offeredIn, switchableIds, type Hidden, type ModuleStates } from "@/domain/modules";
 import { projectRoles, type RoleId } from "@/ui/roles";
 import { turnCount, type QueueView } from "@/ui/steps";
@@ -156,6 +157,9 @@ export async function aiOn(projectId: string): Promise<boolean> {
     return discoveryAiState(settings as { ai_paused: boolean; paused_reason: string | null } | null, pf.data.profiles).available;
   } catch { return true; }
 }
+
+/** S's switch of remote MCP for a screen (T-CH01-05), read once per request: null when the read failed, which a screen shows as such. */
+export const remoteMcpNow = cache(() => remoteMcpStateOrNull(transitionClient()));
 
 /** The admission-ended decisions for S's screens (REC-AUDIT-006 DB1-9): null when the read failed. */
 export const admissionEndsNow = cache(async () => readAdmissionEnds(transitionClient()));

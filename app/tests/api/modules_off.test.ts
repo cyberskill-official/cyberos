@@ -80,7 +80,8 @@ describe("the route files", () => {
     // of T-CH01-02 is the core's: its client proves itself by the code and the PKCE verifier)
     for (const p of SIGN_IN_BY.none) expect(ROUTES.some((r) => pathMatches(p, r.pattern)), p).toBe(true);
     for (const r of ROUTES.filter((x) => noSignIn(x.pattern))) expect(r.src, r.pattern).not.toMatch(/\bactor\(\)|bearer\(req\)|connectorCaller\(req\)/);
-    expect(ROUTES.filter((x) => noSignIn(x.pattern)).map((x) => x.pattern).sort()).toEqual(["/api/v1/connector/pair", "/connect/token"]);
+    expect(ROUTES.filter((x) => noSignIn(x.pattern)).map((x) => x.pattern).sort()).toEqual(["/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/api/v1/mcp",
+      "/api/v1/connector/pair", "/connect/mcp/register", "/connect/token"]);
     expect(readdirSync(SIGN_IN_FLOW).length).toBeGreaterThan(0);
   });
 });

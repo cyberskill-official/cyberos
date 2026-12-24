@@ -512,12 +512,14 @@ const EXCEPTED: Case[] = [
     return ["select_project_profile", { p_project: p, p_profile: c.request.p_profile, p_selected: true, p_default: true, ...F.S, ...F.id() }];
   }],
   ["set_entitlement_fetch", async () => ["set_entitlement_fetch", await F.fetchSwitch()]],   // no exception: it takes no lock, so its second copy waits at the insert
+  ["set_remote_mcp", async () => ["set_remote_mcp", { p_state: "on", ...F.S, ...F.id() }]],   // no exception: it looks again after its lock (migration mcp_clients)
   ["withdraw_request", async () => { const c = await F.asked(); return ["withdraw_request", { p_request: c.request, p_actor: c.user, ...F.id() }]; }],
   ["decline_request", async () => { const c = await F.asked(); return ["decline_request", { p_request: c.request, ...F.S, ...F.id() }]; }],
 ];
 /** What a case leaves that the next one must not see: a setting of the whole installation goes back. */
 async function restore(fn: string) {
   if (fn === "set_full_separation") await F.byOwner("set_full_separation", { p_required: false });
+  if (fn === "set_remote_mcp") await F.byOwner("set_remote_mcp", { p_state: "off" });
   if (fn === "set_module_state") await F.byOwner("set_module_state", { p_module: "evolve", p_state: "on" });
 }
 /** The number of rows and a sum of the row hashes of each table of the application, as one session reads them. */

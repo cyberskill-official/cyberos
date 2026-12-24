@@ -27,6 +27,7 @@ import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { isApprovalRoute, isExportRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { entitlementMessage, isEntitlementState } from "@/domain/entitlement";
 import { resolvePairedCredential, secretDigest } from "@/domain/pairing";
+import { originOf, REMOTE_MCP_ENDPOINT, requireRemoteMcpOn, resourceMetadataUrl } from "@/domain/remoteMcp";
 import { jobGate } from "./_jobGate";
 import { refusalWords } from "../../../connector/refusal.ts";
 
@@ -37,13 +38,15 @@ import { refusalWords } from "../../../connector/refusal.ts";
  *  tests/api/modules_off.test.ts checks these against the route files: a route that never calls actor() is listed here. */
 export const SIGN_IN_BY: { device: readonly string[]; none: readonly string[] } = {
   device: ["/api/v1/connector/claim", "/api/v1/connector/jobs/*"],
-  none: ["/api/v1/connector/pair", "/connect/token"],   // the token endpoint of the paired credential: its one-time code proves the approval (T-CH01-02)
+  none: ["/api/v1/connector/pair", "/connect/token",   // the token endpoint of the paired credential: its one-time code proves the approval (T-CH01-02)
+    // the start of the MCP authorization flow, before any person signs in: the metadata and a client's registration (T-CH01-05)
+    "/connect/mcp/register", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/api/v1/mcp"],
 };
 
 /** The request's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. `bearer` is set
  *  when the actor was signed in by a bearer: `agent` for a service identity's credential (REQ-GOD-02), `paired` for a person's
  *  paired credential (REQ-CH-03; bearerActor below). */
-const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session">; pairedDigest?: string }>();
+const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session">; pairedDigest?: string; mcpAuthorization?: string }>();
 
 export async function actor(): Promise<string> {
   const store = signedIn.getStore();
@@ -61,6 +64,10 @@ export const actorIsBearer = (): boolean => signedIn.getStore()?.bearer !== unde
  *  route compares it, so that a bearer revokes only the credential that signs the request (T-CH01-02). The credential itself
  *  is never kept. */
 export const signingPairedDigest = (): string | null => signedIn.getStore()?.pairedDigest ?? null;
+
+/** The Authorization header of a request to the endpoint of remote MCP, else null (T-CH01-05). The endpoint gives it to the route of a
+ *  tool, which signs the caller in again. It is kept only on that path and only while the request runs. */
+export const mcpAuthorization = (): string | null => signedIn.getStore()?.mcpAuthorization ?? null;
 
 /** The one bearer on the request (`Authorization: Bearer <value>`), else null. The reader reads it once and tells its kind by its
  *  prefix (ADR-017 point 1): `cyos_svc_` a service identity's credential, `cyos_pat_` a paired credential. Any other value is the
@@ -140,6 +147,26 @@ async function bearerActor(req: Request): Promise<boolean> {
   return true;
 }
 
+/** The reader's checks of the endpoint of remote MCP, before any sign-in (T-CH01-05; ADR-017 point 6; REQ-CH-04). While S's switch is
+ *  off, every request gets 403 `[channel:remote_mcp_off]`, whatever it carries. A request that a page of another site sends gets 403
+ *  `[channel:foreign_origin]` (the transport's rule on Origin). */
+async function remoteMcpGuard(req: Request): Promise<void> {
+  if (servedPath(req.url) !== REMOTE_MCP_ENDPOINT) return;
+  await requireRemoteMcpOn(transitionClient());
+  const from = req.headers.get("origin");
+  if (from !== null && from !== originOf(req)) throw new DomainError("FORBIDDEN", channelRefusal("foreign_origin"));
+  const store = signedIn.getStore();
+  if (store) store.mcpAuthorization = req.headers.get("authorization") ?? undefined;   // bearerActor removes it from the request
+}
+/** The headers of the endpoint's answers: no cache keeps one, and a 401 names the address of the endpoint's metadata, where a client
+ *  starts the authorization flow (RFC 9728 section 5.1). */
+function remoteMcpHeaders(req: Request, res: NextResponse): NextResponse {
+  if (servedPath(req.url) !== REMOTE_MCP_ENDPOINT) return res;
+  res.headers.set("cache-control", "no-store");
+  if (res.status === 401) res.headers.set("www-authenticate", `Bearer resource_metadata="${resourceMetadataUrl(originOf(req))}"`);
+  return res;
+}
+
 /** The routes that a runner's agent account writes to in every state of its runner (T-RUN01-01; ADR-019 point 4, revisions v0.30
  *  and v0.33). There are two routes: the spending report and the heartbeat. The spending report records what the runner spent.
  *  The caps count that amount, or CyberOS records the report as refused (REQ-RUN-04). The answer of the report carries the
@@ -177,6 +204,9 @@ async function runnerWriteGuard(req: Request): Promise<void> {
   if (!actorIsService() || !WRITE_METHODS.has(req.method)) return;
   const path = servedPath(req.url);
   if (RUNNER_CHECK_EXEMPT.some((p) => pathMatches(p, path))) return;
+  // remote MCP carries each message in a POST and writes nothing itself. A tool's own route makes this check for its own method,
+  // so a tool gets exactly the checks of its route (REQ-CH-02; T-CH01-05)
+  if (path === REMOTE_MCP_ENDPOINT) return;
   const { data, error } = await transitionClient().rpc("runner_write_check", { p_actor: await actor() });
   if (error) throw fromPostgres(error);
   const check = data as { runner: string | null; may_write: boolean; refusal: string | null } | null;
@@ -251,7 +281,7 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
  *  carries it to the database (app/src/db/channel.ts). Every database call of a write request also carries the hash of its
  *  inputs, which replay compares (app/src/db/requestHash.ts; migration 0230). */
 export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<NextResponse> {
-  return runWithChannel("session", () => runWithRequestHash(req, () => signedIn.run({}, async () => { await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); }))).catch((e: unknown) => {
+  return runWithChannel("session", () => runWithRequestHash(req, () => signedIn.run({}, async () => { await remoteMcpGuard(req); await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); }))).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       const reason = e.reason ? { reason: e.reason } : {};   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
@@ -267,7 +297,7 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
     // the address without the flow's parameters (REQ-CH-08); the bearer's header is never logged and was removed by bearerActor
     console.error(`internal error: ${req.method} ${loggableUrl(req.url)}`, e);
     return NextResponse.json({ error: "INTERNAL" }, { status: 500 });
-  });
+  }).then((res) => remoteMcpHeaders(req, res));
 }
 
 /** A connector route's refusal in the words a workstation installed before migration 0156 reads (review of 29e77c747, M2): the
