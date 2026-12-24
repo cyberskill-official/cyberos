@@ -702,7 +702,7 @@ A GOD act may set the switch's refusal aside under §24 (ADR-016); it then appea
 
 **Environments (P; each needs its own authorization).** Tests on PGlite and the staging branch with synthetic people; remote MCP is tested on staging only with S's switch on for the test.
 
-**Residual risks (baseline v0.8 R-57, R-58).** An agent with a person's paired credential acts with that person's rights when led by hostile text (R-57), limited by expiry, revocation and approvals never being tools. Remote MCP is a public surface where S turns it on (R-58). (Revision v0.43) Its registration needs no sign-in and gives no access; at most 200 clients with no pairing are kept, each for at most 24 hours (ADR-017 point 6), so registrations cannot grow without limit or stop the backup. While the limit is full, a new honest client is refused until the oldest unpaired client is removed, at most 24 hours.
+**Residual risks (baseline v0.8 R-57, R-58).** An agent with a person's paired credential acts with that person's rights when led by hostile text (R-57), limited by expiry, revocation and approvals never being tools. Remote MCP is a public surface where S turns it on (R-58). (Revision v0.43) Its registration needs no sign-in and gives no access. It stores nothing: a client's row is written only when a person approves its pairing (ADR-017 point 6). So registrations cannot fill a table or stop the backup, and no party can keep a new client out. The client id is checked at each use, and each pairing still needs a person's approval.
 
 ## 26. Module-improvement notes (revision v0.27; DEC-379, DEC-380, baseline v0.8 D-069)
 
@@ -712,7 +712,7 @@ A GOD act may set the switch's refusal aside under §24 (ADR-016); it then appea
 
 **Planned migrations (P).** `improvement_notes.sql`.
 
-**Residual risk (R-60).** Text the scan and the rule do not recognise can be sent by the person who sends it.
+**Residual risk (R-60).** Text the scan and the rule do not recognise can be sent by the person who sends it. (Revision v0.43) A program that holds a paired or agent credential can read a note or its preview and copy the text out itself; no person sees it first, and the installation cannot stop that. The send rule (REQ-NOTE-02, DEC-572) keeps only the sent record and the issue link to the person's session.
 
 ## 27. Entitlement and the outbound requests (revision v0.27; DEC-374, DEC-379, DEC-380, baseline v0.8 D-070, D-071)
 
@@ -734,7 +734,7 @@ A GOD act may set the switch's refusal aside under §24 (ADR-016); it then appea
 
 **What exists.** `sdd/tools/sdd_init.py` has `init` (a new repository) and `adopt` (an existing one), `configure` and `verify`; `sdd/tools/kit.py` has `install`, `verify` and `check-update`.
 
-**Mechanism (P).** `sdd/tools/install_contract.py` declares the report's form and detects the case (revision v0.43: greenfield, nothing but `.git` and the git-ignored `.sdd/`; brownfield, other files and no `sdd/sdd.toml`; bluefield, an `sdd/sdd.toml` from an earlier setup; a repository with source files and no `sdd/` is brownfield); `sdd_init.py init` and `adopt` and `kit.py install` produce the report through it before writing, write nothing when a refusal is found, record the tree hash before writing, and a new `sdd_init.py undo` restores that tree. (Revision v0.43) A setup that stopped before it wrote `sdd/sdd.toml` is brownfield by this rule, and its record `.sdd/setup.json` stays: while that record exists, a new setup writes nothing and names the undo of the earlier one as the first step. The EVOLVE package adopts it in its revision. The update pull request of REQ-UPD-01 is a scheduled workflow the kit installs, running `kit.py check-update` and opening one pull request that changes the pin.
+**Mechanism (P).** `sdd/tools/install_contract.py` declares the report's form and detects the case (revision v0.43: greenfield, nothing but `.git` and the kit's `.sdd/`; brownfield, other files and no `sdd/sdd.toml`; bluefield, an `sdd/sdd.toml` from an earlier setup; a repository with source files and no `sdd/` is brownfield); `sdd_init.py init` and `adopt` and `kit.py install` produce the report through it before writing, write nothing when a refusal is found, record the tree hash before writing, and a new `sdd_init.py undo` restores that tree. (Revision v0.43) A setup that stopped before it wrote `sdd/sdd.toml` is brownfield by this rule, and its record `.sdd/setup.json` stays: while that record exists, a new setup writes nothing and names the undo of the earlier one as the first step. The EVOLVE package adopts it in its revision. The update pull request of REQ-UPD-01 is a scheduled workflow the kit installs, running `kit.py check-update` and opening one pull request that changes the pin.
 
 ## 29. Working through CyberOS (revision v0.27; DEC-381, DEC-382, DEC-383, baseline v0.9 D-075 to D-077)
 
