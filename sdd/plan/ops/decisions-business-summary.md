@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-568)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-570)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 364 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 236 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 366 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 238 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3263,6 +3263,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Đã quyết: Gộp gói này sau khi đánh số lại hồ sơ. Không triển khai lên môi trường thử hoặc môi trường thật cho đến khi hệ thống cấp giấy phép sẵn sàng.
 - Nếu muốn đổi: Triển khai ngay. Lợi: khách hàng có tính năng sớm hơn. Hại: chưa có nơi cấp giấy phép, nên module có thể bị khóa sai.
 - Nên xem lại: có
+- Sau đó: DEC-569 thu hẹp quy tắc này: staging được nhận phần giấy phép, với khóa thử của bộ test; môi trường thật vẫn chờ.
 
 ### DEC-514 - Cập nhật dấu kiểm của bộ chặn xuất khóa
 - Loại: Kỹ thuật nội bộ
@@ -3743,6 +3744,24 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Trong lúc chờ, chỉ lần chạy hằng tuần kế tiếp của Dependabot hỏng và không mở PR. Cập nhật bảo mật vẫn chạy.
 - Rủi ro: chậm một tuần các bản cập nhật thư viện thường.
 - Nếu muốn đổi: Sửa trước khi đổi tên. Lợi: không có lần chạy hỏng. Hại: thêm một PR phải merge trước khi bạn đổi tên.
+- Nên xem lại: không
+
+### DEC-569 - Staging dùng khóa thử và giấy phép thử
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bảy gói còn lại cần chạy thử trên staging trước Gate 2, nhưng DEC-513 chặn mọi lần đưa phần giấy phép lên staging. Bộ test trên staging tự cài một khóa thử và một giấy phép thử.
+- Đã quyết: Ngày 24/12, khoảng 15:25, bạn đồng ý theo thứ tự được gợi ý. Staging được nhận phần giấy phép, chỉ với khóa thử và giấy phép thử của bộ test. Khóa thử không bao giờ vào bản cài đặt hay bản phát hành. Môi trường thật và cài đặt của khách vẫn chờ công cụ cấp giấy phép. Mỗi lần đưa lên staging theo DEC-464.
+- Rủi ro: staging giữ mãi khóa thử và giấy phép thử (không xóa được); khi có khóa thật, bộ test phải sửa một lần.
+- Nếu muốn đổi: Giữ DEC-513 như cũ. Lợi: staging không có dữ liệu thử. Hại: không chạy thử được, nên các Gate 2 chờ hoặc đi không có staging.
+- Nên xem lại: không
+
+### DEC-570 - Thứ tự làm phần giấy phép, không làm module LICENSE
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn hỏi có nên làm module LICENSE cho CyberOS. Phần kiểm tra giấy phép đã có trong lõi; phần cấp giấy phép thuộc phía CyberSkill.
+- Đã quyết: Không làm module LICENSE. Thứ tự: bây giờ dùng giấy phép thử trên staging; trước bản phát hành đầu tiên có giấy phép: một repo riêng tư, khóa thật và công cụ ký nhỏ nhất; khi có khách trả tiền: máy chủ tự gia hạn, quản lý khách và thanh toán. Máy chủ tự gia hạn được tách khỏi việc trước bản phát hành; người vận hành cài từng giấy phép bằng tay.
+- Rủi ro: cho tới khi có máy chủ tự gia hạn, mỗi giấy phép mới phải được cài bằng tay.
+- Nếu muốn đổi: Làm cả máy chủ tự gia hạn trước bản phát hành đầu tiên. Lợi: khách không phải cài giấy phép bằng tay. Hại: thêm việc trước khi bán được.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
