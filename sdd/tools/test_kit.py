@@ -291,8 +291,8 @@ class Kit(unittest.TestCase):
             sdd_init.adopt(legacy, values, out=QUIET)
         msg = str(e.exception)
         self.assertFalse((legacy / "sdd/sdd.toml").exists())   # the marker adopt refuses on is written last
-        self.assertIn("OSError: disk full", msg); self.assertIn("\n  AGENTS.md\n", msg)
-        self.assertIn(f"\n  sdd/tools/status.py\nto recover: {sdd_init.undo_command(legacy.resolve())}, then run adopt again", msg)
+        self.assertIn("OSError: disk full", msg); self.assertIn("\n  AGENTS.md\n", msg); self.assertNotIn("\n  sdd/tools/status.py\n", msg)
+        self.assertIn(f"\nto recover: {sdd_init.undo_command(legacy.resolve())}, then run adopt again", msg)
         code, out = tool("sdd_init.py", None, "undo", str(legacy))   # the recovery it names works (T-INST01-01: the undo)
         self.assertEqual(code, 0, out); self.assertEqual(sorted(p.name for p in legacy.iterdir()), [])
         _, _, aside, _ = sdd_init.adopt(legacy, values, out=QUIET)

@@ -959,7 +959,7 @@ def choose_update(current: str, tags: list[str]) -> str | None:
 # its own copies of the contract's actions, report lines and one refusal; test_install_contract.py checks that they
 # agree with install_contract.py.
 SETUP_ACTIONS = ("create", "change", "leave")
-SETUP_REFUSALS = {"kit-dir-unsafe": ".sdd is a symbolic link or not a directory"}
+SETUP_REFUSALS = {"kit-dir-unsafe": ".sdd is a symbolic link or not a directory; move it away, then run the command again"}
 
 
 def setup_case(root: Path) -> str:

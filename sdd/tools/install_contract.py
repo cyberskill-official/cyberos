@@ -18,9 +18,9 @@ kit and the setup record) are never part of it, and neither is a path that is on
 wrote and the person staged, then the undo removed). The tree hash is the SHA-256 of the sorted lines
 "<path> <kind> <sha256>", one for each file (kind: file, exec or link).
 
-One setup or undo at a time runs in a directory (setup_lock). A setup never writes over a file (create_file), and it
-does not start while the record of an earlier setup is there, because a new record would replace the only copy of the
-tree before that setup.
+One `init`, `adopt` or undo at a time runs in a directory (setup_lock). `kit.py install` takes no lock: it makes the
+kit in a new directory and then renames it. `init` and `adopt` never write over a file (create_file). They do not
+start while the record of an earlier setup is there, because it holds the only copy of the tree before that setup.
 
 kit.py is committed into a project as one standard-library file, so it cannot import this module there. It renders its
 report in this form with its own copy of ACTIONS and of the report lines; test_install_contract.py checks that both
@@ -28,7 +28,7 @@ agree.
 
 Standard library only, Python 3.10+.
 """
-import contextlib, datetime, hashlib, json, os, shutil, subprocess, tempfile
+import contextlib, datetime, hashlib, json, os, shutil, subprocess, tempfile, unicodedata
 from pathlib import Path
 try: import fcntl
 except ImportError: fcntl = None   # no flock on this system: create_file still stops a write over a file
@@ -38,24 +38,25 @@ ACTIONS = ("create", "change", "leave")
 RECORD = ".sdd/setup.json"          # the setup record: the tree before setup and what setup wrote (git-ignored)
 OUTSIDE_TREE = (".git", ".sdd")     # top-level names that are never part of the tree
 # The form of the record. 1 (no "version" in the record): below the top of a git work tree, the tree was every file,
-# git-ignored files too. 2: the tree of the module text, and "file_hashes". The undo reads both.
+# git-ignored files too. 2: the tree of the module text, "file_hashes", "planned" and "finished". The undo reads both.
 RECORD_VERSION = 2
 # Refusal codes, declared once: each refusal of a setup or an undo names one of them.
 REFUSALS = {
     "not-a-directory": "the target exists and is not a directory",
     "not-empty": "init needs a new or empty directory (it may hold only .git and .sdd); use adopt for an existing repository",
+    "cannot-read": "a file or a directory cannot be read; get the right to read it, or move it away, then run the command again",
     "set-up-already": "the repository has sdd/sdd.toml; use `sdd_init.py configure` and `verify`",
     "record-exists": "the record of an earlier setup (.sdd/setup.json) is there; a new setup would replace it, and then nothing could undo the earlier one",
     "setup-running": "another setup or undo runs in this directory now; wait until it ends, then run the command again",
-    "no-status-block": "README.md, AGENTS.md and their sdd/ alternatives all exist, so the status block has no place",
-    "path-blocked": "a part of the path exists and is not a directory",
-    "path-through-link": "a part of the path is a symbolic link, so the write could leave the repository",
+    "no-status-block": "README.md, AGENTS.md and their sdd/ alternatives all exist, so the status block has no place; move one of them away, then run adopt again",
+    "path-blocked": "a part of the path is a file, not a directory; move that file away, then run the command again",
+    "path-through-link": "a part of the path is a symbolic link, so a write could leave the repository; move the link away, then run the command again",
     "no-record": "no setup record (.sdd/setup.json); nothing to undo",
     "changed-since-setup": "a file setup wrote has changed since; pass --force to remove it all the same",
-    "tree-differs": "the tree after the undo would not match the tree before setup; nothing is removed",
-    "tree-differs-after-removal": "the setup's files are removed, but the tree does not match the tree before setup; the record stays",
-    "bad-record": "the setup record is not in the form that setup writes, or names a path outside the repository, a path in .git or .sdd, or a directory where setup wrote a file",
-    "kit-dir-unsafe": ".sdd is a symbolic link or not a directory",
+    "tree-differs": "the tree after the undo would not match the tree before setup; nothing is removed. Move each new path away, put back each path that is gone or changed, then run the undo again",
+    "tree-differs-after-removal": "the setup's files are removed, but the tree does not match the tree before setup; the record stays. Move each new path away, put back each path that is gone or changed, then run the undo again",
+    "bad-record": "the setup record cannot be read, is not in the form that setup writes, or names a path outside the repository, a path in .git or .sdd, or a directory where setup wrote a file",
+    "kit-dir-unsafe": ".sdd is a symbolic link or not a directory; move it away, then run the command again",
 }
 
 
@@ -63,7 +64,9 @@ def detect_case(root):
     """greenfield, brownfield or bluefield for the directory root (which may not exist yet)."""
     root = Path(root)
     if os.path.lexists(root / "sdd/sdd.toml"): return "bluefield"
-    if not root.is_dir() or all(p.name in OUTSIDE_TREE for p in root.iterdir()): return "greenfield"
+    try:
+        if not root.is_dir() or all(p.name in OUTSIDE_TREE for p in root.iterdir()): return "greenfield"
+    except PermissionError as e: raise Undone("cannot-read", str(root)) from e
     return "brownfield"
 
 
@@ -99,8 +102,12 @@ def tree_files(root, version=RECORD_VERSION):
 
 
 def file_entry(root, rel):
-    """(kind, sha256) of one path of the tree."""
-    p = Path(root) / rel
+    """(kind, sha256) of one path of the tree. Undone("cannot-read") for a path that this account may not read."""
+    try: return _file_entry(Path(root) / rel)
+    except PermissionError as e: raise Undone("cannot-read", rel) from e
+
+
+def _file_entry(p):
     if p.is_symlink(): return "link", hashlib.sha256(os.readlink(p).encode("utf-8", "surrogateescape")).hexdigest()
     if not p.is_file(): return "missing", ""
     kind = "exec" if os.access(p, os.X_OK) else "file"
@@ -158,11 +165,15 @@ def setup_lock(root):
 
 
 def create_file(path, data, like=None):
-    """Write a new file; FileExistsError when anything is at the path, a link included (INST-6). `like`: the file whose
-    mode and times the new file gets."""
+    """Write a new file; FileExistsError when anything is at the path, a link included (INST-6). A write that stops
+    removes its part of the file. `like`: the file whose mode and times the new file gets."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o666)
-    with os.fdopen(fd, "wb") as f: f.write(data)
-    if like is not None: shutil.copystat(like, path)
+    try:
+        with os.fdopen(fd, "wb") as f: f.write(data)
+        if like is not None: shutil.copystat(like, path)
+    except BaseException:
+        os.unlink(path)
+        raise
 
 
 def path_refusals(root, rel):
@@ -197,7 +208,7 @@ class Report:
         self.refusals.append((code, detail))
 
     def leave(self, path, note):
-        """Change the action of a listed path to leave: a file of another appeared there after the report."""
+        """Change the action of a listed path to leave: this setup did not write it."""
         self.entries = [(p, "leave", note) if p == path else (p, a, n) for p, a, n in self.entries]
 
     def writes(self):
@@ -236,24 +247,28 @@ def new_dirs(root, paths):
     return out
 
 
-def write_record(root, report, dirs, digests=None, now=None):
-    """Write the setup record. Before the writes it holds the tree and the planned paths (so an interrupted run can be
-    undone); after them, also each written file's SHA-256."""
+def write_record(root, report, dirs, digests=None, now=None, planned=None, finished=False):
+    """Write the setup record. Before the first write it holds the tree and `planned`, the SHA-256 of each file that the
+    setup is about to write, so the undo of a killed setup knows its files. After the writes it holds `digests`, the
+    SHA-256 of each file that the setup wrote. `finished`: the last step of the setup is done too."""
     root = Path(root)
     rec = {"version": RECORD_VERSION, "tool": report.tool, "case": report.case, "tree": report.tree, "paths": report.writes(), "dirs": dirs,
-           "digests": digests or {}, "at": (now or datetime.datetime.now().astimezone()).strftime("%Y-%m-%d %H:%M %z")}
+           "digests": digests or {}, "planned": planned or {}, "finished": finished, "at": (now or datetime.datetime.now().astimezone()).strftime("%Y-%m-%d %H:%M %z")}
     if report.files is not None: rec["files"], rec["file_hashes"] = list(report.files), list(report.files.values())
     bad = record_refusal(root)
     if bad: raise Undone(*bad)
     sdd = root / ".sdd"
-    if not sdd.is_dir(): os.mkdir(sdd)
+    made = not sdd.is_dir()
+    if made: os.mkdir(sdd)
     # a new file that no other path can name: a planted .sdd/setup.json.tmp, or any other link, is never followed
-    fd, tmp = tempfile.mkstemp(prefix=".setup-", suffix=".tmp", dir=sdd)
+    tmp = None
     try:
+        fd, tmp = tempfile.mkstemp(prefix=".setup-", suffix=".tmp", dir=sdd)
         with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(json.dumps(rec, indent=1, sort_keys=True) + "\n")
         os.replace(tmp, root / RECORD)   # a rename replaces the name itself, never the target of a link there
     except BaseException:
-        if os.path.lexists(tmp): os.unlink(tmp)
+        if tmp and os.path.lexists(tmp): os.unlink(tmp)
+        if made and not any(sdd.iterdir()): sdd.rmdir()
         raise
     return rec
 
@@ -269,10 +284,11 @@ def record_refusal(root):
     return None
 
 
-def digests_of(root, paths):
-    """{path: SHA-256} of the written paths. A path that is not there gets no digest, so the undo counts a later
-    file there as changed."""
-    return {p: e[1] for p in paths if p != RECORD for e in [file_entry(root, p)] if e[0] != "missing"}
+def unfinished(root):
+    """True when the record of root is there and says that its setup stopped before its last step."""
+    try: rec = json.loads((Path(root) / RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError): return False
+    return isinstance(rec, dict) and (not rec.get("finished") if rec.get("version", 1) != 1 else not rec.get("digests"))
 
 
 class Undone(Exception):
@@ -284,33 +300,47 @@ class Undone(Exception):
 
 def undo(root, force=False, out=print):
     """_undo under the lock of the directory; Undone("setup-running") when another setup or undo runs there."""
-    with setup_lock(root): return _undo(root, force, out)
+    with setup_lock(root):
+        try: return _undo(Path(root), force, out)
+        except Undone as e:   # each refusal that the person may not be able to repair gives a way that ends
+            if e.code not in ("bad-record", "path-blocked", "path-through-link", "tree-differs", "tree-differs-after-removal") or record_refusal(root): raise
+            raise Undone(e.code, f"{e.detail}. To keep the tree as it is, delete {Path(root) / RECORD}; that setup has no undo from then on") from e
+
+
+def same_files(root, paths, others):
+    """The paths of `others` that name a file of `paths`: the same name, or a name that differs only in case or in its
+    Unicode form and that the file system gives the same file."""
+    fold = lambda p: unicodedata.normalize("NFC", p).casefold()
+    ids = lambda p: (os.lstat(Path(root) / p).st_dev, os.lstat(Path(root) / p).st_ino)
+    mine = {}
+    for p in paths:
+        if os.path.lexists(Path(root) / p): mine.setdefault(fold(p), set()).add(ids(p))
+    return {q for q in others if q in paths or (fold(q) in mine and os.path.lexists(Path(root) / q) and ids(q) in mine[fold(q)])}
 
 
 def _undo(root, force, out):
     """Remove what the recorded setup wrote and check that the tree matches the tree before setup. Returns the tree hash.
     Refuses (Undone) with nothing removed and the record kept: no-record, bad-record, path-through-link, path-blocked,
-    changed-since-setup (a written file changed and force is off) and tree-differs (the tree after the undo would not
+    cannot-read, changed-since-setup (a written file changed and force is off) and tree-differs (the tree after the undo would not
     be the tree before setup). When the tree after the removal still differs, the files are removed already: it refuses
     with tree-differs-after-removal and keeps the record."""
-    root = Path(root)
     bad = record_refusal(root)
     if bad: raise Undone(bad[0], f"{bad[1]}; nothing is removed")
+    if not os.path.lexists(root / RECORD): raise Undone("no-record", str(root / RECORD))
     try: rec = json.loads((root / RECORD).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e: raise Undone("no-record", str(root / RECORD) + (f" ({e})" if not isinstance(e, FileNotFoundError) else "")) from None
+    except (OSError, ValueError, RecursionError) as e: raise Undone("bad-record", f"{type(e).__name__}: {e}; nothing is removed") from None
     # the form first, before any list is read: a string in place of a list would give its letters as paths
     if not isinstance(rec, dict): raise Undone("bad-record", "the record is not an object; nothing is removed")
     paths, dirs, files = rec.get("paths", []), rec.get("dirs", []), rec.get("files")
-    digests, tree = rec.get("digests", {}), rec.get("tree")
+    digests, planned, tree = rec.get("digests", {}), rec.get("planned", {}), rec.get("tree")
     version, hashes = rec.get("version", 1), rec.get("file_hashes")
     if version not in range(1, RECORD_VERSION + 1): raise Undone("bad-record", f"version {version!r} is not one that this kit knows; use the kit that wrote it; nothing is removed")
     if not isinstance(paths, list) or not isinstance(dirs, list) or not isinstance(files, (list, type(None))):
         raise Undone("bad-record", "paths, dirs and files are lists; nothing is removed")
-    if not isinstance(digests, dict) or not isinstance(tree, (str, type(None))):
-        raise Undone("bad-record", "digests is an object and tree is a string; nothing is removed")
+    if not isinstance(digests, dict) or not isinstance(planned, dict) or not isinstance(tree, (str, type(None))):
+        raise Undone("bad-record", "digests and planned are objects and tree is a string; nothing is removed")
     if hashes is not None and not (isinstance(hashes, list) and len(hashes) == len(files or []) and all(isinstance(h, str) for h in hashes)):
         raise Undone("bad-record", "file_hashes is a list of strings, one for each path of files; nothing is removed")
-    before = None if files is None else dict(zip(files, hashes if hashes is not None else [None] * len(files)))
     paths = [p for p in paths if p != RECORD]
     for p in paths + dirs + (files or []):   # a record names only paths inside the repository, through no link
         if not isinstance(p, str) or not p or "\0" in p or not Path(p).parts or Path(p).is_absolute() or ".." in Path(p).parts:
@@ -324,12 +354,24 @@ def _undo(root, force, out):
         # the directory is not the top of a git work tree
         removed = p in paths or p in dirs
         if removed and (".git" in parts or (parts[0] == ".sdd" and not sdd_dir)): raise Undone("bad-record", f"{p} is in .git or .sdd; nothing is removed")
-        bad = path_refusals(root, p)
+        try:
+            with contextlib.suppress(FileNotFoundError, NotADirectoryError): os.lstat(root / p)   # a name that no file can have
+            bad = path_refusals(root, p)
+        except PermissionError: raise Undone("cannot-read", f"{p}; nothing is removed") from None
+        except (OSError, ValueError) as e: raise Undone("bad-record", f"{p[:80]!r} ({type(e).__name__}); nothing is removed") from None
         if bad: raise Undone(bad[0][0], f"{p}; nothing is removed")
+    before = None if files is None else dict(zip(files, hashes if hashes is not None else [None] * len(files)))
     for p in paths:
-        if (root / p).is_dir() and not (root / p).is_symlink(): raise Undone("bad-record", f"{p} is a directory; nothing is removed")
-    # a path with no digest (a setup that stopped before it wrote them) counts as changed: the person may have made it
-    # an empty digest matches no file: a FIFO or a device at the path ("missing", "") counts as changed too
+        if (root / p).is_dir() and not (root / p).is_symlink(): raise Undone("bad-record", f"{p} is a directory: move it away, then run the undo again; nothing is removed")
+    # A file is the setup's own only with the SHA-256 of what the setup wrote (review H-1). `planned` says that for a
+    # killed setup. Any other file at a planned path is not the setup's: the undo keeps it, with --force too.
+    others = []
+    if version > 1:
+        others = [p for p in paths if p not in digests and os.path.lexists(root / p) and (not planned.get(p) or planned[p] != file_entry(root, p)[1])]
+        digests = {**planned, **digests}
+        paths = [p for p in paths if p not in others]
+    # in a record of version 1, a path with no digest (a setup that stopped early) counts as changed: the person may have
+    # made it. An empty digest matches no file: a FIFO or a device at the path ("missing", "") counts as changed too
     changed = [p for p in paths if os.path.lexists(root / p) and (not digests.get(p) or digests.get(p) != file_entry(root, p)[1])]
     if changed and not force:
         early = "" if digests else "; the setup stopped before it recorded what it wrote, so a listed file can be yours: look at each one first"
@@ -337,22 +379,30 @@ def _undo(root, force, out):
     if rec.get("tree") is not None:   # the result is checked before anything is removed (review M4)
         # The recorded paths of the tree before setup, and every path git shows now. A .gitignore that the setup
         # wrote can hide a file of the tree before setup, so git alone does not give the old paths (review N2).
-        state = tree_state(root, (set(tree_files(root, version)) | set(files or [])) - set(paths))
+        now_there = set(tree_files(root, version))
+        state = tree_state(root, (now_there | set(files or [])) - same_files(root, set(paths), now_there))
         will = state_hash(state)
         if will != rec["tree"]:
-            raise Undone("tree-differs", f"before setup {rec['tree']}, after the undo {will}; " + differences(root, before, state))
+            raise Undone("tree-differs", f"before setup {rec['tree']}, after the undo {will}; " + differences(root, before, state)
+                         + (f"; the setup did not write, or did not finish, {', '.join(others)}" if others else ""))
     out(f"undo of {rec.get('tool')} (case: {rec.get('case')}, at {rec.get('at')}):")
     for p in paths:
         if os.path.lexists(root / p):
             out(f"  remove  {p}"); (root / p).unlink(missing_ok=True)
-    now = tree_hash(root, version) if rec.get("tree") is not None else None
-    if now is not None and now != rec["tree"]:   # the full check after the removal (review P1)
-        raise Undone("tree-differs-after-removal", f"before setup {rec['tree']}, after the removal {now}; "
-                     + differences(root, before, tree_state(root, tree_files(root, version))))
-    (root / RECORD).unlink(missing_ok=True)   # after the checks, so a refused undo keeps its record (review L1)
-    for d in reversed(dirs):   # a directory setup made, once it is empty again
+    now = None
+    if rec.get("tree") is not None:   # the full check after the removal (review P1), by the same rule as before it (M-1)
+        state = tree_state(root, set(tree_files(root, version)) | set(files or []))
+        now = state_hash(state)
+        if now != rec["tree"]:
+            raise Undone("tree-differs-after-removal", f"before setup {rec['tree']}, after the removal {now}; " + differences(root, before, state))
+    def remove_dir(d):   # a directory setup made, once it is empty again
         q = root / d
         if q.is_dir() and not q.is_symlink() and not any(q.iterdir()):
             out(f"  remove  {d}/"); q.rmdir()
+    # the record after the directories, so an undo that stops here can run again; .sdd holds the record, so it is last
+    for d in reversed(dirs):
+        if d != ".sdd": remove_dir(d)
+    (root / RECORD).unlink(missing_ok=True)   # after the checks, so a refused undo keeps its record (review L1)
+    if ".sdd" in dirs: remove_dir(".sdd")
     if now is not None: out(f"tree restored: {now}")
     return now

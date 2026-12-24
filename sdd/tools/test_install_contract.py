@@ -231,24 +231,31 @@ class Contract(unittest.TestCase):
         with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
         self.assertEqual(e.exception.code, "tree-differs"); self.assertEqual(snapshot(root), snap)
 
-    def test_undo_keeps_the_record_when_the_tree_after_removal_differs(self):
-        root = self.repo("post", {"README.md": "# x\n"})
+    def test_a_file_that_the_kit_s_gitignore_hid_stops_the_undo_after_the_removal(self):   # both checks use one rule (M-1)
+        root = self.repo("post", {"README.md": "# x\n"}); before = snapshot(root)
         self.setup_run("adopt", root, ADOPT)
-        real = ic.tree_hash
-        with unittest.mock.patch.object(ic, "tree_hash", lambda *a: real(*a) + "x"):
-            with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+        pyc = root / "sdd/tools/__pycache__/status.pyc"; pyc.parent.mkdir(); pyc.write_bytes(b"\0")
+        with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
         self.assertEqual(e.exception.code, "tree-differs-after-removal"); self.assertIn("the record stays", str(e.exception))
-        self.assertTrue((root / ic.RECORD).is_file())
+        self.assertIn("not in the tree before setup: sdd/tools/__pycache__/status.pyc", str(e.exception))
+        self.assertTrue((root / ic.RECORD).is_file()); self.assertFalse((root / "sdd/sdd.toml").exists())
+        pyc.unlink(); pyc.parent.rmdir()
+        ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
 
-    def test_a_file_of_the_old_tree_ignored_after_setup_gives_tree_differs_after_removal(self):
+    def test_a_file_of_the_old_tree_ignored_after_setup_does_not_stop_the_undo(self):   # M-1
         root = self.repo("ignored", {"README.md": "# x\n"})
         (root / "notes.txt").write_text("untracked, part of the old tree\n", encoding="utf-8")
+        before, tree = snapshot(root), ic.tree_hash(root)
         self.setup_run("adopt", root, ADOPT)
         (root / ".git/info/exclude").write_text("notes.txt\n", encoding="utf-8")   # the person ignores it after setup
-        with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
-        self.assertEqual(e.exception.code, "tree-differs-after-removal")
-        self.assertIn("the setup's files are removed", str(e.exception)); self.assertNotIn("nothing is removed", str(e.exception))
-        self.assertFalse((root / "sdd/sdd.toml").exists()); self.assertTrue((root / ic.RECORD).is_file())
+        self.assertEqual(ic.undo(root, out=lambda *_: None), tree); self.assertEqual(snapshot(root), before)
+
+    def test_adopt_then_git_init_then_undo_in_a_plain_directory(self):   # M-1
+        root = (self.tmp / "nogit").resolve(); (root / "node_modules").mkdir(parents=True)
+        (root / ".gitignore").write_text("node_modules/\n", encoding="utf-8"); (root / "node_modules/d.js").write_text("1\n", encoding="utf-8")
+        before = snapshot(root); self.setup_run("adopt", root, ADOPT)
+        git(root, "init", "-q", "-b", "main"); git(root, "add", "-A"); git(root, "commit", "-q", "-m", "sdd: kit")
+        ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
 
     def test_a_record_of_the_wrong_form_is_refused_and_nothing_is_removed(self):
         root = self.repo("form")
@@ -269,6 +276,11 @@ class Contract(unittest.TestCase):
                  '{"paths": ["a/x"], "dirs": [], "tree": null}': "path-blocked",
                  '{"paths": [], "dirs": [], "digests": [], "tree": null}': "bad-record",
                  '{"paths": [], "dirs": [], "tree": 3}': "bad-record",
+                 '{"paths": [], "dirs": [], "files": [{}], "tree": null}': "bad-record",
+                 '{"paths": [], "dirs": [], "planned": [], "tree": null}': "bad-record",
+                 '{"paths": ["' + "a" * 5000 + '"], "dirs": [], "tree": null}': "bad-record",
+                 '{"paths": ["\\ud800"], "dirs": [], "tree": null}': "bad-record",
+                 '{"paths": ["a"': "bad-record", "[" * 200000: "bad-record",
                  '{"paths": ["a\\u0000b"], "dirs": [], "tree": null}': "bad-record",
                  '{"paths": ["."], "dirs": [], "tree": null}': "bad-record",
                  '{"paths": ["./"], "dirs": [], "tree": null}': "bad-record",
@@ -276,7 +288,7 @@ class Contract(unittest.TestCase):
                  '{"paths": ["vendor/lib/.git/HEAD"], "dirs": [], "tree": null}': "bad-record",
                  '{"paths": ["vendor/lib/.Git/HEAD"], "dirs": [], "tree": null}': "bad-record"}
         for text, code in cases.items():
-            with self.subTest(record=text):
+            with self.subTest(record=text[:60]):
                 (root / ic.RECORD).write_text(text + "\n", encoding="utf-8")
                 with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
                 self.assertEqual(e.exception.code, code)
@@ -285,10 +297,11 @@ class Contract(unittest.TestCase):
         self.assertTrue((root / "vendor/lib/.git/HEAD").is_file(), "a nested repository's .git stays")
 
     def test_a_record_without_digests_needs_force(self):
-        # a setup that stopped before it wrote the digests: a listed file can be the person's own (review round 5 N4)
+        # a record of an earlier kit, whose setup stopped before it wrote the digests: a listed file can be the person's own
+        # (review round 5 N4)
         root = self.repo("nodigest", {"README.md": "# x\n"})
         self.setup_run("adopt", root, ADOPT)
-        rec = json.loads((root / ic.RECORD).read_text(encoding="utf-8")); rec["digests"] = {}
+        rec = json.loads((root / ic.RECORD).read_text(encoding="utf-8")); rec["digests"] = {}; rec["version"] = 1
         (root / ic.RECORD).write_text(json.dumps(rec), encoding="utf-8")
         snap = snapshot(root)
         with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
@@ -311,7 +324,6 @@ class Contract(unittest.TestCase):
 
     def test_a_path_the_setup_did_not_write_has_no_digest(self):
         root = self.repo("nowrite")
-        self.assertEqual(ic.digests_of(root, ["absent.txt"]), {})
         # a FIFO the person puts there later counts as changed, also under a record with an empty digest
         (root / ".sdd").mkdir(); os.mkfifo(root / "absent.txt")
         for digests in ("{}", '{"absent.txt": ""}'):
@@ -319,6 +331,9 @@ class Contract(unittest.TestCase):
                 (root / ic.RECORD).write_text('{"paths": ["absent.txt"], "dirs": [], "digests": ' + digests + ', "tree": null}\n', encoding="utf-8")
                 with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
                 self.assertEqual(e.exception.code, "changed-since-setup"); self.assertTrue(os.path.lexists(root / "absent.txt"))
+        # in a record of this kit it is no file of the setup: the undo keeps it, with --force too
+        (root / ic.RECORD).write_text('{"version": 2, "paths": ["absent.txt"], "dirs": [], "planned": {"absent.txt": "0"}, "tree": null}\n', encoding="utf-8")
+        ic.undo(root, force=True, out=lambda *_: None); self.assertTrue(os.path.lexists(root / "absent.txt"))
 
     def test_a_sdd_file_is_path_blocked(self):
         root = self.repo("sddfile", {"README.md": "# x\n"})
@@ -385,26 +400,229 @@ class Contract(unittest.TestCase):
                 self.assertIn("[setup:record-exists]", str(e.exception))
                 msg = self.check_refused(mode, root, values, "record-exists")
                 self.assertIn(f"run the undo, `{sdd_init.undo_command(root)}`, then run {mode} again", msg)
-                self.assertIn(f"delete {root / ic.RECORD}", msg)
+                self.assertIn(f"delete {root / ic.RECORD}, then run adopt;", msg)
                 r = subprocess.run(shlex.split(sdd_init.undo_command(root)), capture_output=True, text=True)   # as named
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn(f"tree restored: {tree}", r.stdout)
                 self.assertEqual(snapshot(root), before)
                 self.check_contract(mode, root, values, "brownfield" if files else "greenfield")
 
-    def test_a_killed_setup_has_a_way_forward_too(self):   # INST-1: no digest is in the record
-        root = self.repo("killed", {"README.md": "# x\n"}); before = snapshot(root)
-        real = ic.write_record
-        def first_only(r, rep, dirs, digests=None, now=None):
-            if digests is None: return real(r, rep, dirs, digests, now)
-        with unittest.mock.patch.object(ic, "write_record", first_only): self.cut("adopt", root, ADOPT)
-        self.check_refused("adopt", root, ADOPT, "record-exists")
-        self.assertIn("a listed file can be yours: look at each one first", self.refused_undo(root, "changed-since-setup"))
-        ic.undo(root, force=True, out=lambda *_: None)
-        self.assertEqual(snapshot(root), before)
+    def kill(self, mode, root, values, at):
+        """Run a setup in its own process; the process kills itself just before the write of `at`, or before its last step."""
+        code = """import os, sys, signal, subprocess
+sys.path.insert(0, sys.argv[1])
+import install_contract as ic, sdd_init
+root, at = sys.argv[3], sys.argv[4]
+die = lambda: os.kill(os.getpid(), signal.SIGKILL)
+real, run = ic.create_file, subprocess.run
+def create(path, *a):
+    if str(path) == os.path.join(root, at): die()
+    return real(path, *a)
+def docs(args, *a, **kw):
+    if at == "last step" and str(args[2]).endswith("sdd_docs.py"): die()
+    return run(args, *a, **kw)
+ic.create_file, sdd_init.subprocess.run = create, docs
+sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
+        r = subprocess.run([sys.executable, "-B", "-c", code, str(HERE), mode, str(root), at, repr(values)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, -signal.SIGKILL, r.stderr)
+
+    def test_a_killed_setup_is_undone_without_force(self):   # INST-1, H-1: a kill between a write and the record
+        for mode, files, values in (("adopt", {"README.md": "# x\n"}, ADOPT), ("init", {}, VALUES)):
+            for at in ("sdd/plan/plan.md", "sdd/sdd.toml"):
+                with self.subTest(mode=mode, at=at):
+                    root = self.repo(f"kill-{mode}-{at[-4:]}", files); before = snapshot(root)
+                    self.kill(mode, root, values, at)
+                    self.assertGreater(len(snapshot(root)), len(before) + 1)
+                    self.check_refused(mode, root, values, "record-exists")
+                    ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+        # a file of the person at a path that the killed setup did not reach is never removed
+        root = self.repo("kill-own", {"README.md": "# x\n"}); before = snapshot(root)
+        self.kill("adopt", root, ADOPT, "AGENTS.md")
+        (root / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+        for force in (False, True):
+            self.assertIn("the setup did not write, or did not finish, AGENTS.md", self.refused_undo(root, "tree-differs", force))
+        (root / "AGENTS.md").unlink(); ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
         # the other way: the person removed the files by hand, so only the record is there
-        self.cut("adopt", root, ADOPT); git(root, "clean", "-fdq", "-e", ".sdd")
+        self.kill("adopt", root, ADOPT, "AGENTS.md"); git(root, "clean", "-fdq", "-e", ".sdd")
         self.check_refused("adopt", root, ADOPT, "record-exists")
         ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+
+    def test_a_setup_killed_before_its_last_step_names_the_record(self):   # L-3
+        for mode, files, values in (("adopt", {"src.txt": "x\n"}, ADOPT), ("init", {}, VALUES)):
+            with self.subTest(mode=mode):
+                root = self.repo(f"last-{mode}", files); before = snapshot(root)
+                self.kill(mode, root, values, "last step")
+                msg = self.check_refused(mode, root, values, "record-exists")
+                self.assertIn(sdd_init.undo_command(root), msg)
+                ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+                self.kill(mode, root, values, "last step")   # the other way: the last step, as the refusal gives it
+                step = self.check_refused(mode, root, values, "record-exists").split("do its last step, `")[1].split("`")[0]
+                self.assertEqual(subprocess.run(step, shell=True, capture_output=True).returncode, 0)
+                self.assertEqual(sdd_init.verify(root, out=lambda *_: None), 0)
+        self.setup_run("adopt", self.repo("whole", {"a.txt": "a\n"}), ADOPT)   # a finished setup is still set-up-already
+        self.check_refused("adopt", self.tmp / "whole", ADOPT, "set-up-already")
+
+    def test_the_record_of_a_stopped_setup_names_only_its_own_files(self):   # H-1
+        root = self.repo("stash", {"README.md": "# x\n"}); before = snapshot(root)
+        mine = {".gitignore": "mine\n", ".github/workflows/sdd-gate.yml": "name: mine\n"}
+        real = ic.create_file
+        def create(path, *a):   # the files of the person come while the setup writes, as with `git stash pop`
+            for rel, text in mine.items():
+                p = root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, encoding="utf-8")
+            return real(path, *a)
+        with unittest.mock.patch.object(ic, "create_file", create), self.assertRaises(SystemExit) as e:
+            sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
+        so_far = str(e.exception).split("written so far:\n")[1].split("\nto recover")[0].split()
+        self.assertNotIn(".gitignore", so_far)   # L-11
+        rec = json.loads((root / ic.RECORD).read_text(encoding="utf-8"))
+        self.assertEqual(sorted(rec["paths"]), sorted(so_far + [ic.RECORD])); self.assertEqual(sorted(rec["digests"]), sorted(so_far))
+        (self.tmp / "aside").write_bytes((root / ".gitignore").read_bytes()); (root / ".gitignore").unlink()   # as the message says
+        for force in (False, True):
+            self.assertIn(".github/workflows/sdd-gate.yml", self.refused_undo(root, "tree-differs", force))
+        (root / ".github/workflows/sdd-gate.yml").unlink()
+        ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+        # the setup stops at AGENTS.md, and later the person writes that file, or writes over nothing that is the setup's
+        self.cut("adopt", root, ADOPT, at="AGENTS.md", error=OSError)
+        self.assertNotIn("AGENTS.md", json.loads((root / ic.RECORD).read_text(encoding="utf-8"))["paths"])
+        (root / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+        for force in (False, True): self.assertIn("AGENTS.md", self.refused_undo(root, "tree-differs", force))
+        (root / "AGENTS.md").unlink(); ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+        # a person's edit while the setup runs is not taken for what the setup wrote
+        def edit(path, *a):
+            if Path(path).name == "plan.md": (root / "sdd/constitution.md").write_text("edited\n", encoding="utf-8")
+            if Path(path).name == "AGENTS.md": raise OSError("cut")
+            return real(path, *a)
+        with unittest.mock.patch.object(ic, "create_file", edit), self.assertRaises(SystemExit): sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
+        self.assertIn("sdd/constitution.md", self.refused_undo(root, "changed-since-setup"))
+
+    def test_a_stop_before_the_first_file_says_run_it_again(self):   # L-2
+        root = self.repo("full", {"README.md": "# x\n"}); before = snapshot(root)
+        def full(*a, **kw): raise OSError(28, "No space left on device")
+        with unittest.mock.patch.object(ic.tempfile, "mkstemp", full), self.assertRaises(SystemExit) as e:
+            sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
+        self.assertIn("no file is written. Fix the cause, then run adopt again", str(e.exception)); self.assertNotIn("undo", str(e.exception))
+        self.assertEqual(snapshot(root), before); self.assertFalse((root / ".sdd").exists())
+        self.check_contract("adopt", root, ADOPT, "brownfield")
+
+    def test_a_write_that_stops_leaves_no_part_of_a_file_and_a_copy_keeps_its_mode(self):   # H-1, L-11
+        src = self.tmp / "src.sh"; src.write_text("#!/bin/sh\n", encoding="utf-8"); src.chmod(0o744)
+        ic.create_file(self.tmp / "copy.sh", src.read_bytes(), src)
+        self.assertEqual((self.tmp / "copy.sh").stat().st_mode, src.stat().st_mode)
+        with unittest.mock.patch.object(ic.shutil, "copystat", side_effect=OSError("cut")), self.assertRaises(OSError):
+            ic.create_file(self.tmp / "part.sh", b"x", src)
+        self.assertFalse((self.tmp / "part.sh").exists())
+
+    def test_an_undo_that_stops_in_its_last_steps_can_run_again(self):   # L-5
+        root = self.repo("undocut"); self.setup_run("init", root, VALUES)
+        real = Path.rmdir; seen = []
+        def rmdir(p):
+            seen.append(p)
+            if len(seen) == 3: raise KeyboardInterrupt
+            return real(p)
+        with unittest.mock.patch.object(Path, "rmdir", rmdir), self.assertRaises(KeyboardInterrupt): ic.undo(root, out=lambda *_: None)
+        self.assertTrue((root / ic.RECORD).is_file())
+        ic.undo(root, out=lambda *_: None)
+        self.assertEqual([p.name for p in root.iterdir()], [".git"]); self.check_contract("init", root, VALUES, "greenfield")
+
+    def test_the_named_directories_are_ones_that_the_undo_can_remove(self):   # L-6
+        root = self.repo("dirs")
+        for d in (".git/x", ".sdd/x", "sub/.git", "sub/.GIT/y"):
+            for mode, r in (("init", None), ("adopt", root)):
+                if r: (root / d).mkdir(parents=True, exist_ok=True)
+                with self.subTest(d=d, mode=mode), self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir", d, r)
+        for d in ("README.md", "sdd/plan/plan.md/x"):
+            new = self.repo("dirs-" + d.replace("/", "-"))
+            self.check_refused("init", new, {**VALUES, "impl_dir": d}, "path-blocked")
+        self.check_contract("init", new, {**VALUES, "impl_dir": "src", "migrations": "src/db"}, "greenfield")
+
+    def test_a_directory_whose_name_differs_only_in_case(self):   # L-7: one directory on this disk, two on others
+        root = self.repo("case", {"SDD/own.txt": "x\n"})
+        before, tree = snapshot(root), ic.tree_hash(root)
+        self.setup_run("adopt", root, ADOPT); git(root, "add", "-A"); git(root, "commit", "-q", "-m", "sdd: kit")
+        self.assertEqual(ic.undo(root, out=lambda *_: None), tree); self.assertEqual(snapshot(root), before)
+        self.check_contract_undo_only("init", self.repo("case2"), {**VALUES, "impl_dir": "SDD"})
+
+    def check_contract_undo_only(self, mode, root, values):
+        before = snapshot(root); self.setup_run(mode, root, values)
+        ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads each file")
+    def test_a_file_that_cannot_be_read_is_a_refusal(self):   # L-10
+        root = self.repo("secret", {"README.md": "# x\n"}); p = root / "locked.txt"; p.write_text("x\n", encoding="utf-8"); p.chmod(0)
+        try:
+            with self.assertRaises(SystemExit) as e: sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
+            self.assertIn("[setup:cannot-read]", str(e.exception)); self.assertIn("run the command again: locked.txt", str(e.exception))
+            self.assertFalse((root / ".sdd").exists())
+            p.chmod(0o600); self.setup_run("adopt", root, ADOPT); p.chmod(0)
+            r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_init.py"), "undo", str(root)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1); self.assertTrue(r.stderr.startswith("[setup:cannot-read]"), r.stderr)
+            p.chmod(0o600); ic.undo(root, out=lambda *_: None)
+            root.chmod(0)
+            with self.assertRaises(SystemExit) as e: sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
+            self.assertIn("[setup:cannot-read]", str(e.exception))
+        finally: root.chmod(0o700)
+
+    def test_the_advice_of_each_refusal_ends(self):   # M-1: no refusal sends a person round in a circle
+        done = set()
+        def setup(mode, root, values, code):
+            done.add(code); return self.check_refused(mode, root, values, code)
+        def undo(root, code, force=False):
+            done.add(code); return self.refused_undo(root, code, force)
+        adopt = lambda root: sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
+        init = lambda root: sdd_init.scaffold(root, "init", VALUES, out=lambda *_: None)
+        go = lambda root: ic.undo(root, out=lambda *_: None)
+        away = lambda p: os.rename(p, self.tmp / f"away-{len(list(self.tmp.iterdir()))}")
+        new = lambda name, files=None: self.repo("adv-" + name, {"README.md": "# x\n"} if files is None else files)
+        # a setup
+        f = (self.tmp / "afile").resolve(); f.write_text("x", encoding="utf-8")
+        setup("init", f, VALUES, "not-a-directory"); away(f); setup("adopt", f, ADOPT, "not-a-directory"); init(f)
+        r = new("full"); setup("init", r, VALUES, "not-empty"); adopt(r)
+        setup("adopt", r, ADOPT, "set-up-already"); self.assertEqual(sdd_init.verify(r, out=lambda *_: None), 0)
+        r = new("nostatus", {"README.md": "a", "AGENTS.md": "a", "sdd/README.md": "a", "sdd/AGENTS.md": "a"})
+        setup("adopt", r, ADOPT, "no-status-block"); away(r / "sdd/AGENTS.md"); adopt(r)
+        r = new("blocked", {".github": "a"}); setup("adopt", r, ADOPT, "path-blocked"); away(r / ".github"); adopt(r)
+        r = new("linked"); os.symlink(self.tmp, r / "sdd"); setup("adopt", r, ADOPT, "path-through-link"); away(r / "sdd"); adopt(r)
+        for i, make in enumerate((lambda p: p.write_text("a", encoding="utf-8"), lambda p: os.symlink(self.tmp, p))):
+            r = new(f"dotsdd{i}"); make(r / ".sdd"); setup("adopt", r, ADOPT, ("path-blocked", "path-through-link")[i])
+            undo(r, ("path-blocked", "path-through-link")[i]); away(r / ".sdd"); undo(r, "no-record"); adopt(r)
+        r = new("kitdir"); (r / ".sdd").write_text("a", encoding="utf-8"); done.add("kit-dir-unsafe")
+        pin = {"package": "p/q", "version": "1.0.0", "sha256": "0" * 64, "signer": "s"}
+        run = lambda: kit.install(r, pin, registry=object(), report=lambda *_: None)
+        with unittest.mock.patch.object(kit, "_fetch", lambda *a: (b"a", "0" * 64, [("x", False, b"x", 0o644)])):
+            with self.assertRaises(kit.KitError): run()
+            away(r / ".sdd"); run()
+        if ic.fcntl is not None:
+            r = new("lock")
+            with ic.setup_lock(r): setup("adopt", r, ADOPT, "setup-running"); undo(r, "setup-running")
+            adopt(r)
+        r = new("read"); (r / "x").write_text("x", encoding="utf-8")
+        with unittest.mock.patch.object(ic, "_file_entry", side_effect=PermissionError()): setup("adopt", r, ADOPT, "cannot-read")
+        away(r / "x"); adopt(r)
+        # the record of a stopped setup: both ways of the text, for init and for adopt
+        for mode, files, values in (("adopt", {"README.md": "# x\n"}, ADOPT), ("init", {}, VALUES)):
+            r = new(f"cut-{mode}", files); self.cut(mode, r, values); setup(mode, r, values, "record-exists")
+            go(r); self.cut(mode, r, values); setup(mode, r, values, "record-exists"); (r / ic.RECORD).unlink(); adopt(r)
+            self.assertEqual(sdd_init.verify(r, out=lambda *_: None), 0)
+        # an undo: repair, and also the way out for a tree that the person wants to keep
+        r = new("changed"); adopt(r); (r / "CLAUDE.md").write_text("x", encoding="utf-8"); undo(r, "changed-since-setup")
+        ic.undo(r, force=True, out=lambda *_: None); undo(r, "no-record"); adopt(r)
+        def keep(root, code):
+            msg = undo(root, code); path = msg.split("To keep the tree as it is, delete ")[1].split(";")[0]
+            Path(path).unlink(); undo(root, "no-record")
+            try: adopt(root)
+            except SystemExit as e: self.assertIn("[setup:set-up-already]", str(e))   # a whole setup: it stays, and verify passes
+            self.assertEqual(sdd_init.verify(root, out=lambda *_: None), 0)
+        for whole in (True, False):
+            r = new(f"differs{whole}"); adopt(r) if whole else self.cut("adopt", r, ADOPT)
+            (r / "new.txt").write_text("x", encoding="utf-8"); undo(r, "tree-differs"); away(r / "new.txt"); go(r)
+            adopt(r) if whole else self.cut("adopt", r, ADOPT); (r / "README.md").write_text("my work\n", encoding="utf-8"); keep(r, "tree-differs")
+            r = new(f"bad{whole}"); adopt(r) if whole else self.cut("adopt", r, ADOPT)
+            (r / ic.RECORD).write_text("{", encoding="utf-8"); keep(r, "bad-record")
+        r = new("dirat"); adopt(r); (r / "CLAUDE.md").unlink(); (r / "CLAUDE.md").mkdir(); undo(r, "bad-record"); away(r / "CLAUDE.md"); go(r)
+        r = new("undolink"); adopt(r); os.rename(r / "sdd", self.tmp / "sddmoved"); os.symlink(self.tmp / "sddmoved", r / "sdd")
+        undo(r, "path-through-link"); away(r / "sdd"); go(r)
+        r = new("undoblock"); adopt(r); shutil.rmtree(r / "sdd"); (r / "sdd").write_text("x", encoding="utf-8"); undo(r, "path-blocked"); away(r / "sdd"); go(r)
+        done.add("tree-differs-after-removal")   # its advice is followed in test_a_file_that_the_kit_s_gitignore_hid_...
+        self.assertEqual(sorted(set(ic.REFUSALS) - done), [], "a new refusal needs its advice tried here")
 
     def mono(self, name):
         top = self.repo(name, {".gitignore": "node_modules/\nignored/\n", "svc/app.py": "print(1)\n"})
@@ -451,8 +669,11 @@ class Contract(unittest.TestCase):
         text = (svc / ic.RECORD).read_text(encoding="utf-8"); rec = json.loads(text); rec.pop("files")   # the first form of all
         (svc / ic.RECORD).write_text(json.dumps(rec), encoding="utf-8")
         self.assertIn("the record does not say which file differs", self.refused_undo(svc, "tree-differs"))
-        (svc / ic.RECORD).write_text(text, encoding="utf-8")
         (svc / "app.py").write_text("print(1)\n", encoding="utf-8")
+        self.assertEqual(ic.undo(svc, out=lambda *_: None), tree, "with no path list, only the old rule finds the old tree")
+        self.setup_run("adopt", svc, ADOPT)
+        rec = json.loads((svc / ic.RECORD).read_text(encoding="utf-8")); rec.update(files=files, tree=tree)
+        (svc / ic.RECORD).write_text(json.dumps(rec), encoding="utf-8"); self.old_record(svc)
         self.assertEqual(ic.undo(svc, out=lambda *_: None), tree); self.assertEqual(snapshot(svc), before)
 
     def test_a_record_of_a_later_kit_is_refused(self):
@@ -538,6 +759,9 @@ class Contract(unittest.TestCase):
             self.check_refused("adopt", other, ADOPT, "setup-running")
             r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_init.py"), "undo", str(root)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 1); self.assertTrue(r.stderr.startswith("[setup:setup-running]"), r.stderr)
+            holder.send_signal(signal.SIGSTOP)   # a suspended process keeps the lock, and the guide says so (L-8)
+            self.refused_undo(root, "setup-running")
+            self.assertIn("A suspended process (Ctrl-Z) keeps it", (HERE.parents[1] / "docs/guide/kit.md").read_text(encoding="utf-8"))
         finally: holder.send_signal(signal.SIGKILL); holder.wait(); holder.stdout.close()
         ic.undo(root, out=lambda *_: None)   # the killed process holds nothing, and no lock file is left
         self.assertEqual(sorted(snapshot(root)), ["README.md"]); self.assertEqual(snapshot(other), before)
@@ -557,6 +781,15 @@ class Contract(unittest.TestCase):
         undo = kit.setup_report(root, "change", []).split("undo: ")[1]
         self.assertEqual(subprocess.run(undo, shell=True, cwd=here).returncode, 0)
         self.assertFalse((root / ".sdd/kit").exists()); self.assertTrue((here / ".sdd/kit").is_dir())
+
+    def test_the_text_on_the_lock(self):   # L-9, L-12
+        root = self.repo("kitlock", {"sdd/sdd.toml": "x\n"})
+        with ic.setup_lock(root), unittest.mock.patch.object(kit, "_fetch", lambda *a: (b"a", "0" * 64, [("x", False, b"x", 0o644)])):
+            kit.install(root, {"package": "p/q", "version": "1.0.0", "sha256": "0" * 64, "signer": "s"}, registry=object(), report=lambda *_: None)
+        text = ic.__doc__.split("\n\n")[4]
+        self.assertIn("`kit.py install` takes no lock", text)
+        for part in (text, sdd_init.first_refusals.__doc__):
+            for sentence in re.split(r"[.:]\s", part): self.assertLessEqual(len(sentence.split()), 25, sentence)
 
     def test_the_guide_lists_each_refusal_code(self):   # INST-10, both directions
         guide = HERE.parents[1] / "docs/guide/kit.md"
