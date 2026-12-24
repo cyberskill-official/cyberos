@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-575)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-578)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 370 quy tắc, 6 bảo mật, 156 ghi nhận, 43 kỹ thuật nội bộ. 242 mục còn hiệu lực, 206 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 373 quy tắc, 6 bảo mật, 156 ghi nhận, 43 kỹ thuật nội bộ. 245 mục còn hiệu lực, 206 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (100 mục)
+## Nên xem lại trước (101 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -110,6 +110,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-534 - Chìa khóa GitHub của runner được sửa quy trình CI
 - DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
 - DEC-537 - Gate 2 của runner không cần chạy thử trên staging và chỉ cần đóng lỗi nhỏ của runner
+- DEC-577 - Cảnh báo tổ chức đặt đầy đủ trong cyberos
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -1237,7 +1238,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-182 - Review xong trên máy rồi mới đẩy lên, chỉ chạy kiểm tra một lần
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (câu "chưa chia test ra nhiều máy" được DEC-576 thay)
 - Chuyện gì: Mỗi task chạy bộ kiểm tra tự động khoảng sáu lần, mất khoảng 40 phút chờ.
 - Đã quyết: Agent review nhiều vòng trên máy cho đến khi không còn lỗi mức trung bình trở lên, rồi mới đẩy lên và mở PR. Bộ kiểm tra chỉ chạy một lần mỗi task. Dòng ghi chép và lỗi nhỏ đi cùng PR kế tiếp.
 - Nếu muốn đổi: Đẩy lên sớm và review trên PR. Lợi: người khác thấy tiến độ sớm hơn. Hại: tốn thời gian chờ và chi phí chạy kiểm tra.
@@ -3808,6 +3809,33 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Còn hiệu lực tới hết SDD" (phương án được đề xuất). Lời cho phép áp dụng tới Gate 2 cuối cùng của SDD, giữ nguyên bốn điều kiện. Production vẫn cần lời của bạn mỗi lần.
 - Rủi ro: bạn chỉ biết sau khi staging đã thay đổi.
 - Nếu muốn đổi: Hỏi bạn từng lần. Lợi: bạn quyết trước mọi thay đổi. Hại: mỗi phần còn lại phải chờ bạn trả lời.
+- Nên xem lại: không
+
+### DEC-576 - Chia test ứng dụng ra bốn máy
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bạn commit thay đổi workflow; văn bản đã duyệt sửa ở bản sửa đổi sau)
+- Chuyện gì: Test ứng dụng trên GitHub chạy trên một máy, giới hạn 15 phút. PR #736 bị dừng hai lần vì chạm giới hạn này, dù code không sai.
+- Đã quyết: Ngày 25/12, lúc 02:41, bạn chọn "Chia bốn máy" (phương án được đề xuất). File test dài nhất chạy riêng một máy, các file còn lại chia ba máy, rồi một bước gộp kết quả thành một báo cáo. Quyết định này thay câu "chưa chia máy" của DEC-182. Bạn commit thay đổi workflow trong PR đầu tiên sau khi đổi tên nhánh, và chép bản mới sang repo .github.
+- Rủi ro: dùng nhiều máy cùng lúc hơn; cho tới khi bạn chép bản mới sang repo .github, quy tắc ở đó vẫn chạy bản cũ, dừng ở 15 phút.
+- Nếu muốn đổi: Giữ một máy, 25 phút. Lợi: thay đổi nhỏ nhất. Hại: mỗi PR vẫn chờ lâu, và giới hạn sẽ lại tới khi số test tăng.
+- Nên xem lại: không
+
+### DEC-577 - Cảnh báo tổ chức đặt đầy đủ trong cyberos
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (cảnh báo chỉ chạy khi cyberos là riêng tư)
+- Chuyện gì: CyberOS cần một cảnh báo tự động khi cài đặt bảo vệ của tổ chức trên GitHub bị đổi. Repo cyberos đang công khai, nên ai cũng đọc được cảnh báo đặt ở đó.
+- Đã quyết: Ngày 25/12, lúc 02:41, bạn viết: "lưu vào cyberos đầy đủ, tôi sẽ chuyển nó về private sau". Cách làm: workflow được xây đầy đủ trong cyberos, nhưng khi repo còn công khai, nó không đọc, không ghi và không tải lên gì; nó hỏi GitHub repo có riêng tư không trước tiên, và dừng nếu không. Cảnh báo bắt đầu chạy khi repo riêng tư, và việc đó phải xong trước khi cấp quyền GOD.
+- Rủi ro: cho tới khi repo riêng tư, không có cảnh báo nào; việc chuyển repo về riêng tư có thể làm hỏng những thứ đang dựa vào việc repo công khai (danh sách cần kiểm tra trước).
+- Nếu muốn đổi: Tạo một repo riêng tư mới cho cảnh báo. Lợi: cảnh báo chạy ngay. Hại: thêm một repo và một khóa đọc.
+- Nên xem lại: có
+
+### DEC-578 - Quyền GOD không gửi ghi chú góp ý
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
+- Chuyện gì: Ghi chú góp ý là văn bản đi từ hệ thống của khách hàng ra ngoài. Câu hỏi: quyền GOD (AI làm thay bạn, có lúc không ai đọc trước) có được gửi ghi chú không.
+- Đã quyết: Ngày 25/12, lúc 02:41, bạn chọn "Không cho gửi" (phương án được đề xuất). Việc gửi ghi chú là ngoại lệ thứ ba nằm ngoài quyền GOD, sau giấy phép và việc huỷ một yêu cầu khôi phục chủ sở hữu. Người có quyền GOD vẫn tự gửi khi đã đăng nhập. Một câu trong hiến chương (C-32) đổi theo, và bạn thấy câu cũ và câu mới khi duyệt v0.43.
+- Rủi ro: không có ghi chú nào được gửi tự động.
+- Nếu muốn đổi: Cho gửi khi có người đã đăng nhập duyệt từng lần. Lợi: quyền GOD vẫn gửi được. Hại: thêm văn bản, thêm một vòng review, và nội dung ghi chú nằm mãi trong hồ sơ GOD.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
