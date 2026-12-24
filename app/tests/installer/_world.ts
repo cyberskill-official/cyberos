@@ -1,10 +1,11 @@
 // A fictitious installation for the installer tests (T-DIST01-04): a configuration on FIXTURE_DOMAIN, and a world whose
 // HTTPS and database calls are recorded, so each test can assert which connections were opened and what was sent.
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { afterAll } from "vitest";
 import type { Io } from "../../installer/cli.mjs";
 import type { Migration } from "../../installer/preflight.mjs";
 
@@ -45,6 +46,9 @@ export const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "G
 const made: string[] = [];
 /** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). */
 export function tmp(): string { const d = mkdtempSync(join(tmpdir(), "sdd-installer-")); made.push(d); return d; }
+/** Each test file removes the directories it made, also when a test failed (installer-test-leftovers). This hook runs after the last
+ *  test, so scanReports has read the reports before. A worker that is killed leaves its directories. */
+afterAll(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 const GITLEAKS_TOML = fileURLToPath(new URL("../../../.github/gitleaks.toml", import.meta.url));
 export const HAS_GITLEAKS = spawnSync("gitleaks", ["version"], { encoding: "utf8" }).status === 0;
@@ -64,9 +68,11 @@ export function scanReports(dirs: string[] = made): { reports: number; paths: st
   }
   if (HAS_GITLEAKS && reports.length) {
     const box = mkdtempSync(join(tmpdir(), "sdd-installer-reports-"));
-    reports.forEach((p, i) => copyFileSync(p, join(box, `${i}-install-report.json`)));
-    const r = spawnSync("gitleaks", ["dir", box, "--config", GITLEAKS_TOML, "--no-banner", "--redact", "--exit-code", "1"], { encoding: "utf8" });
-    if (r.status !== 0) findings.push(`gitleaks: ${(r.stderr || r.stdout).split("\n").filter((l) => /leaks found|RuleID|File/.test(l)).join(" ")}`);
+    try {
+      reports.forEach((p, i) => copyFileSync(p, join(box, `${i}-install-report.json`)));
+      const r = spawnSync("gitleaks", ["dir", box, "--config", GITLEAKS_TOML, "--no-banner", "--redact", "--exit-code", "1"], { encoding: "utf8" });
+      if (r.status !== 0) findings.push(`gitleaks: ${(r.stderr || r.stdout).split("\n").filter((l) => /leaks found|RuleID|File/.test(l)).join(" ")}`);
+    } finally { rmSync(box, { recursive: true, force: true }); }
   }
   return { reports: reports.length, paths: reports, findings, gitleaks: HAS_GITLEAKS };
 }

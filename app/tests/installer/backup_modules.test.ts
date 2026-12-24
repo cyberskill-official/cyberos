@@ -16,12 +16,9 @@ import { fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, excludedTables, restoreExport } from "../../installer/restore-export.mjs";
 import { restoredTableRows, tableRows } from "./_installed";
 import { tmp } from "./_world";
-import { mkdtempSync as mkdtempPending } from "node:fs";
-import { tmpdir as tmpdirPending } from "node:os";
-import { join as joinPending } from "node:path";
 /** The restore's target in the tests: an identity as one derived from a project reference, and a directory of its own for the
  *  pending receipt file (revision v0.26.4 reading 2). */
-const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: mkdtempPending(joinPending(tmpdirPending(), "god-pending-")) });
+const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: tmp() });
 
 const SDD = MODULES.find((m) => m.id === "sdd")!;
 const OFF = /\[module:sdd:off\]/;
