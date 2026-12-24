@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-563)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-578)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 359 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 231 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 373 quy tắc, 6 bảo mật, 156 ghi nhận, 43 kỹ thuật nội bộ. 245 mục còn hiệu lực, 206 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (100 mục)
+## Nên xem lại trước (101 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -110,6 +110,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-534 - Chìa khóa GitHub của runner được sửa quy trình CI
 - DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
 - DEC-537 - Gate 2 của runner không cần chạy thử trên staging và chỉ cần đóng lỗi nhỏ của runner
+- DEC-577 - Cảnh báo tổ chức đặt đầy đủ trong cyberos
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -1237,7 +1238,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-182 - Review xong trên máy rồi mới đẩy lên, chỉ chạy kiểm tra một lần
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (câu "chưa chia test ra nhiều máy" được DEC-576 thay)
 - Chuyện gì: Mỗi task chạy bộ kiểm tra tự động khoảng sáu lần, mất khoảng 40 phút chờ.
 - Đã quyết: Agent review nhiều vòng trên máy cho đến khi không còn lỗi mức trung bình trở lên, rồi mới đẩy lên và mở PR. Bộ kiểm tra chỉ chạy một lần mỗi task. Dòng ghi chép và lỗi nhỏ đi cùng PR kế tiếp.
 - Nếu muốn đổi: Đẩy lên sớm và review trên PR. Lợi: người khác thấy tiến độ sớm hơn. Hại: tốn thời gian chờ và chi phí chạy kiểm tra.
@@ -2599,7 +2600,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Trước đây các lỗi nhỏ (low) được gom sửa hằng tháng.
-- Đã quyết: PR chỉ merge khi không còn lỗi mức trung bình trở lên. Mỗi đợt việc sửa mọi lỗi nhỏ đang mở. Không đưa gói nào ra nghiệm thu khi còn lỗi nhỏ mở. DEC-411 và DEC-414 nói rõ cách áp dụng.
+- Đã quyết: PR chỉ merge khi không còn lỗi mức trung bình trở lên. Mỗi đợt việc sửa mọi lỗi nhỏ đang mở. Không đưa gói nào ra nghiệm thu khi còn lỗi nhỏ mở. DEC-411 và DEC-414 nói rõ cách áp dụng. DEC-566 giữ nguyên luật này cho các gói còn lại.
 - Nếu muốn đổi: Sửa hết lỗi nhỏ trước mỗi lần merge. Lợi: chất lượng cao nhất. Hại: mỗi PR chậm hơn nhiều.
 
 ### DEC-409 - Bốn chuẩn bắt buộc cho mọi PR có đổi mã
@@ -2892,7 +2893,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 ### DEC-453 - Đổi tên nhánh tích hợp thành main
 - Loại: Kỹ thuật nội bộ
 - Trạng thái: Còn hiệu lực
-- Chuyện gì: Nhánh tích hợp đổi tên thành main; trong thời gian chuyển, mọi luật về main áp dụng cho cả hai tên.
+- Chuyện gì: Nhánh tích hợp đổi tên thành main; trong thời gian chuyển, mọi luật về main áp dụng cho cả hai tên. DEC-567: bạn làm các bước của mình ngay, song song với việc xây.
 
 ### DEC-454 - Gate 1 duyệt bản sửa đổi v0.27.2
 - Loại: Ghi nhận
@@ -2956,6 +2957,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Chuyện gì: Mỗi lần đẩy thay đổi cơ sở dữ liệu lên staging cần lời của bạn, nên công việc chậm.
 - Đã quyết: Tới Gate 2, mọi lần đẩy lên staging được cho phép trước, nếu thay đổi đã merge, công cụ đã review, và có báo cáo sau mỗi lần. Production vẫn cần lời của bạn mỗi lần.
 - Nếu muốn đổi: Hỏi mỗi lần như trước. Lợi: Bạn kiểm soát từng bước. Hại: chậm.
+- Sau đó: DEC-575 giữ lời cho phép này tới Gate 2 cuối cùng của SDD, với cùng bốn điều kiện.
 
 ### DEC-465 - Agent tự merge PR không nguy hiểm
 - Loại: Quy tắc
@@ -3263,6 +3265,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Đã quyết: Gộp gói này sau khi đánh số lại hồ sơ. Không triển khai lên môi trường thử hoặc môi trường thật cho đến khi hệ thống cấp giấy phép sẵn sàng.
 - Nếu muốn đổi: Triển khai ngay. Lợi: khách hàng có tính năng sớm hơn. Hại: chưa có nơi cấp giấy phép, nên module có thể bị khóa sai.
 - Nên xem lại: có
+- Sau đó: DEC-571 thu hẹp quy tắc này: staging được nhận phần giấy phép, với khóa thử của bộ test; môi trường thật vẫn chờ.
 
 ### DEC-514 - Cập nhật dấu kiểm của bộ chặn xuất khóa
 - Loại: Kỹ thuật nội bộ
@@ -3693,11 +3696,146 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-563 - Quy tắc chung thuộc CyberOS, chuyển hiến chương ngay
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (việc chuyển chờ bản sửa đổi v0.42 và Gate 1 của nó)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.42 được duyệt ở DEC-565; việc chuyển xong khi PR của gói và việc xây được gộp)
 - Chuyện gì: Mỗi module (SDD, EVOLVE, CHAT) có thể bật hoặc tắt riêng, nhưng hiến chương CyberOS, nơi giữ quy tắc chung, đang nằm trong thư mục của SDD. Ngày 24/12, lúc 11:22, bạn chọn "Cấp CyberOS, chuyển ngay", không phải phương án được đề xuất (chuyển sau bản phát hành đầu).
 - Đã quyết: Quy tắc áp dụng cho mọi module thuộc CyberOS; quy tắc của một module thuộc module đó. Hiến chương chuyển ra một thư mục chung ngay, trước khi SDD xong, bằng bản sửa đổi v0.42 và một Gate 1 riêng. Cách chia, theo tin nhắn trước đó gửi bạn (không nằm trong câu hỏi): mọi module dùng hiến chương và phần lõi; cách viết, duyệt và nghiệm thu đặc tả thuộc SDD; vòng kiểm tra và sửa thuộc EVOLVE; tin nhắn thuộc CHAT; quy tắc cho mọi repo của công ty thuộc repo .github. Quyết định này sửa DEC-307 (thư mục riêng chỉ sau bản phát hành) và mở rộng phạm vi "xong SDD" của DEC-407.
 - Rủi ro: SDD xong chậm hơn; việc chuyển phải sửa các công cụ kiểm tra và bộ kit.
 - Nếu muốn đổi: Chuyển sau bản phát hành đầu. Lợi: SDD không chậm lại. Hại: hiến chương nằm trong thư mục SDD lâu hơn, và EVOLVE, CHAT có thể bắt đầu trước khi chuyển.
+- Nên xem lại: không
+
+### DEC-564 - Hiến chương đặt tại docs/constitution.md
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản có hiệu lực từ Gate 1 của bản sửa đổi v0.42, DEC-565; việc xây còn lại)
+- Chuyện gì: Sau DEC-563, cần chọn thư mục mới cho hiến chương. Ngày 24/12, lúc 11:35, bạn chọn "Thư mục docs có sẵn (Recommended)".
+- Đã quyết: Hiến chương chuyển nguyên văn sang docs/constitution.md, cạnh các bản baseline của sản phẩm. Mã CONST-SDD-001 và phiên bản 0.16 giữ nguyên. Không có thay đổi nào trong .github.
+- Rủi ro: tên docs không nói rõ đây là quy tắc bắt buộc; hiến chương nằm chung với hướng dẫn và ghi chú phát hành.
+- Nếu muốn đổi: Chuyển sang một thư mục mới riêng ở gốc repo. Lợi: tên nói rõ đây là quy tắc chung. Hại: phải đổi cấu hình kiểm tra trước và chuyển thêm một lần.
+- Nên xem lại: không
+
+### DEC-565 - Gate 1 duyệt bản sửa đổi v0.42
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.42 chuyển hiến chương CyberOS, nguyên văn, từ thư mục của SDD sang docs/constitution.md (DEC-563, DEC-564), và thêm gói việc SDD-CONST-01. Review độc lập chạy qua bốn lượt, lượt cuối 0 lỗi.
+- Đã quyết: Ngày 24/12, khoảng 13:45 đến 13:52, bạn duyệt Gate 1 trên commit a5f7a0e81 (chế độ một người), nên tasks v0.56 và đoạn mới của ADR-006 có hiệu lực. Nội dung hiến chương, mã CONST-SDD-001 và phiên bản 0.16 không đổi; mọi thay đổi sau này trong hiến chương vẫn cần bạn duyệt. Việc còn lại: sửa bốn chỗ còn đọc chỗ cũ, trong cùng một PR với gói.
+- Rủi ro: hộp duyệt của ứng dụng chỉ nhận ra hiến chương ở chỗ cũ, nên với dự án để hiến chương ở chỗ khác, yêu cầu đổi hiến chương có thể đến người duyệt của dự án (mục mở inbox-constitution-path); số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-566 - Hết mọi lỗi nhỏ trong repo trước mỗi Gate 2
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Repo còn nhiều lỗi nhỏ cũ không thuộc gói nào đang chờ Gate 2. Với gói runner, bạn đã cho chỉ sửa lỗi của chính gói (DEC-537). Ngày 24/12, lúc 14:38, bạn chọn "Hết mọi lỗi trong repo", không phải phương án được đề xuất (chỉ lỗi của chính gói).
+- Đã quyết: Luật cũ giữ nguyên: trước mỗi Gate 2 của các gói còn lại, mọi lỗi nhỏ đang mở trong repo phải đóng. Ngoại lệ của DEC-537 chỉ dành cho gói runner. Đợt sửa lỗi nhỏ phải xong trước câu hỏi Gate 2 kế tiếp, không chờ tới bản phát hành thử.
+- Rủi ro: các Gate 2 còn lại chờ đợt sửa lỗi nhỏ, kể cả lỗi không liên quan tới gói.
+- Nếu muốn đổi: Mỗi gói chỉ cần hết lỗi của chính nó. Lợi: gói nào xong thì xin Gate 2 ngay. Hại: lúc duyệt repo vẫn còn lỗi cũ, và các lỗi đó dồn lại trước bản phát hành.
+- Nên xem lại: không
+
+### DEC-567 - Làm ngay các việc GitHub của bạn trong SDD-MERGE-01
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (từng việc chờ bạn làm và được đọc lại)
+- Chuyện gì: Còn một số việc chỉ bạn làm được trên GitHub: bật tự động merge, đổi tên nhánh chính thành main, thêm quy tắc cho repo .github, rồi trả lại cho agent quyền sửa workflow. Ngày 24/12, lúc 14:38, bạn chọn "Làm ngay", không phải phương án được đề xuất (sau các Gate 2).
+- Đã quyết: Bạn làm các việc này ngay, song song với việc xây. Thứ tự, dòng quyết định trước và dòng đọc lại sau mỗi việc vẫn như tasks.md và DEC-122. Analyst đưa bạn danh sách từng bước, kèm việc kiểm tra trước, việc đọc lại sau, cách hoàn tác và thời điểm an toàn nhất để đổi tên nhánh.
+- Rủi ro: bạn có nhiều việc cùng lúc; sau khi đổi tên nhánh và dọn tên cũ, các nhánh đang xây phải cập nhật lại.
+- Nếu muốn đổi: Làm sau các Gate 2. Lợi: bạn chỉ tập trung vào Gate 2. Hại: bạn vẫn phải tự commit mỗi thay đổi workflow lâu hơn.
+- Nên xem lại: không
+
+### DEC-568 - Bật tự động merge
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bạn làm và được đọc lại)
+- Chuyện gì: Theo câu trả lời "Làm ngay" (DEC-567), bạn bật "Allow auto-merge" của repo cyberos. Đây là dòng quyết định trước khi bạn làm.
+- Đã quyết: Một PR thường của agent tự merge khi các kiểm tra đạt. PR nguy hiểm vẫn cần bạn duyệt. Các việc khác của bạn đã có dòng quyết định: DEC-490, DEC-500, DEC-503 Q31 và DEC-453.
+- Rủi ro: PR thường merge mà bạn không thấy trước; kiểm tra tự động là hàng rào duy nhất.
+- Nếu muốn đổi: Tắt lại. Lợi: bạn thấy mọi PR. Hại: agent phải chờ bạn hoặc tự merge từng PR.
+- Nên xem lại: không
+
+### DEC-569 - Thêm main vào quy tắc bảo vệ nhánh trước khi đổi tên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bạn làm và được đọc lại)
+- Chuyện gì: Văn bản đã duyệt nói bạn sửa quy tắc bảo vệ nhánh sau khi đổi tên. Hồ sơ không cho biết GitHub có tự đổi tên nhánh trong quy tắc hay không.
+- Đã quyết: Bạn thêm tên main vào quy tắc trước khi đổi tên, và giữ tên cũ. Đây là một chỗ làm khác thứ tự đã duyệt, có ghi lý do.
+- Rủi ro: không có; trước khi đổi tên, chưa có nhánh main nên quy tắc chưa có tác dụng.
+- Nếu muốn đổi: Làm đúng thứ tự cũ. Lợi: theo đúng văn bản. Hại: có thể có một lúc nhánh main không được bảo vệ.
+- Nên xem lại: không
+
+### DEC-570 - Sửa cấu hình Dependabot sau khi đổi tên cũng được
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực (chờ PR)
+- Chuyện gì: Cấu hình Dependabot ghi tên nhánh cũ. Việc bỏ dòng đó có thể vào PR đầu tiên sau khi đổi tên.
+- Đã quyết: Trong lúc chờ, chỉ lần chạy hằng tuần kế tiếp của Dependabot hỏng và không mở PR. Cập nhật bảo mật vẫn chạy.
+- Rủi ro: chậm một tuần các bản cập nhật thư viện thường.
+- Nếu muốn đổi: Sửa trước khi đổi tên. Lợi: không có lần chạy hỏng. Hại: thêm một PR phải merge trước khi bạn đổi tên.
+- Nên xem lại: không
+
+### DEC-571 - Staging dùng khóa thử và giấy phép thử
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bảy gói còn lại cần chạy thử trên staging trước Gate 2, nhưng DEC-513 chặn mọi lần đưa phần giấy phép lên staging. Bộ test trên staging tự cài một khóa thử và một giấy phép thử.
+- Đã quyết: Ngày 24/12, khoảng 15:25, bạn đồng ý theo thứ tự được gợi ý. Staging được nhận phần giấy phép, chỉ với khóa thử và giấy phép thử của bộ test. Khóa thử không bao giờ vào bản cài đặt hay bản phát hành. Môi trường thật và cài đặt của khách vẫn chờ công cụ cấp giấy phép. Mỗi lần đưa lên staging theo DEC-464.
+- Rủi ro: staging giữ mãi khóa thử và giấy phép thử (không xóa được); khi có khóa thật, bộ test phải sửa một lần.
+- Nếu muốn đổi: Giữ DEC-513 như cũ. Lợi: staging không có dữ liệu thử. Hại: không chạy thử được, nên các Gate 2 chờ hoặc đi không có staging.
+- Nên xem lại: không
+
+### DEC-572 - Thứ tự làm phần giấy phép, không làm module LICENSE
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn hỏi có nên làm module LICENSE cho CyberOS. Phần kiểm tra giấy phép đã có trong lõi; phần cấp giấy phép thuộc phía CyberSkill.
+- Đã quyết: Không làm module LICENSE. Thứ tự: bây giờ dùng giấy phép thử trên staging; trước bản phát hành đầu tiên có giấy phép: một repo riêng tư, khóa thật và công cụ ký nhỏ nhất; khi có khách trả tiền: máy chủ tự gia hạn, quản lý khách và thanh toán. Máy chủ tự gia hạn được tách khỏi việc trước bản phát hành; người vận hành cài từng giấy phép bằng tay.
+- Rủi ro: cho tới khi có máy chủ tự gia hạn, mỗi giấy phép mới phải được cài bằng tay.
+- Nếu muốn đổi: Làm cả máy chủ tự gia hạn trước bản phát hành đầu tiên. Lợi: khách không phải cài giấy phép bằng tay. Hại: thêm việc trước khi bán được.
+- Nên xem lại: không
+
+### DEC-573 - Yêu cầu đã từ chối đổi thành "đã duyệt" khi việc được duyệt sau
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
+- Chuyện gì: Một agent xin bạn duyệt một việc, ví dụ một bản sửa đổi. Nếu bạn từ chối yêu cầu trong hộp duyệt rồi sau đó tự duyệt chính việc đó ở màn hình khác, yêu cầu vẫn ghi "đã từ chối" mãi, nên agent hiểu sai.
+- Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Chuyển thành "đã duyệt"" (phương án được đề xuất). Khi việc được duyệt sau đó, yêu cầu đổi theo kết quả thật. Lịch sử vẫn giữ lần từ chối.
+- Rủi ro: một yêu cầu đã từ chối có thể đổi trạng thái về sau.
+- Nếu muốn đổi: Giữ "đã từ chối" và ghi thêm trạng thái thật bên cạnh. Lợi: quyết định cũ không bao giờ đổi. Hại: phải đọc hai trạng thái; agent chỉ đọc trạng thái đầu vẫn hiểu sai.
+- Nên xem lại: không
+
+### DEC-574 - Chỉ người đã đăng nhập mới gửi ghi chú góp ý
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
+- Chuyện gì: Ghi chú góp ý được gửi ra ngoài hệ thống tới nơi làm ra module. Một công cụ hoặc agent mà thành viên cho phép làm việc thay cũng gửi được, và hồ sơ ghi là chính thành viên đó gửi, dù có thể chưa ai đọc nội dung.
+- Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Chỉ người đã đăng nhập" (phương án được đề xuất). Agent vẫn soạn và xem trước được, nhưng người đó phải tự bấm gửi trên trang web.
+- Rủi ro: người quen làm qua công cụ trên máy phải mở trang web để gửi.
+- Nếu muốn đổi: Cho agent gửi, hồ sơ ghi rằng ghi chú đi qua agent. Lợi: không đổi cách làm việc. Hại: nội dung có thể rời khỏi hệ thống mà chưa người nào đọc.
+- Nên xem lại: không
+
+### DEC-575 - Cho phép trước việc đẩy lên staging tới hết SDD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (tới Gate 2 cuối cùng của SDD)
+- Chuyện gì: DEC-464 cho phép trước mọi lần đẩy thay đổi cơ sở dữ liệu lên staging "cho tới Gate 2", với bốn điều kiện. Gate 2 đầu tiên đã qua, nên chưa rõ lời cho phép còn hiệu lực không.
+- Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Còn hiệu lực tới hết SDD" (phương án được đề xuất). Lời cho phép áp dụng tới Gate 2 cuối cùng của SDD, giữ nguyên bốn điều kiện. Production vẫn cần lời của bạn mỗi lần.
+- Rủi ro: bạn chỉ biết sau khi staging đã thay đổi.
+- Nếu muốn đổi: Hỏi bạn từng lần. Lợi: bạn quyết trước mọi thay đổi. Hại: mỗi phần còn lại phải chờ bạn trả lời.
+- Nên xem lại: không
+
+### DEC-576 - Chia test ứng dụng ra bốn máy
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bạn commit thay đổi workflow; văn bản đã duyệt sửa ở bản sửa đổi sau)
+- Chuyện gì: Test ứng dụng trên GitHub chạy trên một máy, giới hạn 15 phút. PR #736 bị dừng hai lần vì chạm giới hạn này, dù code không sai.
+- Đã quyết: Ngày 25/12, lúc 02:41, bạn chọn "Chia bốn máy" (phương án được đề xuất). File test dài nhất chạy riêng một máy, các file còn lại chia ba máy, rồi một bước gộp kết quả thành một báo cáo. Quyết định này thay câu "chưa chia máy" của DEC-182. Bạn commit thay đổi workflow trong PR đầu tiên sau khi đổi tên nhánh, và chép bản mới sang repo .github.
+- Rủi ro: dùng nhiều máy cùng lúc hơn; cho tới khi bạn chép bản mới sang repo .github, quy tắc ở đó vẫn chạy bản cũ, dừng ở 15 phút.
+- Nếu muốn đổi: Giữ một máy, 25 phút. Lợi: thay đổi nhỏ nhất. Hại: mỗi PR vẫn chờ lâu, và giới hạn sẽ lại tới khi số test tăng.
+- Nên xem lại: không
+
+### DEC-577 - Cảnh báo tổ chức đặt đầy đủ trong cyberos
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (cảnh báo chỉ chạy khi cyberos là riêng tư)
+- Chuyện gì: CyberOS cần một cảnh báo tự động khi cài đặt bảo vệ của tổ chức trên GitHub bị đổi. Repo cyberos đang công khai, nên ai cũng đọc được cảnh báo đặt ở đó.
+- Đã quyết: Ngày 25/12, lúc 02:41, bạn viết: "lưu vào cyberos đầy đủ, tôi sẽ chuyển nó về private sau". Cách làm: workflow được xây đầy đủ trong cyberos, nhưng khi repo còn công khai, nó không đọc, không ghi và không tải lên gì; nó hỏi GitHub repo có riêng tư không trước tiên, và dừng nếu không. Cảnh báo bắt đầu chạy khi repo riêng tư, và việc đó phải xong trước khi cấp quyền GOD.
+- Rủi ro: cho tới khi repo riêng tư, không có cảnh báo nào; việc chuyển repo về riêng tư có thể làm hỏng những thứ đang dựa vào việc repo công khai (danh sách cần kiểm tra trước).
+- Nếu muốn đổi: Tạo một repo riêng tư mới cho cảnh báo. Lợi: cảnh báo chạy ngay. Hại: thêm một repo và một khóa đọc.
+- Nên xem lại: có
+
+### DEC-578 - Quyền GOD không gửi ghi chú góp ý
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
+- Chuyện gì: Ghi chú góp ý là văn bản đi từ hệ thống của khách hàng ra ngoài. Câu hỏi: quyền GOD (AI làm thay bạn, có lúc không ai đọc trước) có được gửi ghi chú không.
+- Đã quyết: Ngày 25/12, lúc 02:41, bạn chọn "Không cho gửi" (phương án được đề xuất). Việc gửi ghi chú là ngoại lệ thứ ba nằm ngoài quyền GOD, sau giấy phép và việc huỷ một yêu cầu khôi phục chủ sở hữu. Người có quyền GOD vẫn tự gửi khi đã đăng nhập. Một câu trong hiến chương (C-32) đổi theo, và bạn thấy câu cũ và câu mới khi duyệt v0.43.
+- Rủi ro: không có ghi chú nào được gửi tự động.
+- Nếu muốn đổi: Cho gửi khi có người đã đăng nhập duyệt từng lần. Lợi: quyền GOD vẫn gửi được. Hại: thêm văn bản, thêm một vòng review, và nội dung ghi chú nằm mãi trong hồ sơ GOD.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
