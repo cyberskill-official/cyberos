@@ -1,4 +1,4 @@
-// T-CH01-05 deciding evidence, the screen's part (plan §6 row CH-02, remote MCP; spec §27 REQ-CH-04, REQ-CH-06, AC-CH-02; ADR-017
+// T-CH01-05 deciding evidence, the screen's part (plan section 6 row CH-02, remote MCP; spec section 27 REQ-CH-04, REQ-CH-06, AC-CH-02; ADR-017
 // point 6; DEC-248 clauses 2, 4 and 5): the Maintenance tab of the Organization screen shows S's switch with the statement of R-58
 // and the state that the server holds. The control goes through the shared action hook. The lists of paired credentials say that a
 // remote MCP credential is refused while the switch is off. Real pages and route on PGlite.

@@ -2,7 +2,7 @@
 // gives its name and its redirect addresses, and gets a client id. It has no sign-in, because a client registers before a person
 // approves it. A registration gives no access. The client is public: it gets no secret, and PKCE binds each code to it. The answer
 // states the values that this server uses, also where the client asked for others (RFC 7591 section 3.2.1).
-// 201 · 400 invalid_client_metadata or invalid_redirect_uri · 403 [channel:remote_mcp_off] · 503 in a maintenance window.
+// 201; 400 invalid_client_metadata or invalid_redirect_uri; 403 [channel:remote_mcp_off]; 503 in a maintenance window.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { clientNameFault, REDIRECT_URIS_MAX, redirectUriFault, registerMcpClient, requireRemoteMcpOn } from "@/domain/remoteMcp";

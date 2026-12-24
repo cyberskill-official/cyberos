@@ -1,4 +1,4 @@
-// T-CH01-05 deciding evidence, the endpoint's part (plan §6 row CH-02, remote MCP; spec §27 REQ-CH-02, REQ-CH-04 to REQ-CH-06,
+// T-CH01-05 deciding evidence, the endpoint's part (plan section 6 row CH-02, remote MCP; spec section 27 REQ-CH-02, REQ-CH-04 to REQ-CH-06,
 // REQ-CH-08, AC-CH-02, AC-CH-04; ADR-017 points 2, 3, 4 and 6; migration mcp_clients). An MCP client test double starts from the
 // endpoint's address alone. It finds the authorization server, registers, sends the person to /connect/mcp, exchanges the code with
 // its PKCE verifier and calls the tools. While S's switch is off, every request answers remote_mcp_off. While it is on, a client

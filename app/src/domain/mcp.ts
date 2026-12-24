@@ -1,7 +1,7 @@
-// The Model Context Protocol as the installation's endpoint speaks it (T-CH01-05; spec §27 REQ-CH-02, REQ-CH-05, REQ-CH-06; ADR-017
+// The Model Context Protocol as the installation's endpoint speaks it (T-CH01-05; spec section 27 REQ-CH-02, REQ-CH-05, REQ-CH-06; ADR-017
 // points 3 and 6). It answers one JSON-RPC message with the tools that GET /api/v1/tools lists for the caller at that moment. A call
 // of a tool is a call of the route that the tool names, so the tool gets exactly the checks of its route. An approval has no tool.
-// The CLI's local MCP (app/cli/mcp.mjs) gives the same answers over stdio. The CLI is not part of this build (plan §25), so the code
+// The CLI's local MCP (app/cli/mcp.mjs) gives the same answers over stdio. The CLI is not part of this build (plan section 25), so the code
 // is here too, and tests/api/mcp_remote.test.ts holds the two equal.
 import type { ListedTool } from "@/app/api/v1/tools/route";
 

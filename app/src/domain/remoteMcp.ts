@@ -1,4 +1,4 @@
-// Remote MCP (T-CH01-05; spec §27 REQ-CH-02, REQ-CH-04, REQ-CH-08; ADR-017 point 6; migration mcp_clients): S's switch, the
+// Remote MCP (T-CH01-05; spec section 27 REQ-CH-02, REQ-CH-04, REQ-CH-08; ADR-017 point 6; migration mcp_clients): S's switch, the
 // registered clients, the metadata of the authorization flow and the pairing request of a client. The installation is its own
 // authorization server (OAuth 2.1 with PKCE S256), so no outside identity service has a part. The parts:
 //   metadata      /.well-known/oauth-protected-resource/api/v1/mcp (RFC 9728) and /.well-known/oauth-authorization-server (RFC 8414)

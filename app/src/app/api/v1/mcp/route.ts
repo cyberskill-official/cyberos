@@ -1,4 +1,4 @@
-// /api/v1/mcp - remote MCP over streamable HTTP (T-CH01-05; spec §27 REQ-CH-02, REQ-CH-04 to REQ-CH-06, AC-CH-02; ADR-017 point 6). A
+// /api/v1/mcp - remote MCP over streamable HTTP (T-CH01-05; spec section 27 REQ-CH-02, REQ-CH-04 to REQ-CH-06, AC-CH-02; ADR-017 point 6). A
 // POST holds one JSON-RPC message and gets one JSON answer; a notification gets 202. The endpoint keeps no session and opens no
 // stream, so a GET and a DELETE get 405. The checks, in this order:
 //   1. The reader (_lib.ts remoteMcpGuard): S's switch, 403 [channel:remote_mcp_off] for every request while it is off; then the

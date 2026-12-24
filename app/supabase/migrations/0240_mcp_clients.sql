@@ -1,6 +1,6 @@
--- CyberOS SDD - schema v0, part 240: remote MCP (T-CH01-05; spec §27 REQ-CH-04, REQ-CH-06, REQ-CH-08, AC-CH-02; ADR-017 points 2, 4
--- and 6; plan §6 row CH-02; DEC-248 clauses 1 to 4). It depends on 0163. The number is provisional: it is taken as the next free
--- one at merge (tasks §35). Security-sensitive (channels, credentials and access rules): reviewed at high effort.
+-- CyberOS SDD - schema v0, part 240: remote MCP (T-CH01-05; spec section 27 REQ-CH-04, REQ-CH-06, REQ-CH-08, AC-CH-02; ADR-017 points 2, 4
+-- and 6; plan section 6 row CH-02; DEC-248 clauses 1 to 4). It depends on 0163. The number is provisional: it is taken as the next free
+-- one at merge (tasks section 35). Security-sensitive (channels, credentials and access rules): reviewed at high effort.
 --
 -- clients      mcp_clients keeps each registered MCP client: its name and its redirect addresses. A client is public: it has no
 --              secret, and its id is no secret. A registration gives no access: a person approves each pairing in the browser.
