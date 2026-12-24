@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Set up the SDD kit in a repository, ask for its project values, and verify them.
 
-  python3 <tools>/sdd_init.py init <new-dir> [values]      scaffold a new or empty directory (may hold only .git)
+  python3 <tools>/sdd_init.py init <new-dir> [values]      scaffold a new or empty directory (may hold only .git
+                                                           and .sdd)
   python3 <tools>/sdd_init.py adopt <repo> [values]        add the kit to an existing repository: no existing file is
                                                            changed; a kit file whose path is taken is written beside it
   python3 <tools>/sdd_init.py configure [<repo>] [values]  ask for every project value missing from sdd/sdd.toml and
@@ -47,12 +48,12 @@ Written by init and adopt:
   .gitignore
 init and adopt follow the install contract (install_contract.py, REQ-INST-01 to -03). Before any write, they print the
 setup report. The report gives the case, the tree hash, every path with its action, the refusals and the undo command.
-A refusal writes nothing. Without a refusal, they write exactly the listed paths. The first is the setup record,
-.sdd/setup.json.
+A refusal writes nothing. Without a refusal, they write exactly the listed paths. They write the setup record,
+.sdd/setup.json, before the other paths. While the record of an earlier setup is there, they refuse: run its undo first.
 It does not run git: commit yourself (an installed project runs `python3 sdd/kit.py install` first), then
 `python3 <tools>/status.py --check` passes. Standard library only.
 """
-import argparse, datetime, json, os, re, shlex, shutil, subprocess, sys
+import argparse, contextlib, datetime, json, os, re, shlex, subprocess, sys
 from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent
@@ -374,6 +375,32 @@ def own_branch(text, names, branch):
     return re.sub(whole(names[0]), lambda m: branch, text)
 
 
+def first_refusals(target, mode, case):
+    """[(code, detail)]: the refusals that need no project value. `scaffold` looks for them before it asks for the values,
+    and again under the lock, because another setup can finish while a person answers."""
+    if (target.exists() or target.is_symlink()) and not target.is_dir(): return [("not-a-directory", str(target))]
+    if mode == "adopt" and not target.is_dir(): return [("not-a-directory", f"{target} does not exist; use `sdd_init.py init` for a new one")]
+    record = target / install_contract.RECORD
+    if case != "bluefield" and not install_contract.record_refusal(target) and os.path.lexists(record):   # INST-1
+        return [("record-exists", f"run the undo, `{undo_command(target)}`, then run {mode} again. To keep the files of the earlier setup as they are,"
+                                  f" delete {record}, then run {mode} again; that setup has no undo from then on")]
+    if mode == "init" and case != "greenfield":
+        extra = sorted(p.name for p in target.iterdir() if p.name not in install_contract.OUTSIDE_TREE)
+        return [("not-empty", f"{target} holds {', '.join(extra[:5]) or 'sdd/sdd.toml'}")]
+    if mode == "adopt" and case == "bluefield": return [("set-up-already", str(target / "sdd/sdd.toml"))]
+    return []
+
+
+def take_lock(held, target, mode, report):
+    """Hold the lock of `target` until `held` closes, then look for the first refusals again; a refusal stops the setup."""
+    try:
+        held.enter_context(install_contract.setup_lock(target))
+        report.case = install_contract.detect_case(target)
+        report.refusals += first_refusals(target, mode, report.case)
+    except install_contract.Undone as e: report.refuse(e.code, e.detail)
+    if report.refusals: raise SystemExit(report.render())
+
+
 def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, out=print, release=False):
     """init or adopt `target` through the install contract (install_contract.py, T-INST01-01): detect the case, show the
     setup report before any write, write nothing on a refusal, record the tree before writing, then write exactly the
@@ -386,18 +413,20 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     case = install_contract.detect_case(target)
     report = install_contract.Report(f"sdd_init.py {mode}", target, case, None, undo_command(target))
     # refusals that need no project value come first, so nobody is asked for values that a refusal then throws away
-    if (target.exists() or target.is_symlink()) and not target.is_dir(): report.refuse("not-a-directory", str(target))
-    elif mode == "init" and case != "greenfield":
-        extra = sorted(p.name for p in target.iterdir() if p.name not in install_contract.OUTSIDE_TREE)
-        report.refuse("not-empty", f"{target} holds {', '.join(extra[:5]) or 'sdd/sdd.toml'}")
-    elif mode == "adopt" and not target.is_dir(): report.refuse("not-a-directory", f"{target} does not exist; use `sdd_init.py init` for a new one")
-    elif mode == "adopt" and case == "bluefield": report.refuse("set-up-already", str(target / "sdd/sdd.toml"))
+    report.refusals += first_refusals(target, mode, case)
     if report.refusals: raise SystemExit(report.render())
-    report.files = install_contract.tree_files(target)   # after the refusals that need no hash (review L12)
-    report.tree = install_contract.files_hash(target, report.files)
     given = {k: (toml_list_text(v, k) if isinstance(v, list) else v) for k, v in (values or {}).items()}
     v = collect(asked(mode), given, derived_defaults(mode, target), None if mode == "init" else target, interactive, ask, out)
     if mode == "init": v["legacy_tip"] = ""
+    with contextlib.ExitStack() as held:   # the lock, held from the plan to the last write, never while a person answers
+        lock = lambda: take_lock(held, target, mode, report)
+        if target.is_dir(): lock(); lock = None
+        return _write_setup(target, mode, v, report, lock, now, out, release)
+
+
+def _write_setup(target, mode, v, report, lock, now, out, release):
+    """The second half of `scaffold`: the plan, the report, then the writes. `lock`: takes the lock of a directory that is
+    not there yet, once this run has made it after the report; None when the lock is held already."""
     slug = slugify(v["name"])
     now = now or datetime.datetime.now().astimezone()
     dests = {src: dst for src, dst in LAYOUT.items()}
@@ -463,10 +492,13 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     if toml: plan.append((toml[0], toml[1], None))   # REC-AUDIT-005 tools-ci-2#4: sdd/sdd.toml, the marker adopt refuses on, last
     # the report, before any write
     record = install_contract.RECORD
+    # the tree is read here, just before the report and the first write, not before the questions (INST-5)
+    report.files = install_contract.tree_state(target, install_contract.tree_files(target))
+    report.tree = install_contract.state_hash(report.files)
     for rel, _, _ in plan:
         report.add(rel, "create")
         for code, detail in install_contract.path_refusals(target, rel): report.refuse(code, detail)
-    report.add(record, "change" if os.path.lexists(target / record) else "create", "the setup record of the undo")
+    report.add(record, "create", "the setup record of the undo")   # one that is there is a refusal (record-exists)
     bad = install_contract.record_refusal(target)
     if bad: report.refuse(*bad)
     for d, alt in aside.items(): report.add(d, "leave", f"yours is kept; the kit's version is {alt}")
@@ -476,27 +508,33 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     out(report.render())
     dirs = install_contract.new_dirs(target, [record] + [rel for rel, _, _ in plan])
     written = []
+    if lock:   # another run can make the same directory first: then the second look under the lock refuses this one
+        try: target.mkdir(parents=True, exist_ok=True)
+        except OSError as e: raise SystemExit(f"{mode} cannot make {target} ({type(e).__name__}: {e}); no file is written") from e
+        lock()
     try:
-        target.mkdir(parents=True, exist_ok=True)
         install_contract.write_record(target, report, dirs, now=now)   # the tree before setup, before the first write
         for rel, text, src in plan:   # a path is listed before its write, so a run that stops names every path it may have written
             p = target / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             written.append(rel)
-            if src is not None: shutil.copy2(src, p)
-            else: p.write_text(text, encoding="utf-8")
+            try: install_contract.create_file(p, text.encode("utf-8") if src is None else src.read_bytes(), src)
+            except FileExistsError:   # not this setup's file: neither the setup nor its undo may touch it (INST-6)
+                written.pop(); report.leave(rel, "it appeared after the report")
+                raise FileExistsError(f"{rel} appeared after the report; it is not changed. Move it before the undo") from None
+        # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
+        r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_docs.py"), "--write"], capture_output=True, text=True,
+                           env={**os.environ, "SDD_ROOT": str(target)})
+        install_contract.write_record(target, report, dirs, install_contract.digests_of(target, written), now=now)
     except BaseException as e:
         try: install_contract.write_record(target, report, dirs, install_contract.digests_of(target, written), now=now)
         except BaseException: pass   # the record of the first write stays; the undo then asks for --force
         raise SystemExit(f"{mode} stopped before it finished ({type(e).__name__}: {e}); written so far, the last possibly cut short:\n  "
                          + "\n  ".join(written or ["nothing"]) + f"\nto recover: {undo_command(target)}, then run {mode} again") from e
-    # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
-    r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_docs.py"), "--write"], capture_output=True, text=True,
-                       env={**os.environ, "SDD_ROOT": str(target)})
-    install_contract.write_record(target, report, dirs, install_contract.digests_of(target, written), now=now)
     if r.returncode != 0:
         raise SystemExit(f"sdd_docs.py --write failed:\n{r.stdout}{r.stderr}\nevery other file is written; fix the cause, then the only"
-                         f" remaining step is: SDD_ROOT={shlex.quote(str(target))} python3 {shlex.quote(str(HERE / 'sdd_docs.py'))} --write")
+                         f" remaining step is: SDD_ROOT={shlex.quote(str(target))} python3 {shlex.quote(str(HERE / 'sdd_docs.py'))} --write"
+                         f"\nthat step changes {' and '.join(targets)}, so an undo after it needs --force: {undo_command(target)} --force")
     return target, written, aside, skipped
 
 

@@ -33,7 +33,7 @@ Exit 0 ok, 1 refused or failed (one line; check-update and update also report ea
 """
 from __future__ import annotations
 
-import argparse, base64, binascii, hashlib, io, json, os, re, secrets, shutil, subprocess, sys, tarfile, tempfile, zlib
+import argparse, base64, binascii, hashlib, io, json, os, re, secrets, shlex, shutil, subprocess, sys, tarfile, tempfile, zlib
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
@@ -960,7 +960,6 @@ def choose_update(current: str, tags: list[str]) -> str | None:
 # agree with install_contract.py.
 SETUP_ACTIONS = ("create", "change", "leave")
 SETUP_REFUSALS = {"kit-dir-unsafe": ".sdd is a symbolic link or not a directory"}
-SETUP_UNDO = "rm -r " + KIT_DIR   # a command to paste; the tree line of the report says the tree does not change
 
 
 def setup_case(root: Path) -> str:
@@ -970,6 +969,11 @@ def setup_case(root: Path) -> str:
     if not root.is_dir() or all(p.name in (".git", ".sdd") for p in root.iterdir()):
         return "greenfield"
     return "brownfield"
+
+
+def setup_undo(root: Path) -> str:
+    """The undo command of the report, to paste from any directory: it names the kit of `root` (INST-7)."""
+    return "rm -r " + shlex.quote(str(root / KIT_DIR))
 
 
 def setup_report(root: Path, action: str, refusals: list) -> str:
@@ -983,7 +987,7 @@ def setup_report(root: Path, action: str, refusals: list) -> str:
         out += ["paths:", f"  {action:<6}  {KIT_DIR}/ (the pinned release, git-ignored)"]
     out.append("refusals: none" if not refusals else "refusals:")
     out += [f"  [setup:{code}] {SETUP_REFUSALS[code]}" + (f": {detail}" if detail else "") for code, detail in refusals]
-    out.append("nothing is written" if refusals else f"undo: {SETUP_UNDO}")
+    out.append("nothing is written" if refusals else f"undo: {setup_undo(root)}")
     return "\n".join(out)
 
 

@@ -10,7 +10,7 @@ is checked against install_contract.py.
 
   python3 -m unittest sdd/tools/test_install_contract.py
 """
-import io, json, os, shutil, subprocess, sys, tempfile, unittest, unittest.mock
+import io, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, unittest, unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -131,7 +131,7 @@ class Contract(unittest.TestCase):
         self.assertIn("installed in .sdd/kit", res)
         text, at = seen[0]
         self.assertEqual(at, before, "kit.py shows its report before any write")
-        self.assertIn("(case: bluefield)", text); self.assertIn("  create  .sdd/kit/", text); self.assertIn(f"undo: {kit.SETUP_UNDO}", text)
+        self.assertIn("(case: bluefield)", text); self.assertIn("  create  .sdd/kit/", text); self.assertIn(f"undo: rm -r {root}/.sdd/kit", text)
         new = set(snapshot(root)) - set(before)
         self.assertTrue(new and all(p.startswith(".sdd/kit/") for p in new), new)
         self.assertEqual(ic.tree_hash(root), tree, "the tree does not change: .sdd/ is outside it")
@@ -235,7 +235,7 @@ class Contract(unittest.TestCase):
         root = self.repo("post", {"README.md": "# x\n"})
         self.setup_run("adopt", root, ADOPT)
         real = ic.tree_hash
-        with unittest.mock.patch.object(ic, "tree_hash", lambda r, w=(): real(r, w) + "x"):
+        with unittest.mock.patch.object(ic, "tree_hash", lambda *a: real(*a) + "x"):
             with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
         self.assertEqual(e.exception.code, "tree-differs-after-removal"); self.assertIn("the record stays", str(e.exception))
         self.assertTrue((root / ic.RECORD).is_file())
@@ -350,10 +350,228 @@ class Contract(unittest.TestCase):
             for action in ic.ACTIONS:
                 self.assertEqual(kit.setup_report(root, action, []),
                                  ic.render("kit.py install", root, ic.detect_case(root), None,
-                                           [(".sdd/kit/", action, "the pinned release, git-ignored")], [], kit.SETUP_UNDO))
+                                           [(".sdd/kit/", action, "the pinned release, git-ignored")], [], kit.setup_undo(root)))
             refusals = [("kit-dir-unsafe", str(root / ".sdd"))]
             self.assertEqual(kit.setup_report(root, "create", refusals),
-                             ic.render("kit.py install", root, ic.detect_case(root), None, [], refusals, kit.SETUP_UNDO))
+                             ic.render("kit.py install", root, ic.detect_case(root), None, [], refusals, kit.setup_undo(root)))
+
+    # --- the state audit of SDD-INST-01 (INST-1, INST-3 to INST-11) ---
+    def cut(self, mode, root, values, at="sdd/plan/plan.md", error=KeyboardInterrupt):
+        """Run a setup that stops at the write of `at`; return its message."""
+        real = ic.create_file
+        def create(path, *a):
+            if Path(path) == Path(root) / at: raise error("cut")
+            return real(path, *a)
+        with unittest.mock.patch.object(ic, "create_file", create), self.assertRaises(SystemExit) as e:
+            sdd_init.scaffold(root, mode, values, out=lambda *_: None)
+        return str(e.exception)
+
+    def refused_undo(self, root, code, force=False):
+        snap = snapshot(root)
+        with self.assertRaises(ic.Undone) as e: ic.undo(root, force=force, out=lambda *_: None)
+        self.assertEqual(e.exception.code, code)
+        self.assertEqual(snapshot(root), snap, "a refused undo removes nothing")
+        return str(e.exception)
+
+    def test_a_setup_over_the_record_of_a_cut_one_is_refused_and_the_way_out_works(self):   # INST-1
+        for mode, files, values in (("adopt", {"README.md": "# x\n"}, ADOPT), ("init", {}, VALUES)):
+            with self.subTest(mode=mode):
+                root = self.repo(f"cut-{mode}", files)
+                before, tree = snapshot(root), ic.tree_hash(root)
+                self.cut(mode, root, values)
+                self.assertGreater(len(snapshot(root)), len(before))
+                with self.assertRaises(SystemExit) as e:   # the refusal comes before any question
+                    sdd_init.scaffold(root, mode, {}, interactive=True, ask=lambda q: self.fail(f"asked: {q}"), out=lambda *_: None)
+                self.assertIn("[setup:record-exists]", str(e.exception))
+                msg = self.check_refused(mode, root, values, "record-exists")
+                self.assertIn(f"run the undo, `{sdd_init.undo_command(root)}`, then run {mode} again", msg)
+                self.assertIn(f"delete {root / ic.RECORD}", msg)
+                r = subprocess.run(shlex.split(sdd_init.undo_command(root)), capture_output=True, text=True)   # as named
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn(f"tree restored: {tree}", r.stdout)
+                self.assertEqual(snapshot(root), before)
+                self.check_contract(mode, root, values, "brownfield" if files else "greenfield")
+
+    def test_a_killed_setup_has_a_way_forward_too(self):   # INST-1: no digest is in the record
+        root = self.repo("killed", {"README.md": "# x\n"}); before = snapshot(root)
+        real = ic.write_record
+        def first_only(r, rep, dirs, digests=None, now=None):
+            if digests is None: return real(r, rep, dirs, digests, now)
+        with unittest.mock.patch.object(ic, "write_record", first_only): self.cut("adopt", root, ADOPT)
+        self.check_refused("adopt", root, ADOPT, "record-exists")
+        self.assertIn("a listed file can be yours: look at each one first", self.refused_undo(root, "changed-since-setup"))
+        ic.undo(root, force=True, out=lambda *_: None)
+        self.assertEqual(snapshot(root), before)
+        # the other way: the person removed the files by hand, so only the record is there
+        self.cut("adopt", root, ADOPT); git(root, "clean", "-fdq", "-e", ".sdd")
+        self.check_refused("adopt", root, ADOPT, "record-exists")
+        ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+
+    def mono(self, name):
+        top = self.repo(name, {".gitignore": "node_modules/\nignored/\n", "svc/app.py": "print(1)\n"})
+        svc = top / "svc"
+        (svc / "node_modules").mkdir(); (svc / "node_modules/dep.js").write_text("1\n", encoding="utf-8")
+        return top, svc
+
+    def test_below_the_top_of_a_work_tree_ignored_files_are_not_in_the_tree(self):   # INST-3
+        top, svc = self.mono("mono")
+        (svc / "new.txt").write_text("untracked\n", encoding="utf-8")
+        self.assertEqual(ic.tree_files(svc), ["app.py", "new.txt"])
+        tree = ic.tree_hash(svc)
+        self.setup_run("adopt", svc, ADOPT)
+        (svc / "node_modules/dep.js").write_text("a build changed it\n", encoding="utf-8")
+        self.assertEqual(ic.undo(svc, out=lambda *_: None), tree)
+        self.assertEqual(sorted(snapshot(svc)), ["app.py", "new.txt", "node_modules/dep.js"])
+        # git cannot list the files of a directory that it ignores: the tree is every file, so the undo still guards them
+        inside = top / "ignored/job"; inside.mkdir(parents=True); (inside / "a.txt").write_text("a\n", encoding="utf-8")
+        self.assertEqual(ic.tree_files(inside), ["a.txt"])
+        self.check_contract("adopt", inside, ADOPT, "brownfield")
+
+    def old_record(self, root):
+        """Give the record of root the form that the kit wrote before version 2."""
+        rec = json.loads((root / ic.RECORD).read_text(encoding="utf-8"))
+        rec["files"] = ic.tree_files(root, 1) if not rec["files"] else rec["files"]
+        for k in ("version", "file_hashes"): rec.pop(k)
+        (root / ic.RECORD).write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+    def test_the_undo_reads_the_record_of_an_earlier_kit(self):
+        root = self.repo("oldtop", {"README.md": "# x\n"}); before = snapshot(root)
+        self.setup_run("adopt", root, ADOPT); self.old_record(root)
+        ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+        # below the top of a work tree, the earlier kit counted git-ignored files; its record is read by its own rule
+        _, svc = self.mono("oldmono"); before = snapshot(svc)
+        files = ic.tree_files(svc, 1); tree = ic.tree_hash(svc, 1)
+        self.assertEqual(files, ["app.py", "node_modules/dep.js"]); self.assertNotEqual(tree, ic.tree_hash(svc))
+        self.setup_run("adopt", svc, ADOPT)
+        rec = json.loads((svc / ic.RECORD).read_text(encoding="utf-8")); rec.update(files=files, tree=tree)
+        (svc / ic.RECORD).write_text(json.dumps(rec), encoding="utf-8"); self.old_record(svc)
+        (svc / "more.txt").write_text("added\n", encoding="utf-8")
+        self.assertIn("not in the tree before setup: more.txt", self.refused_undo(svc, "tree-differs"))
+        (svc / "more.txt").unlink(); (svc / "app.py").write_text("print(2)\n", encoding="utf-8")
+        self.assertIn("the record does not say which file differs", self.refused_undo(svc, "tree-differs"))
+        text = (svc / ic.RECORD).read_text(encoding="utf-8"); rec = json.loads(text); rec.pop("files")   # the first form of all
+        (svc / ic.RECORD).write_text(json.dumps(rec), encoding="utf-8")
+        self.assertIn("the record does not say which file differs", self.refused_undo(svc, "tree-differs"))
+        (svc / ic.RECORD).write_text(text, encoding="utf-8")
+        (svc / "app.py").write_text("print(1)\n", encoding="utf-8")
+        self.assertEqual(ic.undo(svc, out=lambda *_: None), tree); self.assertEqual(snapshot(svc), before)
+
+    def test_a_record_of_a_later_kit_is_refused(self):
+        root = self.repo("later"); (root / ".sdd").mkdir()
+        for text in ('{"version": 3, "paths": [], "dirs": [], "tree": null}', '{"version": "2", "paths": [], "dirs": [], "tree": null}',
+                     '{"version": 2, "paths": [], "dirs": [], "files": ["a"], "file_hashes": [], "tree": null}',
+                     '{"version": 2, "paths": [], "dirs": [], "files": ["a"], "file_hashes": [1], "tree": null}'):
+            with self.subTest(record=text):
+                (root / ic.RECORD).write_text(text, encoding="utf-8"); self.refused_undo(root, "bad-record")
+
+    def docs_run(self, effect):
+        real = subprocess.run
+        def run(args, *a, **kw):
+            return effect(args) if any(str(x).endswith("sdd_docs.py") for x in args) else real(args, *a, **kw)
+        return unittest.mock.patch.object(sdd_init.subprocess, "run", run)
+
+    def test_a_stop_in_the_status_block_step_names_the_undo(self):   # INST-4
+        root = self.repo("docs", {"src.txt": "x\n"}); before = snapshot(root)
+        def interrupt(args): raise KeyboardInterrupt
+        with self.docs_run(interrupt), self.assertRaises(SystemExit) as e: sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
+        self.assertIn(f"to recover: {sdd_init.undo_command(root)}", str(e.exception))
+        ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before, "the digests are recorded: no --force")
+        # the step fails: the message gives it, and it tells the undo after it to use --force
+        with self.docs_run(lambda args: subprocess.CompletedProcess(args, 1, "", "boom")), self.assertRaises(SystemExit) as e:
+            sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
+        step = str(e.exception).split("remaining step is: ")[1].splitlines()[0]
+        self.assertEqual(subprocess.run(step, shell=True, capture_output=True).returncode, 0)
+        self.assertIn("README.md", self.refused_undo(root, "changed-since-setup"))
+        undo = str(e.exception).split("needs --force: ")[1]
+        self.assertEqual(subprocess.run(shlex.split(undo), capture_output=True).returncode, 0)
+        self.assertEqual(snapshot(root), before)
+
+    def test_the_tree_is_read_after_the_questions(self):   # INST-5
+        root = self.repo("prompt", {"README.md": "# x\n"})
+        def ask(q):
+            (root / "saved.txt").write_text("saved while a person answers\n", encoding="utf-8")
+            return ADOPT["owner"]
+        lines = []
+        sdd_init.scaffold(root, "adopt", {k: v for k, v in ADOPT.items() if k != "owner"}, interactive=True, ask=ask, out=lines.append)
+        self.assertTrue((root / "saved.txt").exists(), "the question was asked")
+        tree = ic.undo(root, out=lambda *_: None)
+        self.assertTrue(any(f"tree before setup: {tree}" in str(l) for l in lines)); self.assertEqual(ic.tree_hash(root), tree)
+
+    def test_a_setup_that_finished_during_the_questions_is_seen(self):   # INST-6
+        for name, full, code in (("other-done", True, "set-up-already"), ("other-cut", False, "record-exists")):
+            with self.subTest(other=name):
+                root = self.repo(name, {"README.md": "# x\n"}); snaps = []
+                def ask(q):
+                    if full: self.setup_run("adopt", root, ADOPT)
+                    else: self.cut("adopt", root, ADOPT)
+                    snaps.append(snapshot(root)); return ADOPT["owner"]
+                with self.assertRaises(SystemExit) as e:
+                    sdd_init.scaffold(root, "adopt", {k: v for k, v in ADOPT.items() if k != "owner"}, interactive=True, ask=ask, out=lambda *_: None)
+                self.assertIn(f"[setup:{code}]", str(e.exception)); self.assertEqual(snapshot(root), snaps[0])
+
+    def test_a_file_that_appears_after_the_report_is_never_overwritten(self):   # INST-6
+        outside = self.tmp / "outside.md"
+        for name in ("file", "link"):
+            with self.subTest(what=name):
+                root = self.repo(f"race-{name}", {"README.md": "# x\n"}); before = snapshot(root)
+                p = root / "sdd/plan/plan.md"; real = ic.create_file
+                def create(path, *a):
+                    if Path(path) == p: p.write_text("theirs\n", encoding="utf-8") if name == "file" else os.symlink(outside, p)
+                    return real(path, *a)
+                with unittest.mock.patch.object(ic, "create_file", create), self.assertRaises(SystemExit) as e:
+                    sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
+                self.assertIn("sdd/plan/plan.md appeared after the report; it is not changed", str(e.exception))
+                self.assertFalse(outside.exists(), "nothing is written through a link")
+                for force in (False, True):   # not even --force removes a file that the setup did not write
+                    self.assertIn("not in the tree before setup: sdd/plan/plan.md", self.refused_undo(root, "tree-differs", force))
+                p.unlink(); ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+
+    @unittest.skipIf(ic.fcntl is None, "no flock on this system")
+    def test_the_lock_stops_a_second_run_and_dies_with_its_process(self):   # INST-6
+        root = self.repo("locked", {"README.md": "# x\n"}); self.setup_run("adopt", root, ADOPT)
+        other = self.repo("locked2", {"README.md": "# x\n"}); before = snapshot(other)
+        code = "import sys, time; sys.path.insert(0, sys.argv[1]); import install_contract as ic\n" \
+               "with ic.setup_lock(sys.argv[2]), ic.setup_lock(sys.argv[3]): print('held', flush=True); time.sleep(600)"
+        holder = subprocess.Popen([sys.executable, "-B", "-c", code, str(HERE), str(root), str(other)], stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(holder.stdout.readline().strip(), "held")
+            self.refused_undo(root, "setup-running"); self.refused_undo(root, "setup-running", force=True)
+            self.check_refused("adopt", other, ADOPT, "setup-running")
+            r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_init.py"), "undo", str(root)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1); self.assertTrue(r.stderr.startswith("[setup:setup-running]"), r.stderr)
+        finally: holder.send_signal(signal.SIGKILL); holder.wait(); holder.stdout.close()
+        ic.undo(root, out=lambda *_: None)   # the killed process holds nothing, and no lock file is left
+        self.assertEqual(sorted(snapshot(root)), ["README.md"]); self.assertEqual(snapshot(other), before)
+        self.check_contract("adopt", other, ADOPT, "brownfield")
+
+    def test_two_runs_that_make_the_same_new_directory(self):   # INST-6: the directory is made after the report
+        root = (self.tmp / "both").resolve(); seen = []
+        def out(line):   # the other run comes between the report and the first write of this one
+            if str(line).startswith("setup report:") and not seen:
+                seen.append(1); sdd_init.scaffold(root, "init", VALUES, out=lambda *_: None); seen.append(snapshot(root))
+        with self.assertRaises(SystemExit) as e: sdd_init.scaffold(root, "init", VALUES, out=out)
+        self.assertIn("[setup:not-empty]", str(e.exception)); self.assertEqual(snapshot(root), seen[1])
+
+    def test_kit_undo_names_the_kit_of_the_root(self):   # INST-7: the command is run from another directory
+        root = self.repo("with space", {"sdd/sdd.toml": "x\n"}); here = self.repo("here", {"a.txt": "a\n"})
+        for r in (root, here): (r / ".sdd/kit").mkdir(parents=True)
+        undo = kit.setup_report(root, "change", []).split("undo: ")[1]
+        self.assertEqual(subprocess.run(undo, shell=True, cwd=here).returncode, 0)
+        self.assertFalse((root / ".sdd/kit").exists()); self.assertTrue((here / ".sdd/kit").is_dir())
+
+    def test_the_guide_lists_each_refusal_code(self):   # INST-10, both directions
+        guide = HERE.parents[1] / "docs/guide/kit.md"
+        listed = set(re.findall(r"^\s*- `\[setup:([a-z-]+)\]`:", guide.read_text(encoding="utf-8"), re.M))
+        self.assertEqual(sorted(set(ic.REFUSALS) - listed), [], "each code of REFUSALS is in the guide")
+        self.assertEqual(sorted(listed - set(ic.REFUSALS)), [], "each code of the guide is in REFUSALS")
+
+    def test_tree_differs_names_the_paths(self):   # INST-11, outside git
+        root = (self.tmp / "plain11").resolve(); root.mkdir()
+        for n in ("a.txt", "b.txt"): (root / n).write_text(n, encoding="utf-8")
+        self.setup_run("adopt", root, ADOPT)
+        (root / "a.txt").write_text("other", encoding="utf-8"); (root / "b.txt").unlink()
+        for i in range(12): (root / f"n{i:02}.txt").write_text("n", encoding="utf-8")
+        msg = self.refused_undo(root, "tree-differs")
+        self.assertIn("not in the tree before setup: n00.txt, ", msg); self.assertIn("n09.txt and 2 more; not in the tree now: b.txt; changed: a.txt", msg)
 
     def test_the_release_ships_the_contract(self):
         self.assertIn("install_contract.py", sdd_init.TOOLS)

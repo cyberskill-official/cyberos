@@ -79,7 +79,7 @@ __pycache__/
 
 ### The setup report and the undo
 
-`init`, `adopt` and `kit.py install` follow one install contract. First, each one finds the case of the repository: greenfield (nothing but `.git`), brownfield (other files, but no `sdd/sdd.toml`) or bluefield (an `sdd/sdd.toml` from an earlier setup). Then, before it writes anything, it shows the setup report:
+`init`, `adopt` and `kit.py install` follow one install contract. First, each one finds the case of the repository: greenfield (nothing but `.git` and `.sdd/`), brownfield (other files, but no `sdd/sdd.toml`) or bluefield (an `sdd/sdd.toml` from an earlier setup). Then, before it writes anything, it shows the setup report:
 
 ```
 setup report: sdd_init.py adopt in /home/me/legacy-app (case: brownfield)
@@ -93,27 +93,30 @@ refusals: none
 undo: python3 .../sdd_init.py undo /home/me/legacy-app
 ```
 
-- Each path has its action: `create`, `change` or `leave`. The run writes the paths marked `create` or `change`. It writes no other path.
+- Each path has its action: `create`, `change` or `leave`. The run writes the paths marked `create` or `change`. It writes no other path. If a file appears at one of these paths after the report, the setup stops and does not change that file.
 - A refusal stops the run before it writes. The report then says `nothing is written`. These are the refusal codes of a setup:
   - `[setup:not-a-directory]`: the target is not a directory.
   - `[setup:not-empty]`: `init` in a directory that is not empty. Use `adopt`.
   - `[setup:set-up-already]`: `adopt` in a bluefield repository. Use `configure` and `verify`.
+  - `[setup:record-exists]`: the record of an earlier setup, `.sdd/setup.json`, is there. Usually that setup stopped before it finished. The refusal gives the undo command. Run the undo, then run the setup again. To keep the files of the earlier setup, delete the record. Then that setup has no undo.
+  - `[setup:setup-running]`: another setup or undo runs in the directory now. Wait until it ends, then run the command again. The lock ends with the process that holds it, so a stopped process never keeps it.
   - `[setup:no-status-block]`: `README.md`, `AGENTS.md` and their `sdd/` alternatives all exist.
   - `[setup:path-blocked]`: a part of a path is a file.
   - `[setup:path-through-link]`: a part of a path, `.sdd` or `.sdd/setup.json` is a symbolic link.
   - `[setup:kit-dir-unsafe]`: for `kit.py install`, `.sdd` is a symbolic link or a file.
-- The tree is the set of files that git shows: the tracked files, and the untracked files that git does not ignore. Outside a git repository, it is every file. `.git` and `.sdd/` are not part of it. The setup takes the tree hash before its first write. It keeps the hash and the paths of the tree in the setup record `.sdd/setup.json`.
+- The tree is the set of files that git shows: the tracked files, and the untracked files that git does not ignore. This is also so in a directory below the top of a git work tree. Outside a git work tree, and in a directory that git ignores, the tree is every file. `.git` and `.sdd/` are not part of it. The setup takes the tree hash after its questions, just before the report and the first write. It keeps the hash, and each path of the tree with its SHA-256, in the setup record `.sdd/setup.json`. The undo also reads a record that an earlier kit wrote.
 - `python3 <tools>/sdd_init.py undo <repo>` removes the files that the setup wrote. It also removes the directories that the setup made, when they are empty. First, it checks that the tree hash after the undo will be the hash before setup. For this check it uses the recorded paths too, because a `.gitignore` that the setup wrote can hide a file of the old tree from git. After the removal, it checks the tree hash again. Only then does it remove the record. The undo works also after you commit the setup.
 - These are the refusal codes of the undo. Each one keeps the record. Each one, except `tree-differs-after-removal`, removes nothing:
   - `[setup:no-record]`: there is no setup record.
+  - `[setup:setup-running]`: another setup or undo runs in the directory now. Wait until it ends, then run the undo again.
   - `[setup:changed-since-setup]`: you changed a file that the setup wrote. `--force` removes the file all the same.
-  - `[setup:tree-differs]`: the tree after the undo would not be the tree before setup, for example because you added a file. Remove the file, then run the undo again.
-  - `[setup:tree-differs-after-removal]`: the undo removed the setup's files, but the tree is not the tree before setup. For example, you told git to ignore a file of the old tree after setup. The record stays. Find the difference, for example with `git status --ignored`, and fix it.
+  - `[setup:tree-differs]`: the tree after the undo would not be the tree before setup, for example because you added a file. The refusal names the paths that differ, 10 of each kind at most. For a record of an earlier kit, it can name only added and removed paths. Move or restore them, then run the undo again.
+  - `[setup:tree-differs-after-removal]`: the undo removed the setup's files, but the tree is not the tree before setup. For example, you told git to ignore a file of the old tree after setup. The record stays. The refusal names the paths that differ. `git status --ignored` shows a file that git ignores now. Fix the difference, then run the undo again.
   - `[setup:bad-record]`: the record is not in the form that the setup writes. Or it names a path outside the repository, a path in `.git` or `.sdd`, or a directory where the setup wrote a file.
   - `[setup:path-through-link]`: a part of a path in the record, `.sdd` or `.sdd/setup.json` is a symbolic link.
   - `[setup:path-blocked]`: `.sdd` is a file, or a part of a path in the record is a file.
-- If a setup stops before it finishes, its message names the undo command. The setup then records the SHA-256 of each file that it wrote, so the undo removes them. If the setup could not record them (for example, it was killed), the undo refuses with `[setup:changed-since-setup]`, because a file with no SHA-256 can be yours. Look at the listed files, then run the undo with `--force`.
-- `kit.py install` writes only the git-ignored `.sdd/kit/`, so it does not change the tree. It prints its report on stderr. Its result line stays on stdout. When the pinned release is already installed, it prints one line on stderr instead of the report. To remove the installed kit, run `rm -r .sdd/kit`.
+- If a setup stops before it finishes, its message names the undo command. The setup then records the SHA-256 of each file that it wrote, so the undo removes them. If the setup could not record them (for example, it was killed), the undo refuses with `[setup:changed-since-setup]`, because a file with no SHA-256 can be yours. Look at the listed files, then run the undo with `--force`. If only the generated status blocks fail, the message gives the one remaining step. That step changes `README.md` and `AGENTS.md`, so an undo after it needs `--force`.
+- `kit.py install` writes only the git-ignored `.sdd/kit/`, so it does not change the tree. It prints its report on stderr. Its result line stays on stdout. When the pinned release is already installed, it prints one line on stderr instead of the report. To remove the installed kit, run the undo command of the report. It names the full path of `.sdd/kit`. When the action was `change`, this does not bring the earlier kit back: set the earlier release under `[kit]`, then run `python3 sdd/kit.py install`.
 
 Then install the project's own copy, commit, and check:
 

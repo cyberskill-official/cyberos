@@ -273,7 +273,7 @@ class Kit(unittest.TestCase):
         self.assertTrue(any("the repository's current branch" in l for l in lines), lines)
 
     def test_a_scaffold_cut_short_names_its_way_out(self):   # REC-AUDIT-005 tools-ci-2#4
-        real_run, real_copy = subprocess.run, shutil.copy2
+        real_run, real_create = subprocess.run, sdd_init.install_contract.create_file
         def docs_fails(args, *a, **kw):
             if any(str(x).endswith("sdd_docs.py") for x in args): return subprocess.CompletedProcess(args, 1, "", "boom")
             return real_run(args, *a, **kw)
@@ -281,12 +281,13 @@ class Kit(unittest.TestCase):
             sdd_init.init(self.tmp / "nodocs", VALUES, out=QUIET)
         self.assertTrue((self.tmp / "nodocs/sdd/sdd.toml").is_file())   # every file is written; only the block is left
         self.assertIn(f"remaining step is: SDD_ROOT={(self.tmp / 'nodocs').resolve()} python3 {sdd_init.HERE / 'sdd_docs.py'} --write", str(e.exception))
-        def copy_fails(src, dst, *a, **kw):
-            if Path(dst).name == "status.py": raise OSError("disk full")
-            return real_copy(src, dst, *a, **kw)
+        self.assertIn(f"needs --force: {sdd_init.undo_command((self.tmp / 'nodocs').resolve())} --force", str(e.exception))
+        def create_fails(path, *a):
+            if Path(path).name == "status.py": raise OSError("disk full")
+            return real_create(path, *a)
         legacy = self.tmp / "legacy"; legacy.mkdir()
         values = {**VALUES, "impl_dir": "none", "migrations": "none", "legacy_tip": "none"}
-        with unittest.mock.patch.object(sdd_init.shutil, "copy2", copy_fails), self.assertRaises(SystemExit) as e:
+        with unittest.mock.patch.object(sdd_init.install_contract, "create_file", create_fails), self.assertRaises(SystemExit) as e:
             sdd_init.adopt(legacy, values, out=QUIET)
         msg = str(e.exception)
         self.assertFalse((legacy / "sdd/sdd.toml").exists())   # the marker adopt refuses on is written last
