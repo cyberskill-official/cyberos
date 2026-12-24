@@ -169,7 +169,8 @@ type Person = { user_id: string; email: string; email_on: boolean; last_count: n
 /** Whether this reach is the person's first since the module was switched on, so that it sends nothing for the time before (REQ-MOD-06).
  *  `since`: the switch, or null when there was none. `verifiedAt`: the last verification of the mail settings.
  *  It is so when the job could reach the person before the switch, and did not reach them after it:
- *  - They were admitted before the switch. A person admitted after it, also one admitted again, gets a notice as a new person does.
+ *  - They were admitted before the switch. A person admitted after it gets a notice when their count is above the kept one: 0 for a
+ *    new person, the old count for a person admitted again.
  *  - The job last reached them before the switch. When it never reached them, the mail was verified before the switch. Without a
  *    verification no notice could go out, and the first run after it sends one to each person with something waiting (ADR-012 point 3). */
 export function resumedSince(p: { observed_at: string | null; admitted_at: string | null }, since: Date | null, verifiedAt: string | null): boolean {
