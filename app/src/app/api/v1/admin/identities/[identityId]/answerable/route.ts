@@ -5,9 +5,9 @@
 // answers for it. 403 `god:not_answerable_changer` for anyone but S. 404 for an unknown identity. 422 `god:identity_retired` for a
 // retired identity, `core:answerable_not_person` when the person does not exist or is not a person, and `core:answerable_not_admitted`
 // for a person not admitted. 503 during a maintenance window.
-// No GOD act sets aside god:not_answerable_changer or god:identity_retired. core:answerable_not_person is a fact of the data, so no
-// act sets it aside. core:answerable_not_admitted is the rule (T-GOD02-08, audit M-4; DEC-433): an act of S that names it on the
-// identity sets it aside. No act reaches it yet, because god_kind_named() does not name service_identities. The refusal of a paired
+// A GOD act that names god:not_answerable_changer or core:answerable_not_admitted on the identity sets it aside (revision v0.29;
+// T-GOD02-08, audit M-4; DEC-433). No GOD act sets aside god:identity_retired. core:answerable_not_person is a fact of the data, so
+// no act sets it aside. The refusal of a paired
 // credential and of an agent account's credential (god:session_only) is T-CH01-01's (task row part 8).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

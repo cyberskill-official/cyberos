@@ -261,6 +261,10 @@ export const GOD_CODES = {
       clears: "The person the recovery names signs in, or the organization owner cancels the recovery." }] },
   token_created_fixed: { sentence: "The time when a direction token was made is never changed, also not by a GOD act.",
     clears: "Nobody: revoke the token, and make a new one." },
+  // the audit of SDD-GOD-02, GO-6 (migration 0242): the owner holds GOD with no standing statement, so nobody approved the act that an
+  // identity that runs unattended proposes as the owner. propose_god_act raises it; no GOD act sets it aside
+  owner_identity_unattended: { sentence: "An agent or service identity that runs unattended proposes no GOD act while it is the organization owner: no person approved a standing statement for that.",
+    clears: "Another current GOD holder makes a person the organization owner by a GOD act; or the installation's operator starts the owner recovery." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
@@ -290,7 +294,7 @@ export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "ca
 /** The codes no GOD act ever sets aside (REQ-GOD-05, REQ-GOD-11; revision v0.29, DEC-427, DEC-429; T-GOD03-01). Only these stay:
  *  the codes of the act's own mechanism (who proposes and who approves, the statement and the standing statement, the act's state,
  *  its staleness and once-only use, the direction token); god_record_append_only (D-066); credential_expired, a fact that only the
- *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; and the cancel's own code. Qualified, so
+ *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; owner_identity_unattended; and the cancel's own code. Qualified, so
  *  team:not_owner and module:not_owner are not among them. god_set_aside never answers yes for these (migration god_core_guards).
  *  queue_holder_not_identity went with T-GOD03-05: a person may hold a queuing act (DEC-422 option 2, under DEC-427). The
  *  entitlement's code joins this list when SDD-ENT-01 declares it. Every other god: code is a rule code of GOD_SETTABLE_CODES. */
@@ -300,7 +304,9 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
   "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended",
   "god:credential_expired",
   // revision v0.29 (DEC-429; T-GOD03-01)
-  "god:token_created_fixed", "god:recovery_cancel_not_owner"] as const satisfies readonly ReturnType<typeof godCode>[];
+  "god:token_created_fixed", "god:recovery_cancel_not_owner",
+  // the audit of SDD-GOD-02, GO-6 (migration 0242)
+  "god:owner_identity_unattended"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The undo note of every rule code today: setting a rule aside lets one act through, and the act's result is a record like any
  *  other, which the statement says before approval (REQ-GOD-04). A later code with a fuller note declares its own. */
@@ -542,9 +548,9 @@ type RuleText = { sentence: string; undo: string };
  *  T-GOD02-04a). A GOD act may set them aside like any other rule (D-065); T-GOD02-04b adds the core's other rule refusals below,
  *  and T-GOD02-04c the SDD module's. Read by errors.ts as `[core:<code>]`. The maintenance sentence is a fixed text, so a window opening or ending
  *  does not change a statement that names it (DEC-386).
- *  The org_admins trigger (owner_never_service, 0147) raises `[god:not_owner]` for a row naming a service identity (DEC-370 B1;
- *  T-GOD02-04a, migration god_set_aside): an identity is never S, and god:not_owner is never set aside (GOD_NEVER_SET_ASIDE), so no
- *  GOD act makes an identity S; tests/god_grants.test.ts checks owner_never_service calls no god_set_aside. The core:not_admitted
+ *  The org_admins trigger (owner_never_service, 0147) raises `[god:not_owner]` for a row naming a service identity (DEC-370 B1).
+ *  Only a GOD act that names god:not_owner makes an identity S: the trigger asks god_set_aside for it (0177, revision v0.29;
+ *  tests/god_grants.test.ts). The core:not_admitted
  *  raised for a row of memberships, approver_assignments or evidence_reviewer_designations naming an identity
  *  (role_holder_person_only) is a rule a GOD act may set aside, which T-GOD02-04c wraps (the trigger is on SDD's tables only, so SDD's by ADR-016 point 4): the spec's section 2 matrix says holding
  *  no membership or project role is such a rule (revision v0.26). */

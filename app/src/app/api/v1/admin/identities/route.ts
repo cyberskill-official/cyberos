@@ -1,7 +1,7 @@
 // POST /api/v1/admin/identities {name, answerableUserId, unattended, purpose?, expiresAt, requestId} — S registers a service identity
 // (REQ-GOD-02; ADR-016 point 1; T-GOD02-02). `purpose` is `agent` for an agent account or `job` (ADR-019 point 1; T-AGT01-03); without
 // it the identity is a `job` identity, as before. 201 {status: registered, identity_id, credential_id, expires_at, credential}: the
-// credential is shown in this answer once and never again (a replayed request answers without it). 403 `god:not_owner` unless S (never set aside, T-GOD02-04a review round 1, H3);
+// credential is shown in this answer once and never again (a replayed request answers without it). 403 `god:not_owner` unless S (a GOD act that names it runs this act);
 // 422 without a name, an answerable admitted person, the unattended mark or an expiry in the future, or with a purpose that is not
 // agent or job.
 import { NextResponse } from "next/server";

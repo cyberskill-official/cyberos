@@ -64,7 +64,7 @@ export type OwnerRecoveryView = { pending: false }
   | { pending: true; decision_id: string; email: string; started_at: string; expires_at: string; operator: string; reason: string };
 /** The cancel's refusals, each naming its state; the sentence for each is here, the route reads it. */
 export const OWNER_RECOVERY_CANCEL_REFUSALS = {
-  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3), so it is no reason here. Nothing pending
+  // anyone but S is raised god:recovery_cancel_not_owner, never set aside, so it is no reason here. Nothing pending
   // and a lapsed recovery are facts; a replaced one is a rule a GOD act may set aside (T-GOD02-04c, DEC-403)
   "core:record_missing": "No owner recovery is pending",
   "core:recovery_lapsed": "The owner recovery has already lapsed; nothing is pending",
@@ -93,7 +93,7 @@ export const recoverOwner = (db: SupabaseClient, a: { userId: string; requestId:
 // owner's identity checks; one act ends S's row, starts theirs and records the decision. A refusal names its state in `reason`
 // and changes nothing; the sentence for each is here, the screen and the route read it.
 export const HANDOVER_REFUSALS = {
-  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3). Each refusal below is a cause of
+  // anyone but S is raised god:not_owner, unless a GOD act names it (revision v0.29). Each refusal below is a cause of
   // god:not_owner too (who becomes S; T-GOD02-04c, DEC-403): the answer's reason is god:not_owner and its cause is the key here
   self: "You already hold the organization owner role; choose another person",
   "not-admitted": "That person is not admitted; admit them first",
@@ -145,7 +145,7 @@ export const ADMISSION_END_REFUSALS = {
   "core:not_owner": GOD_CORE_CODES.not_owner,   // anyone but S (migration 0147, review round 1, M3)
   // each refusal below is a rule a GOD act may set aside (T-GOD02-04c, DEC-398)
   "core:admission_not_current": "That person is not admitted; nothing to end",
-  // the organization owner's own admission is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3): no reason here
+  // the organization owner's own admission is raised god:not_owner, unless a GOD act names it (revision v0.29): no reason here
   "core:person_is_approver": "That person is the current approver of a project; appoint a replacement first, so no project is left without one",
   "core:person_is_evidence_reviewer": "That person is the current evidence reviewer of a project; designate a replacement first",
   // revision v0.26.8 (REQ-GOD-02): a core act clears it, so SDD's state does not change the remedy

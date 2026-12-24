@@ -178,7 +178,7 @@ const STATE_CODES = [
   "entitlement:wrong_installation", "god:act_not_proposed", "god:act_not_usable", "god:credential_expired", "god:direction_expiry_too_far",
   "god:direction_missing", "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_retired",
   "god:identity_unattended", "god:not_act_party", "god:not_answerable_changer", "god:not_corrector", "god:not_direction_maker", "god:not_god_holder",
-  "god:not_owner", "god:not_token_revoker", "god:recovery_cancel_not_owner", "god:session_only", "god:statement_not_approved", "god:statement_stale",
+  "god:not_owner", "god:not_token_revoker", "god:owner_identity_unattended", "god:recovery_cancel_not_owner", "god:session_only", "god:statement_not_approved", "god:statement_stale",
   "god:subject_stale", "god:token_created_fixed", "inference:agent_needs_god", "inference:identity_unattested", "job:scheduler_only", "module:module_off",
   "module:not_owner", "module:stream_not_permitted", "sdd:acknowledgement_not_needed", "sdd:adapter_config_changed", "sdd:adapter_incompatible",
   "sdd:adapter_not_configured", "sdd:adapter_not_enabled", "sdd:adapter_pinned", "sdd:ai_paused", "sdd:allowance_cap", "sdd:approver_removal",

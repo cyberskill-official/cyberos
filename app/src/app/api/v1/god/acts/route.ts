@@ -6,7 +6,7 @@
 // unattended, applied at once under the standing statement. Its approver of record is the person who granted the agent GOD, as the
 // grant's entry names them (revision v0.26.8), not the current organization owner. 403
 // `not_god_holder` for anyone without GOD; 403 `direction_missing` for an agent not marked unattended without a valid token for its
-// session; 403 with the code itself for a rule no act sets aside (`statement_not_approved`, `god_record_append_only`). An act may name
+// session; 403 `owner_identity_unattended` for an agent marked unattended that is the organization owner now; 403 with the code itself for a rule no act sets aside (`statement_not_approved`, `god_record_append_only`). An act may name
 // `not_owner` and `session_only`: the guards of its operation decide when it applies (revision v0.29; T-GOD03-02). The operations
 // are GOD_OPERATIONS, the grant and revocation of GOD, the owner's handover and the approval inbox's functions included;
 // 412 `subject_stale` when the subject digest is not the record's now. For an act of end_admission applied at once, 412

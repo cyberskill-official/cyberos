@@ -145,14 +145,14 @@ export default async function AdminPage(props?: AdminProps) {
       </section>
       <Panel title="Rule override right">
         <p>Who holds the override right. It sets aside a rule by an override act.</p>
-        <details><summary>About this right</summary><small>The GOD role: the organization owner holds it while owner and grants it to a person or, on the owner&apos;s responsibility, an agent or service identity. Once the statement of its risks is approved, a GOD act may set aside any rule, integrity rules included, except three: only the organization owner grants and revokes the right, no act runs without the approval of its statement, and no entry of the GOD record is changed or deleted. Each grant, revocation and act is an entry of that record. An agent or service identity is never the organization owner.</small></details>
+        <details><summary>About this right</summary><small>The GOD role. The organization owner holds it while they are the owner. The owner grants it to a person or, on the owner&apos;s own responsibility, to an agent or service identity, and revokes it. A holder who is not the owner can also grant and revoke it by a GOD act, the owner&apos;s own holding included. A GOD act can set aside a rule of the application, integrity rules included. It can also change who the organization owner is, also to an agent or service identity. No GOD act runs before the statement of its risks is approved. For an agent that runs unattended, this is the standing statement that was approved with the grant. No GOD act changes or deletes an entry of the GOD record, changes the entitlement, or cancels a pending owner recovery. Each grant, revocation and act is an entry of that record.</small></details>
         {/* the role list names every holder and marks each identity as what it is (REQ-GOD-01); the owner holds it as owner (SPEC v0.18) */}
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner, holds it as owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} {!u.is_org_admin && <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} />}</li>)}
           {(v.identities ?? []).filter((i) => i.is_god).map((i) => <li key={i.user_id}>{i.name} ({identityName(i.purpose)}) — may record overrides</li>)}</ul>
       </Panel>
       <section id="identities">
         <Panel title="Agents and service identities">
-          <p>An agent or service identity acts through its credential, never by signing in, and is never admitted or the owner. Everything it writes names it.
+          <p>An agent or service identity acts through its credential, never by signing in. It is not admitted and is not the organization owner, unless an override act makes it so. Everything it writes names it.
             Its credential is shown once, when you register the identity or rotate the credential.</p>
           {(v.identities ?? []).length === 0 ? <p>No identity is registered.</p> : (
             <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} ({identityName(i.purpose)}) — answered for by {i.answerable_email}
