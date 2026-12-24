@@ -357,3 +357,16 @@ Options:
 - Từ chối: Lợi: văn bản giữ lời hứa cũ. Hại: văn bản vẫn trái với câu trả lời của bạn và với mã; màn hình vẫn mời tải lại trang, nên bản thứ hai vẫn có thể xuất hiện.
 
 Answer: Duyệt (Recommended)
+
+## AskUserQuestion in the coordinator session: answered on 2026-12-24 before 10:02 +07, shown time not recorded
+
+### Question (Đoán mã ghép): DEC-561
+
+Khi ghép một máy trạm, người dùng nhập một mã dùng một lần gồm 20 ký tự, có hạn 10 phút. Tháng 10 bạn chọn để đợt sau làm việc giới hạn số lần đoán sai theo từng địa chỉ mạng của người gửi. Việc này chưa được làm. Hiện nay máy chủ đếm số lần đoán sai của cả tổ chức. Quá 1000 lần trong 10 phút, máy chủ chỉ nhắc người gửi thử lại sau. Mã đúng luôn dùng được, nên kẻ phá không khóa được người dùng thật. Máy chủ không biết chắc địa chỉ mạng của người gửi. Ở một số nơi cài đặt, người gửi có thể tự ghi địa chỉ giả. Mã có khoảng một triệu tỷ tỷ giá trị. Nếu đoán 1000 lần mỗi giây suốt 10 phút, cơ hội trúng một mã nhỏ hơn 1 phần tỷ tỷ. Bạn muốn làm thế nào với giới hạn theo địa chỉ mạng?
+
+Options, as the coordinator reported them (the full option texts were not given to the analyst word for word):
+
+- Không làm, ghi rõ lý do (Recommended): its Hại: "bỏ một việc bạn đã chọn trước đây; người đoán mã liên tục không bị chặn riêng, chỉ có độ dài của mã bảo vệ".
+- Option 2, a limit by address: it did not say that a valid code sent from a blocked address would also be refused until the block ends.
+
+Answer: Không làm, ghi rõ lý do (Recommended)
