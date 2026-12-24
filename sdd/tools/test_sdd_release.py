@@ -126,6 +126,15 @@ class Builder(unittest.TestCase):
                     with self.assertRaises(ReleaseError): self.build()
                 finally:
                     p.unlink()
+        # T-CONST01-02: the allow-list accepts these two paths, so only the approved-subject check refuses them
+        for seeded in ("docs/constitution.md", "sdd/constitution.md"):
+            with self.subTest(seeded=seeded, reason="approved-subject"):
+                p = self.app / "static" / seeded
+                p.parent.mkdir(parents=True, exist_ok=True); p.write_text("x\n")
+                try:
+                    with self.assertRaisesRegex(ReleaseError, "is an approved-subject file"): self.build()
+                finally:
+                    p.unlink()
         for name in ("sdd/records/progress.md", "docs/guide/kit.md", "README.md", "migrations/notes.txt", "installer", "app/src/x.ts",
                      "app/static/.ENV", "app/static/.envrc", "app/static/.env-production", "app/static/.GIT/config",
                      "app/static/SDD/Records/x", "app/static/.vercel/project.json", "/abs/y", "./app/config.json", "app//x"):
