@@ -325,7 +325,7 @@ export function AddAgentAccount({ projectId, name, accounts, initialOpen = false
     <div>
       <p><button ref={trigger} aria-label={`Add an agent account to ${name}`} aria-expanded={open && !none} aria-controls={`agent-form-${projectId}`} disabled={busy || none}
         onClick={() => { setOpen(!open); setPick(""); }}>Add an agent account</button>
-        {none && <> No other agent account can be added now. The organization owner registers one, or rotates the credential of one, on the Organization screen&apos;s People tab.</>}</p>
+        {none && <> No other agent account can be added now. The organization owner registers one, or rotates the credential of one, on the <Term offered={OWN_MODULE_SCREEN}>Organization</Term> screen&apos;s People tab.</>}</p>
       {open && !none && <div id={`agent-form-${projectId}`} role="group" aria-label={`Agent account for ${name}`}>
         <label>Agent account for {name} <select autoFocus value={account?.user_id ?? ""} onChange={(e) => setPick(e.target.value)}>
           <option value="">(choose an agent account)</option>

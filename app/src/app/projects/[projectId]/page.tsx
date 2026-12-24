@@ -75,7 +75,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <p data-purpose>Who works on this project, and its AI and toolkit settings.</p>
         {"data" in ts ? <TeamStatement view={ts.data} name={v.project.name} projectId={projectId} /> : <p>Who counts on this project is unavailable right now.</p>}
         <p><Term offered={OWN_MODULE_SCREEN}>Project approver</Term>: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.filter((m) => !isAgentMember(m)).map((m) => m.email).join(", ")}{v.members.some(isAgentMember) && <> · Agent accounts: {v.members.filter(isAgentMember).map(agentMemberText).join(", ")}</>}</p>
-        {adm && "data" in adm && <Panel title="Members and AI assistance"><p>The project approver changes these. The organization owner can also add an agent account and remove a member, on the Organization screen.</p><ProjectAdminPanel projectId={projectId} name={v.project.name} {...adm.data} /></Panel>}
+        {adm && "data" in adm && <Panel title="Members and AI assistance"><p>The project approver changes these. The organization owner can also add an agent account and remove a member, on the <Term offered={OWN_MODULE_SCREEN}>Organization</Term> screen.</p><ProjectAdminPanel projectId={projectId} name={v.project.name} {...adm.data} /></Panel>}
         {"data" in pf && <ProfileSettings projectId={projectId} profiles={pf.data.profiles} isApprover={pf.data.is_approver} />}
         {"data" in ad && <AdapterSettings projectId={projectId} view={{ ...ad.data, shipped: Object.values(ADAPTER_VERSIONS).flatMap((vs) => Object.values(vs ?? {}).map((x) => x.describe())) }} />}
       </div>
