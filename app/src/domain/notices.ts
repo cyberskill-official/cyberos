@@ -164,16 +164,16 @@ const sddOff = (e: unknown): DomainError | null => (e instanceof DomainError && 
 const logSkipped = (reason: string | null) => console.log(`skipped: module sdd ${reason ? `not entitled (${reason})` : "off"}`);
 /** maxDuration 300 s less the longest send (15 + 15 + 30 s) less a margin. */
 export const NOTICE_DEADLINE_MS = 210_000;
-type Person = { user_id: string; email: string; email_on: boolean; last_count: number; observed_at: string | null; member_from: string | null;
+type Person = { user_id: string; email: string; email_on: boolean; last_count: number; observed_at: string | null; admitted_at: string;
   sent_recently: boolean };
 /** Whether this reach is the person's first since the module was switched on (`since`; null: never switched, so never): their kept
- *  observation is older than the switch, or they were never reached and their earliest current membership began before it, so
- *  they were reachable before the switch (review round 2, M1). A person never reached who joined a project after the switch, or
- *  is in none, is reached as before. */
-export function resumedSince(p: { observed_at: string | null; member_from: string | null }, since: Date | null): boolean {
+ *  observation is older than the switch, or they were never reached and their admission is older than it. The job lists each
+ *  admitted person, in a project or not, so the admission tells that they were reachable before the switch (REQ-MOD-06). A person
+ *  admitted after the switch gets their first notice as usual. */
+export function resumedSince(p: { observed_at: string | null; admitted_at: string }, since: Date | null): boolean {
   if (since === null) return false;
-  const before = (t: string | null) => t !== null && new Date(t).getTime() < since.getTime();
-  return p.observed_at !== null ? before(p.observed_at) : before(p.member_from);
+  const before = (t: string) => new Date(t).getTime() < since.getTime();
+  return p.observed_at !== null ? before(p.observed_at) : before(p.admitted_at);
 }
 type Stored = { digest: string; salt: string; params: DigestParams };
 
@@ -192,7 +192,7 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
   const values = mailValues(env);
   const settings = values && mailMatches(values, stored) ? mailSettings(values) : null;
   run.state = settings ? "verified" : "changed_since_verification";
-  // switched off after the route's guard read the state: the run ends with the reason in its log, and it is not complete
+  // switched off, or not entitled any more, after the route's guard read the state: the run ends with the reason in its log, and it is not complete
   if (sdd.state !== "on") {
     const entitlement = await call<string>(db, "entitlement_state", { p_module: "sdd" });
     logSkipped(entitlement === "entitled" ? null : entitlement);
@@ -229,21 +229,20 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
           resumed: resumedSince(p, sdd.since) });
         if (decision === "send") {
           // the person's time is written before the send, with their count as it was. When the database takes no write now (SDD was
-          // switched off, a maintenance window), this stops here and no notice goes out that cannot be recorded (day01 R3-L-1, mod01 L-4)
+          // switched off or lost its entitlement, a maintenance window), this stops here and no notice goes out that cannot be recorded (day01 R3-L-1, mod01 L-4)
           await reach(p, { count: p.last_count, advance: false, outcome: null });
           outcome = await send(noticeMessage(p.email, { organization, count: work, origin, requests }), settings);
         }
         await record(p, { count, advance: advances(decision, outcome), outcome });
       } catch (e) {
-        // SDD was switched off during the run: the run ends as the job of an off module does, with the reason in the log and no
+        // SDD was switched off, or lost its entitlement, during the run: the run ends as the job of an off module does, with the reason in the log and no
         // alert for it (REQ-MOD-04; mod01 L-4). A send that failed is a failure of its own, so it is counted and raises the alert
-        // (REQ-DAY-06). The first run after the switch on sends nothing for the time before to a person whom resumedSince knows. A
-        // person never reached and in no project is not known, and gets a notice as a new person does
+        // (REQ-DAY-06). The first run after the switch on sends nothing for the time before (resumedSince; REQ-MOD-06)
         const off = sddOff(e);
         if (off) {
           logSkipped(off.entitlement ?? null);
           if (outcome) {
-            console.error(`notice-sender: SDD was switched off during a send: one notice (${outcome}) has no record`);
+            console.error(`notice-sender: SDD stopped during a send: one notice (${outcome}) has no record`);
             run.reached++;
             if (outcome === "sent") run.sent++; else run.failures[outcome] = (run.failures[outcome] ?? 0) + 1;
           }

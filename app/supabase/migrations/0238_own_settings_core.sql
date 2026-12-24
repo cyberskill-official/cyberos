@@ -6,6 +6,9 @@
 -- 2. god_operations() declares turn_notices_off (god.ts GOD_OPERATIONS). Its one refusal of a rule asks god_set_aside.
 -- 3. record_notice_reach records one notice of a run one time (review low R3-L-1 of SDD-DAY-01). The notice job sends the record of a
 --    sent notice again after a lost answer. The second copy has the same recipient, count, outcome and time, and adds no row.
+-- 4. notice_people gives each person's admitted_at in place of member_from (0145). The notice job uses it to know a person whom it
+--    never reached and who was admitted before SDD was switched on. That person gets no notice for the time before the switch, in a
+--    project or not (REQ-MOD-06, ADR-014 point 5). member_from did not know a person who was in no project before the switch.
 -- No table changes and no stored row changes, except the one new row of module_core_writers.
 
 insert into module_core_writers (name, does, kind) values
@@ -73,3 +76,20 @@ begin
     on conflict (user_id) do update set observed_at = excluded.observed_at,
       last_count = case when p_advance then p_count else notice_observations.last_count end;
 end $function$;
+
+-- The body is a copy of the body in the schema snapshot of migration 0237. The only change is admitted_at in place of member_from.
+CREATE OR REPLACE FUNCTION public.notice_people(p_now timestamp with time zone DEFAULT now())
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', u.id, 'email', lower(btrim(u.email)),
+      'email_on', coalesce(s.email_on, true), 'last_count', coalesce(o.last_count, 0), 'observed_at', o.observed_at,
+      'admitted_at', u.admitted_at,
+      'sent_recently', exists (select 1 from sent_notices n where n.recipient = lower(btrim(u.email)) and n.outcome = 'sent'
+                                 and n.sent_at > coalesce(p_now, now()) - interval '60 minutes'))
+    order by o.observed_at asc nulls first, u.id), '[]'::jsonb)
+  from users u left join person_notice_settings s on s.user_id = u.id left join notice_observations o on o.user_id = u.id
+  where u.admitted_at is not null and u.email is not null;
+$function$;

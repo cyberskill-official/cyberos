@@ -219,12 +219,12 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined), err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try { await fn(); return { log: log.mock.calls, err: err.mock.calls }; } finally { log.mockRestore(); err.mockRestore(); }
   };
-  /** SDD on again, and the next run. The switch has the time of the database's clock, which is after each time of the fake clock. */
-  const onAgain = async (w: Awaited<ReturnType<typeof world>>) => {
-    await w.q(`select set_module_state('sdd', 'on', $1, $2)`, [U.stephen, randomUUID()]);
-    w.set("12:00:12"); return w.run();
-  };
-  /** The owner in no project, so only a record of the job tells that they were reachable before the switch (resumedSince). */
+  const setSdd = (w: Awaited<ReturnType<typeof world>>, state: "on" | "off") => w.q(`select set_module_state('sdd', $1, $2, $3)`, [state, U.stephen, randomUUID()]);
+  /** A run `hours` from now. A switch has the time of the database's clock, which is after each time of the fake clock. */
+  const later = (w: Awaited<ReturnType<typeof world>>, hours: number) => w.run({ now: () => new Date(Date.now() + hours * 3_600_000) });
+  /** SDD on again, and the next run, one hour later. */
+  const onAgain = async (w: Awaited<ReturnType<typeof world>>) => { await setSdd(w, "on"); return later(w, 1); };
+  /** The owner in no project: the job lists and reaches them as it does a member. */
   const inNoProject = (w: Awaited<ReturnType<typeof world>>) => w.q(`update memberships set effective_to = now() where user_id = $1`, [U.stephen]);
   it("between the route's guard and the run's own read of the state: nothing is sent, the log says why, and the run is not complete", async () => {
     const w = await world();
@@ -258,19 +258,58 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
         const r = await runNotices(switching(w, (fn, args) => fn === "record_notice_reach" && args.p_outcome === "smtp_refused"), w.deps());
         expect(r).toMatchObject({ sent: 0, reached: 1, failures: { smtp_refused: 1 }, complete: false, alerted: true });
       });
-      expect(c).toEqual({ log: [["skipped: module sdd off"]], err: [["notice-sender: SDD was switched off during a send: one notice (smtp_refused) has no record"]] });
+      expect(c).toEqual({ log: [["skipped: module sdd off"]], err: [["notice-sender: SDD stopped during a send: one notice (smtp_refused) has no record"]] });
     } finally { sink.refuse = false; }
     expect(w.alerts).toHaveLength(1);
     expect(w.alerts[0]).toMatchObject({ source: "notice-sender", details: { codes: { smtp_refused: 1 }, failures: 1 } });
   });
-  it("a person never reached and in no project is the exception: after the switch on they get one notice, as a new person does", async () => {
+  it("SDD loses its entitlement after the run started its loop: the log gives that reason, before a send and during one", async () => {
+    // [the call before which it is lost, the notices sent, the error line]
+    for (const [lostAt, sent, err] of [["requests_waiting", 0, []],
+      ["sent", 1, [["notice-sender: SDD stopped during a send: one notice (sent) has no record"]]]] as const) {
+      const w = await world();
+      await withRollback(w.db, async () => {   // the entitlement's records are kept, so the change is rolled back
+        const base = w.client as unknown as { rpc: (f: string, a: Record<string, unknown>) => Promise<{ error: unknown }> };
+        let lost = false;
+        // each call runs as service_role, so that the module guard applies, and in a savepoint: a refusal does not end the transaction
+        const lapsing = { rpc: async (fn: string, args: Record<string, unknown>) => {
+          if (!lost && (fn === lostAt || args.p_outcome === lostAt)) { lost = true; await entitleModules(w.db, ["evolve"]); }
+          await w.db.exec("savepoint one_call; set local role service_role");
+          const r = await base.rpc(fn, args);
+          await w.db.exec(r.error ? "rollback to savepoint one_call; reset role" : "reset role; release savepoint one_call");
+          return r;
+        } } as unknown as SupabaseClient;
+        const c = await caught(async () => {
+          expect(await runNotices(lapsing, w.deps()), lostAt).toMatchObject({ sent, reached: sent, failures: {}, complete: false, alerted: false });
+        });
+        expect(c, lostAt).toEqual({ log: [["skipped: module sdd not entitled (not_named)"]], err });
+      });
+      expect(w.to(EMAIL.stephen), lostAt).toBe(sent);
+      expect(w.alerts).toEqual([]);
+    }
+  });
+  it("a person never reached and in no project: nothing for the time before the switch on, and one notice for what comes after it", async () => {
     const w = await world(); await inNoProject(w);
     await caught(async () => { await runNotices(switching(w, (fn) => fn === "requests_waiting"), w.deps()); });
     expect(w.to(EMAIL.stephen)).toBe(0);
-    expect((await onAgain(w)).sent).toBe(1);
+    expect(await onAgain(w)).toMatchObject({ sent: 0, reached: 3, complete: true });
+    expect(w.to(EMAIL.stephen)).toBe(0);
+    await w.pending();
+    expect((await later(w, 2)).sent).toBe(1);
     expect(w.to(EMAIL.stephen)).toBe(1);
   });
-  it("before the send: nothing is sent or recorded, the log says why, no alert is raised, and after the switch on a person in a project gets nothing for that time", async () => {
+  it("a new person in no project gets their first notice: SDD was never off, or they were admitted after the switch on", async () => {
+    for (const switched of [false, true]) {
+      const w = await world(); await inNoProject(w);
+      if (switched) {
+        await setSdd(w, "off"); await setSdd(w, "on");
+        await w.q(`update users set admitted_at = clock_timestamp() where id = $1`, [U.stephen]);
+      }
+      expect((await later(w, 1)).sent, `switched ${switched}`).toBe(1);
+      expect(w.to(EMAIL.stephen)).toBe(1);
+    }
+  });
+  it("before the send: nothing is sent or recorded, the log says why, no alert is raised, and after the switch on nothing goes out for that time", async () => {
     const w = await world();
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined), err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
@@ -287,7 +326,7 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
     expect(w.to(EMAIL.stephen)).toBe(0);
   });
   it("during a send: that one notice is out, the run ends without an alert, the log says that it has no record, and after the switch on no second one goes out", async () => {
-    const w = await world(); await inNoProject(w);   // only the write before the send tells the next run that they were reached
+    const w = await world();
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined), err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const waits: number[] = [];
@@ -295,10 +334,11 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
       expect(r).toMatchObject({ sent: 1, reached: 1, complete: false, alerted: false });
       expect(waits).toEqual([]);   // the refusal of an off module is not tried again
       expect(log.mock.calls).toEqual([["skipped: module sdd off"]]);
-      expect(err.mock.calls).toEqual([["notice-sender: SDD was switched off during a send: one notice (sent) has no record"]]);
+      expect(err.mock.calls).toEqual([["notice-sender: SDD stopped during a send: one notice (sent) has no record"]]);
     } finally { log.mockRestore(); err.mockRestore(); }
     expect(w.to(EMAIL.stephen)).toBe(1);
     expect(w.alerts).toEqual([]);
+    expect(await w.kept(U.stephen)).toBe(0);   // the write before the send is there: they were reached, with their count as it was
     expect(await onAgain(w)).toMatchObject({ sent: 0, reached: 3, complete: true });
     expect(w.to(EMAIL.stephen)).toBe(1);
   });
