@@ -712,6 +712,8 @@ def add_value_flags(ap):
 
 
 def main(argv=None):
+    for s in (sys.stdout, sys.stderr):   # a letter that the character set of the terminal does not have is shown as an escape, never an error
+        if hasattr(s, "reconfigure"): s.reconfigure(errors="backslashreplace")
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] not in ("init", "adopt", "configure", "verify", "undo", "-h", "--help"): argv.insert(0, "init")
     ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/sdd_init.py",

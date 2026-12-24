@@ -246,15 +246,43 @@ class Contract(unittest.TestCase):
 
     def test_a_file_that_another_rule_hides_too_does_not_stop_the_undo(self):   # M-2: only the .gitignore of the setup counts
         mono = self.repo("rules", {".gitignore": "*.pyc\n", "svc/app.py": "print(1)\n"}); svc = mono / "svc"
-        for i, hide in enumerate((".git/info/exclude", ".git/own", None)):   # the exclude file, the user's own excludes file, a .gitignore above
+        for i, hide in enumerate((".git/info/exclude", ".git/own", "ex/own", None)):   # the exclude file, the user's own excludes file (full and relative path), a .gitignore above
             root = self.repo(f"rules{i}", {"README.md": "# x\n"}) if hide else svc
-            if hide: (root / hide).write_text("__pycache__/\n", encoding="utf-8")
+            if hide: (root / hide).parent.mkdir(exist_ok=True); (root / hide).write_text("__pycache__/\n", encoding="utf-8")
             if i == 1: git(root, "config", "core.excludesFile", str(root / hide))
+            if i == 2: git(root, "add", "-A"); git(root, "commit", "-q", "-m", "own"); git(root, "config", "core.excludesFile", hide)   # third review, L-1
             with self.subTest(rule=hide):
                 (root / "src/__pycache__").mkdir(parents=True); (root / "src/__pycache__/own.pyc").write_bytes(b"1")   # before the setup
                 before = snapshot(root); self.setup_run("adopt", root, ADOPT)
                 self.assertEqual(ic.hidden_files(root, [".gitignore"]), set())
+                (root / ".sdd-view").mkdir(); (root / ".sdd-view/i").write_text("x", encoding="utf-8")
+                self.assertEqual(ic.hidden_files(root, [".gitignore"]), {".sdd-view/i"}); shutil.rmtree(root / ".sdd-view")
                 ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+
+    def test_an_undo_refuses_when_git_cannot_answer(self):   # third review, L-2
+        root = self.repo("gitfail", {"README.md": "# x\n"}); before = snapshot(root); self.setup_run("adopt", root, ADOPT)
+        (root / "src/__pycache__").mkdir(parents=True); (root / "src/__pycache__/m.pyc").write_bytes(b"1"); real = subprocess.run
+        for part in ("--absolute-git-dir", "-i", "-v", "config", "--no-index"):   # each question of hidden_files
+            def run(args, *a, **kw):
+                return subprocess.CompletedProcess(args, 128, b"", b"fatal: broken") if part in args else real(args, *a, **kw)
+            with self.subTest(question=part), unittest.mock.patch.object(ic.subprocess, "run", run):
+                self.assertIn("run the undo again: fatal: broken", self.refused_undo(root, "git-failed"))
+        shutil.rmtree(root / "src"); names = [":z.pyc", ":(x)y.pyc"]   # git reads such a name as a pattern
+        for n in names: (root / n).write_bytes(b"1")
+        self.assertEqual(ic.hidden_files(root, [".gitignore"]), set(names)); self.refused_undo(root, "tree-differs")
+        for n in names: (root / n).unlink()
+        ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+
+    def test_a_name_that_the_terminal_cannot_show_is_no_error(self):   # third review, section 6
+        root = (self.tmp / "D\u1ef1").resolve(); root.mkdir(); env = {**os.environ, "PYTHONIOENCODING": "latin-1"}
+        flags = [f"--{ {'impl_dir': 'impl-dir', 'legacy_tip': 'legacy-tip', 'exempt': 'exempt-authors'}.get(k, k.replace('_', '-'))}={v}" for k, v in {**ADOPT, "name": "D\u1ef1 \u00e1n"}.items()]
+        run = lambda *a: subprocess.run([sys.executable, "-B", str(HERE / "sdd_init.py"), *a], capture_output=True, env=env)
+        for args, text in ((("adopt", str(root), "--no-input", *flags), b"project: D\\u1ef1 \xe1n"), (("verify", str(root)), b"D\\u1ef1"),
+                           (("configure", str(root), "--no-input"), b"D\\u1ef1"), (("undo", str(root)), b"tree restored")):
+            r = run(*args)
+            with self.subTest(command=args[0]): self.assertEqual(r.returncode, 0, r.stderr); self.assertIn(text, r.stdout); self.assertNotIn(b"Error", r.stderr)
+        r = run("undo", str(root)); self.assertEqual(r.returncode, 1); self.assertIn(b"[setup:no-record]", r.stderr)
+        self.assertEqual(list(root.iterdir()), [])
 
     def test_a_file_that_comes_during_the_undo_gives_after_removal(self):   # only a change during the undo gives this code
         root = self.repo("post", {"README.md": "# x\n"}); before = snapshot(root)
@@ -268,14 +296,15 @@ class Contract(unittest.TestCase):
     @unittest.skipIf(os.geteuid() == 0, "root removes each file")
     def test_a_path_that_cannot_be_removed_is_refused_before_the_removal(self):   # the principle of M-2
         root = self.repo("locked-dir", {"README.md": "# x\n"}); before = snapshot(root); self.setup_run("adopt", root, ADOPT)
-        for d, named in (("sdd/records", "sdd/records/decisions.md"), (".", "AGENTS.md"), (".sdd", ic.RECORD)):
+        for d, named, right in (("sdd/records", "sdd/records/decisions.md", 0o500), (".", "AGENTS.md", 0o500), (".sdd", ic.RECORD, 0o500),
+                                ("sdd/records", "run the undo again: sdd/records", 0o300)):   # third review, L-4: the undo cannot see that it is empty
             mode = (root / d).stat().st_mode
-            with self.subTest(d=d):
-                (root / d).chmod(0o500)
+            with self.subTest(d=d, right=oct(right)):
+                (root / d).chmod(right)
                 try: self.assertIn(named, self.refused_undo(root, "cannot-remove"))
                 finally: (root / d).chmod(mode)
-        if hasattr(os, "chflags"):   # a file that is locked in the Finder
-            os.chflags(root / "CLAUDE.md", stat.UF_IMMUTABLE)
+        for flag in (stat.UF_IMMUTABLE, stat.UF_APPEND) if hasattr(os, "chflags") else ():   # a file that is locked in the Finder, an append-only file (L-3)
+            os.chflags(root / "CLAUDE.md", flag)
             try: self.assertIn("run the undo again: CLAUDE.md", self.refused_undo(root, "cannot-remove"))
             finally: os.chflags(root / "CLAUDE.md", 0)
         ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
@@ -774,6 +803,10 @@ sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
         r = new("undoblock"); adopt(r); shutil.rmtree(r / "sdd"); (r / "sdd").write_text("x", encoding="utf-8"); undo(r, "path-blocked"); away(r / "sdd"); go(r)
         r = new("remove"); adopt(r)
         with unittest.mock.patch.object(ic.os, "access", lambda p, m: False): undo(r, "cannot-remove")
+        go(r)
+        r = new("git"); adopt(r)
+        def broken(*a, **kw): raise ic.Undone("git-failed", "fatal: broken")
+        with unittest.mock.patch.object(ic, "hidden_files", broken): undo(r, "git-failed")
         go(r)
         done.add("tree-differs-after-removal")   # its advice is followed in test_a_file_that_comes_during_the_undo_gives_after_removal
         self.assertEqual(sorted(set(ic.REFUSALS) - done), [], "a new refusal needs its advice tried here")
