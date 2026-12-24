@@ -37,10 +37,11 @@ async function world(o: { verified?: boolean; env?: Record<string, string> } = {
     try { return { data: (await q<{ r: unknown }>(`select ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) as r`, k.map((n) => args[n])))[0].r, error: null }; }
     catch (e) { return { data: null, error: { message: (e as Error).message } }; }
   } } as unknown as SupabaseClient;
-  if (o.verified !== false) {
+  const verify = async () => {
     const salt = randomBytes(16).toString("hex");
     await q(`select record_mail_verification($1, $2, $3, $4, $5, $6, $7)`, [ENV.NOTICE_SMTP_HOST, 587, ENV.NOTICE_SMTP_USER, ENV.NOTICE_FROM, mailDigest(mail(ENV), salt, PARAMS), salt, JSON.stringify(PARAMS)]);
-  }
+  };
+  if (o.verified !== false) await verify();
   const alerts: Alert[] = [];
   const deps = (extra: Partial<NoticeDeps> = {}): NoticeDeps => ({ env: o.env ?? ENV, now: () => new Date(t), notifier: { notify: async (a) => { alerts.push(a); } },
     send: async (m, s) => { const before = sink.messages.length; const r = await sendNotice(m, s, { port: sink.port, ca: sink.ca }); produced.push(...sink.messages.slice(before)); return r; }, ...extra });
@@ -50,7 +51,7 @@ async function world(o: { verified?: boolean; env?: Record<string, string> } = {
   const rows = () => q<{ recipient: string; count: number; outcome: string; sent_at: Date }>(`select recipient, count, outcome, sent_at from sent_notices order by sent_at, recipient`);
   const start = sink.messages.length;   // the sink is shared by the file: count this world's messages only
   const to = (addr: string) => sink.messages.slice(start).filter((m) => m.to.includes(addr)).length;
-  return { db, q, client, alerts, run, deps, pending, kept, rows, to, set: (hms: string) => { t = at(hms); }, setTick: (ms: number) => { tick = ms; } };
+  return { db, q, client, alerts, run, deps, verify, pending, kept, rows, to, set: (hms: string) => { t = at(hms); }, setTick: (ms: number) => { tick = ms; } };
 }
 
 describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
@@ -299,6 +300,27 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
     await w.pending();
     expect((await later(w, 2)).sent).toBe(1);
     expect(w.to(EMAIL.stephen)).toBe(1);
+  });
+  it("the mail is verified after the switch on: the first run sends one notice to each person with something waiting (ADR-012 point 3)", async () => {
+    for (const member of [true, false]) {
+      const w = await world({ verified: false });
+      if (!member) await inNoProject(w);
+      await setSdd(w, "off"); await setSdd(w, "on");
+      expect((await later(w, 1)).state).toBe("not_configured");
+      await w.pending(); await w.verify();
+      expect((await later(w, 24)).sent, `member ${member}`).toBe(1);
+      expect(w.to(EMAIL.stephen)).toBe(1);
+      expect((await later(w, 26)).sent).toBe(0);
+    }
+  });
+  it("a person reached before the switch and admitted again after it gets a notice when their count grew", async () => {
+    const w = await world();
+    expect((await w.run()).sent).toBe(1);
+    await setSdd(w, "off"); await setSdd(w, "on");
+    await w.q(`update users set admitted_at = clock_timestamp() where id = $1`, [U.stephen]);
+    await w.pending();
+    expect((await later(w, 1)).sent).toBe(1);
+    expect(w.to(EMAIL.stephen)).toBe(2);
   });
   it("a new person in no project gets their first notice: SDD was never off, or they were admitted after the switch on", async () => {
     for (const switched of [false, true]) {

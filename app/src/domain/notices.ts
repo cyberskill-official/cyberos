@@ -166,16 +166,18 @@ const logSkipped = (reason: string | null) => console.log(`skipped: module sdd $
 export const NOTICE_DEADLINE_MS = 210_000;
 type Person = { user_id: string; email: string; email_on: boolean; last_count: number; observed_at: string | null; admitted_at: string;
   sent_recently: boolean };
-/** Whether this reach is the person's first since the module was switched on (`since`; null: never switched, so never): their kept
- *  observation is older than the switch, or they were never reached and their admission is older than it. The job lists each
- *  admitted person, in a project or not, so the admission tells that they were reachable before the switch (REQ-MOD-06). A person
- *  admitted after the switch gets their first notice as usual. */
-export function resumedSince(p: { observed_at: string | null; admitted_at: string }, since: Date | null): boolean {
+/** Whether this reach is the person's first since the module was switched on, so that it sends nothing for the time before (REQ-MOD-06).
+ *  `since`: the switch, or null when there was none. `verifiedAt`: the last verification of the mail settings.
+ *  It is so when the job could reach the person before the switch, and did not reach them after it:
+ *  - They were admitted before the switch. A person admitted after it, also one admitted again, gets a notice as a new person does.
+ *  - The job last reached them before the switch. When it never reached them, the mail was verified before the switch. Without a
+ *    verification no notice could go out, and the first run after it sends one to each person with something waiting (ADR-012 point 3). */
+export function resumedSince(p: { observed_at: string | null; admitted_at: string | null }, since: Date | null, verifiedAt: string | null): boolean {
   if (since === null) return false;
-  const before = (t: string) => new Date(t).getTime() < since.getTime();
-  return p.observed_at !== null ? before(p.observed_at) : before(p.admitted_at);
+  const before = (t: string | null) => t !== null && new Date(t).getTime() < since.getTime();
+  return before(p.admitted_at) && before(p.observed_at ?? verifiedAt);
 }
-type Stored = { digest: string; salt: string; params: DigestParams };
+type Stored = { digest: string; salt: string; params: DigestParams; verified_at: string };
 
 /** One run of the notice job (ADR-012 point 3). */
 export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<NoticeRun> {
@@ -226,7 +228,7 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
         const requests = (await call<number | null>(db, "requests_waiting", { p_actor: p.user_id })) ?? 0;
         const count = work + requests;
         const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently,
-          resumed: resumedSince(p, sdd.since) });
+          resumed: resumedSince(p, sdd.since, stored.verified_at) });
         if (decision === "send") {
           // the person's time is written before the send, with their count as it was. When the database takes no write now (SDD was
           // switched off or lost its entitlement, a maintenance window), this stops here and no notice goes out that cannot be recorded (day01 R3-L-1, mod01 L-4)
