@@ -99,7 +99,7 @@ No other question before the Gate 1 question of section 10.
 
 Open items whose owner is the analyst or that are due "the next revision", read at 835d739b7 (status.py, section "Open items"):
 - Taken: direction-token-answer-no-secret (A), state02-approval-replay-reading (B), pairing-rate-limit (C).
-- pr493-review-lows (owner implementer, due after the analyst writes the DEC row): the DEC row exists, DEC-549 Q8, with its business summary; the work is the open item vercel-cli-lockfile (owner implementer, due the next change of the sdd-release workflow). The analyst closed pr493-review-lows as carried by vercel-cli-lockfile (PRG-4749). No text change.
+- pr493-review-lows (owner implementer, due after the analyst writes the DEC row): the DEC row exists, DEC-549 Q8, with its business summary; the work is the open item vercel-cli-lockfile (owner implementer, due the next change of the sdd-release workflow). The analyst closed pr493-review-lows as carried by vercel-cli-lockfile (PRG-4751). No text change.
 - god-key-invalid-send: due batch D1 of the lows triage, which decides it or closes it; revision v0.35 already states the check of a key in the state invalid. Waits for D1.
 - Due at a Gate 2 (sm-audit-gaps, agt01-gate2-known-gap, agt01-inbox-setaside, ent01-03-files-conflict, ent01-row-trigger-writer, sm2-revision, sm2-before-gate2, ver01-shell-part, dotgithub26-l2, dotgithub-readme-codeowners): each closes at the Gate 2 or the Gate 2 candidate that it names.
 - Due at the monthly review 2026-12 (day01-review-lows, kitfollow-review-lows, keys01-delivery-lows, keys-reset-serving-interval, audit-hardening-notes, state-audit-standing, dotgithub-squash-20-22-24): the monthly review.
