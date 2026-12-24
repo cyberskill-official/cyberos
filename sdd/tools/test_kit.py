@@ -706,6 +706,19 @@ class Kit(unittest.TestCase):
         code, log = tool("sdd_view.py", self.root, "--out", str(page), tools_dir=self.root / "sdd/tools")
         self.assertEqual(code, 0, log)
         self.assertIn('class="pill ok">0 failure(s)', page.read_text(encoding="utf-8"))
+        self.assertNotIn("kit off since", page.read_text(encoding="utf-8"))   # the kit is on
+
+    def test_the_view_and_verify_say_that_the_kit_is_off(self):   # audit KO-2
+        lines = []; sdd_init.verify(self.root, out=lines.append)
+        self.assertNotIn("kit off since", "\n".join(lines))
+        self.append("sdd/sdd.toml", "\n[kit]" + PIN_TOML.split("[kit]", 1)[1] + OFF_LINE)
+        off = self.commit("kit: off")
+        page = self.tmp / "view" / "index.html"
+        code, log = tool("sdd_view.py", self.root, "--out", str(page))
+        self.assertEqual(code, 0, log)
+        self.assertIn(f'<span class="pill warn">kit off since {off}', page.read_text(encoding="utf-8").split("<main>")[0])
+        code, out = tool("sdd_init.py", self.root, "verify", str(self.root))
+        self.assertRegex(out, rf"(?m)^  kit off since {off} \(read at HEAD\)$")
 
     def test_view_renders_markup_edges_and_fails_when_status_crashes(self):   # L6 and nit 2, review 6051592185
         import sdd_view

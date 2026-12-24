@@ -63,7 +63,7 @@ jobs:
         run: test "${{ steps.kit.outputs.off }}" = true || python3 -m unittest discover -s @@TOOLS@@ -p 'test_*.py'
       - name: Read-only view of the records (sdd_view.py)
         if: always()
-        run: python3 @@TOOLS@@/sdd_view.py --out sdd-view/index.html
+        run: python3 @@TOOLS@@/sdd_view.py --out sdd-view/index.html || test "${{ steps.kit.outputs.off }}" = true   # while off, a record it cannot read fails nothing
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always()
         with:

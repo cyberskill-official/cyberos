@@ -688,6 +688,10 @@ def verify(root=None, github=None, out=print, runner=None):
     out(f"  approvers (GitHub): {', '.join(rv['approvers']) or 'any account other than the author'}; exempt from approval: {', '.join(rv['approval_optional_authors']) or 'nobody'}")
     im = cfg["implementation"]
     out(f"  working branch: {im['branch'] or '(not set)'}; implementation: {im['dir'] or 'none'}; migrations: {im['migrations'] or 'none'}")
+    import review_evidence   # the state that the checks read, not the working file's (REQ-KITOFF-04)
+    ref, _ = review_evidence.kit_ref(sdd_config.working_branches(im), root)
+    since, _ = review_evidence.kit_state(ref, root)
+    if since: out(f"  kit off since {since} (read at {ref})")
     for n in notes: out(f"  note: {n}")
     for p in problems: out(f"  PROBLEM: {p}")
     out(f"{len(problems)} problem(s)" + (f" — fix them in sdd/sdd.toml (or run `python3 {sdd_config.TOOLS_REL}/sdd_init.py configure` for missing ones)" if problems else ""))

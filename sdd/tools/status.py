@@ -228,10 +228,9 @@ if CHECK_NOW_SET := os.environ.get("SDD_CHECK_NOW", ""):
              " nothing else: unset it to use the clock")
 if REPLAY_UNIT: NOW = CHECK_NOW   # review round 28, L1: a replayed push reads no wall clock
 
-# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04) is read as committed on the base branch. kit_ref()
-# picks the ref. A replayed push comes first: it reads HEAD, the commit that it replays. SDD_KIT_REF comes next, and the
-# gate sets it. Next comes the remote base branch of a pull-request run.
-# Next, a run in CI reads HEAD, because a push run checks what it pushed. A local run is a run where GITHUB_ACTIONS is
+# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04) is read as committed on the base branch. A replayed push
+# reads HEAD, the commit that it replays. For any other run, kit.default_ref() selects the ref, through
+# review_evidence.kit_ref(), so `kit.py state` reads the same one (audit KO-3). A local run is a run where GITHUB_ACTIONS is
 # not "true". It reads origin/<implementation.branch> when that ref resolves, as the gate does. Thus an off line that
 # is committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2). The names of
 # implementation.branch_aliases come after implementation.branch, in their order: the first ref that resolves is read.
@@ -278,20 +277,9 @@ if CI_EVENT == "pull_request" and not REPLAY_UNIT:
              f" {default_ or '(none)'}. The working branch has the names {' and '.join(listed_)}. A pull request goes only"
              " into the default branch. The kit state is not read (C-32 v0.11)")
 import review_evidence
-def kit_ref():
-    if REPLAY_UNIT: return "HEAD", None   # a replayed push reads the kit state of the commit it replays, as a push run does
-    if os.environ.get("SDD_KIT_REF"): return os.environ["SDD_KIT_REF"], None
-    if os.environ.get("GITHUB_BASE_REF"): return f"origin/{os.environ['GITHUB_BASE_REF']}", None
-    names = sdd_config.working_branches(CFG["implementation"])
-    if os.environ.get("GITHUB_ACTIONS") == "true": return "HEAD", None   # a push run checks what it pushed
-    if not names: return "HEAD", "kit state read at HEAD: implementation.branch is not set"
-    for name in names:
-        remote = f"refs/remotes/origin/{name}"
-        if git("rev-parse", "--verify", "-q", remote + "^{commit}"): return remote, f"kit state read at {remote}"
-    return "HEAD", (f"kit state read at HEAD: {' and '.join(f'refs/remotes/origin/{n}' for n in names)} do"
-                    f"{'es' if len(names) == 1 else ''} not resolve here. The gate reads the base branch. To read it here,"
-                    f" run {' or '.join(f'git fetch origin {n}' for n in names)}, for the name that origin holds")
-KIT_REF, kit_ref_note = kit_ref() if not BASE_REFUSED else ("HEAD", None)
+# a replayed push reads the kit state of the commit it replays, as a push run does
+KIT_REF, kit_ref_note = (("HEAD", None) if BASE_REFUSED or REPLAY_UNIT
+                         else review_evidence.kit_ref(sdd_config.working_branches(CFG["implementation"]), ROOT))
 if kit_ref_note: print(kit_ref_note)
 KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT) if not BASE_REFUSED else (None, [])
 for n_ in kit_notes: print(n_)
