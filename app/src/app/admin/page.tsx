@@ -14,7 +14,7 @@ import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { DirectionTokenList } from "@/ui/DirectionTokens";
 import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
 import { identityName } from "@/domain/agents";
-import { ENTITLEMENT_REASON_TEXT, isEntitlementState, type EntitlementState } from "@/domain/entitlement";
+import { ENTITLEMENT_REASON_TEXT } from "@/domain/entitlement";
 import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { RevokeCredential } from "../connect/ConnectActions";
 import { SOURCE_TEXT, STATE_TEXT } from "../connect/text";
@@ -56,9 +56,10 @@ const outcomes = (i: RecoveryImport): string => OUTCOMES.flatMap(([group, names]
   const n = i[group] as Record<string, number>; const said = names.filter(([k]) => n[k] > 0).map(([k, w]) => `${n[k]} ${w}`);
   return said.length ? [`${group}: ${said.join(", ")}`] : [];
 }).join("; ") || "nothing kept, held or missing";
-/** The Modules tab's read of the entitlement (entitlement_view, migration 0175; T-ENT01-03): every value is the server's. */
+/** The Entitlement panel's read (entitlement_view, migration 0175; T-ENT01-03): every value is the server's. A module's own state and
+ *  reason come from moduleStatesNow. */
 type EntitlementView = { file: { serial: number; modules: string[]; not_after: string; issued_at: string; key_current: boolean; installed_at: string; source: string } | null;
-  file_other_installation: boolean; installation_id: string | null; modules: Record<string, EntitlementState>; ending_soon: boolean; fetch: "on" | "off" };
+  file_other_installation: boolean; installation_id: string | null; ending_soon: boolean; fetch: "on" | "off" };
 type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; source_commit: string; project: string; rows: Record<string, number>; loaded_at: string; loaded_by: string };
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
@@ -102,7 +103,6 @@ export default async function AdminPage(props?: AdminProps) {
   // the entitlement as the server decides it (REQ-ENT-04; DEC-248 clause 2): a read that fails shows that it failed, never a guess
   const ev = await loadView<EntitlementView>("entitlement_view", { p_modules: switchable.map((m) => m.id) });
   const ent = "data" in ev ? ev.data : null;
-  const entitlementOf = (id: string): EntitlementState | null => { const st = ent?.modules?.[id]; return isEntitlementState(st) ? st : null; };
   // the seed load is a record of SDD's (bootstrap_loads): while its module is off it is neither read nor shown (review round 1, L1)
   const seedModule = MODULES.find((x) => x.recordKinds.includes("bootstrap_loads"));
   const seedOff = !!seedModule && shownState(states, seedModule.id) === "off";
@@ -303,13 +303,11 @@ export default async function AdminPage(props?: AdminProps) {
           {/* the state the server holds, per module; one whose state could not be read says so and offers no switch */}
           <ul aria-label="Modules">{switchable.map((m) => {
             // the declared deciders (T-MOD01-08 audit, L-3): a state not read is hiddenWhy's "unread"; otherwise the state held
-            const name = moduleLabel(m);
-            if (hiddenWhy(states, m)?.why === "unread") return <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>;
-            // a module that is not entitled names the reason; S switches it off but not on (REQ-ENT-04): the server refuses that too
-            const e = entitlementOf(m.id); const st = shownState(states, m.id);
+            const name = moduleLabel(m); const why = hiddenWhy(states, m)?.why; const st = shownState(states, m.id);
+            if (why === "unread") return <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>;
+            // a module that is not entitled names the reason and has no switch (REQ-ENT-04): the server refuses the switch on too
             return <li key={m.id}>{name}: <strong>{st}</strong>
-              {e && e !== "entitled" ? <> (not entitled: {ENTITLEMENT_REASON_TEXT[e]})</> : null}
-              {e === "entitled" || st === "on" ? <ModuleSwitch id={m.id} name={m.name} state={st} /> : null}</li>;
+              {why && why !== "off" ? <> (not entitled: {ENTITLEMENT_REASON_TEXT[why]})</> : <ModuleSwitch id={m.id} name={m.name} state={st} />}</li>;
           })}</ul>
         </Panel>
         <Panel title="Entitlement">

@@ -3,10 +3,12 @@
 // DEC-248 clauses 2 and 4). Each core page is rendered with approval requests of each act kind that wait for the reader. No core
 // page links to a screen of a module that is not on, or to an entry that help does not list. A module that is not entitled shows its
 // own statement, code and reason, never the module-off ones. A new core page needs a row in ROWS, or the first test fails.
+// The links are checked for the owner, an approver who manages a runner, a member and a signed-out person. The texts are checked for
+// the owner only. /runners and /connect have one filled row each: a link in another state of a row is not seen here.
 // The entitlement tables are append-only, so this file runs on a database of its own, also in a staging run.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createRequire } from "node:module";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { ReactElement } from "react";
@@ -33,20 +35,21 @@ const PAGES = walk(appDir).filter((f) => /\/page\.tsx$/.test(f)).map((file) => {
 });
 const pagesOf = (id: string) => PAGES.filter((p) => moduleOf(p.pattern, ["screens"])?.id === id);
 type Row = { params?: () => Record<string, string>; search?: Record<string, string>; shows: string };
-let act = "";
+let act = "", emptyRunnersOn = "", emptyRunnersOff = "";
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 /** How each core page is rendered for the organization owner, and a text that shows that the page itself was rendered, not a gate.
  *  My work with SDD on is not here: tests/ui/my_work.test.ts covers it. */
 const ROWS: Record<string, Row[]> = {
   "/": [{ shows: "<h1>My work</h1>" }],
   "/account": [{ shows: "My direction tokens" }],
   "/admin": ["people", "projects", "ai", "maintenance", "modules"].map((tab) => ({ search: { tab }, shows: "data-tab-panel" })),
-  "/connect": [{ shows: "<h1>Connected devices</h1>" }],
+  "/connect": [{ shows: "<strong>Paired laptop</strong>" }],
   "/connect/cli": [{ shows: "data-app-frame" }],
   "/god": [{ shows: "<h1>Override record</h1>" }],
   "/god/acts/[actId]": [{ params: () => ({ actId: act }), shows: "<h1>Statement of the risks</h1>" }],
   "/help": [{ shows: "<h1>Help</h1>" }],
   "/inbox": [{ shows: "<h1>Approval inbox</h1>" }],
-  "/runners": [{ shows: "No agent account is registered." }],
+  "/runners": [{ shows: "<strong>Seeded runner</strong>" }],
 };
 const f = teamFixtures(() => state.db!);
 const setSdd = (s: "on" | "off") => f.rpc("set_module_state", ["sdd", s, U.stephen, rid()]);
@@ -56,6 +59,8 @@ async function render(p: { file: string }, row: Omit<Row, "shows"> = {}): Promis
 }
 const anySdd = (p: (typeof PAGES)[number]) => render(p, { params: () => Object.fromEntries(p.names.map((n) => [n, randomUUID()])) });
 const page = (pattern: string) => PAGES.find((p) => p.pattern === pattern)!;
+/** The Modules tab's panel, without React's text separators. */
+const modulesTab = async () => (await render(page("/admin"), { search: { tab: "modules" } })).split('aria-label="Modules tab"')[1].replaceAll("<!-- -->", "");
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;");
 /** One request's item of the inbox: from its own <li> to the next request's. */
@@ -88,6 +93,12 @@ beforeAll(async () => {
   approver = await f.person("Approver"); reviewer = await f.person("Reviewer");
   const other = (await f.project(approver, [reviewer])).project;
   await f.rpc("designate_evidence_reviewer", [other, reviewer, U.stephen, rid()]);
+  for (const u of [U.stephen, approver]) await f.q(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, 'Paired laptop', 'cli', $2, now() + interval '1 day')`, [u, sha256(u)]);
+  // the empty state of /runners, with SDD on and off: only its form has the link to a term (L-1 of the audit)
+  emptyRunnersOn = await render(page("/runners")); await setSdd("off"); emptyRunnersOff = await render(page("/runners")); await setSdd("on");
+  const agent = (await f.rpc("register_service_identity", ["Seeded agent", U.stephen, false, "agent", new Date(Date.now() + 86_400_000).toISOString(), sha256("agent"), U.stephen, rid(), "session"])).identity_id;
+  await f.q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [other, agent, U.stephen]);
+  await f.q(`insert into runners (agent_account, name, created_by) values ($1, 'Seeded runner', $2)`, [agent, U.stephen]);
   // an override act of the owner that waits for its approval
   await f.q(`insert into god_holders (user_id, granted_by) values ($1, $1)`, [U.stephen]);
   const digest = await f.rpc("god_subject_sha256", ["projects", project]);
@@ -95,6 +106,19 @@ beforeAll(async () => {
     JSON.stringify({ p_rule: "C-11", p_subject_kind: "revision", p_subject_id: waiting.id, p_subject_sha256: waiting.sha, p_rationale: "test" }), null, null, U.stephen, rid()])).act_id;
 }, 120_000);
 
+/** The same links for a person who is not the owner, and for a signed-out one. A gate in place of the page counts too. */
+async function eachLinkOfOthers(states: ModuleStates) {
+  try {
+    for (const [who, id] of [["approver", approver], ["member", reviewer], ["signed out", null]] as const) {
+      as(id);
+      for (const p of pagesOf("core")) for (const row of ROWS[p.pattern] ?? []) {
+        const html = await render(p, row).catch((e: unknown) => { if (String((e as { digest?: string }).digest).startsWith("NEXT_")) return ""; throw e; });
+        if (who === "approver" && ["/runners", "/connect"].includes(p.pattern)) expect(html).toContain(row.shows);
+        for (const h of hrefs(html)) expect(offeredIn(states, h), `${who}: ${p.pattern} links ${h}`).toBe(true);
+      }
+    }
+  } finally { as(U.stephen); }
+}
 /** Each core page: it rendered itself, each link is offered, and each link into help names an entry that help shows. */
 async function eachCorePage(states: ModuleStates, check: (html: string, name: string) => void) {
   const inHelp = await render(page("/help"));
@@ -147,7 +171,7 @@ describe("SDD is on: the links that the other tests refuse are there", () => {
   it("the inbox links to the screen of each act, and /runners links to the term of help", async () => {
     const html = await render(page("/inbox"));
     for (const kind of SDD_ACTS) expect(item(html, kind), kind).toMatch(/<a href="\/projects\/[^"]+"[^>]*>Open the act&#x27;s own screen<\/a>/);
-    expect(await render(page("/runners"))).toContain('href="/help#term-organization"');
+    expect(emptyRunnersOn).toContain('href="/help#term-organization"');
   });
 });
 
@@ -155,6 +179,15 @@ describe("SDD is off (REQ-MOD-04, AC-MOD-03; ADR-014 point 3)", () => {
   beforeAll(() => setSdd("off"));
   it("no core page links to an SDD screen or to an entry that help does not list", async () => {
     await eachCorePage({ sdd: "off", evolve: "off" }, (html, name) => expect(html, name).not.toContain(ENTITLEMENT_RULE_CODE));
+    await eachLinkOfOthers({ sdd: "off", evolve: "off" });
+  });
+  it("/runners with no agent account has no link to a term that help does not list", () => {
+    expect(emptyRunnersOff).toContain("No agent account is registered.");
+    expect(emptyRunnersOff).not.toContain("/help#");
+  });
+  it("the Modules tab offers the owner the switch, with no reason", async () => {
+    expect(await modulesTab()).toMatch(/<li>SDD \(Spec-Driven Delivery\): <strong>off<\/strong>(?:(?!<\/li>).)*>Switch SDD on<\/button>/);
+    expect(await modulesTab()).not.toContain("(not entitled:");
   });
   it("the inbox keeps each request and its decline, and shows the module-off statement in place of the link; the primary action is the first way in that is left", async () => {
     const html = await render(page("/inbox"));
@@ -195,6 +228,16 @@ describe("SDD is switched on, and the entitlement file does not name it (REQ-ENT
   });
   it("no core page links to an SDD screen, and none shows the module-off statement or code", async () => {
     await eachCorePage({ sdd: "off", evolve: "off" }, noOff);
+    await eachLinkOfOthers({ sdd: "off", evolve: "off" });
+  });
+  it("the Modules tab gives the reason and no switch, also when the entitlement's own view cannot be read", async () => {
+    const check = async (view: string) => { const html = await modulesTab();
+      expect(html, view).toContain(`<li>SDD (Spec-Driven Delivery): <strong>off</strong> (not entitled: ${ENTITLEMENT_REASON_TEXT.not_named})</li>`);
+      expect(html.includes("The entitlement is unavailable right now; try again shortly."), view).toBe(view === "failed"); };
+    await check("read");
+    const db = state.db!; const query = db.query.bind(db);
+    db.query = (async (sql: string, p?: unknown[]) => /\bentitlement_view\(/.test(sql) ? Promise.reject(new Error("connection terminated")) : query(sql, p)) as typeof db.query;
+    try { await check("failed"); } finally { db.query = query; }
   });
   it("My work, help's journey, the Projects tab and each act in the inbox show the same statement, code and reason", async () => {
     const inbox = await render(page("/inbox"));
