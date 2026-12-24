@@ -19,7 +19,7 @@ import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberK
 import { RevokeCredential } from "../connect/ConnectActions";
 import { SOURCE_TEXT, STATE_TEXT } from "../connect/text";
 import type { PairedCredentialAdminRow } from "@/domain/pairing";
-import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
+import { MODULES, PART_OPERATIONS, hiddenAt, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
 import type { AgentAccountChoice, ProjectMember } from "@/domain/agents";
@@ -84,11 +84,11 @@ export default async function AdminPage(props?: AdminProps) {
   const tabHref = (k: string) => (k === "people" ? "/admin" : `/admin?tab=${k}`);
   const TABS: Array<[string, string]> = [["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"], ["modules", "Modules"]];
   // a tab, section or link of a module that is off is not offered (REQ-MOD-09, AC-85; the Projects tab is SDD's, REQ-MOD-02); the
-  // tab's own address shows the module-off statement in its panel, never its content
+  // tab's own address shows the module's statement in its panel, never its content
   const ok = await offered(states);
-  const tabModule = (k: string) => (ok(tabHref(k)) ? null : MODULES.find((x) => x.tabs?.includes(tabHref(k))) ?? null);
-  const panel = (k: string, label: string, children: ReactNode) => { const off = tabModule(k);
-    return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement module={off} unread={hiddenWhy(states, off)?.why === "unread"} /> : children}</div>; };
+  const tabHidden = (k: string) => hiddenAt(states, tabHref(k));
+  const panel = (k: string, label: string, children: ReactNode) => { const off = tabHidden(k);
+    return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement hidden={off} /> : children}</div>; };
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
   // a part of a module that is off is neither shown nor read (review round 2, L3): the recovery imports, the attestations and the

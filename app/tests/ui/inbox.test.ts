@@ -25,7 +25,7 @@ const request = (kind: RequestKind, state: RequestState = "pending", o: Partial<
   subject_sha256: "a".repeat(64), reason: `The agent needs it: ${SECRET}`, if_granted: "The agent goes on.", if_declined: "The agent stops.",
   raised_by: "agent1", raised_by_name: "Inbox agent", raised_at: "2026-12-08T10:00:00Z", state, closed_at: state === "pending" ? null : "2026-12-08T11:00:00Z",
   granter: "s1", grants: [], package_id: kind === "god_act" ? null : "pkg1", delivery_id: kind === "gate2" || kind === "acceptance" ? "del1" : null, ...o });
-const render = (requests: ApprovalRequest[], list: "inbox" | "raised" = "inbox") => renderToStaticMarkup(createElement(RequestList, { requests, list }));
+const render = (requests: ApprovalRequest[], list: "inbox" | "raised" = "inbox") => renderToStaticMarkup(createElement(RequestList, { requests, list, states: { sdd: "on" } }));
 // one request's item: from its own <li> to the next request's item (the subject's nested list closes its own <li> first)
 const item = (html: string, kind: string) => {
   const start = html.indexOf(`<li data-request-kind="${kind}"`);
@@ -67,6 +67,17 @@ describe("the inbox: each request with its subject and both outcomes (REQ-INB-01
     expect(item(html, "god_act")).toContain('href="/god/acts/act1"');
     for (const k of ["gate1", "gate2", "acceptance", "god_act"]) expect(item(html, k)).toContain("Decline this request");
     expect(actScreen(request("gate1", "pending", { package_id: null }))).toBeNull();
+  });
+  it("an act on a screen of a module that is not on: the statement in place of the link, decline stays, and the next way in is the primary action (REQ-MOD-04; state audit of SDD-MOD-01, M-1)", () => {
+    const off = (requests: ApprovalRequest[], list: "inbox" | "raised" = "inbox") => renderToStaticMarkup(createElement(RequestList, { requests, list, states: { sdd: "off" } }));
+    const html = off([request("gate1"), request("god_act"), request("spending")]);
+    expect(item(html, "gate1")).toContain('data-module-off="sdd"');
+    expect(item(html, "gate1")).toContain("Decline this request");
+    expect(item(html, "gate1")).not.toMatch(/<a |data-primary-action/);
+    expect(item(html, "god_act")).toMatch(/<a href="\/god\/acts\/act1"[^>]*data-primary-action="true"/);   // the core's screen stays
+    expect(item(html, "spending")).not.toContain("data-primary-action");
+    // no statement where the list had no link: a request that is closed, and the raiser's list
+    expect(off([request("gate1", "granted")]) + off([request("gate1")], "raised")).not.toContain("data-module-off");
   });
   it("a closed or stale request offers no control; the stale one says why", () => {
     const html = render([request("spending", "granted"), request("db_push", "stale"), request("tag_release", "withdrawn")]);

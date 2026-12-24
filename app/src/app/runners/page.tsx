@@ -1,4 +1,4 @@
-import { frameData, loadView } from "@/ui/load";
+import { frameData, loadView, moduleStatesNow } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { offScreen } from "@/ui/ModuleOff";
 import type { RunnersView, WorkItem } from "@/app/api/v1/runners/_runners";
@@ -18,7 +18,7 @@ export default async function RunnersPage() {
   const w = await loadView<{ work_items: WorkItem[] }>("work_items_view", { p_project: null });
   if (w.actorId === null) return <Gate state="signed-out" />;
   if ("error" in w) return <Gate state={w.error} />;
-  const frame = await frameData();
+  const states = await moduleStatesNow(); const frame = await frameData(states);
   const owner = v.data.can_set_runners;
   return (
     <Shell frame={{ ...frame, here: "/runners" }}>
@@ -30,7 +30,7 @@ export default async function RunnersPage() {
         <RunnerList runners={v.data.runners} owner={owner} />
       </Panel>
       {owner ? <Panel title="A runner and its caps">
-        <RunnerSet accounts={v.data.agent_accounts} profiles={v.data.profiles} runners={v.data.runners} />
+        <RunnerSet accounts={v.data.agent_accounts} profiles={v.data.profiles} runners={v.data.runners} states={states} />
       </Panel> : null}
       {v.data.projects.length > 0 ? <Panel title="Make a work item">
         <WorkItemForm projects={v.data.projects} />

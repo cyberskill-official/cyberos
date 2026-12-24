@@ -11,6 +11,7 @@ import { ENDED_TEXT_KEPT } from "@/ui/refusal";
 import type { ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
+import type { ModuleStates } from "@/domain/modules";
 import type { Runner, RunnersView, WorkItem } from "@/app/api/v1/runners/_runners";
 import { refusalWords, runnerStateWordsOf, usd, workItemStateWords, workItemWordsOf } from "./words";
 
@@ -91,8 +92,9 @@ export function runnerFormFor(existing: Pick<Runner, "profile_id" | "daily_cap_u
 }
 
 /** S sets a runner for an agent account, or changes it: its name, its profile and both caps (REQ-RUN-03, REQ-RUN-04). A profile is
- *  named only with S's confirmation that the provider's own limit on the runner's key is no higher than the daily cap. */
-export function RunnerSet({ accounts, profiles, runners }: Pick<RunnersView, "profiles" | "runners"> & { accounts: RunnersView["agent_accounts"] }) {
+ *  named only with S's confirmation that the provider's own limit on the runner's key is no higher than the daily cap.
+ *  `states`: the module states that the page read, for the link to the term in help. */
+export function RunnerSet({ accounts, profiles, runners, states }: Pick<RunnersView, "profiles" | "runners"> & { accounts: RunnersView["agent_accounts"]; states: ModuleStates }) {
   const { run, region, busy } = useAction({ lead: "Not set: ", ended: ENDED_TEXT_KEPT });
   const [account, setAccount] = useState(accounts[0]?.id ?? "");
   const existing = runners.find((r) => r.agent_account === account);
@@ -103,7 +105,7 @@ export function RunnerSet({ accounts, profiles, runners }: Pick<RunnersView, "pr
     const f = runnerFormFor(runners.find((r) => r.agent_account === id));
     setAccount(id); setName(""); setProfile(f.profile); setDaily(f.daily); setMonthly(f.monthly); setConfirmed(false);
   };
-  if (accounts.length === 0) return <p>No agent account is registered. Register one on the <Term>Organization</Term> screen first.</p>;
+  if (accounts.length === 0) return <p>No agent account is registered. Register one on the <Term states={states}>Organization</Term> screen first.</p>;
   const shown = name || existing?.name || "";
   return (
     <div>

@@ -20,7 +20,7 @@ export const termListed = (states: ModuleStates, term: string, modules: readonly
 export type HelpPart = "terms" | "journey" | "roles";
 /** The parts help shows, in its order, under these states (review round 5, Low-2): the one decider for help's own page and purpose
  *  line and for any sentence elsewhere that says what help explains. The glossary while it lists a term (helpTerms); the journey
- *  while the module of help's example is on (`journeyHidden` says why it is not, off or unread, for the statement help shows in its
+ *  while the module of help's example is on (`journeyHidden` says why it is not, off, not entitled or unread, for the statement help shows in its
  *  place; review round 6, L1); the roles while one is listed, by its glossary term or in its core-only form (coreOnly). */
 export function helpShows(states: ModuleStates, modules: readonly ModuleEntry[] = MODULES): { terms: Term[]; journey: boolean; journeyHidden: Hidden | null; roles: Role[]; parts: HelpPart[] } {
   const terms = helpTerms(states, modules);

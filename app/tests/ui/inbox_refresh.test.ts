@@ -20,7 +20,7 @@ const request: ApprovalRequest = { id: "r1", kind: "spending", project_id: null,
 /** Presses the button of the list whose text is `text`, and gives what the list asked of the shared action hook. */
 function press(text: string) {
   let tree: ReactNode = null;
-  const Capture = () => { tree = RequestList({ requests: [request], list: "inbox" }); return null; };
+  const Capture = () => { tree = RequestList({ requests: [request], list: "inbox", states: { sdd: "on" } }); return null; };
   renderToStaticMarkup(createElement(Capture));
   const find = (n: ReactNode): ReactElement<{ children?: ReactNode; onClick?: () => void }> | null => {
     if (Array.isArray(n)) { for (const x of n) { const y = find(x as ReactNode); if (y) return y; } return null; }

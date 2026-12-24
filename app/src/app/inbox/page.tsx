@@ -1,4 +1,4 @@
-import { frameData, loadView } from "@/ui/load";
+import { frameData, loadView, moduleStatesNow } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { offScreen } from "@/ui/ModuleOff";
 import type { RequestsView } from "@/app/api/v1/requests/_inbox";
@@ -14,7 +14,8 @@ export default async function InboxPage() {
   const v = await loadView<RequestsView>("requests_view", {});
   if (v.actorId === null) return <Gate state="signed-out" />;
   if ("error" in v) return <Gate state={v.error} />;
-  const frame = await frameData();
+  // an act on a screen of a module that is not on has no link: the list shows why (REQ-MOD-04)
+  const states = await moduleStatesNow(); const frame = await frameData(states);
   return (
     <Shell frame={{ ...frame, here: "/inbox" }}>
       <h1>Approval inbox</h1>
@@ -22,10 +23,10 @@ export default async function InboxPage() {
         act&apos;s own screen and make the act there. For the other requests, grant or decline here. Nobody can grant a stale
         request: its subject changed, or the one who asked for it can no longer ask.</p>
       <Panel title="Waiting for you">
-        <RequestList requests={v.data.inbox} list="inbox" />
+        <RequestList requests={v.data.inbox} list="inbox" states={states} />
       </Panel>
       <Panel title="Raised by you">
-        <RequestList requests={v.data.raised} list="raised" />
+        <RequestList requests={v.data.raised} list="raised" states={states} />
       </Panel>
     </Shell>
   );
