@@ -1,6 +1,6 @@
-# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-560)
+# Questions to Stephen of 2026-12-23 as shown (evidence for DEC-543 to DEC-563)
 
-This file gives twenty-seven questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label, then two questions after the pilot of the paid runs in two more calls (the first gave a wrong result for run 4; the second corrected it, and Stephen answered it in his own words), then two questions in one more call: a second press after a new read of the page, and two more checks with no lock (shown 20:19:05 +07, which is 13:19:05 UTC on 2026-12-23; the exact time of the answer is not recorded: between 20:19 and 20:46 +07), then the Gate 1 question of revision v0.39 in one more call (shown 21:21:58 +07 on 2026-12-23, answered 00:05:37 +07 on 2026-12-24; the same call held a second question, on a full reload, DEC-559), then the Gate 1 question of revision v0.40 in one more call (shown 00:38:01 +07 on 2026-12-24; answered between 00:38 and 01:21 +07, exact time not recorded). The other times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
+This file gives thirty questions exactly as Stephen saw them, with each option label and description, and his answer. The source is the coordinator session transcript of 2026-12-23: two AskUserQuestion calls, each with two questions, and the Gate 1 question of revision v0.36 in a third call, then four later calls (from the paragraph after that call): three with ten questions and one with one question, then the Gate 1 question of revision v0.37 in one more call, and the question on the paid trial runs in one more call, then the Gate 1 question of revision v0.38 in one more call (an earlier call with a longer form was refused by the tool for its length and never shown; it is not a question shown to Stephen), then the question on the account quang-luu-cyberskill in one more call, which Stephen answered in his own words in place of an option label, then two questions after the pilot of the paid runs in two more calls (the first gave a wrong result for run 4; the second corrected it, and Stephen answered it in his own words), then two questions in one more call: a second press after a new read of the page, and two more checks with no lock (shown 20:19:05 +07, which is 13:19:05 UTC on 2026-12-23; the exact time of the answer is not recorded: between 20:19 and 20:46 +07), then the Gate 1 question of revision v0.39 in one more call (shown 21:21:58 +07 on 2026-12-23, answered 00:05:37 +07 on 2026-12-24; the same call held a second question, on a full reload, DEC-559), then the Gate 1 question of revision v0.40 in one more call (shown 00:38:01 +07 on 2026-12-24; answered between 00:38 and 01:21 +07, exact time not recorded), then the question on pairing guesses in one more call (answered on 2026-12-24 before 10:02 +07, shown time not recorded; DEC-561), then the Gate 1 question of revision v0.41 in one more call (shown 11:00:41 +07 on 2026-12-24, answered 11:22:14 +07; the same call held a second question, on the place of the rules for all modules, DEC-563). The other times are +07 on 2026-12-23 (UTC on 2026-12-22 in the transcript). The text below is verbatim; nothing is translated or shortened. The answer to the first question is text that Stephen typed in place of an option label.
 
 ## AskUserQuestion toolu_01RmSBtAeyh3aP3pRBTzkvda: shown 00:56:24, answered 01:00:41 +07 (17:56:24 and 18:00:41 UTC)
 
@@ -357,3 +357,64 @@ Options:
 - Từ chối: Lợi: văn bản giữ lời hứa cũ. Hại: văn bản vẫn trái với câu trả lời của bạn và với mã; màn hình vẫn mời tải lại trang, nên bản thứ hai vẫn có thể xuất hiện.
 
 Answer: Duyệt (Recommended)
+
+## AskUserQuestion in the coordinator session: answered on 2026-12-24 before 10:02 +07, shown time not recorded
+
+### Question (Đoán mã ghép): DEC-561
+
+Khi ghép một máy trạm, người dùng nhập một mã dùng một lần gồm 20 ký tự, có hạn 10 phút. Tháng 10 bạn chọn để đợt sau làm việc giới hạn số lần đoán sai theo từng địa chỉ mạng của người gửi. Việc này chưa được làm.
+
+Hiện nay máy chủ đếm số lần đoán sai của cả tổ chức. Quá 1000 lần trong 10 phút, máy chủ chỉ nhắc người gửi thử lại sau. Mã đúng luôn dùng được, nên kẻ phá không khóa được người dùng thật.
+
+Máy chủ không biết chắc địa chỉ mạng của người gửi. Ở một số nơi cài đặt, người gửi có thể tự ghi địa chỉ giả. Mã có khoảng một triệu tỷ tỷ giá trị. Nếu đoán 1000 lần mỗi giây suốt 10 phút, cơ hội trúng một mã nhỏ hơn 1 phần tỷ tỷ.
+
+Bạn muốn làm thế nào với giới hạn theo địa chỉ mạng?
+
+Options:
+
+- Không làm, ghi rõ lý do (Recommended): Lợi: không phải xây thêm; không có cài đặt nào để làm sai; đặc tả nói rõ vì sao không giới hạn theo địa chỉ; người quản trị vẫn có thể tự thêm giới hạn ở tầng mạng. Hại: bỏ một việc bạn đã chọn trước đây; người đoán mã liên tục không bị chặn riêng, chỉ có độ dài của mã bảo vệ.
+- Xây giới hạn theo địa chỉ: Lợi: chặn sớm một nguồn đoán sai nhiều lần; đúng với lựa chọn tháng 10 của bạn. Hại: thêm việc xây, một thay đổi cơ sở dữ liệu và một cài đặt cho mỗi nơi cài; nếu cài đặt sai, kẻ đoán có thể giả địa chỉ, hoặc nhiều người dùng chung một mạng bị chặn cùng lúc; đặc tả cần thêm một vòng soạn và review trước Gate 1.
+
+Answer: Không làm, ghi rõ lý do (Recommended)
+
+Analyst's note, not part of the question: option 2 did not say that a valid code sent from a blocked address would also be refused until the block ends; that is one more disadvantage of the option that Stephen did not choose (revision v0.41 review 1, M-3).
+
+## AskUserQuestion toolu_016Deq7QHSRCkPff1426fs7G: shown 11:00:41 +07 on 2026-12-24 (04:00:41 UTC), answered 11:22:14 +07 (04:22:14 UTC)
+
+### Question (Gate 1 v0.41): DEC-562
+
+Gate 1 cho bản sửa đổi đặc tả v0.41 (gói tại commit 4458ad5260de1d5a5cd6ce864174875be02050ea; review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này chỉ sửa văn bản, không đổi code.
+
+(1) Khi câu trả lời bị mất và một chương trình gửi lại yêu cầu tạo mã cho phép của agent: nếu lần đầu đã được ghi, máy chủ trả lại câu trả lời đầu nhưng không kèm mã. Chương trình tạo mã mới, và bạn có thể thu hồi mã cũ ở trang tài khoản.
+
+(2) Khi bạn duyệt ghép dòng lệnh và câu trả lời bị mất, bạn bấm lại một lần. Nếu lần duyệt đầu đã được ghi, màn hình tự gửi lại với một yêu cầu mới, nên bạn không phải bấm thêm. Mã của lần duyệt đầu không bao giờ được dùng.
+
+(3) Khi bạn lấy mã ghép máy trạm và câu trả lời bị mất, bạn bấm lại. Nếu lần đầu đã được ghi, máy chủ không cho mã và màn hình bảo bạn lấy mã mới.
+
+(4) Các bí mật khác (khóa của máy trạm sau khi ghép, khóa của dòng lệnh, mã đăng nhập ứng dụng) chỉ có trong câu trả lời đầu. Khi mất, bạn ghép hoặc đăng nhập lại.
+
+(5) Theo câu trả lời của bạn về việc đoán mã ghép, hệ thống không giới hạn số lần đoán mã theo địa chỉ mạng. Văn bản ghi lý do: máy chủ không biết chắc địa chỉ của người gửi, và mã đủ dài nên đoán gần như không thể trúng.
+
+Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: văn bản nói đúng điều code đang làm; không có việc xây thêm; việc giới hạn theo địa chỉ được đóng như bạn đã chọn. Hại: ai mất câu trả lời thì phải lấy mã mới hoặc ghép lại; kẻ đoán mã từ một địa chỉ không bị làm chậm, chỉ có độ dài của mã bảo vệ.
+- Yêu cầu sửa: Lợi: bạn có thể đổi một điểm trước khi văn bản có hiệu lực. Hại: thêm một vòng soạn và review; văn bản cũ vẫn có hiệu lực trong lúc chờ.
+- Từ chối: Lợi: văn bản giữ nguyên. Hại: văn bản vẫn không nói các trường hợp này, và việc giới hạn theo địa chỉ vẫn mở dù bạn đã chọn không làm.
+
+Answer: Duyệt (Recommended)
+
+### Question (Quy tắc chung): DEC-563
+
+Quy tắc áp dụng cho toàn hệ thống nên để ở đâu? Mỗi module (SDD, EVOLVE, CHAT) có thể bật hoặc tắt riêng. Hiện hiến chương CyberOS, nơi giữ quy tắc chung, nằm trong thư mục của SDD, nên dễ bị hiểu là quy tắc riêng của SDD.
+
+Câu trả lời sẽ được ghi thành một quyết định chính thức. Việc chuyển hiến chương, nếu bạn chọn, vẫn cần một bản sửa đổi và Gate 1 riêng.
+
+Options:
+
+- Cấp CyberOS, chuyển sau (Recommended): Quy tắc chung thuộc CyberOS, quy tắc riêng thuộc từng module. Hiến chương chuyển ra thư mục chung sau bản phát hành đầu. Lợi: tắt một module không làm mất quy tắc chung; EVOLVE và CHAT dùng cùng một bộ quy tắc; không làm chậm việc hoàn thành SDD. Hại: từ giờ tới lúc chuyển, hiến chương vẫn nằm trong thư mục SDD; lúc chuyển phải sửa các công cụ kiểm tra đang đọc nó.
+- Cấp CyberOS, chuyển ngay: Cách chia giống phương án đầu, nhưng chuyển hiến chương ngay bây giờ. Lợi: vị trí đúng ngay từ đầu, trước khi EVOLVE và CHAT bắt đầu. Hại: thêm một bản sửa đổi, một Gate 1 và việc sửa công cụ kiểm tra trước khi SDD xong, nên SDD chậm lại.
+- Giữ trong SDD: Quy tắc chung tiếp tục được coi là một phần của SDD. Lợi: không phải chuyển gì. Hại: EVOLVE và CHAT phụ thuộc vào SDD, trái với quy tắc hiện có là mỗi module chạy độc lập; người mới khó biết quy tắc nào là chung.
+
+Answer: Cấp CyberOS, chuyển ngay
