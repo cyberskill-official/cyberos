@@ -22,9 +22,10 @@
 -- edit_note          a reader of the note changes its text. A sent note is not changed (core:note_sent).
 -- send_notes         marks the notes sent, after the application made the preview and found no flag (src/domain/notes.ts). Only a
 --                    person sends (core:note_sender_not_person), and only in the signed-in browser session: each other channel is
---                    refused first, also for a repeated request (core:note_send_needs_session). The row keeps the channel. A note that was sent before keeps its first sender and time, and the
---                    answer is then unchanged. The function makes no request, and neither does the application: the person opens the
---                    issue in his own browser, or takes the export file.
+--                    refused first, also for a repeated request (core:note_send_needs_session). The row keeps the channel. A note
+--                    that was sent before keeps its first sender and time, and the answer is then unchanged. The function makes no
+--                    request, and neither does the application: the person opens the issue in his own browser, or takes the export
+--                    file.
 -- note_preview       the notes for a preview, and the stored files of their projects that have no digests yet.
 -- note_content_lines the lines of a note's text that a record or a stored file also holds (REQ-NOTE-02).
 -- note_sources       the projects that the rule reads for each note. The access rules come first (REQ-ACC-04, DEC-160): a flag tells
@@ -32,7 +33,9 @@
 --                    (a) the project of the note, which each reader of the note reads;
 --                    (b) each project where the person who asks is a current member;
 --                    (c) the projects of the writer, but only while no other person changed the text. For a membership that ended,
---                        the rule reads only what was made before the end.
+--                        the rule reads only what was made before the end. A kind with no time in its rows does not count then. The
+--                        time is that of the row: when a GOD change writes a new text in an old row, the row keeps its time, so the
+--                        new text counts too. No function of the application changes a text in that way.
 --                    The rule does not see a line of a project that is in none of the three. Such a line can leave with a note, as
 --                    R-60 accepts. The answer never names the project of a line.
 -- note_records       the kinds of record that the rule reads. A kind with fewer readers than the project's members gives only the rows

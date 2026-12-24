@@ -269,6 +269,16 @@ describe("the preview (REQ-NOTE-02, REQ-NOTE-04)", () => {
       const n = await note(writer, { problem: lines.join("\n") }); const r = (await previewAs(writer, n.id)).body as NotePreview;
       expect(r.flags.map((x) => r.text.split("\n")[x.line - 1])).toEqual(lines.slice(0, 2));
     });
+    it("case B, a kind with no time: a row of it counts for a current member, and not for a membership that ended", async () => {
+      const { project: p, pkg } = await f.project(await f.person("Approver of a delivery"), [writer]); const label = `A synthetic agent label number ${++nth} of a delivery`;
+      const approver = (await q<{ u: string }>(`select user_id as u from approver_assignments where project_id = $1 and effective_to is null`, [p]))[0].u;
+      const rev = await f.revision(pkg, writer); expect((await f.rpc("gate1_approve", [rev.id, rev.sha, approver, randomUUID(), null])).status).toBe("approved");
+      const sub = await f.submit(pkg, rev, writer);
+      await q(`insert into submission_declarations (submission_id, project_id, human_id, role, agent_label) values ($1, $2, $3, 'operator', $4)`, [sub.id, p, writer, label]);
+      const n = await note(writer, { problem: label }); expect(flags(await previewAs(writer, n.id))).toEqual(["project-content"]);
+      await q(`select pg_sleep(0.05)`); await q(`update memberships set effective_to = now(), ended_by = $3 where project_id = $1 and user_id = $2 and effective_to is null`, [p, writer, U.stephen]);
+      expect(flags(await previewAs(writer, n.id))).toEqual([]);
+    });
     it("case C: an approval request counts only for its parties, and a work item only for its readers", async () => {
       const { project: p1 } = await f.project(writer, [member]); const reason = `A synthetic reason number ${++nth} of a request`;
       await f.rpc("raise_request", ["spending", p1, JSON.stringify({ amount_usd: 4 }), reason, "Then it goes on.", "Then it stops.", writer, randomUUID()]);

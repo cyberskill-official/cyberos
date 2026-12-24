@@ -14,8 +14,9 @@
 //
 // One meaning changes, for speed. A set that leaves out the line feed also leaves out the carriage return. Two rules have a repeat of
 // "an end of a line, then the rest of the line". Go's engine has no backtracking. In JavaScript, a carriage return that both parts
-// match makes the time double with each character. noteScan.ts changes each carriage return to a line feed before it uses a rule, so
-// no finding is lost.
+// match makes the time double with each character. noteScan.ts changes each carriage return to a line feed before it uses a rule. So
+// one or a few carriage returns lose no finding. There is one limit: a curl command with more than 10 line ends in a row before the
+// secret is not found. gitleaks finds it when these are carriage returns. Only a text that somebody builds for this has that form.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
