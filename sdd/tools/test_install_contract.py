@@ -297,6 +297,17 @@ class Contract(unittest.TestCase):
         r = run("undo", str(root)); self.assertEqual(r.returncode, 1); self.assertIn(b"[setup:no-record]", r.stderr)
         self.assertEqual(list(root.iterdir()), [])
 
+    def test_sdd_docs_on_a_terminal_that_cannot_show_each_letter(self):   # it stopped with a UnicodeEncodeError (lows batch L-B)
+        root = self.repo("docsterm", {"a.txt": "a\n"}); self.setup_run("adopt", root, ADOPT)
+        run = lambda *a: subprocess.run([sys.executable, "-B", str(HERE / "sdd_docs.py"), *a], capture_output=True, text=True, encoding="latin-1",
+                                        env={**os.environ, "SDD_ROOT": str(root), "PYTHONIOENCODING": "latin-1"})
+        r = run(); self.assertEqual((r.returncode, r.stderr), (0, "")); self.assertIn("BEGIN GENERATED STATUS \\u2014 written by", r.stdout)
+        r = run("--check"); self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        text = (root / "README.md").read_text(encoding="utf-8"); (root / "README.md").write_text(text.replace("- CI:", "- ci:"), encoding="utf-8")
+        r = run("--check"); self.assertEqual((r.returncode, r.stderr), (1, "")); self.assertIn("README.md: generated status block is stale \\u2014 run", r.stdout)
+        r = run("--write"); self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertEqual((root / "README.md").read_text(encoding="utf-8"), text, "the file keeps the real letters")
+
     def test_a_file_that_comes_during_the_undo_gives_after_removal(self):   # only a change during the undo gives this code
         root = self.repo("post", {"README.md": "# x\n"}); before = snapshot(root)
         self.setup_run("adopt", root, ADOPT); late = root / "late.txt"
