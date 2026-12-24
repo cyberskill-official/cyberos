@@ -274,10 +274,12 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
         // each call runs as service_role, so that the module guard applies, and in a savepoint: a refusal does not end the transaction
         const lapsing = { rpc: async (fn: string, args: Record<string, unknown>) => {
           if (!lost && (fn === lostAt || args.p_outcome === lostAt)) { lost = true; await entitleModules(w.db, ["evolve"]); }
-          await w.db.exec("savepoint one_call; set local role service_role");
-          const r = await base.rpc(fn, args);
-          await w.db.exec(r.error ? "rollback to savepoint one_call; reset role" : "reset role; release savepoint one_call");
-          return r;
+          return asRole(w.db, "service_role", async () => {
+            await w.db.exec("savepoint one_call");
+            const r = await base.rpc(fn, args);
+            await w.db.exec(r.error ? "rollback to savepoint one_call" : "release savepoint one_call");
+            return r;
+          });
         } } as unknown as SupabaseClient;
         const c = await caught(async () => {
           expect(await runNotices(lapsing, w.deps()), lostAt).toMatchObject({ sent, reached: sent, failures: {}, complete: false, alerted: false });
