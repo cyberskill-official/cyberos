@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 369 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 241 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 370 quy tắc, 6 bảo mật, 156 ghi nhận, 43 kỹ thuật nội bộ. 242 mục còn hiệu lực, 206 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3695,11 +3695,29 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-563 - Quy tắc chung thuộc CyberOS, chuyển hiến chương ngay
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (việc chuyển chờ bản sửa đổi v0.42 và Gate 1 của nó)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.42 được duyệt ở DEC-565; việc chuyển xong khi PR của gói và việc xây được gộp)
 - Chuyện gì: Mỗi module (SDD, EVOLVE, CHAT) có thể bật hoặc tắt riêng, nhưng hiến chương CyberOS, nơi giữ quy tắc chung, đang nằm trong thư mục của SDD. Ngày 24/12, lúc 11:22, bạn chọn "Cấp CyberOS, chuyển ngay", không phải phương án được đề xuất (chuyển sau bản phát hành đầu).
 - Đã quyết: Quy tắc áp dụng cho mọi module thuộc CyberOS; quy tắc của một module thuộc module đó. Hiến chương chuyển ra một thư mục chung ngay, trước khi SDD xong, bằng bản sửa đổi v0.42 và một Gate 1 riêng. Cách chia, theo tin nhắn trước đó gửi bạn (không nằm trong câu hỏi): mọi module dùng hiến chương và phần lõi; cách viết, duyệt và nghiệm thu đặc tả thuộc SDD; vòng kiểm tra và sửa thuộc EVOLVE; tin nhắn thuộc CHAT; quy tắc cho mọi repo của công ty thuộc repo .github. Quyết định này sửa DEC-307 (thư mục riêng chỉ sau bản phát hành) và mở rộng phạm vi "xong SDD" của DEC-407.
 - Rủi ro: SDD xong chậm hơn; việc chuyển phải sửa các công cụ kiểm tra và bộ kit.
 - Nếu muốn đổi: Chuyển sau bản phát hành đầu. Lợi: SDD không chậm lại. Hại: hiến chương nằm trong thư mục SDD lâu hơn, và EVOLVE, CHAT có thể bắt đầu trước khi chuyển.
+- Nên xem lại: không
+
+### DEC-564 - Hiến chương đặt tại docs/constitution.md
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (văn bản có hiệu lực từ Gate 1 của bản sửa đổi v0.42, DEC-565; việc xây còn lại)
+- Chuyện gì: Sau DEC-563, cần chọn thư mục mới cho hiến chương. Ngày 24/12, lúc 11:35, bạn chọn "Thư mục docs có sẵn (Recommended)".
+- Đã quyết: Hiến chương chuyển nguyên văn sang docs/constitution.md, cạnh các bản baseline của sản phẩm. Mã CONST-SDD-001 và phiên bản 0.16 giữ nguyên. Không có thay đổi nào trong .github.
+- Rủi ro: tên docs không nói rõ đây là quy tắc bắt buộc; hiến chương nằm chung với hướng dẫn và ghi chú phát hành.
+- Nếu muốn đổi: Chuyển sang một thư mục mới riêng ở gốc repo. Lợi: tên nói rõ đây là quy tắc chung. Hại: phải đổi cấu hình kiểm tra trước và chuyển thêm một lần.
+- Nên xem lại: không
+
+### DEC-565 - Gate 1 duyệt bản sửa đổi v0.42
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.42 chuyển hiến chương CyberOS, nguyên văn, từ thư mục của SDD sang docs/constitution.md (DEC-563, DEC-564), và thêm gói việc SDD-CONST-01. Review độc lập chạy qua bốn lượt, lượt cuối 0 lỗi.
+- Đã quyết: Ngày 24/12, khoảng 13:45 đến 13:52, bạn duyệt Gate 1 trên commit a5f7a0e81 (chế độ một người), nên tasks v0.56 và đoạn mới của ADR-006 có hiệu lực. Nội dung hiến chương, mã CONST-SDD-001 và phiên bản 0.16 không đổi; mọi thay đổi sau này trong hiến chương vẫn cần bạn duyệt. Việc còn lại: sửa bốn chỗ còn đọc chỗ cũ, trong cùng một PR với gói.
+- Rủi ro: hộp duyệt của ứng dụng chỉ nhận ra hiến chương ở chỗ cũ, nên với dự án để hiến chương ở chỗ khác, yêu cầu đổi hiến chương có thể đến người duyệt của dự án (mục mở inbox-constitution-path); số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### DEC-566 - Hết mọi lỗi nhỏ trong repo trước mỗi Gate 2
