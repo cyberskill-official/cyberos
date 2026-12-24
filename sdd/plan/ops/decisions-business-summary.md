@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-561)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-562)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 358 quy tắc, 6 bảo mật, 154 ghi nhận, 43 kỹ thuật nội bộ. 230 mục còn hiệu lực, 204 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 358 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 230 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -3675,11 +3675,20 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-561 - Không giới hạn số lần đoán mã ghép theo địa chỉ mạng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (đã quyết, văn bản chờ Gate 1 của bản sửa đổi v0.41)
+- Trạng thái: Còn hiệu lực (văn bản có hiệu lực từ Gate 1 của bản sửa đổi v0.41, DEC-562)
 - Chuyện gì: Khi ghép một máy trạm, người dùng nhập một mã dùng một lần, có hạn 10 phút. Tháng 10 bạn chọn để đợt sau làm giới hạn số lần đoán sai theo từng địa chỉ mạng; việc này chưa được làm. Máy chủ không biết chắc địa chỉ mạng của người gửi, và mã đủ dài nên đoán gần như không thể trúng. Ngày 24/12, trước 10:02, bạn chọn "Không làm, ghi rõ lý do (Recommended)".
 - Đã quyết: Hệ thống không đếm số lần đoán sai theo địa chỉ mạng. Văn bản ghi lý do. Quyết định này thay câu trả lời tháng 10 và cách xử lý trong đợt dọn lỗi nhỏ ngày 17/12. Câu hỏi không nói rằng phương án còn lại cũng chặn cả mã đúng gửi từ một địa chỉ bị chặn; đó là thêm một điểm hại của phương án bạn không chọn.
 - Rủi ro: một kẻ đoán mã từ một địa chỉ không bị làm chậm; chỉ độ dài của mã bảo vệ. Người quản trị có thể thêm giới hạn ở tầng mạng của nơi cài đặt.
 - Nếu muốn đổi: Ghi một DEC mới và một bản sửa đổi sau. Lợi: chặn sớm một nguồn đoán nhiều. Hại: thêm việc xây và một cài đặt; mã đúng từ địa chỉ bị chặn cũng bị từ chối.
+- Nên xem lại: không
+
+### DEC-562 - Gate 1 duyệt bản sửa đổi v0.41
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.41 làm văn bản nói đúng điều mã đang làm với các câu trả lời chứa bí mật (mã cho phép của agent, mã ghép máy trạm, mã của lần duyệt ghép dòng lệnh), và ghi câu trả lời của bạn về việc đoán mã ghép (DEC-561). Review độc lập chạy qua năm bản, bản cuối 0 lỗi.
+- Đã quyết: Ngày 24/12, lúc 11:22, bạn duyệt Gate 1 trên commit 4458ad526 (chế độ một người), nên spec v0.50 và tasks v0.55 có hiệu lực. Khi câu trả lời bị mất và lần đầu đã được ghi, lần gửi lại không nhận được bí mật: chương trình tạo mã mới, hoặc màn hình bảo người dùng lấy mã mới, hoặc màn hình tự duyệt lại một lần với yêu cầu mới. Không có việc xây; ba mục mở liên quan được đóng.
+- Rủi ro: ai mất câu trả lời thì phải lấy mã mới hoặc ghép lại; kẻ đoán mã ghép từ một địa chỉ không bị làm chậm, chỉ độ dài của mã bảo vệ; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner

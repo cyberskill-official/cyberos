@@ -2,7 +2,7 @@
 id: REV-SDD-041
 title: Revision v0.41 - change manifest (answers that hold a secret; no count of pairing guesses by address)
 date: 2026-12-24
-status: candidate 5, not yet reviewed; Stephen answered Q1 (DEC-561). Next: the independent review, then Gate 1. The PRG and DEC numbers of this branch are provisional until it merges. Pull request 734 is merged (9e9c1f239 on impl/first-wave); the repair of second-copy-false-refusal is not merged. This revision does not change a text of theirs.
+status: approved at Gate 1 (DEC-562, package 4458ad526, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of section 2 of candidate 5. Spec v0.50 and tasks v0.55 govern from DEC-562; candidate 5 was reviewed at 85e65deaa to 0 high, 0 medium and 0 low, as the coordinator reports it. The PRG and DEC numbers of this branch are provisional until it merges. Pull request 734 is merged (9e9c1f239 on impl/first-wave); the repair of second-copy-false-refusal is not merged. This revision does not change a text of theirs.
 derives_from: Stephen's answer DEC-561; open items direction-token-answer-no-secret (PRG-4729), state02-approval-replay-reading (PRG-3635), pairing-rate-limit (PRG-4403, PRG-809); approved texts of DEC-560 (package ce1765208)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v041-2026-12-24
@@ -125,14 +125,28 @@ Open items whose owner is the analyst or that are due "the next revision", read 
 - Candidate 2 (package d7b5a97b7, head 309455f0e), review 2: 0 high, 0 medium, 1 low. L-1: a retry of a workstation pairing code gets no code only after the server recorded the code; a retry after a request that did not arrive, or that the server refused, makes a new code. The same condition is now in each new sentence: the direction token, AC-93, the paragraph "Decided for SPEC v0.50", section 1, section 2 A and the Gate 1 question. The Gate 1 question no longer says "sáng nay".
 - Candidate 3 (package 2dea4ea0f, head 1b02a8c5f), review 3: 0 high, 0 medium, 1 low, in the manifest only. L-1: in section 2 A the sentence on a first request that the server did not record stood before the sentence on the devices screen, so "then" pointed to the wrong case. The sentence on the screen now starts "After `issued_before`", and the other sentence comes after it.
 - Candidate 4 (package 83dea188b, head ae0638a75), review 4: 0 high, 0 medium, 1 low, in the manifest only. L-1: in section 2 A "In the path with a GOD act" was wider than the code. In migration 0237, `create_direction_token` uses the GOD act only when the call names one and the channel is not a session or the expiry is past 90 days. The sentence now names that condition, and "In the other path" includes a call that names a GOD act and does not need it.
-- Candidate 5 (this text): not yet reviewed.
+- Candidate 5 (package 4458ad526): review 5 of the records head 85e65deaa, 0 high, 0 medium, 0 low, as the coordinator reports it.
 
-## 10. The Gate 1 question (Vietnamese; draft, asked after the review)
+## 10. The Gate 1 question (Vietnamese, as Stephen saw it)
 
-Header: Gate 1 v0.41
+Header: Gate 1 v0.41. Asked by AskUserQuestion toolu_016Deq7QHSRCkPff1426fs7G, shown 11:00:41 +07 on 2026-12-24 and answered 11:22:14 +07; the answer: Duyệt (Recommended) (DEC-562). The text below is the text as asked; the coordinator reworded some words of the analyst's draft and filled in the package commit and the review result.
 
-Gate 1 cho bản sửa đổi v0.41 (gói tại commit <PACKAGE>; review độc lập: <REVIEW>). Bản này chỉ sửa văn bản, không đổi mã. (1) Khi câu trả lời bị mất và một chương trình gửi lại yêu cầu tạo mã cho phép của agent, nếu lần đầu đã được ghi, máy chủ trả lại câu trả lời đầu nhưng không có mã. Chương trình tạo mã mới, và bạn có thể thu hồi mã cũ ở trang tài khoản. (2) Khi bạn duyệt ghép dòng lệnh và câu trả lời bị mất, bạn bấm lại một lần. Nếu lần duyệt đầu đã được ghi, màn hình tự gửi lại với một yêu cầu mới, nên bạn không phải bấm thêm. Mã của lần duyệt đầu không bao giờ được dùng. (3) Khi bạn lấy mã ghép máy trạm và câu trả lời bị mất, bạn bấm lại. Nếu lần đầu đã được ghi, máy chủ không cho mã và màn hình bảo bạn lấy mã mới. (4) Các bí mật khác (khoá của máy trạm sau khi ghép, khoá của dòng lệnh, mã đăng nhập ứng dụng) chỉ có trong câu trả lời đầu; khi mất, bạn ghép hoặc đăng nhập lại. (5) Theo câu trả lời của bạn về việc đoán mã ghép, hệ thống không giới hạn số lần đoán mã ghép theo địa chỉ mạng. Văn bản ghi lý do: máy chủ không biết chắc địa chỉ của người gửi, và mã đủ dài nên đoán gần như không thể trúng. Bạn có duyệt không?
+Gate 1 cho bản sửa đổi đặc tả v0.41 (gói tại commit 4458ad5260de1d5a5cd6ce864174875be02050ea; review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này chỉ sửa văn bản, không đổi code.
 
-- Duyệt (Recommended): Lợi: văn bản nói đúng điều mã làm; không có việc xây; việc giới hạn theo địa chỉ được đóng như bạn chọn. Hại: ai mất câu trả lời thì phải lấy mã mới hoặc ghép lại; một kẻ đoán mã từ một địa chỉ không bị làm chậm, chỉ độ dài của mã bảo vệ.
+(1) Khi câu trả lời bị mất và một chương trình gửi lại yêu cầu tạo mã cho phép của agent: nếu lần đầu đã được ghi, máy chủ trả lại câu trả lời đầu nhưng không kèm mã. Chương trình tạo mã mới, và bạn có thể thu hồi mã cũ ở trang tài khoản.
+
+(2) Khi bạn duyệt ghép dòng lệnh và câu trả lời bị mất, bạn bấm lại một lần. Nếu lần duyệt đầu đã được ghi, màn hình tự gửi lại với một yêu cầu mới, nên bạn không phải bấm thêm. Mã của lần duyệt đầu không bao giờ được dùng.
+
+(3) Khi bạn lấy mã ghép máy trạm và câu trả lời bị mất, bạn bấm lại. Nếu lần đầu đã được ghi, máy chủ không cho mã và màn hình bảo bạn lấy mã mới.
+
+(4) Các bí mật khác (khóa của máy trạm sau khi ghép, khóa của dòng lệnh, mã đăng nhập ứng dụng) chỉ có trong câu trả lời đầu. Khi mất, bạn ghép hoặc đăng nhập lại.
+
+(5) Theo câu trả lời của bạn về việc đoán mã ghép, hệ thống không giới hạn số lần đoán mã theo địa chỉ mạng. Văn bản ghi lý do: máy chủ không biết chắc địa chỉ của người gửi, và mã đủ dài nên đoán gần như không thể trúng.
+
+Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: văn bản nói đúng điều code đang làm; không có việc xây thêm; việc giới hạn theo địa chỉ được đóng như bạn đã chọn. Hại: ai mất câu trả lời thì phải lấy mã mới hoặc ghép lại; kẻ đoán mã từ một địa chỉ không bị làm chậm, chỉ có độ dài của mã bảo vệ.
 - Yêu cầu sửa: Lợi: bạn có thể đổi một điểm trước khi văn bản có hiệu lực. Hại: thêm một vòng soạn và review; văn bản cũ vẫn có hiệu lực trong lúc chờ.
 - Từ chối: Lợi: văn bản giữ nguyên. Hại: văn bản vẫn không nói các trường hợp này, và việc giới hạn theo địa chỉ vẫn mở dù bạn đã chọn không làm.
