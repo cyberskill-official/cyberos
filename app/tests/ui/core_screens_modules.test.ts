@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { ReactElement } from "react";
-import { as, state, serverMock } from "../api/_harness";
+import { as, ctx, req, res, state, serverMock } from "../api/_harness";
 import { U, entitleModules, openLocal, seed } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 vi.mock("@/db/server", () => serverMock());
@@ -19,6 +19,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { MODULES, hiddenWhy, moduleOf, moduleOffStatement, moduleUnreadStatement, offeredIn, screenStates, type ModuleStates } from "@/domain/modules";
 import { ENTITLEMENT_REASON_TEXT, ENTITLEMENT_RULE_CODE, entitlementStatement, type EntitlementReason } from "@/domain/entitlement";
 import { ModuleOffStatement } from "@/ui/ModuleStatement";
+import { refusalSentence } from "@/ui/refusal";
+import { DELETE as endAdmission } from "@/app/api/v1/admin/users/[userId]/admission/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const appDir = join(__dirname, "../../src/app");
@@ -61,6 +63,14 @@ const item = (html: string, kind: string) => {
   const start = html.indexOf(`<li data-request-kind="${kind}"`); const next = html.indexOf("<li data-request-kind=", start + 1);
   return start < 0 ? "" : html.slice(start, next < 0 ? html.indexOf("Raised by you") : next);
 };
+/** The end of the admission of the project's current approver, and of its evidence reviewer: refused, and an SDD act clears it. */
+let approver = "", reviewer = "";
+const refusedEnds = async () => Promise.all([[approver, "core:person_is_approver", "That person is the current approver of a project", "appoint a replacement"],
+  [reviewer, "core:person_is_evidence_reviewer", "That person is the current evidence reviewer of a project", "designate a replacement"]].map(async ([userId, reason, what, remedy]) => {
+  const r = await res(endAdmission(req("DELETE", { reason: "Left the organization", requestId: randomUUID() }), ctx({ userId })));
+  expect(r).toMatchObject({ status: 409, body: { status: "refused", error: "CONFLICT", reason } });
+  return { message: r.body.message as string, shown: refusalSentence({ ok: false, status: r.status, data: r.body }), what, remedy };
+}));
 /** The act kinds whose act is on an SDD screen. */
 const SDD_ACTS = ["gate1", "gate2", "acceptance"];
 
@@ -75,6 +85,9 @@ beforeAll(async () => {
   await raise("gate1", null, { revision: waiting.id });
   for (const kind of ["gate2", "acceptance"]) await raise(kind, null, { submission: sub.id });
   await raise("spending", project, { amount_usd: 1, what: "a model run" });
+  approver = await f.person("Approver"); reviewer = await f.person("Reviewer");
+  const other = (await f.project(approver, [reviewer])).project;
+  await f.rpc("designate_evidence_reviewer", [other, reviewer, U.stephen, rid()]);
   // an override act of the owner that waits for its approval
   await f.q(`insert into god_holders (user_id, granted_by) values ($1, $1)`, [U.stephen]);
   const digest = await f.rpc("god_subject_sha256", ["projects", project]);
@@ -154,6 +167,15 @@ describe("SDD is off (REQ-MOD-04, AC-MOD-03; ADR-014 point 3)", () => {
     expect(item(html, "spending")).toMatch(/data-primary-action="true"[^>]*>Grant this request/);
     expect(html.match(/data-primary-action="true"/g)).toHaveLength(1);
   });
+  it("a refused end of an admission leads with SDD's switch, then the act that clears it", async () => {
+    for (const { message, shown, what, remedy } of await refusedEnds()) {
+      expect(message).toBe(`${what}; switch SDD on, on the Organization screen's Modules tab, then ${remedy}`);
+      expect(shown).toBe(`${message}.`);
+    }
+  });
+  it("My account says that no email notice is sent while SDD is off", async () => {
+    expect(await render(page("/account"))).toContain("While SDD is off, no notice is sent. If you turn them off now, none is sent when SDD is on again.");
+  });
 });
 
 describe("SDD is switched on, and the entitlement file does not name it (REQ-ENT-04; ADR-018 point 5)", () => {
@@ -180,6 +202,18 @@ describe("SDD is switched on, and the entitlement file does not name it (REQ-ENT
       ["the Projects tab", await render(page("/admin"), { search: { tab: "projects" } })], ...SDD_ACTS.map((k) => [k, item(inbox, k)])]) {
       expect(html, name).toContain(words); expect(html, name).toContain(code);
     }
+  });
+  it("a refused end of an admission gives the entitlement's statement and the act that clears it, never only the switch", async () => {
+    for (const { message, shown, what, remedy } of await refusedEnds()) {
+      expect(message).toBe(`${what}. ${entitlementStatement(SDD, "not_named").slice(0, -1)}; ${remedy} after that`);
+      expect(shown).toBe(`${message}.`);   // no second remedy
+      expect(shown).not.toMatch(/switch SDD on/);
+    }
+  });
+  it("My account gives the entitlement's statement for the email notices, and never says that SDD is off", async () => {
+    const html = await render(page("/account"));
+    expect(html).toContain(`Email notices are on. ${esc(entitlementStatement(SDD, "not_named"))} If you turn your notices off here, none is sent to you.`);
+    expect(html).not.toContain("SDD is off");
   });
   it("help lists no term of SDD, and the Maintenance tab shows no seed load, as while SDD is off", async () => {
     expect(await render(page("/help"))).not.toContain('id="term-');

@@ -46,8 +46,8 @@ describe("a module named by a literal guards records and paths of that declared 
   });
   it("in the server: every file that asks for one module by a literal is listed, and what it guards is declared by that module", () => {
     const files = readdirSync(join(APP, "src"), { recursive: true }).map((f) => join("src", String(f))).filter((f) => /\.tsx?$/.test(f));
-    const asks = /moduleStatus\(\w+, "([a-z]+)"\)|moduleStates\([^;\n]*\["([a-z]+)"\]\)|shownState\([^;\n]*, "([a-z]+)"\)/g;
-    const found = files.map((f) => ({ f, ids: [...read(f).matchAll(asks)].map((m) => m[1] ?? m[2] ?? m[3]) })).filter((x) => x.ids.length > 0);
+    const asks = /moduleStatus\(\w+, "([a-z]+)"\)|(?:module|screen)States\([^;\n]*\["([a-z]+)"\]\)|shownState\([^;\n]*, "([a-z]+)"\)|\bm\.id === "([a-z]+)"/g;
+    const found = files.map((f) => ({ f, ids: [...read(f).matchAll(asks)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4]) })).filter((x) => x.ids.length > 0);
     expect(found.map((x) => x.f).sort()).toEqual(Object.keys(FILES).sort());
     for (const { f, ids } of found) for (const id of ids) {
       for (const kind of FILES[f].kinds) expect(moduleOfKind(kind), `${f}: ${kind}`).toEqual([id]);
