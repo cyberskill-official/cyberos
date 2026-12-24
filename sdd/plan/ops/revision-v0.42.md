@@ -2,7 +2,7 @@
 id: REV-SDD-042
 title: Revision v0.42 - change manifest (the constitution moves to a common folder)
 date: 2026-12-24
-status: candidate 3, the fixes of review 1 of candidate 2; not yet reviewed. Stephen answered Q1 (DEC-564: docs/constitution.md). Next: the independent review, then Gate 1. The PRG and DEC numbers of this branch are provisional until it merges.
+status: candidate 4, the fix of review 2 of candidate 3; not yet reviewed. Stephen answered Q1 (DEC-564: docs/constitution.md). Next: the independent review, then Gate 1. The PRG and DEC numbers of this branch are provisional until it merges.
 derives_from: Stephen's answers DEC-563 and DEC-564; open item constitution-common-folder (DEC-563); approved texts of DEC-562 (package 4458ad526)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v042-2026-12-24 (from 7161132e4, the head of the records of DEC-563)
@@ -12,7 +12,7 @@ branch: analyst/revision-v042-2026-12-24 (from 7161132e4, the head of the record
 
 ## 0. Id, versions and what governs until Gate 1
 
-Id REV-SDD-042. Proposed versions: tasks v0.56 (one new package section, its tasks, one line of the definitions, header and changelog row); ADR-006 gets one paragraph and loses one word of its list; plan v0.52 and spec v0.50 are unchanged (the plan names no path of the constitution, and an ADR change has not changed the plan's version before, for example ADR-015 in revision v0.38). The constitution stays v0.16: its bytes do not change, only its path (section 2 A). Proposed scope for the Gate 1 verdict: a new package SDD-CONST-01, "The constitution in the common folder". The package is three commits: 8745710b9 (the rename alone), 278616371 (the texts and the configuration) and the commit of candidate 3 (the fixes of review 1). "The package commit" in this manifest is the commit that the Gate 1 verdict names, the last commit of the package; a commit cannot name its own hash, so the Gate 1 question names it. Until a Gate 1 verdict names the package commit, the texts of DEC-562 govern, and the constitution stays at `sdd/constitution.md`.
+Id REV-SDD-042. Proposed versions: tasks v0.56 (one new package section, its tasks, one line of the definitions, header and changelog row); ADR-006 gets one paragraph and loses one word of its list; plan v0.52 and spec v0.50 are unchanged (the plan names no path of the constitution, and an ADR change has not changed the plan's version before, for example ADR-015 in revision v0.38). The constitution stays v0.16: its bytes do not change, only its path (section 2 A). Proposed scope for the Gate 1 verdict: a new package SDD-CONST-01, "The constitution in the common folder". The package is four commits: 8745710b9 (the rename alone), 278616371 (the texts and the configuration), e75d34ed1 (candidate 3, the fixes of review 1) and the commit of candidate 4 (the fix of review 2). "The package commit" in this manifest is the commit that the Gate 1 verdict names, the last commit of the package; a commit cannot name its own hash, so the Gate 1 question names it. Until a Gate 1 verdict names the package commit, the texts of DEC-562 govern, and the constitution stays at `sdd/constitution.md`.
 
 Each "Old" text in section 2 is quoted from the approved texts of DEC-562 (package 4458ad526). The code named is the code at 7161132e4.
 
@@ -139,7 +139,7 @@ Also in the package, not approved texts: sdd/sdd.toml `[approved] paths`, AGENTS
 
 The package SDD-CONST-01, a new section of tasks.md after section 43:
 1. T-CONST01-01, the move and the configuration. In two commits of the package: 8745710b9 holds the rename alone (`git mv sdd/constitution.md docs/constitution.md`), so that `git log --follow` finds it; 278616371 holds `[approved] paths`, AGENTS.md and README.md. Test: status.py passes C-13 after the Gate 1 verdict; `git diff -M --stat 7161132e4 <the commit that the Gate 1 verdict names>` shows a rename with 100 percent similarity; `sha256sum` of the file is the same before and after; sdd_docs.py --check passes.
-2. T-CONST01-02, the readers of this repository (an implementer session, after the Gate 1 verdict, on the same branch, so that one pull request holds the package and the build and the gate runs once on the final state): sdd_release.py and preflight.mjs `APPROVED`, test_sdd_release.py, contract.mjs, manifest.mjs, .claude/agents/sdd-implementer.md. Tests: python3 -m unittest of sdd/tools (test_sdd_release.py with a seed at the new path that the release refuses); app/tests/slice_proof_harness.test.ts (contract.mjs and manifest.mjs at HEAD; manifest.mjs at a commit before the move still reads `sdd/constitution.md`); the installer's preflight test for the new path; a `git grep` of `sdd/constitution.md` that finds only the "Project" readers of section 3, the records and the slice proof records.
+2. T-CONST01-02, the readers of this repository (an implementer session, after the Gate 1 verdict, on the same branch, so that one pull request holds the package and the build and the gate runs once on the final state): sdd_release.py and preflight.mjs `APPROVED`, test_sdd_release.py, contract.mjs, manifest.mjs, .claude/agents/sdd-implementer.md. Tests: python3 -m unittest of sdd/tools (test_sdd_release.py with a seed at the new path that the release refuses); app/tests/slice_proof_harness.test.ts (contract.mjs and manifest.mjs at HEAD; manifest.mjs at a commit before the move still reads `sdd/constitution.md`); the installer's preflight test (the new path refused, the old path still refused); and the grep check of tasks.md section 44, "The grep check of T-CONST01-02": one `git grep -l` command and the exact list of the 23 files that it prints after the build, each with its reason. This manifest does not repeat the list.
 
 Rollback: before the merge, the branch is not merged and nothing changes. After the merge, a revert of the build and of the package commits puts the file back at `sdd/constitution.md`, but C-13 then compares with the v0.42 package and fails, so a rollback is a new revision with its own Gate 1 that names the revert commit.
 
@@ -168,7 +168,7 @@ Hiến chương sẽ chuyển ra khỏi thư mục của SDD, như bạn đã ch
 ## 9. Path to governing (ordered, no dates; DEC-359)
 
 1. Q1 to Stephen: answered (DEC-564).
-2. The package (candidates 2 and 3): done.
+2. The package (candidates 2 to 4): done.
 3. An independent review of the newest candidate to 0 high, 0 medium and 0 low.
 4. The Gate 1 question to Stephen, naming the package commit.
 5. T-CONST01-02 of section 5, on the same branch; then one pull request with the package and the build, which Stephen approves (approved-text, config and discipline changes).
@@ -178,7 +178,8 @@ Hiến chương sẽ chuyển ra khỏi thư mục của SDD, như bạn đã ch
 
 - Candidate 1 (manifest efad51f41, the manifest only): not reviewed; Q1 was asked from it (DEC-564).
 - Candidate 2 (commits 8745710b9 and 278616371, records af0a718fe): review 1, 0 high, 2 medium, 8 low. M-1: the package is more than one commit, so the check of the rename names the base 7161132e4 and the commit that the Gate 1 verdict names. M-2: constitution-common-folder closes with the merge of the pull request of the package and the build, not with Gate 2. L-1: "kept" removed, or given its condition. L-2: the quoted ADR-006 paragraph is the text of the ADR. L-3: test_sdd_config.py removed from the readers. L-4: the Gate 1 question names three failing tests. L-5: the slice proof recipes are frozen inputs; a new run needs a new recipe version. L-6: T-CONST01-01 names its commits. L-7: active voice, one idea in each sentence. L-8: no blank line at the end of tasks.md. The review confirmed: a byte-identical move, and a later edit of docs/constitution.md is an approved-text change (a throwaway commit on the head).
-- Candidate 3 (this text): the fixes of review 1; not yet reviewed.
+- Candidate 3 (commit e75d34ed1): the fixes of review 1. Review 2: the ten findings of review 1 are closed; 0 high, 1 medium, 0 low. M-1: the grep check of T-CONST01-02 failed on correct work, and tasks.md and this manifest did not say the same. Fix: one `git grep -l` command with its exclusions and the exact list of the files that it prints, in tasks.md section 44; section 5 of this manifest points to it.
+- Candidate 4 (this text): the fix of review 2; not yet reviewed.
 
 ## 11. The Gate 1 question (Vietnamese; draft, asked after the review)
 
