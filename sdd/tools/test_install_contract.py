@@ -512,6 +512,11 @@ sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
         for force in (False, True):
             self.assertIn("the setup did not write, or did not finish, AGENTS.md", self.refused_undo(root, "tree-differs", force))
         (root / "AGENTS.md").unlink(); ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+        # second review, L-7: with exactly the planned content it counts as the setup's file, and the guide says so
+        whole = self.repo("kill-same", {"README.md": "# x\n"}); self.setup_run("adopt", whole, ADOPT)
+        self.kill("adopt", root, ADOPT, "CLAUDE.md"); (root / "CLAUDE.md").write_bytes((whole / "CLAUDE.md").read_bytes())
+        ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+        self.assertIn("A file with exactly the content that the setup planned counts as a file of the setup.", (HERE.parents[1] / "docs/guide/kit.md").read_text(encoding="utf-8"))
         # the other way: the person removed the files by hand, so only the record is there
         self.kill("adopt", root, ADOPT, "AGENTS.md"); git(root, "clean", "-fdq", "-e", ".sdd")
         self.check_refused("adopt", root, ADOPT, "record-exists")
@@ -954,6 +959,9 @@ sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
         half = self.repo("halftext"); self.cut("init", half, VALUES)   # second review, L-9: the sentences of each refusal
         msgs = [sdd_init.first_refusals(half, "init", "brownfield")[0][1], sdd_init.first_refusals(half, "init", "bluefield")[0][1]]
         for sentence in re.split(r"[.:]\s", ". ".join(re.sub(r"`[^`]*`|/\S+", "x", m) for m in msgs)): self.assertLessEqual(len(sentence.split()), 25, sentence)
+        guide = (HERE.parents[1] / "docs/guide/kit.md").read_text(encoding="utf-8")
+        undo = guide[guide.index("- `python3 <tools>/sdd_init.py undo <repo>` removes"): guide.index("- `kit.py install` writes only")]
+        for sentence in re.split(r"[.:]\s", re.sub(r"`[^`]*`", "x", undo)): self.assertLessEqual(len(sentence.split()), 25, sentence)
         text = ic.__doc__.split("\n\n")[4]
         self.assertIn("`kit.py install` takes no lock", text)
         for part in (text, sdd_init.first_refusals.__doc__):
