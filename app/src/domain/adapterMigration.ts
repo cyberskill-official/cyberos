@@ -74,6 +74,10 @@ const versionOf = (v: unknown) => { if (typeof v !== "string" || !/^[0-9A-Za-z.+
 export async function dryRunMigration(db: SupabaseClient, projectId: string, b: Record<string, unknown>, actorId: string, registry: VersionRegistry = ADAPTER_VERSIONS) {
   const adapter = adapterOf(b); const to = versionOf(b.toVersion); const requestId = requireUuid(b.requestId, "requestId");
   const src = await call<Sources>(db, "project_projection_sources", { p_project: projectId, p_adapter: adapter, p_actor: actorId });
+  // The server reads the pin itself, so a target equal to the pin tells of a newer state: another session applied the migration first. The
+  // screen then reads the page again. A retry of a dry-run already recorded gets its first answer, not this refusal.
+  if (to === pinnedVersion(src.config) && !(await replayed(db, requestId, "record_migration_dry_run", actorId)))
+    throw new DomainError("STALE", `[sdd:adapter_pinned] ${GOD_SDD_CODES.adapter_pinned} Detail: the project is already pinned to ${adapter} version ${to}`);
   const report = migrationReport(src, adapter, pinnedVersion(src.config), to, registry);
   const r = await call<{ status: "dry_run" | "failed"; migration_id: string; report_sha256: string }>(db, "record_migration_dry_run", {
     p_project: projectId, p_adapter: adapter, p_from: pinnedVersion(src.config), p_to: to, p_report: report, p_ok: report.ok, p_actor: actorId, p_request_id: requestId });

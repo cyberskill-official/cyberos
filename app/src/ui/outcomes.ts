@@ -2,7 +2,7 @@
 // shared by client components and server pages, so each state is tested without a browser. Refusals are worded by @/ui/refusal
 // (T-PILOT01-09, AC-55): one sentence saying what to do, the code in a detail.
 import type { ReactNode } from "react";
-import { idUsedAgain, refusal, resultUnknown } from "@/ui/refusal";
+import { ENDED_TEXT_KEPT, idUsedAgain, refusal, resultUnknown } from "@/ui/refusal";
 import type { InferenceAllowance } from "@/domain/inference";
 
 // ---------- AI unavailable states (F-055) ----------
@@ -62,7 +62,7 @@ export function gate2Refusal(r: Resp, cited: string, current: string | null): Ga
     const d = r.data;
     return { kind: "decided", message: `Already decided: ${field(d, "verdict") ?? "decided"} by the project approver at ${field(d, "decided_at") ?? "an earlier time"}. Retries manufacture nothing.` };
   }
-  return { kind: "message", message: refusal(r, "Not accepted: ") };
+  return { kind: "message", message: refusal(r, "Not accepted: ", "", { ended: ENDED_TEXT_KEPT }) };
 }
 
 // ---------- responses the client must classify before rendering (F-056) ----------
@@ -81,10 +81,12 @@ function isCaptured(d: unknown): boolean {
 }
 
 export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: T } | { kind: "message"; message: ReactNode } {
-  if (!r) return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
+  // the words for a session that ended say that the text stays, so the tail is not necessary there
+  const message = refusal(r, "Not sent: ", r?.status === 401 ? "" : " Your text is still here.", { ended: ENDED_TEXT_KEPT });
+  if (!r) return { kind: "message", message };
   if (r.status === 409 && !idUsedAgain(r)) return { kind: "message", message: "An AI request for this conversation is already waiting or running." };
   if ([202, 402, 423].includes(r.status) && isCaptured(r.data)) return { kind: "result", result: r.data as T };
-  return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
+  return { kind: "message", message };
 }
 
 /** Did the server record an AI request under its request id? A success, or a refusal it captured (402 cap, 423 paused or no key:
@@ -300,8 +302,8 @@ export const INPUT_CODES: readonly string[] = ["core:catalog_entry_incomplete", 
  *  below. A read too many does no harm, because typed text stays while the person can still use the page. A read too few leaves a false
  *  state on the screen. So a code that nobody named here, or a refusal with no code, reads the page again. The exceptions:
  *  - A code of INPUT_CODES, and a request id used again (409): they say nothing of the state.
- *  - 401, the session ended. The new page would be the sign-in screen, and the typed text would be lost. The person signs in again in
- *    another tab and presses again. The refusal says so (ui/refusal.tsx).
+ *  - 401, the session ended. The new page would be the sign-in screen, and the typed text would be lost. A form that
+ *    keeps its text says so, and says how to go on (ui/refusal.tsx ENDED_TEXT_KEPT). Each other refusal says only: sign in again.
  *  - No answer that the screen can read (noAnswer: also a fault of the server, 5xx). It is not a refusal. One 503 is a refusal: a maintenance window is open. */
 export const pageStateMoved = (r: { status?: number; data?: unknown } | null): boolean => {
   if (!r || idUsedAgain(r) || r.status === 401) return false;

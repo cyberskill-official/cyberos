@@ -104,7 +104,7 @@ describe("L-10: a read answered late never overwrites a final state of the same 
     expect(renderToStaticMarkup(createElement(FollowedJob, { job: asleep, note: "Lost contact with the server; still trying to follow the AI request." })))
       .toMatch(/^<div role="status"><p>.*<\/p><div>Lost contact with the server; still trying to follow the AI request\.<\/div><\/div>$/);
     const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]", "ContextAndRequest.tsx"), "utf8");
-    expect(src).toMatch(/lost: \(r\) => \{ if \(!stop\) setPollNote\(refusal\(r, "Lost track of the AI request: "\)\); \}/);
+    expect(src).toMatch(/lost: \(r\) => \{ if \(!stop\) setPollNote\(refusal\(r, "Lost track of the AI request: ", "", \{ ended: ENDED_RELOAD \}\)\); \}/);
     expect(src).toMatch(/<FollowedJob job=\{job\} mine=\{followed\?\.mine \?\? true\} note=\{pollNote\} \/>/);
   });
   it("the cancel's re-read goes through the same rule: a stale waiting re-read after a cancelled poll does not undo it", async () => {

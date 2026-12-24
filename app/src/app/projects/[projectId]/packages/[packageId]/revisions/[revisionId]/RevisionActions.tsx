@@ -14,7 +14,7 @@ import type { ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Panel";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
-import { Plain, idUsedAgain, refusal, ruleName } from "@/ui/refusal";
+import { ENDED_TEXT_KEPT, Plain, idUsedAgain, refusal, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 import { when } from "@/ui/ItemList";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
@@ -66,7 +66,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   const [examined, setExamined] = useState(""); const [blockingText, setBlockingText] = useState(""); const [otherText, setOtherText] = useState("");
   const [resolutions, setResolutions] = useState<Record<string, string>>({}); const [gateRationale, setGateRationale] = useState("");
   const [rule, setRule] = useState("C-11"); const [rationale, setRationale] = useState("");
-  const act = useAction({ lead: "Not done: " }); const { busy, s } = act;   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
+  const act = useAction({ lead: "Not done: ", ended: ENDED_TEXT_KEPT }); const { busy, s } = act;   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
   const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
   // every action of the area closes the stale and already-decided notices first (ui-client-1#4)
@@ -82,13 +82,13 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); s.fail("Not approved: your view is out of date (see below)."); return;
     }
     if (r.status === 409 && !idUsedAgain(r)) { setDecided(r.data); s.fail("Not approved: already decided (see below)."); return; }
-    if (!r.ok) { s.fail(refusal(r, "Not approved: ")); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not approved: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     s.say(`Plan approval (Gate 1): approved, on this exact content.${r.data.override_rule ? ` ${ruleName(r.data.override_rule)} is overridden by the recorded override.` : ""}`, { refresh: true });
   });
   const exportBundle = () => act.guard(async () => {
     s.begin();
     const r = await act.send({ url: `/api/v1/exports`, key: "task-bundle-export", body: { kind: "task-bundle", scope: { revisionId: rev.id } } });
-    if (!r.ok) { s.fail(refusal(r, "Not exported: ")); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not exported: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     downloadZip(`task-bundle-${r.data.export_id}`, r.data); s.say("Task bundle exported; its contents are listed above.", { refresh: true });
   });

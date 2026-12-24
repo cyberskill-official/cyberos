@@ -320,7 +320,7 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
   it("a lost apply does not refresh the page; after a refresh with a new read id the retry still sends the same id (round 3, H-1)", async () => {
     const d = readFileSync(join(SRC, "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx"), "utf8");
     expect(d).toMatch(/if \(!a\?\.ok\) \{ s\.fail\(refused\("Not applied", a\)\); if \(!c\.propose && !keep\) router\.refresh\(\); return; \}/);
-    expect(d).toMatch(/else \{ s\.fail\(refused\("Not discarded", r\)\); if \(!noAnswer\(r\)\) router\.refresh\(\); \}/);
+    expect(d).toMatch(/else \{ s\.fail\(refused\("Not discarded", r\)\); if \(pageStateMoved\(r\)\) router\.refresh\(\); \}/);
     const ids: string[] = []; let lose = true;
     const fetcher = async (_url: string, body?: unknown) => { ids.push((body as { requestId: string }).requestId); if (lose) { lose = false; return { ok: false, status: 0, data: null }; } return { ok: true, status: 200, data: { version: 2 } }; };
     let n = 0; const send = intentSender(intentIds(() => `id-${++n}`), fetcher);

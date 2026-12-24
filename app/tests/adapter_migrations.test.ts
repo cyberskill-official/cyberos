@@ -11,6 +11,7 @@ import { speckit } from "@/adapters/speckit";
 import { readProjectionManifest } from "@/adapters/manifest";
 import { file, type ToolkitAdapter } from "@/adapters/types";
 import { projectRevision, setAdapterConfig } from "@/domain/projections";
+import { pageStateMoved } from "@/ui/outcomes";
 import { applyMigration, dryRunMigration, rollbackMigration } from "@/domain/adapterMigration";
 
 // Fixture adapter versions: 0.2.0 renames a tasks heading and newly drops a field (valid); 0.3.0 forges a task line (invalid).
@@ -204,5 +205,17 @@ describe("a retried request that already succeeded returns its stored response, 
     await expect(applyMigration(client(), project, applyBody, U.stephen, REG)).rejects.toMatchObject({ code: "UNAVAILABLE" });
     await rpc("set_maintenance", [false, null, U.stephen, randomUUID()]);
     expect((await applyMigration(client(), project, applyBody, U.stephen, REG)).status).toBe("applied");
+  });
+});
+
+describe("a dry-run to the version that the project is pinned to (review of 98e1a8ead, L-1)", () => {
+  it("another session applied the migration first: the refusal names the pin, so the screen reads the page again; a retry of the first dry-run gets its first answer", async () => {
+    await setAdapterConfig(client(), project, { adapter: "speckit", enabled: true, declared: { version: "1.0.14.dev0" }, requestId: randomUUID() }, U.stephen, REG);
+    const pin = (await cfg()).adapter_version as string; const to = pin === "0.1.0" ? "0.2.0" : "0.1.0";
+    const body = { adapter: "speckit", toVersion: to, requestId: randomUUID() }; const first = await dryRunMigration(client(), project, body, U.stephen, REG);
+    await apply(to, first.report_sha256);
+    await expect(dry(to)).rejects.toMatchObject({ code: "STALE", reason: "sdd:adapter_pinned", message: expect.stringMatching(/ Detail: the project is already pinned to speckit version /) });
+    expect(pageStateMoved({ status: 412, data: { reason: "sdd:adapter_pinned" } })).toBe(true);
+    expect(await dryRunMigration(client(), project, body, U.stephen, REG)).toMatchObject({ status: "dry_run", migration_id: first.migration_id, report_sha256: first.report_sha256 });
   });
 });

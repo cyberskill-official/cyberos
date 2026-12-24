@@ -35,6 +35,8 @@ const { AGENT_CODES } = await import("@/domain/agents");
 const { ENTITLEMENT_CODE, ENTITLEMENT_INSTALL_CODES } = await import("@/domain/entitlement");
 const { RevisionActions } = await import("@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions");
 const { KeyControl } = await import("@/app/keys/KeyActions");
+const { Discovery } = await import("@/app/projects/[projectId]/discovery/[conversationId]/Discovery");
+const { ENDED_FILE_AGAIN, ENDED_KEY_AGAIN, ENDED_RELOAD, ENDED_TEXT_KEPT, refusal } = await import("@/ui/refusal");
 
 type El = ReactElement<Record<string, unknown>>;
 /** Each element of the tree; a function component is called with its properties, so a nested control is seen too. */
@@ -220,6 +222,31 @@ describe("the rule (pageStateMoved)", () => {
 
 const ended = () => { answer = { status: 401, data: { error: "UNAUTHENTICATED", message: "session ended; sign in again" } }; };
 describe("the session ended (401): the page is not read again, because the sign-in screen would lose the typed text", () => {
+  const PROMISE = /stays here|another tab/;
+  it("only a 401 with the option promises that the text stays; the default is true on each screen", () => {
+    const said = (status: number, ended?: string) => text(refusal({ ok: false, status, data: { error: status === 401 ? "UNAUTHENTICATED" : "CONFLICT", message: "it is refused" } }, "Not done: ", "", { ended }));
+    expect(said(401)).toMatch(/^Not done: It is refused; sign in again, then do this again\. /); expect(said(401)).not.toMatch(PROMISE);
+    expect(text(refusal({ ok: false, status: 401, data: null }))).toMatch(/^Your session ended; sign in again, then do this again\. /);
+    for (const status of [400, 403, 404, 409, 412, 422, 500, 503]) for (const ended of [undefined, ENDED_TEXT_KEPT, ENDED_FILE_AGAIN, ENDED_KEY_AGAIN, ENDED_RELOAD]) {
+      expect(said(status, ended), String(status)).toBe(said(status)); expect(said(status, ended)).not.toMatch(PROMISE);
+    }
+    for (const ended of [ENDED_TEXT_KEPT, ENDED_FILE_AGAIN]) { expect(said(401, ended)).toContain("What you typed stays here."); expect(said(401, ended)).toContain("In the application for macOS or iOS, copy your text, then reload this page"); }
+    for (const ended of [ENDED_KEY_AGAIN, ENDED_RELOAD]) expect(said(401, ended)).not.toMatch(PROMISE);
+  });
+  for (const [label, make, sets] of CONTROLS.filter((c, i) => CONTROLS.findIndex((x) => x[0] === c[0]) === i)) it(`${label}: no read, and a promise only where the text stays`, async () => {
+    ended(); await ready(label, make, sets); const values = () => page(make).filter((e) => e.type === "textarea" || (e.type === "input" && !["checkbox", "file", "password"].includes(String(e.props.type)))).map((e) => e.props.value); const before = values();
+    await press(make, label); const said = await settled(make); expect(h.reads).toBe(0); expect(said).toContain("Session ended; sign in again");
+    if (/stays here/.test(said)) { expect(before.length).toBeGreaterThan(0); expect(values()).toEqual(before); }
+  });
+  it("Discard this proposal: no read on a 401, so the text of each box stays; a refusal of the server reads the page again (M-1)", async () => {
+    const make = () => createElement(Discovery, { conversationId: "c1", draftId: "d1", draftVersion: 1, aiState: { available: true },
+      proposals: [{ id: "p1", source: "ai" as const, status: "proposed" as const, content: { intent: "x" }, created_at: "2026-12-23T10:00:00.000Z" }] });
+    const field: Fill = [(els) => els.find((e) => e.type === "textarea" && e.props["aria-label"] === "Proposal (JSON)"), "My own text"];
+    ended(); fill(make, field); await press(make, "Discard this proposal");
+    expect(await settled(make)).toContain("Not discarded: Session ended; sign in again in another tab, then press the button again. What you typed stays here.");
+    expect(h.reads).toBe(0); expect(field[0](page(make))!.props.value).toBe("My own text");
+    refuse(409, "sdd:proposal_decided"); await press(make, "Discard this proposal"); await vi.waitFor(() => expect(h.reads).toBe(1));
+  });
   it("the text stays, and the refusal says to sign in again in another tab and to press again", async () => {
     ended(); const make = () => createElement(StartDraft, { projectId: "p1" }); fill(make, input("My title")); await press(make, "Start a draft");
     expect(await settled(make)).toContain("Session ended; sign in again in another tab, then press the button again. What you typed stays here."); expect(h.reads).toBe(0);
@@ -228,9 +255,17 @@ describe("the session ended (401): the page is not read again, because the sign-
   it("a key field is empty after the send, so the refusal says to type the key again", async () => {
     for (const make of [() => createElement(A.OrganizationKeyControl, { ...catalog, state: "none" }), () => createElement(KeyControl, { ...catalog, state: "none", allowed: true } as never)]) {
       h.slots = []; h.reads = 0; ended(); fill(make, input("k".repeat(24))); await press(make, "Save key"); const said = await settled(make);
-      expect(said).toContain("Not done: Session ended; sign in again in another tab, then press the button again. Type the key again first"); expect(said).not.toContain("stays here");
+      expect(said).toContain("Not done: Session ended; sign in again, then type the key again, because this screen does not keep it."); expect(said).not.toMatch(PROMISE);
       expect(input("")[0](page(make))!.props.value).toBe(""); expect(h.reads).toBe(0);
     }
+  });
+});
+
+describe("a line that the form itself refuses", () => {
+  it("the identity map of Import archive as claims: nothing is sent, and the page is not read again", async () => {
+    const make = () => createElement(A.RecoveryImportForm, { projects: [{ project_id: "p1", name: "Alpha" }], users: USERS });
+    await ready("Import archive as claims", make, []); fill(make, [(els) => els.find((e) => e.type === "textarea"), "one nobody@example.test"]); await press(make, "Import archive as claims");
+    expect(await settled(make)).toMatch(/identity map line/i); expect(sent).toHaveLength(0); expect(h.reads).toBe(0);
   });
 });
 
@@ -272,6 +307,7 @@ describe("after the page is read again", () => {
     ["the person who answers for a new identity", (people) => () => createElement(A.IdentityRegister, { people }), "Register the identity", [input("Job"), [(els) => els.find((e) => e.props.type === "datetime-local"), "2027-01-01T00:00"]]],
     ["another answerable person", (people) => () => createElement(A.AnswerableControl, { identity: identity({ answerable_user_id: "cat" }), people }), "Give Nightly job this answerable person", []],
     ["the accountable contributor of a revision", contributor, "Declare the contribution", []],
+    ["the person to add to a project", (candidates) => () => createElement(A.ProjectAdminPanel, { projectId: "p1", name: "Alpha", members: [], candidates, ai: { paused: false, reason: null, updated_by: null } }), "Add member", []],
   ];
   for (const [name, make, label, sets] of FORMS) it(`${name} left the list: "(choose a person)", and the button is off`, () => {
     const off = (users: typeof USERS) => page(make(users)).find((e) => e.type === "button" && text(e.props.children as ReactNode) === label)!.props.disabled;

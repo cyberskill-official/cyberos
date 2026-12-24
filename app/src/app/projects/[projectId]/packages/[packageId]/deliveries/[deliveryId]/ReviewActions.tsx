@@ -7,7 +7,7 @@ import { useAction, type ActionCall } from "@/ui/announce";
 import { type Override } from "@/ui/Panel";
 import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, placedRun, readAnswer, runOption, runPlaces, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
-import { findingLabel, ruleName } from "@/ui/refusal";
+import { ENDED_TEXT_KEPT, findingLabel, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 import { overrideProposed } from "../../revisions/[revisionId]/RevisionActions";
 import { PRIMARY } from "@/ui/primary";
@@ -31,7 +31,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const [severity, setSeverity] = useState("blocking"); const [fCriterion, setFCriterion] = useState(""); const [fText, setFText] = useState("");
   // the finding acted on is the one shown: the pick while it is listed, else the first listed (a refresh can change the list)
   const [picked, setFinding] = useState(findings[0]?.id ?? ""); const finding = selectedDraft(picked, findings); const [rText, setRText] = useState("");
-  const act = useAction({ lead: "Not recorded: " }); const { busy, s } = act;   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
+  const act = useAction({ lead: "Not recorded: ", ended: ENDED_TEXT_KEPT }); const { busy, s } = act;   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   // every action of the area closes the stale and already-decided notices first (ui-client-1#4)
   const run = (c: ActionCall, ok: ReactNode | ((r: ApiResult) => ReactNode), reset: () => void) => { setRefused(null); return act.run(c, ok, { onOk: reset }); };
   // Gate 2 refusals like Gate 1 (spec section 13 row 3; REC-AUDIT-004 F-057): 412 shows the cited and the current subject with a

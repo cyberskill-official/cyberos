@@ -7,6 +7,7 @@
 // server's answer and announced, and the page read again.
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
+import { ENDED_TEXT_KEPT } from "@/ui/refusal";
 import type { ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
@@ -92,7 +93,7 @@ export function runnerFormFor(existing: Pick<Runner, "profile_id" | "daily_cap_u
 /** S sets a runner for an agent account, or changes it: its name, its profile and both caps (REQ-RUN-03, REQ-RUN-04). A profile is
  *  named only with S's confirmation that the provider's own limit on the runner's key is no higher than the daily cap. */
 export function RunnerSet({ accounts, profiles, runners }: Pick<RunnersView, "profiles" | "runners"> & { accounts: RunnersView["agent_accounts"] }) {
-  const { run, region, busy } = useAction({ lead: "Not set: " });
+  const { run, region, busy } = useAction({ lead: "Not set: ", ended: ENDED_TEXT_KEPT });
   const [account, setAccount] = useState(accounts[0]?.id ?? "");
   const existing = runners.find((r) => r.agent_account === account);
   const start = runnerFormFor(existing);
@@ -133,7 +134,7 @@ export function workItemBody(f: { projectId: string; agentAccount: string; repos
 
 /** S or a project's approver makes a work item for an agent account that is a current member of the project (REQ-RUN-07). */
 export function WorkItemForm({ projects }: { projects: RunnersView["projects"] }) {
-  const { run, region, busy } = useAction({ lead: "Not made: " });
+  const { run, region, busy } = useAction({ lead: "Not made: ", ended: ENDED_TEXT_KEPT });
   const [projectId, setProjectId] = useState(projects[0]?.id ?? "");
   const project = projects.find((p) => p.id === projectId) ?? projects[0];
   const [account, setAccount] = useState("");

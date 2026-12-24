@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useAction } from "@/ui/announce";
 import { sha } from "@/ui/Panel";
 import { when } from "@/ui/ItemList";
-import { refusal } from "@/ui/refusal";
+import { ENDED_FILE_AGAIN, ENDED_TEXT_KEPT, refusal } from "@/ui/refusal";
 import { downloadZip } from "@/ui/zip";
 import { EXAMINED_MAX, IDENTITY_MAX, REVIEWER_KINDS, type IndependentReview, type SubjectKind } from "@/domain/independentReviews";
 import { putStored } from "@/ui/outcomes";
@@ -26,23 +26,24 @@ export function IndependentReviewList({ reviews, subjectSha }: { reviews: Indepe
 export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, reviews, canRecord }: {
   projectId: string; kind: SubjectKind; subjectId: string; subjectSha: string; reviews: IndependentReview[]; canRecord: boolean;
 }) {
-  const act = useAction({ lead: "Not recorded: " }); const { busy, s: status } = act;
+  const act = useAction({ lead: "Not recorded: ", ended: ENDED_TEXT_KEPT }); const { busy, s: status } = act;
   const [reviewerKind, setReviewerKind] = useState<(typeof REVIEWER_KINDS)[number]>("agent");
   const [identity, setIdentity] = useState(""); const [examined, setExamined] = useState(""); const [report, setReport] = useState<Report>({ state: "none" });
 
   // Stage → upload → bind, as SubmitForm attaches evidence: the digest computed here, the bytes put straight to the private bucket
   // through the signed URL, the server verifying them before binding them to the project.
-  const attach = (file: File | undefined) => file && act.guard(async () => {
-    status.begin(); setReport({ state: "uploading" });
+  // The input is made empty when the report is not attached, because a browser gives no change when the same file is chosen again.
+  const attach = (box: HTMLInputElement, file = box.files?.[0]) => file && act.guard(async () => {
+    status.begin(); setReport({ state: "uploading" }); let bound = false;
     try {
       const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
       const s = await act.send({ url: `/api/v1/projects/${projectId}/attachments`, key: `report-upload:${sha256}`, body: { sha256, size: file.size, mime: file.type || "application/octet-stream" } });
-      if (!s.ok) { setReport({ state: "none" }); status.fail(refusal(s, "Report not attached: ")); return; }
+      if (!s.ok) { setReport({ state: "none" }); status.fail(refusal(s, "Report not attached: ", "", { ended: ENDED_FILE_AGAIN })); return; }
       if (s.data.status !== "staged") {
         // Already bound in this project. If the person's own upload bound it (for example before a reload, L-9), the server returns
         // that upload, and the form names it. Then the report is not uploaded again.
         if (typeof s.data.upload_id === "string") {
-          setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size });
+          setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size }); bound = true;
           status.say("Report already in this project and verified; this review uses it."); return;
         }
         // another member's file, or a file from no upload: refused, a new file is asked for (REQ-TEAM-05)
@@ -51,10 +52,11 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
       const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
       if (!putStored(put)) { setReport({ state: "none" }); status.fail(`Report not attached: upload failed (${put.status})`); return; }
       const b = await act.send({ url: `/api/v1/attachments/${s.data.upload_id}/bind`, key: `report-bind:${s.data.upload_id}`, body: {} });
-      if (!b.ok) { setReport({ state: "none" }); status.fail(refusal(b, "Report not attached: ")); return; }
-      setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size });
+      if (!b.ok) { setReport({ state: "none" }); status.fail(refusal(b, "Report not attached: ", "", { ended: ENDED_FILE_AGAIN })); return; }
+      setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size }); bound = true;
       status.say("Report attached and verified.");   // its fingerprint is beside the field (AC-70)
     } catch (e) { setReport({ state: "none" }); status.fail(`Report not attached: ${e instanceof Error ? e.message : "network error"}`); }
+    finally { if (!bound) box.value = ""; }
   });
   const record = () => act.run({ url: `/api/v1/${kind === "revision" ? "revisions" : "submissions"}/${subjectId}/independent-reviews`, key: "independent-review", body: { subjectSha256: subjectSha, reviewerKind, identity, examined, uploadId: report.state === "bound" ? report.uploadId : null } },
     "Independent review recorded.", { onOk: () => { setIdentity(""); setExamined(""); setReport({ state: "none" }); } });
@@ -63,7 +65,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
   const download = () => act.guard(async () => {
     status.begin();
     const r = await act.send({ url: `/api/v1/exports`, key: "review-bundle-export", body: { kind: "review-bundle", scope: kind === "revision" ? { revisionId: subjectId } : { submissionId: subjectId } } });
-    if (!r.ok) { status.fail(refusal(r, "Not exported: ")); return; }
+    if (!r.ok) { status.fail(refusal(r, "Not exported: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     downloadZip(`review-bundle-${r.data.export_id}`, r.data); status.say("Review bundle exported.");
   });
 
@@ -78,7 +80,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
           <option value="agent">an agent</option><option value="person">a person</option></select></label>{" "}
           <input aria-label="Reviewer identity" value={identity} onChange={(e) => setIdentity(e.target.value)} maxLength={IDENTITY_MAX} placeholder="Who reviewed (an agent's name and version, or a person's name)" className="app-w-md" /></p>
         <p><label>What was examined<br /><textarea value={examined} onChange={(e) => setExamined(e.target.value)} maxLength={EXAMINED_MAX} rows={2} className="app-w-md" /></label></p>
-        <p><label>Report (uploaded and bound to this project){" "}<input type="file" disabled={busy} onChange={(e) => void attach(e.target.files?.[0])} /></label>{" "}
+        <p><label>Report (uploaded and bound to this project){" "}<input type="file" disabled={busy} onChange={(e) => void attach(e.target)} /></label>{" "}
           {report.state === "uploading" && <small>uploading…</small>}
           {report.state === "bound" && <><small>bound ({report.size} bytes)</small> {sha(report.sha256, "report fingerprint")}</>}</p>
         {/* the subject's fingerprint, compared with the review bundle's, is a shown value (REQ-UI-05 (4), AC-70) */}

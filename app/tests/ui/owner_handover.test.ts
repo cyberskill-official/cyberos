@@ -148,7 +148,7 @@ describe("the owner recovery cancel control (AC-65)", () => {
     expect(fn).toContain("useAdminAction()"); expect(src).toContain(`useAction({ lead: "Not done: ", refreshAfter: pageStateMoved })`);
     expect(pageStateMoved({ status: 409, data: { reason: "core:recovery_replaced" } })).toBe(true);
     const hook = readFileSync(join(__dirname, "..", "..", "src", "ui", "announce.tsx"), "utf8");
-    expect(hook).toContain(`else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: (opt.refreshAfter ?? o.refreshAfter)?.(r) ?? false });`);
+    expect(hook).toContain(`else s.say(opt.fail?.(r) ?? refusal(r, lead, "", { ended: opt.ended ?? o.ended }), { tone: "alert", refresh: (opt.refreshAfter ?? o.refreshAfter)?.(r) ?? false });`);
   });
 });
 

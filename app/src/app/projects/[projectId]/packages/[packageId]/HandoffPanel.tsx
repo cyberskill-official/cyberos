@@ -7,7 +7,7 @@ import { readAnswer } from "@/ui/outcomes";
 import { useAction } from "@/ui/announce";
 import { Panel } from "@/ui/Panel";
 import { downloadZip } from "@/ui/zip";
-import { refusal } from "@/ui/refusal";
+import { ENDED_TEXT_KEPT, refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 export type HandoffRow = { id: string; revision_id: string; task_ids: string[]; base_ref: string; patch_ref: string | null; from_agent: string | null; to_agent: string | null;
   previous_id: string | null; by: string; at: string; verify: { may_continue: boolean; reasons: string[] } };
@@ -20,12 +20,12 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
   // refuses a second continuation, 0109). Reset during render, not by remounting, so the panel keeps its status and focus.
   const [seen, setSeen] = useState(handoffs[0]?.id);
   if (handoffs[0]?.id !== seen) { setSeen(handoffs[0]?.id); setPrev(handoffs[0]?.id ?? ""); }
-  const { run, guard, busy, region, s } = useAction();   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
+  const { run, guard, busy, region, s } = useAction({ ended: ENDED_TEXT_KEPT });   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const create = () => run({ url: `/api/v1/revisions/${revisionId}/handoffs`, key: "handoff-create", body: { taskIds: sel, baseRef: base, patchRef: patch || null, fromAgent: from || null, toAgent: to || null, previousId: prev || null } },
     (r) => `Handoff exported (${r.data.files} files). Download it below.`, { lead: "Not exported: " });
   const download = (id: string) => guard(async () => {
     s.begin();
-    const r = readAnswer(await api(`/api/v1/handoffs/${id}`)); if (!r.ok) { s.fail(refusal(r, "Not downloaded: ")); return; }
+    const r = readAnswer(await api(`/api/v1/handoffs/${id}`)); if (!r.ok) { s.fail(refusal(r, "Not downloaded: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     downloadZip(`handoff-${id}`, r.data);   // the ordinary files and manifest.json (REQ-HND-04)
     s.say(<>Downloaded handoff-….zip. <details className="app-inline-block"><summary>file name</summary><code>handoff-{id}.zip</code></details></>);
   });
