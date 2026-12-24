@@ -159,6 +159,9 @@ export type NoticeDeps = {
 export const RECORD_RETRY_MS = [500, 2_000] as const;
 /** The refusal of a write because SDD was switched off, or lost its entitlement, during the run; else null. */
 const sddOff = (e: unknown): DomainError | null => (e instanceof DomainError && e.module === "sdd" ? e : null);
+/** The log line of a run that ends because SDD is off, with the words of the route's guard (REQ-MOD-04). `reason`: why SDD is not
+ *  entitled, or null when it is switched off. */
+const logSkipped = (reason: string | null) => console.log(`skipped: module sdd ${reason ? `not entitled (${reason})` : "off"}`);
 /** maxDuration 300 s less the longest send (15 + 15 + 30 s) less a margin. */
 export const NOTICE_DEADLINE_MS = 210_000;
 type Person = { user_id: string; email: string; email_on: boolean; last_count: number; observed_at: string | null; member_from: string | null;
@@ -186,10 +189,15 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
   if (!stored) return run;   // never verified: nothing sent, nothing recorded
   // SDD's state and since when (the job is SDD's; the route's guard has skipped it while off): a failed read stops the run, unsent
   const sdd = await moduleStatus(db, "sdd");
-  if (sdd.state !== "on") return run;
   const values = mailValues(env);
   const settings = values && mailMatches(values, stored) ? mailSettings(values) : null;
   run.state = settings ? "verified" : "changed_since_verification";
+  // switched off after the route's guard read the state: the run ends with the reason in its log, and it is not complete
+  if (sdd.state !== "on") {
+    const entitlement = await call<string>(db, "entitlement_state", { p_module: "sdd" });
+    logSkipped(entitlement === "entitled" ? null : entitlement);
+    run.complete = false; return run;
+  }
   await call(db, "record_mail_state", { p_state: run.state, ...at() });
   if (!settings) return run;
   const organization = organizationName(env), origin = appOrigin(env);
@@ -228,12 +236,17 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
         await record(p, { count, advance: advances(decision, outcome), outcome });
       } catch (e) {
         // SDD was switched off during the run: the run ends as the job of an off module does, with the reason in the log and no
-        // alert for it (REQ-MOD-04; mod01 L-4). The first run after the switch on sends nothing for the time before (resumedSince)
+        // alert for it (REQ-MOD-04; mod01 L-4). A send that failed is a failure of its own, so it is counted and raises the alert
+        // (REQ-DAY-06). The first run after the switch on sends nothing for the time before to a person whom resumedSince knows. A
+        // person never reached and in no project is not known, and gets a notice as a new person does
         const off = sddOff(e);
         if (off) {
-          console.log(`skipped: module sdd ${off.entitlement ? `not entitled (${off.entitlement})` : "off"}`);
-          if (outcome) console.error(`notice-sender: SDD was switched off during a send: one notice (${outcome}) has no record`);
-          if (outcome === "sent") { run.reached++; run.sent++; }
+          logSkipped(off.entitlement ?? null);
+          if (outcome) {
+            console.error(`notice-sender: SDD was switched off during a send: one notice (${outcome}) has no record`);
+            run.reached++;
+            if (outcome === "sent") run.sent++; else run.failures[outcome] = (run.failures[outcome] ?? 0) + 1;
+          }
           run.complete = false; break;
         }
         errors++; console.error("notice-sender: a person's run failed:", (e as Error).message);

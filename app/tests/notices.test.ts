@@ -214,7 +214,47 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
       return asRole(w.db, "service_role", () => base.rpc(fn, args));
     } } as unknown as SupabaseClient;
   };
-  it("before the send: nothing is sent or recorded, the log says why, no alert is raised, and nothing is sent for that time later", async () => {
+  /** Runs fn with the console caught; gives what it logged and what it wrote as errors. */
+  const caught = async (fn: () => Promise<void>) => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined), err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try { await fn(); return { log: log.mock.calls, err: err.mock.calls }; } finally { log.mockRestore(); err.mockRestore(); }
+  };
+  /** SDD on again, and the next run. The switch has the time of the database's clock, which is after each time of the fake clock. */
+  const onAgain = async (w: Awaited<ReturnType<typeof world>>) => {
+    await w.q(`select set_module_state('sdd', 'on', $1, $2)`, [U.stephen, randomUUID()]);
+    w.set("12:00:12"); return w.run();
+  };
+  /** The owner in no project, so only a record of the job tells that they were reachable before the switch (resumedSince). */
+  const inNoProject = (w: Awaited<ReturnType<typeof world>>) => w.q(`update memberships set effective_to = now() where user_id = $1`, [U.stephen]);
+  it("between the route's guard and the run's own read of the state: nothing is sent, the log says why, and the run is not complete", async () => {
+    const w = await world();
+    const c = await caught(async () => {
+      expect(await runNotices(switching(w, (fn) => fn === "module_status"), w.deps())).toEqual({ state: "verified", reached: 0, sent: 0, failures: {}, complete: false, alerted: false });
+    });
+    expect(c).toEqual({ log: [["skipped: module sdd off"]], err: [] });
+    expect(w.to(EMAIL.stephen)).toBe(0);
+  });
+  it("during a send that fails: the failure is counted and raises the alert, and the log says that it has no record", async () => {
+    const w = await world();
+    sink.refuse = true;
+    try {
+      const c = await caught(async () => {
+        const r = await runNotices(switching(w, (fn, args) => fn === "record_notice_reach" && args.p_outcome === "smtp_refused"), w.deps());
+        expect(r).toMatchObject({ sent: 0, reached: 1, failures: { smtp_refused: 1 }, complete: false, alerted: true });
+      });
+      expect(c).toEqual({ log: [["skipped: module sdd off"]], err: [["notice-sender: SDD was switched off during a send: one notice (smtp_refused) has no record"]] });
+    } finally { sink.refuse = false; }
+    expect(w.alerts).toHaveLength(1);
+    expect(w.alerts[0]).toMatchObject({ source: "notice-sender", details: { codes: { smtp_refused: 1 }, failures: 1 } });
+  });
+  it("a person never reached and in no project is the exception: after the switch on they get one notice, as a new person does", async () => {
+    const w = await world(); await inNoProject(w);
+    await caught(async () => { await runNotices(switching(w, (fn) => fn === "requests_waiting"), w.deps()); });
+    expect(w.to(EMAIL.stephen)).toBe(0);
+    expect((await onAgain(w)).sent).toBe(1);
+    expect(w.to(EMAIL.stephen)).toBe(1);
+  });
+  it("before the send: nothing is sent or recorded, the log says why, no alert is raised, and after the switch on a person in a project gets nothing for that time", async () => {
     const w = await world();
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined), err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
@@ -227,9 +267,11 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
     expect(w.alerts).toEqual([]);
     expect(await w.rows()).toEqual([]);
     expect(await w.q(`select 1 from notice_observations`)).toEqual([]);
+    expect(await onAgain(w)).toMatchObject({ sent: 0, reached: 3, complete: true });
+    expect(w.to(EMAIL.stephen)).toBe(0);
   });
-  it("during a send: that one notice is out, the run ends without an alert, and the log says that it has no record", async () => {
-    const w = await world();
+  it("during a send: that one notice is out, the run ends without an alert, the log says that it has no record, and after the switch on no second one goes out", async () => {
+    const w = await world(); await inNoProject(w);   // only the write before the send tells the next run that they were reached
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined), err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const waits: number[] = [];
@@ -241,6 +283,8 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
     } finally { log.mockRestore(); err.mockRestore(); }
     expect(w.to(EMAIL.stephen)).toBe(1);
     expect(w.alerts).toEqual([]);
+    expect(await onAgain(w)).toMatchObject({ sent: 0, reached: 3, complete: true });
+    expect(w.to(EMAIL.stephen)).toBe(1);
   });
 });
 

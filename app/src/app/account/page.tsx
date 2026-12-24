@@ -1,4 +1,4 @@
-import { frameData, loadView, moduleStatesNow, offered } from "@/ui/load";
+import { frameData, hiddenWhy, loadView, moduleStatesNow, offered } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { offScreen } from "@/ui/ModuleOff";
 import { DirectionTokenList } from "@/ui/DirectionTokens";
@@ -7,7 +7,7 @@ import { Term } from "@/ui/Term";
 import { when } from "@/ui/ItemList";
 import type { DirectionTokenView } from "@/domain/godActs";
 import type { MyKeysView } from "@/domain/keys";
-import { PART_OPERATIONS, type ModuleStates } from "@/domain/modules";
+import { moduleOf, moduleUnreadStatement, PART_OPERATIONS, type ModuleStates } from "@/domain/modules";
 export const dynamic = "force-dynamic";
 
 // My account (spec REQ-GOD-09, REQ-UI-03 (1); revision v0.26.8, T-GOD02-09): the core's screen that the signed-in account in the frame
@@ -57,9 +57,12 @@ function OwnKeys({ view, states }: { states: ModuleStates; view: MyKeysView | nu
 /** The person's own email notices. Here they are only turned off; My work, whose notice control is SDD's, turns them on again. */
 function OwnNotices({ view, states }: { states: ModuleStates; view: { email_on: boolean; mail_verified: boolean } | null }) {
   if (!view) return <p>Your email notice setting {UNREAD}</p>;
+  const sdd = moduleOf(PART_OPERATIONS.noticeSetting, ["operations"]);
+  const unread = !!sdd && hiddenWhy(states, sdd)?.why === "unread";   // a state not read is said as unread, never as off (DEC-248 clause 4)
   return <div data-notices={view.email_on ? "on" : "off"}>
     {!view.mail_verified && <p>Email is not set up for this organization.</p>}
-    {view.email_on ? <><p>Email notices are on. While SDD is off, no notice is sent. If you turn them off now, none is sent when SDD is on again.</p><TurnNoticesOff /></>
+    {view.email_on ? <><p>Email notices are on. {unread ? <>{moduleUnreadStatement(sdd)} If you turn your notices off here, none is sent to you.</>
+      : "While SDD is off, no notice is sent. If you turn them off now, none is sent when SDD is on again."}</p><TurnNoticesOff /></>
       : <p>Email notices are off. You can turn them on again on <Term states={states}>My work</Term> when SDD is on.</p>}
   </div>;
 }

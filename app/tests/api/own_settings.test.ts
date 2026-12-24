@@ -1,22 +1,28 @@
 // T-STATE02-05 deciding evidence (revision v0.26.8, R10; spec REQ-MOD-02, REQ-MOD-09, REQ-DAY-05, REQ-KEY-03, REQ-GOD-05; AC-100;
-// REC-AUDIT-006 C-10): while SDD is off, a member removes their own provider key and turns their own email notices off, each through
-// its core route, and My account shows the two controls; the other SDD operations stay refused. Neither route touches another
-// person's key or setting. With SDD on, My account shows neither control. Real routes, the real page and the real functions on
-// PGlite; each call of the server runs as service_role, so the record-kind trigger decides as for a request.
+// REC-AUDIT-006 C-10). While SDD is off, a member removes their own provider key and turns their own email notices off. Each act has
+// its own core route, and My account shows a control for each. The other SDD operations stay refused. Neither route touches another
+// person's key or setting. With SDD on, My account shows neither control. The tests use the real routes, the real page and the real
+// functions on PGlite. Each call of the server runs as service_role, so the record-kind trigger decides as for a request.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import type { ReactElement } from "react";
 import { boot, as, state, serverMock, req, res } from "./_harness";
 import { asRole, U } from "../db";
-vi.mock("@/db/server", () => serverMock());
+/** The functions whose call fails, as an outage of the database answers it. */
+const failing = vi.hoisted(() => new Set<string>());
+vi.mock("@/db/server", () => {
+  const real = serverMock();
+  return { ...real, transitionClient: () => new Proxy(real.transitionClient(), { get: (c, prop, self) => prop !== "rpc" ? Reflect.get(c, prop, self)
+    : (fn: string, args: Record<string, unknown>) => failing.has(fn) ? Promise.resolve({ data: null, error: { message: "database error: boom" } }) : c.rpc(fn, args) }) };
+});
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import * as Keys from "@/app/api/v1/keys/route";
 import * as OwnKeys from "@/app/api/v1/account/keys/route";
 import * as NoticesOff from "@/app/api/v1/account/notices-off/route";
 import * as Notices from "@/app/api/v1/me/notices/route";
 import AccountPage from "@/app/account/page";
-import { MODULES, moduleOf, moduleOffMessage } from "@/domain/modules";
+import { MODULES, moduleOf, moduleOffMessage, moduleUnreadStatement } from "@/domain/modules";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const KEK = { PROVIDER_KEY_ENCRYPTION_KEY_V1: Buffer.alloc(32, 3).toString("base64"), PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" };
@@ -153,6 +159,38 @@ describe("My account (/account) offers the two controls while SDD is off", () =>
       const after = (await page()).replace(/<!-- -->/g, "");
       expect(after).not.toContain(removal(mine.name)); expect(after).toContain("You have no saved AI key.");
       expect(after).not.toContain(turnOff); expect(after).toContain("Email notices are off.");
+    });
+  });
+  /** The page while the call of one function fails. */
+  const pageWithout = async (fn: string) => {
+    failing.add(fn); const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try { return (await page()).replace(/<!-- -->/g, ""); } finally { failing.delete(fn); err.mockRestore(); }
+  };
+  it("the module state is unread, with SDD on: both controls are shown, and the text says that the state is unread, never that SDD is off", async () => {
+    const mine = await profileWithKeys(U.demo);
+    as(U.demo); await res(Notices.PUT(req("PUT", { on: true, requestId: randomUUID() }, URLS.me)));
+    const html = await pageWithout("module_state");
+    expect(html).toContain(removal(mine.name)); expect(html).toContain(turnOff);
+    expect(html).toContain(moduleUnreadStatement(MODULES.find((m) => m.id === "sdd")!));
+    expect(html).not.toMatch(/SDD is off|SDD is on again/);
+  });
+  it("a failed read of the keys or of the notice setting is said as unread, never as no key or as notices off", async () => {
+    await profileWithKeys(U.demo);
+    await whileOff(async () => {
+      as(U.demo);
+      const keys = await pageWithout("my_provider_keys_view");
+      expect(keys).toContain("Your AI keys could not be read just now; try again shortly."); expect(keys).not.toContain("You have no saved AI key.");
+      const notices = await pageWithout("notice_setting_view");
+      expect(notices).toContain("Your email notice setting could not be read just now; try again shortly."); expect(notices).not.toContain("Email notices are off.");
+    });
+  });
+  it("a key that the provider does not accept is named so and has its removal", async () => {
+    const mine = await profileWithKeys(U.demo);
+    await q(`select mark_provider_key_invalid(id, gen_random_uuid()) from provider_keys where profile_id = $1 and owner_user = $2`, [mine.id, U.demo]);
+    await whileOff(async () => {
+      as(U.demo);
+      const html = (await page()).replace(/<!-- -->/g, "");
+      expect(/<li data-key-state="invalid">[^]*?<\/li>/.exec(html)?.[0]).toMatch(new RegExp(`${mine.name}[^]*not accepted by the provider[^]*Remove your key for ${mine.name}`));
     });
   });
 });
