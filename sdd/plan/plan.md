@@ -702,7 +702,7 @@ A GOD act may set the switch's refusal aside under §24 (ADR-016); it then appea
 
 **Environments (P; each needs its own authorization).** Tests on PGlite and the staging branch with synthetic people; remote MCP is tested on staging only with S's switch on for the test.
 
-**Residual risks (baseline v0.8 R-57, R-58).** An agent with a person's paired credential acts with that person's rights when led by hostile text (R-57), limited by expiry, revocation and approvals never being tools. Remote MCP is a public surface where S turns it on (R-58).
+**Residual risks (baseline v0.8 R-57, R-58).** An agent with a person's paired credential acts with that person's rights when led by hostile text (R-57), limited by expiry, revocation and approvals never being tools. Remote MCP is a public surface where S turns it on (R-58). (Revision v0.43) Its registration needs no sign-in and gives no access; at most 200 clients with no pairing are kept, each for at most 24 hours (ADR-017 point 6), so registrations cannot grow without limit or stop the backup. While the limit is full, a new honest client is refused until the oldest unpaired client is removed, at most 24 hours.
 
 ## 26. Module-improvement notes (revision v0.27; DEC-379, DEC-380, baseline v0.8 D-069)
 

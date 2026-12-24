@@ -14,7 +14,7 @@ branch: analyst/revision-v043-2026-12-24
 
 Id REV-SDD-043. Proposed versions: spec v0.51, tasks v0.57, plan v0.53. Revision v0.42 takes tasks to v0.56 and keeps spec v0.50 and plan v0.52; this branch starts from a2ec7c9e7, before v0.42, so the headers, the "Decided for" paragraph, the source table row and the changelog rows are written after v0.42 merges, when this branch merges it (item V).
 
-Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-INST-01 (item A), SDD-AGT-01 (items B1, B2, E), SDD-NOTE-01 and SDD-CH-01 (item C), SDD-KEYS-01 and SDD-GOD-02 (item F), SDD-MOD-01 (items G and H) and SDD-DAY-01 (item H).
+Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-INST-01 (item A), SDD-AGT-01 (items B1, B2, E), SDD-NOTE-01 and SDD-CH-01 (item C), SDD-KEYS-01 and SDD-GOD-02 (item F), SDD-MOD-01 (items G and H) and SDD-DAY-01 (item H), SDD-CH-01 (item J).
 
 Each "Old" text is quoted from the approved texts at a2ec7c9e7. The code named is the code at a2ec7c9e7.
 
@@ -31,6 +31,7 @@ Each "Old" text is quoted from the approved texts at a2ec7c9e7. The code named i
 | F | A GOD act that sets aside `sdd:key_invalid` (god-key-invalid-send) | Yes: REQ-KEY-06, ADR-010 point 4 | The statement of the risks names the effect (a code low) |
 | G | `publish_event` is granted to no role (mod01-publish-event-grant) | Yes: T-MOD01-05 | None: 0145_module_events.sql:136 already revokes it |
 | H | The first run after a switch on while the mail settings do not match (notice-residuals-adr012, branch 1a) | Yes: ADR-012 point 3, ADR-014 point 5, REQ-DAY-06 | The notice job (a code low after Gate 1) |
+| J | Remote MCP: the registration limit, off then on, the credential label, agent accounts (the four questions of the review of T-CH01-05) | Yes for J1 to J3: ADR-017 points 2 and 6, plan section 27 R-58, REQ-CH-04; no for J4 | J1 and J3 on the T-CH01-05 branch; J4 a code finding on T-CH01-03 |
 | V | Versions and headers | Yes, after v0.42 merges | None |
 
 ## 2. The change
@@ -115,7 +116,23 @@ Text:
 
 No question for Stephen: the text follows from REQ-MOD-06 and REQ-DAY-06, and it narrows nothing that either requires. Build: a code low (notice-first-run-advance in the lows plan), after Gate 1.
 
-### V. Versions and headers
+### J. Remote MCP (the review of T-CH01-05, its four questions)
+
+The approved texts settle each point, so none goes to Stephen.
+
+J1. The registration limit (review H-1, Q1). ADR-017 point 6 accepts dynamic registration and names no limit. Registration needs no sign-in, so rows grow without limit, and the review computed that about 13,800 registrations stop the logical export. R-58 treats remote MCP as a public surface that S turns on; a public surface with no bound on stored rows is not what R-58's treatment ("every request needs a paired credential") covers. The numbers are a parameter in the analyst's range, as the 1000 open pairing codes of migration 0065 were (revision v0.41 item C), not a choice of policy. Default: at most 200 clients with no pairing, each removed after 24 hours, then a refusal with a declared code; at most 5 redirect URIs of 500 characters.
+- ADR-017 point 6. Old: "accepts dynamic client registration (`mcp_clients`: the client's name and its redirect URIs);" New: "accepts dynamic client registration (`mcp_clients`: the client's name and its redirect URIs; revision v0.43: a registration needs no sign-in, so `register_mcp_client` takes an advisory lock, deletes each client with no pairing that is older than 24 hours, and refuses a new registration with a declared code while 200 clients with no pairing remain; a client holds at most 5 redirect URIs of at most 500 characters; a client with a pairing is never deleted by this rule);"
+- plan.md, residual risks of section 27. Old: "Remote MCP is a public surface where S turns it on (R-58)." New: the same, then "(Revision v0.43) Its registration needs no sign-in and gives no access; at most 200 clients with no pairing are kept, each for at most 24 hours (ADR-017 point 6), so registrations cannot grow without limit or stop the backup. While the limit is full, a new honest client is refused until the oldest unpaired client is removed, at most 24 hours."
+
+J2. Off, then on (Q2). ADR-017 point 2 settles it: `is_valid_credential` reads the switch at each request, so off makes no credential valid, and on makes each one that is not revoked and not expired valid again; the screen says so. REQ-CH-04's "ends every remote session" can be read as a revocation, so the text says it is not one.
+- spec REQ-CH-04. Old: "and S turning it off ends every remote session at its next request." New: the same, then "(P, revision v0.43) Off does not revoke a credential: when S turns remote MCP on again, a credential that is not revoked and not expired works again (ADR-017 point 2); its person or S revokes it to end it for good."
+- ADR-017 point 2. Old: "so turning remote MCP off ends every credential the flow made at its next request on any route." New: the same, then "(Revision v0.43) Off does not revoke: while the switch is off no such credential is valid, and when S turns it on again each one that is not revoked and not expired is valid again. To end a credential for good, its person or S revokes it; the Maintenance tab says so beside the switch."
+
+J3. The label (Q3, L-6). REQ-CH-03 (B) says "a paired credential per person and device" and "pairing the same device again replaces it". ADR-017 point 6 labels a remote credential with the client's name, and point 2 replaces by person and label. The name is the client's own choice: two devices that give the same name share one label, so the second approval ends the first device's credential, and a client that takes the label of a CLI credential ends it (the review's probe). That is not "per person and device". So the label rule does not stay as the code has it: the replacement compares person, source and label, and a remote credential's label is its registered client's id, shown with its name. The approval page names a credential that the approval revokes (L-6), which is still needed when the same client pairs again.
+- ADR-017 point 2. Old: "a new pairing for the same person and device label revokes the earlier one in the same transaction. Each credential records its `source` (`cli`, `remote_mcp`)." New: the same, then "(Revision v0.43) The replacement compares the person, the source and the label, so a pairing of one source never revokes a credential of the other. For source `remote_mcp` the label is the registered client's id (`mcp_clients.id`), shown with the client's name, because the name is the client's own choice and two devices can give the same name; a client that keeps its registration replaces its earlier credential, as pairing the same device again does (REQ-CH-03). When the approval revokes a valid credential, the approval page names that credential and says so before the person approves."
+
+J4. Agent accounts (Q4). At a2ec7c9e7, app/src/app/api/v1/tools/route.ts lists a tool only when `is_admitted` is true for the caller, and its header says "A caller who is not admitted (an agent or service identity too) sees no tool". REQ-CH-03 gives the CLI and both MCP forms to "an agent account's credential (§31)", REQ-CH-05 says "a caller sees only the tools their rights allow", and ADR-017 point 7 says "A service credential reaches the same tools; ADR-019 states its rights". So the text is not open: an agent account sees the tools whose routes its rights allow. No text change. It is a code finding on T-CH01-03, medium (a (B) requirement has no effect for agent accounts; no security harm). It goes into the lows plan as its own item, fixed with or right after T-CH01-05, because the MCP endpoint lists and refuses tools by the same route.
+
 
 After v0.42 merges into this branch: spec 0.50 to 0.51 (the header, the paragraph "Decided for SPEC v0.51", one row of the source table); tasks 0.56 to 0.57 (the header, derives_from, one changelog row); plan 0.52 to 0.53 (the header, derives_from).
 
@@ -123,9 +140,10 @@ After v0.42 merges into this branch: spec 0.50 to 0.51 (the header, the paragrap
 
 | File | Items |
 |---|---|
-| sdd/plan/plan.md | A, V |
-| sdd/specs/sdd-first-gui/spec.md | B1, B2, C, F, H, V |
+| sdd/plan/plan.md | A, J, V |
+| sdd/specs/sdd-first-gui/spec.md | B1, B2, C, F, H, J, V |
 | sdd/plan/adr/ADR-019-agent-account-inbox-runner.md | B1, B2, E |
+| sdd/plan/adr/ADR-017-access-channels.md | J |
 | sdd/plan/adr/ADR-010-provider-keys.md | F |
 | sdd/plan/adr/ADR-012-turn-notices.md | H |
 | sdd/plan/adr/ADR-014-module-declaration-and-switch.md | H |
