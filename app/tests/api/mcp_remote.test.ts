@@ -384,6 +384,14 @@ describe("S's switch (REQ-CH-04, REQ-CH-06; ADR-017 point 4)", () => {
     expect((await q(`select 1 from request_log`)).length).toBe(n);
     await turnSwitch("on");
     expect((await turnSwitch("off", U.stephen, { id })).body).toEqual(first.body);   // the first answer, and the state stays on
+    // the first answer comes before the refusals: the same request again, when its sender is no longer the owner
+    await q(`update org_admins set effective_to = now() where user_id = $1 and effective_to is null`, [U.stephen]);
+    try {
+      expect((await turnSwitch("off")).body.reason).toBe("core:not_owner");
+      expect((await turnSwitch("off", U.stephen, { id })).body).toEqual(first.body);
+    } finally { await q(`insert into org_admins (user_id, created_by) values ($1, $1)`, [U.stephen]); }
+    const other = await turnSwitch("on", U.stephen, { id });   // the same id with another input is another request
+    expect([other.status, other.body.reason]).toEqual([409, "core:invariant"]);
     expect((await q<{ s: string }>(`select remote_mcp_state() as s`))[0].s).toBe("on");
   });
   it("refuses anyone but S, no session and another state", async () => {
