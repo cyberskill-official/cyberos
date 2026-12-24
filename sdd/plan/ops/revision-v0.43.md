@@ -31,7 +31,7 @@ Each "Old" text is quoted from the approved texts at a2ec7c9e7. The code named i
 | F | A GOD act that sets aside `sdd:key_invalid`, `sdd:ai_paused` or `sdd:profile_unavailable` (god-key-invalid-send) | Yes: REQ-KEY-06, ADR-010 point 4 | The statement of the risks names the effect for the three codes, and the comment of create_inference_request is corrected (code lows) |
 | G | `publish_event` is granted to no role (mod01-publish-event-grant) | Yes: T-MOD01-05 | None: 0145_module_events.sql:136 already revokes it |
 | H | Each person's first reach after a switch on while the mail settings do not match (notice-residuals-adr012, branch 1a) | Yes: ADR-012 point 3, ADR-014 point 5, REQ-DAY-06 | The notice job (a code low after Gate 1) |
-| J | Remote MCP: the registration, off then on, the credential label, agent accounts (the four questions of the review of T-CH01-05) | Yes for J1 to J3: ADR-017 points 2 and 6, plan section 25 R-58, REQ-CH-04; no for J4 | J1 and J3 on the T-CH01-05 branch; J4 a code finding on T-CH01-03 |
+| J | Remote MCP: the registration, off then on, the credential label, agent accounts (the four questions of the review of T-CH01-05) | Yes for J1 to J4: ADR-017 points 2, 6 and 7, plan section 25 R-58, REQ-CH-04 (J4: one sentence in point 7) | J1 and J3 on the T-CH01-05 branch; J4 a code finding on T-CH01-03 |
 | V | Versions and headers | Yes, after v0.42 merges | None |
 
 ## 2. The change
