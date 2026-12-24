@@ -412,6 +412,13 @@ describe("the registration and the redirect address (ADR-017 point 6)", () => {
     const t = await c.exchange({ code: new URL(a.body.redirect).searchParams.get("code")!, code_verifier: b.verifier, client_id: params.client_id, redirect_uri: callback });
     expect([t.status, t.body.source]).toEqual([200, "remote_mcp"]);
   });
+  it("answers 500, and no client id, when the installation has no key", async () => {
+    const [{ k }] = await q<{ k: string }>(`delete from cyberos_private.mcp_client_key returning encode(key, 'hex') as k`);
+    try {
+      const r = await reg({ client_name: "No key", redirect_uris: [CALLBACK] });
+      expect([r.status, r.body]).toEqual([500, { error: "INTERNAL" }]);
+    } finally { await q(`insert into cyberos_private.mcp_client_key (key) values (decode($1, 'hex'))`, [k]); }
+  });
   it("refuses a request with no name or with an address that is not https or on this device; nothing is stored", async () => {
     const n = (await q(`select 1 from mcp_clients`)).length;
     for (const b of ["no json", [], {}, { client_name: " ", redirect_uris: [CALLBACK] }, { client_name: "a\u202eb", redirect_uris: [CALLBACK] }, { client_name: "x".repeat(121), redirect_uris: [CALLBACK] }])
@@ -445,7 +452,7 @@ describe("the registration and the redirect address (ADR-017 point 6)", () => {
     const { params } = await new McpClient().begin();
     for (const [change, why] of [[{ redirect_uri: `${CALLBACK}&x=1` }, "not one that the client registered"], [{ redirect_uri: CALLBACK.replace("callback", "Callback") }, "not one that the client registered"],
       [{ client_id: randomUUID() }, "did not register the client"], [{ client_id: "nobody" }, "did not register the client"], [{ client_id: `${params.client_id.slice(0, -43)}${"A".repeat(43)}` }, "did not register the client"], [{ code_challenge_method: "plain" }, "S256"], [{ code_challenge: "short" }, "S256"],
-      [{ state: "x".repeat(501) }, "state"], [{ resource: "https://other.example.test/mcp" }, "another server"]] as Array<[Record<string, string>, string]>) {
+      [{ state: "x".repeat(501) }, "state"], [{ state: "\u20ac" }, "printable ASCII"], [{ state: "a\nb" }, "printable ASCII"], [{ resource: "https://other.example.test/mcp" }, "another server"]] as Array<[Record<string, string>, string]>) {
       const p = { ...params, ...change }, html = await page(U.demo, p), a = await approve(U.demo, p);
       expect(html, JSON.stringify(change)).toContain('data-refusal="pairing_request_invalid"');
       expect(html).toContain(why); expect(html).not.toContain("Approve the connection");

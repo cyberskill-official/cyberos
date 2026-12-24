@@ -5,7 +5,7 @@
 // Security-sensitive (a public endpoint, a key, credentials): reviewed at high effort.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { open, seed, U, withSessions, type Db } from "./db";
+import { open, seed, U, withRollback, withSessions, type Db } from "./db";
 import { CLIENT_ID_MAX, CLIENT_NAME_MAX, MCP_CLIENT_UNAPPROVED_HOURS, REDIRECT_URI_LENGTH_MAX, REDIRECT_URIS_LENGTH_MAX, REDIRECT_URIS_MAX } from "@/domain/remoteMcp";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
@@ -161,6 +161,17 @@ describe("the first approval writes the row (ADR-017 point 6)", () => {
     await q(`insert into mcp_clients (id, client_name, redirect_uris, created_at) values ($1, 'Aged', array[$2], now() - interval '400 days')`, [old.id, CALLBACK]);   // approved long ago
     expect((await clientOf(old.client_id))?.id).toBe(old.id);
     await pair(old);
+  });
+  it("an approved client is found by the primary key, not by a read of each row", async () => {
+    const c = await register("By key"); await pair(c);
+    const scans = async () => (await q<{ s: string; i: string }>(`select pg_stat_get_xact_numscans('mcp_clients'::regclass) as s, pg_stat_get_xact_numscans('mcp_clients_pkey'::regclass) as i`))[0];
+    await withRollback(db, async () => {
+      await q(`set local enable_seqscan = off`);   // the table is small here: only a lookup that cannot use the key still reads each row
+      const before = await scans();
+      expect((await clientOf(c.client_id))?.id).toBe(c.id);
+      const after = await scans();
+      expect([Number(after.s) - Number(before.s), Number(after.i) - Number(before.i)]).toEqual([0, 1]);
+    });
   });
   it("the row decides for an approved client: a changed name, address or mac in its id gives nothing", async () => {
     const c = await register("Row decides"), { payload, mac, json } = parts(c.client_id); await pair(c);

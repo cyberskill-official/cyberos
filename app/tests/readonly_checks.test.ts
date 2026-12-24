@@ -54,6 +54,16 @@ describe("readonly-checks: function grants as the privilege catalog declares the
   });
 });
 
+describe("readonly-checks: the private schema (0240, T-CH01-05)", () => {
+  it("each privilege of a role of the API there, and each table without row-level security, is a problem", () => {
+    const script = readFileSync(join(__dirname, "..", "scripts", "readonly-checks.mjs"), "utf8");
+    expect(script).toMatch(/const access = await privateSchemaAccess\(client\);/);
+    expect(script).toMatch(/for \(const a of access\) \{[^}]*\}[^}]*\}[^}]*\}[^}]*\}[^}]*problems\.push\(`\$\{a\.grantee\} holds \$\{a\.privilege\} on \$\{a\.kind\} \$\{a\.object\}`\);/);
+    expect(script).toMatch(/where n\.nspname in \('public', '\$\{PRIVATE_SCHEMA\}'\) and c\.relkind = 'r' and not c\.relrowsecurity/);
+    expect(script).toMatch(/for \(const r of noRls\) problems\.push\(/);
+  });
+});
+
 describe("readonly-checks: service_role table privileges (0169, batch 12 G1 A)", () => {
   it("the script reads the forbidden privileges through the shared helpers and fails on them, the platform default excepted", () => {
     const script = readFileSync(join(__dirname, "..", "scripts", "readonly-checks.mjs"), "utf8");

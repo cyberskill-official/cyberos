@@ -11683,14 +11683,16 @@ $function$;
 -- mcp_client
 CREATE OR REPLACE FUNCTION public.mcp_client(p_client_id text)
  RETURNS jsonb
- LANGUAGE sql
+ LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select jsonb_build_object('client_id', p_client_id, 'id', x.id, 'client_name', x.client_name, 'redirect_uris', to_jsonb(x.redirect_uris))
-    from (select c.id, c.client_name, c.redirect_uris, 1 as rank from mcp_clients c where c.id::text = (mcp_client_id_parts(p_client_id))[3]::jsonb ->> 'r'
-          union all select o.id, o.client_name, o.redirect_uris, 2 from mcp_client_open(p_client_id) o) x order by x.rank limit 1
-$function$;
+declare v_id uuid := try_uuid((mcp_client_id_parts(p_client_id))[3]::jsonb ->> 'r');   -- read one time, so the row is found by its key
+begin
+  return (select jsonb_build_object('client_id', p_client_id, 'id', x.id, 'client_name', x.client_name, 'redirect_uris', to_jsonb(x.redirect_uris))
+    from (select c.id, c.client_name, c.redirect_uris, 1 as rank from mcp_clients c where c.id = v_id
+          union all select o.id, o.client_name, o.redirect_uris, 2 from mcp_client_open(p_client_id) o) x order by x.rank limit 1);
+end $function$;
 GRANT EXECUTE ON FUNCTION public.mcp_client(p_client_id text) TO service_role;
 
 -- mcp_client_id_parts
@@ -11720,8 +11722,12 @@ CREATE OR REPLACE FUNCTION public.mcp_client_issue(p_client_name text, p_redirec
  SET search_path TO 'public'
 AS $function$
 declare v_payload text := mcp_client_payload(gen_random_uuid(), floor(extract(epoch from now()))::bigint, p_client_name, p_redirect_uris);
+        v_mac text := mcp_client_mac(v_payload);
 begin
-  return 'mcp1.' || v_payload || '.' || mcp_client_mac(v_payload);
+  if v_mac is null then   -- a fault of the installation, so the route answers 500 and never a registration with no client id
+    raise exception '[core:invariant] This would break an internal invariant of the records, which no act changes: this installation has no key for the MCP client ids';
+  end if;
+  return 'mcp1.' || v_payload || '.' || v_mac;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.mcp_client_issue(p_client_name text, p_redirect_uris text[])
 

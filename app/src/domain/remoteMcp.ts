@@ -128,6 +128,9 @@ export async function mcpClient(db: SupabaseClient, clientId: unknown): Promise<
  *  each person and device), because the client chooses its name. So the request has no device name. */
 export type McpPairingRequest = { clientId: string; label: string; clientName: string; redirectUri: string; codeChallenge: string; codeChallengeMethod: "S256";
   state: string | null; resource: string | null };
+/** The characters of a state (RFC 6749 appendix A.5). Each one is at most 3 characters in an address, so the page's address stays
+ *  below 8 KB. */
+const STATE_SHAPE = /^[\x20-\x7e]+$/;
 /** The pairing request that the address of /connect/mcp gives, or the reason it is not valid. The page and /connect/authorize
  *  both ask this function, so the page never offers an approval that the route refuses. The redirect address is equal to a
  *  registered one, character by character. */
@@ -142,7 +145,8 @@ export function mcpPairingRequestOf(p: FlowParams, client: McpClient | null, ori
   if (fault) return { invalid: fault };
   if (one(p, "response_type") !== "code") return { invalid: "the response type is not code" };
   if (one(p, "code_challenge_method") !== "S256" || !codeChallenge || !CHALLENGE_SHAPE.test(codeChallenge)) return { invalid: "the request has no S256 PKCE challenge" };
-  if (state !== null && (state.length < 1 || state.length > STATE_MAX)) return { invalid: `the state does not have 1 to ${STATE_MAX} characters` };
+  if (state !== null && (!STATE_SHAPE.test(state) || state.length > STATE_MAX))
+    return { invalid: `the state does not have 1 to ${STATE_MAX} characters, each a printable ASCII character` };
   if (!isOwnResource(resource, origin)) return { invalid: "the request names the address of another server" };
   return { clientId: client.client_id, label: client.id, clientName: client.client_name, redirectUri, codeChallenge, codeChallengeMethod: "S256", state, resource };
 }

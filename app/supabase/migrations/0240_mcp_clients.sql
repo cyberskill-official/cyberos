@@ -33,9 +33,9 @@
 -- Privileges: the two tables are closed to every role but the owner. The four functions are granted to service_role only.
 
 -- the redirect addresses that a client can register: https, or http on this device (the MCP authorization flow's rule). An address
--- has the characters of RFC 3986 only, and no fragment, so one character is one byte in the client id and in the address of the
--- approval page. All addresses of one client together have at most 1,000 characters: the address of the approval page then stays
--- below 4 KB, half of the usual limit of 8 KB. The table's check asks these two functions too, so no writer stores another address.
+-- has the characters of RFC 3986 only, and no fragment. So one character is one byte in the client id and in the page's address.
+-- All addresses of one client together have at most 1,000 characters. The address of the approval page then stays below 4 KB, half
+-- of the usual limit of 8 KB. The table's check asks these two functions too, so no writer stores another address.
 -- The application refuses each address that these refuse, and also text that is no address (remoteMcp.ts redirectUriFault).
 create function mcp_redirect_uri_allowed(p_uri text) returns boolean
   language sql immutable set search_path = public as $$
@@ -108,8 +108,12 @@ revoke execute on function mcp_client_payload(uuid, bigint, text, text[]) from p
 create function mcp_client_issue(p_client_name text, p_redirect_uris text[]) returns text
   language plpgsql security definer set search_path = public as $$
 declare v_payload text := mcp_client_payload(gen_random_uuid(), floor(extract(epoch from now()))::bigint, p_client_name, p_redirect_uris);
+        v_mac text := mcp_client_mac(v_payload);
 begin
-  return 'mcp1.' || v_payload || '.' || mcp_client_mac(v_payload);
+  if v_mac is null then   -- a fault of the installation, so the route answers 500 and never a registration with no client id
+    raise exception '[core:invariant] This would break an internal invariant of the records, which no act changes: this installation has no key for the MCP client ids';
+  end if;
+  return 'mcp1.' || v_payload || '.' || v_mac;
 end $$;
 revoke execute on function mcp_client_issue(text, text[]) from public, anon, authenticated, service_role;
 
@@ -178,11 +182,13 @@ grant execute on function register_mcp_client(text, text[]) to service_role;   -
 
 -- The client of a client id: the row of r when there is one, else the client that the id itself carries. Neither: null.
 create function mcp_client(p_client_id text) returns jsonb
-  language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('client_id', p_client_id, 'id', x.id, 'client_name', x.client_name, 'redirect_uris', to_jsonb(x.redirect_uris))
-    from (select c.id, c.client_name, c.redirect_uris, 1 as rank from mcp_clients c where c.id::text = (mcp_client_id_parts(p_client_id))[3]::jsonb ->> 'r'
-          union all select o.id, o.client_name, o.redirect_uris, 2 from mcp_client_open(p_client_id) o) x order by x.rank limit 1
-$$;
+  language plpgsql stable security definer set search_path = public as $$
+declare v_id uuid := try_uuid((mcp_client_id_parts(p_client_id))[3]::jsonb ->> 'r');   -- read one time, so the row is found by its key
+begin
+  return (select jsonb_build_object('client_id', p_client_id, 'id', x.id, 'client_name', x.client_name, 'redirect_uris', to_jsonb(x.redirect_uris))
+    from (select c.id, c.client_name, c.redirect_uris, 1 as rank from mcp_clients c where c.id = v_id
+          union all select o.id, o.client_name, o.redirect_uris, 2 from mcp_client_open(p_client_id) o) x order by x.rank limit 1);
+end $$;
 revoke execute on function mcp_client(text) from public, anon, authenticated;
 grant execute on function mcp_client(text) to service_role;   -- read-only, declared outside god_operations() (god.ts)
 
