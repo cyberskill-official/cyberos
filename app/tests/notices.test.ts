@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mailDigest, noticeMessage, RECORD_RETRY_MS, runNotices, sendNotice, type DigestParams, type NoticeDeps } from "@/domain/notices";
 import { alertText, type Alert } from "@/ops/alerts";
-import { asRole, open, seed, U, type Db } from "./db";
+import { asRole, entitleModules, open, seed, U, withRollback, type Db } from "./db";
 import { startSink, type Sink, type SinkMessage } from "./support/smtp_sink";
 import { teamFixtures } from "./team-fixtures";
 import { onlyAsKindMapKey } from "./kind-map";
@@ -233,6 +233,22 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
     });
     expect(c).toEqual({ log: [["skipped: module sdd off"]], err: [] });
     expect(w.to(EMAIL.stephen)).toBe(0);
+  });
+  it("SDD loses its entitlement at the same point: nothing is sent, the log gives that reason, and the run is not complete", async () => {
+    const w = await world();
+    await withRollback(w.db, async () => {   // the entitlement's records are kept, so the change is rolled back
+      const base = w.client as unknown as { rpc: (f: string, a: Record<string, unknown>) => Promise<unknown> };
+      const lapsing = { rpc: async (fn: string, args: Record<string, unknown>) => {
+        if (fn === "module_status") await entitleModules(w.db, ["evolve"]);
+        return base.rpc(fn, args);
+      } } as unknown as SupabaseClient;
+      const c = await caught(async () => {
+        expect(await runNotices(lapsing, w.deps())).toEqual({ state: "verified", reached: 0, sent: 0, failures: {}, complete: false, alerted: false });
+      });
+      expect(c).toEqual({ log: [["skipped: module sdd not entitled (not_named)"]], err: [] });
+    });
+    expect(w.to(EMAIL.stephen)).toBe(0);
+    expect(w.alerts).toEqual([]);
   });
   it("during a send that fails: the failure is counted and raises the alert, and the log says that it has no record", async () => {
     const w = await world();
