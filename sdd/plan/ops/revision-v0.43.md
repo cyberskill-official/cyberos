@@ -2,7 +2,7 @@
 id: REV-SDD-043
 title: Revision v0.43 - change manifest (the texts that the remaining SDD work needs before its Gate 2s)
 date: 2026-12-24
-status: draft, candidate 8 (the findings of the review of candidate 1 and of the delta reviews of candidates 2 and 3 corrected; every item written; items B1 and C follow Stephen's answers DEC-573 and DEC-574, item C2 his answer DEC-578; item K the audit of SDD-KITOFF-01, KO-7 and KO-8). Item V is written after the merge of v0.42; the DEC and PRG numbers named here are those of the records rows on a13cecb8e.
+status: draft, candidate 9 (the findings of the review of candidate 1 and of the delta reviews of candidates 2 and 3 corrected; every item written; items B1 and C follow Stephen's answers DEC-573 and DEC-574, item C2 his answer DEC-578; item K the audit of SDD-KITOFF-01, KO-7 and KO-8; items L and M Stephen's answers DEC-576 and DEC-577). Item V is written after the merge of v0.42; the DEC and PRG numbers named here are those of the records rows on a13cecb8e.
 derives_from: Stephen's answers DEC-573 to DEC-575 (2026-12-24 17:56 +07); the state audits of SDD-INST-01 (INST-2) and of T-AGT01-04 (AGT-1) at a2ec7c9e7; the review of batch 1b (the send of a note with a paired credential); open items inbox-constitution-path (PRG-4777, revision v0.42 branch), god-key-invalid-send (PRG-4219), mod01-publish-event-grant (PRG-2705), ent01-row-trigger-writer (PRG-3728), god02-mod01-merge-point (PRG-2688)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v043-2026-12-24
@@ -14,7 +14,7 @@ branch: analyst/revision-v043-2026-12-24
 
 Id REV-SDD-043. Proposed versions: spec v0.51, tasks v0.57, plan v0.53. Revision v0.42 takes tasks to v0.56 and keeps spec v0.50 and plan v0.52; this branch started from a2ec7c9e7, before v0.42; it merged v0.42, and then the headers, the "Decided for" paragraph, the source table row and the changelog row were written (item V).
 
-Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-INST-01 (item A), SDD-AGT-01 (items B1, B2, E), SDD-NOTE-01 and SDD-CH-01 (item C), SDD-KEYS-01 and SDD-GOD-02 (item F), SDD-MOD-01 (items G and H) and SDD-DAY-01 (item H), SDD-CH-01 (item J), SDD-KITOFF-01 and SDD-MERGE-01 (item K).
+Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-INST-01 (item A), SDD-AGT-01 (items B1, B2, E), SDD-NOTE-01 and SDD-CH-01 (item C), SDD-KEYS-01 and SDD-GOD-02 (item F), SDD-MOD-01 (items G and H) and SDD-DAY-01 (item H), SDD-CH-01 (item J), SDD-KITOFF-01 and SDD-MERGE-01 (item K), SDD-MERGE-01 (items L and M).
 
 Each "Old" text is quoted from the approved texts at a2ec7c9e7. The code named is the code at a2ec7c9e7.
 
@@ -33,6 +33,8 @@ Each "Old" text is quoted from the approved texts at a2ec7c9e7. The code named i
 | H | Each person's first reach after a switch on while the mail settings do not match (notice-residuals-adr012, branch 1a) | Yes: ADR-012 point 3, ADR-014 point 5, REQ-DAY-06 | The notice job (a code low after Gate 1) |
 | J | Remote MCP: the registration, off then on, the credential label, agent accounts (the four questions of the review of T-CH01-05) | Yes for J1 to J4: ADR-017 points 2, 6 and 7, plan section 25 R-58, REQ-CH-04 (J4: one sentence in point 7) | J1 and J3 on the T-CH01-05 branch; J4 a code finding on T-CH01-03 |
 | K | The kit while it is off: the exempt author's commits, and the four workflow files and the git-ignored `.sdd/kit/` that the installer writes (KO-7, KO-8 of the audit of SDD-KITOFF-01) | Yes: REQ-KITOFF-03, plan section 23, plan section 31 item 4 | None: the code is right; the guide line of KO-8 goes with the code findings |
+| L | The app tests in four parts (DEC-576, spec-debt-DEC-576) | Yes: ADR-007 Decision 3, plan section 31 "Required workflows" item 1, T-MERGE01-15 | The workflow change in the first pull request after the rename (Stephen commits it); the copy in the `.github` repository (ci-app-shards-required-copy) |
+| M | The organization alert runs only while cyberos is private (DEC-577, spec-debt-DEC-577) | Yes: T-MERGE01-20, plan section 31 "A GOD holder acting as Stephen" item 3 | org_alert.py reads the visibility first and fails closed (after Gate 1) |
 | V | Versions and headers | Yes, written after the merge of v0.42 | None |
 
 ## 2. The change
@@ -198,20 +200,41 @@ Text:
 - sdd/plan/plan.md. Old: "`kit.py update` and the installer write nothing while off." New: "`kit.py update` writes nothing while off. (Revision v0.43) `kit.py install` writes no tracked file while off; it still writes the git-ignored `.sdd/kit/`, because the checks need the tools."
 - sdd/plan/plan.md. Old: "4. While the kit is off, `judge()` guards every workflow file for every author and asks `dangerous_changes` for the agent account." New: "4. While the kit is off, `judge()` guards every workflow file for every author and asks `dangerous_changes` for the agent account. (Revision v0.43) It also reads the commits of the pull request of each exempt author: a commit that is not that author's signed commit makes the pull request need an approval, as while the kit is on (REQ-MERGE-02, T-MERGE01-11)."
 
+### L. The app tests in four parts (DEC-576; spec-debt-DEC-576)
+
+Stephen chose "Chia bốn máy (Recommended)" (DEC-576): the app tests run on four runners, the longest test file alone and the other files in three shards, and the `app` job makes one report of the four parts. The change of `.github/workflows/sdd-gate.yml` and of its copy `sdd/required-workflows/gate.yml` rides in the first pull request after the rename, which Stephen commits while DEC-440 holds. Three approved texts still name the old job set: ADR-007 Decision 3, plan section 31 "Required workflows" item 1 and T-MERGE01-15. The texts below state the new set. The gate workflow of the `.github` repository keeps the old app job until Stephen commits the new copy there (open item ci-app-shards-required-copy, before T-MERGE01-17).
+
+Text:
+- sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md. Old: "The `app` job runs typecheck and Vitest on PGlite and uploads the report." New: "The `app` job runs typecheck and Vitest on PGlite and uploads the report. (Revision v0.43, DEC-576) The `app-tests` job runs Vitest on four runners: the longest test file alone, and the other files in three shards. The `app` job runs after it, also when a part fails. It runs typecheck, makes one report of the four parts and uploads it, and it fails when a part or a test file is missing."
+- sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md. Old: "It fails unless `app` succeeded." New: "It fails unless `app` succeeded (revision v0.43: unless `app-tests` and `app` succeeded)."
+- sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md. Old: "Decision 2 amended in revision v0.31)" New: "Decision 2 amended in revision v0.31; Decision 3 amended in revision v0.43)"
+- sdd/plan/plan.md. Old: "The `gate` file carries the eight jobs of `sdd-gate.yml`." New: "The `gate` file carries the jobs of `sdd-gate.yml`: eight, and nine from revision v0.43, with the app tests in four parts (DEC-576)."
+- sdd/plan/plan.md. Old: "The `app` job's path condition names the path of its copy under `sdd/required-workflows/`." New: "The `app` job's path condition names the path of its copy under `sdd/required-workflows/` (revision v0.43: the path conditions of the `app-tests` and `app` jobs)."
+- sdd/tasks/tasks.md. Old: "`gate.yml` with `name: sdd gate` and the eight jobs of `sdd-gate.yml`." New: "`gate.yml` with `name: sdd gate` and the eight jobs of `sdd-gate.yml` (revision v0.43, DEC-576: the nine jobs of `sdd-gate.yml`, with the app tests in four parts)."
+
+### M. The organization alert while cyberos is public (DEC-577; spec-debt-DEC-577)
+
+Stephen's words (DEC-577): "lưu vào cyberos đầy đủ, tôi sẽ chuyển nó về private sau" (keep it in cyberos in full; he makes the repository private later). He chose neither option. The rule below is the analyst's reading, not his words: a read of the organization names private repositories, members and teams of clients, and client names must not go into a public repository. So the workflow is built in full in cyberos, but while the repository is public it reads, writes and uploads nothing. What that means: there is no alert until cyberos is private. Plan section 31 "A GOD holder acting as Stephen" item 1 puts the alert before the grant, so cyberos must be private before the GOD grant. Before Stephen makes it private, the open item cyberos-visibility lists what depends on it being public. The build (`sdd/tools/org_alert.py`, its tests, the workflow text) follows this Gate 1.
+
+Text:
+- sdd/tasks/tasks.md. Old: "a test with a recorded read. While DEC-440 holds" New: "a test with a recorded read. (Revision v0.43, DEC-577) While the repository that runs the workflow is not private, the run reads nothing with the read-only token, opens no issue, writes no comment and uploads no artifact. The tool first reads the visibility of its own repository from the API (`GET /repos/{owner}/{repo}`, the fields `private` and `visibility`). It continues only when `private` is true and `visibility` is `private`. In any other case, also when the read fails or a field is missing, it stops with a failure. It does not read the visibility from the event payload. The alert starts when Stephen makes the repository private, before the grant row of T-MERGE01-22. While DEC-440 holds"
+- sdd/plan/plan.md. Old: "While DEC-440 holds, Stephen commits the workflow file." New: "While DEC-440 holds, Stephen commits the workflow file. (Revision v0.43, DEC-577) While the repository is public, the workflow reads and writes nothing; it starts when the repository is private, and that is before the grant (item 1)."
+
 ## 3. Changes to the approved subject
 
 | File | Items |
 |---|---|
-| sdd/plan/plan.md | A, C, J, K, V |
+| sdd/plan/plan.md | A, C, J, K, L, M, V |
 | sdd/specs/sdd-first-gui/spec.md | A, B1, B2, C, F, H, J, K, V |
 | sdd/plan/adr/ADR-019-agent-account-inbox-runner.md | B1, B2, E |
 | sdd/plan/adr/ADR-016-god-record.md | C2 |
 | docs/constitution.md (v0.16 to v0.17, C-32; Stephen's adoption, C-31) | C2 |
 | sdd/plan/adr/ADR-017-access-channels.md | C, J (points 2, 4, 6 and 7) |
+| sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md | L |
 | sdd/plan/adr/ADR-010-provider-keys.md | F |
 | sdd/plan/adr/ADR-012-turn-notices.md | H |
 | sdd/plan/adr/ADR-014-module-declaration-and-switch.md | H |
-| sdd/tasks/tasks.md | G, V |
+| sdd/tasks/tasks.md | G, L, M, V |
 
 ## 4. The state rule (DEC-248)
 
@@ -225,6 +248,8 @@ Text:
 | F | A request created by a GOD act that sets aside a check that the send reads again | (5) the statement names the outcome before the act |
 | G | None | none |
 | K | The kit's off state as the checks read it | (4) the text states what a run still checks while the kit is off, as `judge()` reads it |
+| L | None | none |
+| M | The alert's run while the repository is public | (3) one guard, the visibility read first, before every write; (4) the run fails with a reason |
 | H | The kept count at each person's first reach after a switch on | (1) the people covered are named once (ADR-012 point 3); (3) the advance no longer depends on the mail state; (2) one record holds the earlier verification |
 | J | A remote MCP client before and after approval | (3) only an approval writes a client row; (2) the database checks the id with one key |
 
@@ -238,8 +263,10 @@ Asked by the coordinator with the approval of v0.42 (AskUserQuestion of 2026-12-
 
 Asked by the coordinator on 2026-12-25 (AskUserQuestion shown 02:38 and answered 02:41 +07; verbatim in sdd/records/evidence/stephen-questions-2026-12-25.md):
 - "GOD gửi" (item C2): "Không cho gửi (Recommended)" - DEC-578. Item C2 is form (b) of the question.
+- "Test CI" (item L): "Chia bốn máy (Recommended)" - DEC-576.
+- "Cảnh báo" (item M): "lưu vào cyberos đầy đủ, tôi sẽ chuyển nó về private sau" - DEC-577.
 
-No other question before the Gate 1 question. The Gate 1 question says that the constitution changes, from v0.16 to v0.17, and Stephen adopts v0.17 with it (C-31). It shows the one changed sentence of C-32, old and new. Old: "The specification keeps two terms of the product outside a GOD act: the entitlement (D-070) and the cancel of a pending owner recovery (v0.16; DEC-427, DEC-429; D-082 of baseline v0.11)." New: "The specification keeps three terms of the product outside a GOD act: the entitlement (D-070), the cancel of a pending owner recovery (v0.16; DEC-427, DEC-429; D-082 of baseline v0.11) and the send of an improvement note (v0.17; DEC-578; D-082 of the next baseline delta)." It also says that item K follows the code (KO-7, KO-8) and changes no behaviour. It also says in plain words the residual of item C: a program that can read a note can copy its text out, with either answer of Q2; the answer decides only who presses send and whom the record names.
+No other question before the Gate 1 question. The Gate 1 question says that the constitution changes, from v0.16 to v0.17, and Stephen adopts v0.17 with it (C-31). It shows the one changed sentence of C-32, old and new. Old: "The specification keeps two terms of the product outside a GOD act: the entitlement (D-070) and the cancel of a pending owner recovery (v0.16; DEC-427, DEC-429; D-082 of baseline v0.11)." New: "The specification keeps three terms of the product outside a GOD act: the entitlement (D-070), the cancel of a pending owner recovery (v0.16; DEC-427, DEC-429; D-082 of baseline v0.11) and the send of an improvement note (v0.17; DEC-578; D-082 of the next baseline delta)." It also says that item K follows the code (KO-7, KO-8) and changes no behaviour. For item M it says in plain words: Stephen's words; the analyst's rule that the alert reads, writes and uploads nothing while cyberos is public; that this means no alert until cyberos is private; and that cyberos must be private before the GOD grant. It also says in plain words the residual of item C: a program that can read a note can copy its text out, with either answer of Q2; the answer decides only who presses send and whom the record names.
 
 ## 6. Items reviewed and not included
 
@@ -258,7 +285,7 @@ No other question before the Gate 1 question. The Gate 1 question says that the 
 1. Done: v0.42 is merged into this branch, item V is written and the DEC and PRG numbers are final.
 2. An independent review of the candidate to 0 high, 0 medium and 0 low.
 3. The Gate 1 question to Stephen, naming the package commit.
-4. Build after Gate 1: B1 and B2 (the act triggers, request_state, one function for the superseded check; a migration), C and C2 (the approval route, `send_notes` and its refusal code, declared outside the act; a migration), E (raise_request; a migration), F (the statement line for the three codes and the comment), H (the switch-on record, its one-time fill and the per-person advance in the notice job; a migration). J1 and J3 are built on the T-CH01-05 branch. INST-1 is built in batch 2 now, because REQ-INST-03 already asks for it.
+4. Build after Gate 1: B1 and B2 (the act triggers, request_state, one function for the superseded check; a migration), C and C2 (the approval route, `send_notes` and its refusal code, declared outside the act; a migration), E (raise_request; a migration), F (the statement line for the three codes and the comment), H (the switch-on record, its one-time fill and the per-person advance in the notice job; a migration). J1 and J3 are built on the T-CH01-05 branch. M: `org_alert.py` reads the visibility of its repository first and fails closed, with its tests (brief of the analyst); the workflow text follows it. L needs no build after Gate 1: the workflow change is Stephen's commit in the first pull request after the rename. INST-1 is built in batch 2 now, because REQ-INST-03 already asks for it.
 
 ## 8. Review history
 
@@ -269,3 +296,4 @@ No other question before the Gate 1 question. The Gate 1 question says that the 
 - Candidate 6: the two wording notes of the second review of T-CH01-05 and two more points. ADR-017 point 6: the rule of a client name (a letter or a digit; no control, invisible or direction character); `readonly-checks.mjs` reads the private schema too; `state` is printable ASCII only (RFC 6749 appendix A.5), so the 8 KB figure is true. ADR-017 point 7: a service identity of purpose `job` sees no tool, also while it holds GOD.
 - Candidate 7: the delta review of candidate 6 found 0 high, 1 medium and 4 low in the package. L-1: "(the stale case above)" in REQ-INB-03. L-2: ADR-017 point 7 names the approval of a GOD act, not the act, as having no tool (the build declares two act tools). L-3: the 4 KB and 8 KB sentence of point 6 is split. V-1 and L-4 are in the script of item V, outside the branch.
 - Candidate 8: the records branch merged (a13cecb8e, with revision v0.42 and pull request 736), so the DEC and PRG numbers are final (DEC-573 to DEC-575, DEC-578, PRG-4777) and item V is written. Stephen chose form (b) for item C2 (DEC-578), applied as written in the form; the constitution goes to v0.17. Item K added: KO-7 and the approved-text part of KO-8 of the audit of SDD-KITOFF-01, each checked against the code. Not reviewed yet.
+- Candidate 9: the records branch merged again (72f04698b: the rename read back). Items L and M added: they close spec-debt-DEC-576 (ADR-007 Decision 3, plan section 31 "Required workflows" item 1, T-MERGE01-15) and spec-debt-DEC-577 (T-MERGE01-20, plan section 31 item 3), by the coordinator's decision that v0.43 is the next revision. No migration number of an open branch is in a text. Not reviewed yet.
