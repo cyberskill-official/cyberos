@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-562)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-563)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 358 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 230 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 359 quy tắc, 6 bảo mật, 155 ghi nhận, 43 kỹ thuật nội bộ. 231 mục còn hiệu lực, 205 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (100 mục)
 
@@ -1985,7 +1985,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Bạn hỏi hồ sơ có cần đổi tên hoặc sắp xếp lại để mở rộng không.
-- Đã quyết: Dọn một lần ở bản đóng băng, chỉ bằng cách lưu trữ và thêm, không viết lại lịch sử, không đổi tên. Mục đã đóng chuyển vào lưu trữ. Khi phát hành, nhánh làm việc thành nhánh mặc định.
+- Đã quyết: Dọn một lần ở bản đóng băng, chỉ bằng cách lưu trữ và thêm, không viết lại lịch sử, không đổi tên. Mục đã đóng chuyển vào lưu trữ. Khi phát hành, nhánh làm việc thành nhánh mặc định. DEC-563 sửa một điểm: hiến chương chuyển ra thư mục chung ngay, bằng bản sửa đổi v0.42, không chờ sau bản phát hành.
 - Nếu muốn đổi: Sắp xếp lại toàn bộ hồ sơ ngay. Lợi: gọn sớm hơn. Hại: rủi ro làm hỏng liên kết và dấu vết kiểm toán.
 
 ### DEC-308 - Quy tắc duyệt theo số người trong dự án
@@ -2592,7 +2592,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Cần rõ "làm xong SDD" (DEC-359) gồm những gì.
-- Đã quyết: Xong SDD nghĩa là các gói của v0.26 và sáu gói nền tảng của v0.27 đều được nghiệm thu, mỗi gói một lần. CHAT vẫn bắt đầu sau đó. Bản EVOLVE sau v0.27 không nằm trong phạm vi này.
+- Đã quyết: Xong SDD nghĩa là các gói của v0.26 và sáu gói nền tảng của v0.27 đều được nghiệm thu, mỗi gói một lần. CHAT vẫn bắt đầu sau đó. Bản EVOLVE sau v0.27 không nằm trong phạm vi này. DEC-563 thêm vào phạm vi: bản sửa đổi chuyển hiến chương ra thư mục chung và việc xây của nó.
 - Nếu muốn đổi: Chỉ tính v0.26 là xong SDD. Lợi: bắt đầu CHAT sớm hơn. Hại: các phần nền tảng (agent, bản quyền module) chưa xong khi mở module mới.
 
 ### DEC-408 - Sửa hết lỗi nhỏ trước khi đưa ra nghiệm thu
@@ -3689,6 +3689,15 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Ngày 24/12, lúc 11:22, bạn duyệt Gate 1 trên commit 4458ad526 (chế độ một người), nên spec v0.50 và tasks v0.55 có hiệu lực. Khi câu trả lời bị mất và lần đầu đã được ghi, lần gửi lại không nhận được bí mật: chương trình tạo mã mới, hoặc màn hình bảo người dùng lấy mã mới, hoặc màn hình tự duyệt lại một lần với yêu cầu mới. Không có việc xây; ba mục mở liên quan được đóng.
 - Rủi ro: ai mất câu trả lời thì phải lấy mã mới hoặc ghép lại; kẻ đoán mã ghép từ một địa chỉ không bị làm chậm, chỉ độ dài của mã bảo vệ; số PRG và DEC của nhánh này còn tạm cho đến khi nhánh được gộp.
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-563 - Quy tắc chung thuộc CyberOS, chuyển hiến chương ngay
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (việc chuyển chờ bản sửa đổi v0.42 và Gate 1 của nó)
+- Chuyện gì: Mỗi module (SDD, EVOLVE, CHAT) có thể bật hoặc tắt riêng, nhưng hiến chương CyberOS, nơi giữ quy tắc chung, đang nằm trong thư mục của SDD. Ngày 24/12, lúc 11:22, bạn chọn "Cấp CyberOS, chuyển ngay", không phải phương án được đề xuất (chuyển sau bản phát hành đầu).
+- Đã quyết: Quy tắc áp dụng cho mọi module thuộc CyberOS; quy tắc của một module thuộc module đó. Hiến chương chuyển ra một thư mục chung ngay, trước khi SDD xong, bằng bản sửa đổi v0.42 và một Gate 1 riêng. Cách chia, theo tin nhắn trước đó gửi bạn (không nằm trong câu hỏi): mọi module dùng hiến chương và phần lõi; cách viết, duyệt và nghiệm thu đặc tả thuộc SDD; vòng kiểm tra và sửa thuộc EVOLVE; tin nhắn thuộc CHAT; quy tắc cho mọi repo của công ty thuộc repo .github. Quyết định này sửa DEC-307 (thư mục riêng chỉ sau bản phát hành) và mở rộng phạm vi "xong SDD" của DEC-407.
+- Rủi ro: SDD xong chậm hơn; việc chuyển phải sửa các công cụ kiểm tra và bộ kit.
+- Nếu muốn đổi: Chuyển sau bản phát hành đầu. Lợi: SDD không chậm lại. Hại: hiến chương nằm trong thư mục SDD lâu hơn, và EVOLVE, CHAT có thể bắt đầu trước khi chuyển.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
