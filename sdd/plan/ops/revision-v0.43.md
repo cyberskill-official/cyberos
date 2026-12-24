@@ -2,8 +2,8 @@
 id: REV-SDD-043
 title: Revision v0.43 - change manifest (the texts that the remaining SDD work needs before its Gate 2s)
 date: 2026-12-24
-status: draft, candidate 0 (the items that need no answer; items B1 and C wait for Stephen's answers to Q1 and Q2 of section 5). The PRG and DEC numbers of this branch are provisional until it merges.
-derives_from: the state audits of SDD-INST-01 (INST-2) and of T-AGT01-04 (AGT-1) at a2ec7c9e7; the review of batch 1b (the send of a note with a paired credential); open items inbox-constitution-path (PRG-4771, revision v0.42 branch), god-key-invalid-send (PRG-4219), mod01-publish-event-grant (PRG-2705), ent01-row-trigger-writer (PRG-3728), god02-mod01-merge-point (PRG-2688)
+status: draft, candidate 1 (every item written except V; items B1 and C follow Stephen's answers DEC-571 and DEC-572). Item V and the renumbering wait for the merge of v0.42. The PRG and DEC numbers of this branch are provisional until it merges.
+derives_from: Stephen's answers DEC-571 to DEC-573 (2026-12-24 17:56 +07); the state audits of SDD-INST-01 (INST-2) and of T-AGT01-04 (AGT-1) at a2ec7c9e7; the review of batch 1b (the send of a note with a paired credential); open items inbox-constitution-path (PRG-4771, revision v0.42 branch), god-key-invalid-send (PRG-4219), mod01-publish-event-grant (PRG-2705), ent01-row-trigger-writer (PRG-3728), god02-mod01-merge-point (PRG-2688)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v043-2026-12-24
 ---
@@ -23,9 +23,9 @@ Each "Old" text is quoted from the approved texts at a2ec7c9e7. The code named i
 | # | Item | Text change? | Build |
 |---|---|---|---|
 | A | The three setup cases and a setup that stopped (INST-2; with INST-1) | Yes: plan section 28 | INST-1 refusal (batch 2 of the lows plan, in work) |
-| B1 | What an act-kind request reads when its act is done after a decline (AGT-1, scenario 1) | Yes, after Q1: REQ-INB-03, AC-INB-01, ADR-019 point 3 | The act triggers, or request_json (after Gate 1) |
+| B1 | What an act-kind request reads when its act is done after a decline (AGT-1, scenario 1) | Yes (DEC-571): REQ-INB-03, AC-INB-01, ADR-019 point 3 | The act triggers, or request_json (after Gate 1) |
 | B2 | A gate request whose subject can no longer be approved (AGT-1, scenario 2) | Yes: REQ-INB-03, ADR-019 point 3 | request_state reads it stale (after Gate 1) |
-| C | Who sends an improvement note (the paired credential) | Yes, after Q2: REQ-CH-06 or REQ-NOTE-02 | Depends on the answer |
+| C | Who sends an improvement note (the paired credential) | Yes (DEC-572): REQ-CH-06, REQ-NOTE-02, ADR-017 point 4 | send_notes and its route refuse a bearer (after Gate 1) |
 | D | The core writer kind row trigger (ent01-row-trigger-writer) | No: ADR-014 points 1 and 4 already name it (revision v0.30) | None; the item closes with evidence |
 | E | The constitution's path in the inbox (inbox-constitution-path) | Yes: ADR-019 point 2 | raise_request marks both paths (after Gate 1 and after v0.42) |
 | F | A GOD act that sets aside `sdd:key_invalid` (god-key-invalid-send) | Yes: REQ-KEY-06, ADR-010 point 4 | The statement of the risks names the effect (a code low) |
@@ -46,11 +46,18 @@ Text:
 
 The spec is not changed: REQ-INST-03 already asks that the undo returns the tree taken before setup, which the refusal keeps true.
 
-### B1. A request after a later act (waits for Q1)
+### B1. A request after a later act (DEC-571)
 
-Problem (AGT-1, scenario 1). For the kinds `gate1`, `gate2`, `acceptance` and `god_act`, the act's own trigger closes the request only while it is `pending`. The person that the rule names can decline the request in the inbox and later do the act on the gate's or the act's own screen. The request then reads `declined` for all time, while the act's own record says that it was done. ADR-019 point 3 says that the act's own record is the grant, so two records of one subject disagree. The texts say nothing of this order.
+Problem (AGT-1, scenario 1). For the kinds `gate1`, `gate2`, `acceptance` and `god_act`, the act's own trigger closes the request only while it is `pending`. The person that the rule names can decline the request in the inbox and later do the act on the gate's or the act's own screen. The request then reads `declined` for all time, while the act's own record says that it was done. ADR-019 point 3 says that the act's own record is the grant, so two records of one subject disagree. The texts said nothing of this order.
 
-Text: written after Stephen answers Q1 (section 5). Option A: the act's trigger also closes a `declined` request of an act kind as `granted` when the act's record comes; the decline record stays. Option B: the request stays `declined`, and the request's answer and the inbox show the act's own state beside it.
+Answer. Stephen chose "Chuyển thành "đã duyệt" (Recommended)" (DEC-571): the request follows the real outcome, and the history keeps the decline.
+
+Text:
+- spec REQ-INB-03, after the sentence of item B2. New: "(Revision v0.43, DEC-571) A request of kind `gate1`, `gate2`, `acceptance` or `god_act` that was declined, or that became stale, follows its act: when the gate's approval or acceptance, or the applied GOD act, is recorded later for the same subject, the request becomes granted. Its decline record stays, as every decline record does, so the history shows both. A withdrawn request does not change, and a GOD act that is cancelled after a decline leaves the request declined."
+- spec AC-INB-01. Old: "The person the rule names can decline a gate, acceptance or GOD act request with a decline record, no verdict being written;" New: the same, then "(SPEC v0.51, DEC-571) when that person approves or accepts the same subject later on the gate's own screen, or the GOD act is applied later, the request reads granted and the decline record is unchanged;"
+- ADR-019 point 3. Old: "a cancelled GOD act makes it `declined`." New: the same, then "(Revision v0.43, DEC-571) The same triggers also close a request of these kinds that is `declined` or `stale` when the act's own record for the same subject comes (the subject digest of point 3 matches): an approval, an acceptance or an applied GOD act makes it `granted`, and `closed_at` takes the time of that record. The decline record stays, append-only; `request_json` gives the request's state and, when a decline record exists, that record too. A cancelled GOD act does not change a declined request, and a withdrawn request never changes."
+
+The analyst's choices inside the answer: a stale request of the same subject follows its act too, because a GOD act can approve a superseded revision (item B2) and the answer says the request follows the real outcome; a withdrawn request stays withdrawn, because its raiser ended it and no party is waiting on it; a cancelled GOD act after a decline changes nothing, because a cancellation is not an outcome that grants.
 
 ### B2. A gate request whose subject can no longer be approved
 
@@ -60,13 +67,21 @@ Text:
 - spec REQ-INB-03. Old: "a request whose subject changed is shown as stale and cannot be granted, and its raiser raises a new one." New: the same sentence, then "(Revision v0.43) A request of kind `gate1`, `gate2` or `acceptance` is also stale when the gate's own rule refuses its subject because a newer approved revision exists that the subject does not build on (`sdd:revision_superseded`). It then leaves the waiting list of the inbox and the waiting count of the email notices."
 - ADR-019 point 3. Old: "(ADR-016's `god_canonical_json`)." New: the same, then "(Revision v0.43) `request_state` also reads a pending `gate1`, `gate2` or `acceptance` request stale while the gate's own function would refuse its subject with `sdd:revision_superseded`; it reads this through the same function that the gate's guard calls, so the two cannot disagree (DEC-248 clause 2)."
 
-A GOD act can set aside `sdd:revision_superseded` and approve such a revision. Then the act is done after the request went stale; that is the case of item B1, and Q1's answer governs it.
+A GOD act can set aside `sdd:revision_superseded` and approve such a revision. Then the act is done after the request went stale, and item B1 makes the request granted.
 
-### C. Who sends an improvement note (waits for Q2)
+### C. Who sends an improvement note (DEC-572)
 
-Problem. A paired credential (REQ-CH-03) has the person's rights. REQ-CH-06 has a closed list of the acts that need the person's signed-in session, and the send of an improvement note is not in it. So a program that holds a member's paired credential previews and sends a note, and the record says that the member sent it. Against that: the matrix row "only a person sends, after the preview" (spec line 94), REQ-NOTE-02 and R-60. The review of batch 1b found no text that settles it.
+Problem. A paired credential (REQ-CH-03) has the person's rights. REQ-CH-06 has a closed list of the acts that need the person's signed-in session, and the send of an improvement note was not in it. So a program that holds a member's paired credential previews and sends a note, and the record says that the member sent it. Against that: the matrix row "only a person sends, after the preview" (spec line 94), REQ-NOTE-02 and R-60. The review of batch 1b found no text that settled it.
 
-Text: written after Stephen answers Q2. Option A: the send is added to the closed list of REQ-CH-06; the preview stays open to the paired credential. Option B: REQ-NOTE-02 and the matrix row say that the send by a paired credential is the person's send, and the record names the channel.
+Answer. Stephen chose "Chỉ người đã đăng nhập (Recommended)" (DEC-572): an agent still writes and previews, and the person presses send on the web page.
+
+Text:
+- spec REQ-CH-06. Old: "Their routes are approval routes. In this requirement, an approval route is a route that refuses any bearer, also the credential of an agent that REQ-GOD-02 accepts on other routes." New: the same, then "(P; revision v0.43, DEC-572) The send of improvement notes (REQ-NOTE-02; the writing method of `/api/v1/notes/send` and the function `send_notes`) is session-only as well, so it joins this list as its eleventh act. A paired credential and an agent account's credential still write and edit a note and read its preview (the tools `note_write`, `note_edit`, `note_preview` and `notes_list`); only the person's signed-in browser session sends it, after a preview that the person sees there."
+- spec REQ-NOTE-02. Old: "Nothing is sent in the background. A send a person starts after a preview is neither telemetry nor CyberSkill access." New: the same, then "(P; revision v0.43, DEC-572) The person sends in their own signed-in browser session; the send refuses a paired credential and an agent account's credential (REQ-CH-06), which still write and preview notes."
+- ADR-017 point 4. Old: "designating a project's evidence reviewer and turning "Require full separation" on or off. When a marked path" New: "designating a project's evidence reviewer and turning "Require full separation" on or off, and, by revision v0.43 (DEC-572), the send of improvement notes (`POST /api/v1/notes/send`). When a marked path"
+- ADR-017 point 4. Old: "`designate_evidence_reviewer` and `set_full_separation`) stay granted" New: "`designate_evidence_reviewer` and `set_full_separation`; and, by revision v0.43, `send_notes`) stay granted"
+
+Build after Gate 1: the declaration marks `POST /api/v1/notes/send` as an approval route, so `_lib.ts` refuses any bearer with `approval_needs_session`, and `send_notes` refuses a channel other than `session` with the same code, as the functions of the list do. The tools of point 3 already declare no send tool (the 1b branch, modules.ts: "No tool sends a note"). Tests: a paired credential and an agent's credential get 403 `approval_needs_session` on the send and 200 on the preview.
 
 ### D. The core writer kind row trigger
 
@@ -143,7 +158,7 @@ After v0.42 merges into this branch: spec 0.50 to 0.51 (the header, the paragrap
 | sdd/plan/plan.md | A, J, V |
 | sdd/specs/sdd-first-gui/spec.md | B1, B2, C, F, H, J, V |
 | sdd/plan/adr/ADR-019-agent-account-inbox-runner.md | B1, B2, E |
-| sdd/plan/adr/ADR-017-access-channels.md | J |
+| sdd/plan/adr/ADR-017-access-channels.md | C, J |
 | sdd/plan/adr/ADR-010-provider-keys.md | F |
 | sdd/plan/adr/ADR-012-turn-notices.md | H |
 | sdd/plan/adr/ADR-014-module-declaration-and-switch.md | H |
@@ -164,7 +179,13 @@ After v0.42 merges into this branch: spec 0.50 to 0.51 (the header, the paragrap
 
 ## 5. Questions for Stephen
 
-The questions are in the coordinator's hands (scratchpad/v043-questions.md), asked with the approval of v0.42. Q1 governs item B1 and Q2 item C. Q3 (the place of the organization alert) and Q4 (whether DEC-464 still covers staging pushes) need no text in this revision; their answers become decision rows.
+Asked by the coordinator with the approval of v0.42 (AskUserQuestion of 2026-12-24, shown 17:50 and answered 17:56 +07; verbatim in sdd/records/evidence/stephen-questions-2026-12-24.md on the records branch):
+- Q1 (item B1): "Chuyển thành "đã duyệt" (Recommended)" - DEC-571.
+- Q2 (item C): "Chỉ người đã đăng nhập (Recommended)" - DEC-572.
+- Q4 (staging pushes): "Còn hiệu lực tới hết SDD (Recommended)" - DEC-573. No text in this revision.
+- Q3 (the place of the organization alert): no answer in the result. It stays open and holds no text of this revision.
+
+No other question before the Gate 1 question.
 
 ## 6. Items reviewed and not included
 
@@ -180,10 +201,10 @@ The questions are in the coordinator's hands (scratchpad/v043-questions.md), ask
 
 ## 7. Path to governing and the build work (ordered, no dates; DEC-359)
 
-1. Stephen answers Q1 to Q4; the texts of B1 and C are written; v0.42 merges into this branch and item V is written.
+1. v0.42 merges into this branch; item V is written; the PRG and DEC numbers are renumbered.
 2. An independent review of the candidate to 0 high, 0 medium and 0 low.
 3. The Gate 1 question to Stephen, naming the package commit.
-4. Build after Gate 1: B1 and B2 (the act triggers, request_state, one function for the superseded check; a migration), C (by the answer), E (raise_request; a migration), F (the statement line for `sdd:key_invalid`), H (the notice job). INST-1 is built in batch 2 now, because REQ-INST-03 already asks for it.
+4. Build after Gate 1: B1 and B2 (the act triggers, request_state, one function for the superseded check; a migration), C (the approval route and `send_notes`; a migration), E (raise_request; a migration), F (the statement line for `sdd:key_invalid`), H (the notice job). INST-1 is built in batch 2 now, because REQ-INST-03 already asks for it.
 
 ## 8. Review history
 
