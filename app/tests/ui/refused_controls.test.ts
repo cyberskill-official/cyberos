@@ -230,8 +230,9 @@ describe("the session ended (401): the page is not read again, because the sign-
     for (const status of [400, 403, 404, 409, 412, 422, 500, 503]) for (const ended of [undefined, ENDED_TEXT_KEPT, ENDED_FILE_AGAIN, ENDED_KEY_AGAIN, ENDED_RELOAD]) {
       expect(said(status, ended), String(status)).toBe(said(status)); expect(said(status, ended)).not.toMatch(PROMISE);
     }
-    for (const ended of [ENDED_TEXT_KEPT, ENDED_FILE_AGAIN]) { expect(said(401, ended)).toContain("What you typed stays here."); expect(said(401, ended)).toContain("In the application for macOS or iOS, copy your text, then reload this page"); }
+    for (const ended of [ENDED_TEXT_KEPT, ENDED_FILE_AGAIN]) { expect(said(401, ended)).toContain("What you typed stays here."); expect(said(401, ended)).toContain("In the application for macOS or iOS, copy your text, then open another page and sign in again."); }
     for (const ended of [ENDED_KEY_AGAIN, ENDED_RELOAD]) expect(said(401, ended)).not.toMatch(PROMISE);
+    expect(said(401, ENDED_RELOAD)).toContain("reload this page or open it again");
   });
   for (const [label, make, sets] of CONTROLS.filter((c, i) => CONTROLS.findIndex((x) => x[0] === c[0]) === i)) it(`${label}: no read, and a promise only where the text stays`, async () => {
     ended(); await ready(label, make, sets); const values = () => page(make).filter((e) => e.type === "textarea" || (e.type === "input" && !["checkbox", "file", "password"].includes(String(e.props.type)))).map((e) => e.props.value); const before = values();

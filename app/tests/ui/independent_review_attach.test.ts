@@ -100,4 +100,19 @@ describe("a file already bound by another upload is refused by the form (REQ-TEA
     expect(alertText(render())).toContain("Report not attached: Session ended; sign in again in another tab, then choose the file again. What you typed stays here."); expect(alertText(render())).not.toContain("press the button");
     expect(box.value).toBe(""); expect(report()).toEqual({ state: "none" });
   });
+  const staged = () => {
+    api.mockResolvedValueOnce({ ok: true, status: 200, data: { status: "staged", upload_id: "u1", upload_url: "https://storage.example.test/u1", mime: "text/plain" } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 200 })));
+  };
+  it("the session ended at the bind step: the alert says to choose the file again", async () => {
+    staged(); api.mockResolvedValueOnce({ ok: false, status: 401, data: { error: "UNAUTHENTICATED", message: "session ended; sign in again" } });
+    expect((await pick("synthetic report\n")).value).toBe(""); expect(alertText(render())).toContain("then choose the file again.");
+  });
+  it("a normal upload keeps its file in the input; after the review is recorded the input is a new, empty one", async () => {
+    staged(); api.mockResolvedValueOnce({ ok: true, status: 200, data: {} });
+    expect((await pick("synthetic report\n")).value).toBe("report.txt"); expect(report()).toMatchObject({ state: "bound", uploadId: "u1" });
+    const key = () => elements(render()).find((e) => e.type === "input" && e.props.type === "file")!.key; const before = key();
+    api.mockResolvedValueOnce({ ok: true, status: 201, data: {} }); (recordButton(render()).props.onClick as () => void)();
+    await vi.waitFor(() => expect(statusText(render())).toBe("Independent review recorded.")); expect(key()).not.toBe(before); expect(report()).toEqual({ state: "none" });
+  });
 });

@@ -43,7 +43,11 @@ const client = () => ({ rpc: async (fn: string, args: Record<string, unknown>) =
   catch (e) { return { data: null, error: { message: (e as Error).message } }; }
 } }) as unknown as SupabaseClient;
 const project_ = (reg: VersionRegistry = REG) => projectRevision(client(), rev.revision_id, { adapter: "speckit", requestId: randomUUID() }, U.demo, reg);
-const dry = (toVersion: string, actor = U.stephen, reg = REG) => dryRunMigration(client(), project, { adapter: "speckit", toVersion, requestId: randomUUID() }, actor, reg);
+const dry = async (toVersion: string, actor = U.stephen, reg = REG) => {
+  const r = await dryRunMigration(client(), project, { adapter: "speckit", toVersion, requestId: randomUUID() }, actor, reg);
+  if (!("report" in r)) throw new Error("a new request id got a stored answer");
+  return r;
+};
 const apply = (toVersion: string, reportSha256: string, reg = REG) => applyMigration(client(), project, { adapter: "speckit", toVersion, reportSha256, requestId: randomUUID() }, U.stephen, reg);
 const rollback = (reg = REG) => rollbackMigration(client(), project, { adapter: "speckit", requestId: randomUUID() }, U.stephen, reg);
 const cfg = () => rpc("adapter_config", [project, "speckit"]);
@@ -214,8 +218,8 @@ describe("a dry-run to the version that the project is pinned to (review of 98e1
     const pin = (await cfg()).adapter_version as string; const to = pin === "0.1.0" ? "0.2.0" : "0.1.0";
     const body = { adapter: "speckit", toVersion: to, requestId: randomUUID() }; const first = await dryRunMigration(client(), project, body, U.stephen, REG);
     await apply(to, first.report_sha256);
-    await expect(dry(to)).rejects.toMatchObject({ code: "STALE", reason: "sdd:adapter_pinned", message: expect.stringMatching(/ Detail: the project is already pinned to speckit version /) });
+    await expect(dry(to)).rejects.toMatchObject({ code: "STALE", reason: "sdd:adapter_pinned", message: `[sdd:adapter_pinned] The project is already pinned to speckit version ${to}, so there is nothing to migrate; reload the page` });
     expect(pageStateMoved({ status: 412, data: { reason: "sdd:adapter_pinned" } })).toBe(true);
-    expect(await dryRunMigration(client(), project, body, U.stephen, REG)).toMatchObject({ status: "dry_run", migration_id: first.migration_id, report_sha256: first.report_sha256 });
+    expect(await dryRunMigration(client(), project, body, U.stephen, REG)).toEqual(Object.fromEntries(Object.entries(first).filter(([k]) => k !== "report")));   // no report that differs from its fingerprint
   });
 });

@@ -3,6 +3,7 @@
 // already gone and focus lands on the message, not on the body when the next poll removes the button (M-4); and a React submit event
 // yields its submitter, never the form (L-6). Focus staying where the person moved during a slow action (L-8) is asserted in the J-04
 // smoke against the real hook.
+import { ENDED_RELOAD, refusal } from "@/ui/refusal";
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -39,6 +40,11 @@ describe("M-4: Cancel request re-reads the job and applies it before announcing"
     const call = async (url: string): Promise<Resp> => url.endsWith("/cancel") ? { ok: false, status: 412, data: { error: "STALE", message: "the job already finished" } } : ok(job("completed"));
     await cancelRequest("j1", { call, cancel: (id) => call(`/api/v1/inference/jobs/${id}/cancel`), ...s });
     expect(s.log).toEqual(["job completed", "fail"]);
+  });
+  it("the session ended: the refusal asks for a reload and names no button, because the next poll removes the button", async () => {
+    const ended = { ok: false, status: 401, data: { error: "UNAUTHENTICATED", message: "session ended; sign in again" } }; const said: unknown[] = [];
+    await cancelRequest("j1", { call: async () => ended, cancel: async () => ended, ...screen(asleep), fail: (m) => { said.push(m); } });
+    expect(said).toEqual([refusal(ended, "Not cancelled: ", "", { ended: ENDED_RELOAD })]);
   });
 });
 

@@ -113,8 +113,8 @@ export async function cancelRequest(jobId: string, d: { call: (url: string, body
   const r = await d.cancel(jobId);
   const j = readAnswer(await d.call(`/api/v1/inference/jobs/${jobId}`));
   if (j?.ok) { const v = j.data as JobView; d.setJob((cur) => nextJob(cur, v)); } else if (r?.ok) d.setJob(asCancelled);
-  // after a cut answer the read above can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)
-  if (r?.ok) d.say("Request cancelled."); else d.fail(resultUnknown(r) ? RESULT_UNKNOWN_RELOAD : refusal(r, "Not cancelled: ", "", { ended: ENDED_TEXT_KEPT }));
+  // after a cut answer or a 401 a read of the job can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)
+  if (r?.ok) d.say("Request cancelled."); else d.fail(resultUnknown(r) ? RESULT_UNKNOWN_RELOAD : refusal(r, "Not cancelled: ", "", { ended: ENDED_RELOAD }));
 }
 
 /** The conversation's request in flight as the page read it (REC-AUDIT-005 db-discovery-ai-2#1, db-discovery-ai-3#0): followed and

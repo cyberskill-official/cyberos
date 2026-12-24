@@ -29,6 +29,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
   const act = useAction({ lead: "Not recorded: ", ended: ENDED_TEXT_KEPT }); const { busy, s: status } = act;
   const [reviewerKind, setReviewerKind] = useState<(typeof REVIEWER_KINDS)[number]>("agent");
   const [identity, setIdentity] = useState(""); const [examined, setExamined] = useState(""); const [report, setReport] = useState<Report>({ state: "none" });
+  const [recorded, setRecorded] = useState(0);   // the key of the file input: a new, empty input after each recorded review, so the same file can be chosen again
 
   // Stage → upload → bind, as SubmitForm attaches evidence: the digest computed here, the bytes put straight to the private bucket
   // through the signed URL, the server verifying them before binding them to the project.
@@ -59,7 +60,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
     finally { if (!bound) box.value = ""; }
   });
   const record = () => act.run({ url: `/api/v1/${kind === "revision" ? "revisions" : "submissions"}/${subjectId}/independent-reviews`, key: "independent-review", body: { subjectSha256: subjectSha, reviewerKind, identity, examined, uploadId: report.state === "bound" ? report.uploadId : null } },
-    "Independent review recorded.", { onOk: () => { setIdentity(""); setExamined(""); setReport({ state: "none" }); } });
+    "Independent review recorded.", { onOk: () => { setIdentity(""); setExamined(""); setReport({ state: "none" }); setRecorded((n) => n + 1); } });
 
   // The review bundle (DEC-314, Q7; ADR-013 point 7): only this exact subject, its digest and the package's count, to hand the reviewer.
   const download = () => act.guard(async () => {
@@ -80,7 +81,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
           <option value="agent">an agent</option><option value="person">a person</option></select></label>{" "}
           <input aria-label="Reviewer identity" value={identity} onChange={(e) => setIdentity(e.target.value)} maxLength={IDENTITY_MAX} placeholder="Who reviewed (an agent's name and version, or a person's name)" className="app-w-md" /></p>
         <p><label>What was examined<br /><textarea value={examined} onChange={(e) => setExamined(e.target.value)} maxLength={EXAMINED_MAX} rows={2} className="app-w-md" /></label></p>
-        <p><label>Report (uploaded and bound to this project){" "}<input type="file" disabled={busy} onChange={(e) => void attach(e.target)} /></label>{" "}
+        <p><label>Report (uploaded and bound to this project){" "}<input key={recorded} type="file" disabled={busy} onChange={(e) => void attach(e.target)} /></label>{" "}
           {report.state === "uploading" && <small>uploading…</small>}
           {report.state === "bound" && <><small>bound ({report.size} bytes)</small> {sha(report.sha256, "report fingerprint")}</>}</p>
         {/* the subject's fingerprint, compared with the review bundle's, is a shown value (REQ-UI-05 (4), AC-70) */}

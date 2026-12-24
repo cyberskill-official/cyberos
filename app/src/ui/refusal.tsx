@@ -65,13 +65,13 @@ export const RESULT_UNKNOWN_RELOAD = "The server's answer did not arrive in full
 
 /** What to do after a refusal whose session ended (401), where the screen can say more than the default. The default makes no promise, and
  *  it is true on each screen, also in the application for macOS and iOS. A caller gives one of these with the option `ended`. */
-const TEXT_STAYS = " What you typed stays here. In the application for macOS or iOS, copy your text, then reload this page or open another page, and sign in again";
+const TEXT_STAYS = " What you typed stays here. In the application for macOS or iOS, copy your text, then open another page and sign in again";
 /** Only for a caller that keeps the typed text and does not read the page again on a 401 (outcomes.ts pageStateMoved). */
 export const ENDED_TEXT_KEPT = `sign in again in another tab, then press the button again.${TEXT_STAYS}`;
 /** An upload starts when the person chooses a file, so there is no button. The other fields of the form keep their text. */
 export const ENDED_FILE_AGAIN = `sign in again in another tab, then choose the file again.${TEXT_STAYS}`;
 /** No control starts the work again: only a new read of the page shows its state. */
-export const ENDED_RELOAD = "copy the text that you typed and want to keep, reload this page and sign in again. The page then shows the current state";
+export const ENDED_RELOAD = "copy the text that you typed and want to keep, reload this page or open it again, and sign in again. The page then shows the current state";
 /** A key field is empty after each send. */
 export const ENDED_KEY_AGAIN = "sign in again, then type the key again, because this screen does not keep it";
 
