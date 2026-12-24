@@ -14,7 +14,7 @@ branch: analyst/revision-v043-2026-12-24
 
 Id REV-SDD-043. Proposed versions: spec v0.51, tasks v0.57, plan v0.53. Revision v0.42 takes tasks to v0.56 and keeps spec v0.50 and plan v0.52; this branch starts from a2ec7c9e7, before v0.42, so the headers, the "Decided for" paragraph, the source table row and the changelog rows are written after v0.42 merges, when this branch merges it (item V).
 
-Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-INST-01 (item A), SDD-AGT-01 (items B1, B2, E), SDD-NOTE-01 and SDD-CH-01 (item C), SDD-KEYS-01 and SDD-GOD-02 (item F), SDD-MOD-01 (item G).
+Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-INST-01 (item A), SDD-AGT-01 (items B1, B2, E), SDD-NOTE-01 and SDD-CH-01 (item C), SDD-KEYS-01 and SDD-GOD-02 (item F), SDD-MOD-01 (items G and H) and SDD-DAY-01 (item H).
 
 Each "Old" text is quoted from the approved texts at a2ec7c9e7. The code named is the code at a2ec7c9e7.
 
@@ -30,6 +30,7 @@ Each "Old" text is quoted from the approved texts at a2ec7c9e7. The code named i
 | E | The constitution's path in the inbox (inbox-constitution-path) | Yes: ADR-019 point 2 | raise_request marks both paths (after Gate 1 and after v0.42) |
 | F | A GOD act that sets aside `sdd:key_invalid` (god-key-invalid-send) | Yes: REQ-KEY-06, ADR-010 point 4 | The statement of the risks names the effect (a code low) |
 | G | `publish_event` is granted to no role (mod01-publish-event-grant) | Yes: T-MOD01-05 | None: 0145_module_events.sql:136 already revokes it |
+| H | The first run after a switch on while the mail settings do not match (notice-residuals-adr012, branch 1a) | Yes: ADR-012 point 3, ADR-014 point 5, REQ-DAY-06 | The notice job (a code low after Gate 1) |
 | V | Versions and headers | Yes, after v0.42 merges | None |
 
 ## 2. The change
@@ -96,6 +97,24 @@ Problem (mod01-publish-event-grant, PRG-2705). T-MOD01-05 says "`read_module_eve
 Text:
 - tasks.md T-MOD01-05. Old: "and `read_module_events` (`[module:stream_not_permitted]`), granted to service_role only, and the `AFTER INSERT OR UPDATE` publishing trigger" New: "and `read_module_events` (`[module:stream_not_permitted]`), granted to service_role only (`publish_event` is granted to no role: only the database's own functions and the publishing trigger call it; tasks v0.57), and the `AFTER INSERT OR UPDATE` publishing trigger"
 
+### H. The first run after a switch on while the mail settings do not match
+
+Problem (notice-residuals-adr012, opened on the branch of batch 1a; the third delta review of T-STATE02-05, P-1). ADR-014 point 5 advances the kept counts on the first run after S switches SDD on, so growth of the time off is not sent later (REQ-MOD-06). ADR-012 point 3 says that a run whose mail settings are not verified, or changed since verification, "records that state and returns without sending". So when the settings do not match at that first run, no count advances. Residual 1: growth that comes later, while SDD is on, is then taken as time off, and the person gets no notice for it (the review's probe: 0 notices at the first working run, against 1 with no switch). Residual 2: a person admitted before the switch and never reached, with the mail verified again between the switch on and the first working run, gets a notice for the time off, because the database keeps only the last verification time.
+
+Reading. REQ-MOD-06 (B): no job does work for the time off, and a notice that would have been sent then is not sent later. REQ-DAY-06 (B): a notice goes when the count is greater than the kept one, and the kept number advances only in the cases it names. The advance at the first run after the switch on is already an exception that REQ-MOD-06 makes to that list (ADR-014 point 5). The fix moves that exception to the first run whatever the mail state. It does not make a new one.
+- REQ-MOD-06 holds: every person admitted before the switch has the growth of the time off taken into the kept count at the first run after the switch on, so no notice for it goes later. A person admitted while SDD was off is not in the advance, and REQ-DAY-06 applies to them, as the 27 cells of the review already show.
+- REQ-DAY-06 holds: the first run comes at the job's next 15-minute slot after the switch on, also with the settings not matching, so only growth between the switch on and that run is taken. That window was already taken before this change. Growth after that run is above the kept count and is sent when the settings match again.
+- ADR-012 point 3's "the first run after verification sends one notice to each person with something waiting" stays true for a first verification. When the mail was not verified before the switch, no notice would have been sent while SDD was off, so the first run with matching settings sends as that point says, and REQ-MOD-06 is not broken by it.
+- The proof that the mail was verified before the switch: the stored verification time is before it, or any person has an `observed_at` before it. A run reaches people only while the settings match, so an observation before the switch proves a match before it, also when a later verification replaced the stored time. This closes residual 2 whenever any person was reached before the switch. It stays open only when the mail was verified before the switch, verified again after it, and no run reached anyone before the switch. In that case nothing that the database keeps proves the first verification.
+
+Text:
+- ADR-012 point 3. Old: "If the mail settings are not verified or have changed since verification (point 5), it records that state and returns without sending." New: the same, then "(Revision v0.43) One step comes before that return: at the first run after S switches SDD on (ADR-014 point 5), when the mail was verified before the switch, the run advances the kept count of each person admitted before the switch to the person's current count, sends nothing and records no sent notice, whatever the state of the mail settings at that run. The mail was verified before the switch when the stored verification time is before it, or when any person has an `observed_at` before it (a run reaches people only while the settings match)."
+- ADR-012 point 3. Old: "The first run after verification sends one notice to each person with something waiting." New: the same, then "(Revision v0.43) That sentence applies to a first verification; after a later verification, a person gets a notice only when the count is greater than the kept one, as at any run. When the mail was not verified before a switch on, the first run with matching settings sends as this point says, because no notice would have been sent while SDD was off."
+- ADR-014 point 5. Old: "the notice job's kept counts advance on its first run after switching on as on any run with no growth, so no notice for the time off is sent later;" New: the same, then "(revision v0.43) the first run does this also while the mail settings do not match their verification, when the mail was verified before the switch (ADR-012 point 3), so growth after that run is sent when the settings match again;"
+- spec REQ-DAY-06. Old: "so neither a suppressed nor any other failed notice loses the growth;" New: "so neither a suppressed nor any other failed notice loses the growth (P, revision v0.43, implementing REQ-MOD-06: the first run after S switches SDD on also advances it, without a send, for each person admitted before the switch, when the mail was verified before the switch, whether or not the mail settings match at that run; ADR-012 point 3);"
+
+No question for Stephen: the text follows from REQ-MOD-06 and REQ-DAY-06, and it narrows nothing that either requires. Build: a code low (notice-first-run-advance in the lows plan), after Gate 1.
+
 ### V. Versions and headers
 
 After v0.42 merges into this branch: spec 0.50 to 0.51 (the header, the paragraph "Decided for SPEC v0.51", one row of the source table); tasks 0.56 to 0.57 (the header, derives_from, one changelog row); plan 0.52 to 0.53 (the header, derives_from).
@@ -105,9 +124,11 @@ After v0.42 merges into this branch: spec 0.50 to 0.51 (the header, the paragrap
 | File | Items |
 |---|---|
 | sdd/plan/plan.md | A, V |
-| sdd/specs/sdd-first-gui/spec.md | B1, B2, C, F, V |
+| sdd/specs/sdd-first-gui/spec.md | B1, B2, C, F, H, V |
 | sdd/plan/adr/ADR-019-agent-account-inbox-runner.md | B1, B2, E |
 | sdd/plan/adr/ADR-010-provider-keys.md | F |
+| sdd/plan/adr/ADR-012-turn-notices.md | H |
+| sdd/plan/adr/ADR-014-module-declaration-and-switch.md | H |
 | sdd/tasks/tasks.md | G, V |
 
 ## 4. The state rule (DEC-248)
@@ -121,6 +142,7 @@ After v0.42 merges into this branch: spec 0.50 to 0.51 (the header, the paragrap
 | E | The constitution mark of a request | (1) the paths are named once |
 | F | A request created by a GOD act on an invalid key | (5) the statement names the outcome before the act |
 | G | None | none |
+| H | The kept count at the first run after a switch on | (3) the advance no longer depends on the mail state; (4) the proof of an earlier verification is read from stored rows |
 
 ## 5. Questions for Stephen
 
@@ -143,7 +165,7 @@ The questions are in the coordinator's hands (scratchpad/v043-questions.md), ask
 1. Stephen answers Q1 to Q4; the texts of B1 and C are written; v0.42 merges into this branch and item V is written.
 2. An independent review of the candidate to 0 high, 0 medium and 0 low.
 3. The Gate 1 question to Stephen, naming the package commit.
-4. Build after Gate 1: B1 and B2 (the act triggers, request_state, one function for the superseded check; a migration), C (by the answer), E (raise_request; a migration), F (the statement line for `sdd:key_invalid`). INST-1 is built in batch 2 now, because REQ-INST-03 already asks for it.
+4. Build after Gate 1: B1 and B2 (the act triggers, request_state, one function for the superseded check; a migration), C (by the answer), E (raise_request; a migration), F (the statement line for `sdd:key_invalid`), H (the notice job). INST-1 is built in batch 2 now, because REQ-INST-03 already asks for it.
 
 ## 8. Review history
 
