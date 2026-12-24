@@ -108,7 +108,7 @@ def hidden_files(root, gone, version=RECORD_VERSION):
     if not hits: return set()
     # ask git again in a scratch work tree that holds only the other .gitignore files. git reads a relative
     # core.excludesFile from the top of the work tree, so the question gets the full path (third review, L-1)
-    own = os.fsdecode(git("-C", top, "config", "--type=path", "--get", "core.excludesFile", good=(0, 1)).stdout).removesuffix("\n")
+    own = os.fsdecode(git("-C", top, "config", "--path", "--get", "core.excludesFile", good=(0, 1)).stdout).removesuffix("\n")
     own = ["-c", f"core.excludesFile={Path(top, own)}"] if own else []
     with tempfile.TemporaryDirectory(prefix="sdd-undo-") as tmp:
         for rel in {(d / ".gitignore").as_posix() for h in hits for d in PurePosixPath(h).parents} - gone:
