@@ -50,3 +50,9 @@ by name, part 1 Ran 16 tests in 1025.863s OK
 by name, part 2 Ran 16 tests in 1512.102s OK
 by name, part 3 Ran 16 tests in 856.916s OK
 The other slices did not run in clone 2: that state ends with the rename, and the change keeps the name impl/first-wave first.
+
+## the two lows of the review of 714ca0d5f, commit a2e3c34a7a5a17c922ff35f97148af539c7fa3d7. A new clone with only refs/remotes/origin/main; slices 0, 17 and 21. The other slices and clone 2 ran at 8323e9125 only
+slice 0 Ran 14 tests in 266.057s OK
+slice 17 Ran 6 tests in 173.279s OK
+slice 21 Ran 5 tests in 151.220s OK
+class WorkingRef by name: Ran 2 tests OK. Without the loop that deletes a stale ref: test_the_copy_holds_no_ref_that_origin_does_not_have FAILED
