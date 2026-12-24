@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { Script } from "node:vm";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { rulesText } from "../../scripts/gitleaks-rules.mjs";
@@ -13,7 +14,7 @@ import { InstallationConfigError, moduleOrigin } from "@/config/installation";
 import { MODULES } from "@/domain/modules";
 import { secretFlags } from "@/domain/noteScan";
 import { ISSUE_ADDRESS_MAX, issueAddress, NOTE_STATES, noteModules, sentText, SENT_TEXT_MAX, type Note, type NotePreview, type NoteSend } from "@/domain/noteText";
-import { fieldsOf, flagWords, isComplete, NOTE_STATE_WORDS, NoteForm, NoteList, PreviewText, SentText, sendWords } from "@/app/notes/NoteForms";
+import { fieldsOf, flagWords, isComplete, NOTE_STATE_WORDS, NoteForm, NoteList, PreviewText, SentText, sendWords, tooManyWords } from "@/app/notes/NoteForms";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -48,6 +49,46 @@ describe("the secret scan", () => {
       expect([s, performance.now() - t < 20_000]).toEqual([s, true]);   // about 2 seconds on an idle machine
     }
   }, 120_000);
+});
+
+describe("no exported rule is slow on a hostile text (review H-1)", () => {
+  // A V8 time limit stops a regular expression that backtracks without end, so a bad rule fails the test and does not hang it.
+  const LIMIT_MS = 15_000; const script = new Script("globalThis.slowScan()"); const g = globalThis as { slowScan?: () => unknown };
+  const stopped = (text: string): boolean => {
+    g.slowScan = () => secretFlags(text);
+    try { script.runInThisContext({ timeout: LIMIT_MS }); return false; } catch (e) { if ((e as { code?: string }).code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e; return true; } finally { delete g.slowScan; }
+  };
+  const CHARACTERS = ["\t", "\n", "\r", ...Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i))];
+  /** The two ends of a line, the space, and one character for each different way that the sets of the rule take a character. */
+  const fillers = (regex: string): string[] => {
+    const sets = [...new Set(regex.match(/\[(?:\\.|[^\]\\])+\]|\\[wd]/g) ?? [])].map((x) => new RegExp(`^${x}$`)); const kinds = new Map<string, string>();
+    for (const c of CHARACTERS) { const k = sets.map((x) => Number(x.test(c))).join(""); if (!kinds.has(k)) kinds.set(k, c); }
+    return [...new Set(["\r", "\n", " ", ...kinds.values()])];
+  };
+  const hex = (c: string, n: number) => c.charCodeAt(0).toString(16).padStart(n, "0");
+  const full = (start: string, part: string) => start + part.repeat(Math.floor((SENT_TEXT_MAX - start.length) / part.length));
+  const FORMS: Record<string, (start: string, c: string) => string> = { plain: full, percent: (s, c) => full(s, `%${hex(c, 2)}`), unicode: (s, c) => full(s, `\\u${hex(c, 4)}`),
+    base64: (s, c) => Buffer.from(s + c.repeat(SENT_TEXT_MAX * 3 / 4 - s.length)).toString("base64") };
+  for (const [form, make] of Object.entries(FORMS)) {
+    it(`each of the rules ends in time on its keyword and the longest repeat of a character that it takes: ${form}`, () => {
+      const seen = new Set<string>(); const slow: string[] = [];
+      for (const r of rules.rules) for (const c of fillers(r.regex)) {
+        const text = make(r.keywords[0], c); if (seen.has(text)) continue; seen.add(text);
+        expect(text.length).toBeLessThanOrEqual(SENT_TEXT_MAX);
+        if (stopped(text)) { slow.push(`${r.id} ${JSON.stringify(c)}`); if (slow.length > 2) break; }
+      }
+      expect(slow).toEqual([]); expect(seen.size).toBeGreaterThan(rules.rules.length);
+    }, 600_000);
+  }
+  it("a text with the line ends of another system gives the same rules and lines, plain and encoded", () => {
+    const text = `one\ncurl \\\n -H "Authorization: Bearer ${["q7Zp2Lm9", "Xv4Rt6Wb", "8Nc3Hd5K"].join("")}" https://code.example.test\nkey ${AWS}\nlast`; const flags = secretFlags(text);
+    expect(flags.map((x) => x.rule)).toEqual(expect.arrayContaining(["curl-auth-header", "aws-access-token"]));
+    expect(secretFlags(text.replaceAll("\n", "\r\n"))).toEqual(flags);
+    const apart = `adafruit_${"key"} =\n\n\n${["q7zp2lm9", "xv4rt6wb", "8nc3hd5k", "j2fs9gty"].join("")} end`; expect(ids(apart)).toContain("adafruit-api-key");   // the rule takes 5 characters between
+    expect(secretFlags(apart.replaceAll("\n", "\r\n"))).toEqual(secretFlags(apart));
+    const encoded = (s: string) => ids([...s].map((c) => `%${hex(c, 2)}`).join("")).sort();
+    expect(encoded(text.replaceAll("\n", "\r\n"))).toEqual(encoded(text)); expect(encoded(text.replaceAll("\n", "\r"))).toEqual(encoded(text)); expect(encoded(text).length).toBeGreaterThan(1);
+  });
 });
 
 describe("the declaration", () => {
@@ -87,16 +128,19 @@ const aPreview = (o: Partial<NotePreview> = {}): NotePreview => ({ notes: [{ id:
 describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
   it("each state has its words, and the list shows the server's state, the writer and the sender", () => {
     expect(Object.keys(NOTE_STATE_WORDS)).toEqual([...NOTE_STATES]);
-    const h = html(createElement(NoteList, { notes: [aNote(), aNote({ id: "n2", state: "sent", sent_at: "2026-12-24T09:00:00Z", sent_by_name: "A person" })], modules, maySend: true }));
+    const h = html(createElement(NoteList, { notes: [aNote(), aNote({ id: "n2", state: "sent", sent_at: "2026-12-24T09:00:00Z", sent_by_name: "A person" })], more: false, modules, maySend: true }));
     expect(h).toContain("Not sent. Project: Example project. Written"); expect(h).toContain("Sent by A person"); expect(h).toContain("by Build agent");
     expect(h.match(/Edit the note/g)).toHaveLength(1);   // a sent note has no edit control
     expect(h).not.toContain(">Send<");                   // no send before a preview
+    expect(h).not.toContain("data-notes-more");
+    expect(html(createElement(NoteList, { notes: [aNote()], more: true, modules, maySend: true }))).toContain("You also read older notes, which are not on this page.");
+    expect(tooManyWords(21)).toBe("You selected 21 notes, and one send has 20 notes at most. Select fewer notes.");
   });
   it("the preview shows the exact text and each flag, and no control that sets a flag aside", () => {
     const clean = html(createElement(PreviewText, { p: aPreview() })); expect(clean).toContain("T\n\nbody &lt;b&gt;\n"); expect(clean).toContain("Nothing is flagged");
     const h = html(createElement(PreviewText, { p: aPreview({ files_left_out: 1, flags: [{ line: 3, code: "secret:aws-access-token", what: "The secret scan finds a possible secret." }, { line: 4, code: "project-content", what: "A project record or an attachment holds this line." }] }) }));
     expect(h).toContain("Line 3: The secret scan finds a possible secret. Rule: aws-access-token."); expect(h).toContain("Line 4: A project record");
-    expect(h).toContain("nobody can ignore a flag"); expect(h).toContain("did not read 1 attachment"); expect(h).not.toMatch(/<button|<input|<a /);
+    expect(h).toContain("nobody can ignore a flag"); expect(h).toContain("did not read 1 attachment"); expect(h).toContain("too large, not text, or not in the file storage"); expect(h).not.toMatch(/<button|<input|<a /);
     expect(flagWords({ line: 2, code: "project-content", what: "X." })).toBe("Line 2: X.");
   });
   it("after a send: a link that the person opens in his own browser, and the export file; too long gives the file only", () => {

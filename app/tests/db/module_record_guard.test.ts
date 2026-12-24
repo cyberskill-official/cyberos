@@ -346,8 +346,8 @@ describe("only the declared writers set the mark, and only the acceptance and th
     // T-GOD03-04 (0182): god_row_id and god_key_record put a key into the kind's row type, and god_statement reads the row through
     // god_subject_row; T-GOD03-10 (0185): agent_has_runner reads public.runners only when to_regclass finds it, by a fixed text
     // with the user passed through USING (no caller input in the text)
-    // T-NOTE01-01: note_content_lines reads each table with a project_id by its name from the catalog, for the project-content rule of a
-    // note; the projects and the lines are passed through USING (no caller input in the text)
+    // T-NOTE01-01: note_content_lines reads each table that note_records() declares, for the project-content rule of a note; the
+    // projects, the lines and the person are passed through USING (no caller input in the text)
     const dynamic = ["agent_has_runner", "export_snapshot", "god_act_subject_lock", "god_change", "god_delete", "god_delete_files", "god_delete_row", "god_key_record", "god_row_id",
       "god_run_operation", "god_set_aside_record", "god_subject_project", "god_subject_row", "god_subject_sha256", "note_content_lines"];
     expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name).sort()).toEqual(dynamic);

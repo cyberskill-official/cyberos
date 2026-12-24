@@ -23,8 +23,10 @@ export type Note = {
   written_by: string; written_by_name: string | null; written_at: string; edited_by: string | null; edited_by_name: string | null;
   edited_at: string | null; sent_by: string | null; sent_by_name: string | null; sent_at: string | null;
 };
-/** `projects` are those where the actor writes a note. `reads_outside`: the actor reads the notes written outside a project (S). */
-export type NotesView = { notes: Note[]; projects: { id: string; name: string }[]; reads_outside: boolean; may_write: boolean; may_send: boolean };
+/** A note without its four texts, as the answer of a write and of an edit gives it (note_brief). The request log keeps each answer. */
+export type NoteBrief = Omit<Note, "place" | "problem" | "proposal" | "evidence">;
+/** `notes` has the newest 200, and `more` says that the actor reads others. `projects` are those where the actor writes a note. `reads_outside`: the actor reads the notes written outside a project (S). */
+export type NotesView = { notes: Note[]; more: boolean; projects: { id: string; name: string }[]; reads_outside: boolean; may_write: boolean; may_send: boolean };
 /** What the preview flags on a line (counted from 1): a secret, with the rule that found it, or a line of project content. */
 export type NoteFlag = { line: number; code: `secret:${string}` | "project-content"; what: string };
 /** The preview. `text` is exactly the text that a send gives, when `flags` is empty. When the secret scan flags a line, `text` shows
@@ -39,22 +41,34 @@ export type NoteSend = { status: "sent" | "unchanged"; notes: Pick<Note, "id" | 
 /** The modules a note can be about: each one of the module declaration, with its name for the form. */
 export const noteModules = (): { id: string; name: string }[] => MODULES.map((m) => ({ id: m.id, name: m.name }));
 
+/** What stands between two notes of one send. */
+const NOTE_BREAK = "\n\n---\n\n";
 type Said = Pick<Note, "module" | "module_version" | "place" | "problem" | "proposal" | "evidence">;
+/** The text of each note in one send, in the order of the notes. */
+export const noteParts = (notes: readonly Said[]): string[] =>
+  notes.map((n, i) => [...(notes.length > 1 ? [`Note ${i + 1} of ${notes.length}`] : []), `Module: ${n.module} ${n.module_version}`, `Place: ${n.place}`, "",
+    "Problem:", n.problem, "", "Proposal:", n.proposal, "", "Evidence:", n.evidence].join("\n"));
 /** The title and the body of one note, or of one batch of one module and version. The writer's name and the time stay here: the
  *  person who sends shows the identity that he chooses. */
 export function sentText(notes: readonly Said[]): { title: string; body: string } {
   const { module, module_version: version, place } = notes[0];
-  const parts = notes.map((n, i) => [...(notes.length > 1 ? [`Note ${i + 1} of ${notes.length}`] : []), `Module: ${module} ${version}`, `Place: ${n.place}`, "",
-    "Problem:", n.problem, "", "Proposal:", n.proposal, "", "Evidence:", n.evidence].join("\n"));
   return { title: notes.length === 1 ? `Module-improvement note: ${module} ${version}: ${place}` : `Module-improvement notes: ${module} ${version} (${notes.length} notes)`,
-    body: `${parts.join("\n\n---\n\n")}\n` };
+    body: `${noteParts(notes).join(NOTE_BREAK)}\n` };
 }
 /** The one text that the preview shows, the scan and the rule read, and the export file holds. */
 export const previewText = (t: { title: string; body: string }): string => `${t.title}\n\n${t.body}`;
+/** The place in `notes` of the note that each line of the preview text comes from, or null for a line of no note. The title of a send
+ *  of one note holds the place of that note. */
+export function noteOfLine(notes: readonly Said[]): (number | null)[] {
+  const between = Array<null>(NOTE_BREAK.split("\n").length - 2).fill(null);
+  return [notes.length === 1 ? 0 : null, null, ...noteParts(notes).flatMap((p, k) => [...(k > 0 ? between : []), ...p.split("\n").map(() => k)])];
+}
 
 const SPACES = /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g;   // the class of note_lines, tested equal
-/** A line as the project-content rule compares it: white space is one space, and the ends are removed. */
-export const comparedLine = (line: string): string => line.replace(SPACES, " ").replace(/^ | $/g, "");
+/** A person often pastes a line with the mark of a list, a quote or a heading, so the marks at the start are removed. */
+const MARKS = /^(?:> ?|(?:[-*+]|#{1,6}|[0-9]{1,3}[.)]) )+/;
+/** A line as the project-content rule compares it: white space is one space, and the ends and the marks at the start are removed. */
+const comparedLine = (line: string): string => line.replace(SPACES, " ").replace(/^ | $/g, "").replace(MARKS, "");
 /** The lines of a text that the rule compares, as note_lines gives them: each line, and each cell of a Markdown table row, that is
  *  not too short. */
 export function comparedLines(text: string): string[] {

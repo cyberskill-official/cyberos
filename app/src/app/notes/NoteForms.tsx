@@ -86,7 +86,7 @@ export function PreviewText({ p }: { p: NotePreview }) {
         : "Nothing is sent while a line is flagged, and nobody can ignore a flag. Edit the note, then make the preview again."}</p>
       {p.flags.length > 0 ? <ul data-note-flags>{p.flags.map((f, i) => <li key={i} data-note-flag={f.code}>{flagWords(f)}</li>)}</ul> : null}
       {p.files_left_out > 0 ? <p>The check for project content did not read {p.files_left_out === 1 ? "1 attachment" : `${p.files_left_out} attachments`} that
-        {p.files_left_out === 1 ? " is" : " are"} too large or not text. Read the text with care.</p> : null}
+        {p.files_left_out === 1 ? " is" : " are"} too large, not text, or not in the file storage. Read the text with care.</p> : null}
       <pre aria-label="The exact text">{p.text}</pre>
     </div>
   );
@@ -115,8 +115,11 @@ export function SentText({ s }: { s: NoteSend }) {
 export const sendWords = (r: ApiResult): string => ((r.data as { status?: string } | null)?.status === "unchanged"
   ? "The notes were sent before, and their text is the same. Nothing changed." : "Marked as sent. Now open the prefilled issue, or save the export file. Both are below.");
 
+/** What the list says when the person selects more notes than one send has. */
+export const tooManyWords = (n: number): string => `You selected ${n} notes, and one send has ${NOTE_LIMITS.batch} notes at most. Select fewer notes.`;
+
 /** The notes that the person reads. He selects one, or more of one module and version, and makes the preview. Then he can send. */
-export function NoteList({ notes, modules, maySend }: { notes: Note[]; modules: ModuleName[]; maySend: boolean }) {
+export function NoteList({ notes, more, modules, maySend }: { notes: Note[]; more: boolean; modules: ModuleName[]; maySend: boolean }) {
   const { run, region, busy } = useAction({ lead: "Not done: " });
   const [picked, setPicked] = useState<string[]>([]); const [editing, setEditing] = useState<string | null>(null);
   const [preview, setPreview] = useState<NotePreview | null>(null); const [sent, setSent] = useState<NoteSend | null>(null);
@@ -136,8 +139,9 @@ export function NoteList({ notes, modules, maySend }: { notes: Note[]; modules: 
           {editing === n.id && n.state === "written" ? <NoteEdit key={n.content_sha256} note={n} modules={modules} done={() => { clear(); setEditing(null); }} />
             : n.state === "written" ? <button disabled={busy} aria-describedby={`note-${n.id}`} onClick={() => { clear(); setEditing(n.id); }}>Edit the note</button> : null}
         </li>))}</ul>
+      {more ? <p data-notes-more>This page shows the newest {notes.length} notes. You also read older notes, which are not on this page.</p> : null}
       <p>{chosen.length === 0 ? "Select a note to make its preview. You can select more than one note of the same module and version."
-        : !oneRelease ? "One send has the notes of one module and one version. Change your selection." : `Selected: ${chosen.length}.`}</p>
+        : !oneRelease ? "One send has the notes of one module and one version. Change your selection." : chosen.length > NOTE_LIMITS.batch ? tooManyWords(chosen.length) : `Selected: ${chosen.length}.`}</p>
       <button disabled={busy || !oneRelease || chosen.length > NOTE_LIMITS.batch} onClick={() => { clear(); void run(api(`/api/v1/notes/preview?notes=${chosen.map((n) => n.id).join(",")}`),
         (r) => { const f = (r.data as NotePreview).flags.length; return f === 0 ? "The preview is below. Nothing is flagged." : `The preview is below. It has ${f} ${f === 1 ? "flag" : "flags"}, so it cannot be sent.`; },
         { refresh: false, onOk: (r) => setPreview(r.data as NotePreview) }); }}>Make the preview</button>

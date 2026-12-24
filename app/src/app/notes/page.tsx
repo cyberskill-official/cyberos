@@ -24,7 +24,7 @@ export default async function NotesPage() {
         <NoteForm projects={v.data.projects} modules={noteModules()} readsOutside={v.data.reads_outside} />
       </Panel> : null}
       <Panel title="Notes">
-        <NoteList notes={v.data.notes} modules={noteModules()} maySend={v.data.may_send} />
+        <NoteList notes={v.data.notes} more={v.data.more} modules={noteModules()} maySend={v.data.may_send} />
       </Panel>
     </Shell>
   );

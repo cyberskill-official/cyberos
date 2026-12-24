@@ -1078,6 +1078,7 @@ CREATE TABLE public.improvement_notes (
   written_at timestamp with time zone DEFAULT now() NOT NULL,
   edited_by uuid,
   edited_at timestamp with time zone,
+  edited_by_other boolean DEFAULT false NOT NULL,
   sent_at timestamp with time zone,
   sent_by uuid,
   CONSTRAINT improvement_notes_edited CHECK (((edited_at IS NULL) = (edited_by IS NULL))),
@@ -2766,7 +2767,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (574 names, 588 signatures): final definitions after all migrations
+-- Functions (577 names, 591 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -6027,7 +6028,7 @@ begin
   end if;
   perform note_reader_guard(n, p_actor);
   if n.sent_at is not null then
-    raise exception 'ERR_CONFLICT: [core:note_sent] The note was sent, and a sent note is never changed.' using errcode = 'P0001';
+    raise exception 'ERR_CONFLICT: [core:note_sent] The note was sent, so its text stays as it is.' using errcode = 'P0001';
   end if;
   if note_sha256(n) is distinct from p_expected_sha256 then
     raise exception 'ERR_STALE: [core:note_changed] A note changed after you read its text, so nothing is done: reload the page and edit the text that is there now' using errcode = 'P0001';
@@ -6038,12 +6039,13 @@ begin
   v_new.module := p_module; v_new.module_version := p_module_version; v_new.place := p_place; v_new.problem := p_problem;
   v_new.proposal := p_proposal; v_new.evidence := p_evidence;
   if note_sha256(v_new) = note_sha256(n) then
-    return log_and_return(p_request_id, 'edit_note', p_actor, jsonb_build_object('status', 'unchanged', 'note', note_json(n)));
+    return log_and_return(p_request_id, 'edit_note', p_actor, jsonb_build_object('status', 'unchanged', 'note', note_brief(n)));
   end if;
   update improvement_notes set module = p_module, module_version = p_module_version, place = p_place, problem = p_problem,
-         proposal = p_proposal, evidence = p_evidence, edited_by = p_actor, edited_at = now()
+         proposal = p_proposal, evidence = p_evidence, edited_by = p_actor, edited_at = now(),
+         edited_by_other = n.edited_by_other or p_actor is distinct from n.written_by
    where id = p_note returning * into n;
-  return log_and_return(p_request_id, 'edit_note', p_actor, jsonb_build_object('status', 'edited', 'note', note_json(n)));
+  return log_and_return(p_request_id, 'edit_note', p_actor, jsonb_build_object('status', 'edited', 'note', note_brief(n)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.edit_note(p_note uuid, p_expected_sha256 text, p_module text, p_module_version text, p_place text, p_problem text, p_proposal text, p_evidence text, p_actor uuid, p_request_id uuid) TO service_role;
 
@@ -8898,8 +8900,8 @@ AS $function$
      ('core:merge_request_not_agent', 'Only an agent account asks for a dangerous merge, for the pull request of its runner.'),
     -- T-OWNER01-03: a wait that ended, so no act sets it aside
     ('core:owner_lock_busy', 'All other writes must stop while this runs, and they did not stop in time.'),
-    -- T-NOTE01-01: facts of a module-improvement note; no act changes a sent note or sends one without its preview
-    ('core:note_sent', 'The note was sent, and a sent note is never changed.'),
+    -- T-NOTE01-01: facts of a module-improvement note, so no act sets them aside
+    ('core:note_sent', 'The note was sent, so its text stays as it is.'),
     ('core:note_changed', 'A note changed after you read its text, so nothing is done.'),
     ('core:note_sender_not_person', 'Only a person sends a note, after the preview of its text.'),
     ('core:note_flagged', 'The preview flags a line of the note, so nothing is sent.')
@@ -12163,35 +12165,55 @@ AS $function$
 $function$;
 GRANT EXECUTE ON FUNCTION public.norm_commit(c text) TO service_role;
 
+-- note_brief
+CREATE OR REPLACE FUNCTION public.note_brief(n improvement_notes)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select note_json(n) - 'place' - 'problem' - 'proposal' - 'evidence'
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.note_brief(n improvement_notes)
+
 -- note_content_lines
-CREATE OR REPLACE FUNCTION public.note_content_lines(p_notes uuid[], p_pieces text[], p_actor uuid)
+CREATE OR REPLACE FUNCTION public.note_content_lines(p_notes uuid[], p_lines jsonb, p_actor uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_projects uuid[]; v_found text[] := '{}'; v_more text[]; t record;
+declare v_projects uuid[]; v_untils timestamptz[]; v_lines text[]; v_hits jsonb := '[]'; v_more jsonb; t record;
 begin
   perform note_preview_guard(p_notes, p_actor);
-  v_projects := note_projects(p_notes, p_actor);
-  for t in select 'projects' as name, 'id' as col union all
-           select c.relname::text, 'project_id' from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'project_id' and not a.attisdropped
-            where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and c.relname not in ('improvement_notes', 'request_log') order by 1 loop
+  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines) <> cardinality(p_notes) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a preview gives one list of lines for each note' using errcode = 'P0001';
+  end if;
+  select array_agg(s.project order by s.project, s.until), array_agg(s.until order by s.project, s.until) into v_projects, v_untils
+    from (select distinct n.project, n.until from note_sources(p_notes, p_actor) n) s;
+  select coalesce(array_agg(distinct l.v), '{}') into v_lines from jsonb_array_elements(p_lines) n(v) cross join lateral jsonb_array_elements_text(n.v) l(v);
+  for t in select * from note_records() loop
     -- the versions of a draft repeat most of their text, so each different text is read once, in blocks of 200 texts
-    execute format('with s as (select distinct j.v #>> ''{}'' as v from public.%I r cross join lateral jsonb_path_query(to_jsonb(r), ''strict $.** ? (@.type() == "string")'') j(v)
-                                where r.%I = any($1) and length(j.v #>> ''{}'') >= 20),
-                         b as (select string_agg(n.v, E''\n'') as v from (select s.v, row_number() over () as i from s) n group by n.i / 200)
-                    select array_agg(distinct l.v) from b cross join lateral note_lines(b.v) l(v) where l.v = any($2)', t.name, t.col) into v_more using v_projects, p_pieces;
-    v_found := v_found || coalesce(v_more, '{}');
+    execute format('with s as (select distinct u.i, j.v #>> ''{}'' as v
+                                 from unnest($1, $2) with ordinality u(project, until, i) join public.%I r on r.%I = u.project
+                                      cross join lateral jsonb_path_query(to_jsonb(r), ''strict $.** ? (@.type() == "string")'') j(v)
+                                where (u.until is null or %s < u.until) and %s and length(j.v #>> ''{}'') >= 20),
+                         b as (select n.i, string_agg(n.v, E''\n'') as v from (select s.i, s.v, row_number() over (partition by s.i) as x from s) n group by n.i, n.x / 200)
+                    select jsonb_agg(distinct jsonb_build_object(''i'', b.i, ''l'', l.v)) from b cross join lateral note_lines(b.v) l(v) where l.v = any($3)',
+      t.kind, t.project_column, t.made_at, t.read_by) into v_more using v_projects, v_untils, v_lines, p_actor;
+    v_hits := v_hits || coalesce(v_more, '[]');
   end loop;
-  select v_found || coalesce(array_agg(x.v), '{}') into v_found from unnest(p_pieces) x(v)
-   where exists (select 1 from object_line_digests d join object_bindings b on b.sha256 = d.sha256
-                  where b.project_id = any(v_projects) and left(encode(sha256(convert_to(x.v, 'UTF8')), 'hex'), 32) = any(d.line_digests));
-  return jsonb_build_object('found', (select coalesce(jsonb_agg(distinct f), '[]'::jsonb) from unnest(v_found) f),
-    'files_left_out', (select count(distinct d.sha256) from object_line_digests d join object_bindings b on b.sha256 = d.sha256
-                        where b.project_id = any(v_projects) and d.left_out));
+  return jsonb_build_object(
+    'found', (select jsonb_agg((select coalesce(jsonb_agg(distinct l.v), '[]'::jsonb) from jsonb_array_elements_text(n.v) l(v)
+         where exists (select 1 from jsonb_to_recordset(v_hits) h(i int, l text)
+                         join note_sources(p_notes, p_actor) s on s.k = n.k and s.project = v_projects[h.i] and s.until is not distinct from v_untils[h.i]
+                        where h.l = l.v)
+            or exists (select 1 from note_files(p_notes, p_actor) f join object_line_digests d on d.sha256 = f.sha256
+                        where f.k = n.k and left(encode(sha256(convert_to(l.v, 'UTF8')), 'hex'), 32) = any(d.line_digests))) order by n.k)
+       from jsonb_array_elements(p_lines) with ordinality n(v, k)),
+    'files_left_out', (select count(distinct d.sha256) from note_files(p_notes, p_actor) f join object_line_digests d on d.sha256 = f.sha256 where d.left_out));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.note_content_lines(p_notes uuid[], p_pieces text[], p_actor uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.note_content_lines(p_notes uuid[], p_lines jsonb, p_actor uuid) TO service_role;
 
 -- note_field
 CREATE OR REPLACE FUNCTION public.note_field(p_text text)
@@ -12203,6 +12225,18 @@ AS $function$
   select btrim(replace(replace(p_text, E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_field(p_text text)
+
+-- note_files
+CREATE OR REPLACE FUNCTION public.note_files(p_notes uuid[], p_actor uuid)
+ RETURNS TABLE(k integer, sha256 text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select distinct s.k, b.sha256 from note_sources(p_notes, p_actor) s join object_bindings b on b.project_id = s.project
+   where b.tombstoned_at is null and (s.until is null or b.created_at < s.until)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.note_files(p_notes uuid[], p_actor uuid)
 
 -- note_json
 CREATE OR REPLACE FUNCTION public.note_json(n improvement_notes)
@@ -12229,11 +12263,14 @@ CREATE OR REPLACE FUNCTION public.note_lines(p_text text)
 AS $function$
   -- one pass over the whole text for the white space, so a large record stays fast
   with a as (select translate(p_text, E'\t\u000b\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000', repeat(' ', 22)) as v),
-       b as (select case when strpos(a.v, '  ') > 0 then regexp_replace(a.v, ' +', ' ', 'g') else a.v end as v from a)
-  select btrim(l.v) from b cross join lateral string_to_table(b.v, E'\n') l(v) where length(btrim(l.v)) >= 20
-  union all
-  select btrim(replace(c.v, '\|', '|')) from b cross join lateral string_to_table(b.v, E'\n') l(v) cross join lateral regexp_split_to_table(l.v, '(?<!\\)\|') c(v)
-   where strpos(b.v, '|') > 0 and l.v ~ '^ ?\|' and length(btrim(replace(c.v, '\|', '|'))) >= 20
+       b as (select case when strpos(a.v, '  ') > 0 then regexp_replace(a.v, ' +', ' ', 'g') else a.v end as v from a),
+       -- the marks > - * + # and 1. at the start of a line or of a cell
+       l as (select btrim(x.v) as v from b cross join lateral string_to_table(b.v, E'\n') x(v)),
+       c as (select l.v from l
+             union all
+             select btrim(replace(y.v, '\|', '|')) from l cross join lateral regexp_split_to_table(l.v, '(?<!\\)\|') y(v) where left(l.v, 1) = '|'),
+       m as (select case when c.v ~ '^[->*+#0-9]' then regexp_replace(c.v, '^(?:> ?|(?:[-*+]|#{1,6}|[0-9]{1,3}[.)]) )+', '') else c.v end as v from c)
+  select m.v from m where length(m.v) >= 20
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_lines(p_text text)
 
@@ -12249,26 +12286,24 @@ $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_person_name(p_user uuid)
 
 -- note_preview
-CREATE OR REPLACE FUNCTION public.note_preview(p_notes uuid[], p_actor uuid)
+CREATE OR REPLACE FUNCTION public.note_preview(p_notes uuid[], p_actor uuid, p_lost text[])
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_projects uuid[];
 begin
   perform note_preview_guard(p_notes, p_actor);
-  v_projects := note_projects(p_notes, p_actor);
   return jsonb_build_object(
     'notes', (select jsonb_agg(note_json(n) order by x.k) from unnest(p_notes) with ordinality x(id, k) join improvement_notes n on n.id = x.id),
     -- the files to read now, the smallest first: the application reads them, stores their digests and asks again
     'files', coalesce((select jsonb_agg(jsonb_build_object('sha256', f.sha256, 'size_bytes', f.size_bytes, 'storage_path', f.storage_path) order by f.size_bytes, f.sha256)
        from (select o.sha256, o.size_bytes, o.storage_path from objects o
-              where exists (select 1 from object_bindings b where b.sha256 = o.sha256 and b.project_id = any(v_projects))
+              where o.sha256 in (select f.sha256 from note_files(p_notes, p_actor) f) and o.sha256 <> all(coalesce(p_lost, '{}'))
                 and not exists (select 1 from object_line_digests d where d.sha256 = o.sha256)
               order by o.size_bytes, o.sha256 limit 200) f), '[]'::jsonb));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.note_preview(p_notes uuid[], p_actor uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.note_preview(p_notes uuid[], p_actor uuid, p_lost text[]) TO service_role;
 
 -- note_preview_guard
 CREATE OR REPLACE FUNCTION public.note_preview_guard(p_notes uuid[], p_actor uuid)
@@ -12286,22 +12321,6 @@ begin
   end if;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_preview_guard(p_notes uuid[], p_actor uuid)
-
--- note_projects
-CREATE OR REPLACE FUNCTION public.note_projects(p_notes uuid[], p_actor uuid)
- RETURNS uuid[]
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select coalesce(array_agg(distinct x.p), '{}') from (
-    select n.project_id as p from improvement_notes n where n.id = any(p_notes) and n.project_id is not null
-    union all
-    select m.project_id from memberships m
-     where m.user_id = p_actor or m.user_id in (select n.written_by from improvement_notes n where n.id = any(p_notes)
-                                                union all select n.edited_by from improvement_notes n where n.id = any(p_notes) and n.edited_by is not null)) x
-$function$;
--- no EXECUTE beyond the owner: FUNCTION public.note_projects(p_notes uuid[], p_actor uuid)
 
 -- note_reader
 CREATE OR REPLACE FUNCTION public.note_reader(n improvement_notes, p_actor uuid)
@@ -12333,6 +12352,69 @@ begin
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_reader_guard(n improvement_notes, p_actor uuid)
 
+-- note_records
+CREATE OR REPLACE FUNCTION public.note_records()
+ RETURNS TABLE(kind text, project_column text, made_at text, read_by text)
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  values
+    ('projects', 'id', 'r.created_at', 'true'),
+    ('adapter_configs', 'project_id', 'r.created_at', 'true'),
+    ('adapter_migrations', 'project_id', 'r.created_at', 'true'),
+    ('answers', 'project_id', 'r.created_at', 'true'),
+    ('approver_assignments', 'project_id', 'r.created_at', 'true'),
+    ('assessments', 'project_id', 'r.created_at', 'true'),
+    ('assumptions', 'project_id', 'r.created_at', 'true'),
+    ('authorizations', 'project_id', 'r.created_at', 'true'),
+    ('capability_reconciliations', 'project_id', 'r.created_at', 'true'),
+    ('context_selections', 'project_id', 'r.created_at', 'true'),
+    ('contributions', 'project_id', 'r.created_at', 'true'),
+    ('conversations', 'project_id', 'r.created_at', 'true'),
+    ('coverage_units', 'project_id', 'r.created_at', 'true'),
+    ('decisions', 'project_id', 'r.decided_at', 'true'),
+    ('deliveries', 'project_id', 'r.created_at', 'true'),
+    ('draft_versions', 'project_id', 'r.created_at', 'true'),
+    ('drafts', 'project_id', 'r.created_at', 'true'),
+    ('evidence_items', 'project_id', 'r.observed_at', 'true'),
+    ('evidence_reviewer_designations', 'project_id', 'r.created_at', 'true'),
+    ('exports', 'project_id', 'r.created_at', 'true'),
+    ('finding_resolutions', 'project_id', 'r.created_at', 'true'),
+    ('findings', 'project_id', 'r.created_at', 'true'),
+    ('generation_contracts', 'project_id', 'r.created_at', 'true'),
+    ('handoffs', 'project_id', 'r.created_at', 'true'),
+    ('independent_reviews', 'project_id', 'r.recorded_at', 'true'),
+    ('inference_jobs', 'project_id', 'greatest(r.created_at, r.completed_at, r.cancelled_at)', 'true'),
+    ('lessons', 'project_id', 'r.created_at', 'true'),
+    ('memberships', 'project_id', 'r.created_at', 'true'),
+    ('overrides', 'project_id', 'r.created_at', 'true'),
+    ('package_revisions', 'project_id', 'r.created_at', 'true'),
+    ('packages', 'project_id', 'r.created_at', 'true'),
+    ('progress_reports', 'project_id', 'r.created_at', 'true'),
+    ('project_profiles', 'project_id', 'r.selected_at', 'true'),
+    ('project_settings', 'project_id', 'r.updated_at', 'true'),
+    ('projections', 'project_id', 'r.created_at', 'true'),
+    ('proofs', 'project_id', 'r.created_at', 'true'),
+    ('proposals', 'project_id', 'r.created_at', 'true'),
+    ('questions', 'project_id', 'r.created_at', 'true'),
+    ('release_items', 'project_id', 'null::timestamptz', 'true'),
+    ('releases', 'project_id', 'r.created_at', 'true'),
+    ('review_finding_resolutions', 'project_id', 'r.created_at', 'true'),
+    ('reviews', 'project_id', 'r.created_at', 'true'),
+    ('run_manifests', 'project_id', 'r.created_at', 'true'),
+    ('submission_declarations', 'project_id', 'null::timestamptz', 'true'),
+    ('submission_reviews', 'project_id', 'r.created_at', 'true'),
+    ('submission_runs', 'project_id', 'null::timestamptz', 'true'),
+    ('submissions', 'project_id', 'r.created_at', 'true'),
+    -- an approval request: the person who raised it, the person who grants it, and the person who decided it (request_view). A GOD
+    -- holder who can grant it for the owner is left out here, because a preview does not know the channel
+    ('approval_requests', 'project_id', 'r.raised_at',
+     '(r.raised_by = $4 or who_grants(r.id) = $4 or exists (select 1 from request_grants g where g.request_id = r.id and (g.person = $4 or g.holder_id = $4)))'),
+    ('work_items', 'project_id', 'r.updated_at', 'work_item_reader(r, $4)')
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.note_records()
+
 -- note_sha256
 CREATE OR REPLACE FUNCTION public.note_sha256(n improvement_notes)
  RETURNS text
@@ -12361,6 +12443,28 @@ begin
   end if;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_shape_check(p_module text, p_module_version text, p_place text, p_problem text, p_proposal text, p_evidence text)
+
+-- note_sources
+CREATE OR REPLACE FUNCTION public.note_sources(p_notes uuid[], p_actor uuid)
+ RETURNS TABLE(k integer, project uuid, until timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select x.k, x.p, case when bool_or(x.until is null) then null else max(x.until) end from (
+    select i.k::int as k, n.project_id as p, null::timestamptz as until
+      from unnest(p_notes) with ordinality i(id, k) join improvement_notes n on n.id = i.id where n.project_id is not null
+    union all
+    select i.k::int, m.project_id, null from unnest(p_notes) with ordinality i(id, k) cross join memberships m
+     where m.user_id = p_actor and is_current_member(m.project_id, p_actor)
+    union all
+    -- an open membership of a writer who is not a current member (an agent account that lapsed) gives no time, so it does not count
+    select i.k::int, m.project_id, m.effective_to
+      from unnest(p_notes) with ordinality i(id, k) join improvement_notes n on n.id = i.id join memberships m on m.user_id = n.written_by
+     where not n.edited_by_other and (m.effective_to is not null or is_current_member(m.project_id, n.written_by))) x
+   group by x.k, x.p
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.note_sources(p_notes uuid[], p_actor uuid)
 
 -- note_state
 CREATE OR REPLACE FUNCTION public.note_state(n improvement_notes)
@@ -12395,6 +12499,7 @@ AS $function$
     'notes', coalesce((select jsonb_agg(note_json(m) order by m.written_at desc, m.id)
        from (select n.* from improvement_notes n where (p_project is null or n.project_id = p_project) and note_reader(n, p_actor)
               order by n.written_at desc, n.id limit 200) m), '[]'::jsonb),
+    'more', (select count(*) from (select 1 from improvement_notes n where (p_project is null or n.project_id = p_project) and note_reader(n, p_actor) limit 201) x) > 200,
     'projects', coalesce((select jsonb_agg(jsonb_build_object('id', p.project_id, 'name', p.name) order by p.name, p.project_id) from my_projects(p_actor) p), '[]'::jsonb),
     'reads_outside', coalesce(is_admitted(p_actor) and is_org_admin(p_actor), false),
     'may_write', coalesce(is_admitted(p_actor) or agent_account_current(p_actor), false),
@@ -19038,7 +19143,7 @@ begin
   perform note_shape_check(p_module, p_module_version, p_place, p_problem, p_proposal, p_evidence);
   insert into improvement_notes (project_id, module, module_version, place, problem, proposal, evidence, written_by)
   values (p_project, p_module, p_module_version, p_place, p_problem, p_proposal, p_evidence, p_actor) returning * into n;
-  return log_and_return(p_request_id, 'write_note', p_actor, jsonb_build_object('status', 'written', 'note', note_json(n)));
+  return log_and_return(p_request_id, 'write_note', p_actor, jsonb_build_object('status', 'written', 'note', note_brief(n)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.write_note(p_project uuid, p_module text, p_module_version text, p_place text, p_problem text, p_proposal text, p_evidence text, p_actor uuid, p_request_id uuid) TO service_role;
 

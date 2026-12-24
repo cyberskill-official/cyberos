@@ -80,9 +80,10 @@ export type EventKind = { kind: string; source: EventSource };
  *  `cyberos.core_write = <name>` and is accepted by that name. An `owner session` (the operator's restore and the upgrade's
  *  migration apply, each the installer script at `path`) is accepted when the session's role (the `role` setting, else the login
  *  role) is a member of the role that owns the guarded table, never by a name alone; no request can take that role. */
-/** Who may see a tool (REQ-CH-05): `admitted` any admitted person, `owner` the organization owner (S) only. The route the tool
+/** Who may see a tool (REQ-CH-05): `admitted` any admitted person, `owner` the organization owner (S) only, `admitted_or_agent` an
+ *  admitted person or an agent account with a current credential. The route the tool
  *  calls checks again, as for the browser (REQ-CH-02): a tool listed is never a right of its own. */
-export const TOOL_RIGHTS = ["admitted", "owner"] as const;
+export const TOOL_RIGHTS = ["admitted", "owner", "admitted_or_agent"] as const;
 export type ToolRights = (typeof TOOL_RIGHTS)[number];
 /** A tool of a module or of the core (REQ-CH-05; T-CH01-03): its name, unique in the installation; `read` or `write`; the method
  *  and the route it calls, one of the declaring entry's operations, never an approval route (REQ-CH-06); one sentence for the
@@ -222,17 +223,17 @@ const CORE: ModuleEntry = {
       summary: "Cancels a GOD act that is not applied, for its holder, its approver or the organization owner.",
       inputSchema: input({ actId: uuidIn("The GOD act."), requestId: REQUEST_ID }) },
     // the module-improvement notes (REQ-NOTE-01; T-NOTE01-01). No tool sends a note: a person sends it, after its preview (REQ-NOTE-02)
-    { name: "notes_list", kind: "read", method: "GET", route: "/api/v1/notes", rights: "admitted",
+    { name: "notes_list", kind: "read", method: "GET", route: "/api/v1/notes", rights: "admitted_or_agent",
       summary: "Lists the module-improvement notes that you may read.",
       inputSchema: input({ projectId: uuidIn("The project, to list its notes only.") }, []) },
-    { name: "note_preview", kind: "read", method: "GET", route: "/api/v1/notes/preview", rights: "admitted",
+    { name: "note_preview", kind: "read", method: "GET", route: "/api/v1/notes/preview", rights: "admitted_or_agent",
       summary: "Shows the exact text that a send of a module-improvement note gives and each flagged line, and sends nothing.",
       inputSchema: input({ notes: textIn("The ids of the notes, with a comma between them. The notes are of one module and one version.") }) },
-    { name: "note_write", kind: "write", method: "POST", route: "/api/v1/notes", rights: "admitted",
+    { name: "note_write", kind: "write", method: "POST", route: "/api/v1/notes", rights: "admitted_or_agent",
       summary: "Writes a module-improvement note, which stays in the installation until a person sends it.",
       inputSchema: input({ projectId: uuidIn("The project you worked in. Leave it out for a note with no project, which only the organization owner reads."), ...NOTE_FIELDS_IN, requestId: REQUEST_ID },
         [...Object.keys(NOTE_FIELDS_IN), "requestId"]) },
-    { name: "note_edit", kind: "write", method: "PUT", route: "/api/v1/notes/[noteId]", rights: "admitted",
+    { name: "note_edit", kind: "write", method: "PUT", route: "/api/v1/notes/[noteId]", rights: "admitted_or_agent",
       summary: "Changes the text of a module-improvement note that is not sent.",
       inputSchema: input({ noteId: uuidIn("The note."), expectedSha256: shaIn("The content_sha256 of the note, as you read it."), ...NOTE_FIELDS_IN, requestId: REQUEST_ID }) },
   ],

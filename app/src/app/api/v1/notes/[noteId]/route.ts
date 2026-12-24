@@ -2,6 +2,7 @@
 // GET /api/v1/notes/:noteId: 200 the note, or 404 for an actor who does not read it.
 // PUT /api/v1/notes/:noteId {expectedSha256, module, moduleVersion, place, problem, proposal, evidence, requestId}: a reader of the
 // note changes its text until nothing is flagged. 200 {status: edited | unchanged, note}.
+//   The note in the answer has no text (note_brief), because the request log keeps the answer.
 // - 404 for an actor who does not read the note. 409 `core:note_sent` for a sent note.
 // - 412 `core:note_changed` when the note changed after the actor opened it (expectedSha256 is its content_sha256).
 import { NextResponse } from "next/server";

@@ -435,8 +435,8 @@ export const GOD_NOT_A_RULE_CODES = {
   // T-OWNER01-03 (ADR-015 point 2): a change of the owner, a GOD change or a GOD delete waited for the other writes, and the wait
   // ended (owner_lock). A fact, so no act sets it aside; the person tries again
   "core:owner_lock_busy": "All other writes must stop while this runs, and they did not stop in time.",
-  // T-NOTE01-01: facts of a module-improvement note; no act changes a sent note or sends one without its preview
-  "core:note_sent": "The note was sent, and a sent note is never changed.",
+  // T-NOTE01-01: facts of a module-improvement note, so no act sets them aside. A GOD change of the row can still write a sent note
+  "core:note_sent": "The note was sent, so its text stays as it is.",
   "core:note_changed": "A note changed after you read its text, so nothing is done.",
   "core:note_sender_not_person": "Only a person sends a note, after the preview of its text.",
   "core:note_flagged": "The preview flags a line of the note, so nothing is sent.",
@@ -1348,7 +1348,7 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token"],
   owner: ["cancel_owner_recovery"],
-  read: ["adapter_config", "allowance_sum", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "bootstrap_provenances_of", "canonical_sha256", "capability_view",
+  read: ["adapter_config", "agent_account_current", "allowance_sum", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "bootstrap_provenances_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",

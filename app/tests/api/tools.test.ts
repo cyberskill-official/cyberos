@@ -1,8 +1,8 @@
 // T-CH01-03 deciding evidence (plan §6 rows CH-01, the tool list, and CH-03; spec §27 REQ-CH-02, REQ-CH-05, REQ-CH-06; ADR-017
 // point 3): each declared tool names a route file of its own entry's operations, with the method of its kind; no tool names an
 // approval route or a route that reads through sessionClient(); GET /api/v1/tools lists to each caller the tools their rights
-// allow, the same for a person's session and the person's paired credential, none to a caller who is not admitted, and 401 to an
-// anonymous caller. Security-sensitive (access rules): reviewed at high effort.
+// allow: the same for a person's session and the person's paired credential, the note tools for an agent account, none to a person
+// who is not admitted, and 401 to an anonymous caller. Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { boot, as, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 import { isApprovalRoute, moduleOf, MODULES, TOOL_RIGHTS } from "@/domain/modules";
+import { credentialDigest, newCredential } from "@/domain/identities";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
 vi.mock("@/db/server", () => serverMock());
 import { GET as listTools } from "@/app/api/v1/tools/route";
@@ -88,12 +89,12 @@ describe("GET /api/v1/tools lists what the caller's rights allow (REQ-CH-02, REQ
     as(U.stephen);
     const s = await list();
     expect(s.status).toBe(200);
-    expect(names(s.body)).toEqual(all(["admitted", "owner"]));
+    expect(names(s.body)).toEqual(all(["admitted", "owner", "admitted_or_agent"]));
     expect(s.body.tools.find((t: { name: string }) => t.name === "projects_list")).toEqual(
       { name: "projects_list", module: "sdd", kind: "read", method: "GET", route: "/api/v1/projects", summary: "Lists the projects you are a member of.",
         inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false } });
     as(U.demo);
-    expect(names((await list()).body)).toEqual(all(["admitted"]));
+    expect(names((await list()).body)).toEqual(all(["admitted", "admitted_or_agent"]));
     as(U.stephen);
   });
   it("a person not admitted sees no tool; an anonymous caller is answered 401", async () => {
@@ -102,6 +103,17 @@ describe("GET /api/v1/tools lists what the caller's rights allow (REQ-CH-02, REQ
     as(null);
     expect((await list()).status).toBe(401);
     as(U.stephen);
+  });
+  it("an agent account with a current credential sees the tools whose routes it can use, and none after the credential ends (REQ-CH-05)", async () => {
+    const credential = newCredential();
+    const id = ((await state.db!.query<{ r: { identity_id: string } }>(`select register_service_identity('Tools agent', $1, false, 'agent', now() + interval '1 day', $2, $1, $3, 'session') as r`,
+      [U.stephen, credentialDigest(credential), randomUUID()])).rows[0].r).identity_id;
+    const agentList = async () => { as(null); try { return await list({ authorization: `Bearer ${credential}` }); } finally { as(U.stephen); } };
+    const s = await agentList(); expect(s.status).toBe(200);
+    expect(names(s.body)).toEqual(all(["admitted_or_agent"])); expect(names(s.body)).toEqual(["note_edit", "note_preview", "note_write", "notes_list"]);
+    as(id); expect(names((await list()).body)).toEqual(names(s.body));
+    await state.db!.query(`update service_credentials set ended_at = now() where identity = $1`, [id]);
+    expect(names((await list()).body)).toEqual([]); as(U.stephen); expect((await agentList()).status).toBe(401);
   });
   it("a person's paired credential lists what the person's session lists", async () => {
     const code = newPairingCode(), verifier = randomBytes(32).toString("base64url"), credential = newPairedCredential();

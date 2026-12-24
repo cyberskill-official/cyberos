@@ -3,8 +3,10 @@
 // files_left_out}. `text` is exactly the text that a send gives. A line that the secret scan flags is hidden in it. Nothing leaves
 // the installation, and nothing is marked.
 // - 404 when the actor does not read each note. 422 `core:input_shape` for notes of two modules or versions, or a text that is too long.
-// - 503 `core:storage_unavailable` when an attachment cannot be read, and `core:note_files_unread` when the first read of the
-//   attachments takes more than one request: the next preview goes on from there.
+// - 503 `core:storage_unavailable` when the file storage does not answer. A file that the storage does not have is counted in
+//   files_left_out.
+// - 503 `core:note_files_unread` when the first read of the attachments takes more than one request: the next preview goes on from there.
+// - 503 `core:note_check_too_slow` when the database stops the comparison because of its time limit.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { previewNotes } from "@/domain/notes";

@@ -12,6 +12,7 @@ export const SERVICE_CODES = {
   "core:storage_unavailable": "The file storage did not answer.",
   "core:request_in_progress": "This request is still being processed; try again to get its result.",
   "core:note_files_unread": "The preview reads the attachments of the projects for the first time, and this takes more than one try; make the preview again to go on.",
+  "core:note_check_too_slow": "The check for project content took longer than the database permits, so there is no preview.",
 } as const;
 export type ServiceCode = keyof typeof SERVICE_CODES;
 const isServiceCode = (c: string): c is ServiceCode => Object.hasOwn(SERVICE_CODES, c);

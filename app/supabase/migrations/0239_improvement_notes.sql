@@ -6,16 +6,18 @@
 --
 -- improvement_notes  one row for each note: the module and its version, the place found, what went wrong, the proposed change and the
 --                    evidence. A note is a core record. It is no finding: no function here changes a project's state or a gate.
---                    project_id is null for a note written outside a project. Plan section 26 gives the columns; edited_by and
---                    edited_at are added, because the person who sends a note edits it until nothing is flagged, and a text must
---                    not read as the writer's when another person changed it.
+--                    project_id is null for a note written outside a project. Plan section 26 gives the columns. Three are added:
+--                    edited_by and edited_at show that another person changed the text. edited_by_other stays true after that,
+--                    and the project-content rule then reads no project of the writer (note_sources).
 -- object_line_digests
 --                    the digests of the lines of one stored file, so the preview compares a note with the files too. The
 --                    application reads each file one time and stores the digests here. left_out is true for a file that the rule does
---                    not read (larger than the limit, or not UTF-8 text). The preview says how many files that are.
+--                    not read: it is larger than the limit, or it is not text. The preview says how many files that are.
 -- note_reader        who reads a note: a current member of its project. S reads it only as a member. Outside a project: S.
 -- note_state         the one state of a note (notes.ts NOTE_STATES): written, then sent.
 -- note_sha256        the digest of what a note says. An edit and a send name it, so nobody edits or sends a text that he did not see.
+-- note_brief         a note without its four texts: the answer of a write and of an edit. The request log keeps each answer, and a
+--                    person can remove a secret from a note, so the log must not hold the text.
 -- write_note         a person or an agent account writes a note: in a project where it is a current member, or outside a project.
 -- edit_note          a reader of the note changes its text. A sent note is not changed (core:note_sent).
 -- send_notes         marks the notes sent, after the application made the preview and found no flag (src/domain/notes.ts). Only a
@@ -23,17 +25,26 @@
 --                    answer is then unchanged. The function makes no request, and neither does the application: the person opens the
 --                    issue in his own browser, or takes the export file.
 -- note_preview       the notes for a preview, and the stored files of their projects that have no digests yet.
--- note_content_lines the pieces of a note's text that a record or a stored file of those projects also holds (REQ-NOTE-02).
--- the projects       a preview compares with the project of each note, and with each project where the writer, the last editor or the
---                    person who asks is or was a member: a text can come only from a project that one of them could read. The answer
---                    never names the project of a line.
--- the lines          note_lines gives the lines that the rule compares: white space is one space, the ends are removed, and a line
---                    shorter than 20 characters is left out, because it is too common to show a copy. For a row of a Markdown table
---                    each cell counts too. src/domain/noteText.ts does the same for a stored file and for the note, tested equal.
+-- note_content_lines the lines of a note's text that a record or a stored file also holds (REQ-NOTE-02).
+-- note_sources       the projects that the rule reads for each note. The access rules come first (REQ-ACC-04, DEC-160): a flag tells
+--                    the person who asks that a project holds a line. So the rule reads these projects only:
+--                    (a) the project of the note, which each reader of the note reads;
+--                    (b) each project where the person who asks is a current member;
+--                    (c) the projects of the writer, but only while no other person changed the text. For a membership that ended,
+--                        the rule reads only what was made before the end.
+--                    The rule does not see a line of a project that is in none of the three. Such a line can leave with a note, as
+--                    R-60 accepts. The answer never names the project of a line.
+-- note_records       the kinds of record that the rule reads. A kind with fewer readers than the project's members gives only the rows
+--                    that the person who asks can read. tests/api/notes.test.ts names each other table and the reason to leave it out.
+-- note_lines         the lines that the rule compares. White space becomes one space. The ends of the line are removed, and so are the
+--                    marks of a list, a quote or a heading at its start, because a person often pastes a line with such a mark.
+--                    A line shorter than 20 characters is left out: it is too common to show a copy. For a row of a Markdown table
+--                    each cell is a line too. src/domain/noteText.ts does the same for a stored file and for the note, tested equal.
 --                    The rule reads the records as they are at the preview, so a record that changed a moment ago counts.
 -- GOD                god_operations() declares write_note and edit_note (god.ts GOD_OPERATIONS). send_notes is outside a GOD act: an act
 --                    has no preview, and a note leaves only after one. god_not_a_rule_codes() adds the four facts of notes, and
---                    god_kind_names() names the two tables.
+--                    god_kind_names() names the two tables. A GOD change of the row can still write each column of a note, also
+--                    after the send. D-082 gives an act no limit there, and the GOD record keeps the change.
 -- Privileges: no function has EXECUTE for PUBLIC, anon or authenticated. The route functions have EXECUTE for service_role. No client
 -- role and not the service role holds a privilege on the two tables: only the functions of this file write them.
 
@@ -50,6 +61,7 @@ create table improvement_notes (
   written_at timestamptz not null default now(),
   edited_by uuid references users(id),
   edited_at timestamptz,
+  edited_by_other boolean not null default false,
   sent_at timestamptz,
   sent_by uuid references users(id),
   constraint improvement_notes_edited check ((edited_at is null) = (edited_by is null)),
@@ -109,6 +121,12 @@ language sql stable security definer set search_path = public as $$
     'sent_by_name', note_person_name(n.sent_by), 'sent_at', n.sent_at)
 $$;
 revoke execute on function note_json(improvement_notes) from public, anon, authenticated, service_role;
+
+create function note_brief(n improvement_notes) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select note_json(n) - 'place' - 'problem' - 'proposal' - 'evidence'
+$$;
+revoke execute on function note_brief(improvement_notes) from public, anon, authenticated, service_role;
 
 -- the text of a field as it is stored: a line ends with one line feed, and the empty lines at both ends are removed
 create function note_field(p_text text) returns text
@@ -170,7 +188,7 @@ begin
   perform note_shape_check(p_module, p_module_version, p_place, p_problem, p_proposal, p_evidence);
   insert into improvement_notes (project_id, module, module_version, place, problem, proposal, evidence, written_by)
   values (p_project, p_module, p_module_version, p_place, p_problem, p_proposal, p_evidence, p_actor) returning * into n;
-  return log_and_return(p_request_id, 'write_note', p_actor, jsonb_build_object('status', 'written', 'note', note_json(n)));
+  return log_and_return(p_request_id, 'write_note', p_actor, jsonb_build_object('status', 'written', 'note', note_brief(n)));
 end $$;
 revoke execute on function write_note(uuid, text, text, text, text, text, text, uuid, uuid) from public, anon, authenticated;
 grant execute on function write_note(uuid, text, text, text, text, text, text, uuid, uuid) to service_role;
@@ -190,7 +208,7 @@ begin
   end if;
   perform note_reader_guard(n, p_actor);
   if n.sent_at is not null then
-    raise exception 'ERR_CONFLICT: [core:note_sent] The note was sent, and a sent note is never changed.' using errcode = 'P0001';
+    raise exception 'ERR_CONFLICT: [core:note_sent] The note was sent, so its text stays as it is.' using errcode = 'P0001';
   end if;
   if note_sha256(n) is distinct from p_expected_sha256 then
     raise exception 'ERR_STALE: [core:note_changed] A note changed after you read its text, so nothing is done: reload the page and edit the text that is there now' using errcode = 'P0001';
@@ -201,16 +219,18 @@ begin
   v_new.module := p_module; v_new.module_version := p_module_version; v_new.place := p_place; v_new.problem := p_problem;
   v_new.proposal := p_proposal; v_new.evidence := p_evidence;
   if note_sha256(v_new) = note_sha256(n) then
-    return log_and_return(p_request_id, 'edit_note', p_actor, jsonb_build_object('status', 'unchanged', 'note', note_json(n)));
+    return log_and_return(p_request_id, 'edit_note', p_actor, jsonb_build_object('status', 'unchanged', 'note', note_brief(n)));
   end if;
   update improvement_notes set module = p_module, module_version = p_module_version, place = p_place, problem = p_problem,
-         proposal = p_proposal, evidence = p_evidence, edited_by = p_actor, edited_at = now()
+         proposal = p_proposal, evidence = p_evidence, edited_by = p_actor, edited_at = now(),
+         edited_by_other = n.edited_by_other or p_actor is distinct from n.written_by
    where id = p_note returning * into n;
-  return log_and_return(p_request_id, 'edit_note', p_actor, jsonb_build_object('status', 'edited', 'note', note_json(n)));
+  return log_and_return(p_request_id, 'edit_note', p_actor, jsonb_build_object('status', 'edited', 'note', note_brief(n)));
 end $$;
 revoke execute on function edit_note(uuid, text, text, text, text, text, text, text, uuid, uuid) from public, anon, authenticated;
 grant execute on function edit_note(uuid, text, text, text, text, text, text, text, uuid, uuid) to service_role;
 
+-- The stored answer holds the sent text: the secret scan read it before, and a repeated request must get it again.
 -- p_sha256s names the digest of each note of p_notes, in the same order: the text that the application checked and showed
 create function send_notes(p_notes uuid[], p_sha256s text[], p_actor uuid, p_request_id uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -254,13 +274,14 @@ grant execute on function send_notes(uuid[], text[], uuid, uuid) to service_role
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the reads of the screens and the API
 
--- the 200 newest notes that the actor reads (of one project, when p_project names it), and where the actor writes one
+-- the 200 newest notes that the actor reads (of one project, when p_project names it), if there are more, and where the actor writes one
 create function notes_view(p_actor uuid, p_project uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'notes', coalesce((select jsonb_agg(note_json(m) order by m.written_at desc, m.id)
        from (select n.* from improvement_notes n where (p_project is null or n.project_id = p_project) and note_reader(n, p_actor)
               order by n.written_at desc, n.id limit 200) m), '[]'::jsonb),
+    'more', (select count(*) from (select 1 from improvement_notes n where (p_project is null or n.project_id = p_project) and note_reader(n, p_actor) limit 201) x) > 200,
     'projects', coalesce((select jsonb_agg(jsonb_build_object('id', p.project_id, 'name', p.name) order by p.name, p.project_id) from my_projects(p_actor) p), '[]'::jsonb),
     'reads_outside', coalesce(is_admitted(p_actor) and is_org_admin(p_actor), false),
     'may_write', coalesce(is_admitted(p_actor) or agent_account_current(p_actor), false),
@@ -279,18 +300,85 @@ grant execute on function note_view(uuid, uuid) to service_role;
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the project-content rule (REQ-NOTE-02, REQ-NOTE-04; R-60)
 
--- the projects whose text a note can hold: its own, and each one where its writer, its last editor or the person who asks is or was
--- a member. A membership that ended counts, because the person read the project before it ended.
-create function note_projects(p_notes uuid[], p_actor uuid) returns uuid[]
+-- the projects that the rule reads for each note (k is its place in p_notes). until is null when each record counts. Otherwise only a
+-- record made before that time counts. note_preview_guard comes first, so the actor reads each note.
+create function note_sources(p_notes uuid[], p_actor uuid) returns table (k int, project uuid, until timestamptz)
 language sql stable security definer set search_path = public as $$
-  select coalesce(array_agg(distinct x.p), '{}') from (
-    select n.project_id as p from improvement_notes n where n.id = any(p_notes) and n.project_id is not null
+  select x.k, x.p, case when bool_or(x.until is null) then null else max(x.until) end from (
+    select i.k::int as k, n.project_id as p, null::timestamptz as until
+      from unnest(p_notes) with ordinality i(id, k) join improvement_notes n on n.id = i.id where n.project_id is not null
     union all
-    select m.project_id from memberships m
-     where m.user_id = p_actor or m.user_id in (select n.written_by from improvement_notes n where n.id = any(p_notes)
-                                                union all select n.edited_by from improvement_notes n where n.id = any(p_notes) and n.edited_by is not null)) x
+    select i.k::int, m.project_id, null from unnest(p_notes) with ordinality i(id, k) cross join memberships m
+     where m.user_id = p_actor and is_current_member(m.project_id, p_actor)
+    union all
+    -- an open membership of a writer who is not a current member (an agent account that lapsed) gives no time, so it does not count
+    select i.k::int, m.project_id, m.effective_to
+      from unnest(p_notes) with ordinality i(id, k) join improvement_notes n on n.id = i.id join memberships m on m.user_id = n.written_by
+     where not n.edited_by_other and (m.effective_to is not null or is_current_member(m.project_id, n.written_by))) x
+   group by x.k, x.p
 $$;
-revoke execute on function note_projects(uuid[], uuid) from public, anon, authenticated, service_role;
+revoke execute on function note_sources(uuid[], uuid) from public, anon, authenticated, service_role;
+
+-- the kinds of record that the rule reads: the table, the column of its project, when the text of a row was made, and who reads a row.
+-- made_at and read_by are expressions on the row r; $4 is the person who asks. A null made_at means that the row has no time, so it does
+-- not count for a membership that ended. read_by is true when each current member of the project reads the row.
+create function note_records() returns table (kind text, project_column text, made_at text, read_by text)
+language sql immutable set search_path = public as $$
+  values
+    ('projects', 'id', 'r.created_at', 'true'),
+    ('adapter_configs', 'project_id', 'r.created_at', 'true'),
+    ('adapter_migrations', 'project_id', 'r.created_at', 'true'),
+    ('answers', 'project_id', 'r.created_at', 'true'),
+    ('approver_assignments', 'project_id', 'r.created_at', 'true'),
+    ('assessments', 'project_id', 'r.created_at', 'true'),
+    ('assumptions', 'project_id', 'r.created_at', 'true'),
+    ('authorizations', 'project_id', 'r.created_at', 'true'),
+    ('capability_reconciliations', 'project_id', 'r.created_at', 'true'),
+    ('context_selections', 'project_id', 'r.created_at', 'true'),
+    ('contributions', 'project_id', 'r.created_at', 'true'),
+    ('conversations', 'project_id', 'r.created_at', 'true'),
+    ('coverage_units', 'project_id', 'r.created_at', 'true'),
+    ('decisions', 'project_id', 'r.decided_at', 'true'),
+    ('deliveries', 'project_id', 'r.created_at', 'true'),
+    ('draft_versions', 'project_id', 'r.created_at', 'true'),
+    ('drafts', 'project_id', 'r.created_at', 'true'),
+    ('evidence_items', 'project_id', 'r.observed_at', 'true'),
+    ('evidence_reviewer_designations', 'project_id', 'r.created_at', 'true'),
+    ('exports', 'project_id', 'r.created_at', 'true'),
+    ('finding_resolutions', 'project_id', 'r.created_at', 'true'),
+    ('findings', 'project_id', 'r.created_at', 'true'),
+    ('generation_contracts', 'project_id', 'r.created_at', 'true'),
+    ('handoffs', 'project_id', 'r.created_at', 'true'),
+    ('independent_reviews', 'project_id', 'r.recorded_at', 'true'),
+    ('inference_jobs', 'project_id', 'greatest(r.created_at, r.completed_at, r.cancelled_at)', 'true'),
+    ('lessons', 'project_id', 'r.created_at', 'true'),
+    ('memberships', 'project_id', 'r.created_at', 'true'),
+    ('overrides', 'project_id', 'r.created_at', 'true'),
+    ('package_revisions', 'project_id', 'r.created_at', 'true'),
+    ('packages', 'project_id', 'r.created_at', 'true'),
+    ('progress_reports', 'project_id', 'r.created_at', 'true'),
+    ('project_profiles', 'project_id', 'r.selected_at', 'true'),
+    ('project_settings', 'project_id', 'r.updated_at', 'true'),
+    ('projections', 'project_id', 'r.created_at', 'true'),
+    ('proofs', 'project_id', 'r.created_at', 'true'),
+    ('proposals', 'project_id', 'r.created_at', 'true'),
+    ('questions', 'project_id', 'r.created_at', 'true'),
+    ('release_items', 'project_id', 'null::timestamptz', 'true'),
+    ('releases', 'project_id', 'r.created_at', 'true'),
+    ('review_finding_resolutions', 'project_id', 'r.created_at', 'true'),
+    ('reviews', 'project_id', 'r.created_at', 'true'),
+    ('run_manifests', 'project_id', 'r.created_at', 'true'),
+    ('submission_declarations', 'project_id', 'null::timestamptz', 'true'),
+    ('submission_reviews', 'project_id', 'r.created_at', 'true'),
+    ('submission_runs', 'project_id', 'null::timestamptz', 'true'),
+    ('submissions', 'project_id', 'r.created_at', 'true'),
+    -- an approval request: the person who raised it, the person who grants it, and the person who decided it (request_view). A GOD
+    -- holder who can grant it for the owner is left out here, because a preview does not know the channel
+    ('approval_requests', 'project_id', 'r.raised_at',
+     '(r.raised_by = $4 or who_grants(r.id) = $4 or exists (select 1 from request_grants g where g.request_id = r.id and (g.person = $4 or g.holder_id = $4)))'),
+    ('work_items', 'project_id', 'r.updated_at', 'work_item_reader(r, $4)')
+$$;
+revoke execute on function note_records() from public, anon, authenticated, service_role;
 
 -- the notes named, in the order named, or not found when the actor does not read each of them
 create function note_preview_guard(p_notes uuid[], p_actor uuid) returns void
@@ -305,23 +393,30 @@ begin
 end $$;
 revoke execute on function note_preview_guard(uuid[], uuid) from public, anon, authenticated, service_role;
 
-create function note_preview(p_notes uuid[], p_actor uuid) returns jsonb
+-- the stored files that the rule reads for each note. A file that a project removed counts no more: nobody reads it there
+create function note_files(p_notes uuid[], p_actor uuid) returns table (k int, sha256 text)
+language sql stable security definer set search_path = public as $$
+  select distinct s.k, b.sha256 from note_sources(p_notes, p_actor) s join object_bindings b on b.project_id = s.project
+   where b.tombstoned_at is null and (s.until is null or b.created_at < s.until)
+$$;
+revoke execute on function note_files(uuid[], uuid) from public, anon, authenticated, service_role;
+
+-- p_lost names the files that the storage does not have: the application counts them, and they are not in the answer again
+create function note_preview(p_notes uuid[], p_actor uuid, p_lost text[]) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare v_projects uuid[];
 begin
   perform note_preview_guard(p_notes, p_actor);
-  v_projects := note_projects(p_notes, p_actor);
   return jsonb_build_object(
     'notes', (select jsonb_agg(note_json(n) order by x.k) from unnest(p_notes) with ordinality x(id, k) join improvement_notes n on n.id = x.id),
     -- the files to read now, the smallest first: the application reads them, stores their digests and asks again
     'files', coalesce((select jsonb_agg(jsonb_build_object('sha256', f.sha256, 'size_bytes', f.size_bytes, 'storage_path', f.storage_path) order by f.size_bytes, f.sha256)
        from (select o.sha256, o.size_bytes, o.storage_path from objects o
-              where exists (select 1 from object_bindings b where b.sha256 = o.sha256 and b.project_id = any(v_projects))
+              where o.sha256 in (select f.sha256 from note_files(p_notes, p_actor) f) and o.sha256 <> all(coalesce(p_lost, '{}'))
                 and not exists (select 1 from object_line_digests d where d.sha256 = o.sha256)
               order by o.size_bytes, o.sha256 limit 200) f), '[]'::jsonb));
 end $$;
-revoke execute on function note_preview(uuid[], uuid) from public, anon, authenticated;
-grant execute on function note_preview(uuid[], uuid) to service_role;
+revoke execute on function note_preview(uuid[], uuid, text[]) from public, anon, authenticated;
+grant execute on function note_preview(uuid[], uuid, text[]) to service_role;
 
 -- the digests of one stored file's lines, one time: the bytes of a stored file never change, so a second store changes nothing
 create function record_object_lines(p_sha256 text, p_line_digests text[], p_left_out boolean) returns void
@@ -343,42 +438,54 @@ create function note_lines(p_text text) returns setof text
 language sql immutable set search_path = public as $$
   -- one pass over the whole text for the white space, so a large record stays fast
   with a as (select translate(p_text, E'\t\u000b\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000', repeat(' ', 22)) as v),
-       b as (select case when strpos(a.v, '  ') > 0 then regexp_replace(a.v, ' +', ' ', 'g') else a.v end as v from a)
-  select btrim(l.v) from b cross join lateral string_to_table(b.v, E'\n') l(v) where length(btrim(l.v)) >= 20
-  union all
-  select btrim(replace(c.v, '\|', '|')) from b cross join lateral string_to_table(b.v, E'\n') l(v) cross join lateral regexp_split_to_table(l.v, '(?<!\\)\|') c(v)
-   where strpos(b.v, '|') > 0 and l.v ~ '^ ?\|' and length(btrim(replace(c.v, '\|', '|'))) >= 20
+       b as (select case when strpos(a.v, '  ') > 0 then regexp_replace(a.v, ' +', ' ', 'g') else a.v end as v from a),
+       -- the marks > - * + # and 1. at the start of a line or of a cell
+       l as (select btrim(x.v) as v from b cross join lateral string_to_table(b.v, E'\n') x(v)),
+       c as (select l.v from l
+             union all
+             select btrim(replace(y.v, '\|', '|')) from l cross join lateral regexp_split_to_table(l.v, '(?<!\\)\|') y(v) where left(l.v, 1) = '|'),
+       m as (select case when c.v ~ '^[->*+#0-9]' then regexp_replace(c.v, '^(?:> ?|(?:[-*+]|#{1,6}|[0-9]{1,3}[.)]) )+', '') else c.v end as v from c)
+  select m.v from m where length(m.v) >= 20
 $$;
 revoke execute on function note_lines(text) from public, anon, authenticated, service_role;
 
--- the pieces of p_pieces (each one normal as note_lines gives it) that a record or a stored file of the projects holds, and how many
--- stored files the rule left out. The project's own row and each table with a project_id are read, except the notes themselves and the request log, which holds
--- the answers of the notes' own requests; so a record kind that a later release adds is read too.
-create function note_content_lines(p_notes uuid[], p_pieces text[], p_actor uuid) returns jsonb
+-- p_lines has one list for each note of p_notes, in the same order: the lines of its text, each one in the form that note_lines gives.
+-- found has one list for each note too: its lines that a record or a stored file of its sources holds. A note never gets a flag from
+-- the sources of another note of the batch. files_left_out counts the stored files that the rule did not read.
+create function note_content_lines(p_notes uuid[], p_lines jsonb, p_actor uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare v_projects uuid[]; v_found text[] := '{}'; v_more text[]; t record;
+declare v_projects uuid[]; v_untils timestamptz[]; v_lines text[]; v_hits jsonb := '[]'; v_more jsonb; t record;
 begin
   perform note_preview_guard(p_notes, p_actor);
-  v_projects := note_projects(p_notes, p_actor);
-  for t in select 'projects' as name, 'id' as col union all
-           select c.relname::text, 'project_id' from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'project_id' and not a.attisdropped
-            where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and c.relname not in ('improvement_notes', 'request_log') order by 1 loop
+  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines) <> cardinality(p_notes) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a preview gives one list of lines for each note' using errcode = 'P0001';
+  end if;
+  select array_agg(s.project order by s.project, s.until), array_agg(s.until order by s.project, s.until) into v_projects, v_untils
+    from (select distinct n.project, n.until from note_sources(p_notes, p_actor) n) s;
+  select coalesce(array_agg(distinct l.v), '{}') into v_lines from jsonb_array_elements(p_lines) n(v) cross join lateral jsonb_array_elements_text(n.v) l(v);
+  for t in select * from note_records() loop
     -- the versions of a draft repeat most of their text, so each different text is read once, in blocks of 200 texts
-    execute format('with s as (select distinct j.v #>> ''{}'' as v from public.%I r cross join lateral jsonb_path_query(to_jsonb(r), ''strict $.** ? (@.type() == "string")'') j(v)
-                                where r.%I = any($1) and length(j.v #>> ''{}'') >= 20),
-                         b as (select string_agg(n.v, E''\n'') as v from (select s.v, row_number() over () as i from s) n group by n.i / 200)
-                    select array_agg(distinct l.v) from b cross join lateral note_lines(b.v) l(v) where l.v = any($2)', t.name, t.col) into v_more using v_projects, p_pieces;
-    v_found := v_found || coalesce(v_more, '{}');
+    execute format('with s as (select distinct u.i, j.v #>> ''{}'' as v
+                                 from unnest($1, $2) with ordinality u(project, until, i) join public.%I r on r.%I = u.project
+                                      cross join lateral jsonb_path_query(to_jsonb(r), ''strict $.** ? (@.type() == "string")'') j(v)
+                                where (u.until is null or %s < u.until) and %s and length(j.v #>> ''{}'') >= 20),
+                         b as (select n.i, string_agg(n.v, E''\n'') as v from (select s.i, s.v, row_number() over (partition by s.i) as x from s) n group by n.i, n.x / 200)
+                    select jsonb_agg(distinct jsonb_build_object(''i'', b.i, ''l'', l.v)) from b cross join lateral note_lines(b.v) l(v) where l.v = any($3)',
+      t.kind, t.project_column, t.made_at, t.read_by) into v_more using v_projects, v_untils, v_lines, p_actor;
+    v_hits := v_hits || coalesce(v_more, '[]');
   end loop;
-  select v_found || coalesce(array_agg(x.v), '{}') into v_found from unnest(p_pieces) x(v)
-   where exists (select 1 from object_line_digests d join object_bindings b on b.sha256 = d.sha256
-                  where b.project_id = any(v_projects) and left(encode(sha256(convert_to(x.v, 'UTF8')), 'hex'), 32) = any(d.line_digests));
-  return jsonb_build_object('found', (select coalesce(jsonb_agg(distinct f), '[]'::jsonb) from unnest(v_found) f),
-    'files_left_out', (select count(distinct d.sha256) from object_line_digests d join object_bindings b on b.sha256 = d.sha256
-                        where b.project_id = any(v_projects) and d.left_out));
+  return jsonb_build_object(
+    'found', (select jsonb_agg((select coalesce(jsonb_agg(distinct l.v), '[]'::jsonb) from jsonb_array_elements_text(n.v) l(v)
+         where exists (select 1 from jsonb_to_recordset(v_hits) h(i int, l text)
+                         join note_sources(p_notes, p_actor) s on s.k = n.k and s.project = v_projects[h.i] and s.until is not distinct from v_untils[h.i]
+                        where h.l = l.v)
+            or exists (select 1 from note_files(p_notes, p_actor) f join object_line_digests d on d.sha256 = f.sha256
+                        where f.k = n.k and left(encode(sha256(convert_to(l.v, 'UTF8')), 'hex'), 32) = any(d.line_digests))) order by n.k)
+       from jsonb_array_elements(p_lines) with ordinality n(v, k)),
+    'files_left_out', (select count(distinct d.sha256) from note_files(p_notes, p_actor) f join object_line_digests d on d.sha256 = f.sha256 where d.left_out));
 end $$;
-revoke execute on function note_content_lines(uuid[], text[], uuid) from public, anon, authenticated;
-grant execute on function note_content_lines(uuid[], text[], uuid) to service_role;
+revoke execute on function note_content_lines(uuid[], jsonb, uuid) from public, anon, authenticated;
+grant execute on function note_content_lines(uuid[], jsonb, uuid) to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the declarations of GOD (god.ts, tested equal)
@@ -396,8 +503,8 @@ begin
     ('god_not_a_rule_codes()',
      $a$    ('core:owner_lock_busy', 'All other writes must stop while this runs, and they did not stop in time.')$a$,
      $a$    ('core:owner_lock_busy', 'All other writes must stop while this runs, and they did not stop in time.'),
-    -- T-NOTE01-01: facts of a module-improvement note; no act changes a sent note or sends one without its preview
-    ('core:note_sent', 'The note was sent, and a sent note is never changed.'),
+    -- T-NOTE01-01: facts of a module-improvement note, so no act sets them aside
+    ('core:note_sent', 'The note was sent, so its text stays as it is.'),
     ('core:note_changed', 'A note changed after you read its text, so nothing is done.'),
     ('core:note_sender_not_person', 'Only a person sends a note, after the preview of its text.'),
     ('core:note_flagged', 'The preview flags a line of the note, so nothing is sent.')$a$),

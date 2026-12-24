@@ -14,8 +14,8 @@ import { asRole, U } from "../db";
 import { teamFixtures } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { EVIDENCE_BUCKET } from "@/domain/readpaths";
-import { COMPARED_FILE_MAX, HIDDEN_LINE, sendNotes } from "@/domain/notes";
-import { comparedLines, NOTE_STATES, previewText, sentText, type NotePreview } from "@/domain/noteText";
+import { COMPARED_FILE_MAX, HIDDEN_LINE, previewNotes, sendNotes } from "@/domain/notes";
+import { comparedLines, NOTE_LIMITS, NOTE_STATES, noteOfLine, previewText, sentText, SENT_TEXT_MAX, type NotePreview } from "@/domain/noteText";
 vi.mock("@/db/server", () => serverMock());
 import { GET as list, POST as write } from "@/app/api/v1/notes/route";
 import { GET as one, PUT as edit } from "@/app/api/v1/notes/[noteId]/route";
@@ -47,7 +47,7 @@ const codes = (p: NotePreview) => p.flags.map((x) => `${x.line}:${x.code}`);
 /** A synthetic key of the form of one rule, made here, so this file holds no key. */
 const SECRET = ["AK", "IA", "Q7M2X5RT3VNPK6WZ"].join("");
 
-let writer: string; let member: string; let outsider: string; let project: string; let other: string; let agent: { id: string; credential: string };
+let writer: string; let member: string; let outsider: string; let project: string; let agent: { id: string; credential: string };
 async function conversation(p: string, text: string) {
   const who = (await q<{ u: string }>(`select user_id as u from memberships where project_id = $1 and effective_to is null order by effective_from limit 1`, [p]))[0].u;
   const d = (await q<{ id: string }>(`insert into drafts (project_id, title, created_by) values ($1, 'Draft', $2) returning id`, [p, who]))[0].id;
@@ -69,7 +69,7 @@ beforeAll(async () => {
   process.env.MODULE_ORIGIN = ORIGIN;
   await boot();
   writer = await f.person("Note writer"); member = await f.person("Note member"); outsider = await f.person("Note outsider");
-  ({ project } = await f.project(writer, [member])); ({ project: other } = await f.project(await f.person("Other approver"), []));
+  ({ project } = await f.project(writer, [member]));
   const credential = newCredential();
   const r = await f.rpc("register_service_identity", ["Note agent", U.stephen, false, "agent", new Date(Date.now() + 864e5).toISOString(), credentialDigest(credential), U.stephen, randomUUID(), "session"]);
   await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, r.identity_id, U.stephen]);
@@ -85,7 +85,8 @@ describe("the declaration equals the database (DEC-248 clause 1)", () => {
     const spaces = ["\t", "\v", "\f", "\r", "\u00a0", "\u1680", "\u2000", "\u200a", "\u2028", "\u2029", "\u202f", "\u205f", "\u3000", "\u200b", "\u0085"];
     const texts = [...spaces.map((s) => `${s}one two${s}${s}three four five${s}`), "short", "exactly twenty chars", "nineteen characters", "", "\n\n",
       "| a cell that is long enough | short | another \\| cell that is long |\nnot | a table row because no bar starts it", "  | an indented row with a long cell |",
-      "a line\r\nwith a carriage return at its end\r\n", "\u{1F600}".repeat(19), "\u{1F600}".repeat(20), "Ti\u1ebfng Vi\u1ec7t c\u00f3 d\u1ea5u trong m\u1ed9t d\u00f2ng"];
+      "a line\r\nwith a carriage return at its end\r\n", "\u{1F600}".repeat(19), "\u{1F600}".repeat(20), "Ti\u1ebfng Vi\u1ec7t c\u00f3 d\u1ea5u trong m\u1ed9t d\u00f2ng",
+      ...["> ", ">", "- ", "* ", "+ ", "# ", "###### ", "1. ", "12) ", "> - ", ">> 3. ", "  -\t", "| - ", "####### ", "1234. ", "-", "--- ", "#"].map((m) => `${m}the synthetic text after the mark | - a second cell with some text`)];
     for (const t of texts) expect([t, (await q<{ l: string }>(`select l from note_lines($1) l`, [t])).map((x) => x.l).sort()]).toEqual([t, comparedLines(t).sort()]);
   });
 });
@@ -125,6 +126,28 @@ describe("who writes and who reads (REQ-NOTE-01)", () => {
     for (const o of [{ module: "other" }, { moduleVersion: "" }, { moduleVersion: "a b" }, { place: "two\nlines" }, { place: "x".repeat(501) }, { problem: "  " }, { proposal: "x".repeat(8001) }, { evidence: 5 }])
       expect([o, (await writeAs(writer, o)).status]).toEqual([o, 422]);
     expect(await q(`select count(*) from improvement_notes`)).toEqual(before);
+  });
+  it("a character that the database cannot store is refused with the field and the code, not with an error of the server (REQ-UI-02)", async () => {
+    for (const bad of ["a\0b", "a\ud800b", "\udc00"]) for (const k of ["place", "problem", "proposal", "evidence", "moduleVersion"]) {
+      const a = await writeAs(writer, { [k]: bad }); expect([a.status, a.body.reason]).toEqual([422, "core:input_shape"]); expect(a.body.message).toContain(k); }
+    const n = await note(writer); const e = await editAs(writer, n.id, n.content_sha256, { problem: "a\0b" }); expect([e.status, e.body.reason]).toEqual([422, "core:input_shape"]);
+    for (const o of [{ module: "other" }, { evidence: 5 }]) expect((await writeAs(writer, o)).body.reason).toBe("core:input_shape");
+    expect((await previewAs(writer)).body.reason).toBe("core:input_shape");
+    expect((await writeAs(writer, { problem: "Two parts \u{1F600} are one character." })).status).toBe(200);
+  });
+  it("the answers of a write and of an edit have no text, so the request log keeps none (REQ-NOTE-02)", async () => {
+    const n = await writeAs(writer, { evidence: `key ${SECRET}` }); const e = await editAs(writer, n.body.note.id, n.body.note.content_sha256, { evidence: `other ${SECRET}` });
+    const last = await editAs(writer, n.body.note.id, e.body.note.content_sha256, { evidence: `other ${SECRET}` });
+    expect([n.body.status, e.body.status, last.body.status]).toEqual(["written", "edited", "unchanged"]);
+    for (const x of [n, e, last]) for (const k of ["place", "problem", "proposal", "evidence"]) expect(Object.keys(x.body.note)).not.toContain(k);
+    expect((await q<{ n: number }>(`select count(*)::int as n from request_log l where l::text like '%' || $1 || '%'`, [SECRET]))[0].n).toBe(0);
+  });
+  it("the list has the 200 newest notes, and says when the actor reads others", async () => {
+    const { project: p1 } = await f.project(writer, []); const first = await note(writer, { projectId: p1 });
+    const copy = (n: number) => q(`insert into improvement_notes (project_id, module, module_version, place, problem, proposal, evidence, written_by) select $1, 'sdd', '1', 'p', 'p', 'p', 'p', $2 from generate_series(1, $3::int)`, [p1, writer, n]);
+    await copy(199); const a = (await listAs(writer, p1)).body; expect([a.notes.length, a.more]).toEqual([200, false]);
+    await copy(1); const b = (await listAs(writer, p1)).body; expect([b.notes.length, b.more]).toEqual([200, true]);
+    expect(b.notes.length + 1).toBe((await q(`select 1 from improvement_notes where project_id = $1`, [p1])).length); expect((await oneAs(writer, first.id)).status).toBe(200);
   });
   it("no client role and not the service role reads or writes the two tables", async () => {
     for (const role of ["anon", "authenticated", "service_role"] as const) for (const t of ["improvement_notes", "object_line_digests"])
@@ -184,26 +207,128 @@ describe("the preview (REQ-NOTE-02, REQ-NOTE-04)", () => {
     const pj = await previewAs(writer, j.id);
     expect(pj.body.flags.length).toBeGreaterThan(0); expect(pj.body.text.split("\n")[pj.body.flags[0].line - 1]).toContain("A synthetic intent of the long kind");   // the place goes out after a label
   });
-  it("flags a line of another project that the writer can read, and names no project", async () => {
-    const both = await f.person("Member of two"); for (const p of [project, other]) await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, both, U.stephen]);
-    await conversation(other, "A synthetic secret plan of the other project");
-    const n = await note(both, { problem: "A synthetic secret plan of the other project" });
-    const p = await previewAs(member, n.id);
-    expect(p.body.flags.map((x: { code: string }) => x.code)).toEqual(["project-content"]); expect(JSON.stringify(p.body)).not.toContain(other);
-    const mine = await note(member, { problem: "A synthetic secret plan of the other project" });   // nobody of this note can read that project
-    expect((await previewAs(member, mine.id)).body.flags).toEqual([]);
+  it("each table is compared, or is named here with the reason to leave it out", async () => {
+    const why = {
+      "a file or its use; the rule reads the files themselves": ["objects", "object_bindings", "object_line_digests", "object_uploads", "object_access_log", "object_mirror_log", "export_files"],
+      "fewer readers than the members of the project": ["bootstrap_loads", "bootstrap_provenance", "recovery_claims", "recovery_imports", "request_log"],
+      "the record of GOD acts, which the owner and the holders read": ["god_acts", "god_direction_tokens", "god_holders", "god_record"],
+      "part of an approval request, which has fewer readers": ["request_grants", "allowance_reservations", "runner_allowances", "runner_spend", "runner_spend_refused"],
+      "the notes themselves": ["improvement_notes"],
+      "a record of the installation, of a person or of a device, and of no project": ["device_attestations", "devices", "entitlement_fetch_switches", "entitlement_files", "entitlement_signers", "installation",
+        "installation_decisions", "installation_settings", "journal", "maintenance_windows", "mirror_parity_runs", "module_core_writers", "module_events", "module_record_kinds", "module_switches", "notice_observations", "org_admins",
+        "org_policy", "paired_credentials", "pairing_authorizations", "pairing_codes", "pairing_failures", "person_notice_settings", "profile_enablements", "profiles", "provider_key_events", "provider_keys", "export_runs", "runners",
+        "sent_notices", "separation_settings", "service_credentials", "service_identities", "service_identity_answerable_changes", "shell_handovers", "users"],
+    };
+    const kinds = await q<{ kind: string; project_column: string; made_at: string; read_by: string }>(`select * from note_records()`);
+    const tables = (await q<{ t: string }>(`select relname as t from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p')`)).map((x) => x.t).sort();
+    expect([...kinds.map((k) => k.kind), ...Object.values(why).flat()].sort()).toEqual(tables);
+    // a kind that every member reads has a policy that says so, except the kinds that a member reads through a function only
+    const policies = await q<{ t: string }>(`select distinct tablename as t from pg_policies where schemaname = 'public' and cmd in ('SELECT', 'ALL') and qual like '%is_%member%'`);
+    expect(kinds.filter((k) => k.read_by === "true" && !policies.some((p) => p.t === k.kind)).map((k) => k.kind)).toEqual(["independent_reviews"]);
+  });
+  describe("the access rules come first: a flag never tells a person about a project that he cannot read (REQ-ACC-04; review H-2)", () => {
+    let nth = 0;
+    /** A new line of text in a new project of these members. */
+    const secretLine = async (...members: string[]) => {
+      const line = `The synthetic secret plan number ${++nth} of a customer`; const { project: p } = await f.project(await f.person(`Approver ${nth}`), members); await conversation(p, line); return { p, line }; };
+    const flags = (p: { body: NotePreview }) => p.body.flags.map((x) => x.code);
+    it("the writer's own preview and the first reader's preview flag a line of the writer's other project, and name no project", async () => {
+      const { p, line } = await secretLine(writer); const n = await note(writer, { problem: line });
+      for (const who of [writer, member]) { const r = await previewAs(who, n.id); expect(flags(r)).toEqual(["project-content"]); expect(JSON.stringify(r.body)).not.toContain(p); }
+      const mine = await note(member, { problem: line }); expect(flags(await previewAs(member, mine.id))).toEqual([]);   // no person of this note reads that project
+      expect(flags(await previewAs(writer, mine.id))).toEqual(["project-content"]);                                       // the person who asks reads it
+    });
+    it("case A: after another person edits the note, his preview says nothing about the writer's other projects", async () => {
+      const { p, line } = await secretLine(writer); await attach(p, new Uint8Array([0, 1, 2, 3, ++nth]) as Uint8Array<ArrayBuffer>);
+      const n = await note(writer); expect((await previewAs(member, n.id)).body.files_left_out).toBe(1);
+      const e = await editAs(member, n.id, n.content_sha256, { problem: line }); const r = await previewAs(member, n.id);
+      expect([flags(r), r.body.files_left_out]).toEqual([[], 0]); expect((await sendAs(member, [n.id], r.body.text_sha256)).status).toBe(200);
+      // the writer edits it back: the text can still hold a line of the other person
+      const m = await note(writer); const x = await editAs(member, m.id, m.content_sha256, { problem: line }); await editAs(writer, m.id, x.body.note.content_sha256, { problem: `${line}\nmore` });
+      expect(flags(await previewAs(member, m.id))).toEqual([]); expect(flags(await previewAs(writer, m.id))).toEqual(["project-content"]); expect(e.status).toBe(200);
+    });
+    it("a batch gives no person more: a note of another person is not compared with the projects of the writer", async () => {
+      const { line } = await secretLine(writer); const w = await note(writer); const mine = await note(member, { problem: line });
+      const r = await previewAs(member, w.id, mine.id); expect([r.status, flags(r)]).toEqual([200, []]);
+      const s = await note(writer, { problem: line }); const both = (await previewAs(member, s.id, mine.id)).body as NotePreview;
+      expect(both.flags.length).toBe(1); expect(both.flags[0].line).toBeLessThan(both.text.split("\n").indexOf("---"));   // the line of the writer's note only
+    });
+    it("case B: for a membership that ended, only what was made before the end counts, records and files", async () => {
+      const { p, line } = await secretLine(writer); await attach(p, utf8(`An old synthetic file number ${++nth}`)); const apart = () => q(`select pg_sleep(0.05)`);   // the clock of PGlite counts milliseconds
+      await apart(); await q(`update memberships set effective_to = now(), ended_by = $3 where project_id = $1 and user_id = $2 and effective_to is null`, [p, writer, U.stephen]); await apart();
+      const later = `A later synthetic plan number ${++nth} of the customer`; await conversation(p, later); await attach(p, utf8(`A later synthetic file number ${++nth}`));
+      const lines = [line, `An old synthetic file number ${nth - 2}`, later, `A later synthetic file number ${nth}`];
+      const n = await note(writer, { problem: lines.join("\n") }); const r = (await previewAs(writer, n.id)).body as NotePreview;
+      expect(r.flags.map((x) => r.text.split("\n")[x.line - 1])).toEqual(lines.slice(0, 2));
+    });
+    it("case C: an approval request counts only for its parties, and a work item only for its readers", async () => {
+      const { project: p1 } = await f.project(writer, [member]); const reason = `A synthetic reason number ${++nth} of a request`;
+      await f.rpc("raise_request", ["spending", p1, JSON.stringify({ amount_usd: 4 }), reason, "Then it goes on.", "Then it stops.", writer, randomUUID()]);
+      const n = await note(member, { projectId: p1, problem: reason });
+      expect(flags(await previewAs(member, n.id))).toEqual([]); expect(flags(await previewAs(writer, n.id))).toEqual(["project-content"]);
+    });
+    it("the owner: for a note with no project, he sees the writer's lines before he edits it, and none after", async () => {
+      const { line } = await secretLine(writer); const n = await note(writer, { projectId: null, problem: line });
+      expect(flags(await previewAs(U.stephen, n.id))).toEqual(["project-content"]);
+      await editAs(U.stephen, n.id, n.content_sha256, { problem: `${line}\nmore` }); expect(flags(await previewAs(U.stephen, n.id))).toEqual([]);
+    });
+    it("a file of a project that the person who asks cannot read does not stop his preview", async () => {
+      const { p } = await secretLine(writer); await attach(p, utf8(`A synthetic file number ${++nth}`)); const n = await note(member); state.storageDown = true;
+      try { expect((await previewAs(member, n.id)).status).toBe(200); } finally { state.storageDown = false; }
+    });
+  });
+  it("a file that its project removed is not compared: nobody can open it there", async () => {
+    const reader = await f.person("Reader of a removed file"); const { project: p1 } = await f.project(reader, []); const file = await attach(p1, utf8("A synthetic line of the removed file"));
+    const n = await note(reader, { projectId: p1, problem: "A synthetic line of the removed file" }); expect((await previewAs(reader, n.id)).body.flags).toHaveLength(1);
+    await q(`update object_bindings set tombstoned_at = now() where sha256 = $1`, [file.sha]); expect((await previewAs(reader, n.id)).body.flags).toEqual([]);
+  });
+  it("flags a line that was pasted with the mark of a list, a quote or a heading (AC-NOTE-01)", async () => {
+    const { project: p1 } = await f.project(writer, []); await conversation(p1, "A synthetic pasted line of the draft\n- A synthetic listed line of the draft");
+    const marks = ["", "> ", "- ", "* ", "1. ", "## ", "> - "]; const lines = [...marks.map((m) => `${m}A synthetic pasted line of the draft`), "A synthetic listed line of the draft"];
+    const n = await note(writer, { projectId: p1, problem: lines.join("\n") }); const r = (await previewAs(writer, n.id)).body as NotePreview;
+    expect(r.flags.map((x) => r.text.split("\n")[x.line - 1])).toEqual(lines);
+  });
+  it("each line of the text belongs to its note", () => {
+    const n = (place: string, problem: string) => ({ module: "sdd", module_version: "1", place, problem, proposal: "p", evidence: "e\n\n---\n\ne" });
+    for (const notes of [[n("a", "x")], [n("a", "x\ny"), n("b", "z"), n("c", "z")]]) {
+      const lines = previewText(sentText(notes)).replace(/\n$/, "").split("\n"); const of = noteOfLine(notes); expect(of.length).toBe(lines.length);
+      notes.forEach((x, k) => expect(lines.filter((_, i) => of[i] === k)).toContain(`Place: ${x.place}`)); expect(of[0]).toBe(notes.length === 1 ? 0 : null);
+      for (const w of ["x", "y", "z"]) lines.forEach((l, i) => { if (l === w) expect(notes[of[i]!].problem.split("\n")).toContain(w); });
+    }
   });
   it("flags a line of an attachment; it reads each file one time, and says how many it left out", async () => {
-    const { project: p1 } = await f.project(writer, []);
+    const reader = await f.person("Reader of files"); const { project: p1 } = await f.project(reader, []);
     const file = await attach(p1, utf8("# Report\nThe attachment holds this synthetic sentence\n"));
-    await attach(p1, new Uint8Array([0, 1, 2, 3]) as Uint8Array<ArrayBuffer>);            // binary: no lines, not left out
-    await attach(p1, new Uint8Array([0xff, 0xfe, 0x41]) as Uint8Array<ArrayBuffer>);      // not UTF-8 text
+    await attach(p1, new Uint8Array([0, 1, 2, 3]) as Uint8Array<ArrayBuffer>);            // binary
+    await attach(p1, new Uint8Array([0x41, 0xc3]) as Uint8Array<ArrayBuffer>);            // not UTF-8 text
     await attach(p1, utf8("too large"), { stored: false, size: COMPARED_FILE_MAX + 1 });  // not read at all
-    const n = await note(writer, { projectId: p1, evidence: "The attachment holds this synthetic sentence" });
-    const p = await previewAs(writer, n.id);
-    expect(p.body.flags.map((x: { code: string }) => x.code)).toEqual(["project-content"]); expect(p.body.files_left_out).toBe(2);
+    const n = await note(reader, { projectId: p1, evidence: "The attachment holds this synthetic sentence" });
+    const p = await previewAs(reader, n.id);
+    expect(p.body.flags.map((x: { code: string }) => x.code)).toEqual(["project-content"]); expect(p.body.files_left_out).toBe(3);
     state.blobs.delete(file.key); rpcCalls.length = 0;
-    expect((await previewAs(writer, n.id)).body).toEqual(p.body); expect(rpcCalls.map((c) => c.fn)).not.toContain("record_object_lines");
+    expect((await previewAs(reader, n.id)).body).toEqual(p.body); expect(rpcCalls.map((c) => c.fn)).not.toContain("record_object_lines");
+  });
+  it("reads a UTF-16 file, and counts a file that is not text (review M-2)", async () => {
+    const reader = await f.person("Reader of files"); const { project: p1 } = await f.project(reader, []); const utf16 = (s: string, big: boolean) => { const b = Buffer.from(`\ufeff${s}`, "utf16le"); return new Uint8Array(big ? b.swap16() : b) as Uint8Array<ArrayBuffer>; };
+    await attach(p1, utf16("one\r\nA synthetic line of the little file\r\n", false)); await attach(p1, utf16("A synthetic line of the big file", true)); await attach(p1, utf8("A synthetic line\0of a broken file"));
+    const n = await note(reader, { projectId: p1, problem: "A synthetic line of the little file\nA synthetic line of the big file" }); const r = (await previewAs(reader, n.id)).body as NotePreview;
+    expect([r.flags.map((x) => x.code), r.files_left_out]).toEqual([["project-content", "project-content"], 1]);
+  });
+  it("the longest text of a send, and one character more (REQ-UI-02)", async () => {
+    const { project: p1 } = await f.project(writer, []); const long = "x ".repeat(NOTE_LIMITS.text / 2 - 1) + "xx"; const base = { projectId: p1, problem: long, proposal: long, evidence: long };
+    const a = await note(writer, base); const b0 = await note(writer, { ...base, proposal: "p", evidence: "e" });
+    const two = (await previewAs(writer, a.id, b0.id)).body; expect(two.reason).toBe("core:input_shape");   // about 32,000 characters
+    const said = (evidence: string) => previewText(sentText([{ ...FIELDS, module_version: FIELDS.moduleVersion, ...base }, { ...FIELDS, module_version: FIELDS.moduleVersion, ...base, problem: "p", proposal: "p", evidence }])).length;
+    const fit = SENT_TEXT_MAX - said("");
+    const ok = await note(writer, { ...base, problem: "p", proposal: "p", evidence: "y".repeat(fit) }); const p = await previewAs(writer, a.id, ok.id);
+    expect([p.status, p.body.text.length]).toEqual([200, SENT_TEXT_MAX]); expect((await sendAs(writer, [a.id, ok.id], p.body.text_sha256)).body.status).toBe("sent");
+    const over = await note(writer, { ...base, problem: "p", proposal: "p", evidence: "y".repeat(fit + 1) });
+    for (const x of [await previewAs(writer, a.id, over.id), await sendAs(writer, [a.id, over.id], "0".repeat(64))]) { expect([x.status, x.body.reason]).toEqual([422, "core:input_shape"]); expect(x.body.message).toContain("send fewer notes"); }
+  });
+  it("a comparison that the database stops because of its time limit is refused with a code (503)", async () => {
+    const n = await note(writer); const db = serverMock().transitionClient() as unknown as SupabaseClient; const real = db.rpc.bind(db);
+    const stop = { ...db, rpc: async (fn: string, args: Record<string, unknown>) => fn === "note_content_lines" ? { data: null, error: { message: "canceling statement due to statement timeout", code: "57014" } } : real(fn, args) } as unknown as SupabaseClient;
+    await expect(previewNotes(stop, { noteIds: [n.id], actorId: writer })).rejects.toMatchObject({ code: "UNAVAILABLE", status: 503, reason: "core:note_check_too_slow" });
   });
   it("the rule stays fast on a large project: 500 draft versions with about 14 megabytes of different text", async () => {
     const { project: p1 } = await f.project(writer, []);
@@ -217,17 +342,18 @@ describe("the preview (REQ-NOTE-02, REQ-NOTE-04)", () => {
     expect(p.body.flags.map((x: { code: string }) => x.code)).toEqual(["project-content"]);
     expect(ms, "milliseconds of one preview").toBeLessThan(30_000);   // a guard against a slow form of the query, with room for a busy machine
   }, 90_000);
-  it("a file that the storage does not give refuses the preview and the send (503), and a changed file too", async () => {
-    const { project: p1 } = await f.project(writer, []); const n = await note(writer, { projectId: p1 });
-    const file = await attach(p1, utf8("Synthetic file of the storage test"));
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  it("when the storage does not answer, the preview and the send are refused (503); a lost or changed file is counted, and is read after a repair (review M-1)", async () => {
+    const reader = await f.person("Reader of files"); const { project: p1 } = await f.project(reader, []); const n = await note(reader, { projectId: p1, problem: "Synthetic file of the storage test" });
+    const file = await attach(p1, utf8("Synthetic file of the storage test")); const good = await attach(p1, utf8("Another synthetic file of the storage test"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined); const left = async () => { const r = await previewAs(reader, n.id); return [r.status, r.body.flags?.length, r.body.files_left_out]; };
     try {
       state.storageDown = true;
-      for (const r of [await previewAs(writer, n.id), await sendAs(writer, [n.id], "0".repeat(64))]) expect([r.status, r.body.reason]).toEqual([503, "core:storage_unavailable"]);
-      state.storageDown = false; state.blobs.set(file.key, utf8("Other bytes"));
-      expect((await previewAs(writer, n.id)).status).toBe(503);
+      for (const r of [await previewAs(reader, n.id), await sendAs(reader, [n.id], "0".repeat(64))]) expect([r.status, r.body.reason]).toEqual([503, "core:storage_unavailable"]);
+      state.storageDown = false; state.blobs.set(file.key, utf8("Other bytes")); expect(await left()).toEqual([200, 0, 1]);
+      state.blobs.delete(file.key); expect(await left()).toEqual([200, 0, 1]);
+      expect(await q(`select 1 from object_line_digests where sha256 = $1`, [file.sha])).toEqual([]); expect(await q(`select 1 from object_line_digests where sha256 = $1`, [good.sha])).toHaveLength(1);
     } finally { state.storageDown = false; log.mockRestore(); }
-    state.blobs.set(file.key, file.bytes); expect((await previewAs(writer, n.id)).status).toBe(200);
+    state.blobs.set(file.key, file.bytes); expect(await left()).toEqual([200, 1, 0]);
   });
 });
 

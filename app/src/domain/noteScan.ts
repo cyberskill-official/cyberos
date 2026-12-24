@@ -8,6 +8,9 @@
 // - the secret is the rule's group, or the first group that is not empty, or the whole match;
 // - a secret with a low entropy, or one that an allow-list names, is no finding;
 // - the text is then decoded (percent signs, \u escapes, hexadecimal, base64) and read again, at most DECODE_DEPTH times.
+// One step is added. Before each read, a carriage return becomes a line feed, and a carriage return with its line feed becomes one line
+// feed. A decoded part can hold a carriage return. The exported rules take only a line feed as the end of a line, so without this step
+// the text of two lines would read as one line.
 // No comment in the text turns a rule off (gitleaks's `gitleaks:allow` is not read here), as in the kit's scan.
 import RULES from "./noteSecretRules.json";
 
@@ -46,7 +49,14 @@ type Layer = { text: string; line: Uint32Array };
 function layerOf(text: string): Layer {
   const line = new Uint32Array(text.length); let n = 1;
   for (let i = 0; i < text.length; i++) { line[i] = n; if (text[i] === "\n") n++; }
-  return { text, line };
+  return withLineFeeds({ text, line });
+}
+/** The layer with one line feed for each end of a line. */
+function withLineFeeds({ text, line }: Layer): Layer {
+  if (!text.includes("\r")) return { text, line };
+  const keep: number[] = [];
+  for (let i = 0; i < text.length; i++) if (text[i] !== "\r" || text[i + 1] !== "\n") keep.push(i);
+  return { text: text.replace(/\r\n?/g, "\n"), line: Uint32Array.from(keep, (i) => line[i]) };
 }
 
 function findIn({ text, line }: Layer, out: Map<string, SecretFlag>): void {
@@ -94,7 +104,7 @@ function decoded({ text, line }: Layer): Layer | null {
   const keep = (to: number) => { texts.push(text.slice(i, to)); for (; i < to; i++) lines.push(line[i]); };
   for (const p of parts) { keep(p.from); texts.push(p.text); for (let k = 0; k < p.text.length; k++) lines.push(line[p.from]); i = p.to; }
   keep(text.length);
-  return { text: texts.join(""), line: Uint32Array.from(lines) };
+  return withLineFeeds({ text: texts.join(""), line: Uint32Array.from(lines) });
 }
 
 /** Each secret that the rules find in the text, in the order of its lines. */

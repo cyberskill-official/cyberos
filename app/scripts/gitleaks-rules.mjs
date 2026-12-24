@@ -11,6 +11,11 @@
 // of the text", and a named group becomes a numbered group. A form that goToJs does not know is an error, so a new gitleaks
 // version cannot lose a rule without a message. A rule that is only for a path is left out: a note has no path. gitleaks leaves
 // such a rule out too when the path does not match.
+//
+// One meaning changes, for speed. A set that leaves out the line feed also leaves out the carriage return. Two rules have a repeat of
+// "an end of a line, then the rest of the line". Go's engine has no backtracking. In JavaScript, a carriage return that both parts
+// match makes the time double with each character. noteScan.ts changes each carriage return to a line feed before it uses a rule, so
+// no finding is lost.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -126,6 +131,7 @@ export function goToJs(src) {
         if (x <= y) r += `${swap(x)}-${swap(y)}`;
       }
     }
+    if (r.startsWith("[^") && r.includes("\\n") && !r.includes("\\r")) r += "\\r";   // see "for speed" at the top
     i++; return `${r}]`;
   };
   while (i < src.length) {
@@ -144,7 +150,7 @@ export function goToJs(src) {
       stack.push(f); out += "("; i += named ? named[0].length : 1; continue;
     }
     if (c === ")") { if (!stack.length) throw bad("a group without a start"); f = stack.pop(); out += ")"; i++; continue; }
-    if (c === ".") { out += f.s ? "[\\s\\S]" : "[^\\n]"; i++; continue; }
+    if (c === ".") { out += f.s ? "[\\s\\S]" : "[^\\n\\r]"; i++; continue; }
     if (c === "\\") {
       const place = { z: "(?![\\s\\S])", A: "^", b: "\\b", B: "\\B", w: "\\w", W: "\\W", d: "\\d", D: "\\D", s: `[${SPACE}]`, S: `[^${SPACE}]` }[src[i + 1]];
       if (place !== undefined) { out += place; i += 2; continue; }
