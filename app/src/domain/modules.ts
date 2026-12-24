@@ -158,7 +158,7 @@ const CORE: ModuleEntry = {
   // sign-in, the waiting statement and the frame of My work; the Organization screen (its People, AI, Maintenance and Modules
   // tabs are the core's, its Projects tab SDD's); help's frame (REQ-MOD-02)
   screens: ["/", "/admin", "/help", "/god/*",   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
-    "/account",                                 // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
+    "/account",                                 // My account: a person's own direction tokens (T-GOD02-09) and, while SDD is off, their own keys and email notices (T-STATE02-05)
     "/inbox",                                   // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
     "/connect", "/connect/cli",                 // the person's paired credentials and the CLI's pairing approval (T-CH01-02)
     "/runners"],                                // the runner screens: each runner's state, work and spending; work items (T-RUN01-02)
@@ -176,6 +176,7 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/entitlement/*",      // S's switch of the entitlement fetch (the Modules tab; REQ-UPD-02, T-ENT01-03)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
+    "/api/v1/account/keys", "/api/v1/account/notices-off",   // a person's own settings, also while SDD is off (REQ-MOD-02; T-STATE02-05)
     "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
     "/api/v1/requests/*",               // the approval inbox: raise, read, withdraw, grant, decline (ADR-019 point 2; T-AGT01-02)
     "/api/v1/runners/*",                // the runners: S's runner and caps, the stop switch, a runner's claim, heartbeat and spending (ADR-019 point 4; T-RUN01-01)
@@ -250,6 +251,8 @@ const CORE: ModuleEntry = {
     { name: "revoke_god", does: "the end of a revoked holder's waiting AI requests", by: "function" },
     { name: "retire_service_identity", does: "the end of a retired identity's waiting AI requests", by: "function" },
     { name: "service_identity_retired_memberships", does: "the end of a retired identity's memberships", by: "function" },
+    // T-STATE02-05 (REQ-MOD-02, REQ-MOD-09): it writes only "off", only for its actor
+    { name: "turn_notices_off", does: "turning a person's own email notices off", by: "function" },
     // the export log's row trigger of migration entitlement (ADR-018 point 5a; T-ENT01-01): while a module is not entitled, S's
     // export of it is stored and no other write
     { name: "exports_entitled_export", does: "S's export of a module that is not entitled", by: "row trigger" },

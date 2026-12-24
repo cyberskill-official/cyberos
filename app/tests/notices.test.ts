@@ -4,9 +4,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import net from "node:net";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { mailDigest, noticeMessage, runNotices, sendNotice, type DigestParams, type NoticeDeps } from "@/domain/notices";
+import { mailDigest, noticeMessage, RECORD_RETRY_MS, runNotices, sendNotice, type DigestParams, type NoticeDeps } from "@/domain/notices";
 import { alertText, type Alert } from "@/ops/alerts";
-import { open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, type Db } from "./db";
 import { startSink, type Sink, type SinkMessage } from "./support/smtp_sink";
 import { teamFixtures } from "./team-fixtures";
 import { onlyAsKindMapKey } from "./kind-map";
@@ -140,9 +140,43 @@ describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
     const failing = { rpc: async (fn: string, args: Record<string, unknown>) => fn === "record_notice_reach" && args.p_outcome === "sent"
       ? { data: null, error: { message: "ERR_MAINTENANCE" } } : base.rpc(fn, args) } as unknown as SupabaseClient;
     await w.pending();   // something waits for the owner
-    const r = await runNotices(failing, w.deps());
+    const waits: number[] = [];
+    const r = await runNotices(failing, w.deps({ wait: async (ms) => { waits.push(ms); } }));
     expect(r).toMatchObject({ sent: 1, complete: false });
+    expect(waits).toEqual([...RECORD_RETRY_MS]);   // each new try failed too
     expect(w.alerts).toHaveLength(1);
+  });
+  it("a sent notice whose record fails one time is recorded by the next try: one row, no alert, and the next run sends none (day01 R3-L-1)", async () => {
+    // `lost`: the database made the record and its answer was lost; else the record itself failed
+    for (const lost of [false, true]) {
+      const w = await world();
+      const base = w.client as unknown as { rpc: (f: string, a: Record<string, unknown>) => Promise<unknown> };
+      let failed = 0; const waits: number[] = [];
+      const flaky = { rpc: async (fn: string, args: Record<string, unknown>) => {
+        if (fn !== "record_notice_reach" || args.p_outcome !== "sent" || failed++ > 0) return base.rpc(fn, args);
+        if (lost) await base.rpc(fn, args);
+        return { data: null, error: { message: "fetch failed" } };
+      } } as unknown as SupabaseClient;
+      const r = await runNotices(flaky, w.deps({ wait: async (ms) => { waits.push(ms); } }));
+      expect(r, `lost ${lost}`).toMatchObject({ sent: 1, complete: true, alerted: false });
+      expect(waits).toEqual([RECORD_RETRY_MS[0]]);
+      expect((await w.rows()).map((x) => [x.recipient, x.count, x.outcome])).toEqual([[EMAIL.stephen, 1, "sent"]]);
+      expect(await w.kept(U.stephen)).toBe(1);
+      w.set("10:15:12");
+      expect((await w.run()).sent).toBe(0);
+      expect(w.to(EMAIL.stephen)).toBe(1);
+    }
+  });
+  it("when the database takes no write, no notice goes out: the write before the send is refused first (day01 R3-L-1)", async () => {
+    const w = await world();
+    const base = w.client as unknown as { rpc: (f: string, a: Record<string, unknown>) => Promise<unknown> };
+    const refusing = { rpc: async (fn: string, args: Record<string, unknown>) => fn === "record_notice_reach"
+      ? { data: null, error: { message: "ERR_MAINTENANCE: [core:maintenance] recovery in progress" } } : base.rpc(fn, args) } as unknown as SupabaseClient;
+    expect(await runNotices(refusing, w.deps())).toMatchObject({ sent: 0 });
+    expect(w.to(EMAIL.stephen)).toBe(0);
+    expect(w.alerts).toHaveLength(1);
+    w.set("10:15:12"); await w.run();
+    expect(w.to(EMAIL.stephen)).toBe(1);   // it goes out one time, when it can be recorded
   });
   it("address_invalid advances the count and raises one alert; the next growth tries again", async () => {
     const w = await world();
@@ -166,6 +200,47 @@ describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
     expect(w.to(EMAIL.stephen)).toBe(0);
     expect(await w.rows()).toEqual([]);
     expect(await w.kept(U.stephen)).toBe(1);
+  });
+});
+
+describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, AC-MOD-03)", () => {
+  /** A client whose calls run as service_role, as a request's do (the test's own role owns the tables, which the module guard lets
+   *  through), and that switches SDD off when `when` says so, just before that call. */
+  const switching = (w: Awaited<ReturnType<typeof world>>, when: (fn: string, args: Record<string, unknown>) => boolean) => {
+    const base = w.client as unknown as { rpc: (f: string, a: Record<string, unknown>) => Promise<unknown> };
+    let done = false;
+    return { rpc: async (fn: string, args: Record<string, unknown>) => {
+      if (!done && when(fn, args)) { done = true; await w.q(`select set_module_state('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]); }
+      return asRole(w.db, "service_role", () => base.rpc(fn, args));
+    } } as unknown as SupabaseClient;
+  };
+  it("before the send: nothing is sent or recorded, the log says why, no alert is raised, and nothing is sent for that time later", async () => {
+    const w = await world();
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined), err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const r = await runNotices(switching(w, (fn) => fn === "requests_waiting"), w.deps());
+      expect(r).toMatchObject({ sent: 0, reached: 0, complete: false, alerted: false });
+      expect(log.mock.calls).toEqual([["skipped: module sdd off"]]);
+      expect(err.mock.calls).toEqual([]);
+    } finally { log.mockRestore(); err.mockRestore(); }
+    expect(w.to(EMAIL.stephen)).toBe(0);
+    expect(w.alerts).toEqual([]);
+    expect(await w.rows()).toEqual([]);
+    expect(await w.q(`select 1 from notice_observations`)).toEqual([]);
+  });
+  it("during a send: that one notice is out, the run ends without an alert, and the log says that it has no record", async () => {
+    const w = await world();
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined), err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const waits: number[] = [];
+      const r = await runNotices(switching(w, (fn, args) => fn === "record_notice_reach" && args.p_outcome === "sent"), w.deps({ wait: async (ms) => { waits.push(ms); } }));
+      expect(r).toMatchObject({ sent: 1, reached: 1, complete: false, alerted: false });
+      expect(waits).toEqual([]);   // the refusal of an off module is not tried again
+      expect(log.mock.calls).toEqual([["skipped: module sdd off"]]);
+      expect(err.mock.calls).toEqual([["notice-sender: SDD was switched off during a send: one notice (sent) has no record"]]);
+    } finally { log.mockRestore(); err.mockRestore(); }
+    expect(w.to(EMAIL.stephen)).toBe(1);
+    expect(w.alerts).toEqual([]);
   });
 });
 

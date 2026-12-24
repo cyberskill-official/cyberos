@@ -129,6 +129,8 @@ const STATEFUL = [
   "app/runners/RunnerList.tsx `/api/v1/runners/${r.id}/stop`",
   "app/runners/RunnerList.tsx `/api/v1/runners/${r.id}/stop/clearance`",
   "ui/NoticeSetting.tsx \"/api/v1/me/notices\"",
+  "ui/OwnSettings.tsx \"/api/v1/account/keys\"",
+  "ui/OwnSettings.tsx \"/api/v1/account/notices-off\"",
 ];
 
 describe("each screen action that sends a request uses the intent form (AC-93)", () => {

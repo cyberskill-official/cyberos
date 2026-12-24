@@ -132,6 +132,11 @@ export async function setNoticeSetting(db: SupabaseClient, a: { on: unknown; act
   return call<{ status: "set" | "unchanged"; email_on: boolean }>(db, "set_notice_setting", { p_on: a.on, p_actor: a.actorId, p_request_id: a.requestId });
 }
 
+/** Turns the actor's own notices off, also while SDD is off (REQ-MOD-02; T-STATE02-05). turn_notices_off is a declared core writer that
+ *  writes only this value. No person identifier and no value is taken. */
+export const turnNoticesOff = (db: SupabaseClient, a: { actorId: string; requestId: string }) =>
+  call<{ status: "set" | "unchanged"; email_on: false }>(db, "turn_notices_off", { p_actor: a.actorId, p_request_id: a.requestId });
+
 /** The mail state of a notice run (DEC-248 clause 1; sm2 C-6): not_configured (no verified settings are stored, so nothing is
  *  recorded), changed_since_verification and verified. The database stores the last two (installation_settings_mail_state_check,
  *  null for not_configured); tests/notices.test.ts pins them. */
@@ -147,7 +152,13 @@ export type NoticeDeps = {
   now?: () => Date;
   /** Tests: the sending function in place of sendNotice (e.g. bound to the sink). */
   send?: (m: NoticeMessage, s: MailSettings) => Promise<Outcome>;
+  /** Tests: the wait before a new try to record a sent notice. */
+  wait?: (ms: number) => Promise<void>;
 };
+/** The waits before each new try to record a sent notice. When the notice has no record, the next run sends it again (day01 R3-L-1). */
+export const RECORD_RETRY_MS = [500, 2_000] as const;
+/** The refusal of a write because SDD was switched off, or lost its entitlement, during the run; else null. */
+const sddOff = (e: unknown): DomainError | null => (e instanceof DomainError && e.module === "sdd" ? e : null);
 /** maxDuration 300 s less the longest send (15 + 15 + 30 s) less a margin. */
 export const NOTICE_DEADLINE_MS = 210_000;
 type Person = { user_id: string; email: string; email_on: boolean; last_count: number; observed_at: string | null; member_from: string | null;
@@ -184,6 +195,16 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
   const organization = organizationName(env), origin = appOrigin(env);
   const send = d.send ?? sendNotice;
   const deadline = clock().getTime() + (d.deadlineMs ?? NOTICE_DEADLINE_MS);
+  const wait = d.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const reach = (p: Person, x: { count: number; advance: boolean; outcome: Outcome | null }) => call(db, "record_notice_reach",
+    { p_user: p.user_id, p_count: x.count, p_advance: x.advance, p_recipient: x.outcome ? p.email : null, p_outcome: x.outcome, ...at() });
+  // the record of a sent notice is tried again after a failure; the database adds no second row for the same notice of a run (0238)
+  const record = async (p: Person, x: { count: number; advance: boolean; outcome: Outcome | null }) => {
+    for (const ms of x.outcome === "sent" ? RECORD_RETRY_MS : []) {
+      try { return await reach(p, x); } catch (e) { if (sddOff(e)) throw e; await wait(ms); }
+    }
+    return reach(p, x);
+  };
   // a read or write that fails for one person is that person's failure, not the run's: their time still advances (when the database
   // takes it), the others are still reached, and the alert below is raised whatever happened (review M-1)
   let errors = 0;
@@ -198,14 +219,27 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
         const count = work + requests;
         const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently,
           resumed: resumedSince(p, sdd.since) });
-        outcome = decision === "send" ? await send(noticeMessage(p.email, { organization, count: work, origin, requests }), settings) : null;
-        await call(db, "record_notice_reach", { p_user: p.user_id, p_count: count, p_advance: advances(decision, outcome),
-          p_recipient: outcome ? p.email : null, p_outcome: outcome, ...at() });
+        if (decision === "send") {
+          // the person's time is written before the send, with their count as it was. When the database takes no write now (SDD was
+          // switched off, a maintenance window), this stops here and no notice goes out that cannot be recorded (day01 R3-L-1, mod01 L-4)
+          await reach(p, { count: p.last_count, advance: false, outcome: null });
+          outcome = await send(noticeMessage(p.email, { organization, count: work, origin, requests }), settings);
+        }
+        await record(p, { count, advance: advances(decision, outcome), outcome });
       } catch (e) {
+        // SDD was switched off during the run: the run ends as the job of an off module does, with the reason in the log and no
+        // alert for it (REQ-MOD-04; mod01 L-4). The first run after the switch on sends nothing for the time before (resumedSince)
+        const off = sddOff(e);
+        if (off) {
+          console.log(`skipped: module sdd ${off.entitlement ? `not entitled (${off.entitlement})` : "off"}`);
+          if (outcome) console.error(`notice-sender: SDD was switched off during a send: one notice (${outcome}) has no record`);
+          if (outcome === "sent") { run.reached++; run.sent++; }
+          run.complete = false; break;
+        }
         errors++; console.error("notice-sender: a person's run failed:", (e as Error).message);
         // a notice sent but not recorded: stop, so no more mail goes out unrecorded and the hourly limit holds (review R2-L-1)
         if (outcome === "sent") { run.reached++; run.sent++; run.complete = false; break; }
-        if (outcome === null) await call(db, "record_notice_reach", { p_user: p.user_id, p_count: p.last_count, p_advance: false, p_recipient: null, p_outcome: null, ...at() })
+        if (outcome === null) await reach(p, { count: p.last_count, advance: false, outcome: null })
           .catch(() => undefined);   // the person still counts as reached when the database takes it
       }
       run.reached++;
