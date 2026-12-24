@@ -702,7 +702,7 @@ A GOD act may set the switch's refusal aside under §24 (ADR-016); it then appea
 
 **Environments (P; each needs its own authorization).** Tests on PGlite and the staging branch with synthetic people; remote MCP is tested on staging only with S's switch on for the test.
 
-**Residual risks (baseline v0.8 R-57, R-58).** An agent with a person's paired credential acts with that person's rights when led by hostile text (R-57), limited by expiry, revocation and approvals never being tools. Remote MCP is a public surface where S turns it on (R-58). (Revision v0.43) Its registration needs no sign-in and gives no access. It stores nothing: a client's row is written only when a person approves its pairing (ADR-017 point 6). So registrations cannot fill a table or stop the backup, and no party can keep a new client out. The client id is checked at each use, and each pairing still needs a person's approval.
+**Residual risks (baseline v0.8 R-57, R-58).** An agent with a person's paired credential acts with that person's rights when led by hostile text (R-57), limited by expiry, revocation and approvals never being tools. Remote MCP is a public surface where S turns it on (R-58). (Revision v0.43) Its registration needs no sign-in and gives no access. It stores nothing: a client's row is written only when a person approves its pairing (ADR-017 point 6). So registrations cannot fill a table or stop the backup, and no party can keep a new client out. The client id is checked at each use, and each pairing still needs a person's approval. A copy of the database (a clone, or a restored platform backup) holds the same client key, so it opens the ids of the original; each pairing there still needs a person's approval on that copy. An id that no person approved has no row, so no person can revoke it; it ends 24 hours after its issue. Before an approval, the client's name and its redirect host on the approval page are the person's only check against a client that gives a misleading name. After a restore into a new database, clients that no person approved register again; approved clients keep working.
 
 ## 26. Module-improvement notes (revision v0.27; DEC-379, DEC-380, baseline v0.8 D-069)
 
@@ -712,7 +712,7 @@ A GOD act may set the switch's refusal aside under §24 (ADR-016); it then appea
 
 **Planned migrations (P).** `improvement_notes.sql`.
 
-**Residual risk (R-60).** Text the scan and the rule do not recognise can be sent by the person who sends it. (Revision v0.43) A program that holds a paired or agent credential can read a note or its preview and copy the text out itself; no person sees it first, and the installation cannot stop that. The send rule (REQ-NOTE-02, DEC-572) keeps only the sent record and the issue link to the person's session.
+**Residual risk (R-60).** Text the scan and the rule do not recognise can be sent by the person who sends it. (Revision v0.43) A program that holds a paired or agent credential can read a note or its preview and copy the text out itself; no person sees it first, and the installation cannot stop that. Outside a GOD act, the send rule (REQ-NOTE-02, DEC-572) keeps only the sent record and the issue link to the person's session.
 
 ## 27. Entitlement and the outbound requests (revision v0.27; DEC-374, DEC-379, DEC-380, baseline v0.8 D-070, D-071)
 
