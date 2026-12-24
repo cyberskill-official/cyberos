@@ -430,7 +430,7 @@ describe("the open review findings of PR #363 (0212)", () => {
       const x = await rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]);
       expect(x.history.map((h: Json) => h.request_id)).toContain(saved);
       // as a GOD act on drafts deletes it: the draft_versions row is gone, the request_log row stays
-      await db.exec(`alter table draft_versions disable trigger all; delete from draft_versions where request_id = '${saved}'; alter table draft_versions enable trigger all;`);
+      await db.exec(`alter table draft_versions disable trigger user; delete from draft_versions where request_id = '${saved}'; alter table draft_versions enable trigger user;`);
       const out = await importArchive(db, { archive: archiveOf(x) });
       expect(out).toMatchObject({ status: "imported", provenance: "recorded-export" });
       expect(out.events).toEqual({ present: x.history.length, claimed_before: 0, claim: 0 });

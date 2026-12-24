@@ -1,0 +1,47 @@
+Two copies of one request at the same time: the list of functions whose second copy gets a false refusal (open item second-copy-false-refusal, PRG-4592)
+commit read: 81f8e7fe287ff751a84c3e7f14280f05f678f277 (app/supabase/schema.snapshot.sql)
+date: 2026-12-24 02:11 +07
+by: Claude (analyst per DEC-041), by reading. Nothing was run on a database.
+earlier list: sdd/records/evidence/ops/local-realdb-2026-12-23/v038-review3-second-copies.txt (commit 8d246bb0b)
+
+How the list was made:
+1. A script read each function body of the snapshot that calls replay, attachment_replay or connector_replay (110 functions).
+2. In each body it found the first statement after the last replay that can wait for another transaction: an advisory lock in exclusive mode, select ... for update, for no key update or for share, lock table in a mode other than row share, maintenance_guard(true), owner_lock(true), or an update or delete.
+3. A function was kept when, after that wait and before its next replay call or its first write of a request-keyed record or of request_log, it raises a coded refusal. This kept 53 functions; 26 have no wait after the replay, 7 call replay again after the wait, and 24 write the stored answer or a request-keyed record before any refusal (the second copy gets 503 core:request_in_progress, then the stored answer).
+4. Each of the 53 bodies was read. A function stays in the list only when the first copy's own write makes a refusal true for the second copy. A function whose check finds the state that the first copy made and answers "unchanged" (for example withdraw_request, stop_work_item, revoke_paired_credential, grant_god, retire_service_identity, mark_ready) is not in the list: its second copy reaches the stored answer's insert and gets 503, then the stored answer.
+
+What the method can miss:
+- A refusal raised in a called helper or a trigger. Two are known and are in the list because the earlier list found them (end_admission's core:admission_not_current is chosen in a case expression; create_inference_request's sdd:request_in_flight comes from a trigger). Others are not searched.
+- A refusal that depends on a count or a time that the first copy changes (stage_attachment is one; others are not searched).
+- A function that writes no request id with replay (none is known).
+- The application layer: a route that refuses before it calls the database function is not read.
+The source test of the closing condition (PRG-4592) replaces this list.
+
+The list: 20 functions. "Last body" is the migration of the last "create or replace function" of that name.
+
+function | last body | order in the body | what the second copy gets | what a person or an agent sees
+end_admission | 0215_core_write_mark_ends | replay; god:record lock; owner row for update; users row for update; admission check | core:admission_not_current (refused) | the owner sees "the person is not admitted, so there is no admission to end" after the admission ended
+resolve_finding | 0227_provenance_ids | replay; advisory lock resolution:<finding>; state check | sdd:finding_state | "the finding is already in that state" after the resolution was recorded
+resolve_review_finding | 0227_provenance_ids | replay; review row for no key update; state check | sdd:finding_state | the same text as resolve_finding
+reconcile_capability | 0156_god_sdd_guards | replay; advisory lock capability:<project>; state fingerprint and overlap checks | sdd:subject_changed or sdd:nothing_to_reconcile | "the state changed" or "no open overlap" after the reconciliation was recorded
+import_project_archive | 0212_recovery_import_lows | replay; advisory lock recovery-import:<project>; imported check | sdd:archive_imported | "this archive was already imported" after the first copy imported it
+apply_adapter_migration | 0156_god_sdd_guards | replay; advisory lock adapter:<project>; migration step check | sdd:dry_run_missing | "no dry run" after the migration was applied
+rollback_adapter_migration | 0156_god_sdd_guards | replay; advisory lock adapter:<project>; applied-migration check | sdd:no_migration | "no applied migration to roll back" after the rollback
+create_inference_request, first copy queued | 0157_god_change_delete | replay; conversation row for no key update; insert of the job; the trigger refuses a second job in flight | sdd:request_in_flight | "an AI request for this conversation is already waiting or running" about the person's own first request
+record_handoff, with a previous handoff | 0156_god_sdd_guards | replay; revision row for update; continuation check | sdd:handoff_continued | "a later handoff already continues from this one", which is the first copy
+create_direction_token, by a bearer with a GOD act | 0231_owner_lock | replay; use_god_act locks the act row; usable check | god:act_not_usable | the agent sees that the act is used, which the first copy used
+answer_question | 0156_god_sdd_guards | replay; question row for update; current check | sdd:question_not_current | "the question is not current" after the answer was recorded
+apply_proposal | 0156_god_sdd_guards | replay; proposal row for update; status check | sdd:proposal_decided | "the proposal was already decided" after the first copy applied it
+discard_proposal | 0156_god_sdd_guards | replay; proposal row for update; status check | sdd:proposal_decided | the same, after the first copy discarded it
+cancel_inference_job | 0156_god_sdd_guards | replay; job row for update; status check | sdd:job_ended | "the job ended" after the first copy cancelled it
+cancel_god_act | 0231_owner_lock | replay; act row for update; state check | god:act_not_proposed | "the act is not proposed" after the first copy cancelled it
+report_work_item, state done or stopped | 0209_runner_state_audit | replay; work item row for update; lease check | agent:lease_lost | the runner sees "it no longer holds the work item" after its own report closed it
+revoke_device | 0156_god_sdd_guards | replay; device row for update; owner check on a device not revoked | sdd:not_device_owner (404) | "only the person who paired a workstation acts on it" after the person revoked it
+propose_god_act, by an agent that runs unattended | 0236_direction_before_owner_lock | replay after the owner lock; god:record lock; subject lock; fingerprint check | god:subject_stale, or core:record_missing when the first copy deleted the subject | the agent sees a stale or missing subject that its own act changed
+settle_reservation | 0151_god_core_guards | replay; reservation row for update; not-found check | sdd:invariant | no screen: no call was found in app/src
+stage_attachment, only when the first copy's upload is the member's 20th open upload in the project | 0156_god_sdd_guards | replay; advisory lock uploads:<project>:<actor>; count check | sdd:upload_limit | "at most 20 open upload intents" about the person's own upload (new in this list)
+
+Not in the list:
+- approve_god_act and create_direction_token without a GOD act call replay after their wait (as in the earlier list).
+- add_member is not a second-copy fault. Its second copy waits on the project row, finds the membership, answers "unchanged" and gets 503 at the stored answer, then the stored answer. The 500 that the earlier simulation saw comes from another case, which a single call also reaches: is_current_member is false for an agent account that is not current (for example retired), although its membership row is current. When a GOD act sets aside agent:account_not_current, add_member then inserts a second current membership and the unique index memberships_one_current gives a 500. retire_service_identity does not end memberships, so a retired agent account keeps a current membership row. Only a GOD holder can reach it.
+- set_adapter_config: its second copy, after the wait, finds the same settings and answers "unchanged" with the newest version, without the stored answer (REQ-UI-03 (7) names this answer). It is a 200, not a refusal.

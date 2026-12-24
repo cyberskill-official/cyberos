@@ -87,7 +87,11 @@ export async function applyMigration(db: SupabaseClient, projectId: string, b: R
   const src = await call<Sources>(db, "project_projection_sources", { p_project: projectId, p_adapter: adapter, p_actor: actorId });
   const again = migrationReport(src, adapter, pinnedVersion(src.config), to, registry);
   const againSha = await call<string>(db, "canonical_sha256", { p: again });
-  if (againSha !== sha) throw new DomainError("STALE", "the revisions, adapters or configuration changed since the dry-run; dry-run again");
+  if (againSha !== sha) {
+    const first = await replayed<Applied>(db, requestId, "apply_adapter_migration", actorId);   // a copy of this request can have applied it since the look above
+    if (first) return first;
+    throw new DomainError("STALE", "the revisions, adapters or configuration changed since the dry-run; dry-run again");
+  }
   return call<Applied>(db, "apply_adapter_migration", {
     p_project: projectId, p_adapter: adapter, p_to: to, p_report_sha256: sha, p_probe: probeFor(registry, adapter, to, src.config.declared ?? {}), p_actor: actorId, p_request_id: requestId });
 }
@@ -99,7 +103,11 @@ export async function rollbackMigration(db: SupabaseClient, projectId: string, b
   if (stored) return stored;
   const v = await call<{ adapters: Array<Cfg & { adapter: string }>; migrations: Array<{ adapter: string; step: string; from_version: string; to_version: string }> }>(db, "project_adapters", { p_project: projectId, p_actor: actorId });
   const last = v.migrations.find((m) => m.adapter === adapter && (m.step === "applied" || m.step === "rolled_back"));
-  if (!last || last.step !== "applied") throw new DomainError("UNPROCESSABLE", "no applied migration to roll back");
+  if (!last || last.step !== "applied") {
+    const first = await replayed<RolledBack>(db, requestId, "rollback_adapter_migration", actorId);   // a copy of this request can have rolled it back since the look above
+    if (first) return first;
+    throw new DomainError("UNPROCESSABLE", "no applied migration to roll back");
+  }
   const cfg = v.adapters.find((a) => a.adapter === adapter)!;
   return call<RolledBack>(db, "rollback_adapter_migration", {
     p_project: projectId, p_adapter: adapter, p_probe: probeFor(registry, adapter, last.from_version, cfg.declared ?? {}), p_actor: actorId, p_request_id: requestId });
