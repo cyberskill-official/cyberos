@@ -273,6 +273,19 @@ class Contract(unittest.TestCase):
         for n in names: (root / n).unlink()
         ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
 
+    def test_the_undo_works_with_a_git_before_2_18(self):   # fourth review: such a git has no --type and ends with 129
+        root = self.repo("oldgit", {"README.md": "# x\n"}); home = self.tmp / "oldgit-home"; home.mkdir(); (home / "own").write_text("own.pyc\n", encoding="utf-8")
+        git(root, "config", "core.excludesFile", "~/own"); (root / "own.pyc").write_bytes(b"1")
+        old = self.tmp / "oldgit-bin"; old.mkdir(); (old / "git").write_text(
+            f'#!/bin/sh\nfor a in "$@"; do case "$a" in --type|--type=*) echo "error: unknown option" >&2; exit 129;; esac; done\nexec {shlex.quote(shutil.which("git"))} "$@"\n', encoding="utf-8")
+        (old / "git").chmod(0o755)
+        with unittest.mock.patch.dict(os.environ, {"PATH": f"{old}{os.pathsep}{os.environ['PATH']}", "HOME": str(home)}):
+            self.assertEqual(subprocess.run(["git", "config", "--type=path", "--get", "x.y"], capture_output=True).returncode, 129)
+            before = snapshot(root); self.setup_run("adopt", root, ADOPT)
+            (root / ".sdd-view").mkdir(); (root / ".sdd-view/own.pyc").write_bytes(b"1")   # the user's own rule hides it too, so the undo must not name it
+            self.assertEqual(ic.hidden_files(root, [".gitignore"]), set()); shutil.rmtree(root / ".sdd-view")
+            ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
+
     def test_a_name_that_the_terminal_cannot_show_is_no_error(self):   # third review, section 6
         root = (self.tmp / "D\u1ef1").resolve(); root.mkdir(); env = {**os.environ, "PYTHONIOENCODING": "latin-1"}
         flags = [f"--{ {'impl_dir': 'impl-dir', 'legacy_tip': 'legacy-tip', 'exempt': 'exempt-authors'}.get(k, k.replace('_', '-'))}={v}" for k, v in {**ADOPT, "name": "D\u1ef1 \u00e1n"}.items()]
