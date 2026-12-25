@@ -276,6 +276,11 @@ describe("no secret in stdout or stderr", () => {
     const cause = { message: `inner ${DB_PASSWORD}` };
     hideSecrets({ message: "outer", cause });
     expect(cause.message === "inner [database password]").toBe(true);
+    // a list of errors inside a cause, and an object that holds itself
+    const deep: Record<string, unknown> = { cause: new AggregateError([new Error(`one ${DB_PASSWORD}`), { list: [`two ${DB_PASSWORD}`] }], "agg") }; deep.self = deep;
+    hideSecrets(deep);
+    const [first, second] = (deep.cause as AggregateError).errors;
+    expect([first.message === "one [database password]", secretsIn(String(first.stack)), second.list[0] === "two [database password]"]).toEqual([true, [], true]);
     const error = { message: `got ${values().SDD_DATABASE_URL}`, diff: `- ${DB_PASSWORD.slice(0, 4)}\u001b[7m${DB_PASSWORD.slice(4)}\u001b[27m`, stack: "at a.ts:1" };
     hideSecrets(error);
     expect(Object.values(error).join("; ") === "got [SDD_DATABASE_URL]; - [database password]; at a.ts:1").toBe(true);
@@ -298,7 +303,7 @@ describe("no secret in stdout or stderr", () => {
   let kept = "";
   it.fails("a failed test goes through hideSecrets", ({ task, onTestFinished }) => {
     onTestFinished(() => { kept = JSON.stringify(task.result?.errors); });
-    if (DB_PASSWORD) throw new Error(`outer ${DB_PASSWORD}`, { cause: new Error(`inner ${DB_PASSWORD}`) });
+    if (DB_PASSWORD) throw new Error(`outer ${DB_PASSWORD}`, { cause: new AggregateError([new Error(`inner ${DB_PASSWORD}`)], "more") });
   });
   it("the text of that failure names the secret and does not hold its value", () => {
     expect(kept.includes("outer [database password]") && kept.includes("inner [database password]")).toBe(true);

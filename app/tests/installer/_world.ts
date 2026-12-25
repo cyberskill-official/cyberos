@@ -48,19 +48,21 @@ export const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "G
 /** Further secrets of one test file, by name (hideAlso). */
 const alsoHidden: Record<string, string> = {};
 export function hideAlso(more: Record<string, string>): void { Object.assign(alsoHidden, more); }
-/** Puts the name of each secret in place of its value in the texts of a failure and of its cause. A colour code can divide a value, thus
- *  a text that holds a secret loses its colours. Limits: a value that the test runner cut short stays. An error in beforeAll, afterAll or
- *  onTestFinished does not come here. */
-export function hideSecrets(error: Record<string, unknown>): void {
+/** Puts the name of each secret in place of its value in each text of a failure, also in its cause and in a list or an object inside it.
+ *  A colour code can divide a value, thus a text that holds a secret loses its colours. Limits: a value that the test runner cut short
+ *  stays, and so does a value in the name of a property. An error in beforeAll, afterAll or onTestFinished does not come here. */
+export function hideSecrets(error: object, read = new Set<object>()): void {
   const all = Object.entries({ ...Object.fromEntries(SECRET_NAMES.map((n) => [n, values()[n]])), "database password": DB_PASSWORD, ...alsoHidden });
-  if (error.cause && typeof error.cause === "object") hideSecrets(error.cause as Record<string, unknown>);
-  for (const [k, v] of Object.entries(error)) {
+  read.add(error);   // an object can hold itself
+  for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(error))) {   // the message and the stack of an Error are not enumerable
+    const v: unknown = d.value;
+    if (v && typeof v === "object" && !read.has(v)) hideSecrets(v, read);
     const plain = typeof v === "string" ? stripVTControlCharacters(v) : "";
-    if (all.some(([, s]) => plain.includes(s))) error[k] = all.reduce((t, [n, s]) => t.replaceAll(s, `[${n}]`), plain);
+    if (all.some(([, s]) => plain.includes(s))) (error as Record<string, unknown>)[k] = all.reduce((t, [n, s]) => t.replaceAll(s, `[${n}]`), plain);
   }
 }
 // Each installer test file imports this file. Thus this hook reads each failed test of the installer after the hooks of that file.
-afterEach(({ task }) => { for (const e of task.result?.errors ?? []) hideSecrets(e as Record<string, unknown>); });
+afterEach(({ task }) => { for (const e of task.result?.errors ?? []) hideSecrets(e); });
 
 const made: string[] = [];
 /** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). testDir removes it
