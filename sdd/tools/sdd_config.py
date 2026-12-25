@@ -813,7 +813,7 @@ def missing_keys(problems):
 def show_each_letter():
     """Print a letter that the character set of the terminal does not have as an escape. Without this, the print stops
     with a UnicodeEncodeError. The one helper of the tools that a person runs: call it before the first print. A file
-    that a tool writes keeps the real letters. (kit.py and governed_paths.py stand alone and do not use it.)"""
+    that a tool writes keeps the real letters. (kit.py stands alone and does not use it.)"""
     for s in (sys.stdout, sys.stderr):
         if hasattr(s, "reconfigure"): s.reconfigure(errors="backslashreplace")
 

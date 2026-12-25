@@ -505,6 +505,13 @@ class Terminal(unittest.TestCase):
             code, out, err = self.run_("review_evidence.py")
         self.assertEqual((code, err), (1, "")); self.assertIn("review-evidence: failed \\u2014 sdd/sdd.toml", out)
 
+    def test_the_check_of_the_governed_paths_shows_an_escape(self):
+        (self.root / "t\u1ec7p.txt").write_text("x\n", encoding="utf-8")
+        for a in (["add", "-A"], ["commit", "-q", "-m", "three"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false", *a], cwd=self.root, check=True, capture_output=True)
+        code, out, err = self.run_("governed_paths.py", "--base", "HEAD~1")
+        self.assertEqual((code, err), (1, ""), out); self.assertIn("not governed: t\\u1ec7p.txt", out)
+
     def test_a_move_of_records_ends_well_with_such_a_path(self):   # the print came after the write
         cfg, old, new = self.root / "sdd/sdd.toml", "sdd/records/progress.md", "sdd/records/ti\u1ebfn.md"
         text = cfg.read_text(encoding="utf-8"); self.assertEqual(text.count(f'progress = "{old}"'), 1)
