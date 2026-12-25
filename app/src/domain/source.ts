@@ -10,6 +10,14 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
 export const CLASSES = ["governing-input", "generated", "transitional", "excluded", "external-dependency"] as const;
 export const ELIG = ["eligible", "ineligible", "retired", "unavailable"] as const;
 export const KINDS = ["clean-regeneration", "repair", "handoff", "expansion"] as const;
+/** Why Gate 2 counts no proof of a run (proof_contract_refusal, migration 0254, tested equal; REQ-SRC-09, REQ-J05-08): what is wrong
+ *  with the run's generation contract, in the words of the delivery page. */
+export const PROOF_CONTRACT_REFUSALS = {
+  not_frozen: "its generation contract is not a frozen contract of this project",
+  other_revision: "its generation contract is not for the revision that this version implements",
+  not_approved: "its generation contract was not approved by the project approver of that time",
+} as const;
+export type ProofContractRefusal = keyof typeof PROOF_CONTRACT_REFUSALS;
 export function oneOf<T extends string>(v: unknown, set: readonly T[], name: string): T {
   if (typeof v !== "string" || !(set as readonly string[]).includes(v)) throw new DomainError("UNPROCESSABLE", `${name} must be one of ${set.join(", ")}`);
   return v as T;

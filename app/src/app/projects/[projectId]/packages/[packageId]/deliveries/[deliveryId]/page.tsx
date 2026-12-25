@@ -18,6 +18,7 @@ import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenances } from "@/ui/Provenance";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
+import { PROOF_CONTRACT_REFUSALS } from "@/domain/source";
 import { TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
@@ -158,13 +159,16 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
             : s.acceptance_blockers.length > 0 && <><p><strong>Open issues on this version{s.decision ? " (the acceptance stands)" : " (this version cannot be accepted)"}:</strong></p>
               <ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>}
           <GeneratedScopeInfo gs={s.generated_scope} decided={s.decision?.generated_scope ?? null} outputRef={s.output_ref} />
-          {/* REQ-J05-08 (AC-61): the runs this version names; beside each without a proof by the evidence reviewer, the proof control for that reviewer */}
+          {/* REQ-J05-08 (AC-61): the runs this version names; beside each run whose proof can count and that has
+              none that counts, the proof control for the person whom the package's case names; beside each other run, why it has none (AC-95) */}
           {/* each run keeps the number it has in the version's run list above (review R-2); a run of another output has none, as in run_name */}
           {s.named_runs.length > 0 && <><h3>Runs and proofs</h3><ul>{s.named_runs.map((r) => { const i = runPlaces(s.generated_scope.runs)(r.id); return (
             <li key={r.id}>{placedRun(r, i)} <RunId id={r.id} />{r.output_commit ? `, for ${r.output_commit}` : ""}:{" "}
               {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by {prover} {r.proof.assessor} ({when(r.proof.at)})</>
                 : r.uncounted_proof ? <>proof <strong>{r.uncounted_proof.verdict}</strong> by {prover} {r.uncounted_proof.assessor} ({when(r.uncounted_proof.at)}) <em>{UNCOUNTED_PROOF_TEXT.lead}{r.uncounted_proof.reason ? `: ${UNCOUNTED_PROOF_TEXT.reasons[r.uncounted_proof.reason]}` : ""}.</em></>
                 : <em>no proof by {prover} yet</em>}
+              {/* the reason stands on a version that Gate 2 can still decide; a proof by direct request is stored and does not count */}
+              {decidable && r.contract_refusal && <p>A proof of this run does not count at delivery acceptance (Gate 2): {PROOF_CONTRACT_REFUSALS[r.contract_refusal]}. If this version changes generated units, the project approver records a generation contract for this revision, and the submitter submits a new version that names a run of that contract.</p>}
               {r.can_prove && <ProofActions run={r} place={i} generatedUnits={s.generated_scope.generated_units} primary={primaryProof(s) === r.id} />}</li>); })}</ul></>}
           {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}

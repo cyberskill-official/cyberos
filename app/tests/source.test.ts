@@ -59,11 +59,19 @@ describe("REQ-SRC-08 leaving generated scope (AC-59)", () => {
     await direct("app/src/d5", "generated", U.demo); await direct("app/src/d5", "transitional", U.demo);
     expect(await counted("app/src/d5")).toEqual(["app/src/d5"]);
     expect(await rpc("generated_changes", [project, ["app/src/d5/a.ts", "app/src/elsewhere.ts"]])).toEqual(["app/src/d5/a.ts"]);
-    await direct("app/src/d5", "excluded", U.stephen);                                             // a later version by the approver does not take it out again
+    // a later version of any other person does not take it out, by the writer (the current version is not generated) or directly
+    await rec("app/src/d5", "governing-input", U.demo); await direct("app/src/d5", "excluded", U.demo);
+    expect(await counted("app/src/d5")).toEqual(["app/src/d5"]);
+    // the approver's next version does (T-STATE02-04; REQ-SRC-08 of revision v0.26.8; before 0254 the approver had no such version)
+    await rec("app/src/d5", "excluded", U.stephen);
+    expect(await counted("app/src/d5")).toEqual([]);
+    // generated again, by anyone: counted again, until the approver records a later version
+    await rec("app/src/d5", "generated", U.demo); await direct("app/src/d5", "transitional", U.demo);
     expect(await counted("app/src/d5")).toEqual(["app/src/d5"]);
     // S, but before S was the approver: not the approver of that time
     await direct("app/src/t5", "generated", U.demo, "'2000-01-01'"); await direct("app/src/t5", "transitional", U.stephen, "'2000-01-02'");
     expect(await counted("app/src/t5")).toEqual(["app/src/t5"]);
+    await rec("app/src/t5", "excluded", U.stephen); expect(await counted("app/src/t5")).toEqual([]);   // the same person, now the approver
     await direct("app/src/a5", "generated", U.demo); await direct("app/src/a5", "transitional", U.stephen);
     expect(await counted("app/src/a5")).toEqual([]);
   });
