@@ -1,4 +1,4 @@
-# Questions to Stephen of 2026-12-25 as shown (evidence for DEC-576 to DEC-589)
+# Questions to Stephen of 2026-12-25 as shown (evidence for DEC-576 to DEC-592)
 
 This file gives four questions exactly as Stephen saw them in one AskUserQuestion call of the coordinator session, with each option label and description, and his answer. Text is verbatim; nothing is translated or shortened. The answer to the second question is text that Stephen typed in place of an option label. The answer to the fourth question is a fact (the Vercel Production Branch), not a decision.
 
@@ -201,3 +201,59 @@ Options:
 - Trang web nhận góp ý riêng: Lợi: khách không cần GitHub; góp ý riêng tư; có thể báo tiến độ. Hại: phải xây, vận hành và bảo vệ một dịch vụ mới, ngoài phạm vi SDD hiện nay nên SDD xong chậm hơn.
 
 Answer: File xuất, gửi qua email (Recommended)
+
+## AskUserQuestion toolu_01NSbBvVX5tWok5STV4t6xjY: shown 13:39:29, answered 14:03:20 +07 (06:39:29 and 07:03:20 UTC)
+
+Four questions of one call, read from the coordinator session transcript. The first question begins with a paragraph on pull request 740 that the coordinator added; it is part of the text as shown.
+
+### Question (G1 góp ý): DEC-590
+
+PR #740 đã xanh và review sạch lỗi: bạn approve được trên GitHub, tại https://github.com/cyberskill-official/cyberos/pull/740 (commit 3784844f5).
+
+Gate 1 cho bản sửa đổi v0.45 (gói tại commit c8f2be94ab6c9f841f084b2d37fcb13a8082c5fd; review độc lập: 0 lỗi nặng, 0 lỗi trung bình, 0 lỗi nhẹ), phần 1/2: ghi chú góp ý và cảnh báo tổ chức. Việc xây của phần này không đổi cơ sở dữ liệu. (1) Văn bản ghi đúng điều ứng dụng đang làm: khi xem một ghi chú có lộ nội dung dự án không, ứng dụng chỉ so với các dự án mà ghi chú nêu tên và người viết đọc được, nên một dòng chép từ dự án khác không bị báo. Ứng dụng coi mọi file là nội dung dự án, kể cả file của chính module, nên đôi khi báo thừa. (2) Theo câu trả lời của bạn (DEC-589): khi repo gốc của module riêng tư, nút gửi cho ra file xuất và địa chỉ email nhận góp ý. Phần này là đề xuất của chúng tôi, bạn chưa quyết: địa chỉ đó do bạn đặt khi phát hành và khi cài đặt, không ghi trong repo. Chưa có địa chỉ thì hệ thống bảo khách hỏi người vận hành. (3) Cảnh báo tổ chức dùng khóa chỉ đọc, nên không thấy hết. Bộ quy tắc không áp dụng cho repo nào nó đọc được thì nó không thấy, và bộ quy tắc đang tắt có thể không thấy. Khi một bộ quy tắc biến khỏi lần đọc (bị xóa, bị tắt hoặc thôi áp dụng), cảnh báo vẫn báo. Nó không đọc được danh sách được phép bỏ qua quy tắc: nó chỉ báo một bộ quy tắc "đã đổi" khi GitHub ghi giờ sửa mới. Nếu đổi danh sách đó mà GitHub không ghi giờ mới, cảnh báo không thấy. Lần thử khóa của bạn trước khi cấp quyền sẽ cho biết. Bạn có duyệt phần này không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: văn bản khớp với mã; khách vẫn gửi được góp ý khi repo riêng tư; địa chỉ email không nằm trong repo, kể cả khi repo còn công khai; ai đọc văn bản cũng biết cảnh báo không thấy gì. Hại: khách phải tự gửi email và không thấy tiến độ; bạn đặt địa chỉ ở mỗi bản phát hành và mỗi lần cài đặt; cảnh báo vẫn có thể bỏ sót một thay đổi danh sách được phép bỏ qua quy tắc.
+- Duyệt, ghi địa chỉ trong repo: Lợi: địa chỉ nằm một chỗ, ít việc cấu hình hơn. Hại: khi repo còn công khai, ai cũng đọc được địa chỉ và có thể gửi thư rác tới đó; đổi địa chỉ cần một commit; chúng tôi phải viết lại mục này trước khi xây.
+- Từ chối: Lợi: văn bản giữ như v0.44. Hại: văn bản vẫn khác mã; khi cyberos riêng tư, khách chỉ có file xuất mà không biết gửi tới đâu; văn bản vẫn hứa cảnh báo thấy mọi thay đổi, điều nó không làm được.
+
+
+Answer: Duyệt (Recommended)
+
+### Question (G1 mục mở): DEC-590
+
+Gate 1 cho bản sửa đổi v0.45 (cùng gói c8f2be94ab6c9f841f084b2d37fcb13a8082c5fd), phần 2/2: ba mục mở cũ. (1) Hộp duyệt: hôm nay ứng dụng chỉ nhận ra hiến chương ở chỗ cũ sdd/constitution.md; bản v0.43 hứa thêm docs/constitution.md nhưng chưa xây. Quy tắc mới, một câu thay cho danh sách đường dẫn: mọi file tên constitution.md (chữ hoa hay thường như nhau), ở thư mục nào cũng vậy, là hiến chương, và yêu cầu đổi file đó luôn đến bạn. Bộ công cụ SDD từ chối cấu hình của một dự án không có file nào tên như vậy trong danh sách văn bản đã duyệt. Thứ tự trong danh sách không có nghĩa gì; chỉ dự án không có file constitution.md trong danh sách phải sửa. Hai trường hợp vẫn đến người duyệt của dự án: yêu cầu nêu thư mục chứa hiến chương thay vì nêu file, và dự án dùng bộ công cụ cũ hơn. Việc xây có một thay đổi cơ sở dữ liệu nhỏ, và vì nó đổi phần quyết định ai duyệt, PR đó cần bạn duyệt. (2) Văn bản ghi rõ điều mã đang làm: mỗi bảng có bộ kiểm tra riêng quyết định ai được ghi vào; bảng việc GOD chỉ nhận bản khôi phục khi có đủ dấu, vai trò chủ sở hữu và tên trong danh sách. Không đổi mã. (3) Khi một việc GOD bỏ qua lỗi "khóa AI không hợp lệ" (hoặc "AI tạm dừng", "hồ sơ AI không dùng được"), yêu cầu AI vẫn bị từ chối lúc gửi đi. Lời báo rủi ro trước khi duyệt việc GOD đó sẽ nói rõ điều này, để người duyệt không tưởng việc đó có tác dụng. Bạn có duyệt phần này không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: thay đổi tới file hiến chương đến bạn, file đặt ở thư mục nào cũng vậy; ba mục mở đóng lại; người duyệt việc GOD thấy đúng hậu quả. Hại: hai trường hợp nêu trên vẫn đến người duyệt của dự án; một file tên constitution.md mà không phải hiến chương (ví dụ bản chuyển sang Spec Kit) cũng đến bạn, thêm việc duyệt; một dự án đang đặt hiến chương ở file tên khác phải đổi tên file; thêm một PR cần bạn duyệt.
+- Từ chối: Lợi: không thêm việc xây và không thêm PR cần bạn duyệt. Hại: dự án đặt hiến chương ở chỗ khác vẫn có thể gửi yêu cầu đổi hiến chương tới người duyệt của dự án thay vì bạn; lời báo rủi ro của việc GOD vẫn thiếu; ba mục mở vẫn mở.
+
+
+Answer: Duyệt (Recommended)
+
+### Question (Baseline): DEC-591
+
+Chấp nhận baseline v0.12 (SHA-256 e32ec6de538d8f305a8ddc376947a843320e62a44d96019d401c6ca3d1a45523, 481.846 byte; review độc lập: 0 lỗi nặng, 0 lỗi trung bình, 0 lỗi nhẹ). Baseline là văn bản gốc của sản phẩm; chấp nhận nó không phải Gate 1 và không cho phép xây gì. Bản này chỉ thêm ba câu, không bỏ câu nào. (1) D-065: khi chuyển vai trò chủ sở hữu, nếu người chủ cũ không còn được nhận vào hoặc là một AI đã ngừng, người đó không giữ quyền GOD. Việc chuyển vẫn diễn ra vì đó là lối ra. Được nhận lại sau này không trả lại quyền GOD; chỉ một lần cấp mới trả lại. Bạn đã duyệt điều này ở Gate 1 v0.44, câu 2. (2) D-082: thêm hai điều quyền GOD không làm được: gửi ghi chú góp ý (chỉ người đã đăng nhập tự bấm gửi, DEC-578), và đưa một giá trị bí mật vào việc GOD (hiến chương v0.18): việc đó bị từ chối trước khi ghi gì khi giá trị nằm ở một ô đã khai báo là bí mật; một khóa gõ vào ô chữ tự do thì không bị bắt. (3) R-74: cảnh báo tổ chức dùng khóa chỉ đọc. Bộ quy tắc không áp dụng cho repo nào nó đọc được thì nó không thấy, bộ quy tắc đang tắt có thể không thấy, và khi một bộ quy tắc biến khỏi lần đọc thì cảnh báo vẫn báo. Nó thấy một thay đổi danh sách được phép bỏ qua quy tắc chỉ khi GitHub ghi giờ sửa mới; nếu không, không ai được báo về thay đổi đó. Câu này đúng dù lần thử khóa của bạn cho kết quả nào, nên không cần chờ lần thử. Bạn có chấp nhận không?
+
+Options:
+
+- Chấp nhận (Recommended): Lợi: baseline khớp với hiến chương v0.18 và các bản sửa đổi đã duyệt; ba mục mở về baseline đóng lại; rủi ro của cảnh báo được ghi đúng mức. Hại: baseline ghi thành văn một giới hạn của cảnh báo mà hiện chưa có cách khắc phục; một khóa gõ vào ô chữ tự do của việc GOD vẫn không bị bắt; quyền GOD có thêm hai điều không làm được.
+- Chưa chấp nhận: Lợi: baseline giữ như v0.11. Hại: hiến chương và đặc tả trỏ tới một baseline chưa có; ba mục mở còn mở; R-74 nói ít hơn điều cảnh báo thật sự thấy.
+
+
+Answer: Chấp nhận (Recommended)
+
+### Question (Máy ghép): DEC-592
+
+Thiết bị ghép là một máy hoặc một ứng dụng AI (ví dụ một trợ lý qua MCP từ xa) mà bạn đã cho đăng nhập thay bạn, không cần trình duyệt. Hôm nay một số việc mạnh đã chỉ làm được trong trình duyệt đã đăng nhập: duyệt cổng, cấp quyền GOD, nhận người, chuyển chủ sở hữu, bật MCP từ xa và các việc tương tự. Lần kiểm tra SDD-CH-01 thấy danh sách đó còn thiếu: thiết bị ghép của bạn mở và đóng được bảo trì (đã thử), và theo mã, nó cũng lưu hoặc xóa được khóa AI của tổ chức, cho thành viên dùng khóa riêng, thêm hoặc bật một nhà cung cấp AI (tức là nơi dữ liệu dự án được gửi tới), khôi phục một dự án từ bản lưu, thêm hoặc bỏ thành viên dự án và ghi một bản phát hành. Nếu thiết bị đó bị lộ, người cầm nó làm được các việc này cho tới khi bạn thu hồi nó. Đề xuất một quy tắc thay cho danh sách: mọi việc của bạn làm thay đổi ai được vào, một khóa bí mật, nơi dữ liệu được gửi tới, hoặc việc hệ thống có chạy hay không, chỉ làm được trong trình duyệt đã đăng nhập. Thu hồi vẫn làm được như hôm nay: trong trình duyệt, hoặc một thiết bị tự thu hồi chính nó. Bật hay tắt MCP từ xa hôm nay đã chỉ làm được trong trình duyệt. Một AI giữ quyền GOD vẫn làm được các việc này qua một việc GOD có lời báo rủi ro. Riêng CH-9: hôm nay trong lúc bảo trì bạn không tắt được MCP từ xa; quy tắc này không tự sửa điều đó, nên lựa chọn bên dưới nói rõ. Đây chỉ là quyết định; văn bản vào bản sửa đổi sau, trước Gate 2 của SDD-CH-01, và v0.45 không chờ nó. Bạn chọn cách nào?
+
+Options:
+
+- Quy tắc, tắt được MCP (Recommended): Lợi: một thiết bị bị lộ không mở bảo trì, không đổi khóa AI, không gửi dữ liệu tới nơi khác và không thêm người được; quy tắc tự áp dụng cho việc mới, không cần sửa danh sách; trong lúc sửa hệ thống, bạn vẫn đóng được cửa MCP từ xa. Hại: các việc này cần thêm một bước trong trình duyệt; một công cụ hoặc AI đang làm các việc này qua thiết bị ghép sẽ bị từ chối và phải đổi cách làm; thêm việc xây và kiểm tra trước Gate 2 của SDD-CH-01.
+- Quy tắc, CH-9 giữ nguyên: Lợi: như trên, và ít việc xây hơn một chút. Hại: trong lúc bảo trì, MCP từ xa vẫn mở; bạn chỉ thu hồi được từng thiết bị hoặc phải kết thúc bảo trì trước.
+- Giữ như hôm nay: Lợi: không thêm bước trong trình duyệt; không thêm việc xây. Hại: một thiết bị ghép bị lộ làm được các việc mạnh trên cho tới khi bạn thu hồi nó; danh sách phải được sửa mỗi khi có việc mạnh mới; MCP từ xa vẫn không tắt được lúc bảo trì.
+
+
+Answer: Quy tắc, tắt được MCP (Recommended)

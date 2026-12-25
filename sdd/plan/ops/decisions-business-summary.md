@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-589)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-592)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 379 quy tắc, 6 bảo mật, 160 ghi nhận, 44 kỹ thuật nội bộ. 252 mục còn hiệu lực, 210 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 380 quy tắc, 6 bảo mật, 162 ghi nhận, 44 kỹ thuật nội bộ. 253 mục còn hiệu lực, 212 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4198,10 +4198,37 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-589 - Ghi chú góp ý gửi bằng file qua email khi cyberos riêng tư
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ bản sửa đổi v0.45 và địa chỉ email của bạn)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.45 được duyệt ở DEC-590; chờ việc xây và địa chỉ email của bạn)
 - Chuyện gì: Khi repo cyberos riêng tư, khách hàng không mở được issue ở đó để gửi ghi chú góp ý.
 - Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "File xuất, gửi qua email" (phương án được đề xuất).
-- Phần thêm của chúng tôi: địa chỉ nhận góp ý là một giá trị bạn cho khi phát hành hoặc cài đặt, và không ghi trong repo. Đây là đề xuất của chúng tôi; bản sửa đổi v0.45 hỏi bạn.
+- Phần thêm của chúng tôi: địa chỉ nhận góp ý là một giá trị bạn cho khi phát hành hoặc cài đặt, và không ghi trong repo. Đây là đề xuất của chúng tôi; bạn đã duyệt nó cùng Gate 1 của bản sửa đổi v0.45 (DEC-590).
 - Rủi ro: khách phải tự gửi email; CyberSkill tự nhập góp ý vào hồ sơ; khách không thấy góp ý được xử lý tới đâu.
 - Nếu muốn đổi: Một repo công khai chỉ nhận góp ý, hoặc một trang web riêng. Lợi: khách thấy tiến độ. Hại: góp ý công khai, hoặc thêm một dịch vụ phải chạy.
 - Nên xem lại: khi có khách trả phí
+
+### DEC-590 - Gate 1 duyệt bản sửa đổi v0.45
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.45 ghi đúng cách gửi ghi chú góp ý đã xây, cách gửi bằng email khi repo gốc riêng tư, giới hạn của cảnh báo tổ chức, và đóng ba mục mở cũ (hiến chương trong hộp duyệt, bộ kiểm tra của bảng việc GOD, lời báo rủi ro khi bỏ qua lỗi khóa AI). Review độc lập chạy hai lượt, lượt cuối 0 lỗi.
+- Đã quyết: Ngày 25/12, lúc 14:03, bạn duyệt cả hai phần của Gate 1 trên commit c8f2be94a (chế độ một người). Phương án bạn chọn nói rằng địa chỉ email nhận góp ý không nằm trong repo.
+- Rủi ro: việc xây phần hộp duyệt đổi cơ sở dữ liệu và là PR cần bạn duyệt; cảnh báo vẫn có thể bỏ sót một thay đổi danh sách được phép bỏ qua quy tắc.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-591 - Chấp nhận baseline v0.12
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Baseline v0.12 thêm ba câu vào v0.11, không bỏ câu nào: người chủ cũ không giữ quyền GOD khi không còn được nhận vào; hai điều nữa nằm ngoài quyền GOD (gửi ghi chú góp ý, giá trị bí mật trong việc GOD); giới hạn của cảnh báo tổ chức.
+- Đã quyết: Ngày 25/12, lúc 14:03, bạn chấp nhận baseline v0.12 theo SHA-256 e32ec6de.... Đây không phải Gate 1.
+- Rủi ro: một khóa gõ vào ô chữ tự do của việc GOD vẫn không bị bắt; cảnh báo vẫn có giới hạn đã ghi.
+- Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
+- Nên xem lại: không
+
+### DEC-592 - Việc mạnh của S chỉ làm trong trình duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bản sửa đổi sau, trước Gate 2 của SDD-CH-01)
+- Chuyện gì: Thiết bị ghép của bạn làm được một số việc mạnh mà danh sách "chỉ trong trình duyệt" bỏ sót: mở bảo trì, đổi khóa AI, thêm nhà cung cấp AI, khôi phục dự án, thêm hoặc bỏ thành viên, ghi bản phát hành.
+- Đã quyết: Ngày 25/12, lúc 14:03, bạn chọn "Quy tắc, tắt được MCP" (phương án được đề xuất): mọi việc của bạn làm thay đổi ai được vào, một khóa bí mật, nơi dữ liệu được gửi tới, hoặc việc hệ thống có chạy hay không, chỉ làm trong trình duyệt; trong lúc bảo trì bạn vẫn tắt được MCP từ xa.
+- Rủi ro: thêm một bước trong trình duyệt; công cụ hoặc AI đang làm các việc này qua thiết bị ghép phải đổi cách làm.
+- Nếu muốn đổi: Giữ như hôm nay. Lợi: ít bước hơn. Hại: thiết bị bị lộ làm được các việc mạnh cho tới khi bạn thu hồi nó.
+- Nên xem lại: không
