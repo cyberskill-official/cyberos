@@ -167,16 +167,17 @@ export const NOTICE_DEADLINE_MS = 210_000;
 type Person = { user_id: string; email: string; email_on: boolean; last_count: number; observed_at: string | null; admitted_at: string;
   sent_recently: boolean };
 /** Whether this reach is the person's first since the module was switched on, so that it sends nothing for the time before (REQ-MOD-06).
- *  `since`: the switch, or null when there was none. `verifiedAt`: the last verification of the mail settings.
- *  It is so when the job could reach the person before the switch, and did not reach them after it:
- *  - They were admitted before the switch. A person admitted after it gets a notice when their count is above the kept one: 0 for a
- *    new person, the old count for a person admitted again.
- *  - The job last reached them before the switch. When it never reached them, the mail was verified before the switch. Without a
- *    verification no notice could go out, and the first run after it sends one to each person with something waiting (ADR-012 point 3). */
-export function resumedSince(p: { observed_at: string | null; admitted_at: string | null }, since: Date | null, verifiedAt: string | null): boolean {
-  if (since === null) return false;
-  const before = (t: string | null) => t !== null && new Date(t).getTime() < since.getTime();
-  return before(p.admitted_at) && before(p.observed_at ?? verifiedAt);
+ *  ADR-012 point 3 names the people (revision v0.43). `since`: the switch, or null when there was none. `mailVerified`: the record of
+ *  that switch, true when the mail settings had been verified before it. Without a verification no notice could go out, and the first
+ *  run after one sends a notice to each person with something waiting.
+ *  - The person was admitted before the switch. A person admitted after it gets a notice when their count is above the kept one: 0 for
+ *    a new person, the old count for a person admitted again.
+ *  - The job did not reach the person after the switch: it last reached them before it, or never. */
+export function resumedSince(p: { observed_at: string | null; admitted_at: string | null }, x: { since: Date | null; mailVerified: boolean }): boolean {
+  const since = x.since;
+  if (since === null || !x.mailVerified) return false;
+  const before = (t: string) => new Date(t).getTime() < since.getTime();
+  return p.admitted_at !== null && before(p.admitted_at) && (p.observed_at === null || before(p.observed_at));
 }
 type Stored = { digest: string; salt: string; params: DigestParams; verified_at: string };
 
@@ -202,7 +203,9 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
     run.complete = false; return run;
   }
   await call(db, "record_mail_state", { p_state: run.state, ...at() });
-  if (!settings) return run;
+  // the settings do not match their verification: nothing is sent. When the switch on recorded a verification before it, the run
+  // still makes each person's first reach after the switch, so growth from after that reach is sent later (ADR-012 point 3)
+  if (!settings && !(sdd.since && sdd.mailVerified)) return run;
   const organization = organizationName(env), origin = appOrigin(env);
   const send = d.send ?? sendNotice;
   const deadline = clock().getTime() + (d.deadlineMs ?? NOTICE_DEADLINE_MS);
@@ -221,6 +224,8 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
   let errors = 0;
   try {
     for (const p of await call<Person[]>(db, "notice_people", at())) {
+      const resumed = resumedSince(p, sdd);
+      if (!settings && !resumed) continue;
       if (clock().getTime() >= deadline) { run.complete = false; break; }
       let outcome: Outcome | null = null;
       try {
@@ -228,9 +233,8 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
         const work = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
         const requests = (await call<number | null>(db, "requests_waiting", { p_actor: p.user_id })) ?? 0;
         const count = work + requests;
-        const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently,
-          resumed: resumedSince(p, sdd.since, stored.verified_at) });
-        if (decision === "send") {
+        const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently, resumed });
+        if (decision === "send" && settings) {
           // the person's time is written before the send, with their count as it was. When the database takes no write now (SDD was
           // switched off or lost its entitlement, a maintenance window), this stops here and no notice goes out that cannot be recorded (day01 R3-L-1, mod01 L-4)
           await reach(p, { count: p.last_count, advance: false, outcome: null });
@@ -254,6 +258,9 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
         errors++; console.error("notice-sender: a person's run failed:", (e as Error).message);
         // a notice sent but not recorded: stop, so no more mail goes out unrecorded and the hourly limit holds (review R2-L-1)
         if (outcome === "sent") { run.reached++; run.sent++; run.complete = false; break; }
+        // the first reach after the switch on is not recorded without its count: the next run makes it, or growth of the time off
+        // would be sent later (REQ-MOD-06)
+        if (resumed) continue;
         if (outcome === null) await reach(p, { count: p.last_count, advance: false, outcome: null })
           .catch(() => undefined);   // the person still counts as reached when the database takes it
       }
