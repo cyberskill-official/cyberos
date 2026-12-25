@@ -85,7 +85,7 @@ A break found either way is handled as a journal break above (class (b); the sto
 ## 5. Classes (d)–(g)
 - **(d) Provider/regional outage:** wait with the GUI in the unavailable state, or — if the outage is prolonged and backups are reachable — restore to a new project in another region from the latest logical export and the Blob mirror (feasibility unverified; disclose). D-025 covers recoverable incidents; a prolonged provider outage may exceed 4 h.
 - **(e) Credential/JWT compromise:** rotate Supabase keys and JWT secret, the Google OAuth client secret and Vercel tokens; revoke workstation pairings; review access logs; no data restore unless tampering is found (then class (b)).
-- **(f) Account lockout / owner unavailable:** second owner or break-glass credentials from the password manager; record the use.
+- **(f) Account lockout / owner unavailable:** second owner or break-glass credentials from the password manager; record the use. When the organization owner of the application is locked out, also by an override act, run the installer's owner recovery (`recover-owner`; `docs/guide/operator.md`, section 16). An installation has one organization owner. When an override act deleted a part of the audit trail, the same section says when to restore.
 - **(g) Project deletion:** only the logical exports (30-minute and daily, DEC-027) and the mirror cover this class: create a new project, import the latest export, rehydrate attachments, reconfigure as in §3.3; disclose the loss window.
 
 ## 6. Functional checks before declaring "usable"

@@ -72,6 +72,29 @@ CyberOS is made of modules, and you switch them on the Modules tab: Home > Organ
 
 **When a state cannot be read.** If the database does not answer a module's state, the Modules tab says, for that module, "its state is unavailable right now; try again shortly." and offers no switch. Every other screen hides that module's parts as if it were off and says "Whether SDD (Spec-Driven Delivery) is on could not be read just now; try again shortly.", without the `module_off` code: the module is not said to be off. Reload once the database answers again; if it stays so, ask your operator (operator guide, section 14).
 
+## The override right is developer mode (T-GOD03-09)
+
+**What it means.** The override right turns the rules of the product off for one act at a time. A holder, a person or an agent, can do almost everything that the product can do, also what the rules refuse to you. That is what "developer mode" means: use it to repair or to test, and not for the daily work. The product warns before an act, and it records the act. It does not stop the act because the act is dangerous.
+
+**What stays.** An override act cannot change or delete an entry of the override record. No act skips the statement of the risks and its approval. An override act does not change the entitlement, and it does not cancel a pending owner recovery.
+
+**The risks (baseline R-78).** Read them before you grant the right:
+
+- **You can be locked out.** An override act can end your override right or your admission, change your address in the records, or give your role to another person or to an agent. The way back is the owner recovery, which only the operator starts (operator guide, section 16). It makes the person that it names the only owner, and it ends the override right of each other holder.
+- **A part of the audit trail can go.** An override act can delete other override acts, direction tokens and entries of the request log. The override record keeps its entry of each act, with the statement and the fingerprints. After such an act, only that entry shows that the deleted act existed.
+- **Records can break.** An override act can leave a record in a state that a later operation does not expect. The database refuses some broken records, but not each one.
+- **A restore loses data.** A restore brings back the state of an earlier export. Each change after that export is lost, and an override right that you revoked after it is valid again.
+- **An agent can act when nobody is present.** An agent that runs unattended does override acts at once, under the standing statement that you approved with the grant. You read what it did afterwards, in the override record.
+- **A holder can act for you.** A holder can grant most of the requests that come to you, and a person who holds the right can give a gate verdict for a project where you are the approver. The record names you and the holder.
+
+**How to keep the risk small.**
+
+- Grant the right to as few people and agents as you can, and revoke it when the work is done ("Revoke override right", "Revoke the override right of ...").
+- Read the full statement before you approve an act. A warning in strong text means that the act can lock you out or can delete a part of the audit trail.
+- Grant the right to an agent that runs unattended only when you accept each risk above with no person present.
+- Know who your operator is, and agree now on how you reach each other when you cannot sign in.
+- Read the override record (`/god`) at regular times. Press "Export the override record" to keep a copy.
+
 ## First day (SDD-DAY-01)
 
 - **Setup steps** — My work's Your roles panel lists, for you, each setup step still open, read from the records: people waiting for
