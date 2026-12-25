@@ -13,21 +13,21 @@ export type PackageFacts = { facts: StageFacts; isApprover: boolean; isEvidenceR
 
 /** Blockers only the submitter clears, with a new version: the submission's own (no contributor declared, a criterion without
  *  evidence or without passing evidence, an attachment no longer bound, submitted against an earlier revision) and a criterion
- *  assessed as not satisfied. */
-const SUBMITTER = /assessed as not satisfied|has no evidence|no passing evidence|contributor|no longer bound|out of date/;
+ *  assessed as not satisfied. Each form is a sentence of submission_blockers or acceptance_blockers_unscoped, read from its start to
+ *  its end: a finding, a criterion id and a run's name are free text, and their words never decide who acts (L-A delta review M-1). */
+const SUBMITTER = /^out of date: submitted against a revision that is not the package's current approved revision$|^no accountable contributor declared \(U-06, C-09\)$|^criterion .* (?:has no evidence|has no passing evidence|assessed as not satisfied|evidence attachment [0-9a-f]+ is no longer bound to this project \(tombstoned or missing\))$/s;
 /** A team-size blocker (`[team:<code>]`, migration 0126) is sorted by its code, never by its sentence: none is the submitter's (the
  *  case's assessor records it again, or S designates the evidence reviewer), so each keeps the delivery in review. */
 const TEAM = /^\[team:[a-z_]+\]/;
 /** A scope blocker (delivery_view's scope_blockers) is sorted by that field, never by its sentence: its sentence names the run by
- *  its recorder's address (0224), and an address can hold a word of SUBMITTER (review 1b L-7). None is the submitter's.
- *  A blocker that asks for an assessment is never the submitter's: the id of its criterion can hold a word of SUBMITTER. */
-const bySubmitter = (b: string, own: Set<string>, scope: Set<string>) => !TEAM.test(b) && !scope.has(b) && (own.has(b) || (criterionToAssess(b) === null && SUBMITTER.test(b)));
+ *  its recorder's address (0224), which is free text (review 1b L-7). None is the submitter's. */
+const bySubmitter = (b: string, own: Set<string>, scope: Set<string>) => !TEAM.test(b) && !scope.has(b) && (own.has(b) || SUBMITTER.test(b));
 /** The criterion that a blocker asks to assess, or null when the blocker asks for no assessment. The criterion is not yet assessed
  *  (acceptance_blockers' sentence), or it is one to assess again: the present approver assessed it, or the case does not permit the
  *  person who assessed it (review R2-L-2). The stage and the delivery screen's next assessment both read it (DEC-248).
- *  The id is free text: it can have a space or a line break, or hold the words of a blocker. So each form is read from the start of
+ *  The id is free text: it can be empty, have a space or a line break, or hold the words of a blocker. So each form is read from the start of
  *  the sentence to its end, and the id is all the text between (L-A review M-1). */
-const TO_ASSESS = /^criterion (.+) not yet assessed$|^criterion (.+) was assessed by the current approver; the evidence reviewer reassesses it \(REQ-ACC-07\)$|^\[team:assessor_not_allowed\] .+? Criterion (.+): the person the case names assesses it again\.$/s;
+const TO_ASSESS = /^criterion (.*) not yet assessed$|^criterion (.*) was assessed by the current approver; the evidence reviewer reassesses it \(REQ-ACC-07\)$|^\[team:assessor_not_allowed\] .+? Criterion (.*): the person the case names assesses it again\.$/s;
 export const criterionToAssess = (blocker: string): string | null => { const m = TO_ASSESS.exec(blocker); return m ? m[1] ?? m[2] ?? m[3] : null; };
 /** The latest version's blockers, split by who clears them: the submitter (SUBMITTER, and every one of the submission's own blockers)
  *  or else the evidence reviewer (a criterion not yet assessed or to reassess, an open blocking finding, a generated-scope proof). A

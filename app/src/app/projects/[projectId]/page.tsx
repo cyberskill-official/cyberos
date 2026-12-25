@@ -49,11 +49,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // each package's stage, read for the Work tab only
   // shortcut: up to four views for each package (loadPackageStage); upgrade when projects have many packages (one read for the project)
   const stages = tab === "work" ? await Promise.all(v.packages.map((p) => loadPackageStage(p.id))) : v.packages.map(() => undefined);
-  // project_view gives no start time of a discovery. A discovery with no intent is named by that time (discoveryName), so the times are
-  // read here, under RLS, as the draft screen does. After a failed read such a discovery says that it has no name (L-A review L-3).
+  // project_view gives no start time of a discovery. A discovery with no intent is named by that time (discoveryName), so the times of
+  // those discoveries are read here, under RLS, 100 at a time: a request stays short, and no answer reaches the row limit of the Data API. After a failed read such a discovery says that it has no name (L-A review L-3).
   const times = new Map<string, string>();
-  if (v.conversations.some((c) => !c.intent?.trim())) {
-    const { data, error } = await (await sessionClient()).from("conversations").select("id, created_at").eq("project_id", projectId).order("created_at", { ascending: false });
+  const unnamed = v.conversations.filter((c) => !c.intent?.trim()).map((c) => c.id);
+  for (let i = 0; i < unnamed.length; i += 100) {
+    const { data, error } = await (await sessionClient()).from("conversations").select("id, created_at").in("id", unnamed.slice(i, i + 100));
     if (error) console.error("project page: the times of the discoveries could not be read:", error.message);
     for (const c of (data ?? []) as Array<{ id: string; created_at: string }>) times.set(c.id, c.created_at);
   }

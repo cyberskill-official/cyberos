@@ -119,7 +119,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   // the submitter's new version, when the stage waits on it, is the one primary: a submitter who is also the evidence reviewer
   // sees no second one (F-UX-01/02); else the next assessment, the next proof, then the requested review
   const primaryCriterion = (s: Sub) => (s === latest && !newVersionPrimary ? nextAssessment(s) : null);
-  const primaryProof = (s: Sub) => (s === latest && !newVersionPrimary && decidableOf(s) && !nextAssessment(s) ? s.named_runs.find((r) => r.can_prove && !r.proof)?.id ?? null : null);
+  const primaryProof = (s: Sub) => (s === latest && !newVersionPrimary && decidableOf(s) && nextAssessment(s) === null ? s.named_runs.find((r) => r.can_prove && !r.proof)?.id ?? null : null);
   const member = v.reader_member !== false;
   const st = member ? await loadPackageStage(packageId) : null;   // only a member can read the package
   // only the delivery the stage is about (the package's latest) asks for a new version (review M1)
@@ -127,7 +127,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083); the members' controls need a member
   const decides = v.is_approver || !!v.for_owner;
   const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && member && !s.decision;
-  const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
+  const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && primaryCriterion(s) === null && !primaryProof(s);
   // the assessments first for whoever records them in the package's case (REQ-DAY-02; T-DAY01-03); every part stays on the screen
   const lay = await viewerRoles(projectId);
   const assessFirst = arrange("delivery", lay.roles, {}, lay.one).upFront[0] === "Assessments";

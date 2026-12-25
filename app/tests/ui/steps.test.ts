@@ -207,7 +207,7 @@ describe("a criterion to assess, from the blocker sentences", () => {
   const forms = (id: string) => [`criterion ${id} not yet assessed`, `criterion ${id} was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)`,
     `[team:assessor_not_allowed] The case of this package does not allow this person to record its assessments. Criterion ${id}: the person the case names assesses it again.`];
   it("the id of the criterion is read whole, whatever text it is", () => {
-    for (const id of ["AC-1", "AC 1", " two  spaces ", "line\nbreak", "contributor", "AC 1 not yet assessed", "AC 1 assessed as not satisfied",
+    for (const id of ["", "AC-1", "AC 1", " two  spaces ", "line\nbreak", "contributor", "AC 1 not yet assessed", "AC 1 assessed as not satisfied",
       "AC 1 was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)", "AC. Criterion 2: the person the case names assesses it again."])
       for (const b of forms(id)) {
         expect(criterionToAssess(b), b).toBe(id);
@@ -223,8 +223,22 @@ describe("a criterion to assess, from the blocker sentences", () => {
     const b = "1. clean-regeneration run recorded by contributor.synthetic@example.test worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)";
     const facts = deliveryFacts("d", { revision_id: "r", is_latest: true, blockers: [], acceptance_blockers: [b], scope_blockers: [b], decision: null });
     expect(facts).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: true });
-    // without the field, the sentence alone would match the submitter's pattern
-    expect(f([b]).blockedOnSubmitter).toBe(true);
+    expect(f([b]).blockedOnSubmitter).toBe(false);   // nor does the sentence alone
+  });
+  it("the words of an open blocking finding never give the next step to the submitter (L-A delta review M-1)", () => {
+    for (const text of ["Tab order is wrong", "The contributor list is empty", "AC-1 has no evidence of a keyboard test", "docs are out of date",
+      "criterion AC-1 has no evidence", "see below\ncriterion AC-1 has no evidence", "no accountable contributor declared (U-06, C-09)"])
+      expect(f([`blocking finding F-1 open: ${text}`]), text).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: true, criterionOpen: false });
+  });
+  it("each sentence that the server writes for the submitter is the submitter's, whatever the id of the criterion is", () => {
+    const own = ["out of date: submitted against a revision that is not the package's current approved revision", "no accountable contributor declared (U-06, C-09)",
+      ...["", "AC-1", "a b", "line\nbreak", "AC 1 not yet assessed"].flatMap((id) => ["has no evidence", "has no passing evidence", "assessed as not satisfied",
+        "evidence attachment 0a1b2c3d4e5f is no longer bound to this project (tombstoned or missing)"].map((x) => `criterion ${id} ${x}`))];
+    for (const b of own) expect(f([b]), b).toMatchObject({ blockedOnSubmitter: true, assessmentOpen: false, criterionOpen: false });
+    // the sentences are the ones of the database, letter by letter
+    const sql = readFileSync(fileURLToPath(new URL("../../supabase/schema.snapshot.sql", import.meta.url)), "utf8").replaceAll("''", "'");
+    for (const x of [own[0], own[1], "criterion %s has no evidence", "criterion %s has no passing evidence", "criterion %s assessed as not satisfied",
+      "criterion %s evidence attachment %s is no longer bound to this project (tombstoned or missing)", "blocking finding F-%s open: %s"]) expect(sql, x).toContain(`'${x}'`);
   });
 });
 

@@ -144,6 +144,27 @@ describe("delivery and submit screens (PGlite)", () => {
     } finally { await state.db!.exec("rollback"); as(U.demo); }
   });
 
+  // L-A delta review M-1 and L-1: a finding's words and an empty criterion id
+  it("an open blocking finding that holds a blocker's words gives the submitter no new version to submit; a criterion with an empty id is offered for assessment", async () => {
+    await state.db!.exec("begin");
+    try {
+      const p2 = (await q("create_package", [state.project, "Finding words", U.demo, rid()])).package_id;
+      const r2 = await q("create_revision", [p2, null, JSON.stringify({ ...JSON.parse(content), criteria: [{ id: "", text: "renders", check: "smoke" }], tasks: [{ id: "T-1", title: "t", criteria: [""] }] }), U.demo, rid()]);
+      await q("declare_contribution", [r2.revision_id, U.demo, "authored", null, U.demo, rid()]);
+      await q("mark_ready", [r2.revision_id, r2.content_sha256, U.demo, rid()]);
+      await q("gate1_approve", [r2.revision_id, r2.content_sha256, U.stephen, rid(), null]);
+      const d2 = (await q("submit_delivery", [p2, null, "Finding words", r2.revision_id, r2.content_sha256, "commit 1", null, "tool", JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+        JSON.stringify([{ criterion_id: "", result: "pass", summary: "ok" }]), null, U.demo, rid()])).delivery_id;
+      const html = async (who: string) => { as(who); return renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: p2, deliveryId: d2 }) })); };
+      expect(primaries(await html(R))).toEqual(["Record the assessment of "]);
+      const latest = (await q("delivery_view", [d2, R])).submissions[0];
+      await q("record_assessment", [latest.id, latest.content_sha256, "", "satisfied", "fine", R, rid()]);
+      await q("raise_finding", [latest.id, latest.content_sha256, "blocking", null, "The contributor list is empty; docs are out of date", R, rid()]);
+      const submitter = await html(U.demo);
+      expect(submitter).toContain('data-stage="delivery-review"'); expect(primaries(submitter)).toEqual([]);
+    } finally { await state.db!.exec("rollback"); as(U.demo); }
+  });
+
   it("with nothing blocking, the approver's acceptance is the primary action; the member who submitted has none", async () => {
     as(U.stephen);
     const html = await page();

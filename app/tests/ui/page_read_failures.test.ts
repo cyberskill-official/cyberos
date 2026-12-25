@@ -92,6 +92,15 @@ describe("project page: the times of its discoveries could not be read (L-A revi
     const at = `href="/projects/${state.project}/discovery/${blank}">`;
     const page = async () => (await render(ProjectPage(p({ projectId: state.project })))).html;
     expect(await page()).toContain(`${at}Discovery of `);
+    // more discoveries than one request of the Data API reads (max_rows 1000) hide no time (L-A delta review L-2): the page asks for
+    // the discoveries with no intent only, 100 at a time
+    await state.db!.exec("begin");
+    try {
+      await state.db!.query(`insert into conversations (project_id, draft_id, intent, created_by) select project_id, draft_id, case when n > 150 then 'named' else '' end, created_by
+        from conversations, generate_series(1, 1200) n where id = $1`, [blank]);
+      const long = await page();
+      expect(long).toContain(`${at}Discovery of `); expect(long).not.toContain("Discovery without a name");
+    } finally { await state.db!.exec("rollback"); }
     broken.table = "conversations";
     const html = await page();
     expect(html).toContain(`${at}Discovery without a name</a>`); expect(html).toContain(">Discovery: read failures</a>");
