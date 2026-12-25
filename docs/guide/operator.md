@@ -426,7 +426,7 @@ again after fixing the cause.
 2. Run the scan. It changes nothing, and it prints no value:
 
 ```bash
-node installer/cli.mjs god-secret-scan --config <your configuration file>
+node installer/cli.mjs god-secret-scan --config install.env
 ```
 
 The scan names each act by its id and each entry of the override record by its number, with the fields that hold a value. It reads the inputs of the acts and the "With:" line of the entries, also when the act is gone. It also names an act or an entry whose inputs it could not read: look at its statement yourself. It exits with 0 when it finds nothing and with 1 when there is something to look at. It does not read free text such as a reason, the request log (which holds the same statement as the act), the backups, the mirror or the exports made before.
