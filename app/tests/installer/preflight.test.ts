@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
 import { MAX_MEMBER, PreflightError, RELEASE_NAME, compareMigrations, readArchive, releaseName, verifyRelease, type Manifest } from "../../installer/preflight.mjs";
 import { SignatureError, pinnedSigner, verifySshsig } from "../../installer/signature.mjs";
+import { secretsIn } from "./_secrets";
 import { archiveOf, makeSigner, release, sshsig, tarGz, type Release, type Signer } from "./_release";
 import { configFile, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
@@ -115,8 +116,8 @@ describe("AC-DIST-05: refused before any connection", () => {
     ["OPENSSL_CONF", "/tmp/openssl.cnf", /OPENSSL_CONF changes how OpenSSL checks certificates/],
   ])("the ambient variable %s", async (name, value, reason) => {
     const r = await run(install, archiveOf(release()), { env: { [name]: value } });
+    expect(secretsIn(r.out, value.length >= 4 ? { "tested value": value } : {})).toEqual([]);
     refusedWithoutConnection(r, reason);
-    expect(r.out).not.toContain(value.length >= 4 ? value : "\u0000");
   });
   it("leaves harmless ambient variables alone (NODE_TLS_REJECT_UNAUTHORIZED=1, PATH, HOME)", async () => {
     const r = await run(install, archiveOf(release()), { env: { NODE_TLS_REJECT_UNAUTHORIZED: "1", PATH: "/usr/bin", HOME: "/home/op" } });

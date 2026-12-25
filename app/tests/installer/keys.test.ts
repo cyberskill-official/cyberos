@@ -10,8 +10,9 @@ import { parseKeysArgs } from "../../installer/keys.mjs";
 import { saveKey, unseal } from "@/domain/keys";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { U, seed } from "../db";
+import { secretsIn } from "./_secrets";
 import { installed } from "./_installed";
-import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world } from "./_world";
+import { configFile, hideAlso, tmp, values, world } from "./_world";
 
 const V1 = Buffer.alloc(32, 1), V2 = Buffer.alloc(32, 2);
 const KEY = "sk-test-" + "r".repeat(40);
@@ -38,7 +39,9 @@ async function pglite() {
   return { db, w, save, rows };
 }
 const output = (w: ReturnType<typeof world>) => w.output();
-const noSecrets = (text: string) => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, KEY, V1.toString("base64"), V2.toString("base64")].filter((s) => text.includes(s));
+const OWN = { "provider key": KEY, V1: V1.toString("base64"), V2: V2.toString("base64") };
+hideAlso(OWN);
+const noSecrets = (text: string) => secretsIn(text, OWN);
 
 describe("keys: the command line (exit 2)", () => {
   it("takes rotate, or reset with a cause of kek_unavailable or restored, and --config; nothing else", async () => {
@@ -57,14 +60,14 @@ describe("keys rotate", () => {
     await save(1, V1); await save(1, V1); await save(2, V2);
     const cfg = conf({ PROVIDER_KEY_ENCRYPTION_KEY_V1: V1.toString("base64"), PROVIDER_KEY_ENCRYPTION_KEY_V2: V2.toString("base64"), PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "2" });
     expect(await main(["keys", "rotate", "--config", cfg], w.io)).toBe(0);
+    expect(noSecrets(output(w))).toEqual([]);
     expect(output(w)).toMatch(/2 of 3 key\(s\) re-encrypted to version 2/);
     const after = await rows();
     expect(after.map((r) => r.kek_version)).toEqual([2, 2, 2]);
     for (const r of after) {
-      expect(unseal(r, { keyId: r.key_id, profileId: r.profile_id, ownerKind: r.owner_kind, ownerUser: r.owner_user, kekVersion: 2 }, V2)).toBe(KEY);
-      expect(unseal(r, { keyId: r.key_id, profileId: r.profile_id, ownerKind: r.owner_kind, ownerUser: r.owner_user, kekVersion: 1 }, V1)).toBeNull();
+      expect(unseal(r, { keyId: r.key_id, profileId: r.profile_id, ownerKind: r.owner_kind, ownerUser: r.owner_user, kekVersion: 2 }, V2) === KEY).toBe(true);
+      expect(unseal(r, { keyId: r.key_id, profileId: r.profile_id, ownerKind: r.owner_kind, ownerUser: r.owner_user, kekVersion: 1 }, V1) === null).toBe(true);
     }
-    expect(noSecrets(output(w))).toEqual([]);
   });
   it("a row whose version is not configured stops the run: nothing changed, the slot named by profile and time, nothing removed", async () => {
     const { w, save, rows } = await pglite();
@@ -72,9 +75,9 @@ describe("keys rotate", () => {
     const before = await rows();
     const cfg = conf({ PROVIDER_KEY_ENCRYPTION_KEY_V1: V1.toString("base64"), PROVIDER_KEY_ENCRYPTION_KEY_V2: V2.toString("base64"), PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "2" });
     expect(await main(["keys", "rotate", "--config", cfg], w.io)).toBe(1);
+    expect(noSecrets(output(w))).toEqual([]);
     expect(output(w)).toMatch(/1 key\(s\) cannot be read and nothing was rotated: .*\/organization saved .*version 3 is not configured/);
     expect(await rows()).toEqual(before);
-    expect(noSecrets(output(w))).toEqual([]);
   });
   it("without a current key-encryption key there is nothing to rotate to, and no connection is opened", async () => {
     const { w } = await pglite();
@@ -86,8 +89,8 @@ describe("keys rotate", () => {
     const { w } = await pglite();
     const short = Buffer.alloc(16, 9).toString("base64");
     expect(await main(["keys", "rotate", "--config", conf({ PROVIDER_KEY_ENCRYPTION_KEY_V1: short, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" })], w.io)).toBe(1);
+    expect(secretsIn(output(w), { "short key": short })).toEqual([]);
     expect(output(w)).toMatch(/PROVIDER_KEY_ENCRYPTION_KEY_V1 is malformed/);
-    expect(output(w)).not.toContain(short);
     expect(w.calls.connect).toBe(0);
   });
 });
@@ -97,9 +100,9 @@ describe("keys reset", () => {
     const { db, w, save } = await pglite();
     await save(1, V1); await save(1, V1);
     expect(await main(["keys", "reset", "--cause", cause, "--config", conf({})], w.io)).toBe(0);
+    expect(noSecrets(output(w))).toEqual([]);
     expect(output(w)).toMatch(new RegExp(`2 key\\(s\\) removed, cause ${cause}`));
     expect((await db.query(`select 1 from provider_keys`)).rows).toHaveLength(0);
     expect((await db.query(`select 1 from provider_key_events where event = 'removed' and cause = $1 and actor_id is null`, [cause])).rows).toHaveLength(2);
-    expect(noSecrets(output(w))).toEqual([]);
   });
 });

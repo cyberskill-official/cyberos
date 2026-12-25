@@ -41,7 +41,7 @@ as actions/checkout makes one for a sparse checkout. Every record, the pin and t
 
 Python 3.10+, standard library only; needs git and bash.
 """
-import json, os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -280,14 +280,14 @@ class Host:
         return r.stdout if r.returncode == 0 else None
 
     def branch(self, name, edits, base="main"):
-        """A branch with one commit from `base`: edits {path: text, None (delete) or a callable(old text) -> text}."""
+        """A branch with one commit from `base`: edits {path: text, bytes, None (delete) or a callable(old text) -> text}."""
         git(self.dev, "fetch", "-q", "origin")
         git(self.dev, "checkout", "-q", "-B", name, f"origin/{base}")
         for rel, new in edits.items():
             p = self.dev / rel
             if new is None: p.unlink(); continue
             if callable(new): new = new(p.read_text(encoding="utf-8"))
-            p.parent.mkdir(parents=True, exist_ok=True); p.write_text(new, encoding="utf-8")
+            p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(new if isinstance(new, bytes) else new.encode("utf-8"))
         git(self.dev, "add", "-A"); git(self.dev, "commit", "-q", "-m", name)
         git(self.dev, "push", "-q", "-f", "origin", f"{name}:{name}")
         return git(self.dev, "rev-parse", "HEAD")
@@ -498,6 +498,19 @@ PROTECTED = {
 }
 
 
+VIEW_STEP = "Read-only view of the records (sdd_view.py)"
+
+
+@contextlib.contextmanager
+def broken_view(host):
+    """The release's sdd_view.py fails while this is open; every other tool stays."""
+    view = host.release / "sdd/tools/sdd_view.py"
+    kept_ = view.read_bytes()
+    view.write_text("import sys\nsys.exit('the view is broken')\n", encoding="utf-8")
+    try: yield
+    finally: view.write_bytes(kept_)
+
+
 class KitOffSequence(unittest.TestCase):
     """AC-MOD-07, once through in setUpClass; each test reads one part of what the sequence recorded."""
 
@@ -522,6 +535,9 @@ class KitOffSequence(unittest.TestCase):
         r["start push"] = h.gate_push()
         cls.kept_before = kept(h, "main")
         cls.start = h.main_sha()
+
+        # 0. a view step that fails, with the kit on: no other step of the gate reads the page (audit KO-1)
+        with broken_view(h): r["broken view, on"] = h.gate_push()
 
         # 1. the pull request that turns the kit off, judged with the kit on (REQ-KITOFF-04, -05; U-57 B)
         h.branch("turn-off", {"sdd/sdd.toml": lambda t: t + OFF})
@@ -548,6 +564,14 @@ class KitOffSequence(unittest.TestCase):
         broken = h.open_pr(WRITER, "broken-row")
         r["broken gate"] = h.gate_pr(broken)
         r["broken review"] = h.review_evidence(broken)
+        # a record with a byte that is not UTF-8: status.py and the view cannot read it (audit KO-1)
+        cls.bad_byte = {}
+        for rel in ("sdd/records/progress.md", "sdd/records/decisions.md", "sdd/records/standing.md"):
+            name = "bad-byte-" + Path(rel).stem
+            h.branch(name, {rel: h.show("main", rel) + b"| \xff |\n"})
+            n = h.open_pr(WRITER, name)
+            cls.bad_byte[rel] = (h.gate_pr(n), h.review_evidence(n))
+        with broken_view(h): r["broken view, off"] = h.gate_push()
         h.merge(broken)
         r["after broken push"] = h.gate_push()
         r["update job after broken"] = h.update_job()
@@ -809,6 +833,21 @@ class KitOffSequence(unittest.TestCase):
                 self.assertEqual(run.outcomes[INSTALL_STEP[job]], "failure")
                 self.assertIn("[kit] sha256 must be 64 lowercase hex digits", run.text)
 
+    def test_an_unreadable_record_passes_both_checks_while_off(self):   # audit KO-1, REQ-KITOFF-02
+        for rel, (gate, review) in self.bad_byte.items():
+            with self.subTest(rel):
+                for run in (gate, review):
+                    self.assertRun(run, True); self.assertIn(self.since(), run.text)
+                # the log says why the view is not whole or not there
+                self.assertRegex(gate.text, "status.py failed: the page shows its output|UnicodeDecodeError")
+
+    def test_a_failed_view_step_fails_the_gate_only_with_the_kit_on(self):   # audit KO-1
+        on, off = self.r["broken view, on"], self.r["broken view, off"]
+        self.assertEqual(on.outcomes[VIEW_STEP], "failure"); self.assertRun(on, False)
+        self.assertEqual(on.outcomes["Records check"], "success")   # the view step alone fails it
+        self.assertEqual(off.outcomes[VIEW_STEP], "success"); self.assertRun(off, True)
+        for run in (on, off): self.assertIn("the view is broken", run.text)
+
     def test_a_pull_request_opened_while_off_is_checked_in_full_when_re_run_after_turning_on(self):   # round 2, L2
         for key in ("pending gate, off", "pending review, off"):
             self.assertRun(self.r[key], True)
@@ -830,7 +869,7 @@ class KitOffSequence(unittest.TestCase):
         self.assertIn("kit: on", run.text)
         self.assertEqual(run.outcomes["Records check"], "failure")
         self.assertRegex(run.text, r"FAIL: decisions not in the standing register.*DEC-001")
-        self.assertEqual(run.outcomes["Read-only view of the records (sdd_view.py)"], "success")   # if: always()
+        self.assertEqual(run.outcomes[VIEW_STEP], "success")   # if: always()
         upd = self.r["update job on"]   # the update job looks again: its registry step runs, and fails here offline
         self.assertIn("kit: on", upd.text)
         self.assertEqual(upd.outcomes["Newer release, verified with the pinned signer"], "failure", repr(upd))
@@ -865,7 +904,8 @@ class KitOffSequence(unittest.TestCase):
 
     def test_no_run_writes_a_file(self):
         runs = (list(self.r.values()) + [x for pair in self.protected.values() for x in pair] + list(self.refused.values())
-                + [x for pair in self.workflow.values() for x in pair] + list(self.agent_row))
+                + [x for pair in self.workflow.values() for x in pair] + list(self.agent_row)
+                + [x for pair in self.bad_byte.values() for x in pair])
         for run in runs:
             with self.subTest(run=f"{run.workflow} {run.event}"):
                 installed = {k for k in run.after if k.startswith(".sdd/kit/")}

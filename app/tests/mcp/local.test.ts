@@ -6,9 +6,8 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { PassThrough } from "node:stream";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { testDir } from "../support/test_dir";
 import { boot, as, res, serverMock } from "../api/_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
@@ -19,7 +18,7 @@ import { apiClient, login, readSettings, type Api } from "../../cli/lib.mjs";
 import { handleMessage, PROTOCOL_VERSIONS, serveStdio, type McpResult } from "../../cli/mcp.mjs";
 
 async function paired(person: string): Promise<{ api: Api; credential: string; credentialId: string }> {
-  const keychain = memoryKeychain(), file = join(mkdtempSync(join(tmpdir(), "cyberos-mcp-")), "cli.json");
+  const keychain = memoryKeychain(), file = join(testDir("cyberos-mcp-"), "cli.json");
   const open = (url: string) => { void (async () => {
     const u = new URL(url);
     as(person);

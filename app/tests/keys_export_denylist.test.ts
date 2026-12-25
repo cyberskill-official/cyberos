@@ -7,9 +7,9 @@
 // entry carry the key and export_excluded_tables() lists nothing, the same scan reports every builder.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { testDir } from "./support/test_dir";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { openLocal, seed, U, type Db } from "./db";
 import { MemoryExportStore, rpcClient } from "./mirror-fakes";
@@ -71,7 +71,7 @@ async function world(leak: boolean): Promise<World> {
   const projection = await projectRevision(c, rev.revision_id, { adapter: "speckit", requestId: randomUUID() }, U.demo);
   const store = new MemoryExportStore();
   await runExport(c, store, { identity: "0123456789abcdef" });
-  const dir = join(mkdtempSync(join(tmpdir(), "keys-denylist-")), "backup");
+  const dir = join(testDir("keys-denylist-"), "backup");
   await takeBackup(db, { dir, migration: SCHEMA_MIGRATION });
   const files = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? files(join(d, f)) : [join(d, f)]));
   const outputs: Record<Builder, Output[]> = {

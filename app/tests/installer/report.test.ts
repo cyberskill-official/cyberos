@@ -1,11 +1,12 @@
 // Install report (T-DIST01-05; AC-DIST-02, plan §6 DIST-02): the report lists release version, file digests, schema version
 // and configuration digest; it is secret-scanned before it is written, and a seeded secret stops the write; it is never
 // overwritten. Fixtures shaped like credentials are assembled here at run time and never appear in a test title.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "../../installer/report.mjs";
+import { secretsIn } from "./_secrets";
 import { release } from "./_release";
 import { DB_PASSWORD, HAS_GITLEAKS, jwt, scanReports, tmp, values, FIXTURE_DOMAIN } from "./_world";
 
@@ -29,7 +30,7 @@ describe("the report's fields (AC-DIST-02)", () => {
     expect(rep.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256))).toBe(true);
     expect(rep.operator).toBe("Test Operator");
     expect(rep.configuration).toContain("SDD_DATABASE_URL");
-    expect(JSON.stringify(rep)).not.toContain(values().ORGANIZATION_NAME);
+    expect(JSON.stringify(rep).includes(values().ORGANIZATION_NAME)).toBe(false);
   });
   it("the configuration digest changes with a non-secret value and not with a secret one", () => {
     const d = configDigest(values());
@@ -65,8 +66,8 @@ describe("secret scan before the write", () => {
     let err: unknown;
     try { writeReport(p, rep, secrets()); } catch (e) { err = e; }
     expect(err).toBeInstanceOf(ReportError);
+    expect(secretsIn((err as Error).message, { "tested value": value() })).toEqual([]);
     expect((err as Error).message).toMatch(reason);
-    expect((err as Error).message).not.toContain(value());
     expect(existsSync(p)).toBe(false);
   });
   it("never overwrites an earlier report", () => {
@@ -84,9 +85,11 @@ describe("secret scan before the write", () => {
 describe("plan §6 DIST-02: the scan over every report the tests produce", () => {
   it("catches a report that carries a secret (the scanner works)", () => {
     const seeded = mkdtempSync(join(tmpdir(), "sdd-installer-seeded-"));
-    writeFileSync(join(seeded, "install-report.json"), JSON.stringify({ leaked: values().SUPABASE_SERVICE_ROLE_KEY }));
-    const s = scanReports([seeded]);
-    expect(s.findings.length).toBeGreaterThanOrEqual(HAS_GITLEAKS ? 2 : 1);
+    try {   // not tmp(): the last test of this file reads every directory of tmp() and must find nothing
+      writeFileSync(join(seeded, "install-report.json"), JSON.stringify({ leaked: values().SUPABASE_SERVICE_ROLE_KEY }));
+      const s = scanReports([seeded]);
+      expect(s.findings.length).toBeGreaterThanOrEqual(HAS_GITLEAKS ? 2 : 1);
+    } finally { rmSync(seeded, { recursive: true, force: true }); }
   });
   it("in CI the gitleaks rules run, never only the configured-value scan (ci-gitleaks-reports)", () => {
     if (process.env.GITHUB_ACTIONS === "true") expect(HAS_GITLEAKS).toBe(true);

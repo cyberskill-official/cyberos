@@ -4,10 +4,10 @@
 // from the judges and keeps them in the lead's key.
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { testDir } from "./support/test_dir";
 import { assertSupportedSchema, blindRuns, opaqueRef, parseFixtures, runEvaluation, schemaErrors, shuffled } from "../connector/eval.ts";
 import type { RuntimeConfig } from "../connector/runtime.ts";
 
@@ -37,7 +37,7 @@ const reply = (proposal: unknown) => () => ({ model: "qwen3-8b", choices: [{ mes
 const ok = reply({ intent: "a better draft" });
 let dir: string; let fixtures: string;
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
-beforeAll(() => { dir = mkdtempSync(join(tmpdir(), "eval-")); fixtures = join(dir, "fixtures.json"); writeFileSync(fixtures, JSON.stringify(SET)); });
+beforeAll(() => { dir = testDir("eval-"); fixtures = join(dir, "fixtures.json"); writeFileSync(fixtures, JSON.stringify(SET)); });
 const run = (label: string, fetchFn: typeof fetch, extra: Partial<Parameters<typeof runEvaluation>[0]> = {}) =>
   runEvaluation({ fixturesPath: fixtures, outDir: join(dir, "runs"), runtime: RT, label, repeats: 2, seed: 7, fetchFn, runtimeToken: TOKEN, probe: notExposed, ...extra });
 const lines = (f: string) => readFileSync(f, "utf8").trim().split("\n").map((l) => JSON.parse(l));

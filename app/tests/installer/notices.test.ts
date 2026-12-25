@@ -14,7 +14,8 @@ import { seed } from "../db";
 import { ROW_FUNCTIONS } from "../api/_harness";
 import { startSink, type Sink } from "../support/smtp_sink";
 import { installed } from "./_installed";
-import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
+import { secretsIn as configured } from "./_secrets";
+import { configFile, hideAlso, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const PASSWORD = "pppppppp";
 const MAIL = { NOTICE_SMTP_HOST: "127.0.0.1", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "notices", NOTICE_SMTP_PASSWORD: PASSWORD, NOTICE_FROM: `sdd@${FIXTURE_DOMAIN}` };
@@ -49,7 +50,8 @@ async function pglite() {
 }
 const verify = (w: ReturnType<typeof world>, extra: Record<string, string> = {}) =>
   main(["notices", "verify", "--to", TO, "--config", configFile(tmp(), { ...values(), ...MAIL, ...extra })], w.io);
-const secretsIn = (text: string) => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, PASSWORD].filter((s) => text.includes(s));
+hideAlso({ "mail password": PASSWORD });
+const secretsIn = (text: string) => configured(text, { "mail password": PASSWORD });
 
 describe("notices verify: the command line (exit 2)", () => {
   it("takes verify --to ADDRESS and --config; nothing else", async () => {
@@ -75,22 +77,25 @@ describe("notices verify", () => {
     const before = sink.messages.length;
     expect(await verify(w)).toBe(0);
     expect(sink.messages.length).toBe(before + 1);
-    expect(sink.messages.at(-1)).toMatchObject({ to: [TO], user: "notices", pass: PASSWORD, tls: true });
+    expect(sink.messages.at(-1)!.pass === PASSWORD).toBe(true);
+    const { to, user, tls } = sink.messages.at(-1)!;
+    expect({ to, user, tls }).toEqual({ to: [TO], user: "notices", tls: true });
     const r = await row();
+    expect(secretsIn(JSON.stringify(r))).toEqual([]);
+    expect(secretsIn(w.output())).toEqual([]);
     expect(r).toMatchObject({ mail_host: "127.0.0.1", mail_port: 587, mail_user: "notices", mail_sender: `sdd@${FIXTURE_DOMAIN}`, mail_digest_params: DIGEST_PARAMS, mail_state: null });
     expect(r.mail_verified_at).toBeTruthy();
-    expect(r.mail_digest).toBe(installerDigest({ host: "127.0.0.1", port: "587", user: "notices", password: PASSWORD, from: `sdd@${FIXTURE_DOMAIN}` }, r.mail_salt as string));
-    expect(JSON.stringify(r)).not.toContain(PASSWORD);
+    const digest = installerDigest({ host: "127.0.0.1", port: "587", user: "notices", password: PASSWORD, from: `sdd@${FIXTURE_DOMAIN}` }, r.mail_salt as string);
+    expect(r.mail_digest).toBe(digest);
     expect(w.output()).toMatch(/"notices": "verified"/);
-    expect(secretsIn(w.output())).toEqual([]);
   });
   it("refuses to record anything when the provider refuses the test message", async () => {
     const { w, row } = await pglite();
     sink.refuse = true;
     try { expect(await verify(w)).toBe(1); } finally { sink.refuse = false; }
+    expect(secretsIn(w.output())).toEqual([]);
     expect(w.output()).toMatch(/refused: the provider did not accept the test message .*nothing was recorded/);
     expect((await row()).mail_verified_at).toBeNull();
-    expect(secretsIn(w.output())).toEqual([]);
   });
   it("a configuration without the five values is refused, and so is one with only some", async () => {
     const { w } = await pglite();
@@ -98,6 +103,7 @@ describe("notices verify", () => {
     expect(w.output()).toMatch(/NOTICE_SMTP_HOST, NOTICE_SMTP_PORT, .* are not set/);
     const { NOTICE_FROM: _omitted, ...four } = MAIL;
     expect(await main(["notices", "verify", "--to", TO, "--config", configFile(tmp(), { ...values(), ...four })], w.io)).toBe(1);
+    expect(secretsIn(w.output())).toEqual([]);
     expect(w.output()).toMatch(/NOTICE_FROM is not set \(the five NOTICE_ values are set together or not at all/);
   });
   it("two verifications store two different salts (and digests)", async () => {
@@ -114,7 +120,7 @@ describe("the application compares by the same form, salt and parameters", () =>
     const salt = randomBytes(16).toString("hex");
     for (const v of [{ host: ` smtp.${FIXTURE_DOMAIN} `, port: " 587 ", user: " resend ", password: "  p p  ", from: ` sdd@${FIXTURE_DOMAIN} ` },
       { host: "h", port: 465, user: "u", password: "pppppppp", from: `f@${FIXTURE_DOMAIN}` }]) {
-      expect(installerCanonical(v)).toBe(canonicalMail(v));
+      expect(installerCanonical(v) === canonicalMail(v)).toBe(true);   // the form holds the password
       expect(installerDigest(v, salt, DIGEST_PARAMS)).toBe(mailDigest(v, salt, DIGEST_PARAMS));
     }
   });
