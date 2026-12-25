@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { open, seed, U, withRollback, type Db } from "../db";
+import { asRole, open, seed, U, withRollback, type Db } from "../db";
 import { rid, teamFixtures } from "../team-fixtures";
 import { GOD_END_TEXT, GOD_OPERATIONS } from "@/domain/god";
 import { termUses } from "@/ui/terms";
@@ -22,9 +22,11 @@ const propose = async (op: string, codes: string[], kind: string, id: string, ar
   const [{ s }] = await q<{ s: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as s`, [op, kind, id, JSON.stringify(args)]);
   return rpc("propose_god_act", [op, JSON.stringify(codes), kind, id, s, JSON.stringify(args), null, null, who, rid()]);
 };
+/** A call as the application makes it. The guard of a switched-off module lets the owner of the tables write, so the test's own role proves nothing. */
+const call = (fn: string, args: unknown[]) => asRole(db, "service_role", () => rpc(fn, args));
 const act = async (op: string, codes: string[], kind: string, id: string, args: object = {}, who = holder) => {
   const p = await propose(op, codes, kind, id, args, who);
-  return { statement: p.statement as string, ...await rpc("approve_god_act", [p.act_id, p.statement_sha256, who, rid()]) };
+  return { statement: p.statement as string, ...await call("approve_god_act", [p.act_id, p.statement_sha256, who, rid()]) };
 };
 async function refused(fn: () => Promise<unknown>): Promise<string> {
   await db.exec("savepoint r");
@@ -118,7 +120,7 @@ describe("a GOD act that ends an admission ends all that the admission gave (REQ
   }));
   it("end_admission still answers with the same codes, and with SDD off as with SDD on", () => withRollback(db, async () => {
     const { x, project, second } = await everything("Person X"); const g = await register("Agent of X", x);
-    const heir = await f.person("Heir Person"); const end = () => rpc("end_admission", [x, "left", U.stephen, rid()]);
+    const heir = await f.person("Heir Person"); const end = () => call("end_admission", [x, "left", U.stephen, rid()]);
     expect(await end()).toEqual({ status: "refused", reason: APPROVER }); await rpc("appoint_approver", [project, heir, U.stephen, rid()]);
     expect(await end()).toEqual({ status: "refused", reason: REVIEWER }); await rpc("add_member", [second, heir, (await q<{ a: string }>(`select user_id as a from approver_assignments where project_id = $1 and effective_to is null`, [second]))[0].a, rid()]); await f.designate(second, heir);
     expect(await end()).toEqual({ status: "refused", reason: ANSWERABLE }); await rpc("retire_service_identity", [g, U.stephen, rid()]);
