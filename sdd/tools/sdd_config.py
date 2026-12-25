@@ -665,11 +665,13 @@ def verify_paths(cfg, root=None):
         if not (p.is_dir() if kind == "dir" else p.is_file()): problems.append(f"{key}: {rel} does not exist")
         elif key == "kit" and p.is_symlink():   # CI reads the installer from git: a link there turns the adoption fallback on
             problems.append(f"kit: {rel} is a symbolic link; commit the installer itself (CI reads it from git)")
-    # a list with no entry of that name is the problem that check_values reports
+    # A list with no entry of that name is the problem that check_values reports. A link does not count, in the file or in a
+    # folder above it: a change to the text behind the link is not a change to the path in the list.
     texts = [p for p in cfg["approved"]["paths"] if names_constitution(p)]
-    if texts and not any(repo_path(p) and (root / p).is_file() for p in texts):
-        problems.append(f"approved.paths: {', '.join(texts)} names no file of the repository: name the file of the constitution "
-                        "there, or a change to the constitution is not a change to an approved text")
+    if texts and not any(repo_path(p) and (root / p).is_file() and (root / p).resolve() == root.resolve() / p for p in texts):
+        problems.append(f"approved.paths: no entry with the name of the constitution is the path of a file in the repository ({', '.join(texts)}). "
+                        "Write the path from the root of the repository, without ./ or .. and without a symbolic link. Without it, a "
+                        "change to the constitution is not a change to an approved text")
     return problems
 
 

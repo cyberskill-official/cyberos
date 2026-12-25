@@ -88,10 +88,12 @@ class ConstitutionPath(unittest.TestCase):
                 return [p for p in sdd_config.verify_paths(cfg, root) if p.startswith("approved.paths")]
             for paths in (["docs/constitution.md"], ["sdd/constitution.md", "sdd/specs", "docs/constitution.md"]):   # one correct entry is sufficient
                 with self.subTest(right=paths): self.assertEqual(got(*paths), [])
-            # no such file, a folder, a file outside the repository (relative and absolute)
-            for path in ("sdd/constitution.md", "a/constitution.md", "../constitution.md", (Path(d) / "constitution.md").as_posix()):
+            (root / "linkfile").mkdir(); (root / "linkfile/constitution.md").symlink_to("../docs/constitution.md"); (root / "linkdir").symlink_to("docs")
+            # no such file, a folder, a file outside the repository (relative and absolute), another form of the path, a link, a link above
+            for path in ("sdd/constitution.md", "a/constitution.md", "../constitution.md", (Path(d) / "constitution.md").as_posix(),
+                         "./docs/constitution.md", "linkfile/constitution.md", "linkdir/constitution.md"):
                 with self.subTest(wrong=path): self.assertEqual(len(got("docs", path)), 1); self.assertIn(path, got("docs", path)[0])
-            self.assertEqual(len(got("sdd/constitution.md", "a/constitution.md")), 1)   # one problem names each entry
+            both = got("sdd/constitution.md", "a/constitution.md"); self.assertEqual(len(both), 1); self.assertIn("(sdd/constitution.md, a/constitution.md)", both[0])
             self.assertEqual(got("docs", "sdd/specs"), [])   # check_values reports a list with no such name
 
     def test_verify_and_the_records_check_read_it(self):
