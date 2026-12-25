@@ -4275,6 +4275,6 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Chuyện gì: Trước đây mọi lần tải thư viện npm phải đi qua máy chủ JFrog của CyberSkill. Máy chủ đó cần được bật lại, nên staging bị dừng và mỗi lần tải trực tiếp từ npmjs phải xin phép riêng.
 - Đã quyết: Ngày 26/12 lúc 00:30, bạn nhắn: "tôi không muốn dùng jfrog nữa". Cách hiểu của chúng tôi: thư viện tải thẳng từ npmjs cho mọi việc, như danh sách khoá và CI đã làm. Danh sách khoá với mã kiểm tra, bước kiểm tra lỗ hổng trong CI và một lần review cho mỗi thư viện mới hoặc nâng phiên bản vẫn bảo vệ. Agent chỉ cài theo danh sách khoá (npm ci) và không tải công cụ bằng npx.
 - Lợi: bớt một bước có thể làm dừng việc; không cần bật lại máy chủ JFrog; không cần xin phép từng lần tải.
-- Rủi ro: thư viện đến thẳng từ npmjs, không qua một bản sao riêng; nếu npmjs bị lỗi thì việc cài cũng dừng. Mã kiểm tra trong danh sách khoá vẫn chặn một gói bị đổi.
+- Rủi ro: thư viện đến thẳng từ npmjs, không qua một bản sao riêng; nếu npmjs bị lỗi thì việc cài cũng dừng. Mã kiểm tra trong danh sách khoá vẫn chặn một gói bị đổi, nhưng chỉ với gói có mã: 25 gói trong danh sách khoá của ứng dụng chưa có mã, và một việc sửa đang mở cho chúng.
 - Nếu muốn đổi: Dùng lại JFrog hoặc một bản sao khác. Lợi: một chỗ kiểm soát và lưu bản sao. Hại: thêm một máy chủ phải giữ chạy, và một bước có thể làm dừng việc.
 - Nên xem lại: khi có khách cần mọi thư viện đi qua máy chủ riêng
