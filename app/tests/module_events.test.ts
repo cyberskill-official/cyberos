@@ -453,9 +453,9 @@ describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-01
   });
   it("nothing the application serves names the stream's writer, reader or table (comments aside): no route reaches it", () => {
     const hits: string[] = [];
-    // god.ts GOD_RECORD_KIND_NAMES gives the table its plain name for a GOD act's statement (T-GOD03-04); that one line names no
-    // function and reaches no route
-    const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/^ {2}module_events: "module record events",$/m, "");
+    // god.ts GOD_RECORD_KIND_NAMES gives the table its plain name for a GOD act's statement (T-GOD03-04), and GOD_KIND_RISK
+    // sorts the table in one line (T-GOD03-06); the two lines name no function and reach no route
+    const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/^ {2}module_events: "module record events",$/m, "").replace(/^ {4}"module_events",$/m, "");
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/publish_event|read_module_events|module_events|module_stream_readers/.test(code(readFileSync(p, "utf8")))) hits.push(p); } };
     walk(join(APP, "src"));
     expect(hits).toEqual([]);

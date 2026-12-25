@@ -281,7 +281,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       expect(codes[c].sentence, c).toBe(GOD_CODES[c.slice(4) as GodCode].sentence);
       expect([texts.get(c)?.sentence, texts.get(c)?.undo], c).toEqual([codes[c].sentence, undo]);
     }
-    // the two risk sentences of REQ-GOD-04 (T-GOD03-06 puts them in the statement)
+    // the two risk sentences of REQ-GOD-04 and the two lines that go before a warning (T-GOD03-06)
     for (const [k, t] of Object.entries(GOD_RISK_TEXT)) expect(t, k).toMatch(/^[A-Z][^]*\.$/);
     expect(GOD_UNDO_RECORDED).toMatch(/stays recorded; this act does not undo it\.$/);
     // team.ts's sentence, except where the statement rewords one to name no glossary term (GOD_TEAM_SENTENCES; review round 7, L3)

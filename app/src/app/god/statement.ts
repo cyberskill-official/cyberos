@@ -1,7 +1,7 @@
 // The statement of the risks as the screen shows it (T-GOD02-03; spec SPEC v0.18 REQ-GOD-04, §13 "Statement of the risks"): the
 // text the database built and keeps, with its digest, read back from the server and split at the five declared headings
 // (god.ts GOD_STATEMENT_PARTS), never rebuilt or reworded here, so what the approver reads is what the digest names.
-import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, type GodActApprovalState, type GodActState, type GodActUseState } from "@/domain/god";
+import { GOD_ACT_STATES, GOD_RISK_TEXT, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, type GodActApprovalState, type GodActState, type GodActUseState } from "@/domain/god";
 
 export type StatementSection = { title: (typeof GOD_STATEMENT_PARTS)[number]; lines: string[] };
 /** The lines before the first part (who proposes, who approves) and each of the five parts in order; a part the text lacks is
@@ -97,6 +97,9 @@ export function shownLines(title: StatementSection["title"] | null, lines: strin
   }
   return { shown, detail };
 }
+
+/** A warning of the statement (REQ-GOD-04; T-GOD03-06): the screen shows this line in strong text. */
+export const isRiskLine = (line: string): boolean => line === GOD_RISK_TEXT.lockOut || line === GOD_RISK_TEXT.auditLoss;
 
 /** What the screen says of an act's state, the state as the server holds it (DEC-248 clause 4). */
 export const ACT_STATE_TEXT: Record<GodActState, string> = {

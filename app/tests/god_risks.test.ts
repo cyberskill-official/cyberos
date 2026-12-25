@@ -1,0 +1,245 @@
+// The warnings of a GOD act's statement (T-GOD03-06; REQ-GOD-03, REQ-GOD-04; AC-GOD-06, the statement part; baseline v0.11 R-78;
+// migration 0243). The database decides from the act itself if the act can lock the organization owner out and if it deletes a part of
+// the audit trail. The standing statement of an agent's grant names the same two risks. A new operation or a new table that nobody
+// decided fails here. Security-sensitive.
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
+import { authStandIn, open, seed, U, withRollback, type Db } from "./db";
+import { rid, teamFixtures } from "./team-fixtures";
+import { GOD_KIND_RISK, GOD_LOCK_OUT, GOD_OPERATIONS, GOD_RECORD_KIND_NAMES, GOD_RISK_TEXT, GOD_STANDING_RISKS, GOD_STANDING_WORDS_MAX,
+  GOD_USED_ACT_OPERATIONS } from "@/domain/god";
+import { termUses } from "@/ui/terms";
+
+let db: Db; let f: ReturnType<typeof teamFixtures>; let holder: string;
+const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => db.query<T>(sql, p).then((r) => r.rows);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb answer of a transition function
+const rpc = async (fn: string, args: unknown[]): Promise<any> => (await q<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
+const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+const later = (ms: number) => new Date(Date.now() + ms).toISOString();
+const register = async (name: string, unattended = true) =>
+  (await rpc("register_service_identity", [name, U.stephen, unattended, later(86_400_000), sha(randomUUID()), U.stephen, rid()])).identity_id as string;
+const propose = async (op: string, codes: string[], kind: string, id: string, actor: string, args: object = {}) => {
+  const [{ s }] = await q<{ s: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as s`, [op, kind, id, JSON.stringify(args)]);
+  return rpc("propose_god_act", [op, JSON.stringify(codes), kind, id, s, JSON.stringify(args), null, null, actor, rid()]);
+};
+/** The warnings that a statement has, in the order of its lines, each time that it has one. */
+const warnings = (statement: string) => statement.split("\n").flatMap((l) => Object.entries(GOD_RISK_TEXT).filter(([, t]) => t === l).map(([k]) => k));
+const risks = async (op: string, codes: string[], kind: string, id: string, args: object = {}) =>
+  (await q<{ r: string[] }>(`select god_act_risks($1, $2::text[], $3, $4, $5::jsonb) as r`, [op, codes, kind, id, JSON.stringify(args)]))[0].r;
+const STANDING = `- ${GOD_STANDING_RISKS.lockOut}\n- ${GOD_STANDING_RISKS.auditLoss}`;
+const full = (words: string) => `${words}\n\n${STANDING}`;
+const aProject = async () => (await rpc("create_project", ["Risk project", holder, U.stephen, rid()])).project_id as string;
+const anOldRequest = async () => (await q<{ id: string }>(`select request_id as id from request_log order by created_at, request_id limit 1`))[0].id;
+
+beforeAll(async () => {
+  db = await open(); await seed(db); await authStandIn(db); f = teamFixtures(() => db);
+  holder = await f.person("Holder Person"); await rpc("grant_god", [holder, U.stephen, rid()]);
+}, 120_000);
+afterAll(async () => { await db.close?.(); });
+
+describe("every operation and every table is decided", () => {
+  const once = (lists: Record<string, readonly string[]>) => Object.values(lists).flat().sort();
+  it("each operation is in one list of GOD_LOCK_OUT, and the database decides the same", async () => {
+    const names = [...Object.keys(GOD_OPERATIONS), ...Object.keys(GOD_USED_ACT_OPERATIONS)].sort();
+    expect(once(GOD_LOCK_OUT)).toEqual(names);
+    const rows = await q<{ name: string; d: string | null }>(`select name, god_lock_out_decision(name) as d from god_act_operations()`);
+    expect(Object.fromEntries(rows.map((r) => [r.name, r.d]))).toEqual(
+      Object.fromEntries(Object.entries(GOD_LOCK_OUT).flatMap(([k, l]) => l.map((n) => [n, k]))));
+  });
+  it("an operation that nobody decided has the lock-out warning, never silence", async () => {
+    expect((await q<{ d: unknown }>(`select god_lock_out_decision('new_operation') as d`))[0].d).toBeNull();
+    expect(await risks("new_operation", ["C-26"], "projects", randomUUID())).toEqual(["lockOut"]);
+  });
+  it("each operation whose functions write a record of the owner, of a holding, of an admission or of a runner is decided here by name", async () => {
+    const fns = await q<{ name: string; body: string }>(`select p.proname::text as name, p.prosrc as body from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`);
+    const bodies = new Map<string, string>();
+    for (const x of fns) bodies.set(x.name, `${bodies.get(x.name) ?? ""}\n${x.body.replace(/--.*$/gm, "")}`);
+    const TABLES = "org_admins|god_holders|users|service_identities|service_credentials|runners|installation_settings";
+    const reach = (fn: string, seen = new Set<string>()): Set<string> => {
+      if (seen.has(fn)) return seen; seen.add(fn);
+      for (const m of (bodies.get(fn) ?? "").matchAll(/\b([a-z][a-z0-9_]*)\s*\(/g)) if (bodies.has(m[1])) reach(m[1], seen);
+      return seen;
+    };
+    const writes: Record<string, string[]> = {};
+    for (const [name, o] of Object.entries(GOD_OPERATIONS)) {
+      if (!o.fn) continue;
+      const found = new Set<string>();
+      for (const fn of reach(o.fn)) for (const m of (bodies.get(fn) ?? "").matchAll(new RegExp(`\\b(?:insert\\s+into|update|delete\\s+from)\\s+(?:only\\s+)?(?:public\\.)?(${TABLES})\\b`, "gi"))) found.add(m[1]);
+      if (found.size) writes[name] = [...found].sort();
+    }
+    // the scan reads real bodies: it finds the move of the role through move_org_admin
+    expect(writes.hand_over_org_admin).toContain("org_admins");
+    expect(writes).toEqual(DECIDED);
+  });
+  it("each kind of row is in one list of GOD_KIND_RISK; the database has the same audit kinds, and a cause for a row of each owner kind", async () => {
+    expect(once(GOD_KIND_RISK)).toEqual(Object.keys(GOD_RECORD_KIND_NAMES).sort());
+    expect((await q<{ k: string[] }>(`select god_audit_trail_kinds() as k`))[0].k).toEqual([...GOD_KIND_RISK.auditTrail]);
+    for (const k of Object.keys(GOD_RECORD_KIND_NAMES)) {
+      const [{ c }] = await q<{ c: string | null }>(`select god_not_owner_cause('god_change', $1, $2, '{"p_fields": {}}') as c`, [k, U.stephen]);
+      expect(c !== null || k === "runners", k).toBe((GOD_KIND_RISK.owner as readonly string[]).includes(k));
+    }
+  });
+  it("the sentences in the database are god.ts's, each on one line and with no glossary term", async () => {
+    const [{ d }] = await q<{ d: string }>(`select pg_get_functiondef('god_statement(uuid, text, text[], text, text, text, jsonb, uuid, boolean, jsonb)'::regprocedure) as d`);
+    for (const [k, t] of Object.entries(GOD_RISK_TEXT)) expect(d.replace(/''/g, "'"), k).toContain(`'${t}'`);
+    expect((await q<{ r: string }>(`select god_standing_risks() as r`))[0].r).toBe(STANDING);
+    for (const t of [...Object.values(GOD_RISK_TEXT), ...Object.values(GOD_STANDING_RISKS)]) { expect(t).not.toContain("\n"); expect(t).not.toContain("GOD"); expect(termUses(t), t).toEqual([]); }
+  });
+});
+
+/** The operations that write one of those records, with the tables. A new one fails the test: decide it in GOD_LOCK_OUT, then add it. */
+const DECIDED: Record<string, string[]> = {
+  admit_user: ["users"],
+  claim_work_item: ["runners"],
+  clear_runner_stop: ["runners"],
+  end_admission: ["god_holders", "users"],
+  grant_god: ["god_holders"],
+  hand_over_org_admin: ["god_holders", "installation_settings", "org_admins"],
+  heartbeat_runner: ["runners"],
+  register_service_identity: ["service_credentials", "service_identities", "users"],
+  report_runner_spend: ["runners"],
+  report_work_item: ["runners"],
+  retire_service_identity: ["god_holders", "service_credentials", "service_identities"],
+  revoke_god: ["god_holders", "org_admins"],
+  rotate_service_credential: ["service_credentials"],
+  set_answerable_person: ["service_identities"],
+  set_runner: ["runners"],
+  set_runner_stop: ["runners"],
+};
+
+describe("an act that can lock the organization owner out (REQ-GOD-04)", () => {
+  it("an act that names god:not_owner has the warning with the way back, in the part on what will change", () => withRollback(db, async () => {
+    const [{ email }] = await q<{ email: string }>(`select email from users where id = $1`, [U.stephen]); const x = await f.person("Person X");
+    const [{ id: row }] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
+    for (const [op, codes, kind, id, args] of [
+      ["revoke_god", ["god:not_owner", "god:session_only"], "users", U.stephen, {}],
+      ["hand_over_org_admin", ["god:not_owner", "channel:approval_needs_session"], "users", x, {}],
+      ["end_admission", ["god:not_owner", "channel:approval_needs_session"], "users", U.stephen, { p_reason: "left" }],
+      ["god_change", ["god:not_owner"], "users", U.stephen, { p_fields: { email: `other.${email}` } }],
+      ["god_delete", ["god:not_owner"], "org_admins", row, {}],
+    ] as const) {
+      const p = await propose(op, [...codes], kind, id, holder, args);
+      expect(warnings(p.statement), op).toEqual(["lockOut"]);
+      const lines = (p.statement as string).split("\n");
+      expect(lines.indexOf(GOD_RISK_TEXT.lockOut), op).toBeGreaterThan(lines.indexOf("2. What will change"));
+      expect(lines.indexOf(GOD_RISK_TEXT.lockOut), op).toBeLessThan(lines.indexOf("3. Can it be undone"));
+    }
+  }));
+  it("the owner's own act needs no god:not_owner, and has the warning when it reaches the owner: the handover, and the end of the owner's own right", () => withRollback(db, async () => {
+    const x = await f.person("Person X"); await rpc("grant_god", [x, U.stephen, rid()]);
+    expect(warnings((await propose("hand_over_org_admin", ["channel:approval_needs_session"], "users", x, U.stephen)).statement)).toEqual(["lockOut"]);
+    expect(warnings((await propose("revoke_god", ["god:session_only"], "users", U.stephen, U.stephen)).statement)).toEqual(["lockOut"]);
+    expect(warnings((await propose("revoke_god", ["god:session_only"], "users", x, U.stephen)).statement)).toEqual([]);
+  }));
+  it("each operation that ends a part of what its subject acts with has the risk for the owner only", async () => {
+    for (const op of GOD_LOCK_OUT.ownerSubject) {
+      expect(await risks(op, ["C-26"], "users", U.stephen), op).toEqual(["lockOut"]);
+      expect(await risks(op, ["C-26"], "users", holder), op).toEqual([]);
+    }
+  });
+  it("a raw row of a runner: the risk when the change gives the runner to the owner's account", async () => {
+    const id = randomUUID();
+    expect(await risks("god_change", ["C-26"], "runners", id, { p_fields: { agent_account: U.stephen } })).toEqual(["lockOut"]);
+    expect(await risks("god_change", ["C-26"], "runners", id, { p_fields: { agent_account: holder } })).toEqual([]);
+    expect(await risks("god_change", ["C-26"], "projects", id, { p_fields: { agent_account: U.stephen } })).toEqual([]);
+  });
+  it("an act with no such effect has no warning", () => withRollback(db, async () => {
+    expect(warnings((await propose("set_notice_setting", ["C-26"], "users", holder, holder, { p_on: true })).statement)).toEqual([]);
+    const project = await aProject();
+    expect(warnings((await propose("god_change", ["C-26"], "projects", project, holder, { p_fields: { name: "Other" } })).statement)).toEqual([]);
+  }));
+});
+
+describe("an act that deletes a part of the audit trail (REQ-GOD-04)", () => {
+  it("the row of another act, a direction token, a row of the request log: the warning says what the record keeps and the way back", () => withRollback(db, async () => {
+    const other = await propose("set_notice_setting", ["C-26"], "users", holder, holder, { p_on: true });
+    const a = await register("Directed agent", false);
+    const token = (await rpc("create_direction_token", [a, "session-1", later(3_600_000), sha(randomUUID()), U.stephen, rid()])).token_id as string;
+    for (const [kind, id] of [["god_acts", other.act_id], ["god_direction_tokens", token], ["request_log", await anOldRequest()]] as const)
+      expect(warnings((await propose("god_delete", ["core:record_immutable"], kind, id, holder)).statement), kind).toEqual(["auditLoss"]);
+  }));
+  it("a delete whose dependents hold such a row has the warning once; a delete with none has no warning", () => withRollback(db, async () => {
+    const project = await aProject();
+    const deps = async () => (await q<{ n: number }>(`select count(*)::int as n from jsonb_array_elements(god_dependents('projects', $1)) x where x->>'kind' = 'request_log'`, [project]))[0].n;
+    await rpc("create_package", [project, "Risk package", holder, rid()]);
+    expect(await deps()).toBeGreaterThan(1);
+    expect(warnings((await propose("god_delete", ["C-26"], "projects", project, holder)).statement)).toEqual(["auditLoss"]);
+    const [{ id }] = await q<{ id: string }>(`insert into maintenance_windows (reason, started_by, started_at, ended_at, ended_by) values ('old', $1, now() - interval '2 hours', now() - interval '1 hour', $1) returning id`, [U.stephen]);
+    expect(warnings((await propose("god_delete", ["C-26"], "maintenance_windows", id, holder)).statement)).toEqual([]);
+  }));
+  it("a read and a change of such a row delete nothing, so they do not have this warning", () => withRollback(db, async () => {
+    const r = await anOldRequest();
+    expect(warnings((await propose("god_read", ["C-06-membership"], "request_log", r, holder)).statement)).toEqual([]);
+    expect(warnings((await propose("god_change", ["core:record_immutable"], "request_log", r, holder, { p_fields: { operation: "x" } })).statement)).toEqual([]);
+  }));
+});
+
+describe("several effects, an approval of another act, and an effect that changes", () => {
+  it("an act with both risks has both warnings, each once", () => withRollback(db, async () => {
+    expect(warnings((await propose("god_delete", ["god:not_owner", "core:record_immutable"], "request_log", await anOldRequest(), holder)).statement)).toEqual(["lockOut", "auditLoss"]);
+  }));
+  it("an act that lets the approval of another act through has that act's warnings, and says whose they are", () => withRollback(db, async () => {
+    const risky = await propose("god_delete", ["god:not_owner", "core:record_immutable"], "request_log", await anOldRequest(), holder);
+    const plain = await propose("set_notice_setting", ["C-26"], "users", holder, holder, { p_on: true });
+    const of = async (id: string) => warnings((await propose("approve_god_act", ["channel:approval_needs_session"], "god_acts", id, holder)).statement);
+    expect(await of(risky.act_id)).toEqual(["approvedAct", "lockOut", "auditLoss"]);
+    expect(await of(plain.act_id)).toEqual([]);
+  }));
+  it("the subject becomes the organization owner after the proposal: the act is stale, so nobody approves a statement without the warning", () => withRollback(db, async () => {
+    const x = await f.person("Person X");
+    const p = await propose("rotate_service_credential", ["god:not_owner", "channel:approval_needs_session"], "service_identities", await register("Agent A"), holder, { p_expires_at: later(3_600_000), p_credential_sha256: sha("c") });
+    expect(warnings(p.statement)).toEqual(["lockOut"]);
+    // set_runner names core:not_owner only: no warning for a person who is not the owner
+    const s = await propose("set_runner", ["core:not_owner", "channel:approval_needs_session"], "users", x, holder,
+      { p_name: "R", p_profile: null, p_daily_cap_usd: 1, p_monthly_cap_usd: 1, p_provider_limit_confirmed: false });
+    expect(warnings(s.statement)).toEqual([]);
+    const stale = async () => (await q<{ r: string | null }>(`select god_act_stale_reason(a, $2) as r from god_acts a where a.id = $1`, [s.act_id, holder]))[0].r;
+    expect(await stale()).toBeNull();
+    const [{ email }] = await q<{ email: string }>(`select email from users where id = $1`, [x]);
+    await q(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [x, email]);
+    await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`, [`g-${x}`, x, JSON.stringify({ email, email_verified: true })]);
+    expect(await rpc("hand_over_org_admin", [x, U.stephen, rid()])).toMatchObject({ status: "moved" });
+    expect(await stale()).toBe("statement_stale");
+    expect(await rpc("approve_god_act", [s.act_id, s.statement_sha256, holder, rid()])).toMatchObject({ state: "stale" });
+    expect(await q(`select 1 from runners`)).toEqual([]);
+  }));
+});
+
+describe("the standing statement of a grant to an agent, and an act with no person present (REQ-GOD-03, REQ-GOD-09)", () => {
+  it("the grant keeps the words of the granter and the two risks, with one digest, and answers the full text", () => withRollback(db, async () => {
+    const a = await register("Agent A"); const text = full("The words of the owner.");
+    expect(await rpc("grant_god", [a, "  The words of the owner. ", U.stephen, rid(), "session"])).toMatchObject({ status: "granted", standing_statement: text, standing_statement_sha256: sha(text) });
+    expect(await q(`select standing_statement as s, standing_statement_sha256 as d from god_holders where user_id = $1`, [a])).toEqual([{ s: text, d: sha(text) }]);
+    expect(await q(`select statement as s, statement_sha256 as d from god_record where entry_kind = 'grant' and holder_id = $1`, [a])).toEqual([{ s: text, d: sha(text) }]);
+    // the full text sent back is not made longer
+    const b = await register("Agent B");
+    expect(await rpc("grant_god", [b, text, U.stephen, rid(), "session"])).toMatchObject({ standing_statement: text });
+  }));
+  it("the longest words are kept, one character more is refused, and nothing is granted", () => withRollback(db, async () => {
+    const a = await register("Agent A"); const b = await register("Agent B");
+    expect((await rpc("grant_god", [a, "w".repeat(GOD_STANDING_WORDS_MAX), U.stephen, rid(), "session"])).standing_statement).toHaveLength(20000);
+    await db.exec("savepoint r");
+    await expect(rpc("grant_god", [b, "w".repeat(GOD_STANDING_WORDS_MAX + 1), U.stephen, rid(), "session"])).rejects.toThrow(/at most 20000 characters, with the two risks that the application adds/);
+    await db.exec("rollback to savepoint r");
+    expect(await rpc("is_current_god", [b])).toBe(false);
+  }));
+  it("a holder's act that grants an agent shows what the application adds, and the granter approves the full text with it", () => withRollback(db, async () => {
+    const a = await register("Agent A");
+    const p = await propose("grant_god", ["god:not_owner", "god:session_only"], "users", a, holder, { p_standing_statement: "The words of the holder." });
+    expect(warnings(p.statement)).toEqual(["lockOut", "standingAdded"]);
+    expect(p.statement).toContain(`${GOD_RISK_TEXT.standingAdded}\n${STANDING}\n`);
+    await rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, rid()]);
+    expect(await q(`select granted_by as g, standing_statement as s from god_holders where user_id = $1`, [a])).toEqual([{ g: holder, s: full("The words of the holder.") }]);
+    // the grant to a person has no standing statement
+    expect((await propose("grant_god", ["god:not_owner", "god:session_only"], "users", await f.person("Person X"), holder)).statement).not.toContain(GOD_RISK_TEXT.standingAdded);
+  }));
+  it("an unattended act runs at once: its kept statement has the warning, and it cites the grant whose statement names the risks", () => withRollback(db, async () => {
+    const a = await register("Agent A"); await rpc("grant_god", [a, "Words.", U.stephen, rid(), "session"]); const old = await anOldRequest();
+    const p = await propose("god_delete", ["core:record_immutable"], "request_log", old, a);
+    expect(p).toMatchObject({ state: "applied" });
+    expect(await q(`select 1 from request_log where request_id = $1`, [old])).toEqual([]);
+    const [e] = await q<{ statement: string; cites_seq: string; approver_id: string }>(`select statement, cites_seq, approver_id from god_record where seq = $1`, [p.entry_seq]);
+    expect(warnings(e.statement)).toEqual(["auditLoss"]); expect(e.approver_id).toBe(U.stephen);
+    expect((await q<{ s: string }>(`select statement as s from god_record where seq = $1`, [e.cites_seq]))[0].s).toBe(full("Words."));
+  }));
+});

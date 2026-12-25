@@ -13,6 +13,7 @@ import type { ModuleState } from "@/domain/modules";
 import type { DirectionTokenView } from "@/domain/godActs";
 import { IDENTITY_PURPOSES, accountChoiceText, agentMemberText, identityName, isAgentMember, memberName, type AgentAccountChoice, type IdentityPurpose, type ProjectMember } from "@/domain/agents";
 import { PRIMARY } from "@/ui/primary";
+import { GOD_STANDING_RISKS, GOD_STANDING_WORDS_MAX } from "@/domain/god";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -139,7 +140,8 @@ export function AnswerableControl({ identity, people }: { identity: AdminIdentit
 }
 
 /** One identity's controls, S's (REQ-GOD-01 to REQ-GOD-03): rotate its credential (the old one ends at once; the new one is shown
- *  once), retire it (its credential and any holding end), and grant GOD with the standing statement or revoke it. */
+ *  once), retire it (its credential and any holding end), and grant GOD with the standing statement or revoke it. The two risks that
+ *  the application adds to the statement are on the screen before the approval, because S approves them too (T-GOD03-06). */
 export function IdentityControls({ identity }: { identity: AdminIdentity }) {
   const { run, region, busy } = useAdminForm();
   const [expires, setExpires] = useState(""); const [statement, setStatement] = useState(""); const [shown, setShown] = useState<string | false | null>(null);
@@ -155,10 +157,12 @@ export function IdentityControls({ identity }: { identity: AdminIdentity }) {
       <ShownOnce credential={shown} />
       {identity.is_god
         ? <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/god/revocations", key: `god-revoke:${identity.user_id}`, stateful: true, body: { userId: identity.user_id } }, `Override right of ${n} revoked.`)}>Revoke the override right of {n}</button>
-        : <p><label>Standing statement of the risks of {n} acting where no person directs the session
-            <textarea value={statement} maxLength={20000} onChange={(e) => setStatement(e.target.value)} /></label>{" "}
-            <button disabled={busy || !statement.trim()} onClick={() => void run({ url: "/api/v1/admin/god/grants", key: `god-grant:${identity.user_id}`, stateful: true, body: { userId: identity.user_id, standingStatement: statement } },
-              `Override right granted to ${n} with the standing statement.`)}>Approve the statement and grant the override right to {n}</button></p>}
+        : <div><p><label>Standing statement of the risks of {n} acting where no person directs the session
+            <textarea value={statement} maxLength={GOD_STANDING_WORDS_MAX} onChange={(e) => setStatement(e.target.value)} /></label></p>
+          <p>The application adds these risks to your statement, and your approval covers them:</p>
+          <ul data-standing-risks>{Object.values(GOD_STANDING_RISKS).map((r) => <li key={r}>{r}</li>)}</ul>
+          <p><button disabled={busy || !statement.trim()} onClick={() => void run({ url: "/api/v1/admin/god/grants", key: `god-grant:${identity.user_id}`, stateful: true, body: { userId: identity.user_id, standingStatement: statement } },
+              `Override right granted to ${n} with the standing statement.`)}>Approve the statement and grant the override right to {n}</button></p></div>}
       {region}
     </div>
   );

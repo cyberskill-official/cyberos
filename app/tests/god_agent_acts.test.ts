@@ -14,7 +14,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { authStandIn, open, seed, U, withRollback, type Db } from "./db";
 import { rid } from "./team-fixtures";
-import { GOD_STATEMENT_TEXT } from "@/domain/god";
+import { GOD_STANDING_RISKS, GOD_STATEMENT_TEXT } from "@/domain/god";
 import { DomainError, fromPostgres } from "@/domain/errors";
 
 let db: Db;
@@ -54,6 +54,8 @@ let other: string;        // another directed identity
 let subject: string;      // whom the probe names
 const standing = { directed: "Standing statement: the directed agent may set rules aside only as its session's person approves.",
   unattended: "Standing statement: the nightly job may run the probe; the organization owner approves it here, once." };
+/** The statement that the grant of the nightly job keeps, with the two risks that the application adds (T-GOD03-06). */
+const fullStanding = `${standing.unattended}\n\n- ${GOD_STANDING_RISKS.lockOut}\n- ${GOD_STANDING_RISKS.auditLoss}`;
 let grantSeq: number;
 
 const register = async (name: string, unattendedFlag: boolean) =>
@@ -115,7 +117,7 @@ describe("AC-GOD-04: a directed agent's act waits for its person; an unattended 
       const before = await head();
       const r = await propose(unattended);
       expect(r).toMatchObject({ status: "applied", state: "applied", approved_by: U.stephen, approver_id: null, result: { status: "probed", actor: unattended } });
-      expect(r.statement).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverUnattended}\nStanding statement fingerprint: ${sha(standing.unattended)}.\n`);
+      expect(r.statement).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverUnattended}\nStanding statement fingerprint: ${sha(fullStanding)}.\n`);
       // the subject's row is locked by the proposal that applied the act, after the GOD record's lock (M1; the probe touches no row)
       expect((await q<{ mine: boolean }>(`select xmax::text = (txid_current() % 4294967296)::text as mine from users where id = $1`, [subject]))[0].mine).toBe(true);
       const entries = await q<Record<string, unknown>>(`select * from god_record where seq > $1 order by seq`, [before]);
@@ -124,7 +126,7 @@ describe("AC-GOD-04: a directed agent's act waits for its person; an unattended 
         granter_id: U.stephen, statement_sha256: r.statement_sha256 });
       expect(Number(entries[0].cites_seq)).toBe(grantSeq);
       const [cited] = await q<Record<string, unknown>>(`select * from god_record where seq = $1`, [grantSeq]);
-      expect(cited).toMatchObject({ entry_kind: "grant", holder_id: unattended, statement: standing.unattended, statement_sha256: sha(standing.unattended) });
+      expect(cited).toMatchObject({ entry_kind: "grant", holder_id: unattended, statement: fullStanding, statement_sha256: sha(fullStanding) });
       // the subject read again under the lock: a digest the record no longer has is refused, nothing stored (M1)
       const n = await acts();
       expect(await refused(() => rpc("propose_god_act", ["probe", JSON.stringify(["C-26"]), "users", subject, "0".repeat(64), JSON.stringify({ p_note: "n" }),

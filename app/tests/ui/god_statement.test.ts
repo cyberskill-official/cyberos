@@ -27,7 +27,7 @@ vi.mock("@/ui/load", async (orig) => {
 import GodActPage from "@/app/god/acts/[actId]/page";
 import { actStateMoved, approvedText, cancelledText } from "@/app/god/acts/[actId]/StatementActions";
 import { ACT_STATE_TEXT, isActState, nameSegments, shownLines, statementSections, unboundedNames } from "@/app/god/statement";
-import { GOD_ACT_STATES, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT } from "@/domain/god";
+import { GOD_ACT_STATES, GOD_RISK_TEXT, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT } from "@/domain/god";
 import { SHOWN_VALUE_ATTR, TERMS, termId, termUses } from "@/ui/terms";
 import { NOT_A_USE, wordingProblems } from "../../e2e/support/wording";
 
@@ -262,6 +262,22 @@ describe("the statement screen (PGlite)", () => {
     expect(html).toContain(`data-act-state="cancelled"`);
     expect(html).toContain(ACT_STATE_TEXT.cancelled);
     expect(html).not.toContain("data-statement-actions");
+  });
+
+  // T-GOD03-06 (REQ-GOD-04; AC-GOD-06, the statement part)
+  it("the warnings of an act show in strong text in the part on what will change, before the control that approves; an act with no risk shows none", async () => {
+    const row = (await state.db!.query<{ id: string }>(`select request_id as id from request_log order by created_at limit 1`)).rows[0].id;
+    const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('request_log', $1) as s`, [row])).rows[0].s;
+    const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["god:not_owner", "core:record_immutable"]), "request_log", row, sub, "{}", null, null, U.stephen, randomUUID()]);
+    const html = unescape(await page(d.act_id));
+    const at = [GOD_RISK_TEXT.lockOut, GOD_RISK_TEXT.auditLoss].map((t) => html.indexOf(`<strong data-statement-risk="true">${t}</strong>`));
+    expect(at[0]).toBeGreaterThan(html.indexOf(`data-statement-part="${GOD_STATEMENT_PARTS[1]}"`));
+    expect(at[1]).toBeGreaterThan(at[0]);
+    expect(html.indexOf(`data-statement-part="${GOD_STATEMENT_PARTS[2]}"`)).toBeGreaterThan(at[1]);
+    expect(html.indexOf("data-statement-actions")).toBeGreaterThan(at[1]);
+    expect(onScreen(html)).toContain(GOD_RISK_TEXT.auditLoss);   // not inside closed detail
+    await rpc("cancel_god_act", [d.act_id, U.stephen, randomUUID()]);
+    expect(await page(act.act_id)).not.toContain("data-statement-risk");
   });
 
   it("a reader not concerned gets not found; signed out, the sign-in gate", async () => {

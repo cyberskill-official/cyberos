@@ -32,9 +32,10 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
 }
 
 /** S grants GOD (REQ-GOD-01): to a person without a statement; to an agent or service identity with the standing statement S
- *  approves with the grant (REQ-GOD-03, the overload of migration 0147), its digest returned and kept in the grant's entry. */
+ *  approves with the grant (REQ-GOD-03, the overload of migration 0147). The database adds GOD_STANDING_RISKS to it (migration 0243);
+ *  the full text and its digest are returned and kept in the grant's entry. */
 export const grantGod = (db: SupabaseClient, a: { userId: string; standingStatement?: string; actorId: string; requestId: string }) =>
-  call<{ status: "granted" | "unchanged"; user_id: string; holder_id?: string; standing_statement_sha256?: string }>(db, "grant_god",
+  call<{ status: "granted" | "unchanged"; user_id: string; holder_id?: string; standing_statement?: string; standing_statement_sha256?: string }>(db, "grant_god",
     a.standingStatement === undefined ? { p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId }
       : { p_user: a.userId, p_standing_statement: a.standingStatement, p_actor: a.actorId, p_request_id: a.requestId });
 
@@ -312,13 +313,84 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
  *  other, which the statement says before approval (REQ-GOD-04). A later code with a fuller note declares its own. */
 export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this act does not undo it.";
 
-/** The risk sentences of a GOD act (REQ-GOD-04; baseline v0.11 R-78; revision v0.29, T-GOD03-01): the statement of an act that can
- *  lock the organization owner out, and of an act that removes a part of the audit trail, says each one with its recovery path
- *  (T-GOD03-06 adds them to the statement). Each is a sentence that ends with a period. */
+/** The warnings of a GOD act's statement (REQ-GOD-04; baseline v0.11 R-78; T-GOD03-01, T-GOD03-06), each one line of its second part, with
+ *  the way back. The database's god_act_risks() decides from the act which of the two an act has, and god_statement() writes them:
+ *  lockOut for an act that can lock the organization owner out, auditLoss for a delete of rows of the audit trail. `approvedAct` goes
+ *  before them when the act lets the approval of another act through, because the risks are the other act's. `standingAdded` goes before
+ *  GOD_STANDING_RISKS in the statement of a grant to an agent. */
 export const GOD_RISK_TEXT = {
-  lockOut: "This act can lock the organization owner out of the installation: it changes who is the organization owner, a GOD holding, an admission or a sign-in address. The recovery path is the installer's owner recovery, which the operator runs. It makes the person it names the only organization owner and ends every other GOD holding.",
-  auditLoss: "This act deletes a part of the audit trail: GOD act rows, direction tokens or rows of the request log. The GOD record keeps its entries, with each act's statement and fingerprints, but the deleted rows are gone. The recovery path is a restore from a backup made before the act.",
+  lockOut: "Warning: this act can lock the organization owner out of the installation. The way back is the installer's owner recovery, which the operator runs. It makes the person it names the only organization owner, and it ends every other holding of the override right.",
+  auditLoss: "Warning: this act deletes a part of the audit trail: override acts, direction tokens or entries of the request log. The override record keeps its own entries, each with its statement and fingerprints, but the deleted rows are gone. The way back is a restore from a backup made before this act.",
+  approvedAct: "The approval applies the act named as the subject. The warning below is about that act.",
+  standingAdded: "The standing statement of this grant also names the two risks below.",
 } as const;
+/** The two risks that the application adds to each standing statement (REQ-GOD-03; T-GOD03-06): the database's god_standing_risks(). The
+ *  screen shows them below the words of the granter, before the approval. */
+export const GOD_STANDING_RISKS = {
+  lockOut: "An act that the agent does with no person present can lock the organization owner out of the installation. The way back is the installer's owner recovery, which the operator runs. It makes the person it names the only organization owner, and it ends every other holding of the override right.",
+  auditLoss: "Such an act can delete override acts, direction tokens and entries of the request log. The override record keeps its own entries, but the deleted rows are gone. The way back is a restore from a backup made before the act.",
+} as const;
+/** The longest text a granter writes: 20000 characters for the full standing statement, less the two risks and their marks. */
+export const GOD_STANDING_WORDS_MAX = 20000 - GOD_STANDING_RISKS.lockOut.length - GOD_STANDING_RISKS.auditLoss.length - 7;
+/** When each operation can lock the organization owner out (REQ-GOD-04; T-GOD03-06): the database's god_lock_out_decision(). An act that
+ *  names god:not_owner has the warning in each case. Every operation is in one list; tests/god_risks.test.ts fails for an operation in no
+ *  list, and for an operation that writes a record of the owner, of a holding or of an admission and is not decided there.
+ *  - always: it moves the owner's role.
+ *  - ownerSubject: it ends a part of what its subject acts with, so it has the risk when the subject is the owner.
+ *  - approvedAct: it lets the approval of another act through, so its risks are the other act's.
+ *  - rows: a raw row. The cause (god_not_owner_cause) makes the act name god:not_owner.
+ *  - never: none of these. */
+export const GOD_LOCK_OUT = {
+  always: ["hand_over_org_admin"],
+  ownerSubject: ["revoke_god", "end_admission", "retire_service_identity", "rotate_service_credential", "set_runner"],
+  approvedAct: ["approve_god_act"],
+  rows: ["god_change", "god_delete"],
+  never: [
+    "add_catalog_profile", "add_member", "admit_user", "answer_question", "apply_adapter_migration", "apply_proposal",
+    "appoint_approver", "approve_pairing", "ask_question", "authorize_object_access", "bind_attachment", "cancel_inference_job",
+    "correct_god_entry", "create_draft", "create_generation_contract", "create_inference_request", "create_package",
+    "create_pairing_code", "create_project", "create_revision", "declare_contribution", "decline_request", "deselect_context",
+    "designate_evidence_reviewer", "discard_proposal", "export_project_archive", "export_review_bundle_delivery",
+    "export_review_bundle_revision", "export_task_bundle", "gate1_approve", "gate2_accept", "god_read", "grant_god", "grant_request",
+    "import_project_archive", "mark_ready", "propose", "queue_inference", "raise_finding", "raise_request", "reconcile_capability",
+    "record_assessment", "record_assumption", "record_attestation", "record_coverage_unit", "record_handoff",
+    "record_independent_review_delivery", "record_independent_review_revision", "record_lesson", "record_migration_dry_run",
+    "record_override", "record_projection", "record_proof", "record_release", "record_review", "record_run_manifest",
+    "record_submission_review", "register_service_identity", "remove_member", "remove_member_by_owner", "remove_provider_key",
+    "report_progress", "resolve_finding", "resolve_review_finding", "revoke_attestation", "revoke_device", "revoke_direction_token",
+    "revoke_paired_credential", "rollback_adapter_migration", "run_job", "save_draft", "save_provider_key", "select_context",
+    "select_project_profile", "set_adapter_config", "set_ai_pause", "set_answerable_person", "set_assumption_status",
+    "set_authorization", "set_full_separation", "set_maintenance", "set_member_keys", "set_module_state", "set_notice_setting",
+    "turn_notices_off", "set_profile_enabled", "stage_attachment", "start_conversation", "submit_delivery", "set_runner_stop",
+    "clear_runner_stop", "create_work_item", "stop_work_item", "claim_work_item", "heartbeat_runner", "report_work_item",
+    "report_runner_spend", "withdraw_request", "create_direction_token"],
+} as const satisfies Record<string, readonly string[]>;
+/** What a change or a delete of a row of each kind can cause (REQ-GOD-04; T-GOD03-06). Every kind of GOD_RECORD_KIND_NAMES is in one
+ *  list; tests/god_risks.test.ts fails for a new table in no list.
+ *  - auditTrail: the rows that REQ-GOD-04 names; the database's god_audit_trail_kinds(). A delete has the auditLoss warning.
+ *  - owner: a row that can decide who is the owner, who holds the right or who signs in; god_not_owner_cause names the cause.
+ *  - none: neither. */
+export const GOD_KIND_RISK = {
+  auditTrail: ["god_acts", "god_direction_tokens", "request_log"],
+  owner: ["god_holders", "org_admins", "service_identities", "service_credentials", "paired_credentials", "pairing_authorizations",
+    "approval_requests", "request_grants", "installation_settings", "shell_handovers", "service_identity_answerable_changes", "users", "runners"],
+  none: [
+    "adapter_configs", "adapter_migrations", "allowance_reservations", "answers", "approver_assignments", "assessments", "assumptions",
+    "authorizations", "bootstrap_loads", "bootstrap_provenance", "capability_reconciliations", "context_selections", "contributions",
+    "conversations", "coverage_units", "decisions", "deliveries", "device_attestations", "devices", "draft_versions", "drafts",
+    "evidence_items", "evidence_reviewer_designations", "export_files", "export_runs", "exports", "finding_resolutions", "findings",
+    "generation_contracts", "handoffs", "independent_reviews", "inference_jobs", "installation", "installation_decisions", "journal",
+    "lessons", "maintenance_windows", "memberships", "mirror_parity_runs", "module_core_writers",
+    "module_events",
+    "module_record_kinds",
+    "module_switches", "notice_observations", "object_access_log", "object_bindings", "object_mirror_log", "object_uploads", "objects",
+    "org_policy", "overrides", "package_revisions", "packages", "pairing_codes", "pairing_failures", "person_notice_settings",
+    "profile_enablements", "profiles", "progress_reports", "project_profiles", "project_settings", "projections", "projects", "proofs",
+    "proposals", "provider_key_events", "provider_keys", "questions", "recovery_claims", "recovery_imports", "release_items", "releases",
+    "review_finding_resolutions", "reviews", "run_manifests", "runner_allowances", "runner_spend", "runner_spend_refused",
+    "sent_notices", "separation_settings", "submission_declarations", "submission_reviews", "submission_runs", "submissions",
+    "work_items"],
+} as const satisfies Record<string, readonly string[]>;
 
 /** The god: codes that a GOD act sets aside (REQ-GOD-05; revision v0.29, DEC-427, DEC-507; T-GOD03-01), each with the sentence of
  *  GOD_CODES and its undo note. godRuleCodes() adds them as rule codes, and god_rule_texts() in the database holds the same texts

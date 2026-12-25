@@ -9,7 +9,7 @@ import { godRuleCodes, GOD_JOB_ROUTE_KIND, GOD_JOB_ROUTE_NAME, GOD_RECORD_KIND_N
 import type { GodEntry } from "@/ops/godRecord";
 import { when } from "@/ui/ItemList";
 import { Panel, sha } from "@/ui/Shell";
-import { isNameLine, nameSegments, statementSections } from "./statement";
+import { isNameLine, isRiskLine, nameSegments, statementSections } from "./statement";
 import { CorrectionForm } from "./CorrectionForm";
 
 /** What each entry kind is, in plain words. */
@@ -33,8 +33,9 @@ const recordKind = (k: string | null) => (k === null ? "nothing" : (GOD_RECORD_K
 const who = (name: string | null, kind?: string | null) => (name === null ? "nobody named" : `${name}${kind === "service" ? " (an agent)" : ""}`);
 
 /** One line of a kept statement: on a line that holds names, each name inside its own isolated span, as the statement screen
- *  shows it; any other line as text. */
+ *  shows it; a warning in strong text, as there (T-GOD03-06); any other line as text. */
 function StatementLine({ title, text }: { title: Parameters<typeof isNameLine>[0]; text: string }) {
+  if (isRiskLine(text)) return <strong data-statement-risk>{text}</strong>;
   const segments = isNameLine(title, text) ? nameSegments(text) : null;
   if (segments === null) return <>{text}</>;
   return <>{segments.map((s, i) => s.name ? <span key={i} data-statement-name>&quot;<bdi>{s.text}</bdi>&quot;</span> : s.text)}</>;

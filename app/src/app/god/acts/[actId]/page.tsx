@@ -4,7 +4,7 @@ import { when } from "@/ui/ItemList";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodActView } from "@/domain/godActs";
 import { tokenStateText } from "@/domain/god";
-import { ACT_APPROVAL_STATE_TEXT, ACT_STATE_TEXT, ACT_USE_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
+import { ACT_APPROVAL_STATE_TEXT, ACT_STATE_TEXT, ACT_USE_STATE_TEXT, isActState, isNameLine, isRiskLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
 import { StatementActions } from "./StatementActions";
 export const dynamic = "force-dynamic";
 
@@ -54,7 +54,7 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
         const l = shownLines(p.title, p.lines);
         return (
           <Panel key={p.title} title={p.title}>
-            <ul data-statement-part={p.title}>{l.shown.map((t, i) => <li key={i}><Line title={p.title} text={t} /></li>)}</ul>
+            <ul data-statement-part={p.title}>{l.shown.map((t, i) => <li key={i}>{isRiskLine(t) ? <strong data-statement-risk>{t}</strong> : <Line title={p.title} text={t} />}</li>)}</ul>
             <Detail title={p.title} lines={l.detail} />
           </Panel>
         );
