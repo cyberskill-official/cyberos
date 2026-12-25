@@ -86,6 +86,16 @@ describe("the inbox: each request with its subject and both outcomes (REQ-INB-01
     expect(item(html, "db_push")).toContain("Nobody can grant a stale request");
     expect(item(html, "spending")).toContain("Granted");
   });
+  it("a request that was declined before its act was made shows both, in each list; no other request has that line (DEC-573)", () => {
+    const grants = [{ id: "g1", decision: "declined" as const, person: "s1", holder_id: null, at: "2026-12-08T10:30:00Z", corrects: null }];
+    const line = "This request was declined on 8 Dec 2026, 17:30";
+    for (const list of ["inbox", "raised"] as const) {
+      const html = render([request("gate1", "granted", { grants }), request("god_act", "declined", { grants }), request("gate2", "granted"), request("spending", "declined", { grants })], list);
+      expect(item(html, "gate1")).toContain(line);
+      expect(item(html, "gate1")).toContain("The act was made after that, so the request is granted.");
+      for (const k of ["god_act", "gate2", "spending"]) expect(item(html, k)).not.toContain("This request was declined on");
+    }
+  });
   it("the raiser's list: withdraw for a waiting request, never grant or decline", () => {
     const html = render([request("open_choice"), request("refused_action", "declined")], "raised");
     expect(item(html, "open_choice")).toContain("Withdraw this request");

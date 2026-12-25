@@ -786,7 +786,7 @@ export const GOD_OPERATIONS = {
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
   decline_request: { fn: "decline_request", subjectKind: "approval_requests", idArg: "p_request", change: "change",
     effect: "Declines the approval request named as the subject.",
-    undo: "The record changes in place: a declined request is not granted later, and a new request is raised; the GOD record keeps the fingerprint of what was there before." },
+    undo: "The record changes in place: a declined request for a gate verdict, an acceptance or a GOD act becomes granted when that act is recorded later, and for each other request a new one is raised; the decline stays recorded, and the GOD record keeps the fingerprint of what was there before." },
   deselect_context: { fn: "deselect_context", subjectKind: "context_selections", idArg: "p_selection", change: "change",
     effect: "Removes the selected context named as the subject from its conversation.",
     undo: "The record changes in place: the context is selected again by a new selection; the GOD record keeps the fingerprint of what was there before." },

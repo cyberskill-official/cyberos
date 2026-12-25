@@ -51,6 +51,13 @@ export function nobodyGrants(r: Pick<ApprovalRequest, "kind" | "state" | "grante
   return null;
 }
 
+/** For a request that was declined before its act was made, the line that says both; else null. The request follows its act, and the
+ *  decline record stays (DEC-573; ADR-019 point 3). Each other kind has one decision, so a granted request of it has no decline. */
+export function declinedBefore(r: Pick<ApprovalRequest, "kind" | "state" | "grants">): string | null {
+  const decline = r.state === "granted" && isActKind(r.kind) ? r.grants.find((g) => g.decision === "declined") : undefined;
+  return decline ? `This request was declined on ${when(decline.at)}. The act was made after that, so the request is granted.` : null;
+}
+
 /** The subject as name and value lines: what the request is about, as the agent raised it. */
 const subjectLines = (s: Record<string, unknown>) =>
   Object.entries(s).map(([k, v]) => <li key={k}><code>{k}</code>: <code>{typeof v === "string" ? v : JSON.stringify(v)}</code></li>);
@@ -99,6 +106,7 @@ export function RequestList({ requests, list, states }: { requests: ApprovalRequ
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/withdrawal`, body: {} },
                 (x) => doneWords(x, "The request is withdrawn."))}>Withdraw this request</button></>}
             {list === "raised" && nobodyGrants(r) && <p>{nobodyGrants(r)}</p>}
+            {declinedBefore(r) && <p>{declinedBefore(r)}</p>}
             {r.state === "stale" && <p>Nobody can grant a stale request. The raiser raises a new request for the subject as it is now.</p>}
           </li>);
       })}</ul>

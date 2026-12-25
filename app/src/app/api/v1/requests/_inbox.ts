@@ -9,8 +9,8 @@ import { AGENT_CODES, type GrantDecision, type RequestKind, type RequestState } 
 import { DomainError, fromPostgres } from "@/domain/errors";
 
 /** One request as its raiser and the person who grants it read it (request_json). `state` is the derived state
- *  (request_state): a pending request whose subject changed, or whose raiser no longer passes the checks, reads
- *  `stale`. `granter` is who_grants's answer, null when no one grants it now (no current approver, for example). */
+ *  (request_state): a pending request whose subject changed, whose raiser no longer passes the checks, or whose gate
+ *  refuses its subject because a newer approved revision exists, reads `stale`. `granter` is who_grants's answer, null when no one grants it now (no current approver, for example). */
 export type ApprovalRequest = {
   id: string; kind: RequestKind; project_id: string | null; subject: Record<string, unknown>; subject_sha256: string;
   package_id: string | null; delivery_id: string | null;
