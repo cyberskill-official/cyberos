@@ -14,8 +14,11 @@
 // before any users row is written (PR #361 review low 4).
 // Application shells (T-APPS01-01; REQ-APP-03, ADR-011 point 4): a sign-in started by /auth/shell/start (its challenge cookie is
 // there) lands on the confirmation page /auth/shell/finish, after the first-owner and owner-recovery steps, instead of / or /admin.
+// A pairing request that waited for this sign-in (T-CH01-06; domain/connectReturn.ts): the callback goes back to /connect/cli or
+// /connect/mcp with it, also for S, and removes the cookie. The shell's sign-in comes first.
 import { NextResponse } from "next/server";
-import { authClient, bindingOf, parseCookieHeader, transitionClient } from "@/db/server";
+import { authClient, bindingOf, parseCookieHeader, sessionCookieOptions, transitionClient } from "@/db/server";
+import { CONNECT_RETURN_COOKIE, connectReturnPath } from "@/domain/connectReturn";
 import { SHELL_CHALLENGE_COOKIE, wellFormed } from "@/domain/shellHandover";
 import { firstOwner, recoverOwner } from "@/domain/membership";
 import { InstallationConfigError, firstOwnerEmail, signInDomain } from "@/config/installation";
@@ -94,7 +97,11 @@ export async function GET(req: Request) {
     try { if ((await service.rpc("is_org_admin", { p_user: data.user.id })).data === true) landing = "/admin"; }
     catch { console.error("auth/callback: owner read after a failed first-owner step failed"); }
   }
-  if (wellFormed(parseCookieHeader(req.headers.get("cookie")).find((c) => c.name === SHELL_CHALLENGE_COOKIE)?.value)) landing = "/auth/shell/finish";
+  const kept = (name: string) => parseCookieHeader(req.headers.get("cookie")).find((c) => c.name === name)?.value;
+  landing = connectReturnPath(kept(CONNECT_RETURN_COOKIE)) ?? landing;
+  if (wellFormed(kept(SHELL_CHALLENGE_COOKIE))) landing = "/auth/shell/finish";
   await markUsed(binding);
-  return withCookies(NextResponse.redirect(`${url.origin}${landing}`));
+  const res = withCookies(NextResponse.redirect(`${url.origin}${landing}`));
+  if (kept(CONNECT_RETURN_COOKIE) !== undefined) res.cookies.set(CONNECT_RETURN_COOKIE, "", sessionCookieOptions(url.origin, { remove: true }));
+  return res;
 }

@@ -29,6 +29,7 @@ export default async function ConnectPage() {
       <h1>Connected devices</h1>
       <p data-purpose>The CLI and MCP clients you paired act with your rights. Each credential lasts at most 90 days. Revoke one that you do not use.</p>
       <Panel title="Pair the CLI">
+        <p>The CLI is the folder <code>cli</code> of the CyberOS release. The person who runs this installation has the release: ask that person for the folder. It needs Node.js 22 or later. In the folder, run <code>npm install --global .</code> one time, and keep the folder: the CLI runs from it.</p>
         <p data-shown-value="command">On the device, run <code>cyberos login {here}</code>. Your browser opens this installation; approve the pairing there.</p>
       </Panel>
       {remoteMcp === "on" && <Panel title="Connect an MCP client">

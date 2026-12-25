@@ -68,16 +68,21 @@ export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; f
  *  project the person is not a member of (the view functions answer NOT_FOUND for both since migration 0086, so existence is never confirmed), 403
  *  where the page says FORBIDDEN means a role the person lacks (`role`: /admin is S only). Signed-out keeps the sign-in prompt. A
  *  failed read (ERROR) is thrown to the error boundary (app/error.tsx), which offers a retry and a way home (REC-AUDIT-005 ui-server-1#2). */
-export const Gate = ({ state, role = false, signin, signout }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean; signin?: string; signout?: string }) => {
+export const Gate = ({ state, role = false, signin, signout, waiting }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean; signin?: string; signout?: string; waiting?: Waiting }) => {
   if (state === "NOT_FOUND" || (state === "FORBIDDEN" && !role)) notFound();
   if (state === "FORBIDDEN") forbidden();
   if (state === "ERROR") throw new Error("page view read failed");
-  return <SignInScreen signin={signin} signout={signout} />;
+  return <SignInScreen signin={signin} signout={signout} waiting={waiting} />;
 };
+/** A pairing request that waits for the sign-in: the value that keeps it through the sign-in, or null when it cannot be kept (domain/connectReturn.ts). */
+export type Waiting = { connect: string | null };
 /** The one screen a signed-out person sees at every address (REQ-J01-07 (1)): the organization's name, the reason the last
  *  session ended when there is one, and sign-in as its only action. */
-export const SignInScreen = ({ signin, signout }: { signin?: string; signout?: string }) => (
-  <main className="app-signin"><h1>Sign in</h1><SignOutNotice value={signout} /><SignInReason reason={signin} /><SignInPrompt /></main>
+export const SignInScreen = ({ signin, signout, waiting }: { signin?: string; signout?: string; waiting?: Waiting }) => (
+  <main className="app-signin"><h1>Sign in</h1><SignOutNotice value={signout} /><SignInReason reason={signin} />
+    {waiting && <p data-waiting-request={waiting.connect ? "kept" : "not-kept"}>{waiting.connect ? "A device asks for a credential of yours. After the sign-in, you come back to its request. Sign in within 10 minutes."
+      : "A device asks for a credential of yours. After the sign-in, start the pairing on the device again, because this request cannot be kept."}</p>}
+    <SignInPrompt connect={waiting?.connect ?? null} /></main>
 );
 /** The result of the last sign-out, from the `?signout=` value that the sign-out control sets (T-STATE02-02 review round 6, M-1):
  *  a fixed sentence per known value, never the value itself. */
@@ -105,13 +110,15 @@ const SignInReason = ({ reason }: { reason?: string }) => {
 };
 /** The signed-out prompt names the configured organization; without a valid ORGANIZATION_NAME it names no organization
  *  (never another one) and says which variable is missing, keeping the link: sign-in itself needs only the sign-in domain (T-DIST01-01). */
-const SignInPrompt = () => {
+const SignInLink = ({ connect, children }: { connect: string | null; children: ReactNode }) => connect === null ? <a href="/auth/signin" {...PRIMARY}>{children}</a>
+  : <a href={`/auth/signin?connect=${connect}`} {...PRIMARY}>{children}</a>;
+const SignInPrompt = ({ connect }: { connect: string | null }) => {
   let name: string | null;
   try { name = organizationName(); } catch (e) {
     if (!(e instanceof InstallationConfigError)) throw e;
     return <><p data-purpose>Sign in to continue.</p><p role="note">No organization is named here because the organization name is not configured: {e.variable} is {e.reason === "missing" ? "not set" : "malformed"}.</p>
-      <p><a href="/auth/signin" {...PRIMARY}>Sign in with your Google work account</a></p></>;
+      <p><SignInLink connect={connect}>Sign in with your Google work account</SignInLink></p></>;
   }
   return <><p data-purpose>Sign in to continue.</p>
-    <p><a href="/auth/signin" {...PRIMARY}>Sign in with your {name} Google account</a></p></>;
+    <p><SignInLink connect={connect}>Sign in with your {name} Google account</SignInLink></p></>;
 };

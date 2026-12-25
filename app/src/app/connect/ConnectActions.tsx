@@ -28,9 +28,10 @@ export async function approveOnce<R extends { ok: boolean; status: number }>(sen
 /** The approval of a CLI pairing. After the approval, the browser sends the one-time code to the CLI's loopback address. The
  *  CLI exchanges the code for the credential, so the credential never shows in the browser. There is no control to refuse. A
  *  person who does not approve closes the page. The CLI then gets no code and stops after 10 minutes. */
-export function ApprovePairing({ request }: { request: PairingRequest }) {
+export function ApprovePairing({ request, valid }: { request: PairingRequest; valid: { label: string; paired: string }[] | null }) {
   const router = useRouter(); const s = useActionStatus(router); const sendIntent = useIntentSend(); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
   const [label, setLabel] = useState(request.deviceLabel);
+  const ends = valid?.find((c) => c.label === label.trim());   // the credential that this approval ends (REQ-CH-03)
   const ready = !busy && !done && label.trim().length >= 1 && label.trim().length <= 120;
   async function approve() {
     s.begin(); setBusy(true);
@@ -44,6 +45,8 @@ export function ApprovePairing({ request }: { request: PairingRequest }) {
   }
   return <form aria-label="Approve the pairing" onSubmit={(e) => { e.preventDefault(); void approve(); }}>
     <p><label>Device name <input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} disabled={busy || done} /></label></p>
+    {ends && !done && <p data-replaces={ends.label}>You already have a valid credential for a device with this name: <strong>{ends.label}</strong>, paired {ends.paired}. If you approve, the new credential replaces it, and the earlier one is revoked. Give another name to keep both.</p>}
+    {valid === null && <p>Your paired credentials could not be read. If one of them has this device name, the new credential replaces it.</p>}
     <button {...PRIMARY} type="submit" disabled={!ready}>Approve the pairing of {label.trim() || "this device"}</button>
     {s.region}
   </form>;

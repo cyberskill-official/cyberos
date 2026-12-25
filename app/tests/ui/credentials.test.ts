@@ -121,7 +121,7 @@ describe("the token endpoint: the code and the verifier for the credential, once
     expect(t.body.expires_in).toBeLessThanOrEqual(90 * 86400);
     expect((await asBearer(t.body.access_token, () => turn(withBearer(t.body.access_token)))).status).toBe(200);
     const again = await exchange(fields);
-    expect([again.status, again.body.error, again.body.error_description]).toEqual([400, "invalid_grant", `[channel:credential_invalid] ${CHANNEL_CODES.credential_invalid.sentence}`]);
+    expect([again.status, again.body.error, again.body.error_description]).toEqual([400, "invalid_grant", `[channel:credential_invalid] ${CHANNEL_CODES.credential_invalid.sentence} ${CHANNEL_CODES.credential_invalid.clears}`]);
     expect(JSON.stringify(again.body)).not.toContain(t.body.access_token);
   });
   it("a wrong verifier, client or redirect address is invalid_grant and uses the code up; JSON is accepted too", async () => {
@@ -287,6 +287,35 @@ describe("the approval screen /connect/cli (ADR-017 point 5)", () => {
     as(U.stephen);
     expect(pairingRequestOf({ ...good, device: undefined })).toMatchObject({ deviceLabel: "CLI" });
   });
+  it("names the valid credential that the approval replaces, before the approval (REQ-CH-03; T-CH01-06, audit CH-7)", async () => {
+    const device = `desk ${randomUUID().slice(0, 8)}`, show = async (over: Record<string, string> = {}) => {
+      as(U.demo);
+      try { return await page(PairCliPage({ searchParams: Promise.resolve({ ...good, device, ...over }) })); } finally { as(U.stephen); }
+    };
+    expect(await show()).not.toContain("data-replaces");
+    const { id } = await pair(U.demo, device);
+    const html = await show({ device: ` ${device} ` });
+    expect(html).toContain(`data-replaces="${device}"`);
+    expect(html).toContain("the new credential replaces it, and the earlier one is revoked. Give another name to keep both.");
+    expect(html.indexOf("data-replaces")).toBeLessThan(html.indexOf("data-primary-action"));
+    // another name, another person's device of the same name and a credential that ended are not named
+    expect(await show({ device: `${device} 2` })).not.toContain("data-replaces");
+    const others = `${device} of S`; await pair(U.stephen, others);
+    expect(await show({ device: others })).not.toContain("data-replaces");
+    await q(`update paired_credentials set revoked_at = now(), revoked_by = user_id where id = $1`, [id]);
+    expect(await show()).not.toContain("data-replaces");
+    const req = pairingRequestOf(good);
+    if ("invalid" in req) throw new Error(req.invalid);
+    expect(renderToStaticMarkup(createElement(ApprovePairing, { request: req, valid: null }))).toContain("Your paired credentials could not be read.");
+    // a name that the person types with a space at an end is the same device: the approval sends it without the space
+    expect(renderToStaticMarkup(createElement(ApprovePairing, { request: { ...req, deviceLabel: " desk " }, valid: [{ label: "desk", paired: "today" }] }))).toContain('data-replaces="desk"');
+  });
+  it("says where the CLI comes from (ADR-017 point 5; audit CH-2)", async () => {
+    as(U.demo);
+    const html = await page(ConnectPage());
+    as(U.stephen);
+    expect(html).toContain("The CLI is the folder <code>cli</code> of the CyberOS release."); expect(html).toContain("npm install --global .");
+  });
   it("a state of STATE_MAX + 1 characters shows why the request is not valid", async () => {
     as(U.demo);
     const html = await page(PairCliPage({ searchParams: Promise.resolve({ ...good, state: "s".repeat(STATE_MAX + 1) }) }));
@@ -298,7 +327,7 @@ describe("the approval screen /connect/cli (ADR-017 point 5)", () => {
   it("the controls render with their labels (the shared action hook)", () => {
     const req = pairingRequestOf(good);
     if ("invalid" in req) throw new Error(req.invalid);
-    expect(renderToStaticMarkup(createElement(ApprovePairing, { request: req }))).toContain("Approve the pairing of work laptop");
+    expect(renderToStaticMarkup(createElement(ApprovePairing, { request: req, valid: [] }))).toContain("Approve the pairing of work laptop");
     expect(renderToStaticMarkup(createElement(RevokeCredential, { credentialId: randomUUID(), device: "d", person: "p@example.test" }))).toContain("Revoke the credential of d of p@example.test");
   });
 });

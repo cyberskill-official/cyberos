@@ -3,10 +3,12 @@ import Link from "next/link";
 import { offScreen } from "@/ui/ModuleOff";
 import { requestOriginFrom } from "@/config/installation";
 import { currentUserId, transitionClient } from "@/db/server";
-import { frameData, loadView } from "@/ui/load";
+import { frameData, loadView, moduleStatesNow } from "@/ui/load";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
+import { linkTerms } from "@/ui/StageLine";
 import { CHANNEL_CODES } from "@/domain/channels";
+import { connectReturnValue } from "@/domain/connectReturn";
 import type { FlowParams, PairedCredentialRow } from "@/domain/pairing";
 import { isLocalRedirect, mcpClient, mcpPairingRequestOf, remoteMcpState } from "@/domain/remoteMcp";
 import { ApproveMcpPairing } from "../ConnectActions";
@@ -16,14 +18,14 @@ export const dynamic = "force-dynamic";
 // (RFC 6749 section 4.1.1, RFC 7636, RFC 8707). A client sends the person's browser here. The signed-in person sees the client's
 // name and the host that gets the one-time code, and approves in this browser session; the approval is session-only. A request that
 // is not valid is never redirected (RFC 6749 section 4.1.2.1): the page says why. A signed-out person gets the sign-in screen, and
-// then opens the client's address again. The state of the page is no result of an action, so it has no live region.
+// comes back here after the sign-in (domain/connectReturn.ts). The state of the page is no result of an action, so it has no live region.
 export default async function ConnectMcpPage({ searchParams }: { searchParams?: Promise<FlowParams> }) {
   const moduleOff = await offScreen("/connect/mcp"); if (moduleOff) return moduleOff;   // the module gate; the core's screen is never off
-  if (!(await currentUserId())) return <Gate state="signed-out" />;
-  const frame = await frameData();
+  const p = (await searchParams) ?? {};
+  if (!(await currentUserId())) return <Gate state="signed-out" waiting={{ connect: connectReturnValue("mcp", p) }} />;
+  const states = await moduleStatesNow(); const frame = await frameData(states);
   const db = transitionClient();
   const on = await remoteMcpState(db) === "on";
-  const p = (await searchParams) ?? {};
   const r = on ? mcpPairingRequestOf(p, await mcpClient(db, p.client_id), requestOriginFrom(await headers())) : null;
   // the approval ends the person's valid credential of the same client (REQ-CH-03: pairing the same device again replaces it)
   const mine = r && !("invalid" in r) ? await loadView<PairedCredentialRow[]>("my_paired_credentials", {}) : null;
@@ -36,7 +38,7 @@ export default async function ConnectMcpPage({ searchParams }: { searchParams?: 
     <Shell frame={frame}>
       <h1>Connect an MCP client</h1>
       <p data-purpose>An MCP client asks for a credential that acts with your rights for at most 90 days. It can never approve anything for you. You approve only in the browser, when you are signed in.</p>
-      {r === null ? <p data-refusal="remote_mcp_off">{CHANNEL_CODES.remote_mcp_off.sentence} {CHANNEL_CODES.remote_mcp_off.clears}</p>
+      {r === null ? <p data-refusal="remote_mcp_off">{CHANNEL_CODES.remote_mcp_off.sentence} {linkTerms(CHANNEL_CODES.remote_mcp_off.clears, states)}</p>
         : "invalid" in r ? <p data-refusal="pairing_request_invalid">This request is not valid: {r.invalid}. Start the connection again in the MCP client, so that it registers again.</p> : (
         <Panel title="Approve a connection you started">
           <p>Client: <strong>{r.clientName}</strong>. The client gave this name itself; CyberOS did not check it.</p>

@@ -155,12 +155,13 @@ describe("off, every request answers remote_mcp_off (REQ-CH-04)", () => {
     expect((await q(`select 1 from mcp_clients`)).length).toBe(clients);
     const html = await page(U.demo, pending.params);
     expect(html).toContain('data-refusal="remote_mcp_off"');
+    expect(html).toMatch(/on the <a [^>]*href="\/help[^>]*>Organization<\/a> screen/);   // the first use of a glossary term (REQ-DAY-08)
     expect(html).not.toContain("Approve the connection");
     const a = await approve(U.demo, pending.params);
     expect([a.status, a.body.reason]).toEqual([403, "channel:remote_mcp_off"]);
     const fields = { code, code_verifier: pending.verifier, client_id: pending.clientId, redirect_uri: pending.redirect };
     const t = await bare.exchange(fields);
-    expect([t.status, t.body.error, t.body.error_description]).toEqual([400, "unauthorized_client", channelRefusal("remote_mcp_off")]);
+    expect([t.status, t.body.error, t.body.error_description]).toEqual([400, "unauthorized_client", `${channelRefusal("remote_mcp_off")} ${CHANNEL_CODES.remote_mcp_off.clears}`]);
     // the refusal did not use the code up: after S turns it on again, the same code works in its ten minutes
     await turnSwitch("on");
     expect((await bare.exchange(fields)).status).toBe(200);

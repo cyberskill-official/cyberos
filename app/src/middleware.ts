@@ -17,6 +17,7 @@ import {
   authCookieName, checkSessionIdle, cookieClient, sessionCookieOptions, signLastUse, LAST_USE_COOKIE, type CookieOptions, type CookieSink,
 } from "@/db/server";
 import { NO_STORE, newNonce, securityHeaders } from "@/security/headers";
+import { isConnectPage } from "@/domain/connectReturn";
 import { SHELL_SCHEME } from "@/domain/shellHandover";
 import { InstallationConfigError, configuredAppOrigin } from "@/config/installation";
 
@@ -68,6 +69,9 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     const expired = idle.reason === "expired";
     if (path.startsWith("/api/"))
       return finish(NextResponse.json({ error: "UNAUTHENTICATED", message: expired ? "session expired after 7 days without use; sign in again" : "session ended; sign in again", signin: "/auth/signin" }, { status: 401 }));
+    // the two pages of a pairing keep their request: the page runs with no session and shows the sign-in that comes back to it
+    // (T-CH01-06, audit CH-3). A redirect cannot keep it, because req.nextUrl holds a changed loopback address (domain/connectReturn.ts)
+    if (isConnectPage(path)) return pass();
     return finish(NextResponse.redirect(new URL(expired ? "/?signin=expired" : "/?signin=ended", origin)));
   }
 
