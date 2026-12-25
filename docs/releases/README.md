@@ -13,15 +13,15 @@ python3 sdd/tools/release_notes.py --gates DEC-061 DEC-075    # between the subj
 python3 sdd/tools/release_notes.py <from>..<to> --out docs/releases/<name>.md
 ```
 
-The note lists, from `sdd/records/progress.md`, `sdd/records/decisions.md`, `sdd/tasks/tasks.md` and git only:
+The note lists, from `sdd/records/progress.md`, `sdd/records/decisions.md` and git only:
 
 | Section | Source |
 |---|---|
-| Tasks bound to commits in the range | `commit:<sha> for:<task>` rows whose commit is in the range; the task's text in tasks.md; the binding row and the completion row |
+| Tasks bound to commits in the range | `commit:<sha> for:<task>` rows whose commit is in the range: the id of the task, the commit ids, the binding row and the completion row. The note never gives the title of a task or the subject of a commit, because they can name a person (DEC-603) |
 | **UNBOUND** tasks | a task that a commit subject in the range names, or whose `reported complete` row was added in the range, with no binding to a commit in the range — listed, never omitted |
 | Decisions recorded | DEC rows added in the range, by id and time only, never their title or other text (DEC-246) |
 | Migrations added | files added under `app/supabase/migrations` in the range, SHA-256 at the end commit |
-| Open items closed | `resolves:<id>` tokens in rows added to either log in the range |
+| Open items closed | `resolves:<id>` tokens in rows added to either log in the range. The note gives the DEC or PRG row that closes the item, never the name of the item (DEC-603) |
 | Schema digest | SHA-256 of `app/supabase/schema.snapshot.sql` at the end commit (T-QUAL01-02) |
 
 Bindings are read from the ledger in the working tree by default (they are often appended after the commits they
