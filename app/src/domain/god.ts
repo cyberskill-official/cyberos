@@ -1486,11 +1486,11 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token"],
   owner: ["cancel_owner_recovery"],
-  read: ["adapter_config", "agent_account_current", "allowance_sum", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "bootstrap_provenances_of", "canonical_sha256", "capability_view",
+  read: ["adapter_config", "allowance_sum", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "bootstrap_provenances_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_reads_record", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
-    "is_current_evidence_reviewer", "is_admitted", "agent_account_current", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
+    "is_current_evidence_reviewer", "is_admitted", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
     "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_paired_credentials", "my_projects", "my_provider_keys_view",
     "notice_mail_settings", "notice_setting_view", "ops_freshness", "ops_god_unattended", "ops_request_hash", "ops_schema_migration", "org_admin_view", "owner_recovery_view", "package_deliveries",
     "package_handoffs", "package_view", "paired_credentials_admin_view", "paired_credential_id", "pairing_code_matches", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",

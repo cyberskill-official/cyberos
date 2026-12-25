@@ -97,10 +97,10 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   "grant_request", "decline_request",
   // T-ENT01-03: S's switch of the entitlement fetch (REQ-UPD-02, ADR-018 point 6)
   "set_entitlement_fetch",
-  // T-CH01-05: S's switch of remote MCP (REQ-CH-04, REQ-CH-06)
-  "set_remote_mcp",
   // T-ENT01-04: the owner's switch of the update check (REQ-UPD-01, ADR-018 point 7)
   "set_update_check",
+  // T-CH01-05: S's switch of remote MCP (REQ-CH-04, REQ-CH-06)
+  "set_remote_mcp",
   // T-RUN01-01: S sets a runner and its caps, and clears its stop switch (REQ-CH-06)
   "set_runner", "clear_runner_stop",
   // T-CH01-07 (DEC-592): the rule of REQ-CH-06, the functions that serve only S

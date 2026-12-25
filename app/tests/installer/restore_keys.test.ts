@@ -58,7 +58,7 @@ describe("an export taken with seeded keys restores with an empty key table", ()
     const approved = await issue("Approved"), waiting = await issue("Waiting");
     await db.query(`select approve_pairing(repeat('a', 64), $1, $2, 'remote_mcp', repeat('c', 43), 'https://client.example.test/cb', $3, gen_random_uuid())`, [approved.client_id, approved.id, U.demo]);
     const snap = (await db.query<{ s: Snapshot }>(`select export_snapshot() as s`)).rows[0].s;
-    expect(JSON.stringify(snap)).not.toContain((await q<{ k: string }>(db, KEY)).k);
+    expect(JSON.stringify(snap).includes((await q<{ k: string }>(db, KEY)).k)).toBe(false);   // a failure does not show the key
     expect(Object.keys(await fingerprint(db as never)).filter((x) => x.includes("mcp_client_key"))).toEqual([]);   // the backup covers public only too
     const dir = join(tmp(), "export-mcp"); writeExport(dir, snap);
     const target = await openRestoreTarget();

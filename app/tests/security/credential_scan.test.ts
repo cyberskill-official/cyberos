@@ -115,9 +115,9 @@ async function pair(kind: "CLI" | "MCP", person: string, name: string) {
 const real: [string, string, number][] = [];
 /** One record of each kind that a GET with an id reads, in a project with S as approver, U.demo and the agent account as members. */
 async function records(agent: string): Promise<Record<string, string>> {
-  const f = teamFixtures(() => state.db!), made = async (path: string, ids: Record<string, string>, body: object) => {
+  const f = teamFixtures(() => state.db!), made = async (path: string, ids: Record<string, string>, body: object, status = 201) => {
     const r = await send("POST", path, { session: U.stephen, ids, body: { ...body, requestId: rid() } });
-    expect(r.status, `${path} ${JSON.stringify(r.body)}`).toBe(201); return r.body!;
+    expect(r.status, `${path} ${JSON.stringify(r.body)}`).toBe(status); return r.body!;
   };
   const { project, pkg } = await f.project(U.stephen, [U.demo, agent]), at = { projectId: project };
   const revision = await f.revision(pkg, U.demo); await f.approve(revision, U.stephen);
@@ -129,11 +129,12 @@ async function records(agent: string): Promise<Record<string, string>> {
   const handoff = await made("/api/v1/revisions/[revisionId]/handoffs", rev, { taskIds: ["T-1"], baseRef: "a".repeat(40) });
   const request = await f.rpc("raise_request", ["spending", project, JSON.stringify({ amount_usd: 1, what: "a model run" }), "why", "granted", "declined", U.demo, rid()]);
   const item = await f.rpc("create_work_item", [project, agent, "example-org/example-repo", "main", "T-EX-01", "Do the work.", false, U.stephen, rid()]);
+  const note = await made("/api/v1/notes", {}, { projectId: project, module: "sdd", moduleVersion: "2026.12.1", place: "a screen", problem: "A problem.", proposal: "A proposal.", evidence: "None." }, 200);
   const profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, 'T1') returning id`, [`scan-${rid()}`]))[0].id;
   const job = (await q<{ id: string }>(`insert into inference_jobs (project_id, conversation_id, profile_id, status, request, request_sha256, expires_at, request_id, created_by)
     values ($1, $2, $3, 'queued', '{}', repeat('0', 64), now() + interval '10 minutes', $4, $5) returning id`, [project, conversationId, profile, rid(), U.demo]))[0].id;
   return { projectId: project, packageId: pkg, revisionId: revision.id, deliveryId: sub.delivery, draftId, conversationId, projectionId: projection.projection_id, handoffId: handoff.handoff_id,
-    requestId: request.request.id, workItemId: item.work_item.id, jobId: job, kind: "users", id: U.demo };
+    requestId: request.request.id, workItemId: item.work_item.id, jobId: job, noteId: note.note.id as string, kind: "users", id: U.demo };
 }
 
 let calls = 0, good: Record<string, string>, bad: Record<string, string>, cliSaid: string[] = [];
