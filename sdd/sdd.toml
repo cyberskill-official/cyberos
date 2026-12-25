@@ -18,7 +18,7 @@ spec = "sdd/specs/sdd-first-gui/spec.md"   # its "Still open:" paragraph is show
 
 [approved]
 # Approved subject: immutable once a Gate 1 names it; drift is checked across exactly these paths (C-13).
-paths = ["sdd/constitution.md", "sdd/specs", "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/plan/adr", "sdd/tasks"]
+paths = ["docs/constitution.md", "sdd/specs", "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/plan/adr", "sdd/tasks"]
 
 [living]
 # Living records and annexes (append or update freely, dated). The first entry is the records directory.

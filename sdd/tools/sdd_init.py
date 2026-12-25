@@ -119,7 +119,7 @@ LAYOUT = {
 # adopt: where a kit file goes when the repository already has a file at its path ("" = leave it out and say so)
 ADOPT_ASIDE = {"AGENTS.md": "sdd/AGENTS.md", "README.md": "sdd/README.md", "CLAUDE.md": "", ".gitignore": ""}
 sys.path.insert(0, str(HERE))
-from sdd_docs import BEGIN, END   # the generated-status markers, one definition
+from sdd_docs import BEGIN, END, show_each_letter   # the generated-status markers and the print helper, one definition
 import sdd_config
 import install_contract
 
@@ -716,6 +716,7 @@ def add_value_flags(ap):
 
 
 def main(argv=None):
+    show_each_letter()
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] not in ("init", "adopt", "configure", "verify", "undo", "-h", "--help"): argv.insert(0, "init")
     ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/sdd_init.py",

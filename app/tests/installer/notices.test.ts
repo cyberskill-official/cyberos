@@ -14,7 +14,8 @@ import { seed } from "../db";
 import { ROW_FUNCTIONS } from "../api/_harness";
 import { startSink, type Sink } from "../support/smtp_sink";
 import { installed } from "./_installed";
-import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
+import { secretsIn as configured } from "./_secrets";
+import { configFile, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const PASSWORD = "pppppppp";
 const MAIL = { NOTICE_SMTP_HOST: "127.0.0.1", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "notices", NOTICE_SMTP_PASSWORD: PASSWORD, NOTICE_FROM: `sdd@${FIXTURE_DOMAIN}` };
@@ -49,7 +50,7 @@ async function pglite() {
 }
 const verify = (w: ReturnType<typeof world>, extra: Record<string, string> = {}) =>
   main(["notices", "verify", "--to", TO, "--config", configFile(tmp(), { ...values(), ...MAIL, ...extra })], w.io);
-const secretsIn = (text: string) => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, PASSWORD].filter((s) => text.includes(s));
+const secretsIn = (text: string) => configured(text, { "mail password": PASSWORD });
 
 describe("notices verify: the command line (exit 2)", () => {
   it("takes verify --to ADDRESS and --config; nothing else", async () => {
@@ -80,7 +81,7 @@ describe("notices verify", () => {
     expect(r).toMatchObject({ mail_host: "127.0.0.1", mail_port: 587, mail_user: "notices", mail_sender: `sdd@${FIXTURE_DOMAIN}`, mail_digest_params: DIGEST_PARAMS, mail_state: null });
     expect(r.mail_verified_at).toBeTruthy();
     expect(r.mail_digest).toBe(installerDigest({ host: "127.0.0.1", port: "587", user: "notices", password: PASSWORD, from: `sdd@${FIXTURE_DOMAIN}` }, r.mail_salt as string));
-    expect(JSON.stringify(r)).not.toContain(PASSWORD);
+    expect(secretsIn(JSON.stringify(r))).toEqual([]);
     expect(w.output()).toMatch(/"notices": "verified"/);
     expect(secretsIn(w.output())).toEqual([]);
   });

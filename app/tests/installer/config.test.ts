@@ -2,12 +2,13 @@
 // default; each missing or invalid value is named and stops the run; the values are verified (HTTPS origin, keys accepted,
 // database over verified TLS, email inside the sign-in domain); no secret reaches stdout or stderr. The installer agrees
 // with the application's own configuration module (T-DIST01-01) on every value they share.
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { installationConfig } from "@/config/installation";
 import { main } from "../../installer/cli.mjs";
 import { ConfigError, FIELDS, isReservedName, loadConfig, parseConfigFile, readConfigFile, secretValues, verifyConfig } from "../../installer/config.mjs";
+import { secretsIn } from "./_secrets";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
 import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
@@ -153,7 +154,7 @@ describe("refuses the reserved example names (installer-example-values; RFC 2606
   it.each(reserved)("%s = %j is refused with the code, the value never in the message", async (name, value) => {
     const p = await problems(loadConfig({ file: { ...values(), [name]: value } }));
     expect(p.some((x) => x.includes(`${name} is a reserved example name [installer:example_value]`))).toBe(true);
-    if (name === "SDD_DATABASE_URL") expect(p.join("\n")).not.toContain(DB_PASSWORD);
+    if (name === "SDD_DATABASE_URL") expect(secretsIn(p.join("\n"))).toEqual([]);
   });
   it("refuses a reserved owner address and mail values, and names each variable", async () => {
     const domain = "example.org";
@@ -219,16 +220,16 @@ describe("the values are verified against the world", () => {
     expect(w.calls.fetch).toEqual([`https://sdd.${FIXTURE_DOMAIN}`, `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/settings`,
       `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1`,
       `https://api.vercel.com/v9/projects/${values().VERCEL_PROJECT_ID}?teamId=${values().VERCEL_ORG_ID}`]);
-    expect(w.calls.headers[3]).toEqual({ Authorization: `Bearer ${values().VERCEL_TOKEN}` });
-    expect(w.calls.headers[1].apikey).toBe(values().NEXT_PUBLIC_SUPABASE_ANON_KEY);
-    expect(w.calls.headers[2].apikey).toBe(values().SUPABASE_SERVICE_ROLE_KEY);
+    expect(JSON.stringify(w.calls.headers[3]) === JSON.stringify({ Authorization: `Bearer ${values().VERCEL_TOKEN}` })).toBe(true);
+    expect(w.calls.headers[1].apikey === values().NEXT_PUBLIC_SUPABASE_ANON_KEY).toBe(true);
+    expect(w.calls.headers[2].apikey === values().SUPABASE_SERVICE_ROLE_KEY).toBe(true);
     expect(w.calls.connect).toBe(1);
     expect(w.calls.queries).toEqual(["select 1"]);
   });
   it("sends an sb_ key as apikey only (it is not a JWT bearer)", async () => {
     const w = world();
     await verifyConfig({ ...values(), SUPABASE_SERVICE_ROLE_KEY: "sb_secret_abcdefghijkl" }, { fetch: w.io.fetch!, connect: w.io.connect! });
-    expect(w.calls.headers[2]).toEqual({ apikey: "sb_secret_abcdefghijkl" });
+    expect(JSON.stringify(w.calls.headers[2]) === JSON.stringify({ apikey: "sb_secret_abcdefghijkl" })).toBe(true);
   });
   it("names the keys the project did not accept", async () => {
     const w = world({ status: 401 });
@@ -258,43 +259,51 @@ describe("no secret in stdout or stderr", () => {
     const code = await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir, vals), "--operator", "Test Operator", "--report", report], w.io);
     return { code, out: w.output(), report: existsSync(report) ? readFileSync(report, "utf8") : "" };
   }
-  const secrets = () => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, "service-secret-marker"];
+  const found = (text: string) => secretsIn(text, { "service marker": "service-secret-marker" });
+  // a stored test report must not get a secret from a failure message, so each check of a secret comes before a check that shows
+  // the text itself (pr369-review-lows, #371 L1)
+  it("a failed check names the secret and never shows its value, and no installer test checks a secret in another way", () => {
+    let message = "";
+    try { expect(secretsIn(`x ${DB_PASSWORD} y`)).toEqual([]); } catch (e) { message = String((e as Error).message) + JSON.stringify(e); }
+    expect(message).toContain("database password");
+    expect(message.includes(DB_PASSWORD)).toBe(false);
+    const own = /not\.toContain\((?:\w*PASSWORD|values\(\)\[\w+\])\)|of secrets\(\)\) expect|toContain\((?:DB_PASSWORD|V1)\)/;
+    const files = readdirSync(__dirname).filter((f) => f.endsWith(".test.ts"));
+    const lines = files.flatMap((f) => readFileSync(join(__dirname, f), "utf8").split("\n").map((l, i) => ({ at: `${f}:${i + 1}`, l })));
+    expect(lines.filter(({ l }) => own.test(l) && !l.includes("const own")).map(({ at }) => at)).toEqual([]);
+  });
   it("on success, in the output, the report and the Supabase CLI's arguments", async () => {
     const w = world();
     const r = await runAll(w);
     expect(r.code).toBe(0);
+    for (const text of [r.out, r.report, ...w.calls.cli.map((c) => c.args.join(" "))]) expect(found(text)).toEqual([]);
     expect(r.report).toMatch(/"outcome": "installed"/);
-    for (const s of secrets()) {
-      expect(r.out).not.toContain(s);
-      expect(r.report).not.toContain(s);
-      for (const c of w.calls.cli) expect(c.args.join(" ")).not.toContain(s);
-    }
     expect(w.calls.cli.every((c) => c.env.PGPASSWORD === DB_PASSWORD)).toBe(true);
   });
   it("when the database refuses with a message that quotes the password", async () => {
     const r = await runAll(world({ connectError: new Error(`password ${DB_PASSWORD} rejected for postgres`) }));
     expect(r.code).toBe(1);
+    expect(found(r.out)).toEqual([]);
     expect(r.out).toMatch(/SDD_DATABASE_URL did not accept a connection/);
-    for (const s of secrets()) expect(r.out).not.toContain(s);
   });
   it("when an unexpected error carries a secret in its message", async () => {
     const w = world();
     w.io.connect = () => { throw new Error(`boom ${values().SDD_DATABASE_URL}`); };
     const r = await runAll(w);
     expect(r.code).toBe(1);
-    for (const s of secrets()) expect(r.out).not.toContain(s);
+    expect(found(r.out)).toEqual([]);
   });
   it("when every value is malformed", async () => {
     const bad = Object.fromEntries(Object.entries(values()).map(([k, v]) => [k, `${v} x`]));
     const r = await runAll(world(), bad);
     expect(r.code).toBe(1);
-    for (const s of secrets()) expect(r.out).not.toContain(s);
+    expect(found(r.out)).toEqual([]);
   });
   it("when an error quotes the database password alone", async () => {
     const w = world();
     w.io.connect = () => { throw new Error(`auth failed with ${DB_PASSWORD}`); };
     const r = await runAll(w);
-    expect(r.out).not.toContain(DB_PASSWORD);
+    expect(found(r.out)).toEqual([]);
   });
   // pr369-review-lows L-2: the test above passes without the password in the filter, because verifyConfig prints no error
   // message. Here the password reaches the output: the Supabase CLI quotes it alone, and the output filter masks it
@@ -306,9 +315,9 @@ describe("no secret in stdout or stderr", () => {
       return { ...r, stdout: `${r.stdout ?? ""}\nnotice: connected with password ${DB_PASSWORD}` };
     };
     const r = await runAll(w);
+    expect(found(r.out)).toEqual([]);
     expect(r.out).toContain("supabase: notice: connected with password [secret]");
-    expect(r.out).not.toContain(DB_PASSWORD);
-    expect(secretValues(values())).toContain(DB_PASSWORD);   // the filter's list holds the password alone, not only the URL
+    expect(secretValues(values()).includes(DB_PASSWORD)).toBe(true);   // the filter's list holds the password alone, not only the URL
   });
   it("plan §6 DIST-02: every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
     const s = scanReports();
@@ -337,6 +346,6 @@ describe("the provider key-encryption keys: optional, checked when present, neve
   });
   it("a key-encryption key is a secret: the output filter and the report scan know it", async () => {
     const { secretValues } = await import("../../installer/config.mjs");
-    expect(secretValues({ ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: V1, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" })).toContain(V1);
+    expect(secretValues({ ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: V1, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" }).includes(V1)).toBe(true);
   });
 });

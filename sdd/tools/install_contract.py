@@ -55,6 +55,7 @@ REFUSALS = {
     "changed-since-setup": "a file setup wrote has changed since; pass --force to remove it all the same",
     "tree-differs": "the tree after the undo would not match the tree before setup; nothing is removed. Move each new path away, put back each path that is gone or changed, then run the undo again",
     "tree-differs-after-removal": "the setup's files are removed, but the tree does not match the tree before setup; the record stays. Move each new path away, put back each path that is gone or changed, then run the undo again",
+    "git-failed": "git stopped with an error, so the undo cannot see which files a .gitignore hides. Nothing is removed. Repair the cause that git names, then run the undo again",
     "cannot-remove": "this account may not remove a file or a directory of the setup. Nothing is removed. Unlock it, or get the right to write in its directory, then run the undo again",
     "bad-record": "the setup record cannot be read, is not in the form that setup writes, or names a path outside the repository, a path in .git or .sdd, or a directory where setup wrote a file",
     "kit-dir-unsafe": ".sdd is a symbolic link or not a directory; move it away, then run the command again",
@@ -90,26 +91,31 @@ def _git_files(root, version=RECORD_VERSION):
 
 def hidden_files(root, gone, version=RECORD_VERSION):
     """The files below root that only a .gitignore of `gone` hides from git. Git shows them when `gone` is removed. A file
-    that another rule hides too (.git/info/exclude, the user's own excludes file, another .gitignore) is not one."""
+    that another rule hides too (.git/info/exclude, the user's own excludes file, another .gitignore) is not one. Undone("git-failed") when git cannot answer."""
     gone = [p for p in gone if Path(p).name == ".gitignore"]
     if not gone or _git_files(root, version) is None: return set()
-    def git(*args, paths=None):
-        return subprocess.run(["git", *args], capture_output=True, input=None if paths is None else "\0".join(paths).encode("utf-8", "surrogateescape"))
-    split = lambda r: r.stdout.decode("utf-8", "surrogateescape").split("\0")
+    def git(*args, paths=None, good=(0,)):   # "./": a name that starts with ":" is a path, not a pattern of git
+        r = subprocess.run(["git", *args], capture_output=True, input=None if paths is None else "\0".join("./" + p for p in paths).encode("utf-8", "surrogateescape"))
+        if r.returncode not in good: raise Undone("git-failed", r.stderr.decode("utf-8", "replace").strip() or f"git ended with {r.returncode}")
+        return r
+    split = lambda r: [p.removeprefix("./") for p in r.stdout.decode("utf-8", "surrogateescape").split("\0")]
     top, git_dir, prefix = [os.fsdecode(git("-C", str(root), "rev-parse", a).stdout).removesuffix("\n") for a in ("--show-toplevel", "--absolute-git-dir", "--show-prefix")]
     ignored = [p for p in split(git("-C", str(root), "ls-files", "-z", "-o", "-i", "--exclude-standard")) if p and p.split("/", 1)[0] not in OUTSIDE_TREE]
     if not ignored: return set()
     gone = {prefix + p for p in gone}   # git names the source of a rule from the top of the work tree
-    out = split(git("-C", str(root), "check-ignore", "-v", "-z", "--stdin", paths=ignored))   # source, line, pattern, path
+    out = split(git("-C", str(root), "check-ignore", "-v", "-z", "--stdin", paths=ignored, good=(0, 1)))   # source, line, pattern, path
     hits = {prefix + path for source, path in zip(out[0::4], out[3::4]) if source in gone}
     if not hits: return set()
-    # ask git again in a scratch work tree that holds only the other .gitignore files
+    # ask git again in a scratch work tree that holds only the other .gitignore files. git reads a relative
+    # core.excludesFile from the top of the work tree, so the question gets the full path (third review, L-1)
+    own = os.fsdecode(git("-C", top, "config", "--path", "--get", "core.excludesFile", good=(0, 1)).stdout).removesuffix("\n")
+    own = ["-c", f"core.excludesFile={Path(top, own)}"] if own else []
     with tempfile.TemporaryDirectory(prefix="sdd-undo-") as tmp:
         for rel in {(d / ".gitignore").as_posix() for h in hits for d in PurePosixPath(h).parents} - gone:
             if Path(top, rel).is_file() and not Path(top, rel).is_symlink():   # git reads no .gitignore through a link
                 Path(tmp, rel).parent.mkdir(parents=True, exist_ok=True)
                 with contextlib.suppress(PermissionError): shutil.copyfile(Path(top, rel), Path(tmp, rel))
-        hits -= set(split(git("-C", tmp, "--git-dir", git_dir, "--work-tree", tmp, "check-ignore", "--no-index", "-z", "--stdin", paths=sorted(hits))))
+        hits -= set(split(git("-C", tmp, *own, "--git-dir", git_dir, "--work-tree", tmp, "check-ignore", "--no-index", "-z", "--stdin", paths=sorted(hits), good=(0, 1))))
     return {h[len(prefix):] for h in hits}
 
 
@@ -353,8 +359,8 @@ def same_files(root, paths, others):
 
 
 def not_removable(root, files, dirs):
-    """The paths that this account may not remove: no right to write in the directory, or a locked file (macOS)."""
-    locked = lambda q: getattr(os.lstat(q), "st_flags", 0) & (stat.UF_IMMUTABLE | stat.SF_IMMUTABLE)
+    """The paths that this account may not remove: no right to write in the directory, or a locked or append-only file (macOS)."""
+    locked = lambda q: getattr(os.lstat(q), "st_flags", 0) & (stat.UF_IMMUTABLE | stat.SF_IMMUTABLE | stat.UF_APPEND | stat.SF_APPEND)
     bad = []
     for p in [*files, *dirs, RECORD]:
         q = root / p
@@ -367,7 +373,7 @@ def _undo(root, force, out):
     """Remove what the recorded setup wrote and check that the tree matches the tree before setup. Returns the tree hash.
     Refuses (Undone) with nothing removed and the record kept: no-record, bad-record, path-through-link, path-blocked,
     cannot-read, changed-since-setup (a written file changed and force is off), tree-differs (the tree after the undo would
-    not be the tree before setup) and cannot-remove. Each condition that the undo can see before the removal is one of
+    not be the tree before setup), git-failed and cannot-remove. Each condition that the undo can see before the removal is one of
     these. When something changes during the removal and the tree differs then, it refuses with
     tree-differs-after-removal and keeps the record."""
     bad = record_refusal(root)
