@@ -33,7 +33,7 @@ The **SDD kit** is CyberSkill's process tooling (Python, standard library only) 
 | [`design-system-redistribution-grant-draft.md`](design-system-redistribution-grant-draft.md) | CyberSkill's internal grant allowing `@cyberskill/design` inside SDD releases, plus the sub-licence clause to customers | `ds-redistribution-grant` (DEC-223) |
 | [`licence-notice-proposed.md`](licence-notice-proposed.md) | The proposed text of the `licence-notice.md` file that travels in every release, next to today's placeholder | REQ-DIST-10, T-DIST01-11 |
 | [`third-party-notices-draft.md`](third-party-notices-draft.md) | The third-party components in a release, with their licences and the notices they require. Copyleft and unclear items are flagged | DEC-224 (notices travel with the terms) |
-| [`release-decisions-for-stephen.md`](release-decisions-for-stephen.md) | Stephen's own decisions before the first outside release, each with options and a recommendation | T-DIST01-10 to -12, C-15, `release-notes-names` |
+| [`release-decisions-for-stephen.md`](release-decisions-for-stephen.md) | Stephen's own decisions before the first outside release, each with options and a recommendation | T-DIST01-10 to -12, C-15, `release-notes-names` (decided, DEC-603) |
 
 **One set of terms or two (recommendation).** One master licence with schedules. The SDD terms are the master agreement and the kit is its Schedule K. Reasons from the records:
 
@@ -81,7 +81,6 @@ Each one is bracketed in the drafts. The decision sheet carries his recommendati
 - **The licence notice's text and where it is placed** (T-DIST01-11): placing it at `docs/releases/licence-notice.md` needs Stephen's decision row with its SHA-256. Until then every release carries the placeholder and goes only to CyberSkill's own and test installations (DEC-192).
 - **The release channel for customers** (T-DIST01-12): the private repository and its read-only grants are not set up. The signing environment, key and tag ruleset are (DEC-242, read back PRG-1776).
 - **The separate release authorization** of C-15 for the first outside release.
-- **`release-notes-names`**: whether task titles and slugs that name people stay in release notes (PRG-1801).
 - **`README-licence`**: an open item with no recorded meaning (standing register, "Undefined").
 - **The legal entity, address and signatory** of CyberSkill: not in the records.
 - **Whether Stephen's request for drafts replaces DEC-224's "the agent never drafts terms"**: no decision row yet.
