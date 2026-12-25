@@ -69,15 +69,15 @@ test("screens of the core, and a screen of a module that is off", async ({ page,
   const found: Array<{ screen: string; structure: string[]; wording: string[] }> = [];
   const check = async (name: string, act: boolean, expected: string[] = []) => {
     const structure = structureProblems(await pageStructure(page), act, { trail: false }).filter((x) => !expected.includes(x));
-    const wording = wordingProblems(await pageWording(page));
+    const wording = wordingProblems(await pageWording(page)).filter((x) => !expected.includes(x));
     if (structure.length || wording.length) found.push({ screen: name, structure, wording });
     await harness.shot(page, name);
   };
-  const visit = async (name: string, address: string, title: string, act = false) => {
+  const visit = async (name: string, address: string, title: string, act = false, expected: string[] = []) => {
     await page.goto(address);
     await expect(page.locator("h1")).toHaveText(title);
     if (act) await expect(page.locator("[data-primary-action]:visible")).toHaveCount(1);
-    await check(name, act);
+    await check(name, act, expected);
   };
   const setSdd = (state: "on" | "off") => harness.rpc("set_module_state", { p_module: "sdd", p_state: state, p_actor: s, p_request_id: rid(), p_channel: "session" });
   const granted = (await harness.rpc<{ status: string }>("grant_god", { p_user: s, p_actor: s, p_request_id: rid() })).status === "granted";
@@ -96,8 +96,12 @@ test("screens of the core, and a screen of a module that is off", async ({ page,
     await setSdd("off");
     await page.goto(`/projects/${project}`);
     await expect(page.locator('[data-module-off="sdd"]')).toBeVisible();
-    await check("module-off", false, ["no sentence of purpose"]);   // the statement alone, in place of the screen (REQ-MOD-04)
-    await visit("my-account-sdd-off", "/account", "My account");   // the person's own keys and notices stay removable here
+    // SDD is off: the frame has no link to My workstation, which is a part of SDD, and the statement is alone in place of the screen
+    // (REQ-MOD-04). The title is the name of the module, not a section heading (REQ-MOD-10, REQ-UI-05)
+    const noStation = "no frame with My work, My workstation and sign-out";
+    await expect(page.locator("[data-app-frame] a[href='/']")).toBeVisible();
+    await check("module-off", false, [noStation, "no sentence of purpose", 'heading with a parenthesis: "SDD (Spec-Driven Delivery)"']);
+    await visit("my-account-sdd-off", "/account", "My account", false, [noStation]);   // the person's own keys and notices stay removable here
   } finally {
     await setSdd("on");
     if (act) await harness.rpc("cancel_god_act", { p_act: act.act_id, p_actor: s, p_request_id: rid() }).catch(() => undefined);
