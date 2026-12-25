@@ -1,4 +1,4 @@
-# Questions to Stephen of 2026-12-25 as shown (evidence for DEC-576 to DEC-580)
+# Questions to Stephen of 2026-12-25 as shown (evidence for DEC-576 to DEC-584)
 
 This file gives four questions exactly as Stephen saw them in one AskUserQuestion call of the coordinator session, with each option label and description, and his answer. Text is verbatim; nothing is translated or shortened. The answer to the second question is text that Stephen typed in place of an option label. The answer to the fourth question is a fact (the Vercel Production Branch), not a decision.
 
@@ -64,3 +64,53 @@ Options:
 - Từ chối: Lợi: hiến chương giữ v0.16. Hại: văn bản trái với câu trả lời của bạn và với mã; việc xây không bắt đầu.
 
 Answer: Duyệt (Recommended)
+
+## AskUserQuestion toolu_01B2odt57grazAbMpktvZ4LK: shown 09:20:53, answered 09:26:10 +07 (02:20:53 and 02:26:10 UTC)
+
+Four questions of one call, read from the coordinator session transcript.
+
+### Question (Trách nhiệm): DEC-581
+
+Một AI giữ quyền GOD có thể cấp quyền GOD cho một AI khác, và AI thứ hai có thể tự làm việc khi không có ai theo dõi. Mỗi việc như vậy ghi tên một người chịu trách nhiệm. Hiện nay hệ thống ghi tên AI thứ nhất, kể cả khi AI đó đã bị thu quyền. Nên ghi tên ai?
+
+Options:
+
+- Người đã duyệt cấp quyền (Recommended): Lợi: mỗi việc của AI luôn có một người thật chịu trách nhiệm; khi một người cấp quyền trực tiếp thì không có gì đổi. Hại: một người có thể chịu trách nhiệm cho việc của một AI mà họ không cấp quyền trực tiếp; cần sửa một chỗ trong cơ sở dữ liệu.
+- Giữ tên AI đã cấp quyền: Lợi: không phải sửa mã; hồ sơ ghi đúng ai đã cấp quyền. Hại: hồ sơ có thể ghi một AI là bên chịu trách nhiệm, và AI đó có thể đã ngừng dùng, nên không còn ai để hỏi.
+
+Answer: Người đã duyệt cấp quyền (Recommended)
+
+### Question (GOD-02): DEC-582
+
+Gói GOD-02 (quyền GOD) cần hai lời cảnh báo trước khi duyệt một việc của GOD: việc này có thể khóa bạn khỏi hệ thống, và việc này có thể xóa một phần lịch sử. Hai lời này thuộc một việc của gói GOD-03, chưa làm. Hiện một việc có thể khóa bạn vẫn chạy được mà không có cảnh báo. Xin duyệt Gate 2 của GOD-02 khi nào?
+
+Options:
+
+- Sau khi có hai cảnh báo (Recommended): Lợi: bạn duyệt GOD-02 đầy đủ, và cảnh báo có trước khi bạn duyệt. Hại: GOD-02 chờ thêm một việc của GOD-03.
+- Ngay, ghi rõ phần thiếu: Lợi: GOD-02 được duyệt sớm hơn. Hại: bạn duyệt một gói còn thiếu cảnh báo; phần đó chỉ được xét khi duyệt GOD-03.
+- Cùng lúc với GOD-03: Lợi: một lần duyệt cho cả hai. Hại: lần duyệt muộn nhất và lớn nhất; GOD-02 chờ cả gói GOD-03.
+
+Answer: Sau khi có hai cảnh báo (Recommended)
+
+### Question (Báo GOD): DEC-583
+
+Một AI được bạn cho phép có thể tự dùng quyền GOD lúc không có ai theo dõi, ví dụ một việc chạy theo lịch. Hiện nay không ai được báo lúc đó; bạn chỉ thấy khi tự mở trang GOD. Có nên báo không?
+
+Options:
+
+- Gửi email ngắn (Recommended): Email cho người chịu trách nhiệm và cho bạn, chỉ có số việc đã chạy và đường dẫn tới trang GOD. Lợi: bạn biết trong khoảng 15 phút, và email không chứa chi tiết nên không lộ nội dung. Hại: thêm email; người đã tắt email thông báo sẽ không nhận; thêm một phần việc phải làm.
+- Chỉ hiện số đếm trong ứng dụng: Lợi: không có email, không có gì đi ra ngoài. Hại: bạn chỉ biết khi mở ứng dụng.
+- Không báo: Lợi: không phải làm gì. Hại: một việc chạy một mình có thể không ai thấy trong nhiều ngày.
+
+Answer: Gửi email ngắn (Recommended)
+
+### Question (Ngừng quyền): DEC-584
+
+Khi quyền GOD được dùng để ngừng quyền truy cập của một người hoặc một AI, quyền GOD của họ đã kết thúc (vừa sửa). Nhưng chỗ trong dự án, thiết bị đã ghép và khóa AI của họ vẫn nằm trong hệ thống, và dùng lại được nếu sau này họ được nhận lại. Cách ngừng thông thường thì kết thúc tất cả. Văn bản hiện có hai câu trái nhau. Chọn cách nào?
+
+Options:
+
+- Kết thúc tất cả (Recommended): Lợi: hai cách ngừng cho cùng một kết quả; người đã nghỉ không còn quyền cũ nào tự sống lại. Hại: nếu dùng GOD ngừng nhầm một người, phải thêm lại họ vào dự án, ghép lại thiết bị và nhập lại khóa AI.
+- Chỉ kết thúc quyền GOD: Lợi: sửa lỗi ngừng nhầm rất nhanh, mọi thứ trở lại như cũ. Hại: một người được nhận lại có ngay quyền dự án và thiết bị cũ mà không ai duyệt lại.
+
+Answer: Kết thúc tất cả (Recommended)

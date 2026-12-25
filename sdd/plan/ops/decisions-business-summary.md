@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-580)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-584)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 372 quy tắc, 6 bảo mật, 158 ghi nhận, 44 kỹ thuật nội bộ. 245 mục còn hiệu lực, 208 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 376 quy tắc, 6 bảo mật, 158 ghi nhận, 44 kỹ thuật nội bộ. 249 mục còn hiệu lực, 208 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -3854,6 +3854,42 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Đã quyết: Ngày 25/12, lúc 09:19, khi duyệt Gate 1 của bản sửa đổi v0.43, bạn thông qua hiến chương v0.17. Nó có hiệu lực khi PR mang quyết định này được gộp.
 - Rủi ro: mốc chuẩn sản phẩm đã chấp nhận (D-082) vẫn ghi hai ngoại lệ cho tới lần cập nhật mốc sau.
 - Nếu muốn đổi: Một bản hiến chương mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần duyệt.
+- Nên xem lại: không
+
+### DEC-581 - Người chịu trách nhiệm cho việc của một AI giữ quyền GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.44 và việc xây)
+- Chuyện gì: Một AI giữ quyền GOD có thể cấp quyền cho một AI khác, và AI thứ hai tự làm việc khi không có ai theo dõi. Hồ sơ đang ghi tên AI thứ nhất là người chịu trách nhiệm.
+- Đã quyết: Ngày 25/12, lúc 09:26, bạn chọn "Người đã duyệt cấp quyền" (phương án được đề xuất): hồ sơ luôn ghi tên một người thật.
+- Rủi ro: một người có thể chịu trách nhiệm cho một AI mà họ không trực tiếp cấp quyền.
+- Nếu muốn đổi: Giữ tên AI đã cấp quyền. Lợi: không sửa mã. Hại: hồ sơ có thể ghi một AI không còn dùng.
+- Nên xem lại: không
+
+### DEC-582 - Gate 2 của gói GOD-02 sau khi có hai cảnh báo
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.44 và việc xây)
+- Chuyện gì: Gói GOD-02 cần hai lời cảnh báo (việc có thể khóa bạn khỏi hệ thống, việc có thể xóa một phần lịch sử), do một việc của gói GOD-03 làm.
+- Đã quyết: Ngày 25/12, lúc 09:26, bạn chọn "Sau khi có hai cảnh báo" (phương án được đề xuất).
+- Rủi ro: GOD-02 chờ thêm một việc của GOD-03.
+- Nếu muốn đổi: Duyệt ngay và ghi rõ phần thiếu. Lợi: sớm hơn. Hại: duyệt khi chưa có cảnh báo.
+- Nên xem lại: không
+
+### DEC-583 - Email ngắn khi AI tự dùng quyền GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.44 và việc xây)
+- Chuyện gì: Một AI có thể tự dùng quyền GOD lúc không có ai theo dõi; hiện không ai được báo.
+- Đã quyết: Ngày 25/12, lúc 09:26, bạn chọn "Gửi email ngắn" (phương án được đề xuất): người chịu trách nhiệm và bạn nhận số việc và đường dẫn tới trang GOD.
+- Rủi ro: người đã tắt email thông báo không nhận; khi tắt module SDD thì không có email.
+- Nếu muốn đổi: Chỉ hiện số đếm trong ứng dụng. Lợi: không có gì ra ngoài. Hại: chỉ biết khi mở ứng dụng.
+- Nên xem lại: không
+
+### DEC-584 - Ngừng quyền bằng GOD thì kết thúc tất cả
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.44 và việc xây)
+- Chuyện gì: Khi quyền GOD ngừng quyền truy cập của một người hoặc một AI, chỗ trong dự án, thiết bị và khóa AI của họ vẫn còn.
+- Đã quyết: Ngày 25/12, lúc 09:26, bạn chọn "Kết thúc tất cả" (phương án được đề xuất): giống cách ngừng thông thường.
+- Rủi ro: nếu ngừng nhầm, phải thêm lại vào dự án, ghép lại thiết bị và nhập lại khóa AI.
+- Nếu muốn đổi: Chỉ kết thúc quyền GOD. Lợi: sửa nhầm nhanh. Hại: người được nhận lại có ngay quyền cũ mà không ai duyệt lại.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
