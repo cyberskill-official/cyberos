@@ -1,5 +1,5 @@
 // The GOD holding ends in each way in which its holder ends (the audit of SDD-GOD-02, findings GO-1, GO-2, GO-5 and GO-6;
-// REQ-GOD-01, REQ-GOD-06, REQ-GOD-08, REQ-GOD-09; migration 0242). A GOD act that ends an admission or an agent account, by a change
+// REQ-GOD-01, REQ-GOD-06, REQ-GOD-08, REQ-GOD-09; migration 0240). A GOD act that ends an admission or an agent account, by a change
 // or a delete of the row, ends the holding with one revocation entry, so a new admission gives no GOD back. Security-sensitive.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
@@ -128,7 +128,7 @@ describe("a GOD act that ends a holder ends the holding, with its entry (REQ-GOD
     expect((await entries(before, "revocation")).map((e) => [e.holder_id, e.approver_id])).toEqual([[x, U.stephen]]);
   }));
   it("each function that writes the end of an admission or of an agent account is known here", () => {
-    // a new writer must end the holding too: with its own entry, or inside a GOD act by the triggers of 0242
+    // a new writer must end the holding too: with its own entry, or inside a GOD act by the triggers of 0240
     const text = readFileSync(join(__dirname, "../supabase/schema.snapshot.sql"), "utf8"); const names = new Set<string>();
     for (const m of text.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\([\s\S]*?\n(?:AS )?\$function\$([\s\S]*?)\$function\$/g))
       if (/admitted_at\s*=\s*null/i.test(m[2].replace(/--.*$/gm, "")) || /update\s+(?:public\.)?service_identities\s+set[^;]*retired_at/i.test(m[2])) names.add(m[1]);
@@ -170,7 +170,14 @@ describe("an ended holding becomes live again only for a holder who can hold GOD
     await rpc("revoke_god", [x, U.stephen, rid()]);
     expect(await move(out, live.p_fields)).toMatch(NOT_ADMITTED); expect(await move(a, live.p_fields)).toMatch(RETIRED);
   }));
-  it("a grant by an act, the one insert that names a holder: refused for each of them", () => withRollback(db, async () => {
+  it("a move of an ended holding from a person who is not admitted to an admitted person, made live: applied, one grant", () => withRollback(db, async () => {
+    const out = await f.person("Person Out"); await rpc("grant_god", [out, U.stephen, rid()]); const [h] = await holdings(out);
+    await rpc("end_admission", [out, "why", U.stephen, rid()]); const x = await f.person("Person X"); const before = await head();
+    expect(await act("god_change", CODES, "god_holders", h.id, { p_fields: { user_id: x, ...live.p_fields } })).toMatchObject({ status: "applied" });   // the check reads the new holder
+    expect([await isGod(x), await isGod(out)]).toEqual([true, false]);
+    expect((await entries(before, "grant")).map((e) => [e.holder_id, e.subject_id])).toEqual([[x, h.id]]); expect(await entries(before, "revocation")).toEqual([]);
+  }));
+  it("a grant by an act: refused for each of them (a handover also adds a holding, for the outgoing owner: god02-outgoing-owner)", () => withRollback(db, async () => {
     const out = await f.person("Person Out"); await rpc("end_admission", [out, "why", U.stephen, rid()]);
     const a = await register("Agent A"); await rpc("retire_service_identity", [a, U.stephen, rid()]);
     expect(await refused(() => act("grant_god", ["god:not_owner", "god:session_only"], "users", out))).toMatch(NOT_ADMITTED);

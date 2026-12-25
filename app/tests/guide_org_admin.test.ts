@@ -68,6 +68,8 @@ describe("the guides on the override right (REQ-GOD-01, REQ-GOD-02, REQ-GOD-05, 
     ["- **Agents and service identities**", "The first grants the override right to the identity with a standing statement (`grant_god`; it names `god:not_owner` and `god:session_only`). The second hands the owner's role over to an admitted person (`hand_over_org_admin`; it names `god:not_owner` and `channel:approval_needs_session`)."],
     ["- **Granting the override right**", "Another holder can also grant and revoke by an override act, your own holding included;"],
     ["- **Granting the override right**", "A new admission does not give the right back."],
+    // until the code changes (god02-outgoing-owner)
+    ["- **Granting the override right**", "There is one exception now: when an override act hands the role over from an owner whose admission ended, that former owner gets an override right as a holder, and a new admission makes it valid."],
     ["- **The person who answers for an agent**", "No control changes or deletes them; only an override act on such a record can."],
     ["- **The person who answers for an agent**", "by an override act that names `god:not_answerable_changer` and `god:session_only`"],
     ["- **Direction tokens**", "It lasts at most 90 days, unless an override act sets that limit aside."],

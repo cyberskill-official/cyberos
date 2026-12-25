@@ -115,7 +115,7 @@ begin
 end $$;
 revoke all on function god_standing_statement(text) from public, anon, authenticated, service_role;
 
--- The body of the schema snapshot of migration 0242. The changes: the two warnings, and what a grant adds to the standing statement.
+-- The body of the schema snapshot of migration 0240. The changes: the two warnings, and what a grant adds to the standing statement.
 CREATE OR REPLACE FUNCTION public.god_statement(p_holder uuid, p_operation text, p_rule_codes text[], p_kind text, p_id text, p_sha256 text, p_args jsonb, p_directing uuid, p_unattended boolean, p_input jsonb)
  RETURNS text
  LANGUAGE plpgsql
@@ -146,7 +146,7 @@ begin
   end loop;
 
   v := v || E'\n' || '2. What will change' || E'\n' || op.effect || E'\n';
-  -- the warnings (REQ-GOD-04; 0243): god_act_risks decides them from this act. The statement is built again at the approval, so an act
+  -- the warnings (REQ-GOD-04; 0241): god_act_risks decides them from this act. The statement is built again at the approval, so an act
   -- whose risk changed after the proposal is stale
   if op.change = 'delete' then v_plan := god_delete_files(p_kind, p_id); v_deps := v_plan->'removed'; end if;
   v_risks := god_act_risks(p_operation, p_rule_codes, p_kind, p_id, p_args, v_deps);
@@ -160,7 +160,7 @@ begin
     v := v || 'Warning: this act deletes a part of the audit trail: override acts, direction tokens or entries of the request log. The override record keeps its own entries, each with its statement and fingerprints, but the deleted rows are gone. The way back is a restore from a backup made before this act.' || E'\n';
   end if;
   -- the grant to an agent: the words of the inputs on one line, quoted as a name is, so that they cannot make a line of the statement;
-  -- then what grant_god adds to them (REQ-GOD-03; 0243). A grant to a person has no standing statement, and an input with no words is
+  -- then what grant_god adds to them (REQ-GOD-03; 0241). A grant to a person has no standing statement, and an input with no words is
   -- refused by grant_god
   if p_operation = 'grant_god' and is_service_user(v_sid) and god_standing_words(p_args->>'p_standing_statement') is not null then
     v := v || 'The words of this grant''s standing statement: ' || god_quote(btrim(god_one_line(god_standing_words(p_args->>'p_standing_statement')))) || E'\n';
@@ -247,7 +247,7 @@ begin
   return v;
 end $function$;
 
--- The body of the schema snapshot of migration 0242. The change: the full standing statement is kept, and the answer gives it.
+-- The body of the schema snapshot of migration 0240. The change: the full standing statement is kept, and the answer gives it.
 CREATE OR REPLACE FUNCTION public.grant_god(p_user uuid, p_standing_statement text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql

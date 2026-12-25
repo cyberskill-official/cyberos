@@ -1,5 +1,5 @@
 // The warnings of a GOD act's statement (T-GOD03-06; REQ-GOD-03, REQ-GOD-04; AC-GOD-06, the statement part; baseline v0.11 R-78;
-// migration 0243). The database decides from the act itself if the act can lock the organization owner out and if it deletes a part of
+// migration 0241). The database decides from the act itself if the act can lock the organization owner out and if it deletes a part of
 // the audit trail. The standing statement of an agent's grant names the same two risks. A new operation or a new table that nobody
 // decided fails here. Security-sensitive.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";

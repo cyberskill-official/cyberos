@@ -32,7 +32,7 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
 }
 
 /** S grants GOD (REQ-GOD-01): to a person without a statement; to an agent or service identity with the standing statement S
- *  approves with the grant (REQ-GOD-03, the overload of migration 0147). The database adds GOD_STANDING_RISKS to it (migration 0243);
+ *  approves with the grant (REQ-GOD-03, the overload of migration 0147). The database adds GOD_STANDING_RISKS to it (migration 0241);
  *  the full text and its digest are returned and kept in the grant's entry. */
 export const grantGod = (db: SupabaseClient, a: { userId: string; standingStatement?: string; actorId: string; requestId: string }) =>
   call<{ status: "granted" | "unchanged"; user_id: string; holder_id?: string; standing_statement?: string; standing_statement_sha256?: string }>(db, "grant_god",
@@ -262,7 +262,7 @@ export const GOD_CODES = {
       clears: "The person the recovery names signs in, or the organization owner cancels the recovery." }] },
   token_created_fixed: { sentence: "The time when a direction token was made is never changed, also not by a GOD act.",
     clears: "Nobody: revoke the token, and make a new one." },
-  // the audit of SDD-GOD-02, GO-6 (migration 0242): the owner holds GOD with no standing statement, so nobody approved the act that an
+  // the audit of SDD-GOD-02, GO-6 (migration 0240): the owner holds GOD with no standing statement, so nobody approved the act that an
   // identity that runs unattended proposes as the owner. propose_god_act raises it; no GOD act sets it aside
   owner_identity_unattended: { sentence: "An agent or service identity that runs unattended proposes no GOD act while it is the organization owner: no person approved a standing statement for that.",
     clears: "The installation's operator starts the owner recovery. Or another current GOD holder first grants GOD to this identity with a standing statement, by a GOD act, and then hands the owner's role over to an admitted person, by a GOD act." },
@@ -306,7 +306,7 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
   "god:credential_expired",
   // revision v0.29 (DEC-429; T-GOD03-01)
   "god:token_created_fixed", "god:recovery_cancel_not_owner",
-  // the audit of SDD-GOD-02, GO-6 (migration 0242)
+  // the audit of SDD-GOD-02, GO-6 (migration 0240)
   "god:owner_identity_unattended"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The undo note of every rule code today: setting a rule aside lets one act through, and the act's result is a record like any

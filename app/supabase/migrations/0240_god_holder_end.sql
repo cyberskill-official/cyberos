@@ -12,7 +12,7 @@
 --    god:owner_identity_unattended (GO-6). Before, the act failed with an error of the database and no code. No GOD act sets the code aside.
 -- 5. god_holders_service_statement refuses a GOD change that makes an ended holding live again for a person who is not admitted or for an
 --    identity that is retired (the review of cf44f4e39, RG-4). Before, a later admission of that person gave GOD back.
--- Each body of items 2 to 5 is a copy of the body in the schema snapshot of migration 0241, with the change that the comment above it
+-- Each body of items 2 to 5 is a copy of the body in the schema snapshot of migration 0239, with the change that the comment above it
 -- names. No table changes and no stored row changes: a holding that is live now for a person who is not admitted stays as it is.
 
 -- Only a GOD change and a GOD delete come here. The functions that end a holder themselves (end_admission, retire_service_identity,
@@ -93,7 +93,7 @@ begin
     if v_moved and (select kind from users where id = new.user_id) = 'person' and not is_admitted(new.user_id) then
       raise exception 'ERR_UNPROCESSABLE: [god:holder_not_admitted] Only an admitted person is granted GOD. Detail: holder must be an admitted human user' using errcode = 'P0001';
     end if;
-    -- an ended holding becomes live again only for a holder to whom grant_god can grant GOD (0242; REQ-GOD-01). No act sets the two codes aside
+    -- an ended holding becomes live again only for a holder to whom grant_god can grant GOD (0240; REQ-GOD-01). No act sets the two codes aside
     if old.effective_to is not null and new.effective_to is null then
       if (select kind from users where id = new.user_id) = 'service' then
         if not exists (select 1 from service_identities i where i.user_id = new.user_id and i.retired_at is null) then
@@ -143,7 +143,7 @@ begin
     n := n + 1;
   end loop;
   if e.act_id is not null then
-    -- the act names its project. When a GOD act deleted the act's row, the entry's own subject gives the project (0242)
+    -- the act names its project. When a GOD act deleted the act's row, the entry's own subject gives the project (0240)
     select a.subject_project into v_project from god_acts a where a.id = e.act_id;
     if not found then v_project := god_subject_project(e.subject_kind, e.subject_id); end if;
     return v_project;
@@ -163,7 +163,7 @@ declare a god_acts; op record; v_result jsonb; v_seq bigint; v_granter uuid;
 begin
   update god_acts set state = 'applying', applying_txid = txid_current(), approved_by = p_approver where id = p_act returning * into a;
   perform set_config('cyberos.god_act', p_act::text, true);    -- the act applying in this transaction (god_set_aside reads it)
-  -- the granter first: the operation can delete the holder's own holding (0242)
+  -- the granter first: the operation can delete the holder's own holding (0240)
   select h.granted_by into v_granter from god_holders h where h.id::text = a.holder_ref;
   v_result := god_run_operation(a);
   select * into op from god_operations() o where o.name = a.operation;
@@ -212,7 +212,7 @@ AS $function$
     -- T-GOD03-01 (revision v0.29, DEC-429): the fixed time of a direction token, and the cancel of a pending owner recovery
     ('god:token_created_fixed'),
     ('god:recovery_cancel_not_owner'),
-    -- the audit of SDD-GOD-02, GO-6 (0242): no standing statement covers the role of an unattended owner
+    -- the audit of SDD-GOD-02, GO-6 (0240): no standing statement covers the role of an unattended owner
     ('god:owner_identity_unattended'),
     -- T-GOD02-04c: status-form codes that no declared operation answers, directly or through a function it calls (DEC-403)
     ('core:handover_used'),
@@ -312,7 +312,7 @@ begin
   elsif p_direction_token_sha256 is not null or p_session_id is not null then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a direction token goes with an act of an agent; a person approves their own act' using errcode = 'P0001';
   end if;
-  -- the owner's holding has no standing statement, so nobody approved this act (0242). Also when the identity has a grant of its
+  -- the owner's holding has no standing statement, so nobody approved this act (0240). Also when the identity has a grant of its
   -- own: it holds GOD as the owner then (god_holding_ref)
   if v_unattended and god_owner_holds(p_actor) then
     v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;   -- the first copy can have changed this state

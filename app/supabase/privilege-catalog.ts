@@ -532,10 +532,10 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the trigger function that writes the stale mark on a raiser's pending requests when the raiser stops passing the checks (DEC-248 clause 2); no EXECUTE beyond the owner" },
   { kind: "function", object: "public.approval_requests_close_by_god_act()", since: "0166",
     reason: "the trigger function: a decided GOD act closes its requests (ADR-019 point 3)" },
-  // 0242 (the audit of SDD-GOD-02, GO-1): the end of a holder inside a GOD change or a GOD delete ends the holding
-  { kind: "function", object: "public.end_god_holding(uuid)", since: "0242",
+  // 0240 (the audit of SDD-GOD-02, GO-1): the end of a holder inside a GOD change or a GOD delete ends the holding
+  { kind: "function", object: "public.end_god_holding(uuid)", since: "0240",
     reason: "ends one person's or identity's GOD holding with its revocation entry; the trigger function god_holder_ended calls it, only inside a GOD change or delete" },
-  { kind: "function", object: "public.god_holder_ended()", since: "0242",
+  { kind: "function", object: "public.god_holder_ended()", since: "0240",
     reason: "the trigger function of users and service_identities that ends the holding of a holder whose admission or identity ends" },
   // 0178 (T-GOD03-03): the rows that ADR-016 point 4 keeps out of a GOD change or delete. god_owner_record_kinds() went in 0178
   // 0179 (T-GOD03-03, the review fixes of 0178): god_direction_tokens_fixed replaces 0178's god_direction_tokens_created_fixed
