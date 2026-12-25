@@ -1,7 +1,8 @@
 -- T-GOD02-08 (the audit of SDD-GOD-02, findings GO-1, GO-2, GO-5 and GO-6; spec REQ-GOD-01, REQ-GOD-06, REQ-GOD-08, REQ-GOD-09;
 -- DEC-248 clauses 3 and 4).
--- 1. end_god_holding ends the GOD holding of one person or identity and writes its revocation entry (GO-1). Two triggers call it when a
---    GOD change ends an admission or retires an identity, and when a GOD delete removes an identity. Before, the holding stayed live, and
+-- 1. end_god_holding ends the GOD holding of one person or identity and writes its revocation entry (GO-1). Three triggers call it: when a
+--    GOD change ends an admission, when a GOD change retires an identity or gives its account to another user, and when a GOD delete
+--    removes an identity. Before, the holding stayed live, and
 --    a new admission gave GOD back with no grant.
 -- 2. god_entry_project gives the project of an act's entry also when a GOD act deleted the act's row (GO-2). Before, the members of the
 --    project did not read the entry any more.
@@ -9,7 +10,9 @@
 --    no granter.
 -- 4. propose_god_act refuses each act of an identity that runs unattended and is the organization owner, with the code
 --    god:owner_identity_unattended (GO-6). Before, the act failed with an error of the database and no code. No GOD act sets the code aside.
--- Each body of items 2 to 4 is a copy of the body in the schema snapshot of migration 0241, with the change that the comment above it
+-- 5. god_holders_service_statement refuses a GOD change that makes an ended holding live again for a person who is not admitted or for an
+--    identity that is retired (the review of cf44f4e39, RG-4). Before, a later admission of that person gave GOD back.
+-- Each body of items 2 to 5 is a copy of the body in the schema snapshot of migration 0241, with the change that the comment above it
 -- names. No table changes and no stored row changes: a holding that is live now for a person who is not admitted stays as it is.
 
 -- Only a GOD change and a GOD delete come here. The functions that end a holder themselves (end_admission, retire_service_identity,
@@ -45,6 +48,84 @@ create trigger service_identities_god_holding_ended after update of retired_at, 
   when (old.retired_at is null and (new.retired_at is not null or new.user_id is distinct from old.user_id)) execute function god_holder_ended();
 create trigger service_identities_god_holding_gone after delete on service_identities for each row
   when (old.retired_at is null) execute function god_holder_ended();
+
+-- The change: the check when an ended holding becomes live again.
+CREATE OR REPLACE FUNCTION public.god_holders_service_statement()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+declare v_act boolean := false; v_approver uuid; v_old_live boolean; v_new_live boolean; v_moved boolean; v_op text;
+begin
+  -- the delete of a live holding inside a GOD delete, as the act's subject or as a dependent of the holder's users row, is one
+  -- revocation entry (REQ-GOD-01, AC-GOD-01; 0192, the review of ea4d103c1, M-2). This branch runs after the delete.
+  if tg_op = 'DELETE' then
+    -- only inside an act: a statement outside one does not read god_acts, which the service role cannot read
+    if coalesce(current_setting('cyberos.god_act', true), '') <> '' then
+      select a.operation, god_entry_approver(null) into v_op, v_approver from god_acts a
+       where a.id = try_uuid(current_setting('cyberos.god_act', true)) and a.state = 'applying' and a.applying_txid = txid_current();
+    end if;
+    -- only a GOD delete deletes a holding, so the applying act is one (0197, the review of d3dad9ea0, M-1)
+    if v_op is not null and old.effective_to is null then
+      perform god_holding_entry('revocation', v_op, old.user_id, old.granted_by, v_approver, 'god_holders', old.id);
+    end if;
+    return old;
+  end if;
+  if tg_op = 'UPDATE' then
+    -- the applying act whose subject is this holding. No declared operation names a holding as its subject. A GOD delete does
+    -- not change its subject, and a GOD read writes nothing. Thus the act is a GOD change (0197, the review of d3dad9ea0, M-1).
+    -- Only inside an act: a statement outside one does not read god_acts.
+    if coalesce(current_setting('cyberos.god_act', true), '') <> '' then
+      select a.operation, god_entry_approver(null) into v_op, v_approver from god_acts a
+       where a.id = try_uuid(current_setting('cyberos.god_act', true)) and a.state = 'applying' and a.applying_txid = txid_current()
+         and a.subject_kind = 'god_holders' and a.subject_id = old.id::text;
+    end if;
+    v_act := v_op is not null;
+    v_moved := new.user_id is distinct from old.user_id;
+    -- a move, a new granter, and under a GOD change a start, an end or a moved start of the holding: each is a grant or a revocation
+    -- (reading 2; 0187, the review of fc59262e5, M-1)
+    if v_moved or new.granted_by is distinct from old.granted_by
+       or (v_act and (new.effective_to is distinct from old.effective_to or new.effective_from is distinct from old.effective_from)) then
+      if not god_set_aside('god:not_owner', 'god_holders', old.id) then
+        raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD.' using errcode = 'P0001';
+      end if;
+    end if;
+    if v_moved and (select kind from users where id = new.user_id) = 'person' and not is_admitted(new.user_id) then
+      raise exception 'ERR_UNPROCESSABLE: [god:holder_not_admitted] Only an admitted person is granted GOD. Detail: holder must be an admitted human user' using errcode = 'P0001';
+    end if;
+    -- an ended holding becomes live again only for a holder to whom grant_god can grant GOD (0242; REQ-GOD-01). No act sets the two codes aside
+    if old.effective_to is not null and new.effective_to is null then
+      if (select kind from users where id = new.user_id) = 'service' then
+        if not exists (select 1 from service_identities i where i.user_id = new.user_id and i.retired_at is null) then
+          raise exception 'ERR_UNPROCESSABLE: [god:identity_retired] This agent or service identity is retired: it is not granted GOD, and no direction token is made for it. Detail: this service identity is retired' using errcode = 'P0001';
+        end if;
+      elsif not is_admitted(new.user_id) then
+        raise exception 'ERR_UNPROCESSABLE: [god:holder_not_admitted] Only an admitted person is granted GOD. Detail: holder must be an admitted human user' using errcode = 'P0001';
+      end if;
+    end if;
+    -- the granter of an identity's holding approved its standing statement (plan §24a, AC-GOD-04; 0187, the review of fc59262e5, M-2)
+    if new.granted_by is distinct from old.granted_by and (select kind from users where id = new.user_id) = 'service' then
+      raise exception 'ERR_UNPROCESSABLE: [god:standing_statement_missing] A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it. Detail: the granter of an identity''s holding is the person who approved its statement, and it does not change' using errcode = 'P0001';
+    end if;
+  end if;
+  if (select kind from users where id = new.user_id) = 'service'
+     and (new.standing_statement is null
+          or (tg_op = 'UPDATE' and (new.user_id is distinct from old.user_id or new.standing_statement is distinct from old.standing_statement
+                                    or new.standing_statement_sha256 is distinct from old.standing_statement_sha256))) then
+    raise exception 'ERR_UNPROCESSABLE: [god:standing_statement_missing] A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.' using errcode = 'P0001';
+  end if;
+  -- the grant and the revocation that a GOD change makes, each one entry (REQ-GOD-01, AC-GOD-01; M-1)
+  if v_act then
+    v_old_live := old.effective_to is null; v_new_live := new.effective_to is null;
+    if v_old_live and (not v_new_live or v_moved) then
+      perform god_holding_entry('revocation', v_op, old.user_id, old.granted_by, v_approver, 'god_holders', old.id);
+    end if;
+    if v_new_live and (not v_old_live or v_moved) then
+      perform god_holding_entry('grant', v_op, new.user_id, new.granted_by, v_approver, 'god_holders', new.id);
+    end if;
+  end if;
+  return new;
+end $function$;
 
 -- The change: the project of an entry whose act's row is gone.
 CREATE OR REPLACE FUNCTION public.god_entry_project(r god_record)

@@ -61,14 +61,15 @@ describe("the guides on the override right (REQ-GOD-01, REQ-GOD-02, REQ-GOD-05, 
   it.each([
     ['- The "Owner recovery" section', "The recovery ends the override right of each other holder, the former owner included."],
     ["- **Agents and service identities**", "It is not admitted and is not the organization owner, unless an override act makes it so."],
-    ["- **Agents and service identities**", "A holder of the override right can do the same by an override act that sets aside `god:not_owner`."],
+    ["- **Agents and service identities**", "An act that registers an identity or rotates a credential names `god:not_owner` and `channel:approval_needs_session`. An act that retires an identity that holds the override right names these two and `core:not_owner`."],
     ["- **Agents and service identities**", "An identity that runs unattended proposes no override act while it is the organization owner, because no person approved a standing statement for that (`god:owner_identity_unattended`)."],
+    ["- **Agents and service identities**", "The first grants the override right to the identity with a standing statement (`grant_god`; it names `god:not_owner` and `god:session_only`). The second hands the owner's role over to an admitted person (`hand_over_org_admin`; it names `god:not_owner` and `channel:approval_needs_session`)."],
     ["- **Granting the override right**", "Another holder can also grant and revoke by an override act, your own holding included;"],
     ["- **Granting the override right**", "A new admission does not give the right back."],
     ["- **The person who answers for an agent**", "No control changes or deletes them; only an override act on such a record can."],
-    ["- **The person who answers for an agent**", "by an override act that sets aside `god:not_answerable_changer`"],
+    ["- **The person who answers for an agent**", "by an override act that names `god:not_answerable_changer` and `god:session_only`"],
     ["- **Direction tokens**", "It lasts at most 90 days, unless an override act sets that limit aside."],
-    ["- **Correcting an override record entry**", "by an override act that sets aside `god:not_corrector`"],
+    ["- **Correcting an override record entry**", "by an override act that names `god:not_corrector` and `god:session_only`"],
     ["**GOD (C-32)**", "No act changes the entitlement or cancels a pending owner recovery."],
   ])("%s: %s", (start, sentence) => expect(bullet(start)).toContain(sentence));
   it("the rules before revision v0.29 are gone", () => {

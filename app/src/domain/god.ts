@@ -107,7 +107,7 @@ export const GOD_CODES = {
     clears: "The organization owner, on the Organization screen; or a GOD act that names this rule.",
     // the org_admins trigger owner_never_service: an identity is not S (DEC-370 B1; T-GOD02-04a)
     also: [{ sentence: "An agent or service identity is never the organization owner.",
-      clears: "Nobody: the organization owner is a person; the owner hands the role over to an admitted person." },
+      clears: "Nobody under the rules: the owner hands the role over to an admitted person. Or a GOD act that names this rule." },
     // who is S: the refusals T-GOD02-02's row names (revision v0.26.3, DEC-370 B1 and B3; T-GOD02-04a review round 1, H3)
     { sentence: "Only the organization owner hands over the organization owner's role.",
       clears: "The organization owner, on the Organization screen." },
@@ -125,7 +125,7 @@ export const GOD_CODES = {
     { sentence: "The first-owner step is closed once an organization owner exists or has existed.",
       clears: "Nobody: the first owner is set once; the organization owner hands the role over on the Organization screen." },
     { sentence: "A person never becomes an agent or service identity, nor an identity a person.",
-      clears: "Nobody: register a new agent or service identity, or admit the person." },
+      clears: "Nobody under the rules: register a new agent or service identity, or admit the person. Or a GOD act that names this rule." },
     // who is or becomes S in a status-form refusal, answered as `cause` (DEC-403; T-GOD02-04c; GOD_NOT_OWNER_CAUSES)
     { sentence: "An owner recovery is not started for the current organization owner's address.",
       clears: "Nobody: the current owner signs in, or names another address." },
@@ -264,7 +264,7 @@ export const GOD_CODES = {
   // the audit of SDD-GOD-02, GO-6 (migration 0242): the owner holds GOD with no standing statement, so nobody approved the act that an
   // identity that runs unattended proposes as the owner. propose_god_act raises it; no GOD act sets it aside
   owner_identity_unattended: { sentence: "An agent or service identity that runs unattended proposes no GOD act while it is the organization owner: no person approved a standing statement for that.",
-    clears: "Another current GOD holder makes a person the organization owner by a GOD act; or the installation's operator starts the owner recovery." },
+    clears: "The installation's operator starts the owner recovery. Or another current GOD holder first grants GOD to this identity with a standing statement, by a GOD act, and then hands the owner's role over to an admitted person, by a GOD act." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
