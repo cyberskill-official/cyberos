@@ -160,6 +160,11 @@ describe("the database: what a client request can reach", () => {
     expect(withoutComments("$\u00e9$/*$\u00e9$ a")).toBe("$\u00e9$/*$\u00e9$ a");
     expect(await after(fn("perform $\u00e9$/*$\u00e9$; truncate storage.objects;"))).toEqual(["public.probe() is open to a client role: its text names the schema storage"]);
   });
+  it("a quoted name with a special character is found after a double quote in a string, and a call after two dots is a call (review of 3398d8230, L-7)", async () => {
+    const special = `${hidden} create view inside."lo-ok" as select inside.empty_it() is null as x;`;
+    expect(await after(`${special} ${fn(`perform replace('a', '"', ''); perform x from inside."lo-ok"; perform replace('a', '"', '');`, "security definer")}`)).toEqual(at("inside.lo-ok"));
+    expect(await after(`${hidden.replace("returns void", "returns int").replace("end $f$", "return 1; end $f$")} ${fn("for i in 1..inside.empty_it() loop null; end loop;")}`)).toEqual(at("public.probe()"));
+  });
   it("the default of an argument is followed, also of a routine that a client's routine calls", async () => {
     const head = hidden.replaceAll("returns void", "returns int").replace("end $f$", "return 1; end $f$");
     expect(await after(`${head} create function public.probe(a int default inside.empty_it()) returns void language sql as 'select 1'; grant execute on function public.probe(int) to anon;`)).toEqual(at("public.probe(integer)"));
@@ -176,6 +181,7 @@ describe("the database: what a client request can reach", () => {
     expect(await after(`${hidden} ${go} create table public.probe_t (id int) partition by list (id); ${quiet} create table inside.part partition of public.probe_t default; ${trigger("inside.part")}`)).toEqual(at("inside.on_write()"));
     expect(await after(`${hidden} ${go} create table public.probe_t (id int); ${quiet} create table inside.heir () inherits (public.probe_t); ${trigger("inside.heir")}`)).toEqual(at("inside.on_write()"));
     expect(await after(`${hidden} ${seen} create table public.probe_t (id int); ${quiet} create index on public.probe_t (inside.look(id)); grant insert on public.probe_t to anon;`)).toEqual(at("inside.look(integer)"));
+    expect(await after(`${hidden} ${seen} create table public.probe_t (id int) partition by list (inside.look(id)); ${quiet} grant insert on public.probe_t to anon;`)).toEqual(at("inside.look(integer)"));
   });
   it("a routine of each type that is called as a field is followed", async () => {
     expect(await after(`${hidden} create table inside.q (id int); create function inside.go(anyelement) returns int language plpgsql as $f$ begin perform inside.empty_it(); return 1; end $f$;

@@ -189,9 +189,11 @@ export function withoutComments(text) {
   return out;
 }
 
-const PLAIN = "[A-Za-z_\\u0080-\\uffff][\\w$\\u0080-\\uffff]*", ID = `(?:"(?:[^"]|"")+"|${PLAIN})`;
-/** The matches with quoted names, and those with plain names only: a double quote inside a string hides the text up to the next one. */
-const scan = (text, form) => [ID, PLAIN].flatMap((id) => [...text.matchAll(new RegExp(form(id), "g"))]);
+const ID = `(?:"(?:[^"]|"")+"|(?<![\\w$\\u0080-\\uffff])[A-Za-z_\\u0080-\\uffff][\\w$\\u0080-\\uffff]*)`;
+/** The matches from each position of the text, so that they can overlap. A double quote inside a string then hides no name. */
+const scan = (text, form) => [...text.matchAll(new RegExp(`(?=${form})`, "g"))];
+/** A name, with its schema or not, before a parenthesis. A name after one dot is the second part; two dots are a range (1..f()). */
+const CALL = `(?<!(?<!\\.)\\.\\s*)(${ID})(?:\\s*\\.\\s*(${ID}))?\\s*\\(`;
 /** The name that PostgreSQL looks for: a quoted name as it is, another name in lower case. */
 const nameOf = (id) => (id.startsWith('"') ? id.slice(1, -1).replaceAll('""', '"') : id.toLowerCase());
 const wordsOf = (text) => new Set(text.toLowerCase().match(/[a-z_][a-z0-9_$]*/g) ?? []);
@@ -283,13 +285,13 @@ export async function databaseExposure(db, configSchemas, searchPath = []) {
     if (reason) { found.set(r.object, `${r.object}${via ? ` (through ${via})` : ""} is open to a client role: ${reason}`); continue; }
     const text = textOf(r), words = wordsOf(text), accepted = REVIEWED_ROUTINES[r.object]?.calls ?? [];
     // a call: a name before a parenthesis. A name with its schema is only the routine of that schema
-    for (const [, first, second] of scan(text, (id) => `(${id})(?:\\s*\\.\\s*(${id}))?\\s*\\(`)) {
+    for (const [, first, second] of scan(text, CALL)) {
       const [schema, name] = second ? [nameOf(first), nameOf(second)] : [null, nameOf(first)];
       if (schema && accepted.includes(schema)) continue;
       for (const f of routinesOf.get(name) ?? []) if (!schema || f.schema === schema) add("routine", f.oid, r.object);
     }
     for (const t of routineTiesOf.get(oid) ?? []) add(t.kind, t.oid, r.object);
-    const ids = new Set(scan(text, (id) => id).map((m) => nameOf(m[0])));
+    const ids = new Set(scan(text, `(${ID})`).map((m) => nameOf(m[1])));
     const write = ["insert", "update", "delete", "merge"].some((w) => words.has(w));
     for (const id of ids) {
       for (const t of relationsOf.get(id) ?? []) add("relation", t.oid, r.object, write);
