@@ -161,11 +161,11 @@ revoke execute on function note_field(text) from public, anon, authenticated, se
 
 -- the shape of a note's fields, one definition for write_note and edit_note; notes.ts gives the same limits to the screens
 -- true when a text has a character that can hide a part of it on a screen: a control character (not the tab and not the end of a line),
--- a direction character, or a tag character (it carries text that no screen shows). A person decides from the preview, so a write and an edit refuse such a text, and the preview flags a
+-- the line separator U+2028, the paragraph separator U+2029, a direction character, or a tag character (it carries text that no screen shows). A person decides from the preview, so a write and an edit refuse such a text, and the preview flags a
 -- stored one (noteText.ts HIDING, tested equal). A stored note with such a character stays readable, and an edit removes it.
 create function note_hides(p_text text) returns boolean
 language sql immutable set search_path = public as $$
-  select coalesce(p_text ~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\U000E0000-\U000E007F]', false)
+  select coalesce(p_text ~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u2028-\u202E\u2066-\u2069\U000E0000-\U000E007F]', false)
 $$;
 revoke execute on function note_hides(text) from public, anon, authenticated, service_role;
 create function note_shape_check(p_module text, p_module_version text, p_place text, p_problem text, p_proposal text, p_evidence text) returns void

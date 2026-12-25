@@ -12264,7 +12264,7 @@ CREATE OR REPLACE FUNCTION public.note_hides(p_text text)
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
-  select coalesce(p_text ~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\U000E0000-\U000E007F]', false)
+  select coalesce(p_text ~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u2028-\u202E\u2066-\u2069\U000E0000-\U000E007F]', false)
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_hides(p_text text)
 

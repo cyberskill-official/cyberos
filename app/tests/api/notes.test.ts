@@ -519,7 +519,7 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
     // the application and the database have one list: each character, but not the halves of a two-part character
     const own = Array.from({ length: 0x10ffff }, (_, i) => i + 1).filter((i) => (i < 0xd800 || i > 0xdfff) && hidingCharacters(String.fromCodePoint(i)).length > 0);
     expect((await q<{ i: number }>(`select i from generate_series(1, 1114111) i where i not between 55296 and 57343 and note_hides(chr(i)) order by i`)).map((x) => x.i)).toEqual(own);
-    expect(own).toEqual(expect.arrayContaining([0x08, 0x1b, 0x7f, 0x9b, 0x202e, 0x2066, 0xe0041, 0xe007f])); for (const c of [0x09, 0x0a, 0x0d, 0x20, 0xa0, 0x61c, 0x200b, 0x200e, 0x2028, 0xe0080]) expect([c, own.includes(c)]).toEqual([c, c === 0x0d]);
+    expect(own).toEqual(expect.arrayContaining([0x08, 0x1b, 0x7f, 0x9b, 0x2028, 0x2029, 0x202e, 0x2066, 0xe0041, 0xe007f])); for (const c of [0x09, 0x0a, 0x0d, 0x20, 0xa0, 0x61c, 0x200b, 0x200e, 0x2027, 0x202f, 0xe0080]) expect([c, own.includes(c)]).toEqual([c, c === 0x0d]);
     // the list of cases of the kit: its preview and this one refuse the same characters
     expect(hidingCases.length).toBeGreaterThan(20);
     for (const c of hidingCases) {

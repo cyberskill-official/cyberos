@@ -46,10 +46,10 @@ export type NotePreview = { notes: { id: string; content_sha256: string; state: 
 export type NoteSend = { status: "sent" | "unchanged"; notes: Pick<Note, "id" | "state" | "sent_at" | "sent_by_name" | "sent_channel">[]; title: string; text: string;
   text_sha256: string; issue_url: string | null; no_issue: "no_origin" | "too_long" | null; file_name: string };
 
-/** The characters that can hide a part of a text on a screen: each control character (not the tab and not the end of a line) and each
- *  direction character, and each tag character, which carries text that no screen shows. The flags of some regions (Scotland) use tag
+/** The characters that can hide a part of a text on a screen: each control character (not the tab and not the end of a line), the line
+ *  separator U+2028 and the paragraph separator U+2029 (nobody types them, and a screen can show nothing for them), each direction character, and each tag character, which carries text that no screen shows. The flags of some regions (Scotland) use tag
  *  characters, so they are refused too. The marks of right-to-left languages hide nothing and are permitted (note_hides, tested equal; the kit's sdd_note.py refuses the same). A write and an edit refuse them. */
-const HIDING: readonly (readonly [number, number])[] = [[0x0, 0x8], [0xb, 0x1f], [0x7f, 0x9f], [0x202a, 0x202e], [0x2066, 0x2069], [0xe0000, 0xe007f]];
+const HIDING: readonly (readonly [number, number])[] = [[0x0, 0x8], [0xb, 0x1f], [0x7f, 0x9f], [0x2028, 0x202e], [0x2066, 0x2069], [0xe0000, 0xe007f]];
 const hides = (c: string): boolean => { const n = c.codePointAt(0)!; return HIDING.some(([from, to]) => n >= from && n <= to); };
 const codePoint = (c: string) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
 /** The names of these characters in a text, each one time, for example U+202E. */
@@ -60,7 +60,8 @@ export const withoutHiding = (text: string): string => [...text].map((c) => (hid
 /** The permitted characters that draw nothing: the default-ignorable characters of Unicode that HIDING does not have, and the annotation
  *  characters. An emoji and the text of some languages need them, so a note can hold them and the sent text keeps them. The ranges are
  *  written here, because JavaScript, SQL and Python can have different versions of Unicode (note_lines, tested equal; the kit's
- *  sdd_note.py has the same, note_unseen_cases.json). U+2028 and U+2029 are white space (SPACES). */
+ *  sdd_note.py has the same, note_unseen_cases.json). A note cannot hold U+2028 and U+2029 (HIDING). In a project
+ *  file they are white space (SPACES). */
 const UNSEEN: readonly (readonly [number, number])[] = [[0xad, 0xad], [0x34f, 0x34f], [0x61c, 0x61c], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180f], [0x200b, 0x200f],
   [0x2060, 0x2065], [0x206a, 0x206f], [0x3164, 0x3164], [0xfe00, 0xfe0f], [0xfeff, 0xfeff], [0xffa0, 0xffa0], [0xfff0, 0xfffb], [0x1bca0, 0x1bca3], [0x1d173, 0x1d17a], [0xe0080, 0xe0fff]];
 const UNSEEN_CLASS = new RegExp(`[${UNSEEN.map(([from, to]) => `\\u{${from.toString(16)}}-\\u{${to.toString(16)}}`).join("")}]`, "gu");
