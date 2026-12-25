@@ -446,7 +446,7 @@ CREATE TABLE public.decisions (
   verdict text NOT NULL,
   subject_sha256 text NOT NULL,
   actor_id uuid NOT NULL,
-  decided_at timestamp with time zone DEFAULT now() NOT NULL,
+  decided_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
   request_id uuid NOT NULL,
   override_id uuid,
   submission_id uuid,
@@ -1789,7 +1789,7 @@ CREATE TABLE public.profile_enablements (
   conditions text,
   conditions_sha256 text,
   actor_id uuid NOT NULL,
-  decided_at timestamp with time zone DEFAULT now() NOT NULL,
+  decided_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
   request_id uuid NOT NULL,
   CONSTRAINT profile_enablements_check CHECK (((NOT enabled) OR ((conditions IS NOT NULL) AND (conditions_sha256 IS NOT NULL)))),
   CONSTRAINT profile_enablements_conditions_sha256_check CHECK ((conditions_sha256 ~ '^[0-9a-f]{64}$'::text)),
@@ -1966,7 +1966,7 @@ CREATE TABLE public.proofs (
   verdict text NOT NULL,
   notes text,
   assessed_by uuid NOT NULL,
-  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
   seq bigint DEFAULT nextval('proofs_seq_seq'::regclass) NOT NULL,
   CONSTRAINT proofs_verdict_check CHECK ((verdict = ANY (ARRAY['pass'::text, 'fail'::text]))),
   CONSTRAINT proofs_assessed_by_fkey FOREIGN KEY (assessed_by) REFERENCES users(id),
@@ -2023,7 +2023,7 @@ CREATE TABLE public.provider_key_events (
   actor_id uuid,
   event text NOT NULL,
   cause text,
-  at timestamp with time zone DEFAULT now() NOT NULL,
+  at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
   request_id uuid,
   CONSTRAINT provider_key_events_cause_check CHECK ((cause = ANY (ARRAY['removed_by_owner'::text, 'withdrawn'::text, 'admission_ended'::text, 'removed_by_s'::text, 'restored'::text, 'kek_unavailable'::text]))),
   CONSTRAINT provider_key_events_event_check CHECK ((event = ANY (ARRAY['saved'::text, 'replaced'::text, 'removed'::text, 'marked_invalid'::text]))),
@@ -15292,6 +15292,7 @@ begin
     v_resp := jsonb_build_object('status', 'none', 'state', 'none');
   else
     perform drop_provider_keys(array[v_id], p_cause, p_actor, p_request_id);
+    select max(e.at) into v_at from provider_key_events e where e.request_id = p_request_id and e.event = 'removed';   -- 0265
     v_resp := jsonb_build_object('status', 'removed', 'state', 'removed', 'removed_at', v_at);
   end if;
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'remove_provider_key', p_actor, v_resp);
@@ -17176,6 +17177,7 @@ begin
   end if;
   select id into v_old from provider_keys where profile_id = p_profile and owner_kind = p_owner_kind and owner_user is not distinct from v_owner;
   delete from provider_keys where id = v_old;   -- a replacement: the old row goes in the same transaction (ADR-010 point 1)
+  v_at := clock_timestamp();   -- after each lock, the lock of the old row included (0265)
   insert into provider_keys (id, profile_id, owner_kind, owner_user, provider, state, ciphertext, nonce, kek_version, saved_at, saved_by)
     values (p_key_id, p_profile, p_owner_kind, v_owner, v_provider, 'saved', p_ciphertext, p_nonce, p_kek_version, v_at, p_actor);
   insert into provider_key_events (profile_id, owner_kind, owner_user, actor_id, event, request_id, at)

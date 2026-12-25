@@ -51,4 +51,21 @@ select state_gaps_patch('inference_job_view(uuid, uuid)', $a$  select count(*), 
   end if;
   select count(*), max(last_seen_at) into v_devices, v_seen from devices$a$);
 
+-- L-6: "newest" is read from a time, and the writer waits for a lock first. now() is the start of the transaction, so a writer that waited
+-- wrote an older time than the writer before it. clock_timestamp() is read at the insert, after the lock. installation_decisions has it
+-- since DB1-5. profile_enablements is the same class: profile_catalog_view reads its newest row.
+alter table provider_key_events alter column at set default clock_timestamp();
+alter table decisions alter column decided_at set default clock_timestamp();
+alter table proofs alter column created_at set default clock_timestamp();
+alter table profile_enablements alter column decided_at set default clock_timestamp();
+-- the time that the answer gives is the time of the event
+select state_gaps_patch('save_provider_key(uuid, uuid, text, text, text, integer, uuid, uuid, text)', $a$ -- a replacement: the old row goes in the same transaction (ADR-010 point 1)
+$a$, $a$ -- a replacement: the old row goes in the same transaction (ADR-010 point 1)
+  v_at := clock_timestamp();   -- after each lock, the lock of the old row included (0265)
+$a$);
+select state_gaps_patch('remove_provider_key(uuid, text, uuid, text, uuid, uuid, text)', $a$    perform drop_provider_keys(array[v_id], p_cause, p_actor, p_request_id);
+$a$, $a$    perform drop_provider_keys(array[v_id], p_cause, p_actor, p_request_id);
+    select max(e.at) into v_at from provider_key_events e where e.request_id = p_request_id and e.event = 'removed';   -- 0265
+$a$);
+
 drop function state_gaps_patch(text, text, text, integer);
