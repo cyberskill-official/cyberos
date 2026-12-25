@@ -1,8 +1,8 @@
 // Installation configuration (T-DIST01-01; spec §18 REQ-DIST-05, REQ-DIST-08; ADR-009 points 2 and 5) — the ONE place the
-// application reads an organization's values: application origin, sign-in domain, organization name, first owner's email,
-// the Supabase origin the browser connects to, and the two keys of Supabase. There are no defaults: a missing or malformed value is refused with an
-// InstallationConfigError naming its variable (never echoing the value), so nothing silently falls back to another
-// organization's value. The installer (T-DIST01-04) asks for, verifies and sets these; the operator guide lists them.
+// application reads an organization's values. They are the application origin, the sign-in domain, the organization name, the first
+// owner's email, the Supabase origin the browser connects to, and the two keys of Supabase. There are no defaults. A missing or
+// malformed value is refused with an InstallationConfigError. The error names the variable and never gives the value. So nothing
+// silently falls back to another organization's value. The installer (T-DIST01-04) asks for, verifies and sets these; the operator guide lists them.
 // Server-side reads: the values come from the hosting environment at request time (process.env by default).
 
 type Env = Record<string, string | undefined>;
@@ -131,8 +131,8 @@ export const supabaseAnonKey = (env: Env = process.env): string => supabaseKey(e
 /** SUPABASE_SERVICE_ROLE_KEY — required, server-only; the transitions use it, and it signs the marker of the last use of a session. */
 export const serviceRoleKey = (env: Env = process.env): string => supabaseKey(env, "serviceRoleKey");
 
-/** The values that every request needs, checked in one place: the middleware refuses the first missing or malformed one by name,
- *  also before a person signs in. The other values have a named state where they are used (sign-in, the organization's name). */
+/** The check of the values that every request needs. The middleware refuses the first missing or malformed one by name, also before a
+ *  person signs in. Each other value has a named state where it is used (the sign-in, the organization's name). */
 export function requestConfig(env: Env = process.env): void {
   supabaseOrigin(env); supabaseAnonKey(env); serviceRoleKey(env); configuredAppOrigin(env);
 }

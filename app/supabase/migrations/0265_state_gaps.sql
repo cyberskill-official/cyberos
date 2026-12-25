@@ -1,8 +1,8 @@
--- CyberOS SDD - schema v0, part 265: the gaps of the state audit of 2026-12-26 (REC state-audit-five-gaps, findings L-4 to L-7 and L-9;
+-- CyberOS SDD - schema v0, part 265: the gaps of the state audit of 2026-12-26 (sdd/records/audit-2026-12-26-state-gaps.md, findings L-4 to L-7 and L-9;
 -- DEC-248 clauses 1 to 4). It depends on 0241 and 0257. The number is provisional: it is taken as the next free one at merge.
 --
--- patch    The bodies change by patch, so that a change of another part to the same function stays. Each anchor must be found exactly
---          the number of times that its row states, or the migration stops and changes nothing.
+-- patch    The bodies change by patch, so that a change of another part to the same function stays. Each row states
+--          how many times its anchor is in the body. When the number differs, the migration stops and changes nothing.
 --
 -- Rollback: this part is forward-only. To undo it, a later part patches the bodies back and drops what this part adds.
 
@@ -20,8 +20,7 @@ revoke execute on function state_gaps_patch(text, text, text, integer) from publ
 create function pairing_code_open(c pairing_codes) returns boolean language sql stable set search_path = public as $$
   select c.used_at is null and c.expires_at > now()
 $$;
-revoke execute on function pairing_code_open(pairing_codes) from public, anon, authenticated;
-grant execute on function pairing_code_open(pairing_codes) to service_role;
+revoke execute on function pairing_code_open(pairing_codes) from public, anon, authenticated, service_role;
 
 -- the page My workstation asks this, and does not compare the times itself
 create function has_open_pairing_code(p_user uuid) returns boolean language sql stable security definer set search_path = public as $$
@@ -53,10 +52,10 @@ select state_gaps_patch('inference_job_view(uuid, uuid)', $a$  select count(*), 
 
 -- L-6: "newest" is read from a time, and the writer waits for a lock first. now() is the start of the transaction, so a writer that waited
 -- wrote an older time than the writer before it. clock_timestamp() is read at the insert, after the lock. installation_decisions has it
--- since DB1-5. profile_enablements is the same class: profile_catalog_view reads its newest row.
+-- since DB1-5. profile_enablements is the same class: profile_catalog_view reads its newest row. proofs.created_at keeps now(). The newest
+-- proof is read by proofs.seq, and counted_proof compares created_at with the times of the evidence reviewers, which come from now() too.
 alter table provider_key_events alter column at set default clock_timestamp();
 alter table decisions alter column decided_at set default clock_timestamp();
-alter table proofs alter column created_at set default clock_timestamp();
 alter table profile_enablements alter column decided_at set default clock_timestamp();
 -- the time that the answer gives is the time of the event
 select state_gaps_patch('save_provider_key(uuid, uuid, text, text, text, integer, uuid, uuid, text)', $a$ -- a replacement: the old row goes in the same transaction (ADR-010 point 1)
@@ -69,7 +68,8 @@ $a$, $a$    perform drop_provider_keys(array[v_id], p_cause, p_actor, p_request_
 $a$);
 
 -- L-7: a state and the columns that belong to it agree. One constraint for each table, as work_items_held and god_acts_decided. A row of an
--- old form gets the value that its own record gives, and no value is made up.
+-- old form gets the value that its own record gives, and no value is made up. Each constraint is valid, because a restore writes each row
+-- again and PostgreSQL checks also a NOT VALID constraint then. So a constraint accepts the empty value of a row that has no record of it.
 -- a job that expires has its end time, as each other job that ended after it waited
 select state_gaps_patch('expire_jobs()', $a$set status = 'expired',
 $a$, $a$set status = 'expired', completed_at = now(),
@@ -88,8 +88,8 @@ alter table inference_jobs add constraint inference_jobs_state_columns check (
   and case when status in ('completed', 'expired', 'failed') then completed_at is not null
            when status = 'refused' then true   -- empty: refused at its creation, so created_at is the time
            else completed_at is null end);
--- NOT VALID: a retraction before 0085 that is in no log keeps an empty time ("not recorded"), and no value is made up for it
-alter table assumptions add constraint assumptions_retracted check ((status = 'retracted') = (retracted_at is not null)) not valid;
+-- a retraction before 0085 that is in no log keeps an empty time ("not recorded"). set_assumption_status writes the time of a new one
+alter table assumptions add constraint assumptions_retracted check (retracted_at is null or status = 'retracted');
 alter table object_uploads add constraint object_uploads_bound check ((status = 'bound') = (bound_at is not null));
 alter table proposals add constraint proposals_applied check ((status = 'applied') = (applied_version is not null));
 alter table lessons add constraint lessons_adopted check ((status = 'adopted-in-revision') = (adopted_in is not null));
@@ -97,13 +97,17 @@ alter table work_items add constraint work_items_closed check ((state in ('done'
 alter table device_attestations add constraint device_attestations_revoked check ((revoked_at is null) = (revoked_by is null));
 
 -- L-9: a paired workstation names who revoked it, as an attestation and a paired credential do: the person, or the actor of the end of the
--- admission. A row from before this part takes the actor from the log of revoke_device. A row with no such entry keeps an empty value ("not
--- recorded"), so the constraint is NOT VALID.
+-- admission. A row from before this part takes the actor from the log: the entry of revoke_device, or the entry of end_admission of the same
+-- time. A row with no such entry keeps an empty value ("not recorded"). revoke_device and end_admission write the person of a new one.
 alter table devices add column revoked_by uuid references users(id);
-update devices d set revoked_by = (select l.actor_id from request_log l where l.operation = 'revoke_device' and l.response ->> 'device_id' = d.id::text
-                                     and l.response ->> 'status' = 'revoked' order by l.created_at limit 1)
+update devices d set revoked_by = coalesce(
+         (select l.actor_id from request_log l where l.operation = 'revoke_device' and l.response ->> 'device_id' = d.id::text
+             and l.response ->> 'status' = 'revoked' order by l.created_at limit 1),
+         -- the end of the admission: its log entry has the time of its transaction, as the row has
+         (select l.actor_id from request_log l where l.operation = 'end_admission' and l.response ->> 'user_id' = d.user_id::text
+             and l.response ->> 'status' = 'ended' and l.created_at = d.revoked_at limit 1))
  where d.revoked_at is not null;
-alter table devices add constraint devices_revoked check ((revoked_at is null) = (revoked_by is null)) not valid;
+alter table devices add constraint devices_revoked check (revoked_by is null or revoked_at is not null);
 select state_gaps_patch('revoke_device(uuid, uuid, uuid)', 'update devices set revoked_at = now() where id = p_device', 'update devices set revoked_at = now(), revoked_by = p_actor where id = p_device');
 select state_gaps_patch('end_admission(uuid, text, uuid, uuid, text)', 'update devices set revoked_at = now() where user_id = p_user', 'update devices set revoked_at = now(), revoked_by = p_actor where user_id = p_user');
 

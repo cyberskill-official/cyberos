@@ -325,7 +325,7 @@ describe("an event of a key carries the time after the wait (state audit L-6)", 
   it("each table whose newest row decides something takes the time of the insert", async () => {
     const d = (await db.query<{ c: string; d: string }>(`select a.adrelid::regclass || '.' || t.attname as c, pg_get_expr(adbin, adrelid) as d from pg_attrdef a
       join pg_attribute t on t.attrelid = a.adrelid and t.attnum = a.adnum
-      where (a.adrelid::regclass::text, t.attname) in (('provider_key_events', 'at'), ('decisions', 'decided_at'), ('proofs', 'created_at'), ('profile_enablements', 'decided_at')) order by 1`)).rows;
-    expect(d).toEqual(["decisions.decided_at", "profile_enablements.decided_at", "proofs.created_at", "provider_key_events.at"].map((c) => ({ c, d: "clock_timestamp()" })));
+      where (a.adrelid::regclass::text, t.attname) in (('provider_key_events', 'at'), ('decisions', 'decided_at'), ('profile_enablements', 'decided_at')) order by 1`)).rows;
+    expect(d).toEqual(["decisions.decided_at", "profile_enablements.decided_at", "provider_key_events.at"].map((c) => ({ c, d: "clock_timestamp()" })));
   });
 });

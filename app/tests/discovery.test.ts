@@ -123,8 +123,7 @@ describe("0085 backfill of retracted_at (pr315 nit)", () => {
   it("takes the first retraction since the last confirmation, as set_assumption_status keeps it", async () => {
     const sql = readFileSync(new URL("../supabase/migrations/0085_discovery_history.sql", import.meta.url), "utf8");
     const backfill = sql.match(/^update assumptions a set retracted_at[\s\S]*?;$/m)![0];
-    await withRollback(db, async () => {   // a row as it was before 0085 has no time, and 0265 refuses it in a new write
-      await db.exec(`alter table assumptions drop constraint assumptions_retracted`);
+    await withRollback(db, async () => {   // a row as it was before 0085 has no time
       const a = (await rpc("record_assumption", [conv, "Backfilled", "manual", U.stephen, randomUUID()])).assumption_id;
       await db.query(`update assumptions set status = 'retracted', retracted_at = null where id = $1`, [a]);
       const log = (status: string, at: string) => db.query(`insert into request_log (request_id, operation, actor_id, response, created_at) values ($1, 'set_assumption_status', $2, $3, $4)`,

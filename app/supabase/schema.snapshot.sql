@@ -215,7 +215,7 @@ CREATE TABLE public.assumptions (
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   created_by uuid NOT NULL,
   retracted_at timestamp with time zone,
-  CONSTRAINT assumptions_retracted CHECK (((status = 'retracted'::text) = (retracted_at IS NOT NULL))) NOT VALID,
+  CONSTRAINT assumptions_retracted CHECK (((retracted_at IS NULL) OR (status = 'retracted'::text))),
   CONSTRAINT assumptions_source_check CHECK ((source = ANY (ARRAY['manual'::text, 'ai'::text]))),
   CONSTRAINT assumptions_status_check CHECK ((status = ANY (ARRAY['visible'::text, 'confirmed'::text, 'retracted'::text]))),
   CONSTRAINT assumptions_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES conversations(id),
@@ -545,7 +545,7 @@ CREATE TABLE public.devices (
   revoked_at timestamp with time zone,
   last_seen_at timestamp with time zone,
   revoked_by uuid,
-  CONSTRAINT devices_revoked CHECK (((revoked_at IS NULL) = (revoked_by IS NULL))) NOT VALID,
+  CONSTRAINT devices_revoked CHECK (((revoked_by IS NULL) OR (revoked_at IS NOT NULL))),
   CONSTRAINT devices_revoked_by_fkey FOREIGN KEY (revoked_by) REFERENCES users(id),
   CONSTRAINT devices_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id),
   CONSTRAINT devices_pkey PRIMARY KEY (id),
@@ -1979,7 +1979,7 @@ CREATE TABLE public.proofs (
   verdict text NOT NULL,
   notes text,
   assessed_by uuid NOT NULL,
-  created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
   seq bigint DEFAULT nextval('proofs_seq_seq'::regclass) NOT NULL,
   CONSTRAINT proofs_verdict_check CHECK ((verdict = ANY (ARRAY['pass'::text, 'fail'::text]))),
   CONSTRAINT proofs_assessed_by_fkey FOREIGN KEY (assessed_by) REFERENCES users(id),
@@ -13053,7 +13053,7 @@ CREATE OR REPLACE FUNCTION public.pairing_code_open(c pairing_codes)
 AS $function$
   select c.used_at is null and c.expires_at > now()
 $function$;
-GRANT EXECUTE ON FUNCTION public.pairing_code_open(c pairing_codes) TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.pairing_code_open(c pairing_codes)
 
 -- printable_ascii
 CREATE OR REPLACE FUNCTION public.printable_ascii(t text)

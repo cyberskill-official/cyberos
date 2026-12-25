@@ -1,6 +1,6 @@
-// The value sets that the application and the database both hold and that no other module declares (state audit L-10; DEC-248 clause 1).
-// Each list is the check constraint of its column, in the order of the constraint. tests/value_sets.test.ts holds the two equal. This file
-// imports nothing, so a screen, a route and a server module can each read it.
+// The value sets that the application and the database both hold (state audit L-10; DEC-248 clause 1). A set that another module declares
+// is not here. Each list is the check constraint of its column, in the same order. tests/value_sets.test.ts holds the two equal.
+// This file imports nothing. So a screen, a route and a server module can each read it.
 
 /** The toolkits that a projection is made for: adapter_configs.adapter and adapter_migrations.adapter. */
 export const TOOLKIT_ADAPTERS = ["speckit", "openspec"] as const;
