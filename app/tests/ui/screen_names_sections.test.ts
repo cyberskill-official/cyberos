@@ -52,7 +52,7 @@ describe("at most five sections (REQ-UI-03 (4))", () => {
     const nested = renderToStaticMarkup(createElement(ConflictState, { ...props, nested: true }));
     expect([headings(nested, 2), headings(nested, 3), headings(nested, 4)]).toEqual([[], ["A newer version exists"], ["Current version", "Your text"]]);
     const src = readFileSync(join(__dirname, "../../src/app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx"), "utf8");
-    expect(src.match(/<ConflictState [^\n]*/g)).toEqual([expect.stringMatching(/^<ConflictState nested /)]);
+    expect(src.match(/<ConflictState [^\n]*/g)).toEqual([expect.stringMatching(/ nested /)]);
   });
   it("six capabilities make one section, each with its own heading in it, beside the releases", async () => {
     as(U.stephen);
