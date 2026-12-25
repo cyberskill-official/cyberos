@@ -1,5 +1,5 @@
 // Defect coverage-version-order (PRG-449, migration 0032): a unit's current version is the last one written, also when two of
-// its versions share a created_at. Since 0254 each version of record_coverage_unit has
+// its versions share a created_at. Since 0266 each version of record_coverage_unit has
 // its own time, so the tie here is made on purpose: two rows inserted with the same created_at and ids chosen so that the old order
 // (created_at desc, id desc) picks the older row.
 import { describe, it, expect, beforeAll } from "vitest";
@@ -35,7 +35,7 @@ describe("coverage unit current version is deterministic under a created_at tie 
       commit;`);
     const v = await versions(unit);
     expect(v).toHaveLength(2);
-    expect(new Date(v[0].created_at).getTime()).toBeLessThanOrEqual(new Date(v[1].created_at).getTime());   // since 0254 each has its own time
+    expect(new Date(v[0].created_at).getTime()).toBeLessThanOrEqual(new Date(v[1].created_at).getTime());   // since 0266 each has its own time
     expect(await current(unit)).toEqual([expect.objectContaining({ classification: "transitional", rationale: "second" })]);
   });
 

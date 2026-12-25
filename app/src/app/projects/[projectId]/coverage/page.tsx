@@ -5,7 +5,7 @@ import { Gate, Panel, Shell } from "@/ui/Shell";
 import { CoverageActions, LeaveGeneratedScope } from "./CoverageActions";
 import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
-/** `generated_scope`: Gate 2 counts the unit as generated scope (generated_scope_units, the function that Gate 2 reads; 0254). */
+/** `generated_scope`: Gate 2 counts the unit as generated scope (generated_scope_units, the function that Gate 2 reads; 0266). */
 type Unit = { unit: string; classification: string; generated_scope: boolean; rationale: string; provenance: Record<string, unknown>; eligibility: string; versions: number; last_proof: { id: string; kind: string; verdict: string; run_manifest_id: string; at: string } | null };
 // AC-31 asks for rationale and provenance from the first GUI: the recorded provenance (source digest, contract, run manifest, commit, …)
 // is shown as recorded, key by key; an empty record says so instead of hiding it (T-EVID01-03).
