@@ -5,11 +5,14 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
-import { boot, as, serverMock } from "../api/_harness";
-import { U } from "../db";
+import { randomUUID } from "node:crypto";
+import { boot, as, req, serverMock, state } from "../api/_harness";
+import { U, withRollback } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import AdminPage from "@/app/admin/page";
+import Home from "@/app/page";
+import { POST as grantRight } from "@/app/api/v1/admin/god/grants/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const page = async (tab?: string) => renderToStaticMarkup(await AdminPage({ searchParams: Promise.resolve({ tab }) }));
@@ -54,5 +57,55 @@ describe("the Organization screen (PGlite)", () => {
       expect(html).toMatch(new RegExp(`aria-current="page" href="/admin\\?tab=${tab}">${label}</a>`));
       expect(html).toContain(`<h2>${heading}</h2>`);
     }
+  });
+});
+
+// god03-owner-regrant (REQ-GOD-01: S grants with no act to whomever S chooses; S's holding ends when a GOD act revokes it)
+describe("the owner whose own right or admission an override act ended finds the way back on the screen", () => {
+  beforeAll(async () => { await boot(); });
+  const rpc = async (fn: string, a: unknown[]) => (await state.db!.query<{ r: Record<string, string> }>(`select ${fn}(${a.map((_, i) => `$${i + 1}`).join(", ")}) as r`, a)).rows[0].r;
+  /** The owner's row in the list of the override right. */
+  const row = async () => {
+    as(U.stephen); const li = (await page()).split("<li>").map((l) => l.split("</li>")[0]).filter((l) => l.includes("(organization owner)"));
+    expect(li).toHaveLength(1); return li[0];
+  };
+  /** An act of another holder ends the owner's holding as owner. */
+  const endedByAnAct = async () => {
+    await rpc("grant_god", [U.demo, U.stephen, randomUUID()]);
+    const [{ d }] = (await state.db!.query<{ d: string }>(`select god_act_subject_sha256('revoke_god', 'users', $1, god_operation_input('revoke_god', '{}'::jsonb, $1)) as d`, [U.stephen])).rows;
+    const p = await rpc("propose_god_act", ["revoke_god", JSON.stringify(["god:not_owner", "god:session_only"]), "users", U.stephen, d, "{}", null, null, U.demo, randomUUID()]);
+    expect(await rpc("approve_god_act", [p.act_id, p.statement_sha256, U.demo, randomUUID()])).toMatchObject({ status: "applied" });
+  };
+  const holds = async () => (await state.db!.query<{ h: boolean }>(`select is_current_god($1) as h`, [U.stephen])).rows[0].h;
+  it("the owner who holds the right has no control on their own row, and the row says what they may do", async () => {
+    const own = await row(); expect(own).toContain("may record overrides"); expect(own).not.toContain("<button");
+  });
+  it("after an act ended it, the row says so and has the grant; the owner grants it to themselves, and the control goes", async () => {
+    await withRollback(state.db!, async () => {
+      await endedByAnAct(); expect(await holds()).toBe(false);
+      const own = await row();
+      expect(own).toContain("no override right: an override act ended it"); expect(own).toMatch(/<button[^>]*>Grant override right<\/button>/); expect(own).not.toContain("Revoke override right");
+      expect((await grantRight(req("POST", { userId: U.stephen, requestId: randomUUID() }))).status).toBe(201);
+      expect(await holds()).toBe(true); const after = await row();
+      expect(after).toContain("may record overrides"); expect(after).not.toContain("<button");
+    });
+  });
+  it("only the owner grants it to themselves: the same request of another person is refused", async () => {
+    await withRollback(state.db!, async () => {
+      as(U.demo); const r = await grantRight(req("POST", { userId: U.demo, requestId: randomUUID() }));
+      expect(r.status).toBe(403); expect(JSON.stringify(await r.json())).toContain("not_owner"); as(U.stephen);
+    });
+  });
+  it("the owner whose admission ended is sent to the Organization screen, where their own row admits them; another person waits as before", async () => {
+    // committed and put back: a read that is refused for this person would end a surrounding transaction
+    const [{ at }] = (await state.db!.query<{ at: string }>(`select admitted_at::text as at from users where id = $1`, [U.stephen])).rows;
+    try {
+      await state.db!.query(`update users set admitted_at = null where id = $1`, [U.stephen]);
+      as(U.stephen); const home = renderToStaticMarkup(await Home({}));
+      expect(home).toContain('and you are the organization owner. Admit yourself again on the <a href="/admin#admission">Organization</a> screen.');
+      expect(await page()).toContain('aria-label="Admit approver.synthetic@example.test');
+      as(U.pending); const other = renderToStaticMarkup(await Home({}));
+      expect(other).toContain("Your account waits for admission by the organization owner. Nothing else is needed from you"); expect(other).not.toContain("you are the organization owner");
+    } finally { await state.db!.query(`update users set admitted_at = $2::timestamptz where id = $1`, [U.stephen, at]); as(U.stephen); }
   });
 });
