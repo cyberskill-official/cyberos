@@ -10050,16 +10050,12 @@ $function$;
 -- god_standing_statement
 CREATE OR REPLACE FUNCTION public.god_standing_statement(p_text text)
  RETURNS text
- LANGUAGE plpgsql
+ LANGUAGE sql
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
-declare v text := btrim(coalesce(p_text, ''));
-begin
-  if god_standing_words(v) is null then return null; end if;
-  if right(v, length(god_standing_risks())) = god_standing_risks() then return v; end if;
-  return v || E'\n\n' || god_standing_risks();
-end $function$;
+  select god_standing_words(p_text) || E'\n\n' || god_standing_risks()
+$function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_standing_statement(p_text text)
 
 -- god_standing_words
@@ -10069,10 +10065,17 @@ CREATE OR REPLACE FUNCTION public.god_standing_words(p_text text)
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
-declare v text := btrim(coalesce(p_text, ''));
+declare v_space constant text := '[:space:]\u0001-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000';
+        v_unseen constant text := v_space || '\u2800\U0001d159' || god_hidden_class();
+        v text := replace(coalesce(p_text, ''), E'\r\n', E'\n'); v_end text;
 begin
-  if right(v, length(god_standing_risks())) = god_standing_risks() then v := left(v, length(v) - length(god_standing_risks())); end if;
-  if v !~ ('[^[:space:]\u0001-\u0020\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000' || god_hidden_class() || ']') then return null; end if;
+  loop
+    v := regexp_replace(regexp_replace(v, '^[' || v_space || ']+', ''), '[' || v_space || ']+$', '');
+    v_end := regexp_replace(v, '[' || v_unseen || ']+$', '');
+    exit when right(v_end, length(god_standing_risks())) <> god_standing_risks();
+    v := left(v_end, length(v_end) - length(god_standing_risks()));
+  end loop;
+  if v !~ ('[^' || v_unseen || ']') then return null; end if;
   return v;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_standing_words(p_text text)

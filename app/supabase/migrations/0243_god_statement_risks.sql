@@ -91,28 +91,34 @@ language sql immutable set search_path = public as $$
 $$;
 revoke all on function god_standing_risks() from public, anon, authenticated, service_role;
 
--- The words of the granter in a standing statement, without the two risks when the text has them at its end. Null when a person cannot see
--- a word in them: only spaces of any kind, tabs, line breaks or hidden characters.
+-- The words of the granter in a standing statement: no white space at the ends, and without the two risks, also when the text has them more
+-- than one time at its end or has characters after them that nobody can see. Null when a person cannot see a word in them: only spaces of
+-- any kind, tabs, line breaks, hidden characters, or the two characters U+2800 and U+1D159, which draw nothing. These two are not in
+-- god_hidden_class, because that class changes the text of each statement and each entry. A line break of the form CR LF becomes LF, so
+-- the risks are found in such a text too.
 create function god_standing_words(p_text text) returns text
 language plpgsql immutable set search_path = public as $$
-declare v text := btrim(coalesce(p_text, ''));
+declare v_space constant text := '[:space:]\u0001-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000';
+        v_unseen constant text := v_space || '\u2800\U0001d159' || god_hidden_class();
+        v text := replace(coalesce(p_text, ''), E'\r\n', E'\n'); v_end text;
 begin
-  if right(v, length(god_standing_risks())) = god_standing_risks() then v := left(v, length(v) - length(god_standing_risks())); end if;
-  if v !~ ('[^[:space:]\u0001-\u0020\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000' || god_hidden_class() || ']') then return null; end if;
+  loop
+    v := regexp_replace(regexp_replace(v, '^[' || v_space || ']+', ''), '[' || v_space || ']+$', '');
+    v_end := regexp_replace(v, '[' || v_unseen || ']+$', '');
+    exit when right(v_end, length(god_standing_risks())) <> god_standing_risks();
+    v := left(v_end, length(v_end) - length(god_standing_risks()));
+  end loop;
+  if v !~ ('[^' || v_unseen || ']') then return null; end if;
   return v;
 end $$;
 revoke all on function god_standing_words(text) from public, anon, authenticated, service_role;
 
--- The full standing statement: the words of the granter, then the two risks. A text that has the risks at its end stays as it is. No words
--- of the granter give null, and grant_god refuses.
+-- The full standing statement: the words of the granter, then the two risks one time. No words of the granter give null, and grant_god
+-- refuses.
 create function god_standing_statement(p_text text) returns text
-language plpgsql immutable set search_path = public as $$
-declare v text := btrim(coalesce(p_text, ''));
-begin
-  if god_standing_words(v) is null then return null; end if;
-  if right(v, length(god_standing_risks())) = god_standing_risks() then return v; end if;
-  return v || E'\n\n' || god_standing_risks();
-end $$;
+language sql immutable set search_path = public as $$
+  select god_standing_words(p_text) || E'\n\n' || god_standing_risks()
+$$;
 revoke all on function god_standing_statement(text) from public, anon, authenticated, service_role;
 
 -- The body of the schema snapshot of migration 0242. The changes: the two warnings, and what a grant adds to the standing statement.
