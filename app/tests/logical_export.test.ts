@@ -580,11 +580,23 @@ describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), dupl
     expect(r.verified).toBe(true);
   });
 
-  TIMED("a snapshot taking more than half the deadline warns (what fits is time as much as size)", async () => {
-    const r = await runExport(wrapped("export_snapshot", { delayMs: 300 }), new MemoryExportStore(),
-      { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 15)), deadlineMs: 500 });
-    expect(r.warnings.join("\n")).toMatch(/snapshot took \d+ ms, more than half/);
-    expect(exportReportAlert(r)).toMatchObject({ severity: "warning" });
+  // a set clock, which only the snapshot moves, so the load of the machine does not change the result (export-deadline-test-load)
+  it("a snapshot taking more than half the deadline warns, and one that takes all of it stops the run (what fits is time as much as size)", async () => {
+    const DEADLINE = 60_000;   // not the default, so the test sees which deadline the run uses
+    const run = (minute: number, tookMs: number, store = new MemoryExportStore()) => {
+      let at = 1_000;
+      const slow = { rpc: async (f: string, args: Record<string, unknown>) => { const r = await client.rpc(f, args); if (f === "export_snapshot") at += tookMs; return r; },
+        from: (t: string) => (client as unknown as { from: (t: string) => unknown }).from(t) } as unknown as Client;
+      return runExport(slow, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 15, minute)), clockMs: () => at, deadlineMs: DEADLINE });
+    };
+    const half = await run(0, DEADLINE / 2);
+    expect(half.warnings).toEqual([]);
+    const more = await run(1, DEADLINE / 2 + 1);
+    expect(more.warnings.join("\n")).toMatch(/snapshot took 30001 ms, more than half of the run's 60000 ms deadline/);
+    expect(exportReportAlert(more)).toMatchObject({ severity: "warning" });
+    const stopped = new MemoryExportStore();
+    await expect(run(2, DEADLINE, stopped)).rejects.toThrow(/deadline reached before /);
+    expect([...stopped.files.keys()].filter((f) => f.endsWith("manifest.json"))).toEqual([]);   // so the export is never taken for a complete one
   });
 
   TIMED("L-5: the read-back gets the same size-scaled timeout as the write, and the store is told the size it reads", async () => {
