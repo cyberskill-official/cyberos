@@ -190,6 +190,7 @@ describe("wording rules self-test (seeded)", () => {
   it("the source scan reads a fallback, a literal of one word and the body of an open <details> (ux01-evidence-nb NB-3)", () => {
     const found = (jsx: string) => sourceFindings(join(SRC, "x.tsx"), `const a = <>${jsx}</>;`).map((x) => x.replace(/^x\.tsx:\d+: /, ""));
     expect(found(`<h2>{name ?? "digest"}</h2>`)).toEqual(['replaced term: "digest"']);
+    expect(found(`<h2>{name ?? "No name (yet)"}</h2>`)).toEqual(['heading with a parenthesis: "No name (yet)"']);   // a heading's own rules read it too
     expect(found(`<p>{open ? "digest" : "closed"}</p>`)).toEqual(['replaced term: "digest"']);
     expect(found(`<p>{open && "digest"}</p>`)).toEqual(['replaced term: "digest"']);
     expect(found(`<details open><summary>More</summary>digest</details>`)).toEqual(['replaced term: "digest"']);
