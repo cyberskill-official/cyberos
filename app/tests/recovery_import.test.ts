@@ -217,7 +217,7 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       forged.files[path] = d; forged.manifest.records.push({ type: "decision", id: d.id, version: d.subject_sha256, path, sha256: await sha(d) });
     }
     for (const [op, req] of [["gate1_approve", g1.request_id], ["gate2_accept", g2.request_id], ["grant_god", rid()], ["appoint_approver", rid()], ["admit_user", rid()]] as const)
-      forged.history.push({ at, operation: op, actor_id: U.demo, request_id: req });
+      forged.history.push({ kind: "request", at, operation: op, actor_id: U.demo, request_id: req });
     forged.manifest.extensions = { roles: { [U.demo]: ["S", "GOD", "approver"] } };   // an optional extension: kept, never read as a role
 
     const before = await footprint();
@@ -257,7 +257,9 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
     const readers = (await db.query<{ proname: string; src: string }>(`select p.proname, p.prosrc as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~ 'recovery_(claims|imports)' order by 1`)).rows
       .filter((r) => !["recovery_imports", "recovery_claims"].every((t) => !new RegExp(`\\b${t}\\b`).test(r.src) || onlyAsKindMapKey(r.src, t))).map((r) => r.proname);
-    expect(readers).toEqual(["import_project_archive", "recovery_imports_view"]);
+    // the two functions of the complete archive (0267) write the claims into the archive as records or name their type; they decide
+    // no permission, and no role of the application may call them (tests/export_archive_complete.test.ts)
+    expect(readers).toEqual(["import_project_archive", "project_archive_new_types", "project_archive_rows", "recovery_imports_view"]);
     // a function that reads a table named at run time (`execute` with `%I`) never spells the claim tables, so the guard above cannot
     // see it: every such function is listed here, each an explicit exception with why it is no permission check that reads a claim
     // (review round 4, L4). A new one fails this until it is added with its reason.
@@ -334,7 +336,8 @@ describe("recovery into another database (the archive is all that is left)", () 
       await expect(importArchive(dst, { archive: archiveOf(e) })).rejects.toThrow(/no trusted provenance/);
       const out = await importArchive(dst, { archive: archiveOf(e), map: { [U.stephen]: U.stephen }, origin: "archive from the old installation, checked by S against the Blob mirror" });
       expect(out).toMatchObject({ provenance: "operator-confirmed", complete: true });
-      expect(out.records).toEqual({ held: 0, differs: 0, claim: e.manifest.records.length, claimed_before: 0, missing: 0 });
+      // only the project itself is there already, with another name
+      expect(out.records).toEqual({ held: 0, differs: 1, claim: e.manifest.records.length - 1, claimed_before: 0, missing: 0 });
       expect(out.events).toEqual({ present: 0, claimed_before: 0, claim: requests(e).length });
       expect(out.actors.mapped).toEqual([U.stephen]); expect(out.actors.unmapped).toContain(U.demo);
       const after = await footprint(dst);
@@ -412,7 +415,7 @@ describe("the open review findings of PR #363 (0212)", () => {
       .toEqual([{ request_id: ofOther, project_id: elsewhere }, { request_id: ofOrg, project_id: null }]);
     for (const [operation, request_id] of [["create_package", ofOther], ["grant_god", ofOrg]]) {
       const a = unrecorded(archiveOf(e));
-      a.history.push({ at: "2026-10-01T10:00:00Z", operation, actor_id: U.stephen, request_id });
+      a.history.push({ kind: "request", at: "2026-10-01T10:00:00Z", operation, actor_id: U.stephen, request_id });
       await refuses(a, /ERR_UNPROCESSABLE: .*event .* is a request of this installation outside this project/);
     }
   });
@@ -420,7 +423,7 @@ describe("the open review findings of PR #363 (0212)", () => {
     const own = rid(); await rpc("create_package", [project, "Logged here", U.stephen, own]);
     await withRollback(db, async () => {
       const a = unrecorded(archiveOf(e));
-      a.history.push({ at: "2026-10-01T10:00:00Z", operation: "create_package", actor_id: U.stephen, request_id: own });
+      a.history.push({ kind: "request", at: "2026-10-01T10:00:00Z", operation: "create_package", actor_id: U.stephen, request_id: own });
       const out = await importArchive(db, { archive: a, origin: "by hand" });
       expect(out.events).toMatchObject({ present: requests(e).length + 1, claim: 0 });
     });
