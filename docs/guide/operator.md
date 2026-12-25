@@ -603,7 +603,7 @@ works from the diagnostics of section 8, through the contact named in your licen
 
 Email notices are off until you set them up. When they are on, the application emails a person when more things wait for them
 than at the count it kept, at most once an hour per address (a notice held back by that limit does not change the count). The email says only the organization's name, how many things wait
-and the link to My work; it names no project, package, draft, delivery or person. Each person can turn it off on My work. The
+and the links to them. For the organization owner it can also say that a notice about the entitlement waits, with the link to the Modules tab. It names no project, package, draft, delivery, person, module or date. Each person can turn it off on My work. The
 notice job runs every 15 minutes (Vercel's scheduler, with `CRON_SECRET`).
 
 **What you need.** An account with a mail provider that offers SMTP with TLS, a sending domain verified there, and a sending-only

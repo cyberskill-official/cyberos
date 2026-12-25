@@ -113,6 +113,9 @@ export const openLocal = (): Promise<PGlite> => migrated();
 /** In-process PGlite with the migrations up to `version` (e.g. "0092") applied: an installation of an earlier release, for the
  *  installer's upgrade tests (T-DIST01-06). */
 export const openLocalAt = (version: string): Promise<PGlite> => migrated(version);
+/** In-process PGlite with the migrations' own rows only: every migration applied and nothing of the harness, so no test key and no
+ *  test entitlement (entitlement_verify.test.ts reads the release's key in it). */
+export const openMigrationsOnly = (): Promise<PGlite> => migrated(undefined, false);
 /** PGlite only: the auth.users and auth.identities stand-in with the columns the owner functions read (start_owner_recovery
  *  compares the current owner's auth email since the SDD-OWNER-01 review); Supabase has the real tables and grants no CREATE there. */
 export const AUTH_STAND_IN = `
@@ -129,10 +132,10 @@ export async function authStandIn(db: Db): Promise<void> {
 
 /** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
  *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */
-async function migrated(upTo?: string): Promise<PGlite> {
+async function migrated(upTo?: string, harness = true): Promise<PGlite> {
   const dir = join(__dirname, "..", "supabase", "migrations");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql") && (!upTo || f.slice(0, 4) <= upTo)).sort();
-  const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json"))).update(`upTo:${upTo ?? "all"}\0`);
+  const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json"))).update(`upTo:${upTo ?? "all"}${harness ? "" : " no harness"}\0`);
   for (const f of files) key.update(`${f}\0`).update(readFileSync(join(dir, f))).update("\0");
   const cache = join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`);
   const load = async (tar: Buffer) => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };
@@ -170,7 +173,7 @@ async function migrated(upTo?: string): Promise<PGlite> {
     grant execute on function storage.foldername(text) to authenticated, anon, service_role;
   `);
   for (const f of files) await db.exec(readFileSync(join(dir, f), "utf8"));
-  await testEntitlement(db as unknown as Db);
+  if (harness) await testEntitlement(db as unknown as Db);
   const tar = Buffer.from(await (await db.dumpDataDir("none")).arrayBuffer()); await db.close();
   // builds a day old or more go first, about 35 MB each; a newer one may be another checkout's, in use
   const dayAgo = Date.now() - 86_400_000;
