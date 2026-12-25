@@ -98,7 +98,7 @@ try {
 
   // DEC-602: the platform's TRUNCATE on the storage tables is accepted while no request of a client can reach it
   const config = configExposure();
-  const exposure = await databaseExposure(client, config.schemas);
+  const exposure = await databaseExposure(client, config.schemas, config.searchPath);
   console.log(`\nstorage and the API (DEC-602): served schemas ${exposure.schemas.join(", ") || "none"}; ${exposure.routines} routine(s) that a client request can start`);
   console.log(`  client roles with TRUNCATE on the storage (the platform's grant, accepted): ${exposure.holders.join(", ") || "none"}`);
   for (const s of exposure.settings) console.log(`  setting of PostgREST in the database: ${s}`);

@@ -1,18 +1,17 @@
 // The condition of DEC-602 (storage-api-exposure-check). The platform gives anon and authenticated the privilege TRUNCATE on the
-// tables of the schema storage, and no migration can take it away: supabase_storage_admin owns the tables and made the grant. The
-// privilege is accepted, because the API gateway does not serve the schema storage and has no command that empties a table. This
-// module finds a change of that condition. readonly-checks.mjs runs it on a database, and tests/storage_exposure.test.ts runs it in CI.
+// tables of the schema storage. No migration can take it away, because supabase_storage_admin owns the tables and made the grant.
+// The privilege is accepted. The API gateway does not serve the schema storage, and it has no command that empties a table. This module
+// finds a change of that condition. readonly-checks.mjs runs it on a database, and tests/storage_exposure.test.ts runs it in CI.
 //
-// What it reads
-//   - supabase/config.toml: the schemas that the API serves, and the extra search path.
-//   - the settings pgrst.* that a database keeps for a role or for the database, which PostgREST reads over its own configuration.
-//   - each view, materialized view and foreign table of a served schema that a client role can use and that reads the storage.
-//   - each routine that a client request can start: a routine of a served schema that a client role can execute, a routine that a
-//     policy, a default, a constraint, a view or a trigger of a client's relation calls, and each routine that one of these names.
-//     A routine fails when its text names the schema storage or TRUNCATE, when it runs dynamic SQL, when its search path has the
-//     schema storage, or when its text cannot be read (a language other than SQL and PL/pgSQL).
-// The reading is by words and not by meaning, so it can fail for a routine that does no harm, for example for a comment that names
-// the storage. Then a person looks at the routine and adds it to REVIEWED_ROUTINES with the reason.
+// Two rules, and each one is enough to fail
+//   1. The objects. Outside the schemas of the platform (PLATFORM_SCHEMAS), no view, rule or policy reads the storage. No routine there
+//      has the word storage or TRUNCATE in its text. This rule does not ask who can use the object, so it does not depend on a path.
+//   2. The paths. The check starts at each relation and each routine that a client role can use in a served schema. It follows the
+//      calls, the relations that a text names, the views, the policies, the defaults, the constraints, the triggers and the cascades.
+//      A routine on such a path fails when it runs dynamic SQL, when it changes its search path, or when its text cannot be read.
+// The check also reads supabase/config.toml, and the settings pgrst.* that a database keeps and that PostgREST reads over its own.
+// The reading is by words and not by meaning. So it can fail for a routine that does no harm. A person then looks at the routine and
+// adds it to REVIEWED_ROUTINES with the reason.
 //
 // What it cannot see: see NOT_SEEN.
 import { readFileSync } from "node:fs";
@@ -25,13 +24,25 @@ export const CONFIG_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "
 export const NOT_SEEN = Object.freeze([
   "The schemas that a hosted project serves. They are a setting of the project (dashboard, Data API settings, \"Exposed schemas\"), and the database does not hold them. config.toml is the setting of the repository, and a person can change the project without it. Look at the setting: it must be public and graphql_public, and the extra search path must not have storage.",
   "The other services of the project, for example the Storage API and an Edge Function. They have their own roles and their own code.",
-  "A routine that is called only through an operator, a cast, a type or an extension.",
-  "A routine that only service_role can execute. The server of the application holds that key, and a client does not.",
+  "A routine that is called only through an operator, a cast or a type, and that does not name the storage or TRUNCATE.",
+  "An event trigger, which starts when a routine changes the schema of the database.",
+  "The objects of an extension in the extra search path, for example in the schema extensions. The platform installs them.",
+  "A routine that only service_role can execute, when it runs dynamic SQL. The server of the application holds that key, and a client does not.",
 ]);
 
-/** Routines that a person looked at, with the reason. Key: schema.name(argument types). */
+/** The schemas of the platform. Its own parts in them name the storage. A client's path into them is still followed. */
+export const PLATFORM_SCHEMAS = Object.freeze(["storage", "auth", "extensions", "graphql", "graphql_public", "realtime", "_realtime", "vault", "pgsodium",
+  "pgbouncer", "net", "cron", "supabase_functions", "supabase_migrations", "_analytics"]);
+
+/** Routines that a person looked at, with the reason. Key: schema.name(argument types). `text`: the parts of its text that the person
+ *  accepted; the rest of the text is still checked. `calls`: the schemas whose routines it can call and that are not followed. */
 export const REVIEWED_ROUTINES = Object.freeze({
-  "graphql_public.graphql(text, text, jsonb, jsonb)": "the platform's entry of pg_graphql: it has no operation that empties a table, and it serves only the schemas of the search path, which this check reads",
+  "graphql_public.graphql(text, text, jsonb, jsonb)": { calls: ["graphql"],
+    reason: "The platform's entry of pg_graphql. It has no operation that empties a table. It serves the schemas of the extra search path, which this check reads." },
+  "public.bind_attachment(uuid, bigint, text, uuid, uuid)": { text: ["the staged object was not found in storage; upload the bytes"],
+    reason: "The word is in the sentence of a refusal." },
+  "public.forbid_truncate()": { text: ["rows are immutable; TRUNCATE is refused"], reason: "The trigger that refuses a TRUNCATE. The word is in its message." },
+  "public.module_write_allowed(text, regclass)": { text: ["<> 'TRUNCATE' then"], reason: "It compares the name of an operation with the word, and runs none." },
 });
 
 const CLIENT_ROLES = ["anon", "authenticated"];
@@ -63,13 +74,18 @@ export function apiLists(toml) {
   for (const line of lines) {
     const start = at; at += line.length + 1;
     const head = /^\s*\[\[?\s*([^\]]*?)\s*\]/.exec(line);
-    if (head) { table = head[1].replace(/["'\s]/g, ""); continue; }
-    const kv = /^\s*([A-Za-z0-9_."' -]+?)\s*=\s*/.exec(line);
+    if (head) {
+      if (head[1].includes("\\")) problems.push(`config.toml: the table ${head[1]} has an escape, which this check does not read`);
+      table = head[1].replace(/["'\s]/g, ""); continue;
+    }
+    const kv = /^\s*([A-Za-z0-9_."'\\ -]+?)\s*=\s*/.exec(line);
     if (!kv) continue;
+    if (kv[1].includes("\\")) problems.push(`config.toml: the key ${kv[1]} has an escape, which this check does not read`);
     const path = [table, kv[1].replace(/["'\s]/g, "")].filter(Boolean).join(".");
     const m = /^((?:.*\.)?api)\.(schemas|extra_search_path)$/.exec(path);
     if (!m) {
-      if (/^(?:.*\.)?api$/.test(path)) problems.push(`config.toml: ${path} is an inline table, which this check does not read`);
+      // the settings of one hosted branch can hold a table api, at each depth of an inline table
+      if (/^(?:.*\.)?api$/.test(path) || (/^remotes(\.|$)/.test(path) && line.slice(kv[0].length).startsWith("{"))) problems.push(`config.toml: ${path} is an inline table, which this check does not read`);
       continue;
     }
     const value = stringArray(toml.slice(start + kv[0].length));
@@ -83,12 +99,13 @@ export function apiLists(toml) {
 const hasStorage = (schemas) => schemas.some((s) => { const n = s.trim().replace(/^"|"$/g, "").toLowerCase(); return n === "storage" || n === "*"; });
 const splitList = (v) => v.split(",").map((s) => s.trim().replace(/^"|"$/g, "")).filter(Boolean);
 
-/** The problems of config.toml, and the schemas it serves. */
+/** The problems of config.toml, the schemas it serves, and the extra search path, whose schemas GraphQL serves. */
 export function configExposure(toml = readFileSync(CONFIG_FILE, "utf8")) {
   const { lists, problems } = apiLists(toml);
   const out = [...problems];
   for (const l of lists) if (hasStorage(l.value)) out.push(`config.toml: [${l.table}] ${l.key} has the schema storage`);
-  return { schemas: [...new Set(lists.filter((l) => l.key === "schemas").flatMap((l) => l.value))], problems: out };
+  const all = (key) => [...new Set(lists.filter((l) => l.key === key).flatMap((l) => l.value))];
+  return { schemas: all("schemas"), searchPath: all("extra_search_path"), problems: out };
 }
 
 const ROUTINES_SQL = `
@@ -96,44 +113,39 @@ const ROUTINES_SQL = `
          n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as object,
          l.lanname as language, coalesce(nullif(p.prosrc, ''), pg_get_function_sqlbody(p.oid), '') as body,
          coalesce(array_to_string(p.proconfig, E'\\n'), '') as config, p.prokind = 'a' as aggregate,
-         has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute') as client
+         p.pronargs = 1 and exists (select 1 from pg_type t where t.oid = p.proargtypes[0] and t.typtype = 'c') as field,
+         exists (select 1 from pg_depend e where e.classid = 'pg_proc'::regclass and e.objid = p.oid and e.deptype = 'e') as extension,
+         -- PostgreSQL refuses the direct call of a trigger function, so only a trigger starts it
+         p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+           and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')) as client
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
   where n.nspname not in ('pg_catalog', 'information_schema')`;
 
-// The relations of a served schema that a client role can use, and if the role can write to them. $1: the served schemas.
-const CLIENT_RELATIONS = `
-  select c.oid, c.relkind, n.nspname || '.' || c.relname as object, bool_or(p.priv <> 'SELECT') as writes
+// Each relation, with what a client role can do with it. reads: a read or a write. writes: a write.
+const RELATIONS_SQL = `
+  select c.oid::int as oid, n.nspname as schema, c.relname as name, c.relkind = 'f' as foreign_table, coalesce(bool_or(p.priv is not null), false) as reads,
+         coalesce(bool_or(p.priv <> 'SELECT'), false) as writes,
+         exists (select 1 from pg_depend e where e.classid = 'pg_class'::regclass and e.objid = c.oid and e.deptype = 'e') as extension
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    cross join unnest(array['anon', 'authenticated']) r(role) cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p(priv)
-  where n.nspname = any($1::text[]) and c.relkind in ('r', 'p', 'v', 'm', 'f')
-    and (has_table_privilege(r.role, c.oid, p.priv) or (p.priv <> 'DELETE' and has_any_column_privilege(r.role, c.oid, p.priv)))
-  group by c.oid, c.relkind, n.nspname, c.relname`;
+    left join (unnest(array['anon', 'authenticated']) r(role) cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p(priv))
+      on has_table_privilege(r.role, c.oid, p.priv) or (p.priv <> 'DELETE' and has_any_column_privilege(r.role, c.oid, p.priv))
+  where c.relkind in ('r', 'p', 'v', 'm', 'f') and n.nspname not in ('pg_catalog', 'information_schema')
+  group by c.oid, n.nspname, c.relname, c.relkind`;
 
-// Each relation that a client reaches through the relations above: a view reads the relations and the views of its rule.
-const REACHED_RELATIONS = `
-  with recursive client as (${CLIENT_RELATIONS}), reached(oid, via, writes) as (
-    select oid, object, writes from client
-    union
-    select d.refobjid, r.via, r.writes from reached r join pg_rewrite w on w.ev_class = r.oid
-      join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = w.oid and d.refclassid = 'pg_class'::regclass and d.refobjid <> r.oid)`;
+// What the catalog ties to a relation: the relations and the routines of its policies, defaults, constraints and rules (a view is a rule)
+const TIES_SQL = `
+  with part(classid, objid, relation, what) as (
+    select 'pg_policy'::regclass, oid, polrelid, 'policy' from pg_policy
+    union all select 'pg_attrdef'::regclass, oid, adrelid, 'default' from pg_attrdef
+    union all select 'pg_constraint'::regclass, oid, conrelid, 'constraint' from pg_constraint where conrelid <> 0
+    union all select 'pg_rewrite'::regclass, oid, ev_class, 'rule' from pg_rewrite)
+  select distinct p.relation::int as relation, p.what, case d.refclassid when 'pg_proc'::regclass then 'routine' else 'relation' end as kind, d.refobjid::int as oid
+  from part p join pg_depend d on d.classid = p.classid and d.objid = p.objid
+  where d.refclassid in ('pg_proc'::regclass, 'pg_class'::regclass) and not (d.refclassid = 'pg_class'::regclass and d.refobjid = p.relation)`;
 
-const STORAGE_RELATIONS_SQL = `${REACHED_RELATIONS}
-  select distinct r.via, n.nspname || '.' || c.relname as object from reached r join pg_class c on c.oid = r.oid join pg_namespace n on n.oid = c.relnamespace
-  where n.nspname = 'storage' or c.relkind = 'f' order by 1, 2`;
-
-// The routines that the catalog ties to a reached relation: its policies, defaults, constraints and rules, and its triggers when a
-// client can write.
-const TIED_ROUTINES_SQL = `${REACHED_RELATIONS}
-  select distinct d.refobjid::int as oid, r.via from reached r join pg_depend d on d.refclassid = 'pg_proc'::regclass and (
-       (d.classid = 'pg_policy'::regclass and d.objid in (select oid from pg_policy where polrelid = r.oid))
-    or (d.classid = 'pg_attrdef'::regclass and d.objid in (select oid from pg_attrdef where adrelid = r.oid))
-    or (d.classid = 'pg_constraint'::regclass and d.objid in (select oid from pg_constraint where conrelid = r.oid))
-    or (d.classid = 'pg_rewrite'::regclass and d.objid in (select oid from pg_rewrite where ev_class = r.oid)))
-  union
-  select t.tgfoid::int, r.via from reached r join pg_trigger t on t.tgrelid = r.oid where r.writes and not t.tgisinternal`;
-
-const TRIGGERS_SQL = `
-  select c.relname as relation, t.tgfoid::int as oid from pg_trigger t join pg_class c on c.oid = t.tgrelid where not t.tgisinternal`;
+const TRIGGERS_SQL = `select tgrelid::int as relation, tgfoid::int as oid from pg_trigger where not tgisinternal`;
+// A write to the parent writes to the child: the actions cascade, set null and set default of a foreign key
+const CASCADES_SQL = `select confrelid::int as parent, conrelid::int as child from pg_constraint where contype = 'f' and (confdeltype in ('c', 'n', 'd') or confupdtype in ('c', 'n', 'd'))`;
 
 /** The settings of PostgREST that the database keeps (alter role authenticator set pgrst.db_schemas = ...). */
 const SETTINGS_SQL = `
@@ -142,71 +154,147 @@ const SETTINGS_SQL = `
   where (d.setdatabase = 0 or d.setdatabase = (select oid from pg_database where datname = current_database())) and s.setting ilike 'pgrst.%'
   order by 1, 2`;
 
-/** Why a routine can reach the storage, or null. */
-export function routineReason(r) {
-  const words = new Set((r.body.toLowerCase().match(/[a-z_][a-z0-9_$]*/g) ?? []));
+/** The text of a routine without its comments. A string keeps its content, because the content can be a query. */
+export function withoutComments(text) {
+  let out = "", i = 0;
+  while (i < text.length) {
+    const two = text.slice(i, i + 2), ch = text[i];
+    if (two === "--") { while (i < text.length && text[i] !== "\n") i++; out += " "; continue; }
+    if (two === "/*") {
+      let depth = 0;
+      do { const t = text.slice(i, i + 2); if (t === "/*") { depth++; i += 2; } else if (t === "*/") { depth--; i += 2; } else i++; } while (depth > 0 && i < text.length);
+      out += " "; continue;
+    }
+    const tag = ch === "$" && !/[\w$]/.test(text[i - 1] ?? "") ? /^\$(?:[A-Za-z_]\w*)?\$/.exec(text.slice(i))?.[0] : null;
+    let end = i + 1;
+    if (tag) { const e = text.indexOf(tag, i + tag.length); end = e < 0 ? text.length : e + tag.length; }
+    else if (ch === "'" || ch === '"') {
+      const escapes = ch === "'" && /(^|[^\w$])e$/i.test(text.slice(Math.max(0, i - 2), i));
+      while (end < text.length && text[end] !== ch) end += escapes && text[end] === "\\" ? 2 : 1;
+      end++;
+    }
+    out += text.slice(i, end); i = end;
+  }
+  return out;
+}
+
+const ID = `(?:"(?:[^"]|"")+"|[A-Za-z_\\u0080-\\uffff][\\w$\\u0080-\\uffff]*)`;
+/** The name that PostgreSQL looks for: a quoted name as it is, another name in lower case. */
+const nameOf = (id) => (id.startsWith('"') ? id.slice(1, -1).replaceAll('""', '"') : id.toLowerCase());
+const wordsOf = (text) => new Set(text.toLowerCase().match(/[a-z_][a-z0-9_$]*/g) ?? []);
+/** The functions of PostgreSQL that run a query from a text or a name. */
+const RUNS_TEXT = ["query_to_xml", "query_to_xmlschema", "query_to_xml_and_xmlschema", "table_to_xml", "table_to_xml_and_xmlschema", "schema_to_xml",
+  "schema_to_xml_and_xmlschema", "database_to_xml", "database_to_xml_and_xmlschema", "cursor_to_xml", "ts_stat", "ts_rewrite"];
+
+/** The text of a routine that is left to check: no comment, and no part that a person accepted. */
+const textOf = (r) => (REVIEWED_ROUTINES[r.object]?.text ?? []).reduce((t, part) => t.replaceAll(part, " "), withoutComments(r.body));
+
+/** Rule 1: why the text of a routine names the storage or empties a table, or null. */
+export function storageReason(r) {
+  const words = wordsOf(textOf(r));
   if (/^search_path=.*\bstorage\b/im.test(r.config)) return "its search path has the schema storage";
-  if (r.aggregate || !["sql", "plpgsql"].includes(r.language)) return `its text cannot be read (${r.aggregate ? "an aggregate" : `language ${r.language}`})`;
   if (words.has("storage")) return "its text names the schema storage";
   if (words.has("truncate")) return "its text has TRUNCATE";
-  if (words.has("execute")) return "it runs dynamic SQL";
+  return null;
+}
+/** Rule 2: why a routine on a client's path can reach the storage, or null. */
+export function routineReason(r) {
+  const named = storageReason(r), text = textOf(r), words = wordsOf(text);
+  if (r.aggregate || !["sql", "plpgsql"].includes(r.language)) return `its text cannot be read (${r.aggregate ? "an aggregate" : `language ${r.language}`})`;
+  if (named) return named;
+  if (words.has("execute") || RUNS_TEXT.some((w) => words.has(w))) return "it runs dynamic SQL";
+  if (words.has("search_path")) return "it changes its search path";
+  if (/u&["']/i.test(text)) return "it has a name or a string with an escape, which this check does not read";
   return null;
 }
 
-/** The condition of DEC-602 on a database. `db` has query(sql, params), and nothing is written. The result:
- *  schemas   the served schemas that the check read
+/** The condition of DEC-602 on a database. `db` has query(sql, params), and nothing is written. `searchPath`: the extra search path of
+ *  the API, whose schemas GraphQL serves. The result:
+ *  schemas   the served schemas that the check read, the extra search path included
  *  holders   the client roles that hold TRUNCATE on a table of the storage ("role table")
  *  settings  the settings pgrst.* of the database
- *  routines  the number of routines that the check read
+ *  routines  the number of routines that a client request can start
  *  problems  what fails; empty when the condition is as accepted */
-export async function databaseExposure(db, configSchemas) {
+export async function databaseExposure(db, configSchemas, searchPath = []) {
   const rows = async (sql, params = []) => (await db.query(sql, params)).rows;
   const problems = [];
   const holders = (await rows(`select r.role || ' ' || n.nspname || '.' || c.relname as h from pg_class c join pg_namespace n on n.oid = c.relnamespace
     cross join unnest($1::text[]) r(role) where n.nspname = 'storage' and c.relkind in ('r', 'p') and has_table_privilege(r.role, c.oid, 'TRUNCATE') order by 1`, [CLIENT_ROLES])).map((r) => r.h);
 
-  const schemas = new Set(configSchemas);
+  const schemas = new Set(configSchemas), extra = new Set(searchPath);
+  if (hasStorage([...schemas, ...extra])) problems.push("the schema storage is served or in the extra search path");
   const settings = await rows(SETTINGS_SQL), atRequest = [];   // atRequest: the routines that PostgREST calls for a request
   for (const { role, setting } of settings) {
     const [name, value] = [setting.slice(0, setting.indexOf("=")).toLowerCase(), setting.slice(setting.indexOf("=") + 1)];
     if (["pgrst.db_schemas", "pgrst.db_schema", "pgrst.db_extra_search_path"].includes(name)) {
       if (hasStorage(value.split(","))) problems.push(`the setting ${name} of ${role} has the schema storage`);
-      if (name !== "pgrst.db_extra_search_path") for (const s of splitList(value)) schemas.add(s);
+      for (const s of splitList(value)) (name === "pgrst.db_extra_search_path" ? extra : schemas).add(s);
     }
     // this routine makes the configuration when PostgREST starts, so the served schemas are not known from the settings
     if (name === "pgrst.db_pre_config") problems.push(`the setting ${name} of ${role} names a routine that can change the served schemas`);
     if (["pgrst.db_pre_request", "pgrst.db_root_spec"].includes(name)) atRequest.push({ name, routine: splitList(value.replaceAll(".", ",")).pop() ?? "" });
   }
-  const served = [...schemas].sort();
+  // the storage as a served schema has its own line
+  const isServed = (o) => o.schema !== "storage" && (schemas.has(o.schema) || (extra.has(o.schema) && !o.extension));
 
-  for (const r of await rows(STORAGE_RELATIONS_SQL, [served]))
-    problems.push(r.object.startsWith("storage.") ? `${r.via} is open to a client role and gives ${r.object}`
-      : `${r.via} is open to a client role and gives the foreign table ${r.object}, whose source is not in this database`);
+  const group = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
+  const routines = await rows(ROUTINES_SQL), relations = (await rows(RELATIONS_SQL)).map((r) => ({ ...r, object: `${r.schema}.${r.name}` }));
+  const routine = new Map(routines.map((r) => [r.oid, r])), relation = new Map(relations.map((r) => [r.oid, r]));
+  const routinesOf = group(routines, (r) => r.name), relationsOf = group(relations.filter((r) => r.schema !== "storage"), (r) => r.name);
+  const ties = await rows(TIES_SQL), tiesOf = group(ties, (t) => t.relation), triggersOf = group(await rows(TRIGGERS_SQL), (t) => t.relation);
+  const childrenOf = group(await rows(CASCADES_SQL), (c) => c.parent);
 
-  const all = await rows(ROUTINES_SQL);
-  const byOid = new Map(all.map((r) => [r.oid, r])), byName = new Map();
-  for (const r of all) byName.set(r.name.toLowerCase(), [...(byName.get(r.name.toLowerCase()) ?? []), r]);
-  const triggers = new Map();
-  for (const t of await rows(TRIGGERS_SQL)) triggers.set(t.relation.toLowerCase(), [...(triggers.get(t.relation.toLowerCase()) ?? []), t.oid]);
-
-  const seen = new Map();   // oid -> how a client request comes to it
-  const queue = [];
-  const add = (oid, via) => { if (byOid.has(oid) && !seen.has(oid)) { seen.set(oid, via); queue.push(oid); } };
-  for (const r of all) if (r.client && schemas.has(r.schema)) add(r.oid, null);
-  for (const t of await rows(TIED_ROUTINES_SQL, [served])) add(t.oid, t.via);
-  for (const a of atRequest) for (const f of byName.get(a.routine.toLowerCase()) ?? []) add(f.oid, `the setting ${a.name}`);
-  const found = [];
+  // rule 2: the paths. A relation can come two times: for a read, and later for a write
+  const queue = [], seen = new Set(), started = new Set(), found = new Map();   // found: object -> the problem
+  const add = (kind, oid, via, writes = false) => {
+    if (!(kind === "routine" ? routine : relation).has(oid)) return;
+    const key = `${kind} ${oid} ${writes}`;
+    if (!seen.has(key) && !seen.has(`${kind} ${oid} true`)) { seen.add(key); queue.push({ kind, oid, via, writes }); }
+  };
+  for (const r of relations) if (r.reads && isServed(r)) add("relation", r.oid, null, r.writes);
+  for (const r of routines) if (r.client && isServed(r)) add("routine", r.oid, null);
+  for (const a of atRequest) for (const f of routines.filter((r) => r.name.toLowerCase() === a.routine.toLowerCase())) add("routine", f.oid, `the setting ${a.name}`);
   while (queue.length) {
-    const r = byOid.get(queue.shift());
-    if (Object.hasOwn(REVIEWED_ROUTINES, r.object)) continue;
+    const { kind, oid, via, writes } = queue.shift();
+    if (kind === "relation") {
+      const r = relation.get(oid), from = via ?? r.object;
+      if (r.schema === "storage") { found.set(from, `${from} is open to a client role and gives ${r.object}`); continue; }
+      if (r.foreign_table) { found.set(r.object, `${from} is open to a client role and gives the foreign table ${r.object}, whose source is not in this database`); continue; }
+      for (const t of tiesOf.get(oid) ?? []) add(t.kind, t.oid, r.object, t.kind === "relation" && t.what === "rule" && writes);   // a write through a view
+      if (writes) {
+        for (const t of triggersOf.get(oid) ?? []) add("routine", t.oid, r.object);
+        for (const c of childrenOf.get(oid) ?? []) add("relation", c.child, r.object, true);
+      }
+      continue;
+    }
+    const r = routine.get(oid);
+    started.add(oid);
     const reason = routineReason(r);
-    if (reason) { found.push(`${r.object}${seen.get(r.oid) ? ` (through ${seen.get(r.oid)})` : ""} is open to a client role: ${reason}`); continue; }
-    const words = new Set(r.body.toLowerCase().match(/[a-z_][a-z0-9_$]*/g) ?? []);
-    const writes = ["insert", "update", "delete", "merge"].some((w) => words.has(w));
+    if (reason) { found.set(r.object, `${r.object}${via ? ` (through ${via})` : ""} is open to a client role: ${reason}`); continue; }
+    const text = textOf(r), words = wordsOf(text), accepted = REVIEWED_ROUTINES[r.object]?.calls ?? [];
     // a call: a name before a parenthesis. A name with its schema is only the routine of that schema
-    for (const [, schema, name] of r.body.toLowerCase().matchAll(/(?:([a-z_][a-z0-9_$]*)"?\s*\.\s*"?)?([a-z_][a-z0-9_$]*)"?\s*\(/g))
-      for (const f of byName.get(name) ?? []) if (!schema || f.schema === schema) add(f.oid, r.object);
-    if (writes) for (const w of words) for (const oid of triggers.get(w) ?? []) add(oid, r.object);
+    for (const [, first, second] of text.matchAll(new RegExp(`(${ID})(?:\\s*\\.\\s*(${ID}))?\\s*\\(`, "g"))) {
+      const [schema, name] = second ? [nameOf(first), nameOf(second)] : [null, nameOf(first)];
+      if (schema && accepted.includes(schema)) continue;
+      for (const f of routinesOf.get(name) ?? []) if (!schema || f.schema === schema) add("routine", f.oid, r.object);
+    }
+    const ids = new Set([...text.matchAll(new RegExp(ID, "g"))].map((m) => nameOf(m[0])));
+    const write = ["insert", "update", "delete", "merge"].some((w) => words.has(w));
+    for (const id of ids) {
+      for (const t of relationsOf.get(id) ?? []) add("relation", t.oid, r.object, write);
+      for (const f of routinesOf.get(id) ?? []) if (f.field) add("routine", f.oid, r.object);   // (row).name calls a routine of the row
+    }
   }
-  return { schemas: served, holders, settings: settings.map((s) => `${s.role}: ${s.setting}`), routines: seen.size, problems: [...problems, ...found.sort()] };
+
+  // rule 1: the objects, with no question about a path. An object that rule 2 found has its line already
+  const ours = (o) => !PLATFORM_SCHEMAS.includes(o.schema) && !o.extension;
+  for (const t of ties) {
+    const r = relation.get(t.relation), to = t.kind === "relation" ? relation.get(t.oid) : null;
+    if (r && ours(r) && to?.schema === "storage" && !found.has(r.object)) found.set(r.object, `a ${t.what} of ${r.object} reads ${to.object}`);
+  }
+  for (const r of routines) {
+    const reason = ours(r) && !found.has(r.object) ? storageReason(r) : null;
+    if (reason) found.set(r.object, `${r.object} is not reviewed: ${reason}`);
+  }
+  return { schemas: [...new Set([...schemas, ...extra])].sort(), holders, settings: settings.map((s) => `${s.role}: ${s.setting}`), routines: started.size, problems: [...problems, ...[...found.values()].sort()] };
 }
