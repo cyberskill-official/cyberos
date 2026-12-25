@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-597)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-605)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 382 quy tắc, 6 bảo mật, 165 ghi nhận, 44 kỹ thuật nội bộ. 255 mục còn hiệu lực, 215 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 386 quy tắc, 9 bảo mật, 166 ghi nhận, 44 kỹ thuật nội bộ. 262 mục còn hiệu lực, 216 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4278,3 +4278,75 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Rủi ro: thư viện đến thẳng từ npmjs, không qua một bản sao riêng; nếu npmjs bị lỗi thì việc cài cũng dừng. Mã kiểm tra trong danh sách khoá vẫn chặn một gói bị đổi, nhưng chỉ với gói có mã: 25 gói trong danh sách khoá của ứng dụng chưa có mã, và một việc sửa đang mở cho chúng.
 - Nếu muốn đổi: Dùng lại JFrog hoặc một bản sao khác. Lợi: một chỗ kiểm soát và lưu bản sao. Hại: thêm một máy chủ phải giữ chạy, và một bước có thể làm dừng việc.
 - Nên xem lại: khi có khách cần mọi thư viện đi qua máy chủ riêng
+
+### DEC-598 - Viết lại văn bản theo STE ngay, song song với việc xây
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 6/12 bạn chọn viết lại toàn bộ văn bản đã duyệt theo ASD-STE100 ngay. Việc này chưa bắt đầu. Chúng tôi đề xuất dời đến sau Gate 2 cuối.
+- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Giữ lựa chọn cũ: làm ngay" (không phải phương án được đề xuất). Việc viết lại, cách đánh số phiên bản mới và bốn chuẩn mực trong C-37 chạy song song với việc xây SDD. Kế hoạch: sdd/plan/ops/revision-ste-plan-2026-12-26.md; C-37 đi trước, cùng bản sửa đổi v0.47.
+- Rủi ro: nhiều câu hỏi Gate 1 (khoảng bảy) chạy cùng các Gate 2; một nhóm file phải chờ các nhánh đang xây trích nó.
+- Nếu muốn đổi: Sau Gate 2 cuối. Lợi: ít câu hỏi lúc này. Hại: đến hết SDD văn bản cũ chưa theo STE.
+- Nên xem lại: không
+
+### DEC-599 - Soát bảo mật lại phần khóa AI và ứng dụng macOS, iOS
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các ghi chú tăng cường và một nghi vấn của lần soát ngày 28/11 đã mất, vì nơi lưu báo cáo không còn.
+- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Soát bảo mật lại" (phương án được đề xuất). Một AI soát lại hai phần này trước Gate 2 cuối; ghi chú và nghi vấn được ghi vào hồ sơ. Bạn cài lại công cụ soát trước.
+- Rủi ro: thêm một lần soát, và có thể thêm việc sửa.
+- Nếu muốn đổi: Chấp nhận mất. Lợi: không thêm việc. Hại: có thể còn một điểm yếu chưa ai biết.
+- Nên xem lại: không
+
+### DEC-600 - Soát năm chỗ trạng thái còn thiếu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hai lần soát trạng thái còn để lại năm chỗ chưa soát.
+- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Soát năm chỗ trước Gate 2 cuối" (phương án được đề xuất). Một AI độc lập soát, chỉ đọc; lỗi tìm được sửa trước Gate 2 cuối.
+- Rủi ro: thêm việc, và có thể thêm lỗi phải sửa trước Gate 2.
+- Nếu muốn đổi: Coi lần soát thứ hai là đủ. Lợi: không thêm việc. Hại: một lỗi ở năm chỗ đó có thể đến tay khách.
+- Nên xem lại: không
+
+### DEC-601 - Thu hẹp quyền các ứng dụng bên ngoài trên GitHub
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ba ứng dụng bên ngoài có quyền quản trị hoặc ghi bí mật, và khoảng mười hai ứng dụng có quyền sửa workflow, trên mọi repo của tổ chức.
+- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Thu hẹp mỗi app" (phương án được đề xuất). AI lập danh sách; bạn giới hạn mỗi ứng dụng vào các repo nó dùng và gỡ ứng dụng không dùng; AI đọc lại sau đó.
+- Rủi ro: vài bước của bạn trên GitHub; một ứng dụng bị thu hẹp quá có thể ngừng chạy ở repo nó cần.
+- Nếu muốn đổi: Giữ như cũ. Lợi: không mất thời gian. Hại: rủi ro vẫn còn cho mọi repo.
+- Nên xem lại: không
+
+### DEC-602 - Chấp nhận quyền xóa bảng file của kho, thêm kiểm tra
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Supabase tự cho người dùng ẩn danh và người đã đăng nhập quyền xóa sạch bảng ghi file của kho file. Mã của chúng ta không thu lại được quyền này. Hôm nay không ai dùng được nó qua cổng API.
+- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chấp nhận, thêm kiểm tra" (phương án được đề xuất). Một kiểm tra tự động báo lỗi nếu kho file bị mở ra qua cổng API.
+- Rủi ro: quyền vẫn nằm đó; nếu nền tảng đổi cách hoạt động, cần xem lại.
+- Nếu muốn đổi: Nhờ Supabase gỡ quyền. Lợi: có thể gỡ hẳn rủi ro. Hại: tốn thời gian của bạn, và Supabase có thể không đổi.
+- Nên xem lại: khi Supabase đổi cách cấp quyền
+
+### DEC-603 - Ghi chú phát hành chỉ ghi mã số
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ghi chú phát hành vẫn ghi tên công việc và tên các mục đã đóng, và các tên này đôi khi có tên người.
+- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chỉ mã số" (phương án được đề xuất). Công việc và mục đã đóng chỉ ghi mã số. Bản sửa đổi v0.47 sửa dòng việc T-QUAL01-05 cho khớp.
+- Rủi ro: khách khó hiểu mỗi thay đổi là gì nếu không có thêm mô tả.
+- Nếu muốn đổi: Giữ như cũ. Lợi: dễ đọc hơn. Hại: tên người hoặc chi tiết nội bộ có thể ra ngoài.
+- Nên xem lại: trước bản phát hành chính thức đầu tiên
+
+### DEC-604 - Review các Gate của CyberOS đi qua ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ ba câu hỏi R1 đến R3)
+- Chuyện gì: Review các Gate của chính CyberOS hiện nằm trên GitHub và trong các file review trong repo.
+- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chuyển vào ứng dụng ngay" (không phải phương án được đề xuất). Từ Gate 2 tiếp theo, nội dung review đi qua các ô review của ứng dụng. Việc này cần một bản cài chạy thật cho dự án này trước. Kế hoạch và ba câu hỏi cho bạn (bản cài nào, dữ liệu nào, ai làm các bước): sdd/plan/ops/review-in-app-plan-2026-12-26.md. Quy tắc PR trên GitHub giữ nguyên.
+- Rủi ro: Gate 2 của INST-01 và KITOFF-01 chờ bản cài và dữ liệu; SDD xong chậm hơn.
+- Nếu muốn đổi: Giữ GitHub và file trong repo. Lợi: không thêm việc. Hại: ứng dụng chưa được dùng thật cho review của chính nó.
+- Nên xem lại: khi trả lời R1 đến R3
+
+### DEC-605 - Giữ bốn mục cũ
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bốn mục cũ không có việc xây: màn hình chính sách tổ chức, đếm số lần chạy Gate, thử công cụ build nhanh hơn, và mục README-licence.
+- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Giữ cả bốn" (không phải phương án được đề xuất). Cả bốn mục vẫn mở.
+- Rủi ro: danh sách việc mở dài, và chúng có thể làm chậm Gate 2 cuối.
+- Nếu muốn đổi: Đóng 2 và 4, (3) sau. Lợi: danh sách ngắn hơn. Hại: nếu CI vẫn chậm, phải mở lại việc tăng tốc.
+- Nên xem lại: không

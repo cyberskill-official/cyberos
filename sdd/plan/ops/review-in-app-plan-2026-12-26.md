@@ -1,0 +1,60 @@
+---
+id: OPS-REVIEW-IN-APP-2026-12-26
+title: The reviews of CyberOS's own gates in the application - what "now" needs
+date: 2026-12-26
+status: draft plan for the coordinator and Stephen; no approved file changes by this plan. Section 6 has the choices that the texts leave to Stephen; this plan decides none of them.
+derives_from: Stephen's answer "Chuyen vao ung dung ngay" of 2026-12-26 (this branch's decision row; item review-channel); C-36, C-37, C-11; spec REQ-TEAM-03, REQ-TEAM-05, REQ-SRC-07, REQ-J07-01 and the §1 sentence on U-18 A; DEC-307, DEC-322, DEC-540, DEC-571, DEC-575
+owner: Stephen Cheng (the choices and his own steps); Claude (analyst, draft)
+---
+
+# The reviews of CyberOS's own gates in the application
+
+Stephen chose that, from the next Gate 2, the review of CyberOS's own gates goes through the review fields of the application, and not through GitHub and the review files of the repository. The option said that this needs a real running installation for this project first. This plan says what that means, what Stephen does, and what waits for it.
+
+## 1. What the application needs for one gate
+
+For a Gate 2 in the application, the project needs, in the application: an admitted S and approver (Stephen, signed in with Google); the package and its approved revision, because Gate 2 accepts a delivery against the revision that Gate 1 approved there; the delivery version with its evidence; and, on a one-person project, the independent review of that exact version, recorded by the approver with the reviewer's report as an attachment that the approver uploads (REQ-TEAM-03, REQ-TEAM-05). The independent reviewer gets no account and reads nothing in the application (C-07, C-11): the approver gives the reviewer the work as an export, and uploads the report.
+
+## 2. Which installation
+
+No installation holds CyberOS's own project today:
+
+- Staging has the migrations to 0239 and later, and it holds test data only (DEC-571, DEC-588); a real review there makes it a real installation.
+- Production has the schema of 0088 (status output; main-0169-probe is open). It needs about 150 migrations (main has 0239, and open branches add more), each push with Stephen's word (DEC-066, DEC-575), and its entitlement: no staging or production deploy of the entitlement work before entitlement-issuer closes (DEC-540), and without a file that names SDD, S cannot switch SDD on (REQ-ENT-01, REQ-ENT-04).
+- A new installation for CyberOS's own project, from the installer of a release: this needs a release, and SDD's first release is not built.
+
+So each way first needs work that is not done: section 6 question R1.
+
+## 3. Which data
+
+The texts put the load of CyberOS's records into an installation outside 1.0: "An installation starts empty; loading an earlier record set (REQ-SRC-07 steps 4 and 5 for CyberOS's own seed) is out of 1.0" (spec §1, U-18 A), and the records move into the application after the release (DEC-307; spec, the decision paragraph of SPEC v0.15, Q4 A). So the application can hold the review of the next Gate 2 only in one of these ways, each with its own cost (section 6 question R2):
+
+- The review only: the project in the application holds the package's revision, the delivery and the review; the repository's rows stay the record of the gates (C-31, the verdict rows of decisions.md). The revision in the application needs its own Gate 1 there, a second approval of a subject that Stephen already approved in the repository.
+- The seed load now: REQ-SRC-07 steps 4 and 5 (the decisions, the tasks and the evidenced approvals, with their actors and times), which the texts put outside 1.0. This needs a baseline change of U-18 A, a revision and a build.
+
+## 4. Stephen's own steps
+
+In every way: sign in with Google as S and approver; create the project (or accept its load); for each gate, give the independent reviewer the export, upload the reviewer's report and record the independent review (REQ-TEAM-05 makes the approver record it); then give the verdict in the application. For production also: his word for each migration push (DEC-575) and the entitlement file (entitlement-issuer). An agent that holds GOD could do some of these steps for him by GOD acts (DEC-282, C-32): section 6 question R3.
+
+## 5. What waits, and what stays on GitHub
+
+- The Gate 2 of SDD-INST-01 and of SDD-KITOFF-01 waits for: the installation of R1 with the migrations of the packages that it shows; the project and its data of R2, the revision of the package included; the delivery with its evidence in the application; the independent review recorded there. Their build does not wait.
+- What stays on GitHub: the pull request rules of C-37 do not change. The independent agent review of each code pull request is still posted on the pull request as a comment under Stephen's account (DEC-322), and the required check `review-evidence` still reads it there; this is the review of a pull request, not of a gate. Stephen's approval of a dangerous pull request stays on GitHub. The verdict rows stay in decisions.md, and the agent review files stay in the repository until a decision moves them.
+- What moves: the C-36 content of the gate reviews (the independent review of the revision before Gate 1 and of the delivery version before Gate 2).
+
+Our reading, for review: the text that names GitHub and the review files for CyberOS's own gates is in the records (DEC-322, the review-evidence workflow) and in C-36 and C-37 for pull requests; C-36 does not name a place for a gate review. So the move needs no constitution change; it needs a decision row (this branch) and the answers to section 6.
+
+## 6. Questions for Stephen (not decided here)
+
+R1. Which installation holds CyberOS's own project?
+- Production. Lợi: the real installation; the team sees the same data. Hại: about 150 migrations to push first, each with your word; the entitlement file must exist first (entitlement-issuer); a fault there touches real data.
+- Staging. Lợi: it has the migrations now; the fastest start. Hại: staging is no longer test data only (DEC-571); a test or a reset can delete the reviews; it is not the installation that customers get.
+- A new installation from the first release. Lợi: the same as a customer's, clean. Hại: it waits for the first release, so "now" becomes "after the release".
+
+R2. What data goes in?
+- The review only. Lợi: no baseline change; the repository stays the record of the gates. Hại: each package needs a second Gate 1 in the application for a subject that you already approved; two places hold parts of one gate.
+- The seed load now (REQ-SRC-07 steps 4 and 5). Lợi: one record, in the application. Hại: a baseline change of U-18 A, a revision and a build before the next Gate 2; the largest delay.
+
+R3. Who does the steps in the application at each gate?
+- You, signed in. Lợi: the rules as written; no GOD act. Hại: about four steps of yours at each gate (the export, the upload, the record of the review, the verdict).
+- An agent that holds GOD does the export, the upload and the record for you, and you give the verdict. Lợi: one step of yours at each gate. Hại: a GOD act at each gate, each in the GOD record; the verdict stays yours.

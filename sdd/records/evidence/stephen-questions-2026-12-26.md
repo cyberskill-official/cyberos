@@ -1,6 +1,6 @@
-# Messages of Stephen of 2026-12-26 (evidence for DEC-597)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-605)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of two AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -11,3 +11,110 @@ Bước tiếp theo của bạn: để staging chạy tiếp, bật lại JFrog 
 Stephen's message:
 
 tôi không muốn dùng jfrog nữa
+
+## AskUserQuestion toolu_01CTz7K9SXMCmcdWyVSeN9Y5: shown 01:10:30, answered 01:11:58 +07 (18:10:30 and 18:11:58 UTC on 2026-12-25)
+
+Four questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file word for word.
+
+### Question (Viết lại STE): DEC-598
+
+Ngày 6/12 bạn chọn viết lại toàn bộ văn bản đã duyệt theo tiếng Anh đơn giản ASD-STE100 "ngay", chạy song song với việc xây SDD, chung với cách đánh số phiên bản mới (hạn: trước khi đặt tên bản phát hành thử đầu tiên), và ghi bốn chuẩn mực cho mỗi PR vào hiến chương (C-37). Việc viết lại chưa bắt đầu. Văn bản đã duyệt khoảng 1,7 MB, mỗi nhóm file cần một Gate 1 riêng. Chọn "sau Gate 2 cuối" là đổi lựa chọn ngày 6/12. Bạn muốn làm lúc nào?
+
+Options:
+
+- Sau Gate 2 cuối (Recommended): Đổi lựa chọn ngày 6/12: làm cả ba (viết lại, số phiên bản, C-37) sau khi SDD xong. Lợi: không có thay đổi lớn nào chạy cùng lúc với các gói SDD cuối, ít câu hỏi Gate 1 hơn lúc này. Hại: đến hết SDD, văn bản cũ vẫn chưa theo STE, và C-37 chưa ghi bốn chuẩn mực (chúng vẫn áp dụng qua các quyết định đã ghi).
+- C-37 trước, phần còn lại sau: Ghi bốn chuẩn mực vào C-37 ngay, phần viết lại và số phiên bản để sau SDD. Lợi: hiến chương nói đúng điều đang áp dụng. Hại: thêm một lần sửa hiến chương và một Gate 1 trước khi SDD xong.
+- Giữ lựa chọn cũ: làm ngay: Bắt đầu ngay, song song với SDD, như bạn chọn ngày 6/12. Lợi: SDD kết thúc với văn bản đã theo STE. Hại: nhiều Gate 1 lớn, SDD xong chậm hơn, và dễ lệch với các việc đang xây.
+
+
+Answer: Giữ lựa chọn cũ: làm ngay
+
+### Question (Bảo mật): DEC-599
+
+Ngày 28/11 một AI soát bảo mật phần khóa AI và ứng dụng macOS, iOS. Hai lỗi tìm được đã sửa. Báo cáo còn một phần ghi chú tăng cường (không phải lỗi), cần chia thành sửa, ghi lại hoặc để nguyên, và một nghi vấn chưa kiểm chứng (cần máy Mac để thử). Theo quyết định 28/11, báo cáo được lưu ngoài repo, và nơi lưu đó nay không còn, nên không ai đọc lại được các ghi chú. Bạn chọn cách nào?
+
+Options:
+
+- Soát bảo mật lại (Recommended): Một AI soát bảo mật lại hai phần này trước Gate 2 cuối. Báo cáo vẫn nằm ngoài repo như quyết định 28/11, nhưng một phiên phân tích ghi các ghi chú và nghi vấn vào hồ sơ dự án. Lợi: có một lần soát mới thay cho các ghi chú đã mất, và lần này ghi chú và nghi vấn được ghi vào hồ sơ. Hại: bạn cài lại công cụ soát bảo mật trước; thêm một lần soát, và có thể thêm việc sửa.
+- Chấp nhận mất: Đóng mục này và chấp nhận rằng các ghi chú đã mất. Lợi: không thêm việc. Hại: có thể còn một điểm yếu chưa ai biết mức độ.
+
+
+Answer: Soát bảo mật lại (Recommended)
+
+### Question (Trạng thái): DEC-600
+
+Lần soát trạng thái thứ nhất (11/2026) ghi sáu chỗ chưa soát. Lần soát thứ hai (12/2026) đã soát một chỗ (việc chạy lại kiểm tra review). Còn năm chỗ: cột có thể trống mang trạng thái, các mốc thời gian (hết hạn, khóa tạm) và việc mọi nơi tính chúng có khớp không, sự khớp giữa cơ sở dữ liệu, mã và màn hình, bộ chạy thử e2e, và trang báo lỗi cấu hình. Quy tắc đã ghi nói mỗi Gate 2 cần một lần soát trạng thái toàn ứng dụng. Bạn chọn cách nào?
+
+Options:
+
+- Soát năm chỗ trước Gate 2 cuối (Recommended): Một AI soát độc lập năm chỗ này, chỉ đọc, và lỗi tìm được sửa trước Gate 2 cuối. Lợi: không còn chỗ nào đã biết là chưa soát. Hại: thêm việc, và có thể thêm lỗi phải sửa trước Gate 2.
+- Coi lần soát thứ hai là đủ: Đóng mục này, dựa vào lần soát thứ hai và quy tắc trạng thái của mỗi PR. Lợi: không thêm việc. Hại: năm chỗ đã biết vẫn chưa ai soát; một lỗi ở đó có thể đến tay khách.
+
+
+Answer: Soát năm chỗ trước Gate 2 cuối (Recommended)
+
+### Question (Quyền app): DEC-601
+
+Theo lần đọc ngày 12/12, trên mọi repo của tổ chức GitHub có ba ứng dụng bên ngoài có quyền quản trị hoặc ghi bí mật (antigravity-for-github, vercel, cloudflare-workers-and-pages), và khoảng mười hai ứng dụng có quyền sửa workflow. Nếu một ứng dụng đó bị lộ, nó sửa được quy tắc, bí mật hoặc workflow của mọi repo. Bạn đã để mục này cho lần sửa đổi sau của phần kiểm soát merge. Bạn muốn làm gì?
+
+Options:
+
+- Thu hẹp mỗi app (Recommended): Bạn giới hạn mỗi ứng dụng vào các repo nó thật sự dùng, gỡ ứng dụng không dùng; AI chuẩn bị danh sách và đọc lại sau khi bạn đổi. Lợi: một ứng dụng bị lộ chỉ chạm được ít repo. Hại: bạn làm vài bước trên GitHub; một ứng dụng bị thu hẹp quá có thể ngừng chạy ở repo nó cần.
+- Giữ như cũ: Không đổi gì. Lợi: không mất thời gian, không có gì ngừng chạy. Hại: rủi ro trên vẫn còn cho mọi repo.
+
+
+Answer: Thu hẹp mỗi app (Recommended)
+
+
+## AskUserQuestion toolu_01SbKcG11mKCXezSJMrv5zei: shown 01:12:31, answered 01:13:40 +07 (18:12:31 and 18:13:40 UTC on 2026-12-25)
+
+Four questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file word for word.
+
+### Question (Kho file): DEC-602
+
+Nhà cung cấp cơ sở dữ liệu (Supabase) tự cho người dùng ẩn danh và người dùng đã đăng nhập quyền xóa sạch bảng ghi file trong kho file. Mã của chúng ta không thu lại được quyền này, vì nó do nền tảng cấp. Hôm nay không ai dùng được quyền này: ứng dụng chỉ nhận yêu cầu qua cổng API, cổng đó không phục vụ kho file theo cách này và không có lệnh xóa sạch. Bạn chọn cách nào?
+
+Options:
+
+- Chấp nhận, thêm kiểm tra (Recommended): Chấp nhận với lý do trên, và thêm một kiểm tra tự động báo lỗi nếu sau này kho file bị mở ra qua cổng API. Lợi: không chờ ai, và nếu điều kiện an toàn đổi thì kiểm tra báo ngay. Hại: quyền vẫn nằm đó; nếu nền tảng đổi cách hoạt động, cần xem lại.
+- Nhờ Supabase gỡ quyền: Bạn gửi yêu cầu cho Supabase; trong lúc chờ thì chấp nhận như trên. Lợi: có thể gỡ hẳn rủi ro. Hại: tốn thời gian của bạn, và Supabase có thể không đổi.
+
+
+Answer: Chấp nhận, thêm kiểm tra (Recommended)
+
+### Question (Ghi chú PH): DEC-603
+
+Ghi chú phát hành (đi kèm mỗi bản phát hành cho khách) hiện chỉ ghi mã số và ngày của quyết định, theo lựa chọn trước của bạn. Nhưng ghi chú vẫn ghi tên công việc và tên các mục đã đóng, và các dòng này đôi khi có tên người (ví dụ các mục mang tên Demo). Trước bản phát hành chính thức đầu tiên, bạn chọn cách nào?
+
+Options:
+
+- Chỉ mã số (Recommended): Công việc và mục đã đóng chỉ ghi mã số, không ghi tên. Lợi: ghi chú không bao giờ lộ tên người hay lựa chọn nội bộ. Hại: khách khó hiểu mỗi thay đổi là gì nếu không có thêm mô tả.
+- Giữ như cũ: Giữ tên công việc và tên mục đã đóng. Lợi: ghi chú dễ đọc hơn. Hại: tên người hoặc chi tiết nội bộ có thể ra ngoài.
+
+
+Answer: Chỉ mã số (Recommended)
+
+### Question (Kênh review): DEC-604
+
+Hiến chương (C-36) yêu cầu mỗi lần review ghi rõ đã xem gì và tìm thấy gì. Với các Gate của chính CyberOS, review hiện nằm trên GitHub (approve trên PR) và trong các file review lưu trong repo; các ô review trong ứng dụng chưa được dùng cho dự án này. Nơi chính thức cho nội dung review là đâu?
+
+Options:
+
+- GitHub và file trong repo (Recommended): Ghi rằng GitHub và các file review trong repo mang nội dung C-36 cho dự án này, cho tới khi CyberOS chạy các Gate của chính nó trong ứng dụng. Lợi: đúng như đang làm, không thêm việc. Hại: ứng dụng chưa được dùng thật cho phần review của chính nó.
+- Chuyển vào ứng dụng ngay: Từ Gate 2 tiếp theo, review đi qua các ô review của ứng dụng. Lợi: ứng dụng được dùng thật cho chính nó. Hại: cần một bản cài chạy thật cho dự án này trước; SDD xong chậm hơn.
+
+
+Answer: Chuyển vào ứng dụng ngay
+
+### Question (Việc cũ): DEC-605
+
+Bốn mục cũ không có việc xây: (1) một màn hình cài đặt chính sách tổ chức, mục từ 10/2026, không thuộc gói SDD nào; (2) đếm số lần chạy Gate của mỗi PR như một chỉ số, mục từ 11/2026; (3) thử công cụ build và lint nhanh hơn, mục mở trước khi bạn chọn chia test ra bốn máy (DEC-576); bản workflow bắt buộc chưa chạy bốn phần đó (bạn commit nó); (4) mục "README-licence" từ ngày đầu, không ai ghi nó nghĩa là gì; văn bản giấy phép đang là bản nháp chờ luật sư, trong các mục giấy phép riêng. Bạn chọn cách nào?
+
+Options:
+
+- Đóng 2, 4; 3 sau (Recommended): Đóng (2) và (4); dời (1) sang lộ trình sau SDD; đóng (3) khi workflow bắt buộc chạy bốn phần. Lợi: danh sách việc mở ngắn hơn, không mất ý tưởng màn hình chính sách, và các mục giấy phép riêng vẫn giữ việc giấy phép. Hại: nếu CI vẫn chậm sau đó, phải mở lại việc tăng tốc.
+- Đóng cả bốn: Đóng cả bốn mục ngay. Lợi: danh sách ngắn nhất. Hại: ý tưởng màn hình chính sách chỉ còn trong hồ sơ cũ, và (3) đóng trước khi workflow bắt buộc chạy bốn phần; nếu CI vẫn chậm, phải mở lại việc tăng tốc.
+- Giữ cả bốn: Giữ cả bốn mục mở. Lợi: không mất gì. Hại: danh sách việc mở dài, và chúng có thể làm chậm Gate 2 cuối.
+
+
+Answer: Giữ cả bốn
