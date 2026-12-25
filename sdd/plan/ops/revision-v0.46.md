@@ -192,7 +192,7 @@ Baseline delta v0.13 (docs/product/baseline-v0.13-draft.md; merged text docs/pro
 1. An independent review of this candidate to 0 high, 0 medium and 0 low.
 2. The review of the baseline delta v0.13 (drafted on this branch).
 3. The Gate 1 question to Stephen, naming the package commit, with the adoption of constitution v0.19 and the acceptance of baseline v0.13.
-4. Build after Gate 1: T-CH01-07 before the Gate 2 of SDD-CH-01; T-ENT01-06; T-AGT01-05; T-GOD02-10 merges with its texts here; T-GOD02-16. Items A, G and H need no build.
+4. Build after Gate 1: T-CH01-07 before the Gate 2 of SDD-CH-01; T-ENT01-06; T-AGT01-05; T-GOD02-10 merges with its texts here; T-GOD02-16 is its own task, built on its own branch after this Gate 1, with a new migration (0245 does not end these tokens and codes). Items A, G and H need no build.
 
 ## 8. Review history
 
