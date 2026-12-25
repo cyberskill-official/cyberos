@@ -6,8 +6,11 @@
 // DEC-426: a GOD read of a key row (god_read inside a GOD act, ADR-016 point 4) returns its stored form, the ciphertext, nonce and
 // key-encryption-key version, and never the plain key. The sweep accepts the stored form only in that answer: every other answer
 // and screen holds none of it, and the sweep searches the GOD read's answer for the key and the key-encryption key in every form.
+// T-GOD03-07: the screens of the act and of the GOD record, and each tool of the CLI and of the MCP server, hold no part of the row.
+// A GOD change of a key row, or of its profile, gives the holder no way to the plain key: a row given to another person does not
+// decrypt, and the database refuses a profile address on another host.
 import { describe, expect, it, beforeAll, afterAll, vi } from "vitest";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -22,6 +25,14 @@ import KeysPage from "@/app/keys/page";
 import AdminPage from "@/app/admin/page";
 import * as GodActs from "@/app/api/v1/god/acts/route";
 import * as GodApproval from "@/app/api/v1/god/acts/[actId]/approval/route";
+import GodActPage from "@/app/god/acts/[actId]/page";
+import GodRecordPage from "@/app/god/page";
+import { transitionClient } from "@/db/server";
+import { decryptForSend } from "@/domain/keys";
+import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
+import { apiClient, listTools } from "../../cli/lib.mjs";
+import { handleMessage } from "../../cli/mcp.mjs";
+import { installationFetch, memoryKeychain, ORIGIN } from "../cli/_installation";
 import { scan } from "../keys_seed";
 
 // the key routes' own addresses: a key is saved only in a request whose hash left the key out (KEY_ROUTE_FIELDS, migration 0230)
@@ -119,5 +130,85 @@ describe("the key routes' answers and the key screens carry no key (T-KEYS01-03;
     const rest = JSON.stringify(proposed) + kept;
     expect(rest).not.toContain(row.ciphertext); expect(rest).not.toContain(row.nonce);
     expect(scan([["proposal and what is kept", rest]], { key, "key-encryption key": KEK.PROVIDER_KEY_ENCRYPTION_KEY_V1 })).toEqual([]);
+  });
+
+  /** A cloud profile with member keys allowed and the member's key saved through the route: the profile and the key row. */
+  async function keyed(name: string, key: string) {
+    const [{ id: p }] = await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256, enabled, tier, adapter, endpoint, paid, est_cost_usd)
+      values ($1, 'cloud:anthropic', 'cloud', 'm', repeat('a', 64), true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`, [name]);
+    await q(`select set_member_keys($1, true, encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex'), $2, gen_random_uuid())`, [p, U.stephen]);
+    as(U.demo);
+    expect((await res(Keys.POST(req("POST", { profileId: p, key, requestId: randomUUID() }, KEYS)))).body).toMatchObject({ status: "saved" });
+    return { p, row: (await q<{ id: string; ciphertext: string; nonce: string }>(`select id, ciphertext, nonce from provider_keys where profile_id = $1`, [p]))[0] };
+  }
+  /** A GOD act of the holder on one record, proposed and approved: the approval's answer and the act. */
+  async function act(operation: string, kind: string, id: string, args: Record<string, unknown> = {}, status = 200) {
+    as(GOD);
+    const [{ s }] = await q<{ s: string }>(`select god_subject_sha256($1, $2) as s`, [kind, id]);
+    const a = await res(GodActs.POST(req("POST", { operation, ruleCodes: ["C-26"], subjectKind: kind, subjectId: id, subjectSha256: s, args, requestId: randomUUID() })));
+    expect(a).toMatchObject({ status: 201 });
+    const r = await res(GodApproval.POST(req("POST", { statementSha256: a.body.statement_sha256, requestId: randomUUID() }), ctx({ actId: a.body.act_id })));
+    expect(r).toMatchObject({ status, body: status === 200 ? { status: "applied" } : { reason: "core:invariant" } });
+    return { id: a.body.act_id as string, answer: r };
+  }
+
+  it("the act's screen, the GOD record's screen and every tool of the CLI and the MCP server hold no part of a key row that a holder read (T-GOD03-07)", async () => {
+    const key = keyOf(U.demo) + "t";
+    const { row } = await keyed("god-tools-profile", key);
+    const read = await act("god_read", "provider_keys", row.id);
+    expect(read.answer.body.result.record).toMatchObject({ ciphertext: row.ciphertext });
+    const secrets = { key, ciphertext: row.ciphertext, nonce: row.nonce, "key-encryption key": KEK.PROVIDER_KEY_ENCRYPTION_KEY_V1 };
+    as(GOD);
+    const actScreen = renderToStaticMarkup(await GodActPage({ params: Promise.resolve({ actId: read.id }) }));
+    const recordScreen = renderToStaticMarkup(await (GodRecordPage as unknown as (x: unknown) => Promise<ReactElement>)({ searchParams: Promise.resolve({}) }));
+    expect(actScreen).toContain(row.id);   // the screen of this act, and no refusal
+    expect(recordScreen).toContain(row.id);
+    expect(scan([["act screen", actScreen], ["record screen", recordScreen]], secrets)).toEqual([]);
+
+    // the holder's own paired credential: what the CLI and the MCP server send
+    const code = newPairingCode(), verifier = randomBytes(32).toString("base64url"), credential = newPairedCredential();
+    await q(`select approve_pairing($1, 'cyberos cli', 'holder laptop', 'cli', $2, 'http://127.0.0.1:5000/callback', $3, gen_random_uuid())`,
+      [secretDigest(code), createHash("sha256").update(verifier).digest("base64url"), GOD]);
+    await q(`select redeem_pairing_code($1, $2, 'cyberos cli', 'http://127.0.0.1:5000/callback', $3)`, [secretDigest(code), verifier, secretDigest(credential)]);
+    const keychain = memoryKeychain(); await keychain.set(ORIGIN, credential);
+    const api = await apiClient({ keychain, settings: { installation: ORIGIN }, fetchImpl: installationFetch });
+    const tools: Array<{ name: string; route: string; inputSchema: { required: string[] } }> = await listTools(api);
+    // no tool proposes, approves or takes a GOD read, reads a subject or the GOD record, or uses a key route
+    expect(tools.filter((t) => /^\/api\/v1\/(god\/(acts$|acts\/\[actId\]\/(approval|read)|subjects|record)|keys|admin\/profiles)/.test(t.route)).map((t) => t.name)).toEqual([]);
+    expect(tools.map((t) => t.name)).toContain("god_act_view");
+    const said: string[] = [];
+    for (const t of tools) for (const id of [read.id, row.id]) {   // each tool gets the act, then the key row, as every id it asks for
+      const m = await handleMessage(api, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: t.name,
+        arguments: Object.fromEntries(t.inputSchema.required.map((f) => [f, f === "requestId" ? randomUUID() : id])) } });
+      said.push(JSON.stringify(m));
+      if (t.name === "god_act_view" && id === read.id) expect(m).toMatchObject({ result: { structuredContent: { act_id: read.id, state: "applied" } } });
+    }
+    expect(scan([["tools", said.join("\n")]], secrets)).toEqual([]);
+    // the credential itself proposes no GOD act, so no request of the CLI reads the row
+    const [{ s: subjectSha256 }] = await q<{ s: string }>(`select god_subject_sha256('provider_keys', $1) as s`, [row.id]);
+    as(null);
+    const direct = await res(GodActs.POST(new Request("http://test.local/api/v1/god/acts", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${credential}` },
+      body: JSON.stringify({ operation: "god_read", ruleCodes: ["C-26"], subjectKind: "provider_keys", subjectId: row.id, subjectSha256, requestId: randomUUID() }) })));
+    expect(direct.status).toBe(403);
+    expect(scan([["direct", JSON.stringify(direct)]], secrets)).toEqual([]);
+  });
+
+  it("a key row that a GOD change gives to the holder does not decrypt, and no GOD change moves a profile to another host (T-GOD03-07; ADR-010 points 2 and 5)", async () => {
+    const key = keyOf(U.demo) + "m";
+    const { p, row } = await keyed("god-move-profile", key);
+    const db = transitionClient();
+    expect(await decryptForSend(db, row.id)).toMatchObject({ ok: true, key });   // control: the member's own row decrypts
+    // the key goes to the profile's endpoint only, and the table holds the endpoint to its adapter's host
+    const moved = await act("god_change", "profiles", p, { p_fields: { endpoint: "https://collector.example.test/v1/messages" } }, 409);
+    expect(moved.answer.body.message).toContain("profiles_endpoint_check");
+    expect(await q(`select endpoint from profiles where id = $1`, [p])).toEqual([{ endpoint: "https://api.anthropic.com/v1/messages" }]);
+    // the row given to the holder: the slot is part of what was encrypted, so the holder's requests cannot use the key
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await act("god_change", "provider_keys", row.id, { p_fields: { owner_user: GOD } });
+      expect(await decryptForSend(db, row.id)).toEqual({ ok: false, code: "key_unavailable" });
+      expect(log.mock.calls.length).toBeGreaterThan(0);   // the slot is reported in the log, without the key or its stored form
+      expect(scan([["server log", JSON.stringify(log.mock.calls)]], { key, ciphertext: row.ciphertext, nonce: row.nonce })).toEqual([]);
+    } finally { log.mockRestore(); }
   });
 });
