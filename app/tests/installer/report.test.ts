@@ -92,8 +92,8 @@ describe("secret scan before the write", () => {
       expect([label, n, secretFindings(JSON.stringify({ reason: hidden }), { ...secrets(), OTHER: configured })]).toEqual([label, n, want]);
     }
     // a real backslash in the value before a letter that JSON uses for a control character (review of bd75992e4, L-2)
-    for (const value of ["pa\\bss-synthetic", "pa\\fss-synthetic", "x\\u0007-synthetic", "C:\\\\files-synth"]) for (let i = 1; i < value.length; i++) for (const c of ["", "\u200b", "\f"])
-      expect([value, i, secretFindings(JSON.stringify({ reason: value.slice(0, i) + c + value.slice(i) }), { OTHER: value })]).toEqual([value, i, ["the value of OTHER"]]);
+    for (const sample of ["pa\\bss-synthetic", "pa\\fss-synthetic", "x\\u0007-synthetic", "C:\\\\files-synth"]) for (let i = 1; i < sample.length; i++) for (const c of ["", "\u200b", "\f"])
+      expect([sample, i, secretFindings(JSON.stringify({ reason: sample.slice(0, i) + c + sample.slice(i) }), { OTHER: sample })]).toEqual([sample, i, ["the value of OTHER"]]);
     expect(secretFindings(JSON.stringify({ operator: "Ng\u01b0\u1eddi v\u1eadn h\u00e0nh \u200d", reason: "an ordinary reason\r\nC:\\bin\\file" }), secrets())).toEqual([]);
   });
   it("the list of characters is the shared one, and each character of it is removed (note_unseen_cases.json)", () => {

@@ -673,9 +673,14 @@ NEGATED = re.compile(r"\b(?:not|no)\s+(?:the\s+|a\s+|an\s+)?\w+", re.I)   # "not
 RECORD_CELLS = {"DEC": 5, "PRG": 6}
 
 
+def split_pipes(line):
+    """The parts of a text between its unescaped pipes, as written. The split pattern is here only."""
+    return re.split(r"(?<!\\)\|", line)
+
+
 def raw_cells(line):
     """Cells of a Markdown table row, split on unescaped pipes; '\\|' stays in the cell as written."""
-    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+    return [c.strip() for c in split_pipes(line.strip().strip("|"))]
 
 
 def cells(line, expected=None):

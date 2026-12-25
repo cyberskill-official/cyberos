@@ -291,7 +291,7 @@ def compared_lines(text):
     out = []
     for line in without_unseen(text).split("\n"):
         out.append(line)
-        if _TABLE_ROW.match(line): out += [c.replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)]
+        if _TABLE_ROW.match(line): out += [c.replace("\\|", "|") for c in sdd_config.split_pipes(line)]
     out = [SPACES.sub(" ", p).strip(" ") for p in out]
     return [l for p in out if len(l := p[m.end():] if (m := MARKS.match(p)) else p) >= MIN_LINE]
 
