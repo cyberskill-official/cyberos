@@ -11,6 +11,7 @@ import { speckit } from "@/adapters/speckit";
 import { readProjectionManifest } from "@/adapters/manifest";
 import { file, type ToolkitAdapter } from "@/adapters/types";
 import { projectRevision, setAdapterConfig } from "@/domain/projections";
+import { pageStateMoved } from "@/ui/outcomes";
 import { applyMigration, dryRunMigration, rollbackMigration } from "@/domain/adapterMigration";
 
 // Fixture adapter versions: 0.2.0 renames a tasks heading and newly drops a field (valid); 0.3.0 forges a task line (invalid).
@@ -42,7 +43,11 @@ const client = () => ({ rpc: async (fn: string, args: Record<string, unknown>) =
   catch (e) { return { data: null, error: { message: (e as Error).message } }; }
 } }) as unknown as SupabaseClient;
 const project_ = (reg: VersionRegistry = REG) => projectRevision(client(), rev.revision_id, { adapter: "speckit", requestId: randomUUID() }, U.demo, reg);
-const dry = (toVersion: string, actor = U.stephen, reg = REG) => dryRunMigration(client(), project, { adapter: "speckit", toVersion, requestId: randomUUID() }, actor, reg);
+const dry = async (toVersion: string, actor = U.stephen, reg = REG) => {
+  const r = await dryRunMigration(client(), project, { adapter: "speckit", toVersion, requestId: randomUUID() }, actor, reg);
+  if (!("report" in r)) throw new Error("a new request id got a stored answer");
+  return r;
+};
 const apply = (toVersion: string, reportSha256: string, reg = REG) => applyMigration(client(), project, { adapter: "speckit", toVersion, reportSha256, requestId: randomUUID() }, U.stephen, reg);
 const rollback = (reg = REG) => rollbackMigration(client(), project, { adapter: "speckit", requestId: randomUUID() }, U.stephen, reg);
 const cfg = () => rpc("adapter_config", [project, "speckit"]);
@@ -151,7 +156,7 @@ describe("AC-28 migration: dry-run, apply exactly that dry-run, rollback; failur
     expect(content(await filesOf(p.projection_id))).toEqual(content(await filesOf(first.projection_id)));
     const side = async (id: string) => { const s = JSON.parse((await rpc("projection_files", [id, U.demo])).files.find((f: any) => f.path.endsWith("sidecar.json")).content); delete s.config_generation; return s; };
     expect(await side(p.projection_id)).toEqual(await side(first.projection_id));
-    await expect(rollback()).rejects.toThrow(/no applied migration/);
+    await expect(rollback()).rejects.toMatchObject({ code: "UNPROCESSABLE", reason: "sdd:no_migration" });   // the code that the screen reads (review of 6bef89b0d, M-1)
     const m = (await rpc("project_adapters", [project, U.demo])).migrations.map((x: any) => x.step);
     expect(m.slice(0, 4)).toEqual(["rolled_back", "applied", "dry_run", "dry_run"]);
     await expect(db.exec(`update adapter_migrations set step = 'applied'`)).rejects.toThrow(/immutable/);
@@ -204,5 +209,17 @@ describe("a retried request that already succeeded returns its stored response, 
     await expect(applyMigration(client(), project, applyBody, U.stephen, REG)).rejects.toMatchObject({ code: "UNAVAILABLE" });
     await rpc("set_maintenance", [false, null, U.stephen, randomUUID()]);
     expect((await applyMigration(client(), project, applyBody, U.stephen, REG)).status).toBe("applied");
+  });
+});
+
+describe("a dry-run to the version that the project is pinned to (review of 98e1a8ead, L-1)", () => {
+  it("another session applied the migration first: the refusal names the pin, so the screen reads the page again; a retry of the first dry-run gets its first answer", async () => {
+    await setAdapterConfig(client(), project, { adapter: "speckit", enabled: true, declared: { version: "1.0.14.dev0" }, requestId: randomUUID() }, U.stephen, REG);
+    const pin = (await cfg()).adapter_version as string; const to = pin === "0.1.0" ? "0.2.0" : "0.1.0";
+    const body = { adapter: "speckit", toVersion: to, requestId: randomUUID() }; const first = await dryRunMigration(client(), project, body, U.stephen, REG);
+    await apply(to, first.report_sha256);
+    await expect(dry(to)).rejects.toMatchObject({ code: "STALE", reason: "sdd:adapter_pinned", message: `[sdd:adapter_pinned] The project is already pinned to speckit version ${to}, so there is nothing to migrate; reload the page` });
+    expect(pageStateMoved({ status: 412, data: { reason: "sdd:adapter_pinned" } })).toBe(true);
+    expect(await dryRunMigration(client(), project, body, U.stephen, REG)).toEqual(Object.fromEntries(Object.entries(first).filter(([k]) => k !== "report")));   // no report that differs from its fingerprint
   });
 });

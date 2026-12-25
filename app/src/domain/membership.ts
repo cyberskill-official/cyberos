@@ -3,7 +3,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { GOD_CORE_CODES } from "./god";
-import { shownState } from "./modules";
+import { entitlementStatement } from "./entitlement";
+import { MODULES, hiddenWhy, type ModuleStates } from "./modules";
 import { ADMISSION_ENDED } from "@/ui/steps";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -157,18 +158,19 @@ export const ADMISSION_END_SDD_ACTS: Partial<Record<AdmissionEndRefusal, string>
   "core:person_is_approver": "appoint a replacement",
   "core:person_is_evidence_reviewer": "designate a replacement",
 };
-/** A refusal's sentence, one sentence with one remedy (review round 4, L-1). `sddState` is SDD's state as the server answered it for
- *  this request (module_state; null when it could not be read). Unless SDD is on (the declared fallback, shownState: a state not
- *  read is not on; T-MOD01-08 audit, L-3), a refusal cleared by an SDD act names SDD's switch before that act, since the act itself
- *  would be refused: while SDD is off, switching it on; while its state is unread, that it could not be read and where to check
- *  it, never that it is off (review round 10, L2). */
-export function admissionEndMessage(reason: AdmissionEndRefusal, sddState: "on" | "off" | null): string {
-  const act = ADMISSION_END_SDD_ACTS[reason];
-  if (!act || shownState({ sdd: sddState }, "sdd") === "on") return ADMISSION_END_REFUSALS[reason];
+const SDD = MODULES.find((m) => m.id === "sdd")!;
+/** A refusal's text, with one remedy (review round 4, L-1). `states` has SDD's state, as screenStates read it for this request.
+ *  An SDD act that clears the refusal is itself refused unless SDD is on. Then the text says first how SDD comes on (hiddenWhy):
+ *  - Off: switch SDD on.
+ *  - Not entitled: the entitlement's statement. The switch alone is refused then (REQ-ENT-04; ADR-018 point 5).
+ *  - Not read: it says so and where to look, and never that SDD is off (review round 10, L2; T-MOD01-08 audit, L-3). */
+export function admissionEndMessage(reason: AdmissionEndRefusal, states: ModuleStates): string {
+  const act = ADMISSION_END_SDD_ACTS[reason], why = hiddenWhy(states, SDD)?.why;
+  if (!act || !why) return ADMISSION_END_REFUSALS[reason];
   const what = ADMISSION_END_REFUSALS[reason].split(";")[0];
-  return sddState === "off"
-    ? `${what}; switch SDD on, on the Organization screen's Modules tab, then ${act}`
-    : `${what}; whether SDD is on could not be read; check the Organization screen's Modules tab, then ${act}`;
+  if (why === "off") return `${what}; switch SDD on, on the Organization screen's Modules tab, then ${act}`;
+  if (why === "unread") return `${what}; whether SDD is on could not be read; check the Organization screen's Modules tab, then ${act}`;
+  return `${what}. ${entitlementStatement(SDD, why).replace(/\.$/, "")}; ${act} after that`;
 }
 export type AdmissionEndResult =
   | { status: "ended"; user_id: string; decision_id: string; memberships_ended: number; god_revoked: boolean; devices_revoked: number; credentials_revoked: number; requests_ended: number; keys_removed: number }

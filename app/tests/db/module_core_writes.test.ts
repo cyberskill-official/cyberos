@@ -125,7 +125,7 @@ afterAll(async () => { await db.close?.(); });
 describe("(a) no function a core route or job calls writes an SDD record kind, unless it is a declared core writer", () => {
   const NAMED = ["admit_user", "grant_god", "revoke_god", "set_maintenance", "add_catalog_profile", "set_profile_enabled", "save_provider_key",
     "remove_provider_key", "set_member_keys", "cancel_owner_recovery", "first_owner", "recover_owner", "shell_handover_issue",
-    "shell_handover_take", "record_export_run", "record_object_mirror", "record_mirror_parity", "end_admission", "hand_over_org_admin"];
+    "shell_handover_take", "record_export_run", "record_object_mirror", "record_mirror_parity", "end_admission", "hand_over_org_admin", "turn_notices_off"];
   it("the core's routes and jobs are found, and the functions they call include every core write the review named", () => {
     expect(CORE_ROUTES.map((r) => r.pattern)).toEqual(expect.arrayContaining(["/api/v1/admin/profiles/[profileId]/enablement", "/api/v1/cron/export",
       "/api/v1/cron/mirror", "/auth/callback", "/auth/shell/exchange"]));
@@ -241,8 +241,16 @@ describe("(b) the core's write transitions, with the arguments their routes pass
       expect(await q(`select count(*)::int as n from mirror_parity_runs`)).toEqual([{ n: 1 }]);
     });
   });
-  it("the declared core writers are run while off: end_admission and hand_over_org_admin in tests/db/module_record_guard.test.ts, the retirement's trigger in tests/agent_membership.test.ts, the revocation and the retirement in tests/api", () => {
-    expect([...DECLARED_WRITERS].sort()).toEqual(["end_admission", "hand_over_org_admin", "retire_service_identity", "revoke_god", "service_identity_retired_memberships"]);
+  it("a person's own settings: their key's removal and their email notices off (remove_provider_key, turn_notices_off; AC-100)", async () => {
+    await whileOff(async () => {
+      expect(await rpc("remove_provider_key", { p_profile: await cloudProfile(), p_owner_kind: "member", p_owner_user: U.demo, p_cause: "removed_by_owner", p_actor: U.demo,
+        p_request_id: randomUUID() })).toMatchObject({ status: "none" });
+      expect(await rpc("turn_notices_off", { p_actor: U.demo, p_request_id: randomUUID() })).toEqual({ status: "set", email_on: false });
+      expect(await q(`select email_on from person_notice_settings where user_id = $1`, [U.demo])).toEqual([{ email_on: false }]);
+    });
+  });
+  it("the declared core writers are run while off: end_admission and hand_over_org_admin in tests/db/module_record_guard.test.ts, the retirement's trigger in tests/agent_membership.test.ts, the revocation and the retirement in tests/api, turn_notices_off here", () => {
+    expect([...DECLARED_WRITERS].sort()).toEqual(["end_admission", "hand_over_org_admin", "retire_service_identity", "revoke_god", "service_identity_retired_memberships", "turn_notices_off"]);
     // T-GOD03-11: each case of the waiting AI requests runs with SDD on and with SDD off
     for (const [file, fn] of [["god_grants", "revokeWhile"], ["service_identities", "retire"]] as const)
       expect(readFileSync(join(__dirname, `../api/${file}.test.ts`), "utf8"), file).toMatch(new RegExp(`for \\(const sdd of \\["on", "off"\\] as const\\)[\\s\\S]*${fn}`));

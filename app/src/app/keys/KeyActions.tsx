@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
+import { ENDED_KEY_AGAIN } from "@/ui/refusal";
 import type { SlotState } from "@/domain/keys";
 import { PRIMARY } from "@/ui/primary";
 
@@ -13,7 +14,8 @@ export function KeyControl({ profileId, name, state, allowed, primary = false }:
   const has = state === "saved" || state === "invalid";
   // This save uses the promise form and a new request id for each save, by design (spec REQ-UI-03 (7), AC-93). The intent form
   // keys a retry by the body, so the hook would keep the typed key after the send. The save clears the field as it sends the key.
-  const save = () => { const k = key; setKey(""); void run(api("/api/v1/keys", { profileId, key: k, requestId: rid() }), `Your key for ${name} saved; it is never shown again.`); };
+  const save = () => { const k = key; setKey(""); void run(api("/api/v1/keys", { profileId, key: k, requestId: rid() }), `Your key for ${name} saved; it is never shown again.`,
+    { ended: ENDED_KEY_AGAIN }); };
   return (
     <form aria-label={`Your key for ${name}`} onSubmit={(e) => { e.preventDefault(); save(); }}>
       {allowed && <>
