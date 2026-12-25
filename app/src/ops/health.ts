@@ -34,7 +34,7 @@
 // not answer. A failure makes /api/v1/health answer 503, so the release check of the runbook (section 0 step 2) and the uptime
 // monitor see it, and the scheduled health check sends its alert.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabaseOrigin } from "@/config/installation";
+import { supabaseAnonKey, supabaseOrigin } from "@/config/installation";
 import { schedulerSecretState, type Alert } from "./alerts";
 import { SCHEMA_MIGRATION } from "@/domain/export";
 import { runWithHash } from "@/db/requestHash";
@@ -120,7 +120,7 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
     },
     auth: async () => {
       const base = supabaseOrigin(env);   // the one read of it (pr361-review-lows L5): a missing or malformed value fails the check
-      const r = await fetch(new URL("/auth/v1/.well-known/jwks.json", base), { headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "" }, signal: AbortSignal.timeout(timeoutMs) });
+      const r = await fetch(new URL("/auth/v1/.well-known/jwks.json", base), { headers: { apikey: supabaseAnonKey(env) }, signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`JWKS answered ${r.status}`);
     },
   };

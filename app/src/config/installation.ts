@@ -1,6 +1,6 @@
 // Installation configuration (T-DIST01-01; spec §18 REQ-DIST-05, REQ-DIST-08; ADR-009 points 2 and 5) — the ONE place the
 // application reads an organization's values: application origin, sign-in domain, organization name, first owner's email,
-// and the Supabase origin the browser connects to. There are no defaults: a missing or malformed value is refused with an
+// the Supabase origin the browser connects to, and the two keys of Supabase. There are no defaults: a missing or malformed value is refused with an
 // InstallationConfigError naming its variable (never echoing the value), so nothing silently falls back to another
 // organization's value. The installer (T-DIST01-04) asks for, verifies and sets these; the operator guide lists them.
 // Server-side reads: the values come from the hosting environment at request time (process.env by default).
@@ -14,6 +14,8 @@ export const ENV = {
   organizationName: "ORGANIZATION_NAME",
   firstOwnerEmail: "FIRST_OWNER_EMAIL",
   supabaseUrl: "NEXT_PUBLIC_SUPABASE_URL",
+  supabaseAnonKey: "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  serviceRoleKey: "SUPABASE_SERVICE_ROLE_KEY",
 } as const;
 
 export class InstallationConfigError extends Error {
@@ -29,6 +31,8 @@ const EXPECT = {
   organizationName: "the organization's name, 1 to 200 characters on one line",
   firstOwnerEmail: "the first owner's email address, inside the sign-in domain",
   supabaseUrl: "the Supabase project URL, https://<ref>.supabase.co with no path; http only on localhost",
+  supabaseAnonKey: "the public key of the Supabase project (anon or publishable), on one line with no space",
+  serviceRoleKey: "the server key of the Supabase project (service_role or secret), on one line with no space",
 } as const;
 
 function read(env: Env, key: keyof typeof ENV): string {
@@ -116,9 +120,26 @@ export function firstOwnerEmail(env: Env = process.env): string {
 export function supabaseOrigin(env: Env = process.env): string {
   return origin("supabaseUrl", read(env, "supabaseUrl"));
 }
+/** A key goes into a request header: printable characters with no space. */
+function supabaseKey(env: Env, key: "supabaseAnonKey" | "serviceRoleKey"): string {
+  const v = read(env, key);
+  if (!/^[\x21-\x7e]+$/.test(v)) throw bad(key);
+  return v;
+}
+/** NEXT_PUBLIC_SUPABASE_ANON_KEY — required; the clients of a person's session send it. */
+export const supabaseAnonKey = (env: Env = process.env): string => supabaseKey(env, "supabaseAnonKey");
+/** SUPABASE_SERVICE_ROLE_KEY — required, server-only; the transitions use it, and it signs the marker of the last use of a session. */
+export const serviceRoleKey = (env: Env = process.env): string => supabaseKey(env, "serviceRoleKey");
+
+/** The values that every request needs, checked in one place: the middleware refuses the first missing or malformed one by name,
+ *  also before a person signs in. The other values have a named state where they are used (sign-in, the organization's name). */
+export function requestConfig(env: Env = process.env): void {
+  supabaseOrigin(env); supabaseAnonKey(env); serviceRoleKey(env); configuredAppOrigin(env);
+}
 
 export type InstallationConfig = { appOrigin: string; signInDomain: string; organizationName: string; firstOwnerEmail: string; supabaseOrigin: string };
-/** Every value at once, refusing the first missing or malformed one by name. */
+/** Every value of the organization at once, refusing the first missing or malformed one by name. The tests of the installer compare
+ *  the installer's own check with it; a request needs requestConfig only. */
 export function installationConfig(env: Env = process.env): InstallationConfig {
   return {
     appOrigin: appOrigin(env), signInDomain: signInDomain(env), organizationName: organizationName(env),

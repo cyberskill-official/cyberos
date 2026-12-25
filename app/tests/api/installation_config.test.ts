@@ -7,7 +7,8 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vite
 import { spawnSync } from "node:child_process";
 import { FakeAuth, SUPA, authEnv } from "./_harness";
 import {
-  ENV, InstallationConfigError, appOrigin, configuredAppOrigin, firstOwnerEmail, installationConfig, organizationName, signInDomain, supabaseOrigin,
+  ENV, InstallationConfigError, appOrigin, configuredAppOrigin, firstOwnerEmail, installationConfig, organizationName, requestConfig, serviceRoleKey, signInDomain,
+  supabaseAnonKey, supabaseOrigin,
 } from "@/config/installation";
 import { contentSecurityPolicy, declaredConnectOrigins } from "@/security/headers";
 import { requestOriginFrom } from "@/db/server";
@@ -99,6 +100,28 @@ describe("installation configuration: every value is read, validated and refused
   });
 });
 
+describe("the values that every request needs (state audit of 0e6c5f76d, M-1)", () => {
+  const FULL = { ...GOOD, [ENV.supabaseAnonKey]: "anon-key-for-tests", [ENV.serviceRoleKey]: "service-role-key-for-tests" };
+  it("requestConfig passes on a complete configuration, and needs no value that has its own state elsewhere", () => {
+    expect(() => requestConfig(FULL)).not.toThrow();
+    expect(() => requestConfig({ [ENV.supabaseUrl]: GOOD[ENV.supabaseUrl], [ENV.supabaseAnonKey]: "a", [ENV.serviceRoleKey]: "b" })).not.toThrow();
+  });
+  it.each([[ENV.supabaseUrl, "nope"], [ENV.supabaseAnonKey, "two words"], [ENV.serviceRoleKey, "two\nlines"], [ENV.appOrigin, "sdd.example.org"]])(
+    "%s: a malformed value is refused by name and not shown; a missing one too, but APP_ORIGIN can be absent", (name, value) => {
+      const e = refusal(() => requestConfig({ ...FULL, [name]: value }));
+      expect([e.variable, e.reason]).toEqual([name, "malformed"]); expect(e.message).not.toContain(value);
+      for (const empty of [undefined, "", "  "]) {
+        if (name === ENV.appOrigin) expect(() => requestConfig({ ...FULL, [name]: empty })).not.toThrow();
+        else expect([refusal(() => requestConfig({ ...FULL, [name]: empty })).variable]).toEqual([name]);
+      }
+    });
+  it("the two keys have one reader", () => {
+    expect(supabaseAnonKey(FULL)).toBe("anon-key-for-tests"); expect(serviceRoleKey(FULL)).toBe("service-role-key-for-tests");
+    const r = spawnSync("git", ["grep", "-l", "-E", "env\\.(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)|\"(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)\"", "--", "src"], { cwd: process.cwd(), encoding: "utf8" });
+    expect(r.stdout.split("\n").filter(Boolean)).toEqual(["src/config/installation.ts"]);
+  });
+});
+
 describe("callers read the module (no CyberSkill default anywhere)", () => {
   it("the cookie origin takes a configured APP_ORIGIN, and a malformed one is refused by name rather than silently ignored", () => {
     const h = new Headers({ host: "internal:3000" });
@@ -180,6 +203,20 @@ describe("a missing configuration value refuses by name instead of failing the r
         expect(r.headers.get("strict-transport-security")).toBe(HSTS);
       }
     }
+  });
+
+  it.each([ENV.supabaseAnonKey, ENV.serviceRoleKey])("%s missing: the middleware answers 503 with its name, with a session and without one", async (name) => {
+    const saved = { [ENV.supabaseUrl]: process.env[ENV.supabaseUrl], [name]: process.env[name] };
+    try {
+      process.env[ENV.supabaseUrl] = GOOD[ENV.supabaseUrl]; delete process.env[name];
+      const session = `sb-abcdefghijklmnopqrst-auth-token=base64-e30; cyberos-last-use=v1.x.1.x`;
+      for (const cookie of [undefined, session]) for (const path of ["/", "/auth/signin", "/api/v1/projects"]) {
+        const r = await middleware(new NextRequest(`https://sdd.example.org${path}`, { headers: { host: "sdd.example.org", ...(cookie ? { cookie } : {}) } }));
+        expect(r.status, `${path} ${cookie ? "with" : "without"} a session`).toBe(503);
+        expect(await r.json()).toMatchObject({ error: "CONFIGURATION", message: expect.stringContaining(name) });
+        expect(r.headers.get("x-content-type-options")).toBe(NOSNIFF);
+      }
+    } finally { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   });
 
   it("the signed-out prompt names the configured organization; without one it says the name is not configured and keeps the sign-in link", () => {

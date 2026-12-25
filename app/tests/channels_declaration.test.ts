@@ -341,11 +341,11 @@ describe("each route that calls an approval function is an approval route (REQ-C
     expect(bad).toEqual([]);
     // the transition client is the one service-role client and adds the channel; only src/db/server.ts makes a client
     const server = text.get(join(APP, "src/db/server.ts"))!;
-    expect(server).toMatch(/export function transitionClient\(\): SupabaseClient \{\s*return withChannel\(createClient\(supabaseUrl\(\), process\.env\.SUPABASE_SERVICE_ROLE_KEY!/);
+    expect(server).toMatch(/export function transitionClient\(\): SupabaseClient \{\s*return withChannel\(createClient\(supabaseUrl\(\), serviceRoleKey\(\)/);
     expect([...server.matchAll(/\bcreateClient\s*\(/g)].length).toBe(1);
     const others = [...server.matchAll(/\bcreateServerClient\s*\(([^,]*),([^,]*),/g)];
     expect(others.length).toBeGreaterThan(0);
-    for (const o of others) expect(o[2].trim()).toBe("anonKey()");   // a session client: the database's own grants apply
+    for (const o of others) expect(o[2].trim()).toBe("supabaseAnonKey()");   // a session client: the database's own grants apply
     expect([...text].filter(([, s]) => /\bcreate(?:Server|Browser)?Client\s*\(/.test(s)).map(([f]) => relative(APP, f))).toEqual([join("src", "db", "server.ts")]);
   });
 });

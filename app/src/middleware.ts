@@ -19,7 +19,7 @@ import {
 import { NO_STORE, newNonce, securityHeaders } from "@/security/headers";
 import { isConnectPage } from "@/domain/connectReturn";
 import { SHELL_SCHEME } from "@/domain/shellHandover";
-import { InstallationConfigError, configuredAppOrigin } from "@/config/installation";
+import { InstallationConfigError, requestConfig } from "@/config/installation";
 
 export async function middleware(req: NextRequest): Promise<NextResponse> {
   const origin = req.nextUrl.origin;
@@ -28,8 +28,8 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   const dev = process.env.NODE_ENV === "development";
   let sec: Record<string, string>;
   const formAction = path === "/auth/shell/finish" ? [`${SHELL_SCHEME}:`] : undefined;
-  try { sec = securityHeaders({ nonce: newNonce(), host, dev, formAction }); configuredAppOrigin(); } catch (e) {
-    // a missing or malformed NEXT_PUBLIC_SUPABASE_URL, or a malformed APP_ORIGIN when set (T-DIST01-01): every response is refused 503 naming the variable,
+  try { requestConfig(); sec = securityHeaders({ nonce: newNonce(), host, dev, formAction }); } catch (e) {
+    // a missing or malformed value that every request needs (requestConfig; T-DIST01-01): every response is refused 503 naming the variable,
     // with the same headers and a connect-src of the application only, never a bare 500
     if (!(e instanceof InstallationConfigError)) throw e;
     // a browser asking for a page gets a short page naming the variable, an API client the JSON (PR #361 review N2)
