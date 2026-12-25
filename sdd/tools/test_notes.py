@@ -22,6 +22,8 @@ FAKE_KEY = "-----BEGIN " + "PRIVATE KEY-----\n" + ("A" * 64 + "\n") * 4 + "-----
 RECORD_LINE = "The pilot keeps the invoice export on the old server until the audit closes."
 PLAN_LINE = "A private plan line that the project wrote itself."
 OWN_LINE = "    return the digest of every long line of the module's own file"
+ORIGIN = "https://code.example.com/origin/modules"   # fictitious values: the real ones stand in no repository (REQ-NOTE-02)
+ADDRESS = "notes@example.com"
 HAVE_GITLEAKS = archive_evidence.gitleaks_binary() is not None
 
 
@@ -52,10 +54,16 @@ class Notes(unittest.TestCase):
         git(self.root, "add", "-A"); git(self.root, "commit", "-q", "-m", "fixture")
         self.calls = []
         self.net = no_network(self.calls); self.net.__enter__()
+        self.config({"origins": {"sdd": ORIGIN, "evolve": ORIGIN}, "address": ADDRESS})
 
     def tearDown(self):
         self.net.__exit__(None, None, None)
         shutil.rmtree(self.root, ignore_errors=True)
+
+    def config(self, value):
+        """The release configuration that the tool reads in this test; None: a release without one."""
+        read = (lambda: {"origins": {}, "address": None}) if value is None else (lambda: sdd_note.read_config(json.dumps(value)))
+        p = unittest.mock.patch.object(sdd_note, "release_config", read); p.start(); self.addCleanup(p.stop)
 
     def put(self, rel, text):
         p = self.root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, encoding="utf-8")
@@ -102,7 +110,7 @@ class Notes(unittest.TestCase):
         pv2, out, err = self.send(path)
         self.assertIsNone(err, out)
         url = out.splitlines()[-1]
-        self.assertTrue(url.startswith(sdd_note.ORIGINS["sdd"] + "/issues/new?"), url)
+        self.assertTrue(url.startswith(ORIGIN + "/issues/new?"), url)
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
         self.assertEqual(sdd_note.preview_text(q["title"][0], q["body"][0]), pv2["text"], "the prefilled issue holds exactly the previewed text")
         self.assertNotIn("Kit Tester", pv2["text"], "the writer's name is not sent")
@@ -385,10 +393,83 @@ class Notes(unittest.TestCase):
         with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
             out = self.send(self.note())[1].splitlines()
         self.assertRegex(out[-3], r"page is not found.*--export FILE"); self.assertIn("/issues/new?", out[-1])
-        self.assertIn("by email to the origin of the module", out[-3])
+        self.assertTrue(out[-3].endswith(f"Send the file by email to {ADDRESS}."), out[-3])
         export = self.root.parent / f"{self.root.name}-way.txt"; self.addCleanup(export.unlink, missing_ok=True)
         with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
-            self.assertTrue(self.send(self.note(), export=export)[1].splitlines()[-1].startswith("Send the file by email to the origin of the module."))
+            self.assertEqual(self.send(self.note(), export=export)[1].splitlines()[-1], f"Send the file by email to {ADDRESS}.")
+
+    ASK = "This release names no email address for notes. Ask the operator of your installation where to send the file."
+
+    def test_with_no_origin_the_send_gives_the_export_file_and_the_address(self):   # T-NOTE01-03, DEC-589
+        path = self.note()
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+            for config, last in (({"address": ADDRESS}, f"Send the file by email to {ADDRESS}."), ({"origins": {"evolve": ORIGIN}, "address": ADDRESS}, f"Send the file by email to {ADDRESS}."),
+                                 ({}, self.ASK), (None, self.ASK)):
+                with self.subTest(config):
+                    self.config(config)
+                    pv, out, err = self.send(path); self.assertIsNone(err, out)
+                    self.assertNotIn("http", out); self.assertIn("names no origin repository", out)
+                    lines = out.splitlines(); self.assertEqual(lines[-1], last)
+                    (file,) = path.parent.glob("*.txt"); self.assertRegex(file.name, r"^sdd-1-[0-9a-f]{12}\.txt$")
+                    self.assertIn(f"export file written: {file}", lines[-2])
+                    self.assertEqual(file.read_text(encoding="utf-8"), pv["text"])
+                    # the same send again: the file is there, and it is not project content
+                    _, out, err = self.send(path); self.assertIsNone(err, out)
+                    self.assertIn(f"the export file is there already, with this text: {file}", out); self.assertEqual(out.splitlines()[-1], last)
+                    self.assertEqual(len(list(path.parent.glob("*.txt"))), 1); file.unlink()
+            # another text gets another file, and a file with another content is not replaced
+            self.config(None); self.send(path); path.write_text(path.read_text(encoding="utf-8").replace("twice", "two times"), encoding="utf-8")
+            self.send(path); files = sorted(path.parent.glob("*.txt")); self.assertEqual(len(files), 2)
+            for f in files: f.write_text("mine", encoding="utf-8")
+            self.assertEqual(self.send(path)[2].code, "export-exists"); self.assertEqual({f.read_text(encoding="utf-8") for f in files}, {"mine"})
+            for f in files: f.unlink()
+            # --export names another place, and a flag stops the file
+            named = self.root.parent / f"{self.root.name}-named.txt"; self.addCleanup(named.unlink, missing_ok=True)
+            self.assertIsNone(self.send(path, export=named)[2]); self.assertEqual(list(path.parent.glob("*.txt")), []); self.assertTrue(named.is_file())
+            self.assertEqual(self.send(self.note(problem=PLAN_LINE))[2].code, "flagged"); self.assertEqual(list(path.parent.glob("*.txt")), [])
+        self.assertEqual(self.calls, [], "the tool made a request")
+
+    def test_the_default_export_leaves_no_way_out_of_the_repository(self):
+        out_dir = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, out_dir, ignore_errors=True)
+        path = self.note(); moved = self.root / "a.md"; moved.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        shutil.rmtree(path.parent); os.symlink(out_dir, path.parent); self.config(None)
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []), unittest.mock.patch.object(sdd_note, "content_digests", lambda *a: (set(), set(), [])):
+            self.assertEqual(self.send(moved)[2].code, "path-through-link")
+        self.assertEqual(list(out_dir.iterdir()), [])
+
+    def test_the_release_configuration_is_read_beside_the_tool_and_checked(self):   # T-NOTE01-03
+        good = {"origins": {"sdd": ORIGIN}, "address": ADDRESS}
+        self.assertEqual(sdd_note.read_config(json.dumps(good)), good)
+        self.assertEqual(sdd_note.read_config("{}"), {"origins": {}, "address": None})
+        bad = ["", "[]", "null", '{"origin": {}}', '{"origins": []}', '{"origins": {"SDD": "https://code.example.com/x"}}', '{"address": ["notes@example.com"]}']
+        bad += [json.dumps({"origins": {"sdd": o}}) for o in ("http://code.example.com/x", "https://code.example.com", "https://code.example.com/", ORIGIN + "/", ORIGIN + "?a=1", ORIGIN + "#a",
+                                                              "https://u:p@code.example.com/x", "javascript:alert(1)", ORIGIN + "\n", "https://code.example.com/x y", 1, None)]
+        for raw in bad:
+            with self.subTest(raw), self.assertRaises(ValueError) as c: sdd_note.read_config(raw)
+            self.assertNotIn("example.com", str(c.exception), "a refusal does not show the value")
+        unittest.mock.patch.stopall()   # from here the tool reads its real place
+        for raw, code in ((b'{"address": "notes"}', "release-config"), (b"\xff", "release-config")):
+            (self.root / "c.json").write_bytes(raw)
+            with self.assertRaises(sdd_note.Refused) as c: sdd_note.release_config(self.root / "c.json")
+            self.assertEqual(c.exception.code, code)
+        self.assertEqual(sdd_note.release_config(self.root / "none.json"), {"origins": {}, "address": None})
+        with unittest.mock.patch.object(sdd_note, "HERE", self.root):
+            (self.root / sdd_note.CONFIG).write_text(json.dumps(good), encoding="utf-8"); self.assertEqual(sdd_note.release_config(), good)
+            (self.root / sdd_note.CONFIG).write_text("{", encoding="utf-8")
+            self.assertEqual(self.send(self.note(), export=self.root / "x.txt")[2].code, "release-config"); self.assertFalse((self.root / "x.txt").exists())
+
+    def test_one_email_address_as_the_application_reads_it(self):
+        cases = json.loads((HERE.parents[1] / "app/tests/support/note_address_cases.json").read_text(encoding="utf-8"))
+        for a in cases["accepted"]:
+            with self.subTest(a): self.assertEqual(sdd_note.read_config(json.dumps({"address": a}))["address"], a)
+        for a in cases["refused"]:
+            with self.subTest(a), self.assertRaises(ValueError): sdd_note.read_config(json.dumps({"address": a}))
+
+    def test_the_repository_holds_no_release_configuration(self):   # REQ-NOTE-02: the address is a value of the release
+        root = HERE.parents[1]
+        self.assertEqual([f for f in git(root, "ls-files").splitlines() if f.endswith(sdd_note.CONFIG)], [])
+        self.assertFalse(hasattr(sdd_note, "ORIGINS"))
+        self.assertNotRegex((HERE / "sdd_note.py").read_text(encoding="utf-8"), r"https://github\.com|[a-z]@[a-z]")
 
     @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
     def test_gate_rules_find_what_the_default_rules_miss(self):
@@ -462,7 +543,7 @@ class Notes(unittest.TestCase):
         self.assertEqual((n["module"], n["version"], n["place"], n["problem"]), ("sdd", "0.2.0", "sdd/tools/status.py", "line one\n\nline three"))
         self.assertRegex(n["written_at"], r"^\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d{4}$")
 
-    def test_malformed_mixed_and_no_origin_refuse(self):
+    def test_malformed_and_mixed_refuse(self):
         bad = self.root / "sdd/records/notes/bad.md"; bad.parent.mkdir(parents=True, exist_ok=True)
         bad.write_text("# Something else\n", encoding="utf-8")
         with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
@@ -473,10 +554,6 @@ class Notes(unittest.TestCase):
             self.assertEqual(self.send(bad)[2].code, "malformed")
             a, b = self.note(), self.note(version="0.3.0")
             self.assertEqual(self.send(a, b)[2].code, "mixed-modules")
-            c = self.note(module="other")
-            self.assertEqual(self.send(c)[2].code, "no-origin")
-            self.assertIsNone(self.send(c, export=self.root.parent / f"{self.root.name}-c.txt")[2])
-            (self.root.parent / f"{self.root.name}-c.txt").unlink()
             d = self.note(problem="x" * 9000)
             self.assertEqual(self.send(d)[2].code, "too-long")
             (self.root / "e.txt").write_text("", encoding="utf-8")
@@ -527,7 +604,6 @@ class Notes(unittest.TestCase):
 
     def test_declarations_agree_with_the_kit(self):
         import kit_release
-        self.assertEqual(sdd_note.ORIGINS["sdd"], kit_release.SOURCE)
         gate = (HERE.parents[1] / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r"GITLEAKS_VERSION: *([0-9.]+)", gate)), {archive_evidence.GITLEAKS_VERSION})
         self.assertEqual(archive_evidence.RULES, HERE.parents[1] / kit_release.RULES, "the scan reads the rules the release ships")

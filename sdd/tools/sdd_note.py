@@ -9,7 +9,8 @@
       runs the secret scan (gitleaks at the version the kit pins, with the gate's rules file that the release ships)
       and the project-content rule over that text. When either flags a line, the send is refused and nothing is written. When nothing is
       flagged, it prints the address of a prefilled issue on the module's origin repository, or with --export it
-      writes that text to FILE
+      writes that text to FILE. When the release names no origin repository for the module, it writes the export file also
+      without --export, in sdd/records/notes. It says to which address the person sends the file by email (DEC-589)
   <tools> is .sdd/kit/sdd/tools in a project that installs the kit, and sdd/tools in the kit's own repository.
 
 A note stays in the repository where it was written. Only a person sends it: this tool makes no request to the
@@ -41,7 +42,7 @@ neither makes a request for these commands.
 Exit 0: written, or the preview passed. Exit 1: refused; the first line names the refusal code ([note:<code>]).
 Standard library only, Python 3.10+.
 """
-import argparse, collections, datetime, hashlib, os, re, stat, sys, urllib.parse
+import argparse, collections, datetime, hashlib, json, os, re, stat, sys, urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -50,11 +51,10 @@ import archive_evidence   # its scan_bytes is the one secret scan
 import sdd_config
 
 NOTES_DIR = "sdd/records/notes"
-# The origin repository of each module: the one place a note goes back to (REQ-NOTE-02). CyberOS holds SDD, EVOLVE
-# and the core (baseline D-060); kit_release.SOURCE names the same repository, and test_notes.py checks that.
-ORIGINS = {"sdd": "https://github.com/cyberskill-official/cyberos",
-           "evolve": "https://github.com/cyberskill-official/cyberos",
-           "core": "https://github.com/cyberskill-official/cyberos"}
+# The release configuration of the notes (REQ-NOTE-02, revision v0.45; DEC-589, DEC-590): the origin repository of each module
+# while that repository is public, and the address that receives notes by email. `kit_release.py build --note-config` puts this
+# file in a release. The repository of the kit does not hold it, so this tool names no origin and no address there.
+CONFIG = "note-release.json"
 # The module's own files, by path prefix from the repository root: (prefix, the file that shows the prefix holds the
 # kit). A line from these files is module content, not project content. In an installed project sdd/tools/ and
 # docs/guide/kit.md belong to the project, so they count only where the kit's own files are there (review L6). A module
@@ -70,6 +70,12 @@ FIELDS = ("module", "version", "place", "written_by", "written_at")
 SECTIONS = ("Problem", "Proposal", "Evidence")
 MODULE_RE = re.compile(r"[a-z][a-z0-9_]*")
 VERSION_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
+_LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+ORIGIN_RE = re.compile(rf"https://{_LABEL}(?:\.{_LABEL})*(?::[0-9]{{1,5}})?(?:/[A-Za-z0-9._~-]+)+")
+# the application has the same form (noteAddress in app/src/config/installation.ts); app/tests/support/note_address_cases.json has
+# the cases for both sides
+_ATOM = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
+EMAIL_RE = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@(?:{_LABEL}\.)+(?:[A-Za-z]{{2,63}}|[Xx][Nn]--[A-Za-z0-9-]{{1,59}})")
 # The characters that can hide or reorder text in a terminal or on an issue page: the control characters without the tab and the
 # ends of a line, the line separator U+2028 and the paragraph separator U+2029 (nobody types them, a screen can show nothing for
 # them, and a key can hide in them), the direction embeddings, overrides and isolates, and the tag characters, which nobody can see. The marks
@@ -88,7 +94,7 @@ REFUSALS = {
     "flagged": "the preview flags a line; edit the note until nothing is flagged",
     "scan-unavailable": "the secret scan cannot run, so nothing is sent",
     "mixed-modules": "a batch holds notes of one module and one version only",
-    "no-origin": "no origin repository is known for the module; send it with --export",
+    "release-config": "the release configuration of the notes is not correct, so nothing is sent; ask the operator of your installation",
     "too-long": "the prefilled-issue address is too long; send it with --export",
     "export-exists": "the export file exists; name a new file",
     "note-not-written": "the note file cannot be written; make sure that you can write in the notes directory",
@@ -109,6 +115,32 @@ class Refused(Exception):
 def _kit_version():
     try: return (HERE / "kit-version").read_text(encoding="utf-8").strip()
     except OSError: return ""
+
+
+def read_config(raw):
+    """{origins, address} of the text of a release configuration (CONFIG): {"origins": {module id: https address of a repository},
+    "address": one email address}. Each key is optional. ValueError says what is not correct, and never the value."""
+    try: c = json.loads(raw)
+    except ValueError: raise ValueError("it is not JSON") from None
+    if not isinstance(c, dict) or set(c) - {"origins", "address"}: raise ValueError("it is an object with the keys origins and address only")
+    origins, address = c.get("origins", {}), c.get("address")
+    if not isinstance(origins, dict): raise ValueError("origins is an object")
+    for module, origin in origins.items():
+        if not MODULE_RE.fullmatch(module): raise ValueError("a key of origins is not a module id")
+        if not isinstance(origin, str) or not ORIGIN_RE.fullmatch(origin):
+            raise ValueError(f"the origin of {module} is not the https address of a repository, with no user, query, fragment or slash at its end")
+    if address is not None and not (isinstance(address, str) and len(address) <= 254 and EMAIL_RE.fullmatch(address)):
+        raise ValueError("address is not one email address")
+    return {"origins": origins, "address": address}
+
+
+def release_config(path=None):
+    """The release configuration beside this tool, with no origin and no address when the release has none."""
+    try: raw = (path or HERE / CONFIG).read_text(encoding="utf-8")
+    except FileNotFoundError: return {"origins": {}, "address": None}
+    except (OSError, UnicodeDecodeError): raise Refused("release-config", "it cannot be read") from None
+    try: return read_config(raw)
+    except ValueError as e: raise Refused("release-config", str(e)) from None
 
 
 def _unix_lines(text):
@@ -200,12 +232,18 @@ def write(root, place, problem, proposal, evidence, module="sdd", version=None, 
     except OSError as e: raise Refused("note-not-written", f"{NOTES_DIR}: {e.strerror}") from None
 
 
-def _write_file(root, module, note):
+def _notes_dir(root):
+    """The notes directory, made when it is not there. Refused when a part of it is a link, so that no write leaves the repository."""
     d, p = root / NOTES_DIR, root
     for part in Path(NOTES_DIR).parts:
         p = p / part
         if p.is_symlink(): raise Refused("path-through-link", p.relative_to(root).as_posix())
     d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _write_file(root, module, note):
+    d = _notes_dir(root)
     taken = [int(m[1]) for p in d.iterdir() if (m := re.fullmatch(rf"{re.escape(module)}-([1-9][0-9]*)\.md", p.name))]
     n = max(taken, default=0) + 1
     while True:   # O_EXCL: two writers never take one number
@@ -368,21 +406,41 @@ def preview(root, paths):
     return {"text": text, "title": title, "body": body, "module": notes[0]["module"], "flags": sorted(flags), "unread": unread, "hidden": hidden, "unseen": unseen_characters(text)}
 
 
-def issue_address(module, title, body):
-    origin = ORIGINS.get(module)
-    if not origin: raise Refused("no-origin", module)
+def issue_address(origin, title, body):
     url = f"{origin}/issues/new?" + urllib.parse.urlencode({"title": title, "body": body}, quote_via=urllib.parse.quote)
     if len(url) > ADDRESS_MAX: raise Refused("too-long", f"{len(url)} characters, more than {ADDRESS_MAX}")
     return url
 
 
-# The way of an export file to the origin (DEC-589). No address is here: it is a value of the installation.
-BY_EMAIL = "send the file by email to the origin of the module. The supplier of your installation gives the email address."
+def by_email(address):
+    """What the person does with the export file (DEC-589)."""
+    return (f"Send the file by email to {address}." if address
+            else "This release names no email address for notes. Ask the operator of your installation where to send the file.")
+
+
+def _default_export(root, first, text):
+    """The export file that `send` writes without --export: beside the notes, where the project-content rule does not read. Its
+    name holds a part of the SHA-256 of the text, so another text gets another file."""
+    try: d = _notes_dir(Path(root))
+    except OSError as e: raise Refused("export-not-written", f"{NOTES_DIR}: {e.strerror}") from None
+    return d / f"{Path(first).stem}-{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}.txt"
+
+
+def _write_export(p, text):
+    try: fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError: raise Refused("export-exists", str(p)) from None
+    except OSError as e: raise Refused("export-not-written", f"{p}: {e.strerror}") from None
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(text)
+    except OSError as e:   # a full disk: no part of the text stays
+        p.unlink(missing_ok=True); raise Refused("export-not-written", f"{p}: {e.strerror}") from None
 
 
 def send(root, paths, export=None, out=print):
-    """Show the preview; refuse on a flag; else print the prefilled-issue address, or write the export file."""
+    """Show the preview; refuse on a flag; else print the prefilled-issue address, or write the export file. With no origin
+    repository in the release, the export file is the only way, so it is written also without `export`."""
     if export is not None and not str(export).strip(): raise Refused("bad-value", "--export: the file name is empty")
+    config = release_config()
     pv = preview(root, paths)
     secret = pv["hidden"]   # the lines of each secret the scan finds, also the lines after the first
     shown = [f"[line {ln} hidden: {secret[ln]}]" if ln in secret else l for ln, l in enumerate(pv["text"].rstrip("\n").split("\n"), 1)]
@@ -403,22 +461,20 @@ def send(root, paths, export=None, out=print):
         for ln, code, what in pv["flags"]:
             out(f"  flag: line {ln}: {code} ({what})")
         raise Refused("flagged", f"{len(pv['flags'])} flag(s); nothing is sent")
+    origin, by = config["origins"].get(pv["module"]), by_email(config["address"])
+    if export is None and origin is None:
+        out("this release names no origin repository for the module, so there is no prefilled issue. The export file has the text.")
+        p = _default_export(root, paths[0], pv["text"])
+        if p.is_file() and not p.is_symlink() and p.read_bytes() == pv["text"].encode("utf-8"):
+            out(f"the export file is there already, with this text: {p}"); out(by); return pv
+        export = p
     if export is not None:
-        p = Path(export)
-        try:
-            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-        except FileExistsError:
-            raise Refused("export-exists", str(p)) from None
-        except OSError as e: raise Refused("export-not-written", f"{p}: {e.strerror}") from None
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(pv["text"])
-        except OSError as e:   # a full disk: no part of the text stays
-            p.unlink(missing_ok=True); raise Refused("export-not-written", f"{p}: {e.strerror}") from None
-        out(f"export file written: {p} (it holds only the text above)")
-        out(BY_EMAIL[0].upper() + BY_EMAIL[1:])
+        _write_export(Path(export), pv["text"])
+        out(f"export file written: {export} (it holds only the text above)")
+        out(by)
         return pv
-    url = issue_address(pv["module"], pv["title"], pv["body"])
-    out(f"If the page is not found, your account has no access to that repository. Then run `send` again with --export FILE, and {BY_EMAIL}")
+    url = issue_address(origin, pv["title"], pv["body"])
+    out(f"If the page is not found, your account has no access to that repository. Then run `send` again with --export FILE. {by}")
     out("to send, open this address in your browser and file the issue under the identity you choose:")
     out(url)
     return pv
