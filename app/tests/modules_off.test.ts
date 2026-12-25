@@ -262,6 +262,7 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
         mailDigest({ host: ENV.NOTICE_SMTP_HOST, port: ENV.NOTICE_SMTP_PORT, user: ENV.NOTICE_SMTP_USER, password: ENV.NOTICE_SMTP_PASSWORD, from: ENV.NOTICE_FROM }, salt, PARAMS),
         salt, JSON.stringify(PARAMS)]);
       await run();   // the kept counts as they are now
+      await run();   // and the email of the unattended override acts that other test files left in the database, if there are any
     });
 
     it("with nothing grown, the first run after switching on sends nothing and keeps the counts", async () => {
