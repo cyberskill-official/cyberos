@@ -14,13 +14,15 @@
 import { NextResponse } from "next/server";
 import { requestOriginFrom } from "@/config/installation";
 import { transitionClient } from "@/db/server";
-import { channelRefusal } from "@/domain/channels";
+import { CHANNEL_CODES, channelRefusal, type ChannelCode } from "@/domain/channels";
 import { DomainError } from "@/domain/errors";
 import { CLI_CLIENT_ID, flowParamsOf, one, redeemPairingCode, repeatedParameter, type FlowParams } from "@/domain/pairing";
 import { CLIENT_ID_MAX, isOwnResource, mcpClient, remoteMcpState } from "@/domain/remoteMcp";
 import { handle } from "@/app/api/_lib";
 
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" };
+/** A channel refusal with its next step: a standard client shows the description only. */
+const described = (c: ChannelCode) => `${channelRefusal(c)} ${CHANNEL_CODES[c].clears}`;
 const oauthError = (error: string, description: string, status = 400) =>
   NextResponse.json({ error, error_description: description }, { status, headers: NO_STORE });
 
@@ -43,7 +45,7 @@ export const POST = (req: Request) => handle(req, async () => {
   try {
     const mcp = clientId === CLI_CLIENT_ID ? null : await mcpClient(transitionClient(), clientId);
     if (mcp) {
-      if (await remoteMcpState(transitionClient()) === "off") return oauthError("unauthorized_client", channelRefusal("remote_mcp_off"));
+      if (await remoteMcpState(transitionClient()) === "off") return oauthError("unauthorized_client", described("remote_mcp_off"));
       if (!isOwnResource(f.resource, requestOriginFrom(req.headers))) return oauthError("invalid_target", "The request names the address of another server.");
     }
     const client = clientId === CLI_CLIENT_ID ? clientId : mcp?.id ?? "";
@@ -52,7 +54,7 @@ export const POST = (req: Request) => handle(req, async () => {
     return NextResponse.json({ access_token: r.credential, token_type: "Bearer", expires_in: expiresIn, credential_id: r.credential_id, source: r.source },
       { headers: NO_STORE });
   } catch (e) {
-    if (e instanceof DomainError && e.reason === "channel:credential_invalid") return oauthError("invalid_grant", channelRefusal("credential_invalid"));
+    if (e instanceof DomainError && e.reason === "channel:credential_invalid") return oauthError("invalid_grant", described("credential_invalid"));
     if (e instanceof DomainError && e.code === "UNAVAILABLE") return oauthError("temporarily_unavailable", e.message, 503);
     if (e instanceof DomainError) throw e;
     // only the kind of the fault is logged: the request holds a code and a verifier (REQ-CH-08)

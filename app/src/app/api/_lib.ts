@@ -20,7 +20,7 @@ import { requestOriginFrom } from "@/config/installation";
 import { currentUserId, transitionClient } from "@/db/server";
 import { runWithChannel, setChannel } from "@/db/channel";
 import { runWithRequestHash } from "@/db/requestHashInputs";
-import { channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
+import { channelClears, channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { AGENT_CODES, isAgentCode, RUNNER_SPENDING_REQUEST_REFUSALS, type RequestKind } from "@/domain/agents";
 import { DomainError, fromPostgres } from "@/domain/errors";
@@ -117,7 +117,7 @@ async function namesUsedAct(req: Request, path: string): Promise<boolean> {
  *  connector (connectorCaller, never hashed as a device token), on a job route the shared gate refuses it `[job:scheduler_only]`
  *  (_jobGate.ts, never compared with the scheduler's secret). Pairing takes no bearer: one on it, whatever it holds, plays no part
  *  and is removed before anything runs. Refused 401: with a person's session on the same request (ambiguous: whose act it is
- *  would be a guess); an unknown credential; an expired or ended one, or one of a retired identity, `[god:credential_expired]`.
+ *  would be a guess), `[channel:session_and_credential]`; an unknown credential, `[channel:agent_credential_unknown]`; an expired or ended one, or one of a retired identity, `[god:credential_expired]`.
  *  Returns whether the request was signed in this way. */
 async function bearerActor(req: Request): Promise<boolean> {
   const path = servedPath(req.url);
@@ -130,7 +130,7 @@ async function bearerActor(req: Request): Promise<boolean> {
   const kind = presented?.startsWith(CREDENTIAL_PREFIX) ? "agent" : presented?.startsWith(PAIRED_CREDENTIAL_PREFIX) ? "paired" : null;
   if (!presented || !kind) return false;   // a device token or the scheduler's secret: their routes read it
   stripCredential(req);
-  if (await currentUserId()) throw new DomainError("UNAUTHENTICATED", "a request carries either a session or a credential, not both");
+  if (await currentUserId()) throw new DomainError("UNAUTHENTICATED", channelRefusal("session_and_credential"));
   let id: string;
   if (kind === "agent") id = await resolveCredential(transitionClient(), presented);
   else {
@@ -277,6 +277,21 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   throw new DomainError("UNPROCESSABLE", moduleOffMessage(m));
 }
 
+/** The JSON body of a refusal, as each route answers it. GET /api/v1/tools gives the same body for a tool of a module that is off. */
+export function refusalBody(e: DomainError): Record<string, unknown> {
+  const clears = channelClears(e.reason);
+  return { error: e.code, message: e.message,
+    ...(e.reason ? { reason: e.reason } : {}),   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
+    ...(clears !== null ? { clears } : {}),   // a channel refusal's declared next step (T-CH01-06, audit CH-1)
+    ...(e.module ? { module: e.module, state: "off" } : {}),   // an off module's refusal names the module and its state (AC-85)
+    ...(e.entitlement ? { entitlement: e.entitlement } : {}),   // and, when it is not entitled, the reason (REQ-ENT-04)
+    ...(e.tokenState ? { token_state: e.tokenState } : {}),   // a refused direction token's state (REQ-GOD-09; audit L-1)
+    // agent:lease_lost: the work item's state and the membership (state audit L-2 of 598bb4c6f)
+    ...(e.workItemState ? { work_item_state: e.workItemState, current_member: e.currentMember } : {}),
+    // a request id used again with other inputs (migration 0230; T-STATE02-08): the screen ends the form's intent on it
+    ...(e.conflict ? { conflict: e.conflict } : {}) };
+}
+
 /** Every route's wrapper: the sign-in by a bearer, the runner check, the module guard, then the route, its errors answered with the fixed codes. The
  *  route runs with the reader's channel (`session` unless a bearer signed the request in). Every call of a channel function
  *  carries it to the database (app/src/db/channel.ts). Every database call of a write request also carries the hash of its
@@ -285,15 +300,7 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
   return runWithChannel("session", () => runWithRequestHash(req, () => signedIn.run({}, async () => { await remoteMcpGuard(req); await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); }))).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
-      const reason = e.reason ? { reason: e.reason } : {};   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
-      const module = e.module ? { module: e.module, state: "off" } : {};   // an off module's refusal names the module and its state (AC-85)
-      const entitlement = e.entitlement ? { entitlement: e.entitlement } : {};   // and, when it is not entitled, the reason (REQ-ENT-04)
-      const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
-      // agent:lease_lost: the work item's state and the membership (state audit L-2 of 598bb4c6f)
-      const held = e.workItemState ? { work_item_state: e.workItemState, current_member: e.currentMember } : {};
-      // a request id used again with other inputs (migration 0230; T-STATE02-08): the screen ends the form's intent on it
-      const conflict = e.conflict ? { conflict: e.conflict } : {};
-      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...entitlement, ...token, ...held, ...conflict, ...extra }, { status: e.status });
+      return NextResponse.json({ ...refusalBody(e), ...extra }, { status: e.status });
     }
     // the address without the flow's parameters (REQ-CH-08); the bearer's header is never logged and was removed by bearerActor
     console.error(`internal error: ${req.method} ${loggableUrl(req.url)}`, e);

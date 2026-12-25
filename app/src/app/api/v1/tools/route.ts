@@ -7,23 +7,29 @@
 // entitlement's filter (T-ENT01-01; REQ-ENT-04, AC-CH-03): a module that is not entitled lists no tool, whatever its switch, since
 // module_state, the one state function, answers off for it (migration entitlement, module_status), so no second check decides it
 // here. Any sign-in reads it: the browser session, a paired credential or an agent's credential.
+// `off` names each tool that the caller's rights allow and whose module is off or not entitled, with the refusal that its route
+// gives. So the CLI and both MCP forms answer a call of such a tool with the true reason (T-CH01-06, audit CH-6).
 // A tool listed gives no right: its route checks again, as for the browser. Never cached. 200 · 401 · 500 when a read fails.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
-import { MODULES, moduleStates, type ModuleEntry, type ToolEntry } from "@/domain/modules";
-import { actor, handle } from "../../_lib";
+import { entitlementMessage } from "@/domain/entitlement";
+import { DomainError } from "@/domain/errors";
+import { hiddenWhy, MODULES, moduleOffMessage, screenStates, type ModuleEntry, type ToolEntry } from "@/domain/modules";
+import { actor, handle, refusalBody } from "../../_lib";
 
 export const dynamic = "force-dynamic";
 
 /** One listed tool: the declaration's fields and the module that declares it. */
 export type ListedTool = Omit<ToolEntry, "rights"> & { module: string };
+/** A tool that is not open because its module is off or not entitled: the status and the body of its route's refusal. */
+export type OffTool = { name: string; status: number; refusal: Record<string, unknown> };
 
 export const GET = (req: Request) => handle(req, async () => {
   const actorId = await actor();
   const db = transitionClient();
   const switchable = MODULES.filter((m) => m.switchable).map((m) => m.id);
   const [states, admitted, owner, agent, runner] = await Promise.all([
-    moduleStates(db, switchable),
+    screenStates(db, switchable),
     db.rpc("is_admitted", { p_user: actorId }),
     db.rpc("is_org_admin", { p_user: actorId }),
     db.rpc("agent_account_current", { p_user: actorId }),
@@ -39,5 +45,11 @@ export const GET = (req: Request) => handle(req, async () => {
     && (t.rights === "admitted" ? admitted.data === true || agent.data === true : admitted.data === true && owner.data === true);
   const tools: ListedTool[] = MODULES.filter(on).flatMap((m) => (m.tools ?? []).filter(allowed)
     .map(({ name, kind, method, route, summary, inputSchema }) => ({ name, module: m.id, kind, method, route, summary, inputSchema })));
-  return NextResponse.json({ tools }, { headers: { "cache-control": "no-store" } });
+  const off: OffTool[] = MODULES.flatMap((m) => {
+    const why = m.switchable ? hiddenWhy(states, m)?.why : undefined;
+    if (!why || why === "unread") return [];
+    const e = new DomainError("UNPROCESSABLE", why === "off" ? moduleOffMessage(m) : entitlementMessage(m, why));
+    return (m.tools ?? []).filter(allowed).map((t) => ({ name: t.name, status: e.status, refusal: refusalBody(e) }));
+  });
+  return NextResponse.json({ tools, off }, { headers: { "cache-control": "no-store" } });
 });

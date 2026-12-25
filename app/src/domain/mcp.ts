@@ -3,7 +3,7 @@
 // of a tool is a call of the route that the tool names, so the tool gets exactly the checks of its route. An approval has no tool.
 // The CLI's local MCP (app/cli/mcp.mjs) gives the same answers over stdio. The CLI is not part of this build (plan section 25), so the code
 // is here too, and tests/api/mcp_remote.test.ts holds the two equal.
-import type { ListedTool } from "@/app/api/v1/tools/route";
+import type { ListedTool, OffTool } from "@/app/api/v1/tools/route";
 
 /** The protocol revision of the endpoint: streamable HTTP, one message in each POST. */
 export const REMOTE_PROTOCOL_VERSION = "2025-06-18";
@@ -22,10 +22,10 @@ export const rpcFailure = (id: unknown, code: number, message: string) => ({ jso
 const text = (value: unknown) => [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A refusal in one line: its code and its message. */
+/** A refusal in one line: its code, its message and its declared next step. */
 function refusalText(r: RouteAnswer): string {
   const d = isObject(r.data) ? r.data : {};
-  return [d.reason ?? d.error ?? `HTTP ${r.status}`, d.message && d.message !== d.error ? d.message : null].filter(Boolean).join(": ");
+  return [[d.reason ?? d.error ?? `HTTP ${r.status}`, d.message && d.message !== d.error ? d.message : null].filter(Boolean).join(": "), d.clears].filter(Boolean).join(" ");
 }
 
 /** Whether each text in an input is well-formed Unicode. A lone surrogate has no UTF-8 form, so no address can carry it. */
@@ -53,11 +53,12 @@ export function toolRequest(tool: ListedTool, input: Record<string, unknown>): T
   return { method: "GET", route: tool.route, params, path: query ? `${path}?${query}` : path };
 }
 
-/** The tools that the caller may use now, read again at each listing and at each call (REQ-CH-05), else the refusal. */
-async function openTools(api: McpApi): Promise<ListedTool[] | { refused: string }> {
+/** The tools that the caller may use now, and those of a module that is off, read again at each listing and at each call
+ *  (REQ-CH-05), else the refusal. */
+async function openTools(api: McpApi): Promise<{ tools: ListedTool[]; off: OffTool[] } | { refused: string }> {
   const r = await api.list();
-  const tools = isObject(r.data) ? r.data.tools : null;
-  return r.ok && Array.isArray(tools) ? tools as ListedTool[] : { refused: refusalText(r) };
+  const d = isObject(r.data) ? r.data : {};
+  return r.ok && Array.isArray(d.tools) && Array.isArray(d.off) ? { tools: d.tools as ListedTool[], off: d.off as OffTool[] } : { refused: refusalText(r) };
 }
 
 /** Answers one JSON-RPC message, or gives null for a notification and for a client's response, which get no answer. */
@@ -72,24 +73,27 @@ export async function answerMcp(api: McpApi, msg: unknown): Promise<Record<strin
         instructions: "The tools of a CyberOS installation, with the rights of the person or the agent account of the credential. An approval is never a tool: it stays in the person's browser session." });
     case "ping": return result(id, {});
     case "tools/list": {
-      const tools = await openTools(api);
-      if ("refused" in tools) return rpcFailure(id, -32603, tools.refused);
-      return result(id, { tools: tools.map((t) => ({ name: t.name, title: t.name, description: t.summary, inputSchema: t.inputSchema,
+      const open = await openTools(api);
+      if ("refused" in open) return rpcFailure(id, -32603, open.refused);
+      return result(id, { tools: open.tools.map((t) => ({ name: t.name, title: t.name, description: t.summary, inputSchema: t.inputSchema,
         annotations: { readOnlyHint: t.kind === "read" } })) });
     }
     case "tools/call": {
-      const tools = await openTools(api);
-      if ("refused" in tools) return rpcFailure(id, -32603, tools.refused);
+      const open = await openTools(api);
+      if ("refused" in open) return rpcFailure(id, -32603, open.refused);
       const refused = (why: string) => result(id, { content: text(why), isError: true });
+      const refusedCall = (r: RouteAnswer) => refused(`The installation refused the call (HTTP ${r.status}): ${refusalText(r)}`);
       const badInput = (why: string) => refused(`[core:input_shape] ${why}`);
-      const tool = tools.find((t) => t.name === params.name);
+      const tool = open.tools.find((t) => t.name === params.name);
+      const off = open.off.find((t) => t.name === params.name);   // an older list of the client can still name it
+      if (off) return refusedCall({ status: off.status, ok: false, data: off.refusal });
       if (!tool) return refused(`No tool ${typeof params.name === "string" ? params.name : "of that name"} is open to you now.`);
       if (params.arguments !== undefined && !isObject(params.arguments)) return badInput(`The tool ${tool.name} takes an object of inputs.`);
       const call = toolRequest(tool, isObject(params.arguments) ? params.arguments : {});
       if ("invalid" in call) return badInput(call.invalid);
       const r = await api.call(call);
       return r.ok ? result(id, { content: text(r.data), ...(isObject(r.data) ? { structuredContent: r.data } : {}) })
-        : refused(`The installation refused the call (HTTP ${r.status}): ${refusalText(r)}`);
+        : refusedCall(r);
     }
     default: return rpcFailure(id, -32601, `Method not found: ${msg.method}`);
   }
