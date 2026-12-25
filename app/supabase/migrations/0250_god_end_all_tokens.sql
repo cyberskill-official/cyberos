@@ -8,8 +8,12 @@
 --    end, and the end did not see it. pair_device locks the users row before the row of the code, the order of the end, so the two do not
 --    wait for each other in a circle. The ends lock these rows FOR UPDATE, and that holds KEY SHARE back.
 -- 3. The statement of such an act names the direction tokens and the unused pairing codes (god.ts GOD_END_TEXT, GOD_OPERATIONS).
--- 4. Tokens and codes of a person or an identity that ended before this migration end now. The rows name who made that end, if the
---    records have it, and else the person of the token.
+-- 4. A token or a code that is older than an end of its person or its identity ends now, also when a new admission or a later change came
+--    after that end. The migration finds the ends in the decisions (`admission-ended`), in the stored answers of retire_service_identity,
+--    and in the applied GOD changes of `admitted_at` and `retired_at` (the row of an identity that has a token cannot move and cannot be deleted).
+--    A token or a code of a person who is not admitted now, or of an
+--    identity that is retired now, ends also when no record shows the end. A token names the one who made the last such end, and else the
+--    person of the token.
 -- The organization owner role does not end (REQ-GOD-01), and the statement says so since 0245.
 
 create function migration_0250_patch(p_fn text, p_old text, p_new text) returns void language plpgsql as $$
@@ -74,15 +78,25 @@ do $$
 declare v_tokens int; v_codes int;
 begin
   perform set_config('cyberos.core_write', 'end_admission_rights', true);   -- a declared core writer, so it works while SDD is off
+  create temporary table ends_0250 on commit drop as
+    select subject_user as who, decided_at as at, actor_id as made_by from installation_decisions where method = 'admission-ended'
+    union all select try_uuid(response->>'identity_id'), created_at, actor_id from request_log
+      where operation = 'retire_service_identity' and response->>'status' = 'retired'
+    union all select try_uuid(subject_id), decided_at, holder from god_acts
+      where state = 'applied' and operation = 'god_change'
+        and ((subject_kind = 'users' and jsonb_typeof(args->'p_fields'->'admitted_at') = 'null')
+             or (subject_kind = 'service_identities' and jsonb_typeof(args->'p_fields'->'retired_at') <> 'null'));
   update god_direction_tokens t set revoked_at = now(),
-         revoked_by = coalesce((select s.retired_by from service_identities s where s.user_id = t.identity and s.retired_at is not null),
-                               (select d.actor_id from installation_decisions d where d.subject_user = t.person and d.method = 'admission-ended'
-                                 order by d.decided_at desc limit 1), t.person)
+         revoked_by = coalesce((select e.made_by from ends_0250 e where e.who in (t.person, t.identity) and e.at >= t.created_at order by e.at desc limit 1), t.person)
    where t.revoked_at is null
-     and (not is_admitted(t.person) or exists (select 1 from service_identities s where s.user_id = t.identity and s.retired_at is not null));
+     and (not is_admitted(t.person) or exists (select 1 from service_identities s where s.user_id = t.identity and s.retired_at is not null)
+          or exists (select 1 from ends_0250 e where e.who in (t.person, t.identity) and e.at >= t.created_at));
   get diagnostics v_tokens = row_count;
-  update pairing_codes set used_at = now() where used_at is null and expires_at > now() and god_act_id is null and not is_admitted(user_id);   -- a GOD act may give a person who is not admitted a code
+  update pairing_codes c set used_at = now() where c.used_at is null and c.expires_at > now()
+     and ((c.god_act_id is null and not is_admitted(c.user_id))   -- a GOD act may give a person who is not admitted a code
+          or exists (select 1 from ends_0250 e where e.who = c.user_id and e.at >= c.created_at));
   get diagnostics v_codes = row_count;
+  drop table ends_0250;
   perform set_config('cyberos.core_write', '', true);
   raise notice 'god_end_all_tokens: % direction token(s) and % pairing code(s) of ended persons and identities ended', v_tokens, v_codes;
 end $$;

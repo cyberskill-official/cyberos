@@ -144,7 +144,7 @@ describe("a GOD act that ends an admission ends all that the admission gave (REQ
     expect(await q(`select id, revoked_by from god_direction_tokens where id = any($1) and revoked_at is not null order by id`, [[t1, t2, t3]]))
       .toEqual([t1, t2].sort().map((id) => ({ id, revoked_by: U.stephen })));   // the token of the owner for the other agent stays
   }));
-  it("the migration ends the tokens and the codes of a person or an identity that ended before it, and no other", async () => {
+  it("the migration ends the tokens and the codes that are older than an end of their person or identity, and no other", async () => {
     const dir = join(process.cwd(), "supabase/migrations"); const files = readdirSync(dir).sort(); const at = files.findIndex((x) => x.endsWith("_god_end_all_tokens.sql"));
     const old = await openLocalAt(files[at - 1].slice(0, 4));
     try {
@@ -164,9 +164,33 @@ describe("a GOD act that ends an admission ends all that the admission gave (REQ
       byWhom[await tok(kept, U.stephen)] = null;
       await r("end_admission", [gone, "left", U.stephen, rid()]); await r("retire_service_identity", [retired, U.stephen, rid()]);
       await o(`update users set admitted_at = null where id = $1`, [unknown]);   // an end that no decision row names
+      // an end, and then a new admission or a later change that clears `retired_at`: what is older than the end ends too, and what is newer stays
+      const codes = [stays]; const holder2 = await person(); await r("grant_god", [holder2, U.stephen, rid()]);
+      const apply = async (kind: string, id: string, fields: object) => {
+        const args = JSON.stringify({ p_fields: fields }); const [{ s }] = await o<{ s: string }>(`select god_act_subject_sha256('god_change', $1, $2, god_operation_input('god_change', $3::jsonb, $2)) as s`, [kind, id, args]);
+        const p = await r("propose_god_act", ["god_change", `["god:not_owner"]`, kind, id, s, args, null, null, holder2, rid()]); expect(await r("approve_god_act", [p.act_id, p.statement_sha256, holder2, rid()])).toMatchObject({ status: "applied" });
+      };
+      const forPerson = async (who: string, by: string | null) => {
+        await r("set_answerable_person", [helper, who, U.stephen, rid()]); byWhom[await tok(helper, who)] = by; await r("set_answerable_person", [helper, U.stephen, U.stephen, rid()]);
+      };
+      const again = async (who: string) => { await o(`update users set admitted_at = now() where id = $1`, [who]); await r("create_pairing_code", [who, rid()]); codes.push(who); await forPerson(who, null); };
+      const back = await person(); const twice = await person(); const byAct = await person();
+      await r("create_pairing_code", [back, rid()]); await forPerson(back, U.stephen); await r("end_admission", [back, "left", U.stephen, rid()]); await again(back);
+      await forPerson(twice, holder2); await r("end_admission", [twice, "left", U.stephen, rid()]); await o(`update users set admitted_at = now() where id = $1`, [twice]);
+      await forPerson(twice, holder2); await apply("users", twice, { admitted_at: null }); await again(twice);   // the last end is the holder's, not the earlier one of S
+      await r("create_pairing_code", [byAct, rid()]); await forPerson(byAct, holder2); await apply("users", byAct, { admitted_at: null }); await again(byAct);
+      const lost = await person(); await r("end_admission", [lost, "left", U.stephen, rid()]); await o(`update users set admitted_at = now() where id = $1`, [lost]);
+      await forPerson(lost, lost); await o(`update users set admitted_at = null where id = $1`, [lost]);   // the end that the records name is older than the token
+      for (const byHolder of [false, true]) {
+        const a = await agent(U.stephen); byWhom[await tok(a, U.stephen)] = byHolder ? holder2 : U.stephen;
+        if (byHolder) await apply("service_identities", a, { retired_at: new Date().toISOString(), retired_by: U.stephen });
+        await r("retire_service_identity", [a, U.stephen, rid()]);
+        // after the holder's act this call answers "unchanged", so it is no end
+        await apply("service_identities", a, { retired_at: null, retired_by: null }); byWhom[await tok(a, U.stephen)] = null;
+      }
       await old.exec(readFileSync(join(dir, files[at]), "utf8"));
       expect(Object.fromEntries((await o<{ id: string; revoked_by: string | null }>(`select id, revoked_by from god_direction_tokens`)).map((x) => [x.id, x.revoked_by]))).toEqual(byWhom);
-      expect(await o(`select user_id from pairing_codes where used_at is null`)).toEqual([{ user_id: stays }]);
+      expect((await o<{ user_id: string }>(`select user_id from pairing_codes where used_at is null`)).map((x) => x.user_id).sort()).toEqual(codes.sort());
       expect(await o(`select 1 from pg_proc where proname = 'migration_0250_patch'`)).toEqual([]);
     } finally { await old.close(); }
   });
