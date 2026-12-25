@@ -106,11 +106,13 @@ export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, i
 }
 
 /** The caller's right to the complete project archive, checked before any anchor is read (S2): a non-member, or no such project,
- *  not found (DEC-160); a member who is not the project's current approver forbidden (U-04), as export_project_archive answers. */
+ *  not found (DEC-160); a member who is not the project's current approver forbidden (U-04), as export_project_archive answers. While
+ *  the module is not entitled, the organization owner passes for each project (T-ENT01-06; REQ-ENT-05, DEC-593); the database decides. */
 export async function requireArchiveRight(db: SupabaseClient, a: { projectId: string; actorId: string }): Promise<void> {
+  if (await call<boolean>(db, "is_current_approver", { p_project: a.projectId, p_user: a.actorId })) return;   // a current member too
+  if ((await call<boolean>(db, "owner_export_after_end", { p_user: a.actorId })) === true) return;
   if (!(await call<boolean>(db, "is_current_member", { p_project: a.projectId, p_user: a.actorId }))) throw new DomainError("NOT_FOUND");
-  if (!(await call<boolean>(db, "is_current_approver", { p_project: a.projectId, p_user: a.actorId })))
-    throw new DomainError("FORBIDDEN", "complete archive is exported only by the current approver (U-04)");
+  throw new DomainError("FORBIDDEN", "complete archive is exported only by the current approver (U-04)");
 }
 /** The caller's right to the GOD record export, checked before any anchor is read (S2): the owner and the current holders
  *  (is_current_god), else `[god:not_god_holder]` as export_god_record answers. */

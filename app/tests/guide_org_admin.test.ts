@@ -50,3 +50,13 @@ describe("the guides to agent accounts, the approval inbox and granting (T-AGT01
     for (const k of [...ACT_REQUEST_KINDS, "approved_text_change", "open_choice", "refused_action"] as const) expect(granting, k).toContain(`"${REQUEST_KIND_WORDS[k]}"`);
   });
 });
+
+// T-ENT01-06 (REQ-ENT-05, DEC-593): the owner's guide to the export after the end names the panel and the control of the Modules tab.
+describe("the guide to the export after the end of the entitlement (T-ENT01-06)", () => {
+  const part = guide.split("**The export after the end.**")[1]?.split("\n")[0] ?? "";
+  it("names the panel and the button as the screen has them, and says who exports what", () => {
+    expect(part).toContain('"Export your projects"'); expect(src("admin/page.tsx")).toContain('<Panel title="Export your projects">');
+    expect(part).toContain('"Export this project"'); expect(src("admin/ExportAfterEnd.tsx")).toContain(">Export this project</button>");
+    for (const s of ["also a project that you are not a member of", "each export is recorded with you and the time", "It opens nothing else", "Only you can do this."]) expect(part).toContain(s);
+  });
+});

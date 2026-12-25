@@ -573,6 +573,11 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the one decision of the entitlement's 30-day notice (REQ-ENT-04; DEC-248 clause 2); called only by database functions" },
   { kind: "function", object: "public.entitlement_notice(uuid)", since: "0244",
     reason: "whether the person is the organization owner and the 30-day notice is on; read by the notice job as the service role (REQ-ENT-04)" },
+  // 0258 (T-ENT01-06; REQ-ENT-05, DEC-593): the export after the end of the entitlement
+  { kind: "function", object: "public.owner_export_after_end(uuid)", since: "0258",
+    reason: "the one decision of the owner's export of each project while the module is not entitled; read by the export route as the service role" },
+  { kind: "function", object: "public.projects_for_final_export(uuid)", since: "0258",
+    reason: "the Modules tab's list of the projects to export, for the organization owner only, called as the service role" },
   // 0245 (T-ENT01-04; ADR-018 point 7): the update check. Only its two writers write the two tables
   { kind: "table", object: "public.update_check_switches", since: "0245",
     reason: "the history of the owner's switch of the update check (REQ-UPD-01); append-only, written only by set_update_check" },

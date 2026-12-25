@@ -1,0 +1,30 @@
+"use client";
+import { useState } from "react";
+import { useAction } from "@/ui/announce";
+import { pageStateMoved } from "@/ui/outcomes";
+import { downloadZip } from "@/ui/zip";
+import { refusal } from "@/ui/refusal";
+import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
+/** The export after the end of the entitlement (T-ENT01-06; REQ-ENT-05, DEC-593) on the Modules tab: the organization owner exports each
+ *  project, also one they are not a member of. The server gives the list (projects_for_final_export) and decides each export again. The
+ *  rows have one result region, and every button is disabled while an export runs. */
+export function ExportAfterEnd({ projects }: { projects: Array<{ project_id: string; name: string; last: string | null }> }) {
+  const { guard, send, busy, region, s } = useAction({ lead: "Not done: " });
+  const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
+  const exportProject = (p: { project_id: string; name: string }) => guard(async () => {
+    s.begin();
+    const r = await send({ url: "/api/v1/exports", key: `export-after-end:${p.project_id}`, body: { kind: "project-archive", scope: { projectId: p.project_id } } });
+    if (!r.ok) { s.say(refusal(r, `${p.name} not exported: `), { tone: "alert", refresh: pageStateMoved(r) }); return; }
+    setExported({ id: r.data.export_id, manifest: r.data.manifest });
+    downloadZip(`project-archive-${r.data.export_id}`, r.data); s.say(`${p.name} exported. Its contents are listed below the projects.`, { refresh: true });
+  });
+  return (
+    <div>
+      <ul aria-label="Projects to export">{projects.map((p) => <li key={p.project_id}>{p.name} <small>{p.last ? `last exported by you ${p.last}` : "not exported by you yet"}</small>{" "}
+        <button aria-label={`Export ${p.name}`} disabled={busy} onClick={() => void exportProject(p)}>Export this project</button></li>)}</ul>
+      <p><small>Each export has all the records of the project: revisions, decisions, reviews, draft versions and history. It lists the attached files by fingerprint, without their content. {EXPORT_WARNING}</small></p>
+      {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}
+      {region}
+    </div>
+  );
+}

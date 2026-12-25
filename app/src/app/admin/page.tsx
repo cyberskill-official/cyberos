@@ -17,6 +17,7 @@ import { identityName } from "@/domain/agents";
 import { ENTITLEMENT_REASON_TEXT } from "@/domain/entitlement";
 import { entitlementEndpointState, releaseFeedState, runningRelease, type EndpointState } from "@/config/installation";
 import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, UpdateCheckSwitch, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
+import { ExportAfterEnd } from "./ExportAfterEnd";
 import { RevokeCredential } from "../connect/ConnectActions";
 import { SOURCE_TEXT, STATE_TEXT } from "../connect/text";
 import type { PairedCredentialAdminRow } from "@/domain/pairing";
@@ -58,6 +59,8 @@ const outcomes = (i: RecoveryImport): string => OUTCOMES.flatMap(([group, names]
   const n = i[group] as Record<string, number>; const said = names.filter(([k]) => n[k] > 0).map(([k, w]) => `${n[k]} ${w}`);
   return said.length ? [`${group}: ${said.join(", ")}`] : [];
 }).join("; ") || "nothing kept, held or missing";
+/** The export after the end (projects_for_final_export, migration 0258; T-ENT01-06). */
+type FinalExport = { open: boolean; projects: Array<{ project_id: string; name: string; last_exported_at: string | null }> };
 /** The Entitlement panel's read (entitlement_view, migration 0175; T-ENT01-03): every value is the server's. A module's own state and
  *  reason come from moduleStatesNow. */
 type EntitlementView = { file: { serial: number; modules: string[]; not_after: string; issued_at: string; key_current: boolean; installed_at: string; source: string } | null;
@@ -115,6 +118,8 @@ export default async function AdminPage(props?: AdminProps) {
   // the entitlement as the server decides it (REQ-ENT-04; DEC-248 clause 2): a read that fails shows that it failed, never a guess
   const ev = await loadView<EntitlementView>("entitlement_view", { p_modules: switchable.map((m) => m.id) });
   const ent = "data" in ev ? ev.data : null;
+  // the export after the end (T-ENT01-06; REQ-ENT-05): the server says if it is open, and only then names the projects
+  const fe = await loadView<FinalExport>("projects_for_final_export", {});
   const endpointText = ENDPOINT_TEXT[entitlementEndpointState()];
   // the seed load is a record of SDD's (bootstrap_loads): while its module is off it is neither read nor shown (review round 1, L1)
   const seedModule = MODULES.find((x) => x.recordKinds.includes("bootstrap_loads"));
@@ -328,6 +333,12 @@ export default async function AdminPage(props?: AdminProps) {
               {why && why !== "off" ? <> (not entitled: {ENTITLEMENT_REASON_TEXT[why]})</> : <ModuleSwitch id={m.id} name={m.name} state={st} />}</li>;
           })}</ul>
         </Panel>
+        {!("data" in fe) ? <Panel title="Export your projects"><p>It could not be read just now if an export of your projects is open here; try again shortly.</p></Panel>
+          : fe.data.open ? <Panel title="Export your projects">
+            <p>The entitlement does not cover the projects now, so their screens are closed. You can still export each project, also a project that you are not a member of. Each export is recorded with you and the time. It opens nothing else of the project.</p>
+            {fe.data.projects.length === 0 ? <p>There is no project to export.</p>
+              : <ExportAfterEnd projects={fe.data.projects.map((p) => ({ project_id: p.project_id, name: p.name, last: p.last_exported_at ? when(p.last_exported_at) : null }))} />}
+          </Panel> : null}
         <Panel title="Entitlement">
           {!ent ? <p>The entitlement is unavailable right now; try again shortly.</p> : <>
             {/* the 30-day notice (REQ-ENT-04): shown from 30 days before the end, as the server decides at its own time; a page
