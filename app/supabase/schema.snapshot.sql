@@ -7363,11 +7363,12 @@ AS $function$
    where c.classification = 'generated'
       -- it was generated, and the approver of that time recorded no later version with a classification of the approver's choice
       -- (0254). A version that record_proof wrote is not such a version: it has the time of its proof, because one transaction
-      -- writes the two. A version of record_coverage_unit keeps the link to an earlier proof, and has a later time
+      -- writes the two. A version of record_coverage_unit keeps the link to an earlier proof, and has a later time. A version
+      -- that names a proof that is not stored does not show who chose, so it takes nothing out
       or (exists (select 1 from coverage_units g where g.project_id = p_project and g.unit = c.unit and g.classification = 'generated')
           and not exists (select 1 from coverage_units o
                            where o.project_id = p_project and o.unit = c.unit and o.created_by = approver_at(p_project, o.created_at)
-                             and not exists (select 1 from proofs pf where pf.id = o.last_proof_id and pf.created_at = o.created_at)
+                             and (o.last_proof_id is null or exists (select 1 from proofs pf where pf.id = o.last_proof_id and pf.created_at <> o.created_at))
                              and o.seq > (select max(g.seq) from coverage_units g where g.project_id = p_project and g.unit = c.unit and g.classification = 'generated')));
 $function$;
 GRANT EXECUTE ON FUNCTION public.generated_scope_units(p_project uuid) TO service_role;
@@ -14019,8 +14020,9 @@ begin
   end if;
   insert into coverage_units (project_id, unit, classification, rationale, provenance, eligibility, last_proof_id, created_by, created_at)
     values (p_project, p_unit, p_classification, p_rationale, coalesce(p_provenance, '{}'::jsonb), coalesce(p_eligibility, 'eligible'),
-            -- 0109 (REQ-SRC-03): the unit keeps its last proof link; read after the coverage lock, from its current version
-            (select last_proof_id from coverage_units where project_id = p_project and unit = p_unit order by seq desc limit 1), p_actor,
+            -- 0109 (REQ-SRC-03): the unit keeps its last proof link; read after the coverage lock, from its current version.
+            -- 0254: only while that proof is stored
+            (select pf.id from proofs pf where pf.id = (select last_proof_id from coverage_units where project_id = p_project and unit = p_unit order by seq desc limit 1)), p_actor,
             -- 0254: the time after the wait for the coverage lock, not the start of the transaction. The approver of that time decides
             -- if this version takes the unit out (generated_scope_units), and the check above reads the approver at this time too
             clock_timestamp()) returning id into v_id;
