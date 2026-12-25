@@ -76,22 +76,24 @@ describe("notices verify", () => {
     const before = sink.messages.length;
     expect(await verify(w)).toBe(0);
     expect(sink.messages.length).toBe(before + 1);
-    expect(sink.messages.at(-1)).toMatchObject({ to: [TO], user: "notices", pass: PASSWORD, tls: true });
+    expect(sink.messages.at(-1)!.pass === PASSWORD).toBe(true);
+    expect(sink.messages.at(-1)).toMatchObject({ to: [TO], user: "notices", tls: true });
     const r = await row();
+    expect(secretsIn(JSON.stringify(r))).toEqual([]);
+    expect(secretsIn(w.output())).toEqual([]);
     expect(r).toMatchObject({ mail_host: "127.0.0.1", mail_port: 587, mail_user: "notices", mail_sender: `sdd@${FIXTURE_DOMAIN}`, mail_digest_params: DIGEST_PARAMS, mail_state: null });
     expect(r.mail_verified_at).toBeTruthy();
-    expect(r.mail_digest).toBe(installerDigest({ host: "127.0.0.1", port: "587", user: "notices", password: PASSWORD, from: `sdd@${FIXTURE_DOMAIN}` }, r.mail_salt as string));
-    expect(secretsIn(JSON.stringify(r))).toEqual([]);
+    const digest = installerDigest({ host: "127.0.0.1", port: "587", user: "notices", password: PASSWORD, from: `sdd@${FIXTURE_DOMAIN}` }, r.mail_salt as string);
+    expect(r.mail_digest).toBe(digest);
     expect(w.output()).toMatch(/"notices": "verified"/);
-    expect(secretsIn(w.output())).toEqual([]);
   });
   it("refuses to record anything when the provider refuses the test message", async () => {
     const { w, row } = await pglite();
     sink.refuse = true;
     try { expect(await verify(w)).toBe(1); } finally { sink.refuse = false; }
+    expect(secretsIn(w.output())).toEqual([]);
     expect(w.output()).toMatch(/refused: the provider did not accept the test message .*nothing was recorded/);
     expect((await row()).mail_verified_at).toBeNull();
-    expect(secretsIn(w.output())).toEqual([]);
   });
   it("a configuration without the five values is refused, and so is one with only some", async () => {
     const { w } = await pglite();

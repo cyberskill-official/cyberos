@@ -172,8 +172,8 @@ describe("cli.mjs diagnostics", () => {
     let stdout = ""; w.io.stdout = { write: (t: string) => { stdout += t; } };
     const code = await main(["diagnostics", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir)], w.io);
     const out = w.output() + stdout;
-    const diag = JSON.parse(stdout) as { checks: { ok: boolean }[] };   // stdout is the JSON alone; progress lines go to stderr
     expect(secretsIn(out)).toEqual([]);
+    const diag = JSON.parse(stdout) as { checks: { ok: boolean }[] };   // stdout is the JSON alone; progress lines go to stderr
     expect(w.output()).toMatch(/^preflight: /);
     expect(code).toBe(diag.checks.every((c) => c.ok) ? 0 : 1);
     expect(diag.checks.some((c) => !c.ok)).toBe(true);   // this world's database answers no catalog privileges: verify fails, exit 1

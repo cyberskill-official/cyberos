@@ -106,16 +106,17 @@ describe("each malformed value is named", () => {
   // fixture shaped like a key (a JWT) in a title would read as a leaked credential
   it.each(cases)("%s, malformed case %#", async (name, value) => {
     const p = await problems(loadConfig({ file: { ...values(), [name]: value } }));
+    expect(secretsIn(p.join(" "), value.length >= 4 ? { "tested value": value } : {})).toEqual([]);
     expect(p.some((x) => x.includes(`${name} is malformed`))).toBe(true);
-    expect(p.join(" ")).not.toContain(value.length >= 4 ? value : "\u0000");
   });
   // the cases above carry a 12-character password, so each is refused by its own rule, not the length rule; without its
   // trigger the same URL is accepted (review L1 of PR #373)
   it("accepts each SDD_DATABASE_URL case above without its trigger", () => {
     const check = FIELDS.find((f) => f.name === "SDD_DATABASE_URL")!.check;
-    for (const url of [`postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}:5432/postgres`, `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres`,
-      `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres?host=db.${FIXTURE_DOMAIN}`, `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres?sslmode=verify-full`])
-      expect(check(url, values()), url).toBe(url);
+    const refused = [`postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}:5432/postgres`, `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres`,
+      `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres?host=db.${FIXTURE_DOMAIN}`, `postgresql://u:${DB_PASSWORD}@db.${FIXTURE_DOMAIN}/postgres?sslmode=verify-full`]
+      .flatMap((url, i) => check(url, values()) === url ? [] : [i]);
+    expect(refused).toEqual([]);   // the numbers of the refused URLs: a URL holds the password
   });
   it("refuses a database password shorter than 12 characters (the report's scan would match it by chance)", async () => {
     const short = `postgresql://postgres:${"2026"}@db.${values().NEXT_PUBLIC_SUPABASE_URL.slice(8, 28)}.supabase.co:5432/postgres`;
@@ -126,7 +127,7 @@ describe("each malformed value is named", () => {
   it.each([["a".repeat(11), false], ["a".repeat(12), true], ["%2B".repeat(4) + "a".repeat(7), false], ["%2B".repeat(4) + "a".repeat(8), true]])(
     "password length case %#: 11 or 12 characters, decoded", (pw, ok) => {
       const url = `postgresql://postgres:${pw}@db.${values().NEXT_PUBLIC_SUPABASE_URL.slice(8, 28)}.supabase.co:5432/postgres`;
-      expect(FIELDS.find((f) => f.name === "SDD_DATABASE_URL")!.check(url, values())).toBe(ok ? url : null);
+      expect(FIELDS.find((f) => f.name === "SDD_DATABASE_URL")!.check(url, values()) === (ok ? url : null)).toBe(true);
     });
   it("accepts the new key formats (sb_publishable_, sb_secret_)", async () => {
     expect(await problems(loadConfig({ file: { ...values(), NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_abcdefghijkl", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_abcdefghijkl" } }))).toEqual([]);
@@ -151,10 +152,10 @@ describe("refuses the reserved example names (installer-example-values; RFC 2606
     ["NEXT_PUBLIC_SUPABASE_URL", "https://abcdefghijklmnopqrst.supabase.example"],
     ["SDD_DATABASE_URL", `postgresql://postgres:${DB_PASSWORD}@db.example.com:5432/postgres`],
   ];
-  it.each(reserved)("%s = %j is refused with the code, the value never in the message", async (name, value) => {
+  it.each(reserved)("%s, reserved case %#, is refused with the code, the value never in the message", async (name, value) => {
     const p = await problems(loadConfig({ file: { ...values(), [name]: value } }));
-    expect(p.some((x) => x.includes(`${name} is a reserved example name [installer:example_value]`))).toBe(true);
     if (name === "SDD_DATABASE_URL") expect(secretsIn(p.join("\n"))).toEqual([]);
+    expect(p.some((x) => x.includes(`${name} is a reserved example name [installer:example_value]`))).toBe(true);
   });
   it("refuses a reserved owner address and mail values, and names each variable", async () => {
     const domain = "example.org";
@@ -260,17 +261,27 @@ describe("no secret in stdout or stderr", () => {
     return { code, out: w.output(), report: existsSync(report) ? readFileSync(report, "utf8") : "" };
   }
   const found = (text: string) => secretsIn(text, { "service marker": "service-secret-marker" });
-  // a stored test report must not get a secret from a failure message, so each check of a secret comes before a check that shows
-  // the text itself (pr369-review-lows, #371 L1)
+  // A stored test report must not get a secret from a failure message (pr369-review-lows, #371 L1). A check of a secret comes
+  // before a check that shows the text. Thus the text of a failure holds no secret.
   it("a failed check names the secret and never shows its value, and no installer test checks a secret in another way", () => {
     let message = "";
     try { expect(secretsIn(`x ${DB_PASSWORD} y`)).toEqual([]); } catch (e) { message = String((e as Error).message) + JSON.stringify(e); }
     expect(message).toContain("database password");
     expect(message.includes(DB_PASSWORD)).toBe(false);
-    const own = /not\.toContain\((?:\w*PASSWORD|values\(\)\[\w+\])\)|of secrets\(\)\) expect|toContain\((?:DB_PASSWORD|V1)\)/;
+    const every = [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, "one-more-secret"].join("\n");
+    expect(secretsIn(every, { more: "one-more-secret" })).toEqual([...SECRET_NAMES, "database password", "more"]);
+    // the forms that show a secret when they fail: a matcher that gets a secret as its argument
+    const secret = String.raw`(?:\b\w*PASSWORD\b(?!\s*:)|values\(\)\[\w+\]|values\(\)\.(?:${SECRET_NAMES.join("|")})\b|\b(?:value|SHORT|short|V1)\b(?!\s*:)|\w+_FIXTURE\b)`;
+    const matcher = String.raw`\.(?:toContain|toMatch|toBe|toEqual|toMatchObject|toStrictEqual|toContainEqual)\(`;
+    const own = new RegExp(String.raw`${matcher}[^\n]*?${secret}|of secrets\(\)\) expect`);
+    const code = (l: string) => l.replace(/`[^`]*`/g, (s) => (s.match(/\$\{[^}]*\}/g) ?? []).join(" ")).replace(/"[^"]*"|\/(?:\\.|[^/\\\s])(?:\\.|[^/\\])*\//g, " ");   // without strings and patterns
+    for (const old of ["expect(t).not.toContain(value)", "expect(t).not.toContain(value.length >= 4 ? value : 0)", "expect(t).not.toContain(SHORT)", "expect(t).not.toContain(short)",
+      "expect(t).not.toContain(values().VERCEL_TOKEN)", "expect(t).not.toContain(values()[n])", "expect(t).not.toMatch(DB_PASSWORD)", "expect(t).not.toContain(VERCEL_TOKEN_FIXTURE)",
+      "expect(e).toMatchObject({ VERCEL_TOKEN: values().VERCEL_TOKEN })", "expect(e.PGPASSWORD).toBe(DB_PASSWORD)", "expect(k).toEqual({ KEY: V1 })", "expect(u).toBe(`x:${DB_PASSWORD}`)"])
+      expect(own.test(code(old)), old).toBe(true);
     const files = readdirSync(__dirname).filter((f) => f.endsWith(".test.ts"));
     const lines = files.flatMap((f) => readFileSync(join(__dirname, f), "utf8").split("\n").map((l, i) => ({ at: `${f}:${i + 1}`, l })));
-    expect(lines.filter(({ l }) => own.test(l) && !l.includes("const own")).map(({ at }) => at)).toEqual([]);
+    expect(lines.filter(({ l }) => own.test(code(l))).map(({ at }) => at)).toEqual([]);
   });
   it("on success, in the output, the report and the Supabase CLI's arguments", async () => {
     const w = world();
@@ -334,12 +345,13 @@ describe("the provider key-encryption keys: optional, checked when present, neve
     expect(await problems(loadConfig({ file: values() }))).toEqual([]);
     const got = await loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: V1 }, env: { PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" } });
     expect([got.PROVIDER_KEY_ENCRYPTION_KEY_V1 === V1, got.PROVIDER_KEY_ENCRYPTION_KEY_CURRENT]).toEqual([true, "1"]);
-    expect(parseConfigFile(`PROVIDER_KEY_ENCRYPTION_KEY_V12=${V1}\nPROVIDER_KEY_ENCRYPTION_KEY_CURRENT=12`)).toEqual({ PROVIDER_KEY_ENCRYPTION_KEY_V12: V1, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "12" });
+    const { PROVIDER_KEY_ENCRYPTION_KEY_V12: read, ...rest } = parseConfigFile(`PROVIDER_KEY_ENCRYPTION_KEY_V12=${V1}\nPROVIDER_KEY_ENCRYPTION_KEY_CURRENT=12`);
+    expect([read === V1, rest]).toEqual([true, { PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "12" }]);
   });
   it("a short one, a CURRENT naming no configured version and a malformed CURRENT are refused by name, the value never echoed", async () => {
     const p = await problems(loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: SHORT, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" } }));
+    expect(secretsIn(p.join(" "), { "short key": SHORT })).toEqual([]);
     expect(p.some((x) => x.includes("PROVIDER_KEY_ENCRYPTION_KEY_V1 is malformed"))).toBe(true);
-    expect(p.join(" ")).not.toContain(SHORT);
     expect(await problems(loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: V1, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "2" } })))
       .toEqual([expect.stringContaining("PROVIDER_KEY_ENCRYPTION_KEY_V2 is not set")]);
     expect((await problems(loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "v1" } }))).join(" ")).toMatch(/PROVIDER_KEY_ENCRYPTION_KEY_CURRENT is malformed/);

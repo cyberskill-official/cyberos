@@ -10,6 +10,7 @@ import { parseKeysArgs } from "../../installer/keys.mjs";
 import { saveKey, unseal } from "@/domain/keys";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { U, seed } from "../db";
+import { secretsIn } from "./_secrets";
 import { installed } from "./_installed";
 import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world } from "./_world";
 
@@ -86,8 +87,8 @@ describe("keys rotate", () => {
     const { w } = await pglite();
     const short = Buffer.alloc(16, 9).toString("base64");
     expect(await main(["keys", "rotate", "--config", conf({ PROVIDER_KEY_ENCRYPTION_KEY_V1: short, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" })], w.io)).toBe(1);
+    expect(secretsIn(output(w), { "short key": short })).toEqual([]);
     expect(output(w)).toMatch(/PROVIDER_KEY_ENCRYPTION_KEY_V1 is malformed/);
-    expect(output(w)).not.toContain(short);
     expect(w.calls.connect).toBe(0);
   });
 });

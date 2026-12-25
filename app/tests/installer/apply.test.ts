@@ -50,7 +50,7 @@ describe("apply on an empty database", () => {
       expect(url.password).toBe("");
       expect(url.searchParams.get("sslmode")).toBe("verify-full");
       expect(url.searchParams.get("sslrootcert")).toBe(CA_FILE);
-      expect(c.env.PGPASSWORD).toBe(DB_PASSWORD);
+      expect(c.env.PGPASSWORD === DB_PASSWORD).toBe(true);
       expect(c.env.PGSSLMODE).toBe("verify-full");
       // the child environment is built from the installer's own (io.env), keeping only PATH, HOME, TMPDIR and the locale
       expect(Object.keys(c.env).filter((k) => !k.startsWith("PG")).sort()).toEqual(["HOME", "PATH"]);

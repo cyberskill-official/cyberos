@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "../../installer/report.mjs";
+import { secretsIn } from "./_secrets";
 import { release } from "./_release";
 import { DB_PASSWORD, HAS_GITLEAKS, jwt, scanReports, tmp, values, FIXTURE_DOMAIN } from "./_world";
 
@@ -65,8 +66,8 @@ describe("secret scan before the write", () => {
     let err: unknown;
     try { writeReport(p, rep, secrets()); } catch (e) { err = e; }
     expect(err).toBeInstanceOf(ReportError);
+    expect(secretsIn((err as Error).message, { "tested value": value() })).toEqual([]);
     expect((err as Error).message).toMatch(reason);
-    expect((err as Error).message).not.toContain(value());
     expect(existsSync(p)).toBe(false);
   });
   it("never overwrites an earlier report", () => {
