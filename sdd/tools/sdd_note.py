@@ -16,7 +16,10 @@ A note stays in the repository where it was written. Only a person sends it: thi
 origin or to any other host. The person opens the address in their own browser, under the identity they choose,
 or sends the export file. A note is not a finding: it changes no state and no gate.
 
-The project-content rule compares lines in one form: white space is one space, and the ends and the marks of a list, a
+The two rules read the note also with the characters that draw nothing removed (UNSEEN), so that one of them in a key or in
+a line hides nothing from a rule. The secret scan reads the text as written too. The text that is sent keeps them.
+
+The project-content rule compares lines in one form: the characters that draw nothing are removed, white space is one space, and the ends and the marks of a list, a
 quote or a heading at the start are removed. The application compares in the same form (app/src/domain/noteText.ts);
 app/tests/support/note_line_cases.json holds the cases that both sides are tested with. A line of the sent text is
 flagged when it has at least MIN_LINE characters and a project file holds it. A project file holds a line when the line,
@@ -72,9 +75,10 @@ VERSION_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
 # U+200E, U+200F and U+061C are permitted: right-to-left languages need them, and they hide no text. The application has the
 # same list; app/tests/support/note_hiding_cases.json holds the cases for both sides.
 HIDING = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
-# The permitted characters that draw nothing: the default-ignorable characters of Unicode that HIDING does not have, the line
-# and paragraph separators and the annotation characters.
-UNSEEN = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028\u2029\u2060-\u2065\u206a-\u206f\u3164\ufe00-\ufe0f"
+# The permitted characters that draw nothing: the default-ignorable characters of Unicode that HIDING does not have, and the
+# annotation characters. The ranges are explicit, because Python, JavaScript and SQL have different versions of Unicode.
+# note_unseen_cases.json holds them and the cases for both sides. U+2028 and U+2029 are white space here (SPACES).
+UNSEEN = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2060-\u2065\u206a-\u206f\u3164\ufe00-\ufe0f"
                     "\ufeff\uffa0\ufff0-\ufffb\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0080-\U000e0fff]")
 # Refusal codes, declared once: every refusal names one of them in its first line.
 REFUSALS = {
@@ -117,6 +121,12 @@ def hiding_characters(text):
 def unseen_characters(text):
     """[(code point, count)] of the characters in text that draw nothing (UNSEEN), the highest count first."""
     return collections.Counter(f"U+{ord(c):04X}" for c in UNSEEN.findall(text)).most_common()
+
+
+def without_unseen(text):
+    """The text as the rules read it: each character that draws nothing (UNSEEN) is removed. No end of a line is one of them,
+    so each line keeps its number."""
+    return UNSEEN.sub("", text)
 
 
 def _refuse_hiding(code, where, text):
@@ -239,7 +249,7 @@ def compared_lines(text):
     """The lines of a text that the rule compares: each line, and each cell of a Markdown table row (a record row holds its
     body in one cell), in the compared form, when it is not too short."""
     out = []
-    for line in text.split("\n"):
+    for line in without_unseen(text).split("\n"):
         out.append(line)
         if _TABLE_ROW.match(line): out += [c.replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)]
     out = [SPACES.sub(" ", p).strip(" ") for p in out]
@@ -320,9 +330,9 @@ def content_digests(root, module):
 
 
 def secret_flags(text):
-    """[(first line, last line, rule id)] that the secret scan finds in text (archive_evidence.scan_bytes). Refused when
-    the scan cannot run."""
-    try: return archive_evidence.scan_bytes(text.encode("utf-8"))
+    """[(first line, last line, rule id)] that the secret scan (archive_evidence.scan_bytes) finds in the text as written, and
+    in the text without the characters that draw nothing. Refused when the scan cannot run."""
+    try: return sorted({f for t in dict.fromkeys((text, without_unseen(text))) for f in archive_evidence.scan_bytes(t.encode("utf-8"))})
     except archive_evidence.ScanUnavailable as e: raise Refused("scan-unavailable", str(e)) from None
     except OSError as e: raise Refused("scan-unavailable", f"the scan cannot write its temporary files: {e.strerror}") from None
 
@@ -330,7 +340,7 @@ def secret_flags(text):
 def preview(root, paths):
     """{text, title, body, module, flags, unread, hidden, unseen}: the exact text sent for the note files, and every flag on it. A
     flag is (line, code, what); code is secret:<rule> or project-content. unread: the project files and folders that the
-    rule did not read. unseen: the characters that draw nothing. Nothing leaves the machine here."""
+    rule did not read. unseen: the permitted characters that draw nothing. Nothing leaves the machine here."""
     root = Path(root)
     notes, named = [], set()
     for p in paths:

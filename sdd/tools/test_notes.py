@@ -243,12 +243,50 @@ class Notes(unittest.TestCase):
         self.assertEqual(lines("I \u2764\ufe0f it"), ["  note: 1 character in this text draws nothing: U+FE0F (1)"])
         self.assertEqual(lines("a\u2060b\ufe0fc\u2060"), ["  note: 3 characters in this text draw nothing: U+2060 (2), U+FE0F (1)"])
         self.assertRegex(lines("x" + "".join(chr(0xe0100 + n) for n in range(12)))[0], r"nothing: (U\+E010\d \(1\), ){10}and 2 more code point\(s\)$")
-        for a, b in ((0xfe00, 0xfe0f), (0xe0100, 0xe01ef), (0x2060, 0x2064), (0xfff9, 0xfffb), (0x200b, 0x200f), (0x2028, 0x2029), (0xe0080, 0xe0fff), (0xfeff, 0xfeff), (0xad, 0xad)):
+        for a, b in ((0xfe00, 0xfe0f), (0xe0100, 0xe01ef), (0x2060, 0x2064), (0xfff9, 0xfffb), (0x200b, 0x200f), (0xfff0, 0xfff8), (0xe0080, 0xe0fff), (0xfeff, 0xfeff), (0xad, 0xad)):
             for c in (a, b):
                 with self.subTest(f"{c:04X}"): self.assertEqual(sdd_note.unseen_characters(chr(c)), [(f"U+{c:04X}", 1)])
         for c in range(0x110000):   # no character is in the two lists
             if sdd_note.UNSEEN.match(chr(c)): self.assertIsNone(sdd_note.HIDING.match(chr(c)), hex(c))
-        self.assertEqual(sdd_note.unseen_characters("Ti\u1ebfng Vi\u1ec7t \u00a0\u3000\ufffc\ufffd\t\n"), [])
+        self.assertEqual(sdd_note.unseen_characters("Ti\u1ebfng Vi\u1ec7t \u00a0\u2028\u2029\u3000\ufffc\ufffd\t\n"), [])
+
+    def test_the_characters_that_draw_nothing_are_those_of_the_application(self):   # the tests of the application read the same file
+        d = json.loads((HERE.parents[1] / "app/tests/support/note_unseen_cases.json").read_text(encoding="utf-8"))
+        ranges = [(int(a, 16), int(b, 16)) for a, b in d["ranges"]]
+        self.assertEqual([c for c in range(0x110000) if sdd_note.UNSEEN.fullmatch(chr(c))], [c for a, b in ranges for c in range(a, b + 1)])
+        self.assertGreater(len(d["cases"]), 60)
+        for c in d["cases"]:
+            with self.subTest(c["name"]):
+                self.assertEqual(sdd_note.without_unseen(c["text"]), c["without"])
+                self.assertEqual(sdd_note.unseen_characters(c["text"]), [tuple(x) for x in c["counts"]])
+
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
+    def test_a_key_that_such_a_character_splits_is_flagged(self):
+        d = json.loads((HERE.parents[1] / "app/tests/support/note_unseen_cases.json").read_text(encoding="utf-8"))
+        self.assertGreater(len(d["key_splits"]), 5)
+        for c in d["key_splits"]:
+            with self.subTest(c):
+                key = FAKE_KEY[:c["at"]] + chr(int(c["character"][2:], 16)) + FAKE_KEY[c["at"]:]
+                _, out, err = self.send(self.note(evidence=f"The log shows:\n{key}"))
+                self.assertEqual(err.code, "flagged"); self.assertRegex(out, r"(?m)^\[line \d+ hidden: secret:"); self.assertNotIn("A" * 64, out)
+
+    def test_the_secret_scan_reads_the_text_in_the_two_forms(self):
+        seen = []
+        def scan(data): seen.append(data.decode()); return [(1, 1, "as-written")] if "\u200b" in data.decode() else [(2, 2, "without")]
+        with unittest.mock.patch.object(archive_evidence, "scan_bytes", scan):
+            self.assertEqual(sdd_note.secret_flags("a\u200bb\nc"), [(1, 1, "as-written"), (2, 2, "without")])
+            self.assertEqual(seen, ["a\u200bb\nc", "ab\nc"]); seen.clear()
+            sdd_note.secret_flags("a plain text"); self.assertEqual(seen, ["a plain text"], "one text is scanned one time")
+
+    def test_a_project_line_that_such_a_character_splits_is_flagged(self):
+        split = PLAN_LINE.replace("plan", "pl\u200ban")
+        self.assertEqual([c for _, c in self.flags(self.note(problem=split))], ["project-content"])
+        self.assertEqual({c for _, c in self.flags(self.note(place=split))}, {"project-content"})
+        line = "A line that the project file holds in parts."
+        self.put("docs/split.md", line.replace("holds", "ho\u2060lds") + "\n")
+        self.assertEqual([c for _, c in self.flags(self.note(problem=line))], ["project-content"])
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []): pv = sdd_note.preview(self.root, [self.note(problem="I \u2764\ufe0f it")])
+        self.assertIn("I \u2764\ufe0f it", pv["text"], "the text that is sent keeps the character")
 
     def test_a_refusal_does_not_print_a_value_that_no_scan_read(self):   # L-3
         value = "Not-For-The+Log"
