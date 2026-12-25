@@ -703,7 +703,7 @@ Use the address of an administrator of your installation in place of admin@examp
 
 ## 16. After an override act: the lock-out recovery and the restore
 
-A holder of the override right can do almost everything that the product can do. Two results of an override act can need you, the operator: the organization owner is locked out, or a part of the audit trail is deleted. The owner's guide lists the risks (section "The override right is developer mode"). You do not need the override right for the steps below.
+A holder of the override right can do almost everything that the product can do. Two results of an override act can need you, the operator: the organization owner is locked out, or a part of the audit trail is deleted or changed. The owner's guide lists the risks (section "The override right is developer mode"). You do not need the override right for the steps below.
 
 **When an override act locked the owner out (REQ-DIST-14, REQ-DIST-15; baseline R-78).** An override act can give the owner's role to another person or to an agent. The owner then no longer has the "Organization" screen and is locked out: do steps 1 to 5 below. Do them also when the owner cannot sign in for another reason.
 
@@ -722,9 +722,9 @@ In these other cases the owner still has the "Organization" screen and needs no 
 
 The recovery does not undo the act. When the act also deleted records, read the next part.
 
-**When an override act deleted a part of the audit trail (REQ-GOD-04; baseline R-78).** An override act can delete other override acts, direction tokens and entries of the request log. The override record keeps its entry of each act, with the statement and the fingerprints, but the deleted rows are gone. Only a restore puts them back into the installation, and it loses each change that people made after the export. So decide with the owner first:
+**When an override act deleted or changed a part of the audit trail (REQ-GOD-04; baseline R-78).** An override act can delete other override acts, direction tokens and entries of the request log, or replace or empty a value in them. The override record keeps its entry of each act, with the statement and the fingerprints, but the deleted rows and the old values are gone. Only a restore puts them back into the installation, and it loses each change that people made after the export. So decide with the owner first:
 
-- **Only read the deleted rows.** Do step 1 below, and read the files `tables/request_log.ndjson`, `tables/god_acts.ndjson` and `tables/god_direction_tokens.ndjson` of that export. Each line is one row. A restore is not necessary, and the installation does not change. This is usually the better way.
+- **Only read the deleted rows or the old values.** Do step 1 below, and read the files `tables/request_log.ndjson`, `tables/god_acts.ndjson` and `tables/god_direction_tokens.ndjson` of that export. Each line is one row. A restore is not necessary, and the installation does not change. This is usually the better way.
 - **Return the installation to the time before the act.** Do the steps below.
 
 1. Ask the owner for the time of the act: the override record (`/god`) shows the time of each entry in the GMT+7 time zone. The file `manifest.json` of an export gives the time of its content in UTC (`snapshot_at`), which is seven hours less. Choose the newest complete export whose `snapshot_at` is before the act. The store keeps the newest 48 exports, which is about one day, and one export of each day for 30 days. Download the export at once, because the store deletes older ones.

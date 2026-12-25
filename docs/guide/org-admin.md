@@ -82,7 +82,7 @@ CyberOS is made of modules, and you switch them on the Modules tab: Home > Organ
 **The risks (baseline R-78).** Read them before you grant the right:
 
 - **You can be locked out.** An override act can give your role to another person or to an agent. You then no longer have the "Organization" screen. The way back is the owner recovery, which only the operator starts (operator guide, section 16). It makes the person that it names the only owner, and it ends the override right of each other holder. When an act ends only your admission or your override right, you still have that screen, and you need no recovery. On your own row of the People tab, press "Admit this person again" first, and then "Grant override right". When an act changes only your address in the records, you lose nothing.
-- **A part of the audit trail can go.** An override act can delete other override acts, direction tokens and entries of the request log. The override record keeps its entry of each act, with the statement and the fingerprints. After such an act, only that entry shows that the deleted act existed.
+- **A part of the audit trail can go.** An override act can delete other override acts, direction tokens and entries of the request log, or replace or empty a value in them. The override record keeps its entry of each act, with the statement and the fingerprints. After a delete, only that entry shows that the deleted act existed. After a change, the entry has the new values, but not the old value.
 - **Records can break.** An override act can leave a record in a state that a later operation does not expect. The database refuses some broken records, but not each one.
 - **A restore loses data.** A restore brings back the state of an earlier export. Each change after that export is lost, and an override right that you revoked after it is valid again.
 - **An agent can act when nobody is present.** An agent that runs unattended does override acts at once, under the standing statement that you approved with the grant. You read what it did afterwards, in the override record.
@@ -91,7 +91,7 @@ CyberOS is made of modules, and you switch them on the Modules tab: Home > Organ
 **How to keep the risk small.**
 
 - Grant the right to as few people and agents as you can, and revoke it when the work is done ("Revoke override right", "Revoke the override right of ...").
-- Read the full statement before you approve an act. A warning in strong text means that the act can lock you out or can delete a part of the audit trail.
+- Read the full statement before you approve an act. A warning in strong text means that the act can lock you out, can delete a part of the audit trail, or can replace or empty a value in it.
 - Grant the right to an agent that runs unattended only when you accept each risk above with no person present.
 - Know who your operator is, and agree now on how you reach each other when you cannot sign in.
 - Read the override record (`/god`) at regular times. Press "Export the override record" to keep a copy.

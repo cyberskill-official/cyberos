@@ -572,7 +572,10 @@ describe("the lock-out recovery, the restore after an override act, and develope
     for (const s of ["**You can be locked out.**", "**A part of the audit trail can go.**", "**Records can break.**", "**A restore loses data.**", "**An agent can act when nobody is present.**", "**A holder can act for you.**"]) expect(dev, s).toContain(s);
     // the kinds of row that are the audit trail outside the override record
     expect(body("god_audit_trail_kinds")).toMatch(/god_acts[\s\S]*god_direction_tokens[\s\S]*request_log/);
-    for (const t of [dev, s16]) expect(t).toContain("other override acts, direction tokens and entries of the request log");
+    for (const t of [dev, s16]) expect(t).toContain("An override act can delete other override acts, direction tokens and entries of the request log, or replace or empty a value in them.");
+    // a change has the same warning since 0249, and the old value is gone
+    expect(dev).toContain("A warning in strong text means that the act can lock you out, can delete a part of the audit trail, or can replace or empty a value in it.");
+    expect(s16).toContain("the deleted rows and the old values are gone");
   });
   it("one line for each paragraph, and plain keyboard characters", () => {
     for (const t of [dev, s16]) {
