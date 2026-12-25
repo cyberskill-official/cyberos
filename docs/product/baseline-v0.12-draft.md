@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.12
-status: draft for Stephen's acceptance; the readable list of the v0.12 deltas. The merged text docs/product/baseline-v0.12.md is built by sdd/records/evidence/baseline/v012-merge-2026-12-25/merge_v012.py from the accepted v0.11 subject and this file.
+status: draft for Stephen's acceptance (candidate 2, after review 0/1/1 of b19adc230); the readable list of the v0.12 deltas. The merged text docs/product/baseline-v0.12.md is built by sdd/records/evidence/baseline/v012-merge-2026-12-25/merge_v012.py from the accepted v0.11 subject and this file.
 derives_from: v0.11 accepted subject sha256 a608461626b402cf656a7ff42c2bf9e0484344e4a19499dd827afb913b0f5d65 (docs/product/baseline-v0.11.md, DEC-509)
 revision_scope: D-065 (the outgoing owner at a handover; DEC-584, DEC-585), D-082 (the send of an improvement note, DEC-578; a secret value in the inputs of a GOD act, DEC-585, DEC-586), R-74 (what the organization alert's read-only token sees; revision v0.45 item D)
 open_item: baseline-d065-outgoing-owner, baseline-d082-note-send and baseline-d082-secret-inputs, which acceptance closes
@@ -33,8 +33,8 @@ Each clause is appended in the merged text to the end of the sentence that holds
 | Where | Clause appended |
 |---|---|
 | D-065, "holds GOD for as long as they are S and grants it to whomever they choose" | Under v0.12 (H, DEC-584, DEC-585) a handover makes no holding for an outgoing owner who may not hold GOD: a person who is not admitted, or a retired identity. The handover still goes through, because it is the way out. A later admission or a change back gives no GOD; a grant does. |
-| D-082, "Two terms of the product stay outside a GOD act" | Under v0.12 two more terms stay outside a GOD act: the send of an improvement note, which only the person's own signed-in session does (H, DEC-578; constitution v0.17), and a secret value in the inputs of a GOD act, so an act whose inputs hold one is refused before it writes anything (H, DEC-585, DEC-586; constitution v0.18). |
-| R-74, the residual cell, "rules that an owner holder can step around" | Under v0.12 (P, revision v0.45 item D) the scheduled read has a read-only token. It sees a ruleset only while the ruleset is active and applies to a repository that the token can read. It cannot read a bypass list, so it sees a change of a bypass list only if GitHub gives the ruleset a new update time; a change that does not do that goes unseen. |
+| D-082, "Two terms of the product stay outside a GOD act" | Under v0.12 two more terms stay outside a GOD act: the send of an improvement note, which only the person's own signed-in session does (H, DEC-578; constitution v0.17), and a secret value in the inputs of a GOD act: an act is refused before it writes anything when a declared input holds a secret, and a key typed into free text is not caught (H, DEC-585, DEC-586; constitution v0.18). |
+| R-74, the residual cell, "rules that an owner holder can step around" | Under v0.12 (P, revision v0.45 item D) the scheduled read has a read-only token. A ruleset that applies to no repository that the token can read is not in the read, and a ruleset that is not active may not be; when a ruleset leaves the read, the alert opens an issue. It cannot read a bypass list, so it sees a change of a bypass list only if GitHub gives the ruleset a new update time; a change that does not do that goes unseen. |
 
 ## 4. New risks (§11)
 
