@@ -1,6 +1,6 @@
 # @@TITLE@@
 
-This repository is run with Spec-Driven Development (SDD): the records under `sdd/` say what is decided, approved and done; agents derive status from them and never from a handoff note.
+This repository is run with Spec-Driven Delivery (SDD): the records under `sdd/` say what is decided, approved and done; agents derive status from them and never from a handoff note.
 
 ## Where things are
 
