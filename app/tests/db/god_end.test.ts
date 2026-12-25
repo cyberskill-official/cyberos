@@ -198,7 +198,7 @@ describe("the statement of such an act (REQ-GOD-04)", () => {
   it("an act that ends nobody has none of these lines", () => withRollback(db, async () => {
     const x = await f.person("Person X"); const a = await register("Agent A"); const out = await f.person("Person Out"); await rpc("end_admission", [out, "left", U.stephen, rid()]);
     const texts = [admission.effect, admission.undo, identity.effect, identity.undo];
-    for (const [kind, id, fields] of [["users", x, { display_name: "N" }], ["users", x, { admitted_at: later(-1000) }], ["users", out, { admitted_at: null }], ["service_identities", a, { name: "New Agent Name" }], ["service_identities", a, { user_id: a }]] as const) {
+    for (const [kind, id, fields] of [["users", x, { display_name: "N" }], ["users", U.stephen, { display_name: "N" }], ["users", x, { admitted_at: later(-1000) }], ["users", out, { admitted_at: null }], ["service_identities", a, { name: "New Agent Name" }], ["service_identities", a, { user_id: a }]] as const) {
       const p = await propose("god_change", ["god:not_owner"], kind, id, { p_fields: fields });
       for (const t of [...texts, GOD_END_TEXT.owner.effect]) expect(p.statement.split("\n"), JSON.stringify(fields)).not.toContain(t);
       if (kind === "service_identities" || id === x) expect(p.statement).toContain(GOD_OPERATIONS.god_change.undo);
