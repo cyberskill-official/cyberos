@@ -274,3 +274,57 @@ Options:
 - Chỉ dự án S duyệt: Lợi: quy tắc thành viên giữ nguyên; dự án S không thuộc về vẫn riêng tư với S. Hại: dự án khác chỉ ra được qua bản sao lưu toàn hệ thống của người vận hành, không theo từng dự án; người duyệt của dự án đó cũng không tự xuất được vì SDD đã tắt; REQ-ENT-05 là văn bản nền (baseline), nên cần thêm một câu ở baseline, rồi sửa REQ-ENT-05 và AC-ENT-01 cho khớp.
 
 Answer: Mọi dự án (Recommended)
+
+## AskUserQuestion toolu_01QJ49pYxmwyZReViDGvKHkb: shown 15:59:50, answered 23:54:57 +07 (08:59:50 and 16:54:57 UTC)
+
+Four questions in one call, read from the question file that the coordinator used. That file is the prepared Gate 1 file of revision v0.46 with two changes of words, the same substance: in questions 3 and 4 "S" is written "bạn", and question 2 point (1) adds the sentence "Phần này đã xây và đã review, chưa ghép."
+
+### Question (G1 ghi chú): DEC-594
+
+Gate 1 cho bản sửa đổi v0.46 (gói tại commit b9c1767c7da5956eec9a732884bea4b327f92b44; review độc lập: 0 lỗi nặng, 0 lỗi trung bình, 0 lỗi nhẹ), phần 1/3: ghi chú góp ý. Một câu bạn đã duyệt ở v0.45 là sai. Câu đó nói: khi xem một ghi chú có lộ nội dung dự án không, ứng dụng chỉ so với dự án mà ghi chú nêu tên. Thực tế ứng dụng so với ba nhóm dự án: dự án của ghi chú; mọi dự án mà người đang xem là thành viên; và các dự án của người viết, khi chưa ai khác sửa ghi chú. Vì vậy ứng dụng báo nhiều hơn câu đó nói, và ít dòng chép từ dự án khác lọt ra hơn. Dòng chép từ một dự án ngoài ba nhóm này vẫn không bị báo. Chúng tôi đề xuất giữ ứng dụng như hiện nay và sửa văn bản cho đúng. Văn bản cũng ghi thêm điều ứng dụng đã làm mà chưa văn bản nào ghi: ghi chú có ký tự có thể giấu chữ trên màn hình thì bị từ chối; ký tự không hiện ra được bỏ đi trước khi so, được đếm trong bản xem trước, và vẫn đi theo ghi chú; khi không ai biết phiên bản module, người viết ghi chữ "unknown". Việc này không cần xây gì. Bạn chọn cách nào?
+
+Options:
+
+- Giữ ứng dụng, sửa văn bản (Recommended): Lợi: văn bản khớp với ứng dụng; ứng dụng chặn được nhiều dòng chép từ dự án khác hơn; không cần xây gì. Hại: đôi khi ứng dụng báo một dòng mà người viết thấy là vô hại, và người viết phải sửa ghi chú trước khi gửi; người viết không biết dòng đó thuộc dự án nào, vì ứng dụng không nói tên dự án.
+- Sửa ứng dụng theo câu cũ: Lợi: ứng dụng ít báo thừa hơn. Hại: một dòng chép từ dự án khác mà người xem đọc được sẽ không bị báo và có thể rời khỏi hệ thống; cần một việc xây và một PR thay đổi cơ sở dữ liệu.
+
+
+Answer: Giữ ứng dụng, sửa văn bản (Recommended)
+
+### Question (G1 quyền): DEC-594
+
+Gate 1 cho bản sửa đổi v0.46 (cùng gói b9c1767c7), phần 2/3: quyền GOD, thiết bị ghép và yêu cầu duyệt. (1) Theo DEC-581: khi người chịu trách nhiệm cho việc tự chạy của một AI giữ quyền GOD không còn tài khoản, việc đó bị từ chối; bạn thu hồi quyền của AI đó rồi cấp lại. Việc có người duyệt thì không bị từ chối. Bạn đọc và xuất được hồ sơ GOD trong trình duyệt, kể cả khi quyền GOD của bạn bị thu hồi, để thấy và hủy việc đang chờ. Phần này đã xây và đã review, chưa ghép. (2) Theo câu trả lời của bạn (DEC-592): mọi việc của bạn làm thay đổi ai được vào, một khóa bí mật, nơi dữ liệu được gửi tới, hoặc việc hệ thống có chạy hay không, chỉ làm được trong trình duyệt đã đăng nhập. Câu hỏi lúc đó có nêu việc cho thành viên dùng khóa AI riêng. Điều câu hỏi chưa nêu: baseline đã chấp nhận (D-083) và văn bản hiện nay (REQ-KEY-02) nói việc đó không cần trình duyệt. Quy tắc chỉ áp dụng cho việc của bạn: thành viên vẫn tự lưu khóa riêng như hôm nay, và người duyệt vẫn thêm người vào dự án như hôm nay. Nếu bạn duyệt quy tắc đầy đủ, baseline v0.13 (câu hỏi 4) thêm một câu cho D-083. (3) Quy tắc mới: trong lúc bảo trì, bạn tắt được MCP từ xa, việc kiểm tra bản cập nhật và việc tải giấy phép; bật thì vẫn bị từ chối. Hôm nay việc tắt bị từ chối. Văn bản đã hứa tắt hai việc sau "bất cứ lúc nào". (4) Một yêu cầu duyệt Gate 2 cho một phiên bản giao hàng cũ hiện vẫn hiện "đang chờ", dù không ai duyệt được nó theo cách thường. Quy tắc mới: yêu cầu nào mà đối tượng không còn là bản mới nhất thì hiện "cũ". (5) Email nhắc việc: khi một module vừa bật lại mà không đọc được số việc của một người, hệ thống chưa ghi lần nhắc đó và thử lại ở lần chạy sau. Ứng dụng đã làm vậy; chỉ sửa văn bản. (6) Theo cách chúng tôi hiểu "Kết thúc tất cả" (DEC-584): khi một người hoặc một AI bị ngừng, không thứ gì họ từng giữ dùng lại được khi họ được nhận lại, ví dụ thẻ chỉ đạo, mã ghép máy chưa dùng và yêu cầu AI còn chờ; vai trò chủ tổ chức vẫn giữ. Cần một việc xây. Bạn có duyệt phần này không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: một thiết bị ghép bị lộ không làm được các việc mạnh; bạn luôn thấy hồ sơ GOD để hủy việc đang chờ; trong lúc sửa hệ thống bạn vẫn đóng được các kết nối ra ngoài; hộp duyệt không giữ yêu cầu không ai duyệt được. Hại: thêm một bước trong trình duyệt cho các việc mạnh; công cụ hoặc AI đang làm các việc này qua thiết bị ghép phải đổi cách làm; thêm ba việc xây.
+- Duyệt, khóa thành viên như cũ: Lợi: D-083 giữ nguyên, không cần câu baseline cho nó; việc cho thành viên dùng khóa riêng vẫn làm được từ thiết bị ghép. Hại: quy tắc có một ngoại lệ; một thiết bị ghép bị lộ vẫn cho thành viên dùng khóa riêng, tức là cho dữ liệu dự án đi tới tài khoản nhà cung cấp của thành viên, cho tới khi bạn thu hồi thiết bị.
+- Từ chối: Lợi: không thêm việc xây. Hại: câu trả lời DEC-592 chưa vào văn bản, nên SDD-CH-01 chưa qua Gate 2 được; hồ sơ GOD và yêu cầu duyệt vẫn như hiện nay.
+
+
+Answer: Duyệt (Recommended)
+
+### Question (G1 xuất): DEC-594, DEC-595
+
+Gate 1 cho bản sửa đổi v0.46 (cùng gói b9c1767c7), phần 3/3: xuất dữ liệu khi giấy phép hết hạn, và hiến chương v0.19. Theo câu trả lời của bạn (DEC-593): khi giấy phép hết hạn, bạn xuất được dữ liệu của mọi dự án, kể cả dự án bạn không thuộc về. Tab Modules liệt kê các dự án, mỗi dự án có nút xuất, và mỗi lần xuất được ghi lại. Bạn không đọc được gì khác của dự án đó. Lúc trả lời bạn đã biết bạn đọc được nội dung của dự án bạn không thuộc về. Điều câu hỏi chưa nêu: hiến chương đã chấp nhận (C-07: chỉ thành viên thấy nội dung, kể cả bạn) và baseline (D-013, U-04) nói ngược lại. Nên C-07 cũng có thêm một ngoại lệ, không chỉ C-06 (chỉ người duyệt xuất trọn bộ dự án). Baseline v0.13 (câu hỏi 4) thêm câu cho D-070, D-013 và U-04. Hiến chương lên v0.19, và bạn chấp nhận nó cùng Gate 1 này. Bạn có duyệt và chấp nhận hiến chương v0.19 không?
+
+Options:
+
+- Duyệt, nhận v0.19 (Recommended): Lợi: lối ra của khách luôn mở như REQ-ENT-05 hứa; hiến chương khớp với câu trả lời của bạn. Hại: bạn đọc được dữ liệu của dự án bạn không thuộc về, trong trường hợp này; thành viên dự án không được hỏi trước; thêm một việc xây.
+- Giữ C-07, chỉ dự án bạn là thành viên: Lợi: quy tắc thành viên giữ nguyên, C-07 và baseline không có ngoại lệ; bạn không đọc nội dung của dự án bạn không thuộc về. Hại: đổi câu trả lời DEC-593; dự án bạn không thuộc về chỉ ra được qua bản sao lưu toàn hệ thống của người vận hành; người duyệt của dự án đó cũng không tự xuất được vì SDD đã tắt.
+- Từ chối: Lợi: hiến chương giữ v0.18. Hại: câu trả lời DEC-593 chưa vào văn bản; khi giấy phép hết hạn, bạn vẫn bị từ chối ở dự án bạn không thuộc về, và chưa có nút xuất.
+
+
+Answer: Duyệt, nhận v0.19 (Recommended)
+
+### Question (Baseline): DEC-596
+
+Chấp nhận baseline v0.13 (SHA-256 30a4c5656bde3779393d0b47cccc44e6363df9cd4d3a54f9c81944d4b6b5c98a, 483.143 byte; review độc lập: 0 lỗi nặng, 0 lỗi trung bình, 0 lỗi nhẹ). Baseline là văn bản gốc của sản phẩm; chấp nhận nó không phải Gate 1 và không cho phép xây gì. Bản này chỉ thêm bốn câu, không bỏ câu nào. (1) D-083: việc cho thành viên dùng khóa AI riêng chỉ làm trong trình duyệt, như mọi việc của bạn làm thay đổi ai được vào, một khóa bí mật, nơi dữ liệu được gửi tới, hoặc việc hệ thống có chạy hay không; bạn tắt được MCP từ xa lúc bảo trì (DEC-592). Hôm nay D-083 nói việc khóa thành viên không cần trình duyệt. (2) D-070, D-013 và U-04: khi giấy phép hết hạn, bạn xuất được mọi dự án, kể cả dự án bạn không thuộc về; đây là một ngoại lệ cho bạn với quy tắc thành viên (DEC-593). Hôm nay U-04 nói quy tắc thành viên giữ nguyên. Nếu ở câu hỏi 2 hoặc 3 bạn chọn giữ quy tắc cũ, chúng tôi bỏ câu baseline tương ứng và hỏi lại câu này. Bạn có chấp nhận không?
+
+Options:
+
+- Chấp nhận (Recommended): Lợi: baseline khớp với hai câu trả lời DEC-592 và DEC-593 và với hiến chương v0.19; bản sửa đổi v0.46 dựa trên câu đã chấp nhận. Hại: baseline ghi thêm một ngoại lệ cho quy tắc thành viên.
+- Chưa chấp nhận: Lợi: baseline giữ như v0.12. Hại: v0.46 và hiến chương v0.19 nói khác baseline ở hai chỗ; hai câu trả lời của bạn chỉ dựa trên hồ sơ quyết định.
+
+
+Answer: Chấp nhận (Recommended)

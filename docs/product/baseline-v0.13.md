@@ -1,18 +1,24 @@
 ---
 id: BASELINE-SDD-001
 version: 0.13
-status: draft - merged full text prepared for acceptance; not accepted
+status: accepted
+acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-12-25
+reviewed: 2026-12-25 (independent agent reviews of the delta and the merged text by a45ee3f606dca681e: candidate 1, 0 high, 0 medium, 3 low; candidate 2 and later, 0, 0, 0)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2026-12-25 23:54:57 +07 (AskUserQuestion toolu_01QJ49pYxmwyZReViDGvKHkb)
 derives_from: v0.12 (docs/product/baseline-v0.12.md, sha256 e32ec6de538d8f305a8ddc376947a843320e62a44d96019d401c6ca3d1a45523, DEC-591)
 revision_scope: clauses on D-083, D-070, D-013 and U-04 (DEC-592, DEC-593; revision v0.46 items C and E; docs/product/baseline-v0.13-draft.md)
-subject_sha256: 30a4c5656bde3779393d0b47cccc44e6363df9cd4d3a54f9c81944d4b6b5c98a
-subject_bytes: 483143
+accepted_subject_sha256: 30a4c5656bde3779393d0b47cccc44e6363df9cd4d3a54f9c81944d4b6b5c98a
+accepted_subject_bytes: 483143
 ---
 
-# Product Baseline v0.13 - merged text for acceptance
+# Product Baseline v0.13 - acceptance record
 
-**Not accepted.** This file holds v0.12's frozen subject with the additive v0.13 clauses inserted and nothing removed; the readable list of the clauses is `docs/product/baseline-v0.13-draft.md`, and the script that merged them is `sdd/records/evidence/baseline/v013-merge-2026-12-25/merge_v013.py`. Stephen accepts it by a statement that names the SHA-256 above. Acceptance is not Gate 1.
+**Accepted by Stephen Cheng for detailed engineering planning** - his answer as written: "Chấp nhận (Recommended)", with the option description "Lợi: baseline khớp với hai câu trả lời DEC-592 và DEC-593 và với hiến chương v0.19; bản sửa đổi v0.46 dựa trên câu đã chấp nhận. Hại: baseline ghi thêm một ngoại lệ cho quy tắc thành viên." (gloss: accept), in the coordinator's question that quoted the subject SHA-256 30a4c5656bde3779393d0b47cccc44e6363df9cd4d3a54f9c81944d4b6b5c98a in full, DEC-596. This revision changes v0.12 only by four additive clauses and the revision line; no v0.12 sentence is removed. The readable list of the clauses is `docs/product/baseline-v0.13-draft.md`, and the script that merged them is `sdd/records/evidence/baseline/v013-merge-2026-12-25/merge_v013.py`.
+
+Acceptance of v0.13 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.46 is DEC-594.
 
 ## Frozen subject
 

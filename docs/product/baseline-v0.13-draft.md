@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.13
-status: draft for Stephen's acceptance (candidate 2, after review 0/0/3 of candidate 1); the readable list of the v0.13 deltas. The merged text docs/product/baseline-v0.13.md is built by sdd/records/evidence/baseline/v013-merge-2026-12-25/merge_v013.py from the accepted v0.12 subject and this file.
+status: accepted with the merged text (DEC-596, subject sha256 30a4c5656bde3779393d0b47cccc44e6363df9cd4d3a54f9c81944d4b6b5c98a, 483143 bytes); the readable list of the v0.13 deltas. The merged text docs/product/baseline-v0.13.md is built by sdd/records/evidence/baseline/v013-merge-2026-12-25/merge_v013.py from the accepted v0.12 subject and this file.
 derives_from: v0.12 accepted subject sha256 e32ec6de538d8f305a8ddc376947a843320e62a44d96019d401c6ca3d1a45523 (docs/product/baseline-v0.12.md, DEC-591)
 revision_scope: D-083 (the strong acts of S in the browser; DEC-592), D-070, D-013 and U-04 (the export after the end of the entitlement, also of a project that S is not a member of; DEC-593)
 open_item: none

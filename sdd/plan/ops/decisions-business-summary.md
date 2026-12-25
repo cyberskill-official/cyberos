@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-593)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-596)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 381 quy tắc, 6 bảo mật, 162 ghi nhận, 44 kỹ thuật nội bộ. 254 mục còn hiệu lực, 212 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 381 quy tắc, 6 bảo mật, 165 ghi nhận, 44 kỹ thuật nội bộ. 254 mục còn hiệu lực, 215 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4226,7 +4226,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-592 - Việc mạnh của S chỉ làm trong trình duyệt
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ bản sửa đổi sau, trước Gate 2 của SDD-CH-01)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.46 được duyệt ở DEC-594; chờ việc xây, trước Gate 2 của SDD-CH-01)
 - Chuyện gì: Thiết bị ghép của bạn làm được một số việc mạnh mà danh sách "chỉ trong trình duyệt" bỏ sót: mở bảo trì, đổi khóa AI, thêm nhà cung cấp AI, khôi phục dự án, thêm hoặc bỏ thành viên, ghi bản phát hành.
 - Đã quyết: Ngày 25/12, lúc 14:03, bạn chọn "Quy tắc, tắt được MCP" (phương án được đề xuất): mọi việc của bạn làm thay đổi ai được vào, một khóa bí mật, nơi dữ liệu được gửi tới, hoặc việc hệ thống có chạy hay không, chỉ làm trong trình duyệt; trong lúc bảo trì bạn vẫn tắt được MCP từ xa.
 - Rủi ro: thêm một bước trong trình duyệt; công cụ hoặc AI đang làm các việc này qua thiết bị ghép phải đổi cách làm.
@@ -4235,9 +4235,36 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-593 - Xuất dữ liệu sau khi giấy phép hết hạn
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ bản sửa đổi sau và việc xây EN-1)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.46 và hiến chương v0.19 được duyệt ở DEC-594 và DEC-595; chờ việc xây)
 - Chuyện gì: Khi giấy phép SDD hết hạn, văn bản hứa S vẫn xuất được dữ liệu, nhưng bảng quyền chỉ cho người duyệt là thành viên dự án xuất.
 - Đã quyết: Ngày 25/12, lúc 14:37, bạn chọn "Mọi dự án" (phương án được đề xuất): S xuất được mọi dự án, kể cả dự án S không thuộc về.
 - Rủi ro: S đọc được nội dung của dự án S không thuộc về, chỉ trong trường hợp này; thành viên dự án không được hỏi trước; C-06 nằm trong hiến chương nên bạn phải chấp nhận lại hiến chương.
 - Nếu muốn đổi: Chỉ dự án S duyệt. Lợi: dự án khác vẫn riêng tư với S. Hại: dự án khác chỉ ra được qua bản sao lưu toàn hệ thống.
 - Nên xem lại: khi có khách hàng đầu tiên hết hạn giấy phép
+
+### DEC-594 - Gate 1 duyệt bản sửa đổi v0.46
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.46 sửa câu sai về ghi chú góp ý cho khớp với ứng dụng, ghi các việc mạnh của bạn chỉ làm trong trình duyệt và việc tắt lúc bảo trì (DEC-592), việc xuất mọi dự án khi giấy phép hết hạn (DEC-593), việc tự chạy bị từ chối khi người chịu trách nhiệm không còn tài khoản, yêu cầu duyệt cho bản giao hàng cũ hiện "cũ", và quy tắc "không thứ gì dùng lại được khi được nhận lại". Review độc lập chạy sáu lượt, lượt cuối 0 lỗi.
+- Đã quyết: Ngày 25/12, lúc 23:54, bạn chọn "Giữ ứng dụng, sửa văn bản" cho ghi chú, và duyệt hai phần còn lại của Gate 1 trên commit b9c1767c7 (chế độ một người). Cách hiểu "Kết thúc tất cả" của chúng tôi nay là văn bản đã duyệt.
+- Rủi ro: thêm năm việc xây; một số việc của bạn qua thiết bị ghép nay phải làm trong trình duyệt.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-595 - Chấp nhận hiến chương v0.19
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hiến chương v0.19 chỉ đổi C-06 và C-07: khi giấy phép hết hạn, bạn xuất được dữ liệu của mọi dự án, kể cả dự án bạn không thuộc về; việc xuất không đọc gì khác của dự án và mỗi lần xuất được ghi lại.
+- Đã quyết: Ngày 25/12, lúc 23:54, bạn chọn "Duyệt, nhận v0.19" cùng Gate 1 của v0.46. Hiến chương có hiệu lực khi PR chứa quyết định này được ghép.
+- Rủi ro: một ngoại lệ cho quy tắc chỉ thành viên thấy nội dung.
+- Nếu muốn đổi: Một hiến chương mới. Lợi: bỏ ngoại lệ. Hại: khách hết hạn chỉ lấy lại dữ liệu qua bản sao lưu toàn hệ thống.
+- Nên xem lại: khi có khách hàng đầu tiên hết hạn giấy phép
+
+### DEC-596 - Chấp nhận baseline v0.13
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Baseline v0.13 thêm bốn câu vào v0.12, không bỏ câu nào: việc cho thành viên dùng khóa AI riêng chỉ làm trong trình duyệt và bạn tắt được MCP từ xa lúc bảo trì (D-083); bạn xuất được mọi dự án khi giấy phép hết hạn, một ngoại lệ cho quy tắc thành viên (D-070, D-013, U-04).
+- Đã quyết: Ngày 25/12, lúc 23:54, bạn chấp nhận baseline v0.13 theo SHA-256 30a4c565.... Đây không phải Gate 1. Tag baseline-v0.13-accepted do bạn tạo sau khi PR được ghép.
+- Rủi ro: không có rủi ro mới ngoài hai quyết định DEC-592 và DEC-593.
+- Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
+- Nên xem lại: không
