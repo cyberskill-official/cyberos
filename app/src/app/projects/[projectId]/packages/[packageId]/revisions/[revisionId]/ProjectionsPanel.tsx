@@ -7,6 +7,7 @@ import { useAction } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Panel";
 import { downloadZip } from "@/ui/zip";
 import { refusal } from "@/ui/refusal";
+import { adapterWords } from "@/ui/terms";
 import { when } from "@/ui/ItemList";
 type Cfg = { adapter: string; enabled: boolean; generation: number; by?: string; at?: string; probe?: { compatible: boolean; reasons: string[]; supportedRange: string } | null };
 type Proj = { id: string; adapter: string; adapter_version: string; template_digest: string; config_generation: number; manifest: { files: Array<{ path: string; sha256: string; bytes: number }> };
@@ -36,7 +37,7 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
       <p>Optional exports for a coding toolkit; they never decide anything.</p>
       <p>{v.adapters.map((c) => <span key={c.adapter} className="app-gap-end">{NAMES[c.adapter] ?? c.adapter}: <strong>{c.enabled ? "enabled" : "off"}</strong>
         {c.generation ? <small> (settings version {c.generation})</small> : null}{" "}
-        {c.enabled && c.probe && !c.probe.compatible ? <small className="app-warn">incompatible — {c.probe.reasons.join("; ")} (supported {c.probe.supportedRange}); projections disabled</small>
+        {c.enabled && c.probe && !c.probe.compatible ? <small className="app-warn">incompatible — {c.probe.reasons.map(adapterWords).join("; ")} (supported {c.probe.supportedRange}); projections disabled</small>
           : c.enabled && projectable && <button disabled={busy} onClick={() => void run(c.adapter)}>Project this revision</button>}</span>)}</p>
       {!projectable && <p><small>Only an approved revision is projected.</small></p>}
       {v.projections.length === 0 ? <p>No projections of this revision.</p> : <ul>{v.projections.map((p) => <li key={p.id}>
@@ -47,7 +48,7 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
           {p.loss.losses.map((l, i) => <li key={i}><code>{l.field}</code> — {l.reason}</li>)}
           {p.loss.gaps.map((g, i) => <li key={`g${i}`}>gap: {g.file} › {g.section}</li>)}</ul></details></li>)}</ul>}
       {region}
-      {diag.length > 0 && <ul>{diag.map((d, i) => <li key={i}><strong>{d.severity}</strong> {d.code}: {d.message}</li>)}</ul>}
+      {diag.length > 0 && <ul>{diag.map((d, i) => <li key={i}><strong>{d.severity}</strong> {d.code}: {adapterWords(d.message)}</li>)}</ul>}
     </Panel>
   );
 }

@@ -31,7 +31,7 @@ describe("home: a failed user read is not 'not admitted' (ui-server-1 #3)", () =
 
 describe("home: a failed projects read is said, not shown as none (ui-server-1 #5)", () => {
   it("says the projects are unavailable, and the resume line no longer points to a list that is not there", async () => {
-    expect(await home()).toContain("No projects assigned.");
+    expect(await home()).toContain("No projects assigned. The approver of a project adds you as a member; then the project shows here.");
     const html = await home("my_projects");
     expect(html).toContain("Your projects are unavailable right now; try again shortly.");
     expect(html).not.toContain("No projects assigned.");
