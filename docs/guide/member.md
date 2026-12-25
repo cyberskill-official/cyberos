@@ -49,9 +49,7 @@ deletes it.
   Coverage, People and settings and Records; on a package History; on a draft Discover while AI is off; in the frame My workstation
   until a workstation profile is selected in one of your projects. A link to such a tab opens with "More" expanded on it. Nothing is
   removed: every act is at most one click further.
-- **Email notices** — under Your roles: "Turn email notices off" (or on). On by default; at most one email an hour, only when more
-  things wait than at the count it kept (a notice held back by the hourly limit does not change that count), saying only how many. While the organization has no verified mail settings it says "Email is
-  not set up for this organization." and nothing is sent.
+- **Email notices** — under Your roles: "Turn email notices off" (or on). On by default. An email goes out only when more things wait than at the count it kept, and it says only how many. A notice held back by the hourly limit does not change that count. The setting also turns off the email about override acts that no person approved at the time. The organization owner gets this email, and also the person who approved the right of such an agent. You get each of the two emails at most once an hour. While the organization has no verified mail settings the screen says "Email is not set up for this organization." and nothing is sent.
 - **While SDD is off**: My AI keys and the email notice control of My work are not available. Open **My account** (your account name in the frame) to remove an AI key of yours or to turn your email notices off.
 - **Help** — the "Help" link in the frame opens one page: the glossary, the journey (the nine stages and who acts at each) and the
   roles. The stage line on a package links to its stage there, and a screen's first use of a term links to the term. From the journey,

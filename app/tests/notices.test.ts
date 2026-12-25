@@ -612,6 +612,32 @@ describe("the email of the unattended GOD acts (REQ-GOD-09, AC-105; ADR-012 poin
     await p.act(U.stephen, g); w.set("10:05:12"); await w.run();
     expect(await god(w)).toContainEqual({ recipient: "heir@example.test", count: 1, outcome: "sent" });
   });
+  it("a person who was the owner before and is the owner again: the term starts at the last entry before the return", async () => {
+    const w = await world(); const p = await people(w); const heir = await p.add("heir");
+    const own = async (kind: string, who: string) => {
+      await w.q(`select god_holding_entry($1, 'handover', $2, null, $3, 'installation_decisions', gen_random_uuid())`, [kind, who, U.stephen]);
+      return Number((await w.q<{ s: string }>(`select max(seq) as s from god_record`))[0].s);
+    };
+    await own("grant", U.stephen); await own("grant", heir); const again = await own("grant", U.stephen);
+    expect(Number((await w.q<{ s: string }>(`select god_owner_term_start() as s`))[0].s)).toBe(again - 1);
+  });
+  it("an approver of record who is not admitted gets no email and no number; the owner whose own holding a GOD act revoked gets the link", async () => {
+    const w = await world(); const p = await people(w); const left = await p.add("left"); const g = await p.grant(left); await w.run();
+    await w.q(`update users set admitted_at = null where id = $1`, [left]);
+    await w.q(`update god_holders set effective_to = now() where user_id = $1 and effective_to is null`, [U.stephen]);
+    await w.q(`update org_admins set god_revoked_at = now() where user_id = $1`, [U.stephen]);
+    await p.act(left, g); w.set("10:05:12"); await w.run(); w.set("10:10:12"); await w.run();
+    expect(await god(w)).toEqual([{ recipient: EMAIL.stephen, count: 1, outcome: "sent" }]); expect(await seqOf(w, left)).toBeNull();
+    expect(last()).toContain("https://sdd.example.test/god");
+  });
+  it("when the database takes no write, no such email goes out: the write before the send is refused first", async () => {
+    const w = await world(); const p = await people(w); const g = await p.grant(U.stephen); await w.run(); await p.act(U.stephen, g);
+    const base = w.client as unknown as { rpc: (f: string, a: Record<string, unknown>) => Promise<unknown> }; const n = sink.messages.length;
+    const refusing = { rpc: async (fn: string, args: Record<string, unknown>) => fn === "record_god_notice"
+      ? { data: null, error: { message: "ERR_MAINTENANCE: [core:maintenance] recovery in progress" } } : base.rpc(fn, args) } as unknown as SupabaseClient;
+    w.set("10:05:12"); await runNotices(refusing, w.deps()); expect(sink.messages.length).toBe(n); expect(w.alerts).toHaveLength(1);
+    w.set("10:10:12"); await w.run(); expect(await god(w)).toEqual([{ recipient: EMAIL.stephen, count: 1, outcome: "sent" }]);
+  });
   it("the migration starts the receivers of that time at the last entry, and gives the rows of before the kind turn, also with SDD off", async () => {
     const db = await openLocalAt("0242"); await seed(db as unknown as Db);
     await db.query(`insert into sent_notices (recipient, count, outcome) values ($1, 1, 'sent')`, [EMAIL.stephen]);
