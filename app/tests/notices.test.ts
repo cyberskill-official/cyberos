@@ -53,7 +53,7 @@ async function world(o: { verified?: boolean; env?: Record<string, string> } = {
     send: async (m, s) => { const before = sink.messages.length; const r = await sendNotice(m, s, { port: sink.port, ca: sink.ca }); produced.push(...sink.messages.slice(before)); return r; }, ...extra });
   const run = (extra: Partial<NoticeDeps> = {}) => runNotices(client, deps(extra));
   const pending = async () => { await q(`insert into users (id, email, admitted_at) values ($1, $2, null)`, [randomUUID(), `waiting${randomUUID().slice(0, 4)}@example.test`]); };
-  const kept = async (user: string) => (await q<{ n: number }>(`select last_count as n from notice_observations where user_id = $1`, [user]))[0]?.n;
+  const kept = async (user: string) => (await q<{ n: number }>(`select last_count as n from notice_observations where user_id = $1 and observed_at is not null`, [user]))[0]?.n;
   const rows = () => q<{ recipient: string; count: number; outcome: string; sent_at: Date }>(`select recipient, count, outcome, sent_at from sent_notices order by sent_at, recipient`);
   const start = sink.messages.length;   // the sink is shared by the file: count this world's messages only
   const to = (addr: string) => sink.messages.slice(start).filter((m) => m.to.includes(addr)).length;

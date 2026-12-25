@@ -1,5 +1,5 @@
 // The warnings of a GOD act's statement (T-GOD03-06; REQ-GOD-03, REQ-GOD-04; AC-GOD-06, the statement part; baseline v0.11 R-78;
-// migrations 0241 and 0249). The database decides from the act itself if the act can lock the organization owner out and if it deletes a part of
+// migrations 0241, 0249, 0251, 0252 and 0255). The database decides from the act itself if the act can lock the organization owner out and if it deletes a part of
 // the audit trail. The standing statement of an agent's grant names the same two risks. A new operation or a new table that nobody
 // decided fails here. Security-sensitive.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -104,6 +104,7 @@ const DECIDED: Record<string, string[]> = {
   revoke_god: ["god_holders", "org_admins"],
   rotate_service_credential: ["service_credentials"],
   set_answerable_person: ["service_identities"],
+  set_remote_mcp: ["installation_settings"],
   set_runner: ["runners"],
   set_runner_stop: ["runners"],
 };

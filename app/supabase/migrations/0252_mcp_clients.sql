@@ -282,7 +282,9 @@ begin
      $a$"pairing_authorizations": "approved pairings",
     "mcp_clients": "registered MCP clients",$a$),
     ('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)', $a$'set_entitlement_fetch', $a$,
-     $a$'set_entitlement_fetch', 'set_remote_mcp', $a$)) x(fn, old, new) loop
+     $a$'set_entitlement_fetch', 'set_remote_mcp', $a$),
+    -- the warnings of a statement (0241; god.ts GOD_LOCK_OUT): the switch cannot lock the organization owner out
+    ('god_lock_out_decision(text)', $a$'create_direction_token'$a$, $a$'create_direction_token', 'set_remote_mcp'$a$)) x(fn, old, new) loop
     v_def := pg_get_functiondef(p.fn::regprocedure);
     if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0252: anchor not found exactly once in %', p.fn; end if;
     execute replace(v_def, p.old, p.new);

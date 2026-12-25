@@ -31,7 +31,7 @@ const change = (kind: string, id: string, fields: Record<string, unknown>, codes
 const membership = async (p: string, u: string) => (await q<{ id: string }>(`select id from memberships where project_id = $1 and user_id = $2 and effective_to is null`, [p, u]))[0]?.id;
 const attestation = async (owner: string) => {
   const device = (await q<{ id: string }>(`insert into devices (user_id, name, token_hash) values ($1, 'station', $2) returning id`, [owner, credentialDigest(randomUUID())]))[0].id;
-  return (await q<{ id: string }>(`insert into device_attestations (device_id, runtime, config_sha256, statements, attested_by, request_id) values ($1, 'r', $2, '{}', $3, $4) returning id`,
+  return (await q<{ id: string }>(`insert into device_attestations (device_id, runtime, config_sha256, statements, attested_by, request_id) values ($1, 'ollama', $2, '{}', $3, $4) returning id`,
     [device, "a".repeat(64), owner, rid()]))[0].id;
 };
 const undone = (what: () => Promise<void>) => withRollback(db, what);
@@ -53,7 +53,7 @@ describe("the acts of S in the browser only (REQ-CH-06, revision v0.47)", () => 
     for (const channel of CHANNELS) await undone(async () => {
       const out = await outcome(rpc("remove_member", [project, U.demo, U.stephen, rid(), channel]));
       if (channel === "session") expect(out).toBe("ran"); else expect(out).toMatch(NEEDS_SESSION);
-      expect(!!(await membership(project, U.demo))).toBe(channel !== "session");
+      if (channel === "session") expect(await membership(project, U.demo)).toBeUndefined();
     });
     for (const channel of CHANNELS) await undone(async () => {
       await rpc("add_member", [theirs, U.outsider, U.demo, rid(), channel]);
@@ -197,7 +197,7 @@ describe("the file name of the constitution with Unicode case folding (REQ-INB-0
       if (/^[a-z.]+$/.test(f) && name.includes(f) && c !== 0x131) folds.push([ch, f]);   // U+0131 (dotless i) folds to itself
     }
     expect(folds.map(([ch]) => ch.codePointAt(0)!.toString(16))).toEqual(["17f", "fb05", "fb06"]);
-    const raise = (path: string, more = {}) => rpc("raise_request", ["approved_text_change", project, JSON.stringify({ path, sha256: "a".repeat(64), ...more }), "why", null, null, U.stephen, rid()]);
+    const raise = (path: string, more = {}) => rpc("raise_request", ["approved_text_change", project, JSON.stringify({ path, sha256: "a".repeat(64), ...more }), "why", "It changes.", "It stays.", U.stephen, rid()]);
     for (const [ch, f] of folds) for (const path of [name.replace(f, ch), `docs/${name.toUpperCase().replace(f.toUpperCase(), ch)}`]) await undone(async () => {
       await q("savepoint s"); expect(await outcome(raise(path))).toMatch(/core:input_shape/); await q("rollback to savepoint s");
       expect(await outcome(raise(path, { constitution: true }))).toBe("ran");

@@ -9368,7 +9368,7 @@ AS $function$
           'set_full_separation', 'set_maintenance', 'set_member_keys', 'set_module_state', 'set_notice_setting',
           'turn_notices_off', 'set_profile_enabled', 'stage_attachment', 'start_conversation', 'submit_delivery',
           'set_runner_stop', 'clear_runner_stop', 'create_work_item', 'stop_work_item', 'claim_work_item',
-          'heartbeat_runner', 'report_work_item', 'report_runner_spend', 'withdraw_request', 'create_direction_token']) then 'never'
+          'heartbeat_runner', 'report_work_item', 'report_runner_spend', 'withdraw_request', 'create_direction_token', 'set_update_check', 'set_remote_mcp', 'write_note', 'edit_note']) then 'never'
   end
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_lock_out_decision(p_operation text)

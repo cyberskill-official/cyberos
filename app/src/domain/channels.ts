@@ -97,10 +97,10 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   "grant_request", "decline_request",
   // T-ENT01-03: S's switch of the entitlement fetch (REQ-UPD-02, ADR-018 point 6)
   "set_entitlement_fetch",
-  // T-CH01-05: S's switch of remote MCP (REQ-CH-04, REQ-CH-06)
-  "set_remote_mcp",
   // T-ENT01-04: the owner's switch of the update check (REQ-UPD-01, ADR-018 point 7)
   "set_update_check",
+  // T-CH01-05: S's switch of remote MCP (REQ-CH-04, REQ-CH-06)
+  "set_remote_mcp",
   // T-RUN01-01: S sets a runner and its caps, and clears its stop switch (REQ-CH-06)
   "set_runner", "clear_runner_stop",
   // T-CH01-07 (DEC-592): the rule of REQ-CH-06, the functions that serve only S
@@ -191,6 +191,7 @@ export const RULE_TABLES_OUTSIDE: Record<string, string> = {
   packages: "The approved revision of a package after a verdict of Gate 1.",
   approval_requests: "A request for a decision. The decision itself changes a record of this list, or it is a verdict.",
   request_grants: "The record of a grant or a decline.",
+  god_record: "The log of the GOD acts and of the acts of S in it. It decides nothing, and no GOD act changes it (god:god_record_append_only).",
   god_acts: "A GOD act. Its own functions decide its state (REQ-GOD-04).",
 };
 /** The writing functions that ask who S is, but whose act of S is outside the rule of REQ-CH-06, each with its reason (T-CH01-07).
@@ -201,8 +202,11 @@ export const OWNER_ACTS_OUTSIDE_RULE = {
   cancel_god_act: "It stops an act that waits. It gives nobody access and sends nothing.",
   claim_work_item: "It is the act of a runner's agent account. S has no act in it.",
   create_work_item: "S or an approver writes a task for a runner. A runner takes only the tasks that its own settings permit.",
+  edit_note: "S or a member changes the text of a note. It gives nobody access and sends nothing.",
+  export_project_archive: "S or the approver takes the archive of a project. It gives nobody access and changes no rule. REQ-CH-06 does not name it.",
   first_owner: "The first sign-in to an installation that has no owner. No S exists yet.",
   heartbeat_runner: "It is the act of a runner's agent account. S has no act in it.",
+  note_content_lines: "It compares a note with the records of a project. S or a member sees only which lines of their own note are the same.",
   propose_god_act: "It proposes a GOD act. An act for an act of the rule names the session-only rule, and a person approves it in the browser.",
   raise_request: "It asks S for a decision. The decision itself is session-only (grant_request, decline_request).",
   recover_owner: "The sign-in that completes an owner recovery. The database operator started the recovery.",

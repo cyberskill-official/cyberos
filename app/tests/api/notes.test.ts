@@ -295,9 +295,9 @@ describe("the preview (REQ-NOTE-02, REQ-NOTE-04)", () => {
       "part of an approval request, which has fewer readers": ["request_grants", "allowance_reservations", "runner_allowances", "runner_spend", "runner_spend_refused"],
       "the notes themselves": ["improvement_notes"],
       "a record of the installation, of a person or of a device, and of no project": ["device_attestations", "devices", "entitlement_fetch_switches", "entitlement_files", "entitlement_signers", "installation",
-        "installation_decisions", "installation_settings", "journal", "maintenance_windows", "mirror_parity_runs", "module_core_writers", "module_events", "module_record_kinds", "module_switches", "notice_observations", "org_admins",
+        "installation_decisions", "installation_settings", "journal", "maintenance_windows", "mcp_clients", "mirror_parity_runs", "module_core_writers", "module_events", "module_record_kinds", "module_switches", "notice_observations", "org_admins",
         "org_policy", "paired_credentials", "pairing_authorizations", "pairing_codes", "pairing_failures", "person_notice_settings", "profile_enablements", "profiles", "provider_key_events", "provider_keys", "export_runs", "runners",
-        "sent_notices", "separation_settings", "service_credentials", "service_identities", "service_identity_answerable_changes", "shell_handovers", "users"],
+        "sent_notices", "separation_settings", "service_credentials", "service_identities", "service_identity_answerable_changes", "shell_handovers", "update_check_state", "update_check_switches", "users"],
     };
     const kinds = await q<{ kind: string; project_column: string; made_at: string; read_by: string }>(`select * from note_records()`);
     const tables = (await q<{ t: string }>(`select relname as t from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p')`)).map((x) => x.t).sort();
