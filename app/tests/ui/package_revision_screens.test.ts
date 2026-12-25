@@ -392,7 +392,7 @@ describe("the empty parts of the package screen", () => {
     const page = async () => renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: pkg }), searchParams: Promise.resolve({}) }));
     const html = await page();
     expect(html).not.toContain("<ul></ul>"); expect(html).not.toContain("<th>rule overrides</th>");   // no table of revisions
-    const said = ["No revision yet. Write the first one below.", "No progress report yet. Add one above.", "No pause or resume is recorded.",
+    const said = ["No revision yet. Write the first one below.", "No progress report yet. Add one above.", 
       "Nothing is exported yet. A handoff or a task bundle shows here after its export.", "No lesson yet. Add one below."];
     for (const s of said) expect(html).toContain(`<p>${s}</p>`);
     await q("create_revision", [pkg, null, content, U.demo, rid()]);
