@@ -118,7 +118,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
       {!projectsOff && <Panel title="Your projects">
         <p>Only the projects you are assigned to are listed.{error && listed.length > 0 ? " Your project list could not be read just now, so these come from your work queue." : ""}</p>
         {/* a failed read is said, never shown as no projects (REC-AUDIT-005 ui-server-1#5) */}
-        {error && listed.length === 0 ? <p>Your projects are unavailable right now; try again shortly.</p> : listed.length === 0 ? <p>No projects assigned.</p>
+        {error && listed.length === 0 ? <p>Your projects are unavailable right now; try again shortly.</p> : listed.length === 0 ? <p>No projects assigned. The approver of a project adds you as a member; then the project shows here.</p>
           : <ul>{listed.map((p) => { const recent = recentOf.get(p.project_id) ?? [];
             return <li key={p.project_id}><Link href={`/projects/${p.project_id}`}>{p.name}</Link>{p.is_approver ? ", where you are the project approver" : ""}
               {/* each last action links to its record (REQ-J01-05, AC-47) */}

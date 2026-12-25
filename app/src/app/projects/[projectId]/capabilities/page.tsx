@@ -44,11 +44,13 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
         upFront={arrange("project", (await viewerRoles(projectId)).roles).upFront} />
       <p data-purpose>Three separate facts. Approving intent at plan approval (Gate 1) accepts nothing; only the project approver's delivery acceptance (Gate 2) of an exact delivery does; a release records what was deployed and
         can include only accepted deliveries. A capability is an id a package revision lists under <code>capabilities</code>.</p>
-      {v.capabilities.length === 0 && <p><em>No approved revision names a capability yet.</em></p>}
+      {/* one section for all capabilities, each with its own heading in it: a screen has at most five sections (REQ-UI-03 (4)) */}
+      <Panel title="Capabilities">
+      {v.capabilities.length === 0 && <p>No approved revision names a capability yet. A capability shows here when the plan approval (Gate 1) approves a revision that lists it.</p>}
       {v.capabilities.map((c) => {
         const cur = c.accepted.find((a) => a.submission_id === c.current_accepted_submission_id);
         return (
-          <Panel key={c.capability_id} title={`${c.capability_id}${c.overlap_open ? " — overlap: reconciliation needed" : ""}`}>
+          <section key={c.capability_id}><h3>{`${c.capability_id}${c.overlap_open ? " — overlap: reconciliation needed" : ""}`}</h3>
             <table><thead><tr><th>Target (current approved intent)</th><th>Accepted at delivery acceptance (Gate 2)</th><th>Deployed (release)</th></tr></thead><tbody><tr>
               <td>{c.target.length === 0 ? <em>no current intent</em> : <ul>{c.target.map((t) =>
                 <li key={t.revision_id}><Link href={`${pk(t.package_id)}/revisions/${t.revision_id}`}>{t.package_title} #{t.rev}</Link> {sha(t.revision_sha256)}</li>)}</ul>}</td>
@@ -71,8 +73,9 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
               const t = traces.get(r.revision_id);
               return t && "data" in t && <details key={r.revision_id} open><summary>Trace of {r.package_title} #{r.rev}</summary><TraceView trace={t.data} projectId={projectId} names={(() => { const n = traceNames.get(r.revision_id); return n && "data" in n ? n.data : {}; })()} /></details>;
             })}
-          </Panel>);
+          </section>);
       })}
+      </Panel>
       <Panel title="Releases">
         <p>{v.releases.length} recorded by the organization owner; a release is never changed.</p>
         {v.releases.length === 0 ? <p>None recorded.</p> : <ul>{v.releases.map((r) => <li key={r.id}>#{r.seq} <strong>{r.version_label}</strong> — {r.deployed_ref}, schema {r.schema_version},

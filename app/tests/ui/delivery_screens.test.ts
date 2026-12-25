@@ -71,6 +71,45 @@ describe("delivery and submit screens (PGlite)", () => {
     expect(await form(other)).not.toContain("New version of");
   });
 
+  // ux01-evidence-nb NB-2 (REQ-UI-03 (2)): the two views that offer no form had a section heading and no purpose
+  it("each view without the form has one title and one purpose sentence, and says what to do next", async () => {
+    const view = async (packageId: string, d?: string) => renderToStaticMarkup(await NewDelivery({ params: Promise.resolve({ projectId: state.project, packageId }), searchParams: Promise.resolve({ delivery: d }) }));
+    as(U.demo);
+    const unplanned = (await q("create_package", [state.project, "No approved plan", U.demo, rid()])).package_id;
+    const none = await view(unplanned);
+    as(R);   // a member who is not one of the delivery's owners
+    const other = await view(pkg, delivery);
+    for (const [html, title] of [[none, "Submit a delivery"], [other, "New version of “Screens delivery”"]] as const) {
+      expect([...html.matchAll(/<h1>([^<]*)<\/h1>/g)].map((m) => m[1])).toEqual([title]);
+      const purpose = [...html.matchAll(/<p data-purpose="true">([^<]*)<\/p>/g)].map((m) => m[1]);
+      expect(purpose).toHaveLength(1); expect(purpose[0].match(/\./g)).toHaveLength(1);   // one sentence
+      expect(html).not.toContain("<h2>"); expect(html).not.toContain("Submit the delivery</button>");
+    }
+    expect(none).toContain("This package has no approved revision yet."); expect(none).toContain("the project approver decides on the revision&#x27;s screen"); expect(none).toContain(`<a href="/projects/${state.project}/packages/${unplanned}">The package</a>`);
+    expect(other).toContain("add a version to it."); expect(other).toContain("Start a new delivery</a> instead.");
+  });
+
+  // NB-2: a criterion that the evidence reviewer must assess again was not offered as the next one
+  it("an assessment by a person who is now the approver: the criterion is the evidence reviewer's next one again", async () => {
+    const X = "00000000-0000-4000-8000-0000000000e8"; const N = "00000000-0000-4000-8000-0000000000e9";
+    await state.db!.exec("begin");
+    try {
+      await state.db!.exec(`insert into users (id, email, admitted_at) values ('${X}', 'first.reviewer@example.test', now()), ('${N}', 'next.reviewer@example.test', now())`);
+      for (const u of [X, N]) await q("add_member", [state.project, u, U.stephen, rid()]);
+      await q("designate_evidence_reviewer", [state.project, X, U.stephen, rid()]);
+      const latest = (await q("delivery_view", [delivery, X])).submissions.find((s: { is_latest: boolean }) => s.is_latest);
+      for (const c of ["AC-1", "AC-2"]) await q("record_assessment", [latest.id, latest.content_sha256, c, "satisfied", "fine", X, rid()]);
+      await q("designate_evidence_reviewer", [state.project, N, U.stephen, rid()]);
+      await q("appoint_approver", [state.project, X, U.stephen, rid()]);
+      as(N);
+      const again = (await q("delivery_view", [delivery, N])).submissions.find((s: { is_latest: boolean }) => s.is_latest);
+      expect(again.acceptance_blockers.filter((b: string) => /assess/.test(b))).toHaveLength(2);
+      expect(primaries(await page())).toEqual(["Record the assessment of AC-1"]);
+      await q("record_assessment", [latest.id, latest.content_sha256, "AC-1", "satisfied", "fine", N, rid()]);
+      expect(primaries(await page())).toEqual(["Record the assessment of AC-2"]);
+    } finally { await state.db!.exec("rollback"); as(U.demo); }
+  });
+
   it("the evidence reviewer's primary action is the next criterion to assess, and moves on as each is assessed", async () => {
     as(R);
     const latest = (await q("delivery_view", [delivery, R])).submissions.find((s: { is_latest: boolean }) => s.is_latest);
@@ -79,6 +118,51 @@ describe("delivery and submit screens (PGlite)", () => {
     expect(primaries(await page())).toEqual(["Record the assessment of AC-2"]);
     await q("record_assessment", [latest.id, latest.content_sha256, "AC-2", "satisfied", "fine", R, rid()]);
     expect(primaries(await page())).toEqual([]);   // nothing left for the evidence reviewer
+  });
+
+  // L-A review M-1: the id of a criterion is free text, so it can have a space or hold the words of a blocker
+  it("a criterion whose id has a space, or the words of a blocker, is offered as the next assessment", async () => {
+    await state.db!.exec("begin");
+    try {
+      const ids = ["AC 1", "contributor not yet assessed"];
+      const p2 = (await q("create_package", [state.project, "Spaced ids", U.demo, rid()])).package_id;
+      const r2 = await q("create_revision", [p2, null, JSON.stringify({ ...JSON.parse(content), criteria: ids.map((id) => ({ id, text: "renders", check: "smoke" })), tasks: [{ id: "T-1", title: "t", criteria: ids }] }), U.demo, rid()]);
+      await q("declare_contribution", [r2.revision_id, U.demo, "authored", null, U.demo, rid()]);
+      await q("mark_ready", [r2.revision_id, r2.content_sha256, U.demo, rid()]);
+      await q("gate1_approve", [r2.revision_id, r2.content_sha256, U.stephen, rid(), null]);
+      const d2 = (await q("submit_delivery", [p2, null, "Spaced ids", r2.revision_id, r2.content_sha256, "commit 1", null, "tool", JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+        JSON.stringify(ids.map((id) => ({ criterion_id: id, result: "pass", summary: "ok" }))), null, U.demo, rid()])).delivery_id;
+      as(R);
+      const next = async () => primaries(renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: p2, deliveryId: d2 }) })));
+      const latest = (await q("delivery_view", [d2, R])).submissions[0];
+      for (const id of latest.criteria as string[]) {
+        expect(await next()).toEqual([`Record the assessment of ${id}`]);
+        await q("record_assessment", [latest.id, latest.content_sha256, id, "satisfied", "fine", R, rid()]);
+      }
+      expect((latest.criteria as string[]).slice().sort()).toEqual(ids);
+      expect(await next()).toEqual([]);
+    } finally { await state.db!.exec("rollback"); as(U.demo); }
+  });
+
+  // L-A delta review M-1 and L-1: a finding's words and an empty criterion id
+  it("an open blocking finding that holds a blocker's words gives the submitter no new version to submit; a criterion with an empty id is offered for assessment", async () => {
+    await state.db!.exec("begin");
+    try {
+      const p2 = (await q("create_package", [state.project, "Finding words", U.demo, rid()])).package_id;
+      const r2 = await q("create_revision", [p2, null, JSON.stringify({ ...JSON.parse(content), criteria: [{ id: "", text: "renders", check: "smoke" }], tasks: [{ id: "T-1", title: "t", criteria: [""] }] }), U.demo, rid()]);
+      await q("declare_contribution", [r2.revision_id, U.demo, "authored", null, U.demo, rid()]);
+      await q("mark_ready", [r2.revision_id, r2.content_sha256, U.demo, rid()]);
+      await q("gate1_approve", [r2.revision_id, r2.content_sha256, U.stephen, rid(), null]);
+      const d2 = (await q("submit_delivery", [p2, null, "Finding words", r2.revision_id, r2.content_sha256, "commit 1", null, "tool", JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+        JSON.stringify([{ criterion_id: "", result: "pass", summary: "ok" }]), null, U.demo, rid()])).delivery_id;
+      const html = async (who: string) => { as(who); return renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: p2, deliveryId: d2 }) })); };
+      expect(primaries(await html(R))).toEqual(["Record the assessment of "]);
+      const latest = (await q("delivery_view", [d2, R])).submissions[0];
+      await q("record_assessment", [latest.id, latest.content_sha256, "", "satisfied", "fine", R, rid()]);
+      await q("raise_finding", [latest.id, latest.content_sha256, "blocking", null, "The contributor list is empty; docs are out of date", R, rid()]);
+      const submitter = await html(U.demo);
+      expect(submitter).toContain('data-stage="delivery-review"'); expect(primaries(submitter)).toEqual([]);
+    } finally { await state.db!.exec("rollback"); as(U.demo); }
   });
 
   it("with nothing blocking, the approver's acceptance is the primary action; the member who submitted has none", async () => {

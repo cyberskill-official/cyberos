@@ -12,6 +12,7 @@ import { UUID } from "@/domain/membership";
 import { loadView, trailNames, frameData } from "@/ui/load";
 import { arrange } from "@/ui/roles";
 import { offScreen } from "@/ui/ModuleOff";
+import { discoveryName } from "@/ui/ItemList";
 
 export default async function DiscoveryPage({ params }: { params: Promise<{ projectId: string; conversationId: string }> }) {
   const moduleOff = await offScreen("/projects/[projectId]/discovery/[conversationId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
@@ -22,7 +23,7 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   if (!UUID.test(projectId) || !UUID.test(conversationId)) notFound();   // a malformed id names no conversation (and is no query error)
   const db = await sessionClient();   // member-scoped read under RLS
   // a failed read reaches the error boundary, never "not found" (REC-AUDIT-005 ui-server-1#1)
-  const { data: conv, error: convError } = await db.from("conversations").select("id, intent, draft_id, drafts(current_version, title)").eq("id", conversationId).eq("project_id", projectId).maybeSingle();
+  const { data: conv, error: convError } = await db.from("conversations").select("id, intent, draft_id, created_at, drafts(current_version, title)").eq("id", conversationId).eq("project_id", projectId).maybeSingle();
   if (convError) throw new Error(`discovery page: the conversation could not be read: ${convError.message}`);
   if (!conv) notFound();   // missing, or not readable under RLS (not a member): 404 either way (denial-page-status, 1A)
   const drafts = conv.drafts as unknown as { current_version: number; title: string } | { current_version: number; title: string }[] | null;
@@ -70,7 +71,7 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project },
       { href: `/projects/${projectId}/drafts/${conv.draft_id as string}`, label: draftTitle },
-      { href: `/projects/${projectId}/discovery/${conversationId}`, label: conv.intent ? `Discovery: ${conv.intent as string}` : "Discovery" }]}>
+      { href: `/projects/${projectId}/discovery/${conversationId}`, label: discoveryName(conv.intent as string | null, conv.created_at as string) }]}>
       <h1>{draftTitle}</h1>
       <Tabs label="Draft" tabs={draftTabs(projectId, conv.draft_id as string, conversationId)} current={`/projects/${projectId}/discovery/${conversationId}`}
         upFront={arrange("draft", ["member"], { ai: aiState.available }).upFront} />

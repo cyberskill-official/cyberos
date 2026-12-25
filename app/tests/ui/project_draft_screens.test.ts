@@ -32,7 +32,7 @@ describe("blockers by who clears them", () => {
     expect(deliveryFacts("d1", sub([], [], "accept"))).toMatchObject({ accepted: true, assessmentOpen: false, blockedOnSubmitter: false, revisionId: "r1" });
     // round 1 (review M1): the sentences acceptance_blockers also writes; one no pattern names is the evidence reviewer's, never "decide"
     expect(deliveryFacts("d1", sub([], ["criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
-    expect(deliveryFacts("d1", sub([], ["criterion AC-1 evidence attachment 3f2a is no longer bound to this project"]))).toMatchObject({ blockedOnSubmitter: true, assessmentOpen: false });
+    expect(deliveryFacts("d1", sub([], ["criterion AC-1 evidence attachment 3f2a is no longer bound to this project (tombstoned or missing)"]))).toMatchObject({ blockedOnSubmitter: true, assessmentOpen: false });
     expect(deliveryFacts("d1", sub([], ["generated scope (AC-42): no proof for unit app/x.ts"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
     expect(deliveryFacts("d1", sub([], ["a sentence no pattern names"]))).toMatchObject({ assessmentOpen: true });
   });

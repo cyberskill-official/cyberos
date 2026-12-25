@@ -10,6 +10,7 @@ import { aiOn, trailNames, frameData } from "@/ui/load";
 import { arrange } from "@/ui/roles";
 import { DomainError } from "@/domain/errors";
 import { offScreen } from "@/ui/ModuleOff";
+import { discoveryName } from "@/ui/ItemList";
 
 export default async function DraftPage({ params, searchParams }: { params: Promise<{ projectId: string; draftId: string }>; searchParams?: Promise<{ tab?: string | string[] }> }) {
   const moduleOff = await offScreen("/projects/[projectId]/drafts/[draftId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
@@ -27,7 +28,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
   // the draft's discoveries, newest first (the conversations the project screen already lists under each draft)
   const { data: convs, error: convError } = await db.from("conversations").select("id, intent, status, created_at").eq("draft_id", draftId).eq("project_id", projectId).order("created_at", { ascending: false });
   if (convError) console.error("draft page: the discoveries could not be read:", convError.message);
-  const conversations = (convs ?? []) as Array<{ id: string; intent: string | null; status: string }>;
+  const conversations = (convs ?? []) as Array<{ id: string; intent: string | null; status: string; created_at: string }>;
   const tabs = draftTabs(projectId, draftId, conversations[0]?.id ?? null);
   const discover = (await searchParams)?.tab === "discover";
   const title = draft.title || "Untitled draft";
@@ -42,7 +43,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
         <Panel title="Start a discovery"><StartDiscovery projectId={projectId} draftId={draftId} primary /></Panel>
         <Panel title="Discoveries of this draft">
           {convError ? <p>The discoveries are unavailable right now.</p> : conversations.length === 0 ? <p>None yet. Start one above.</p>
-            : <ul>{conversations.map((c) => <li key={c.id}><Link href={`/projects/${projectId}/discovery/${c.id}`}>{c.intent ? `Discovery: ${c.intent}` : "Discovery"}</Link> ({c.status})</li>)}</ul>}
+            : <ul>{conversations.map((c) => <li key={c.id}><Link href={`/projects/${projectId}/discovery/${c.id}`}>{discoveryName(c.intent, c.created_at)}</Link> ({c.status})</li>)}</ul>}
         </Panel>
       </> : <>
         <p data-purpose>Write this draft by hand. Once it has content, make a package from it.</p>
