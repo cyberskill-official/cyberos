@@ -146,6 +146,37 @@ describe("who writes and who reads (REQ-NOTE-01)", () => {
       expect((await listAs(who, project)).body.notes).toEqual([]);
     }
   });
+  // the four note tools are for a current agent account too (app/src/app/api/v1/tools; T-CH01-05), so their routes hold its limits
+  it("the routes of the four note tools refuse what ADR-019 refuses an agent account (points 1 and 4)", async () => {
+    const identity = async (purpose: "agent" | "job", p?: string) => {
+      const credential = newCredential();
+      const id = (await f.rpc("register_service_identity", [`Note limits ${randomUUID().slice(0, 8)}`, U.stephen, false, purpose, new Date(Date.now() + 864e5).toISOString(), credentialDigest(credential), U.stephen, randomUUID(), "session"])).identity_id as string;
+      if (p) await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, id, U.stephen]);
+      return { id, credential };
+    };
+    /** The status and the code of write, edit, preview and the list, in this order. The fifth value: the list holds the note. */
+    const four = async (who: Who, n: { id: string; content_sha256: string }) => {
+      const w = await writeAs(who); const e = await editAs(who, n.id, n.content_sha256, { problem: "Changed by the agent." }); const p = await previewAs(who, n.id); const l = await listAs(who);
+      return [...[w, e, p, l].map((r) => (r.status === 200 ? 200 : `${r.status} ${r.body.reason ?? r.body.code}`)), (l.body.notes ?? []).some((x: { id: string }) => x.id === n.id)];
+    };
+    // point 1: a member of no project works in no project
+    const n = await note(writer); const stranger = await identity("agent");
+    const s = await four(stranger, n); expect(s.slice(0, 3).map((x) => String(x).slice(0, 3))).toEqual(["404", "404", "404"]); expect(s.slice(3)).toEqual([200, false]);
+    // an identity for jobs is no member, also outside a project, and reads no note
+    const job = await identity("job"); const j = await four(job, n); expect(j.slice(0, 3).map((x) => String(x).slice(0, 3))).toEqual(["404", "404", "404"]); expect(j[4]).toBe(false);
+    expect((await writeAs(job, { projectId: null })).status).toBe(403);
+    // point 4: while its runner is stopped, an agent account writes nothing, and it still reads
+    const a = await identity("agent", project); expect(await four(a, n)).toEqual([200, 200, 200, 200, true]);
+    const [{ id: profile }] = await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, 'T1') returning id`, [`notes-${randomUUID()}`]);
+    await q(`update org_policy set cap_usd = 100000 where id = 1`);
+    const runner = (await f.rpc("set_runner", [a.id, "Notes runner", profile, 10, 100, true, U.stephen, randomUUID(), "session"])).runner.id;
+    await f.rpc("set_runner_stop", [runner, U.stephen, randomUUID()]);
+    const m = await note(writer); expect(await four(a, m)).toEqual(["403 agent:runner_stopped", "403 agent:runner_stopped", 200, 200, true]);
+    // point 1: a retired account, and one whose credential ended, use no route
+    await q(`update service_identities set retired_at = now(), retired_by = $2 where user_id = $1`, [a.id, U.stephen]);
+    const ended = await identity("agent", project); await q(`update service_credentials set ended_at = now() where identity = $1`, [ended.id]);
+    for (const who of [a, ended]) expect((await four(who, m)).slice(0, 4).map((x) => String(x).slice(0, 3)), who.id).toEqual(["401", "401", "401", "401"]);
+  });
   it("a membership that ended ends the reading", async () => {
     const left = await f.person("Left member"); await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, left, U.stephen]);
     const n = await note(left);
