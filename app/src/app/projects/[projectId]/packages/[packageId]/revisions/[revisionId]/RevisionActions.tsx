@@ -220,7 +220,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.filter((r) => gateRules("revision").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
             <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" className="app-w-md" />{" "}
             <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/overrides`, key: "override-record", body: { projectId, rule, subjectSha256: subject, rationale } }, (r) => overrideProposed(rule, subject, r.data.act_id), () => setRationale(""))} data-shown-value="subject to override">Propose override on this content {subject.slice(0, 12)}…</button></p>
-          <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered here. An override act sets them aside.</small>
+          <small>At plan approval (Gate 1) an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at delivery acceptance (Gate 2). Integrity rules are not offered here. An override act sets them aside.</small>
           <details><summary>Rules</summary><small>Readiness condition C-10, review by another member C-11, evidence sufficiency C-12 (SDD-GUI-04); integrity rules C-08, C-14, C-17, C-30; the override right is the GOD role (C-32).</small></details>
         </details>)}
       </Panel>

@@ -23,6 +23,8 @@ import DraftPage from "@/app/projects/[projectId]/drafts/[draftId]/page";
 import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
 import ProjectPage from "@/app/projects/[projectId]/page";
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
+import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
+import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import { GET as getDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -83,6 +85,28 @@ describe("draft and discovery pages: the shared gate, and a failed read is an er
   });
 });
 
+describe("project page: the times of its discoveries could not be read (L-A review L-3)", () => {
+  it("the page renders, and a discovery with no intent says that it has no name", async () => {
+    as(U.demo);
+    const blank = (await q("start_conversation", [state.project, draft, "", U.demo, randomUUID()])).conversation_id;
+    const at = `href="/projects/${state.project}/discovery/${blank}">`;
+    const page = async () => (await render(ProjectPage(p({ projectId: state.project })))).html;
+    expect(await page()).toContain(`${at}Discovery of `);
+    // more discoveries than one request of the Data API reads (max_rows 1000) hide no time (L-A delta review L-2): the page asks for
+    // the discoveries with no intent only, 100 at a time
+    await state.db!.exec("begin");
+    try {
+      await state.db!.query(`insert into conversations (project_id, draft_id, intent, created_by) select project_id, draft_id, case when n > 150 then 'named' else '' end, created_by
+        from conversations, generate_series(1, 1200) n where id = $1`, [blank]);
+      const long = await page();
+      expect(long).toContain(`${at}Discovery of `); expect(long).not.toContain("Discovery without a name");
+    } finally { await state.db!.exec("rollback"); }
+    broken.table = "conversations";
+    const html = await page();
+    expect(html).toContain(`${at}Discovery without a name</a>`); expect(html).toContain(">Discovery: read failures</a>");
+  });
+});
+
 describe("a failed view read reaches the error boundary; a malformed id is 404 (ui-server-1 #2)", () => {
   it("the page throws to app/error.tsx (retry and a way home) instead of a bare 'Something went wrong.' with 200", async () => {
     as(U.demo);
@@ -106,9 +130,43 @@ describe("package page: a failed optional read is said, not shown as empty (ui-s
     expect((await page()).html).toContain("The deliveries are unavailable right now.");
     broken.rpc = "package_handoffs";
     const ho = (await page()).html!;
-    expect(ho).toContain("The handoffs are unavailable right now; you can still export a new one.");
+    // the list is unread, never empty; with no approved revision nothing can be exported, so the screen does not offer it (L-A review L-2)
+    expect(ho).toContain("<p>The handoffs are unavailable right now.</p>"); expect(ho).not.toContain("No handoffs yet"); expect(ok).toContain("No handoffs yet.");
     expect(ho).toContain("Handoff for a coding agent");   // T-UX01-06: the glossary's name
     broken.rpc = "project_view";
     expect((await page()).html).toContain("The project&#x27;s drafts are unavailable right now.");
+  });
+});
+
+describe("the package's stage could not be read (ux01-evidence-nb NB-2; REQ-UI-03 (5))", () => {
+  it("the revision and the delivery screens say so, as the package screen does", async () => {
+    as(U.demo);
+    const pkg = (await q("create_package", [state.project, "Stage unread", U.demo, randomUUID()])).package_id;
+    const content = { spec_set: { title: "S", text: "t" }, policy_version: "CONST-SDD-001 v0.4", adr_refs: ["ADR-007"], criteria: [{ id: "AC-1", text: "renders", check: "smoke" }],
+      plan: { text: "p" }, tasks: [{ id: "T-1", title: "t", criteria: ["AC-1"] }] };
+    const rev = await q("create_revision", [pkg, null, JSON.stringify(content), U.demo, randomUUID()]);
+    await q("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
+    await q("mark_ready", [rev.revision_id, rev.content_sha256, U.demo, randomUUID()]);
+    await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, randomUUID(), null]);
+    const d = await q("submit_delivery", [pkg, null, "Stage unread delivery", rev.revision_id, rev.content_sha256, "commit 1", null, "tool",
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok" }]), null, U.demo, randomUUID()]);
+    const ids = { projectId: state.project, packageId: pkg };
+    for (const page of [() => PackagePage({ ...p(ids), searchParams: Promise.resolve({}) }), () => RevisionPage(p({ ...ids, revisionId: rev.revision_id })), () => DeliveryPage(p({ ...ids, deliveryId: d.delivery_id }))]) {
+      broken.rpc = "";
+      const ok = (await render(page())).html;
+      expect(ok).toContain("data-stage="); expect(ok).not.toContain("The stage is unavailable right now.");
+      broken.rpc = "package_deliveries";
+      const html = (await render(page())).html;
+      expect(html).not.toContain("data-stage="); expect(html).toContain("<p>The stage is unavailable right now.</p>");
+    }
+    // a holder of the override right who is not a member may read both screens, for the owner (D-083), but not the package: that is no
+    // failed read, so the screen says who sees the stage (L-A review L-1)
+    broken.rpc = "";
+    await state.db!.query(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [U.outsider, U.stephen]);
+    as(U.outsider);
+    for (const page of [() => RevisionPage(p({ ...ids, revisionId: rev.revision_id })), () => DeliveryPage(p({ ...ids, deliveryId: d.delivery_id }))]) {
+      const html = (await render(page())).html;
+      expect(html).toContain("<p>The members of the project see the stage of the package.</p>"); expect(html).not.toContain("The stage is unavailable right now."); expect(html).not.toContain("data-stage=");
+    }
   });
 });
