@@ -4180,7 +4180,8 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Sau mỗi lần đưa thay đổi cơ sở dữ liệu lên staging, cần chạy toàn bộ test trên staging một lần. Quy tắc cũ ghi là bạn chạy.
-- Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "Mình chạy, báo bạn" (phương án được đề xuất): agent chạy và báo kết quả cho bạn. Production vẫn hỏi bạn từng lần.
+- Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "Mình chạy, báo bạn" (phương án được đề xuất): agent chạy và báo kết quả cho bạn.
+- Phần thêm của chúng tôi: câu hỏi không nói về production; production giữ quy tắc của DEC-575.
 - Rủi ro: máy của bạn bận khoảng 75 phút mỗi lần chạy.
 - Nếu muốn đổi: Bạn tự chạy. Lợi: bạn thấy kết quả đầu tiên. Hại: mỗi Gate 2 phải chờ bạn.
 - Nên xem lại: không
@@ -4189,7 +4190,8 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (chỉ cho lần đưa lên này)
 - Chuyện gì: Sau lần đưa 66 thay đổi cơ sở dữ liệu lên staging, staging không quay lại bản cũ được. Staging chỉ có dữ liệu thử.
-- Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "Không cần sao lưu" (phương án được đề xuất), chỉ cho lần này; không áp dụng cho production và các lần sau.
+- Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "Không cần sao lưu" (phương án được đề xuất).
+- Phần thêm của chúng tôi: câu hỏi nói "sau lần đưa lên này", nên chúng tôi hiểu là chỉ cho lần này; production và các lần sau giữ quy tắc cũ.
 - Rủi ro: nếu staging hỏng không sửa được, bạn tạo một cơ sở dữ liệu thử mới trong Supabase và đưa lại địa chỉ.
 - Nếu muốn đổi: Sao lưu trước. Lợi: đọc lại được dữ liệu thử cũ. Hại: cần một công cụ mới và lần đưa lên phải chờ.
 - Nên xem lại: không
@@ -4198,7 +4200,8 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (chờ bản sửa đổi v0.45 và địa chỉ email của bạn)
 - Chuyện gì: Khi repo cyberos riêng tư, khách hàng không mở được issue ở đó để gửi ghi chú góp ý.
-- Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "File xuất, gửi qua email" (phương án được đề xuất). Bạn cho địa chỉ nhận sau; địa chỉ không bao giờ ghi trong repo.
+- Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "File xuất, gửi qua email" (phương án được đề xuất).
+- Phần thêm của chúng tôi: địa chỉ nhận góp ý là một giá trị bạn cho khi phát hành hoặc cài đặt, và không ghi trong repo. Đây là đề xuất của chúng tôi; bản sửa đổi v0.45 hỏi bạn.
 - Rủi ro: khách phải tự gửi email; CyberSkill tự nhập góp ý vào hồ sơ; khách không thấy góp ý được xử lý tới đâu.
 - Nếu muốn đổi: Một repo công khai chỉ nhận góp ý, hoặc một trang web riêng. Lợi: khách thấy tiến độ. Hại: góp ý công khai, hoặc thêm một dịch vụ phải chạy.
 - Nên xem lại: khi có khách trả phí
