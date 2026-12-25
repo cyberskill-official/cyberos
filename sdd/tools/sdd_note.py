@@ -24,11 +24,13 @@ or a cell of a Markdown table row, is in the file. A line that the module's own 
 project files are all files under the repository root, ignored files included. The rule leaves out .git, node_modules,
 __pycache__, the notes directory, the module's own files and binary files (a file with a NUL byte, so it can miss UTF-16
 and UTF-32 text with no mark). It also leaves out files larger than FILE_MAX, text that is not UTF-8 or marked UTF-16,
-files and folders that it cannot open, and each link that leads out of the project. The preview counts those and names
-them. A link to a place in the project is not followed: the rule reads that place itself. Only a line feed or a carriage
+files and folders that it cannot open, and each link to a place that the rule does not read (out of the project, or a
+place that the rule leaves out). The preview counts those and names them. No link is followed. Only a line feed or a carriage
 return ends a line. Text that neither the scan nor the rule recognises leaves only if the person sends it (R-60).
 
-A note does not hold a character that can hide text in the preview (HIDING): `write` and `send` refuse it.
+`write` and `send` refuse a character that can hide or reorder text in the preview (HIDING). Other characters draw nothing
+(UNSEEN), and a program can put a text into them. They are permitted, because real writing has them. The preview gives
+their count and their code points.
 
 The network double of test_notes.py covers this Python process only; git and gitleaks run as child processes, and
 neither makes a request for these commands.
@@ -36,7 +38,7 @@ neither makes a request for these commands.
 Exit 0: written, or the preview passed. Exit 1: refused; the first line names the refusal code ([note:<code>]).
 Standard library only, Python 3.10+.
 """
-import argparse, datetime, hashlib, os, re, stat, sys, urllib.parse
+import argparse, collections, datetime, hashlib, os, re, stat, sys, urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -70,6 +72,10 @@ VERSION_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
 # U+200E, U+200F and U+061C are permitted: right-to-left languages need them, and they hide no text. The application has the
 # same list; app/tests/support/note_hiding_cases.json holds the cases for both sides.
 HIDING = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
+# The permitted characters that draw nothing: the default-ignorable characters of Unicode that HIDING does not have, the line
+# and paragraph separators and the annotation characters.
+UNSEEN = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028\u2029\u2060-\u2065\u206a-\u206f\u3164\ufe00-\ufe0f"
+                    "\ufeff\uffa0\ufff0-\ufffb\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0080-\U000e0fff]")
 # Refusal codes, declared once: every refusal names one of them in its first line.
 REFUSALS = {
     "malformed": "the note file is not in the form that `write` makes",
@@ -106,6 +112,11 @@ def _unix_lines(text):
 def hiding_characters(text):
     """[(line, code point)] of the characters in text that can hide text (HIDING), each pair one time, in their order."""
     return list(dict.fromkeys((n, f"U+{ord(c):04X}") for n, l in enumerate(_unix_lines(text).split("\n"), 1) for c in HIDING.findall(l)))
+
+
+def unseen_characters(text):
+    """[(code point, count)] of the characters in text that draw nothing (UNSEEN), the highest count first."""
+    return collections.Counter(f"U+{ord(c):04X}" for c in UNSEEN.findall(text)).most_common()
 
 
 def _refuse_hiding(code, where, text):
@@ -236,18 +247,21 @@ def compared_lines(text):
 
 
 def _repo_files(root):
-    """(files, folders that cannot be opened, links that lead out of root): every file under root, ignored files included.
-    It leaves out the directories in SKIP_DIRS, every directory that holds its own .git (a worktree or a nested repository)
-    and every notes directory. Links are not followed. A link to a place under root is in no list, because that place is
-    read itself."""
+    """(files, folders that cannot be opened, links to a place that is not read): every file under root, ignored files
+    included. It leaves out the directories in SKIP_DIRS, every directory that holds its own .git (a worktree or a nested
+    repository) and every notes directory. Links are not followed. A link to a place that is read itself is in no list."""
     out, shut, links, root = [], [], [], Path(root)
-    inside = os.path.join(os.path.realpath(root), "")
+    base = Path(os.path.realpath(root))
     is_notes = lambda rel: rel == NOTES_DIR or rel.endswith("/" + NOTES_DIR)
+    def is_read(target):   # a real path: under base, and in no place that the walk leaves out
+        if not target.is_relative_to(base): return False
+        rel = target.relative_to(base)
+        return not any(p.name in SKIP_DIRS or is_notes(p.as_posix()) or os.path.lexists(base / p / ".git") for p in (rel, *rel.parents) if p.name)
     for dirpath, dirnames, filenames in os.walk(root, onerror=lambda e: shut.append(Path(e.filename).relative_to(root).as_posix())):
         d = Path(dirpath)
         if is_notes(d.relative_to(root).as_posix()): dirnames[:] = []; continue
         named = [x for x in dirnames + filenames if x not in SKIP_DIRS and os.path.islink(d / x)]   # before the test for .git, which reads through a link
-        links += [(d / x).relative_to(root).as_posix() for x in named if not os.path.join(os.path.realpath(d / x), "").startswith(inside)]
+        links += [(d / x).relative_to(root).as_posix() for x in named if not is_read(Path(os.path.realpath(d / x)))]
         dirnames[:] = [x for x in dirnames if x not in SKIP_DIRS and not os.path.lexists(d / x / ".git")]
         out += [(d / f).relative_to(root).as_posix() for f in filenames]
     return sorted(out), sorted(x for x in shut if not is_notes(x)), [x for x in links if not is_notes(x)]
@@ -291,7 +305,7 @@ def own_prefixes(root, module):
 
 def content_digests(root, module):
     """(project, own, unread): the digests of the compared lines of the project files and of the module's own files, and the
-    project files and folders that the rule did not read, a link that leads out of the project with the words "a link"."""
+    project files and folders that the rule did not read, a link with the words "a link"."""
     root = Path(root)
     prefixes = own_prefixes(root, module)
     is_mine = lambda rel: any(rel == p or (p.endswith("/") and rel.startswith(p)) for p in prefixes)
@@ -314,9 +328,9 @@ def secret_flags(text):
 
 
 def preview(root, paths):
-    """{text, title, body, module, flags, unread, hidden}: the exact text sent for the note files, and every flag on it. A
+    """{text, title, body, module, flags, unread, hidden, unseen}: the exact text sent for the note files, and every flag on it. A
     flag is (line, code, what); code is secret:<rule> or project-content. unread: the project files and folders that the
-    rule did not read. Nothing leaves the machine here."""
+    rule did not read. unseen: the characters that draw nothing. Nothing leaves the machine here."""
     root = Path(root)
     notes, named = [], set()
     for p in paths:
@@ -339,7 +353,7 @@ def preview(root, paths):
         compared = compared_lines(line) + [l for p in places if p in line for l in compared_lines(p)]   # the place goes out after a label (review M3)
         if any((d := _digest(l)) in project and d not in own for l in compared):
             flags.append((ln, "project-content", "a line of a project file"))
-    return {"text": text, "title": title, "body": body, "module": notes[0]["module"], "flags": sorted(flags), "unread": unread, "hidden": hidden}
+    return {"text": text, "title": title, "body": body, "module": notes[0]["module"], "flags": sorted(flags), "unread": unread, "hidden": hidden, "unseen": unseen_characters(text)}
 
 
 def issue_address(module, title, body):
@@ -364,9 +378,13 @@ def send(root, paths, export=None, out=print):
     out("-----")
     out("\n".join(shown))
     out("-----")
+    if pv["unseen"]:
+        n, more = sum(c for _, c in pv["unseen"]), len(pv["unseen"]) - NAMES_MAX
+        out(f"  note: {n} character{'s' if n > 1 else ''} in this text draw{'' if n > 1 else 's'} nothing: " + ", ".join(f"{u} ({c})" for u, c in pv["unseen"][:NAMES_MAX])
+            + (f", and {more} more code point(s)" if more > 0 else ""))
     if pv["unread"]:
         out(f"  note: the project-content rule did not read {len(pv['unread'])} file(s) or folder(s). Each one is larger than {FILE_MAX} bytes, is not"
-            " UTF-8 or UTF-16 text, cannot be opened, or is a link that leads out of the project. Check yourself that the note holds nothing from them:")
+            " UTF-8 or UTF-16 text, cannot be opened, or is a link to a place that the rule does not read. Check yourself that the note holds nothing from them:")
         for n in pv["unread"][:NAMES_MAX]: out(f"    {n if n.isprintable() else ascii(n)}")
         if len(pv["unread"]) > NAMES_MAX: out(f"    and {len(pv['unread']) - NAMES_MAX} more")
     if pv["flags"]:
@@ -385,7 +403,7 @@ def send(root, paths, export=None, out=print):
         except OSError as e:   # a full disk: no part of the text stays
             p.unlink(missing_ok=True); raise Refused("export-not-written", f"{p}: {e.strerror}") from None
         out(f"export file written: {p} (it holds only the text above)")
-        out(f"to send, {BY_EMAIL}")
+        out(BY_EMAIL[0].upper() + BY_EMAIL[1:])
         return pv
     url = issue_address(pv["module"], pv["title"], pv["body"])
     out(f"If the page is not found, your account has no access to that repository. Then run `send` again with --export FILE, and {BY_EMAIL}")

@@ -221,7 +221,34 @@ class Notes(unittest.TestCase):
             pv, out, err = self.send(other)
         self.assertIsNone(err, out); self.assertEqual(pv["flags"], [])
         self.assertEqual(pv["unread"], [f"{n} (a link)" for n in ("chain.md", "gone.md", "plan.md", "shared")])
-        self.assertIn("\n    shared (a link)\n", out); self.assertIn("a link that leads out of the project", out)
+        self.assertIn("\n    shared (a link)\n", out); self.assertIn("a link to a place that the rule does not read", out)
+        (self.root / "sdd/tools/sdd_note.py").unlink(); shutil.rmtree(self.root / ".sdd/kit"); os.symlink(out_dir, self.root / ".sdd/kit")   # the kit itself and its installer are links
+        os.symlink(out_dir / "a.md", self.root / "sdd/kit.py")
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []): self.assertEqual(self.send(other)[0]["unread"], pv["unread"])
+
+    def test_a_link_into_a_place_that_is_left_out_is_named(self):
+        line = "A line that only a left-out place holds."
+        path = self.note(problem=line)
+        self.put("nested/.git/HEAD", "x"); self.put("nested/deep/plan.md", line); self.put("node_modules/p/a.md", line); self.put("docs/.hidden/a.md", "x")
+        for name, target in (("plan.md", "nested/deep/plan.md"), ("specs", "nested"), ("dep", "node_modules/p"), ("last.md", "sdd/records/notes/sdd-1.md"),
+                             ("read", "docs/.hidden"), ("up", ".")): os.symlink(self.root / target, self.root / name)
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []): pv = sdd_note.preview(self.root, [path])
+        self.assertEqual((pv["flags"], pv["unread"]), ([], [f"{n} (a link)" for n in ("dep", "last.md", "plan.md", "specs")]))
+
+    def test_the_preview_counts_the_characters_that_draw_nothing(self):
+        def lines(problem):
+            with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []): _, out, err = self.send(self.note(problem=problem))
+            self.assertIsNone(err); return [l for l in out.splitlines() if "nothing: " in l]
+        self.assertEqual(lines("A plain note \u2713"), [])
+        self.assertEqual(lines("I \u2764\ufe0f it"), ["  note: 1 character in this text draws nothing: U+FE0F (1)"])
+        self.assertEqual(lines("a\u2060b\ufe0fc\u2060"), ["  note: 3 characters in this text draw nothing: U+2060 (2), U+FE0F (1)"])
+        self.assertRegex(lines("x" + "".join(chr(0xe0100 + n) for n in range(12)))[0], r"nothing: (U\+E010\d \(1\), ){10}and 2 more code point\(s\)$")
+        for a, b in ((0xfe00, 0xfe0f), (0xe0100, 0xe01ef), (0x2060, 0x2064), (0xfff9, 0xfffb), (0x200b, 0x200f), (0x2028, 0x2029), (0xe0080, 0xe0fff), (0xfeff, 0xfeff), (0xad, 0xad)):
+            for c in (a, b):
+                with self.subTest(f"{c:04X}"): self.assertEqual(sdd_note.unseen_characters(chr(c)), [(f"U+{c:04X}", 1)])
+        for c in range(0x110000):   # no character is in the two lists
+            if sdd_note.UNSEEN.match(chr(c)): self.assertIsNone(sdd_note.HIDING.match(chr(c)), hex(c))
+        self.assertEqual(sdd_note.unseen_characters("Ti\u1ebfng Vi\u1ec7t \u00a0\u3000\ufffc\ufffd\t\n"), [])
 
     def test_a_refusal_does_not_print_a_value_that_no_scan_read(self):   # L-3
         value = "Not-For-The+Log"
@@ -321,7 +348,7 @@ class Notes(unittest.TestCase):
         self.assertIn("by email to the origin of the module", out[-3])
         export = self.root.parent / f"{self.root.name}-way.txt"; self.addCleanup(export.unlink, missing_ok=True)
         with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
-            self.assertIn("by email to the origin of the module", self.send(self.note(), export=export)[1].splitlines()[-1])
+            self.assertTrue(self.send(self.note(), export=export)[1].splitlines()[-1].startswith("Send the file by email to the origin of the module."))
 
     @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
     def test_gate_rules_find_what_the_default_rules_miss(self):
