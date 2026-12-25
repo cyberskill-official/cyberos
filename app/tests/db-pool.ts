@@ -1,12 +1,13 @@
 // The remote mode's connections (tests/db.ts openRemote; staging-econnreset). The staging pooler drops a connection now and then, and
 // one dropped connection failed a full run. What this file does about it, and what it does not:
-//   - No statement of a test is ever sent again. When a connection breaks after a statement was sent, nobody knows if the server ran it,
-//     and a second run of a write would make a wrong result look right. That test fails, as before.
+//   - No statement of a test is ever sent again. When a connection breaks after a statement was sent, nobody knows if the server ran it.
+//     A second run of a write can make a wrong result look right. That test fails, as before.
 //   - Opening a connection is tried again when the connection breaks before the server is ready: no statement was sent.
 //   - A connection that was idle for a second or more first answers `select 1`. When it is broken, the pool drops it and gives another
 //     one, before the test's statement is sent.
 //   - A connection that breaks while no statement runs does not stop the run: without a listener, Node ends the process with
-//     "Uncaught Exception". The pool drops an idle one, and a pinned one refuses its next statement, so its test fails.
+//     "Uncaught Exception". The listener writes one warning. The pool drops an idle connection. A connection in use refuses its next
+//     statement: a test that expects a refusal and does not name it can pass then, so read the warnings.
 // The pool stays at eight connections: a race test of the owner lock (tests/api/owner_handover.test.ts) needs more than four at the
 // same time, and it timed out with four.
 import type { Pool, PoolClient, QueryResult } from "pg";
@@ -35,8 +36,11 @@ export function remoteConnections(pool: Pool, opts: { idleCheckMs?: number; wait
   const { idleCheckMs = IDLE_CHECK_MS, waitMs = WAIT_MS } = opts;
   const releasedAt = new WeakMap<object, number>();
   const note = (what: string, e: unknown) => console.warn(`[remote database] ${what}: ${(e as { code?: string }).code ?? (e as Error).message}`);
-  pool.on("error", (e) => note("an idle connection broke; the pool dropped it", e));
-  pool.on("connect", (c) => { c.on("error", () => { /* the next statement on this connection reports it */ }); });
+  pool.on("error", () => { /* the listener of the connection wrote the warning; without this one, Node ends the process */ });
+  pool.on("connect", (c) => {
+    c.once("error", (e) => note("a connection broke", e));
+    c.on("error", () => { /* pg can report one break two times: one warning is enough */ });
+  });
   pool.on("release", (_e, c) => { releasedAt.set(c, Date.now()); });
 
   const connect = async (): Promise<PoolClient> => {

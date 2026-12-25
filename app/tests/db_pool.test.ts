@@ -78,6 +78,8 @@ describe("the remote connections when the server breaks them", () => {
   it("an error of a statement reaches the test as it is", async () => {
     const t = await setup({ onStatement: () => "22012" });
     expect((await caught(t.db.query("select 1/0")))?.code).toBe("22012"); expect(t.statements).toHaveLength(1);
+    // the connection of the failed statement is destroyed: it could hold an open transaction or a role
+    await caught(t.db.query("select 3")); expect(t.sockets).toHaveLength(2);
   });
   it("an idle connection answers a check first; a broken one is replaced before the test's statement is sent", async () => {
     const t = await setup({ onStatement: (sql, n) => (sql === "select 1" && n === 1 ? "break" : "ok") }, { idleCheckMs: 0 });
@@ -101,6 +103,7 @@ describe("the remote connections when the server breaks them", () => {
     const c = await t.db.connect(); await c.query("begin");
     const broke = new Promise((r) => c.once("end", r)); t.sockets[0].resetAndDestroy(); await broke;
     expect(await caught(c.query("insert into t values (1)"))).toBeInstanceOf(Error);
+    expect(t.warned).toHaveBeenCalledTimes(1);   // the one sign of the break when a test expects a refusal and does not name it
     c.release(true); expect(t.statements).toEqual(["begin"]);
   });
 });
