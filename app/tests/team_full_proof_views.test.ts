@@ -56,7 +56,7 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     expect(await offered(run, sub, B)).toBe(false);
     // refused as before: the proof part of the refusal, beside the assessment nobody could record (B submitted, A approves)
     await expect(t.accept(sub, A, { contract: k.contract_id, run })).rejects.toThrow(
-      /^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )not acceptable: criterion AC-1 not yet assessed; generated scope \(AC-42\): the regeneration checks lack an independent assessment \(by the project's evidence reviewer, who is neither a declared contributor nor the submitter\)$/);
+      /^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )not acceptable: \[sdd:criterion_not_assessed\] criterion AC-1 not yet assessed; generated scope \(AC-42\): the regeneration checks lack an independent assessment \(by the project's evidence reviewer, who is neither a declared contributor nor the submitter\)$/);
     // record_proof unchanged: B's direct request is still stored, and still does not count
     expect((await t.prove(run, B)).status).toBe("pass");
     expect(await t.counted(run, sub)).toBeNull();
@@ -196,18 +196,23 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     const pkg2 = (await t.rpc("create_package", [project, "Second", A, rid()])).package_id as string;
     const rev2 = await t.revision(pkg2, D);
     await t.approve(rev2, A);
-    const vTwo = await t.submit(pkg2, rev2, D, { declared: [D], runs: [run] });
+    // a contract is approved for one revision (T-STATE02-04, AC-95), so the second package names the run in its first version, and a
+    // run of its own contract in the next one
+    const vOther = await t.submit(pkg2, rev2, D, { declared: [D], runs: [run] });
     await t.designate(project, D);
     expect(await t.one(`select team_case($1)->>'case' as p1, team_case($2)->>'case' as p2, proof_write_rule($3, $4)->>'case' as rule`,
       [pkg, pkg2, run, D])).toEqual({ p1: "full", p2: "two", rule: "two" });
     expect([(await rowOf(vFull, run, D)).can_prove, await offered(run, vFull, D)]).toEqual([false, false]);
-    expect([(await rowOf(vTwo, run, D)).can_prove, await offered(run, vTwo, D)]).toEqual([true, true]);
+    expect([(await rowOf(vOther, run, D)).can_prove, await offered(run, vOther, D), await proofItems(project, D)]).toEqual([false, false, []]);
+    const own = await t.run(await t.generated(project, rev2, A), rev2, D);
+    const vTwo = await t.submit(pkg2, rev2, D, { declared: [D], runs: [run, own], delivery: vOther.delivery });
+    expect([(await rowOf(vTwo, own, D)).can_prove, await offered(own, vTwo, D), (await rowOf(vTwo, run, D)).can_prove]).toEqual([true, true, false]);
     const items = await proofItems(project, D);
     expect(items).toHaveLength(1);
     expect(items[0]).toContain(`/deliveries/${vTwo.delivery}`);
-    const p = await t.prove(run, D);
-    expect([await t.counted(run, vTwo), await t.counted(run, vFull)]).toEqual([p.proof_id, null]);
-    expect([await offered(run, vFull, D), await offered(run, vTwo, D), await proofItems(project, D)]).toEqual([false, false, []]);   // review L-2
+    const p = await t.prove(run, D); const q = await t.prove(own, D);
+    expect([await t.counted(run, vTwo), await t.counted(run, vFull), await t.counted(own, vTwo)]).toEqual([p.proof_id, null, q.proof_id]);
+    expect([await offered(run, vFull, D), await offered(own, vTwo, D), await proofItems(project, D)]).toEqual([false, false, []]);   // review L-2
   });
 
   it("only the service role may ask proof_offered", async () => {

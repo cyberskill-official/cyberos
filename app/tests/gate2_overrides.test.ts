@@ -92,14 +92,14 @@ describe("AC-10 at Gate 2: a cited C-11 override stands in for the own-contribut
 describe("AC-16: only a cited C-12 override stands in for evidence sufficiency", () => {
   it("a C-11 override does not clear blockers; C-12 does, and the verdict lists what it overrode", async () => {
     const s = await submit();                                                             // nothing assessed
-    await expect(accept(s)).rejects.toThrow(/not acceptable: criterion AC-10 not yet assessed/);
+    await expect(accept(s)).rejects.toThrow(/not acceptable: \[sdd:criterion_not_assessed\] criterion AC-10 not yet assessed/);
     const wrong = await override(s, "C-11");
     await expect(accept(s, wrong.override_id)).rejects.toThrow(/not acceptable/);
     const f = await rpc("raise_finding", [s.submission_id, s.content_sha256, "blocking", null, "no race test", U.demo, randomUUID()]);
     const o = await override(s, "C-12");
     const a = await accept(s, o.override_id);
     expect(a.override_rule).toBe("C-12");
-    expect(a.overridden_blockers).toEqual(["criterion AC-10 not yet assessed", "criterion AC-16 not yet assessed", `blocking finding ${f.code} open: no race test`]);
+    expect(a.overridden_blockers).toEqual(["[sdd:criterion_not_assessed] criterion AC-10 not yet assessed", "[sdd:criterion_not_assessed] criterion AC-16 not yet assessed", `[sdd:finding_open] blocking finding ${f.code} open: no race test`]);
   });
 
   it("an override of a rule Gate 2 does not check, or one recorded on another subject, is refused when cited", async () => {
