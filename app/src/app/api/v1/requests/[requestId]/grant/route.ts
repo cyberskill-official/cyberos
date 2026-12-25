@@ -8,7 +8,7 @@
 // - 403 `agent:request_own_grant` for the person who raised the request, when the rule names that person after the raise. This
 //   check comes after the check of who_grants and before the checks of the state and the kind (revision v0.27.4 Q6).
 //   A GOD holder who grants for S gets the same code when S raised the request, other than for a gate or an acceptance request
-//   (request_holder_may_grant, migration 0241). The list's `holder_may_grant` reads the same rule.
+//   (request_holder_may_grant, migration 0239). The list's `holder_may_grant` reads the same rule.
 // - 412 `agent:request_stale` when the subject changed after the request was raised, or when its raiser no longer passes the
 //   checks of a new request. The request is then stale.
 // - 422 `core:input_shape` for a gate, acceptance or GOD act request: its own act, on its own screen, grants it.

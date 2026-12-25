@@ -212,7 +212,7 @@ One result to know: a backup of staging holds the test key. A restore refuses ea
 | EN-4 and the rest of T-ENT01-05 | Implementer | Before the candidate |
 | `ent01-04-files`, `ent01-04-own-release` (S/wt-ent4) | Analyst: DEC-585 answers both. Resolve them in the merge | The merge of T-ENT01-04 |
 | `ent01-04-gate-test`: sdd-gate.yml does not run test_update_workflow.py, so CI does not check the kit part of row UPD-01 | Stephen approves the change of .github | The merge of T-ENT01-04 |
-| `entitlement-file-terms`: what a file names (PRG-4806) | Stephen | Before the first real file. Not before this Gate 2 |
+| `entitlement-file-terms`: what a file names (PRG-5005) | Stephen | Before the first real file. Not before this Gate 2 |
 | `entitlement-issuer`: the real key and the signing tool | Stephen | Before the first release with entitlement. Not before this Gate 2 (tasks.md line 599) |
 | `entitlement-fetch-endpoint` | Stephen | With paying customers (DEC-572) |
 | The test harness on staging when the real key comes (DEC-571) | Implementer | With the release that brings the key |
@@ -223,7 +223,7 @@ One result to know: a backup of staging holds the test key. A restore refuses ea
 2. T-ENT01-04 adapted to v0.44, reviewed at high effort and merged. This audit then needs a short look at it, because AC-UPD-01 is not judged here.
 3. EN-1 to EN-4 fixed, then the lows. EN-1 waits for Stephen's answer.
 4. The rest of T-ENT01-05 (above).
-5. A merge with main. A trial merge has conflicts in six files: AGENTS.md, README.md, app/README.md, app/src/domain/export.ts (`SCHEMA_MIGRATION`), the schema snapshot and progress.md. Migrations 0244 and 0245 and the rows PRG-4828 to PRG-4835 can need new numbers.
+5. A merge with main. A trial merge has conflicts in six files: AGENTS.md, README.md, app/README.md, app/src/domain/export.ts (`SCHEMA_MIGRATION`), the schema snapshot and progress.md. Migrations 0244 and 0245 and the rows PRG-5027 to PRG-5034 can need new numbers.
 6. The new migrations on staging, with the full remote suite passed there. The push of 0174 to 0239 does not hold them. The agent runs the suite and tells Stephen (DEC-587).
 7. The evidence approved (C-40). No row stores a CI report (`report-sha256`) for any task of this package.
 8. The delivery text sdd/records/gate2-ent01-delivery.md. It must say that no release goes out before `entitlement-issuer` closes, and that each installation runs with only the core until then.

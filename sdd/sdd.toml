@@ -18,7 +18,7 @@ spec = "sdd/specs/sdd-first-gui/spec.md"   # its "Still open:" paragraph is show
 
 [approved]
 # Approved subject: immutable once a Gate 1 names it; drift is checked across exactly these paths (C-13).
-paths = ["sdd/constitution.md", "sdd/specs", "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/plan/adr", "sdd/tasks"]
+paths = ["docs/constitution.md", "sdd/specs", "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/plan/adr", "sdd/tasks"]
 
 [living]
 # Living records and annexes (append or update freely, dated). The first entry is the records directory.
@@ -125,6 +125,24 @@ marker_id = "BASELINE-SDD-001"
 required = false
 sha256 = "a608461626b402cf656a7ff42c2bf9e0484344e4a19499dd827afb913b0f5d65"
 bytes = 480052
+
+[[custody.baselines]]
+version = "v0.12"
+path = "docs/product/baseline-v0.12.md"
+tag = "baseline-v0.12-accepted"
+marker_id = "BASELINE-SDD-001"
+required = false
+sha256 = "e32ec6de538d8f305a8ddc376947a843320e62a44d96019d401c6ca3d1a45523"
+bytes = 481846
+
+[[custody.baselines]]
+version = "v0.13"
+path = "docs/product/baseline-v0.13.md"
+tag = "baseline-v0.13-accepted"
+marker_id = "BASELINE-SDD-001"
+required = false
+sha256 = "30a4c5656bde3779393d0b47cccc44e6363df9cd4d3a54f9c81944d4b6b5c98a"
+bytes = 483143
 
 [implementation]
 dir = "app"                              # "" when the repository has no implementation yet

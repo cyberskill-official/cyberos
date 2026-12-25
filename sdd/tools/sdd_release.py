@@ -109,8 +109,9 @@ ALLOW = [re.compile(p) for p in (
     r"schema\.snapshot\.sql", r"privilege-catalog\.json", r"kit\.json", r"guide/operator\.md",
     r"release-notes\.md", r"licence-notice\.md", r"release\.json")]
 # Refused wherever they appear in a path, in any case (ADR-009 Decision 1, review L1): the records, the approved subject,
-# secrets, history and a deployment's own project link.
-APPROVED = ("sdd/constitution.md", "sdd/specs/", "sdd/plan/", "sdd/tasks/")
+# secrets, history and a deployment's own project link. The constitution has two paths: docs/constitution.md now, and
+# sdd/constitution.md before revision v0.42 (DEC-564).
+APPROVED = ("docs/constitution.md", "sdd/constitution.md", "sdd/specs/", "sdd/plan/", "sdd/tasks/")
 # CyberSkill values no release may carry (ADR-009 Decision 1 "its domain, its Supabase project references, its addresses";
 # REQ-DIST-08): the source check's list (app/tests/no_cyberskill_values.test.ts), which test_sdd_release.py keeps in step
 # (review H1). The bare name also catches its GitHub and registry names and its people's paths (re-review M1); only the

@@ -8,7 +8,7 @@ effort: medium
 You build one approved task. Read `AGENTS.md` and `docs/guide/agent.md` first; the session that started you says whether you keep the session records or it does.
 
 - Build what the task, its plan rows and its requirements say, and nothing else. Where they disagree or leave a gap,
-  stop and report it; never edit an approved file (`sdd/constitution.md`, `sdd/specs/`, `sdd/plan/plan.md`,
+  stop and report it; never edit an approved file (`docs/constitution.md`, `sdd/specs/`, `sdd/plan/plan.md`,
   `sdd/plan/architecture.md`, `sdd/plan/adr/`, `sdd/tasks/`).
 - Inside the task, make the smallest change that is complete, within the limits of AGENTS.md ("Never remove or weaken"). First use what the code base has; the project's own component comes before a platform widget. Then use the platform or an installed dependency. Write new code only after that, with no abstraction for a later need. Between two changes of equal size, take the one that is correct at the limits.
 - Small means less for the system to own, not fewer lines. A clear wider change is better than a cramped patch.
