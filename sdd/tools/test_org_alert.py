@@ -16,7 +16,7 @@ FIX = HERE / "fixtures" / "org-alert"
 ORG, REPO, WF, ART, BRANCH = "example-org", "example-org/alerts", ".github/workflows/org-alert.yml", "org-alert-last-read", "main"
 READ_TOKEN, REPO_TOKEN = "read-token-0123456789abcdef", "repo-token-0123456789abcdef"
 NOW = __import__("datetime").datetime(2026, 12, 13, 12, 0, tzinfo=__import__("datetime").timezone.utc)
-CHANGES = [("ruleset-added", "org:102"), ("ruleset-removed", "site:301"), ("ruleset-changed", "org:101"),
+CHANGES = [("ruleset-added", "org:102"), ("ruleset-removed", "site:301"), ("ruleset-hidden-change", ".github:201"), ("ruleset-changed", "org:101"),
            ("owner-added", "member-two"), ("member-added", "new-member"), ("member-removed", "member-three"),
            ("repository-added", "tools"), ("repository-visibility", "site")]
 
@@ -107,34 +107,65 @@ class Read(unittest.TestCase):
         self.assertEqual(s["repositories"], {".github": "private", "alerts": "private", "app": "private", "site": "public"})
         self.assertEqual(s["read_at"], "2026-12-13T12:00:00Z")
         r = s["rulesets"]["org:101"]
-        self.assertEqual(set(r), set(oa.RULESET_FIELDS))   # no times, links, node ids or current_user_can_bypass
-        self.assertEqual(r["bypass_actors"], [{"actor_id": 1, "actor_type": "OrganizationAdmin", "bypass_mode": "always"}])
+        self.assertEqual(set(r), {*oa.RULESET_FIELDS, "updated_at", "page"})   # no node ids or current_user_can_bypass
+        self.assertEqual((r["updated_at"], r["page"]), ("2026-12-01T00:00:00Z", "https://github.com/orgs/example-org/rulesets/101"))
         self.assertEqual(oa.check_read(json.loads(json.dumps(s)), ORG.upper()), s)   # the org name: case ignored
 
-    def test_a_ruleset_without_its_bypass_list_fails_closed(self):
-        a = recorded("read-1")
-        del a[f"repos/{ORG}/.github/rulesets/201"]["bypass_actors"]
-        with self.assertRaisesRegex(oa.ReadError, r"repository \.github ruleset 201: the answer has no 'bypass_actors'.*Administration read"):
-            oa.read_org(FakeApi(a), ORG)
+    def test_a_bypass_list_that_the_token_cannot_see_is_not_an_empty_one(self):
+        """GitHub leaves out bypass_actors for a token that cannot write the ruleset."""
+        path = f"repos/{ORG}/.github/rulesets/201?includes_parents=true"
+        def read(**over):
+            a = recorded("read-1"); a[path] = {**a[path], **over}
+            return oa.read_org(FakeApi(a), ORG)
+        hidden, null, empty, one = read(), read(bypass_actors=None), read(bypass_actors=[]), read(bypass_actors=[{"actor_id": 1}])
+        self.assertEqual(hidden["rulesets"][".github:201"]["bypass_actors"], "not visible with this token"); self.assertEqual(null["rulesets"], hidden["rulesets"])
+        self.assertEqual(empty["rulesets"][".github:201"]["bypass_actors"], [])
+        text = lambda s: next(x for x in oa.first_read(s)[0][2].split("\n") if ".github:201" in x)
+        self.assertTrue(text(hidden).endswith("who may bypass it: not visible with this token"), text(hidden))
+        self.assertTrue(text(empty).endswith("who may bypass it: nobody"), text(empty)); self.assertTrue(text(one).endswith("who may bypass it: 1 entry(s)"), text(one))
+        for before, after in ((empty, one), (hidden, one), (one, hidden), (hidden, empty)):   # a visible list is compared; a list that comes or goes is told too
+            [(code, _, detail)] = oa.compare(before, after)
+            self.assertEqual(code, "ruleset-changed"); self.assertIn("changed in `bypass_actors`", detail)
+        self.assertEqual(oa.compare(hidden, null), [])
+        for bad in ("x", {}, 1):
+            with self.subTest(bad=bad), self.assertRaisesRegex(oa.ReadError, "bad rules or bypass list"): read(bypass_actors=bad)
+
+    def test_a_ruleset_is_read_once_through_the_first_repository_that_shows_it(self):
+        api = FakeApi(recorded("read-1")); s = oa.read_org(api, ORG)
+        reads = [c for c in api.calls if "/rulesets/" in c]
+        self.assertEqual(reads, [f"repos/{ORG}/.github/rulesets/{i}?includes_parents=true" for i in (101, 201)] + [f"repos/{ORG}/site/rulesets/301?includes_parents=true"])
+        self.assertEqual([c for c in api.calls if c.startswith(f"orgs/{ORG}/rulesets")], [])   # GitHub refuses this list to a read-only token
+        self.assertEqual(len(s["rulesets"]), 3)
+        a = recorded("read-1"); p = f"repos/{ORG}/app/rulesets?includes_parents=true&per_page=100"   # only one repository shows it, and it is an enterprise one
+        a[p] = a[p] + [{"id": 900, "source_type": "Enterprise"}]; a[f"repos/{ORG}/app/rulesets/900?includes_parents=true"] = {**a[f"repos/{ORG}/.github/rulesets/101?includes_parents=true"], "id": 900}
+        self.assertIn("enterprise:900", oa.read_org(FakeApi(a), ORG)["rulesets"])
 
     def test_bad_answers_fail_closed(self):
+        rules, one = f"repos/{ORG}/.github/rulesets?includes_parents=true&per_page=100", f"repos/{ORG}/.github/rulesets/101?includes_parents=true"
         cases = [(f"orgs/{ORG}/members?role=all&per_page=100", {"message": "x"}, "members: the answer is not a list"),
                  (f"orgs/{ORG}/members?role=admin&per_page=100", [{"id": 1}], "owners: an item has no login"),
                  (f"orgs/{ORG}/repos?type=all&per_page=100", [{"name": "x"}], "repository x: no visibility"),
-                 (f"orgs/{ORG}/rulesets?per_page=100", [{"id": True}], "organization: a ruleset has no id"),
-                 (f"orgs/{ORG}/rulesets/101", ["x"], "ruleset 101: the answer is not an object")]
+                 (rules, {"message": "x"}, r"repository \.github: the answer is not a list"),
+                 (rules, [{"id": True, "source_type": "Repository"}], r"repository \.github: a ruleset has no id"),
+                 (rules, [{"id": 5}], r"repository \.github: the ruleset 5 has no known source"),
+                 (rules, [{"id": 5, "source_type": "Team"}], r"repository \.github: the ruleset 5 has no known source"),
+                 (one, ["x"], "ruleset 101: the answer is not an object"),
+                 *((one, {k: v for k, v in recorded("read-1")[one].items() if k != f}, f"ruleset 101: the answer has no '{f}'")
+                   for f in ("id", "name", "enforcement", "rules", "updated_at")),
+                 (one, {**recorded("read-1")[one], "updated_at": None}, "ruleset 101: the time of the last change is not a text"),
+                 (one, {**recorded("read-1")[one], "rules": None}, "ruleset 101: bad rules or bypass list")]
         for path, value, msg in cases:
             with self.subTest(path=path):
                 a = recorded("read-1"); a[path] = value
                 with self.assertRaisesRegex(oa.ReadError, msg):
                     oa.read_org(FakeApi(a), ORG)
-        a = recorded("read-1"); del a[f"repos/{ORG}/app/rulesets?includes_parents=false&per_page=100"]
+        a = recorded("read-1"); del a[f"repos/{ORG}/app/rulesets?includes_parents=true&per_page=100"]
         with self.assertRaisesRegex(oa.ReadError, "404"):
             oa.read_org(FakeApi(a), ORG)
 
     def test_a_last_read_of_another_kind_fails_closed(self):
         s = oa.read_org(FakeApi(recorded("read-1")), ORG)
-        for bad in ({**s, "org": "other-org"}, {**s, "version": 2}, {**s, "owners": "x"}, {**s, "rulesets": {"k": 1}}, [], None):
+        for bad in ({**s, "org": "other-org"}, {**s, "version": 1}, {**s, "owners": "x"}, {**s, "rulesets": {"k": 1}}, [], None):
             with self.subTest(bad=str(bad)[:40]), self.assertRaises(oa.ReadError):
                 oa.check_read(bad, ORG)
 
@@ -150,10 +181,22 @@ class Compare(unittest.TestCase):
         for (code, title, detail), (want, name) in zip(found, CHANGES):
             self.assertTrue(title.startswith(f"org alert [{want}]: "), title)
             self.assertIn(name, title)
-        changed = found[2][2]
-        self.assertIn("`bypass_actors`", changed)
-        self.assertIn('"actor_type": "Integration"', changed)
-        self.assertNotIn("updated_at", changed)   # 201 changed only in its times: no issue
+        changed = found[3][2]
+        self.assertIn("changed in `rules`", changed); self.assertIn('"required_approving_review_count": 0', changed)
+        self.assertNotIn("`updated_at`", changed)
+        self.assertIn("cannot see who may bypass it", changed)   # a second change can hide behind the visible one
+        self.assertIn("deleted, not active now, or it applies to no repository that the token can read", found[1][2])
+
+    def test_a_change_that_the_token_cannot_see(self):
+        [(code, title, detail)] = [f for f in oa.compare(self.one, self.two) if f[0] == "ruleset-hidden-change"]
+        self.assertEqual(title, "org alert [ruleset-hidden-change]: ruleset .github:201 protect-dotgithub-main")
+        for text in ("The ruleset `.github:201` changed at `2026-12-12T09:00:00Z`", "in a part that this token cannot see, for example who may bypass it",
+                     "Look at the page of the ruleset: `https://github.com/repos/example-org/.github/rulesets/201`"):
+            self.assertIn(text, detail)
+        two = json.loads(json.dumps(self.two)); two["rulesets"][".github:201"]["page"] = ""
+        self.assertIn("Look at the page of the ruleset.", next(d for c, _, d in oa.compare(self.one, two) if c == "ruleset-hidden-change"))
+        two["rulesets"][".github:201"]["bypass_actors"] = []; self.one["rulesets"][".github:201"]["bypass_actors"] = []   # a list that is visible and equal
+        self.assertNotIn("for example who may bypass it", next(d for c, _, d in oa.compare(self.one, two) if c == "ruleset-hidden-change"))
 
     def test_no_change_no_issue(self):
         self.assertEqual(oa.compare(self.one, oa.read_org(FakeApi(recorded("read-1")), ORG, NOW)), [])
@@ -174,6 +217,9 @@ class Compare(unittest.TestCase):
                      "- `.github`, private", "- `alerts`, private", "- `app`, private", "- `site`, public", "`org:101`", "`baseline-default-branch`"):
             self.assertIn(text, detail)
         self.assertIn("Check that no repository and no member is missing", detail)
+        for text in ("who may bypass it: not visible with this token", "The token cannot see who may bypass a ruleset",
+                     "A ruleset that is not active, or that applies to no repository of this list, is not in it"):
+            self.assertIn(text, detail)
 
     def test_names_cannot_break_out_or_mention(self):
         two = json.loads(json.dumps(self.two))
@@ -300,7 +346,7 @@ class Run(unittest.TestCase):
     def test_no_log_line_names_a_repository_a_member_or_a_ruleset(self):
         one = oa.read_org(FakeApi(recorded("read-1")), ORG); last = [(55, good_run(900), state_zip(one))]
         names = ["site", "tools", "member-two", "member-three", "new-member", "owner-one", "baseline", "app", "secret-client"]
-        paths = [f"orgs/{ORG}/repos?type=all&per_page=100", f"repos/{ORG}/site/rulesets?includes_parents=false&per_page=100"]
+        paths = [f"orgs/{ORG}/repos?type=all&per_page=100", f"repos/{ORG}/site/rulesets?includes_parents=true&per_page=100"]
         def run(repo, org, want):
             code, log = self.main(repo, org); self.assertEqual(code, want, log)
             for n in names: self.assertNotIn(n, log.replace(str(self.tmp), ""))
@@ -309,7 +355,7 @@ class Run(unittest.TestCase):
         for p in paths:
             log = run(FakeApi(repo_answers(last)), FakeApi(recorded("read-1"), fail_on=p), 1); self.assertIn("issue #1: the read failed", log)
         a = recorded("read-1"); a[paths[0]] += [{"name": "secret-client"}]; run(FakeApi(repo_answers(last)), FakeApi(a), 1)
-        a = recorded("read-1"); del a[f"repos/{ORG}/.github/rulesets/201"]["bypass_actors"]; run(FakeApi(repo_answers(last)), FakeApi(a), 1)
+        a = recorded("read-1"); del a[f"repos/{ORG}/.github/rulesets/201?includes_parents=true"]["rules"]; run(FakeApi(repo_answers(last)), FakeApi(a), 1)
         for n in (0, 2): run(FakeApi(repo_answers(last), fail_post_after=n), FakeApi(recorded("read-2")), 1)
         run(FakeApi(repo_answers([(56, good_run(901, head_branch="secret-client"), b"")])), FakeApi(recorded("read-1")), 0)
         class Odd(FakeApi):

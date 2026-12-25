@@ -7,7 +7,9 @@ issue for each change. Each issue names the accounts of --notify (Stephen). The 
 log API, because that API needs GitHub Enterprise Cloud.
 
 The rulesets are the organization rulesets and the own rulesets of each repository of the organization (for example
-29248426 of the `.github` repository), because Q24 and Q27 count on this alert to show a change of each of them.
+29248426 of the `.github` repository), because Q24 and Q27 count on this alert to show a change of each of them. The tool
+reads all of them through the repositories (`includes_parents=true`), and it reads each ruleset one time. The list
+`orgs/ORG/rulesets` needs a token that can write the rulesets, and this alert has no such token.
 
 Only while the repository of the alert is private (revision v0.43, DEC-577). The issues and the last read name members
 and private repositories, so a public repository must not hold them. The first call of a run reads the fields `private`
@@ -22,8 +24,21 @@ The log. Its lines become public too if the repository becomes public again. So 
 member and no ruleset: it gives the code of an issue and its number. The issue holds the names and the full reason.
 
 Two tokens. ORG_ALERT_READ_TOKEN is the read-only token that Stephen makes and keeps as a secret: the organization read
-uses it and nothing else. GH_TOKEN is the workflow's own token: the tool uses it to find the last read and to open the
-issues in this repository.
+uses it and nothing else. It is a fine-grained token with the repository access "All repositories" and two permissions:
+organization "Members" read, repository "Metadata" read. The pages of GitHub's REST API documentation that say so:
+  - "REST API endpoints for rules" (repositories): the rulesets of a repository and one ruleset, "Metadata" read;
+  - "REST API endpoints for repositories": the repositories of an organization, "Metadata" read;
+  - "REST API endpoints for organization members": the members and one membership, "Members" read.
+GH_TOKEN is the workflow's own token: the tool uses it to find the last read and to open the issues in this repository.
+
+What a read-only token does not see in the rulesets:
+  - GitHub gives `bypass_actors` only to a token that can write the ruleset ("Get a repository ruleset", the note). The
+    state then says "not visible with this token", which is not an empty list. When the list is there, the tool compares it.
+  - So the tool also compares the time of the last change (`updated_at`). When it is new and no visible field is, the tool
+    opens a "ruleset-hidden-change" issue. GitHub's documents do not say that a change of the bypass list alone sets a new
+    time: Stephen tests it before the grant.
+  - A person who can only read sees the active rulesets ("About rulesets"). A ruleset that is not active, or that applies to
+    no repository that the token reads, is not in the read. When a ruleset leaves the read, the tool opens an issue.
 
 The last read. Each good run writes its read to OUT/last-read.json, and the workflow keeps that file as the artifact
 ARTIFACT of the run. The next run uses the newest artifact of that name whose run is a successful run of this workflow
@@ -63,7 +78,7 @@ the run is not on the default branch; 130 a signal stopped the run.
 import argparse, datetime, io, json, os, re, subprocess, sys, time, zipfile
 from pathlib import Path
 
-VERSION = 1
+VERSION = 2   # of the last read; 2: the time of the last change and the page of each ruleset
 STATE_FILE = "last-read.json"
 READ_TOKEN_ENV = "ORG_ALERT_READ_TOKEN"
 REPO_TOKEN_ENV = "GH_TOKEN"
@@ -73,12 +88,14 @@ MAX_BLOCK = 20000   # characters of one block in an issue
 MAX_BODY = 60000    # characters of an issue body; GitHub refuses a body longer than 65536
 # The issue codes: each issue title starts "org alert [<code>]". This tuple is the one list of them.
 CODES = ("first-read", "read-failed",
-         "ruleset-added", "ruleset-removed", "ruleset-changed",
+         "ruleset-added", "ruleset-removed", "ruleset-changed", "ruleset-hidden-change",
          "owner-added", "owner-removed", "member-added", "member-removed",
          "repository-added", "repository-removed", "repository-visibility")
-# The fields of a ruleset that the alert compares. The other fields (times, links, node ids, whether the reader can
-# bypass) change with no change of the rule.
+# The fields of a ruleset that the alert compares one by one. The state also keeps `updated_at` (see "does not see" above)
+# and `page`. The other fields (node ids, links, whether the reader can bypass) change with no change of the rule.
 RULESET_FIELDS = ("id", "name", "target", "source_type", "source", "enforcement", "conditions", "rules", "bypass_actors")
+NOT_VISIBLE = "not visible with this token"   # the bypass list of a ruleset when the answer does not hold it
+SOURCES = {"Organization": "org", "Enterprise": "enterprise"}   # the level of a ruleset, as its key in the state names it
 BOT = "github-actions[bot]"   # the author of the issues that the workflow token opens
 PUBLIC_LINE = "the repository is public: the alert reads nothing"   # the one log line of a public run (T-MERGE01-20)
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
@@ -191,23 +208,37 @@ def _logins(items, what):
 
 
 def _ruleset(body, where):
-    """The compared fields of one ruleset answer. It fails closed when the answer has no bypass list: then the token
-    cannot read the bypass actors, and the alert would not see a change of them."""
+    """The kept fields of one ruleset answer. A missing bypass list becomes NOT_VISIBLE, never an empty list. Each other
+    missing field is an error."""
     _need(isinstance(body, dict), f"{where}: the answer is not an object")
-    for k in ("id", "name", "enforcement", "rules", "bypass_actors"):
-        _need(k in body, f"{where}: the answer has no {k!r} (does the token have the Administration read permission?)")
-    _need(isinstance(body["bypass_actors"], list) and isinstance(body["rules"], list), f"{where}: bad rules or bypass list")
-    return {k: body[k] for k in RULESET_FIELDS if k in body}
+    for k in ("id", "name", "enforcement", "rules", "updated_at"):
+        _need(k in body, f"{where}: the answer has no {k!r}")
+    _need(isinstance(body["updated_at"], str) and body["updated_at"], f"{where}: the time of the last change is not a text")
+    bypass = body.get("bypass_actors")
+    bypass = NOT_VISIBLE if bypass is None else bypass
+    _need(isinstance(body["rules"], list) and (bypass == NOT_VISIBLE or isinstance(bypass, list)), f"{where}: bad rules or bypass list")
+    page = ((body.get("_links") or {}).get("html") or {}).get("href")
+    return {**{k: body[k] for k in RULESET_FIELDS if k in body}, "bypass_actors": bypass, "updated_at": body["updated_at"],
+            "page": page if isinstance(page, str) else ""}
 
 
-def _rulesets(api, list_path, one_path, prefix, where):
-    items = api.get_list(list_path)
-    _need(isinstance(items, list), f"{where}: the answer is not a list")
-    out = {}
-    for r in items:
-        _need(isinstance(r, dict) and isinstance(r.get("id"), int) and not isinstance(r.get("id"), bool),
-              f"{where}: a ruleset has no id")
-        out[f"{prefix}:{r['id']}"] = _ruleset(api.get(one_path.format(id=r["id"])), f"{where} ruleset {r['id']}")
+def _rulesets(api, org, names):
+    """The rulesets that apply to the repositories `names`, by key: "org:<id>" for one of the organization, "<repository>:<id>"
+    for an own one. A ruleset of a higher level applies to many repositories: the first of them gives its fields."""
+    out, seen = {}, set()
+    for name in sorted(names, key=str.casefold):
+        where = f"repository {name}"
+        items = api.get_list(f"repos/{org}/{name}/rulesets?includes_parents=true&per_page=100")
+        _need(isinstance(items, list), f"{where}: the answer is not a list")
+        for r in items:
+            _need(isinstance(r, dict) and isinstance(r.get("id"), int) and not isinstance(r.get("id"), bool),
+                  f"{where}: a ruleset has no id")
+            source = name if r.get("source_type") == "Repository" else SOURCES.get(r.get("source_type"))
+            _need(source, f"{where}: the ruleset {r['id']} has no known source")
+            if r["id"] in seen: continue
+            seen.add(r["id"])
+            out[f"{source}:{r['id']}"] = _ruleset(api.get(f"repos/{org}/{name}/rulesets/{r['id']}?includes_parents=true"),
+                                                  f"{where} ruleset {r['id']}")
     return out
 
 
@@ -226,13 +257,9 @@ def read_org(api, org, now=None):
     member = api.get(f"orgs/{org}/memberships/{owners[0]}")   # see "sees too little" above
     why = f"the read does not show the role of an owner: does {READ_TOKEN_ENV} have the Members read permission?"
     _need(isinstance(member, dict) and member.get("role") == "admin", why, why)
-    rulesets = _rulesets(api, f"orgs/{org}/rulesets?per_page=100", f"orgs/{org}/rulesets/{{id}}", "org", "organization")
-    for name in sorted(repositories, key=str.casefold):
-        rulesets.update(_rulesets(api, f"repos/{org}/{name}/rulesets?includes_parents=false&per_page=100",
-                                  f"repos/{org}/{name}/rulesets/{{id}}", name, f"repository {name}"))
     return {"version": VERSION, "org": org,
             "read_at": (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "rulesets": rulesets,
+            "rulesets": _rulesets(api, org, repositories),
             "owners": owners,
             "members": _logins(api.get_list(f"orgs/{org}/members?role=all&per_page=100"), "members"),
             "repositories": repositories}
@@ -313,22 +340,39 @@ def _title(code, what):
     return f"org alert [{code}]: {what}"[:250]
 
 
+def _look(ruleset):
+    return f"Look at the page of the ruleset{': ' + _code(ruleset['page']) if ruleset.get('page') else ''}."
+
+
+def _bypass(ruleset):
+    b = ruleset.get("bypass_actors")
+    return b if isinstance(b, str) else f"{len(b)} entry(s)" if b else "nobody"
+
+
 def compare(last, now):
     """[(code, title, detail)], one for each change from `last` to `now`, in a fixed order."""
     out = []
     lr, nr = last["rulesets"], now["rulesets"]
     for k in sorted(set(nr) - set(lr)):
-        out.append(("ruleset-added", f"ruleset {k} {nr[k].get('name', '')}", f"A new ruleset {_code(k)}:\n\n{_block(nr[k])}"))
+        out.append(("ruleset-added", f"ruleset {k} {nr[k].get('name', '')}", f"The ruleset {_code(k)} is new, or the token could not see it before:\n\n{_block(nr[k])}"))
     for k in sorted(set(lr) - set(nr)):
-        out.append(("ruleset-removed", f"ruleset {k} {lr[k].get('name', '')}", f"The ruleset {_code(k)} is gone. It was:\n\n{_block(lr[k])}"))
+        out.append(("ruleset-removed", f"ruleset {k} {lr[k].get('name', '')}", f"The ruleset {_code(k)} is gone from the read: deleted, not active now, or "
+                    f"it applies to no repository that the token can read. It was:\n\n{_block(lr[k])}"))
     for k in sorted(set(lr) & set(nr)):
-        fields = [f for f in sorted(set(lr[k]) | set(nr[k])) if lr[k].get(f) != nr[k].get(f)]
+        hidden = nr[k].get("bypass_actors") == NOT_VISIBLE
+        fields = [f for f in sorted(RULESET_FIELDS) if lr[k].get(f) != nr[k].get(f)]
         if fields:
             limit = min(MAX_BLOCK, (MAX_BODY - 5000) // (2 * len(fields)))   # all blocks together fit in one body
             parts = [f"The ruleset {_code(k)} changed in {', '.join(_code(f) for f in fields)}."]
             for f in fields:
                 parts.append(f"{_code(f)} before:\n\n{_block(lr[k].get(f), limit)}\n\n{_code(f)} now:\n\n{_block(nr[k].get(f), limit)}")
+            if hidden: parts.insert(1, f"The token cannot see who may bypass it. That list can have a change too. {_look(nr[k])}")
             out.append(("ruleset-changed", f"ruleset {k} {nr[k].get('name', '')}", "\n\n".join(parts)))
+        elif lr[k].get("updated_at") != nr[k].get("updated_at"):
+            out.append(("ruleset-hidden-change", f"ruleset {k} {nr[k].get('name', '')}",
+                        f"The ruleset {_code(k)} changed at {_code(nr[k].get('updated_at'))}, and each part that this token can see is "
+                        f"the same. The change is in a part that this token cannot see{', for example who may bypass it' if hidden else ''}. "
+                        f"Or somebody saved the ruleset with no change. {_look(nr[k])}"))
     for kind in ("owner", "member"):
         before = {x.casefold(): x for x in last[kind + "s"]}
         after = {x.casefold(): x for x in now[kind + "s"]}
@@ -359,8 +403,14 @@ def first_read(now):
              f"{', '.join(f'{n} {v}' for v, n in sorted(_count(now['repositories']).items()))}):"]
     lines += [f"- {_code(k)}, {v}" for k, v in sorted(now["repositories"].items(), key=lambda x: x[0].casefold())]
     lines += ["", f"Rulesets ({len(now['rulesets'])}):"]
-    lines += [f"- {_code(k)} {_code(v.get('name', ''))}, enforcement {_code(v.get('enforcement', ''))},"
-              f" {len(v.get('bypass_actors') or [])} bypass actor(s)" for k, v in sorted(now["rulesets"].items())]
+    lines += [f"- {_code(k)} {_code(v.get('name', ''))}, enforcement {_code(v.get('enforcement', ''))}, who may bypass it: {_bypass(v)}"
+              for k, v in sorted(now["rulesets"].items())]
+    lines += ["", "What this list does not show:",
+              "- A ruleset that is not active, or that applies to no repository of this list, is not in it. The alert cannot see a "
+              "change of such a ruleset."]
+    if any(v.get("bypass_actors") == NOT_VISIBLE for v in now["rulesets"].values()):
+        lines += ["- The token cannot see who may bypass a ruleset. The alert then sees only that the ruleset has a new time of the "
+                  "last change. Look at the page of each ruleset now, and check who may bypass it."]
     return [("first-read", _title("first-read", f"the base read of {now['org']}"), "\n".join(lines))]
 
 
