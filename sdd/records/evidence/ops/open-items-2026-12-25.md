@@ -47,6 +47,6 @@ Each entry below is the analyst's reading of the records. It is not Stephen's an
 
 ## 3. Items that stay open
 
-Two items stay open for Stephen. The records give them to him. README-licence: PRG-057 lists it among the items that "remain Stephen decisions". audit-hardening-notes: nobody sorted section 6 of the security audit report of PRG-2313, and the report also held one lead that nobody verified ("One lead needs a Mac"). That report is not at the place that PRG-2313 names. If the item closes, the project accepts an unknown gap. The questions to Stephen name both items.
+Two items stay open for Stephen. The records give them to him. README-licence: PRG-057 lists it among the items that "remain Stephen decisions". audit-hardening-notes: nobody sorted section 6 of the security audit report of PRG-2313. The report also held one lead that nobody verified ("One lead needs a Mac"). That report is not at the place that PRG-2313 names. If the item closes, the project accepts an unknown gap. The questions to Stephen name both items.
 
 The items of the triage whose work is only on a branch (for example god-act-secret-input, my-turn-agent-account, unseen-other-scans, keys-scan-time-limit, org-alert-plan-text, state01-review-lows, team01-11-12-lows, pr566-review-lows and ux01-05-review-lows) close with the pull request of that branch.
