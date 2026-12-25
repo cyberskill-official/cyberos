@@ -1,5 +1,6 @@
 // POST /api/v1/exports {kind, scope:{revisionId, taskIds?} | {projectId} | {revisionId} or {submissionId}, requestId} (architecture §3).
 // task-bundle: any member, approved revision only · project-archive: current approver only (404 a non-member, as for an unknown project, DEC-160; 403 a member, U-04).
+// While the module is not entitled, the organization owner exports the project-archive of each project, member or not (REQ-ENT-05, DEC-593; T-ENT01-06).
 // review-bundle (DEC-314, Q7; REQ-TEAM-05): the exact revision or delivery version, current approver of a one-person package only.
 // The response is the identified export: manifest + files, readable with generic tools; a download header is set. Every manifest
 // records the GOD record's head; the complete archive's also the check of the chain against the anchor read outside the database

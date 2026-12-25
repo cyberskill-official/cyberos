@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { REQUEST_KIND_WORDS } from "@/app/inbox/words";
 import { ACT_REQUEST_KINDS, IDENTITY_NAMES } from "@/domain/agents";
 import { isGodCode } from "@/domain/god";
+import { ARCHIVE_HAS, ARCHIVE_LACKS } from "@/app/admin/ExportAfterEnd";
 
 const root = join(__dirname, "..", "..");
 const guide = readFileSync(join(root, "docs", "guide", "org-admin.md"), "utf8");
@@ -84,5 +85,18 @@ describe("the guides on the override right (REQ-GOD-01, REQ-GOD-02, REQ-GOD-05, 
   });
   it("each code that these sections name is declared", () => {
     for (const [, c] of guide.matchAll(/`god:([a-z_]+)`/g)) expect(isGodCode(c), c).toBe(true);
+  });
+});
+
+// T-ENT01-06 (REQ-ENT-05, DEC-593): the owner's guide to the export after the end names the panel and the control of the Modules tab.
+describe("the guide to the export after the end of the entitlement (T-ENT01-06)", () => {
+  const part = guide.split("**The export after the end.**")[1]?.split("\n")[0] ?? "";
+  it("names the panel and the button as the screen has them, and says who exports what", () => {
+    expect(part).toContain('"Export your projects"'); expect(src("admin/page.tsx")).toContain('<Panel title="Export your projects">');
+    expect(part).toContain('"Export this project"'); expect(src("admin/ExportAfterEnd.tsx")).toContain(">Export this project</button>");
+    for (const s of ["also a project that you are not a member of", "each export is recorded with you and the time", "The export opens nothing else", "Only you can do this."]) expect(part).toContain(s);
+  });
+  it("says what the archive has and what it does not have, in the words of the screen", () => {
+    expect(part).toContain(ARCHIVE_HAS.replace("Each export", "The export")); expect(part).toContain(ARCHIVE_LACKS);
   });
 });
