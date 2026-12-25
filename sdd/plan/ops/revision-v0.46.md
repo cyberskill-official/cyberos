@@ -144,7 +144,7 @@ Answered: "Máy ghép" (items C and D): "Quy tắc, tắt được MCP (Recommen
 
 The Gate 1 question says in plain words: for item A, that the sentence that Stephen approved in v0.45 was wrong, that the application compares a note with more projects than it said (the project of the note, each project of the person who asks, and the writer's projects while nobody else changed the note), so it flags more, and that we propose to keep the code and correct the text; for item C, that a decision on member keys becomes session-only; for item E, that C-06 and C-07 change, so constitution v0.19 is adopted with this Gate 1.
 
-Baseline delta v0.13, a separate acceptance (as v0.12 was), with two additive clauses. Our reading: without them, items C and E rest on DEC-592 and DEC-593 against an accepted baseline sentence.
+Baseline delta v0.13 (docs/product/baseline-v0.13-draft.md; merged text docs/product/baseline-v0.13.md by sdd/records/evidence/baseline/v013-merge-2026-12-25/merge_v013.py), a separate acceptance (as v0.12 was), with four additive clauses on D-083, D-070, D-013 and U-04. Our reading: without them, items C and E rest on DEC-592 and DEC-593 against an accepted baseline sentence.
 - D-083: S's decision on member keys is session-only, as is each act of S that changes who has access, a secret, where data is sent or whether the installation runs (DEC-592). Today D-083 says that this decision "is not session-only".
 - D-070 (v0.8 proposal 10) with D-013 and U-04 A: after the end of a module's entitlement, S exports the records of each project, also of a project that S is not a member of; this is the one exception for S to the membership rule (DEC-593). Today U-04 A says "Membership and both human gates remain unchanged", and D-013 is the source of C-07.
 
@@ -156,7 +156,7 @@ Baseline delta v0.13, a separate acceptance (as v0.12 was), with two additive cl
 ## 7. Path to governing and the build work (ordered, no dates; DEC-359)
 
 1. An independent review of this candidate to 0 high, 0 medium and 0 low.
-2. The baseline delta v0.13 and its review.
+2. The review of the baseline delta v0.13 (drafted on this branch).
 3. The Gate 1 question to Stephen, naming the package commit, with the adoption of constitution v0.19 and the acceptance of baseline v0.13.
 4. Build after Gate 1: T-CH01-07 before the Gate 2 of SDD-CH-01; T-ENT01-06; T-AGT01-05; T-GOD02-10 merges with its texts here. Item A needs no build.
 
