@@ -17,6 +17,8 @@
 // applied at once and cancelling stay open (tests/god_without.test.ts). pair_device carries the guard, not first: it calls it after
 // using its act, skipping it when the act names core:maintenance (DEC-386), so the sweep leaves it out of its guard-first check
 // only. A function that writes only by calling a write function is refused by its callee's guard.
+// A switch of S in OFF_IN_WINDOW writes during a window with "off" and with no other value (REQ-CH-04, REQ-UPD-03, DEC-592; T-CH01-07).
+// Its guard stands in one statement with that condition, still first, and it logs through god_log_and_return.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, REMOTE_SLOW, type Db } from "./db";
@@ -30,6 +32,8 @@ const rid = () => randomUUID();
 const EXEMPT = ["approve_god_act", "authorize_object_access", "cancel_god_act", "create_direction_token", "propose_god_act", "resolve_paired_credential", "revoke_direction_token", "revoke_paired_credential", "set_maintenance", "use_god_act"];
 /** Carries the guard after its act is used, not first (DEC-386): left out of the guard-first check only. */
 const GUARD_AFTER_ACT = ["pair_device"];
+/** The switches that S turns off during a window (T-CH01-07): the guard is first, for each value but "off". */
+const OFF_IN_WINDOW = ["set_update_check"];
 /** The write functions that carry the guard (god_change and god_delete since 0157; migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
  *  install_entitlement and set_entitlement_fetch since 0175 (T-ENT01-01, -03); set_update_check and record_update_check since 0245 (T-ENT01-04); export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092; import_project_archive
  *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095; add_catalog_profile and select_project_profile since 0100; discard_proposal since 0106; move_org_admin from 0110 to 0171, whose caller hand_over_org_admin writes only through it and log_and_return, both guarded, and carries the guard first too (since 0171, batch 13 S1 A, it is no role's to call, so the sweep does not select it; it carries the guard first all the same, checked below); start_owner_recovery, cancel_owner_recovery and recover_owner since 0111; save, remove, mark-invalid and rotate of the provider keys since 0113 (reset_provider_keys writes only through drop_provider_keys); set_member_keys since 0115; end_admission since 0116; since 0114 the shared cores store_job_result, fail_held_job and job_renew and the server's cloud_claim, while connector_result and connector_fail write only through those cores; cloud_result and cloud_fail write themselves since 0117 (the key rechecks); since 0119 the cores of 0114 are no longer the service role's to call (review L1), so the sweep reads them through their callers); shell_handover_issue and shell_handover_take since 0120; set_full_separation since 0122; record_independent_review since 0123; remove_member_by_owner since 0124; export_review_bundle since 0128; set_module_state since 0143; register_service_identity, rotate_service_credential, retire_service_identity and grant_god's overload for an identity since 0147; propose_god_act, approve_god_act, cancel_god_act and create_direction_token from 0148 to 0150 (revision v0.26.5, DEC-387: exempt since); connector_claim's overload for an identity since 0147, revision v0.26.2, whose renew, result and fail overloads write only through the cores; export_project_archive no longer since 0149, review round 1 L4: its three-argument form, which carries the guard first, is no role's to call, and the four-argument form the service role calls writes only through it; save_draft no longer since 0156, review of 71a615c0f H1: it writes only through save_draft_write, which is no role's to call, and it still carries the guard first, checked below); queue_inference since migration god_change_delete, T-GOD02-05; set_answerable_person since migration god_state_gaps, T-GOD02-09; approve_pairing and redeem_pairing_code since migration paired_credentials, T-CH01-01 (revoke_paired_credential is exempt since 0170, DEC-452; correct_god_entry writes only through append_god_entry and log_and_return, so the sweep does not select it; it carries the guard first, checked below; revoke_direction_token is exempt, as create_direction_token); raise_request and withdraw_request since migration approval_inbox, T-AGT01-02; owner_recovery_users_row from migration owner_recovery_users_row to migration owner_recovery_address_moved, T-GOD03-02, which moved its work into recover_owner (revision v0.30, R22); set_runner, set_runner_stop, clear_runner_stop, create_work_item, stop_work_item, claim_work_item, heartbeat_runner, report_work_item and report_runner_spend since migration runners, T-RUN01-01; settle_journal_break since migration journal_settle_anchor (ADR-014). */
@@ -69,6 +73,9 @@ const writeFunctions = async () => (await db.query<{ proname: string; sig: strin
  *  session, so the guard still refuses each call. */
 // the channel check before the guard; S's session-only functions ask god_set_aside for god:session_only in it (revision v0.29; T-GOD03-02)
 const CHANNEL_CHECK = String.raw`if p_channel is distinct from 'session'(?: and not god_set_aside\('god:session_only', '[a-z_]+', [a-z_():]+\))? then\s+raise exception '[^']*(?:''[^']*)*' using errcode = 'P0001';\s+end if;\s+`;
+/** The form of the switches of OFF_IN_WINDOW: the channel check, then the guard for each value but "off". */
+const guardFirstButOff = (src: string) =>
+  new RegExp(`\\bbegin\\s+${CHANNEL_CHECK}if p_state is distinct from 'off' then perform maintenance_guard\\(\\); else perform owner_lock\\(\\); end if;`, "i").test(src.replace(/--.*$/gm, ""));
 const guardFirst = (src: string) => {
   const i = src.search(/\bbegin\b/i);
   if (/^begin\s+perform maintenance_window_check\(\);/i.test(src.slice(i).replace(/--.*$/gm, "")) && !/\bperform maintenance_guard\(true\);/.test(src)) return false;
@@ -165,9 +172,12 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     expect(names.filter((n) => EXEMPT.includes(n)).sort()).toEqual(EXEMPT);
     // The guarded list, pinned: a new write function changes this list in review, and must carry the guard to pass below.
     expect(names.filter((n) => !EXEMPT.includes(n))).toEqual(GUARDED);
-    const unguarded = fns.filter((f) => !EXEMPT.includes(f.proname) && !GUARD_AFTER_ACT.includes(f.proname) && !guardFirst(f.src)).map((f) => f.sig);
+    const unguarded = fns.filter((f) => !EXEMPT.includes(f.proname) && !GUARD_AFTER_ACT.includes(f.proname) && !OFF_IN_WINDOW.includes(f.proname) && !guardFirst(f.src)).map((f) => f.sig);
     expect(unguarded).toEqual([]);
     for (const f of fns.filter((x) => GUARD_AFTER_ACT.includes(x.proname))) expect(f.src, f.sig).toMatch(/perform maintenance_guard\(\);/i);
+    // "off" writes during a window for exactly these, and the other value asks the guard first (T-CH01-07)
+    expect(fns.filter((f) => /p_state is distinct from 'off'/.test(f.src)).map((f) => f.proname)).toEqual(OFF_IN_WINDOW);
+    for (const f of fns.filter((x) => OFF_IN_WINDOW.includes(x.proname))) expect(guardFirstButOff(f.src), f.sig).toBe(true);
     // save_draft writes only through save_draft_write (0156), so the sweep does not select it; it carries the guard first all the same
     const save = (await db.query<{ src: string }>(`select prosrc as src from pg_proc where proname = 'save_draft'`)).rows;
     expect(save.length).toBe(1); expect(guardFirst(save[0].src)).toBe(true);
@@ -213,4 +223,40 @@ describe("DEC-126 maintenance flag discloses S's reason only to admitted users (
       await rpc("set_maintenance", [false, null, U.stephen, rid()]);
     }
   });
+});
+
+describe("S turns the update check off during a window, and never on (REQ-UPD-03, DEC-592; T-CH01-07)", () => {
+  for (const [fn, state] of [["set_update_check", "update_check_switch"]] as const) {
+    const now = async () => (await db.query<{ s: string }>(`select ${state}() as s`)).rows[0].s;
+    const inWindow = async (run: () => Promise<void>) => {
+      await rpc("set_maintenance", [true, "restore drill", U.stephen, rid()]);
+      try { await run(); } finally { await rpc("set_maintenance", [false, null, U.stephen, rid()]); }
+    };
+    it(`${fn}: off writes during a window, one time for one request, for S in the browser only`, async () => {
+      await rpc(fn, ["on", U.stephen, rid()]);
+      await inWindow(async () => {
+        await expect(rpc(fn, ["off", U.demo, rid()])).rejects.toThrow("[core:not_owner]");
+        for (const channel of ["paired", "agent"]) await expect(rpc(fn, ["off", U.stephen, rid(), channel])).rejects.toThrow("[channel:approval_needs_session]");
+        expect(await now()).toBe("on");
+        const id = rid();
+        const first = await rpc(fn, ["off", U.stephen, id]);
+        expect(first).toMatchObject({ status: "set", state: "off" });
+        expect(await now()).toBe("off");
+        expect(await rpc(fn, ["off", U.stephen, id])).toEqual(first);
+        expect((await db.query(`select 1 from request_log where request_id = $1 and operation = $2 and actor_id = $3`, [id, fn, U.stephen])).rows.length).toBe(1);
+        expect(await rpc(fn, ["off", U.stephen, rid()])).toEqual({ status: "unchanged", state: "off" });
+      });
+      expect(await now()).toBe("off");
+    });
+    it(`${fn}: on is refused during a window, and each value that is not off`, async () => {
+      await rpc(fn, ["off", U.stephen, rid()]);
+      await inWindow(async () => {
+        for (const value of ["on", "OFF", "", null]) await expect(rpc(fn, [value, U.stephen, rid()]), String(value)).rejects.toThrow("ERR_MAINTENANCE: [core:maintenance]");
+        expect(await now()).toBe("off");
+      });
+      await rpc(fn, ["on", U.stephen, rid()]);
+      expect(await now()).toBe("on");
+      await rpc(fn, ["off", U.stephen, rid()]);
+    });
+  }
 });

@@ -5,10 +5,10 @@
 --
 -- switch   update_check_switches keeps the switch of the organization owner as history: append-only and immutable, as
 --          module_switches is. update_check_switch() gives the latest state, and off when there is no row. set_update_check writes it.
---          It refuses every channel but the session first (approval_needs_session), then the maintenance window, then anyone but the
---          organization owner (core:not_owner, which a GOD act that names it sets aside: the update check is not one of the terms
---          that the constitution keeps outside a GOD act, C-32). A repeated request gets its first answer, also when it waited at
---          the lock.
+--          It refuses every channel but the session first (approval_needs_session), then the maintenance window for each value but
+--          "off", then anyone but the organization owner (core:not_owner, which a GOD act that names it sets aside: the update check
+--          is not one of the terms that the constitution keeps outside a GOD act, C-32). A repeated request gets its first answer,
+--          also when it waited at the lock. The owner turns the check off at any time, also during a window (REQ-UPD-03, DEC-592).
 -- result   update_check_state holds one row: the newest release, the time of the last successful check, the time of the last try and
 --          its outcome. A success writes all four. A failure writes only the time of the try and the outcome, so the newest release
 --          and its time stay. Two functions change the row: record_update_check, which the daily job calls, and set_update_check,
@@ -67,7 +67,8 @@ begin
   if p_channel is distinct from 'session' then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
   end if;
-  perform maintenance_guard();
+  -- off also writes during a maintenance window; on does not (REQ-UPD-03, DEC-592)
+  if p_state is distinct from 'off' then perform maintenance_guard(); else perform owner_lock(); end if;
   v_resp := replay(p_request_id, 'set_update_check', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
     if not god_set_aside('core:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if;
@@ -85,7 +86,7 @@ begin
   if p_state = 'off' then
     update update_check_state set newest_release = null, checked_at = null, tried_at = null, outcome = null where id = 1;   -- nothing of an old check stays
   end if;
-  return log_and_return(p_request_id, 'set_update_check', p_actor, jsonb_build_object('status', 'set', 'state', s.state, 'set_at', s.set_at));
+  return god_log_and_return(p_request_id, 'set_update_check', p_actor, jsonb_build_object('status', 'set', 'state', s.state, 'set_at', s.set_at));
 end $$;
 revoke execute on function set_update_check(text, uuid, uuid, text) from public, anon, authenticated;
 grant execute on function set_update_check(text, uuid, uuid, text) to service_role;

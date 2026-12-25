@@ -17665,7 +17665,8 @@ begin
   if p_channel is distinct from 'session' then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
   end if;
-  perform maintenance_guard();
+  -- off also writes during a maintenance window; on does not (REQ-UPD-03, DEC-592)
+  if p_state is distinct from 'off' then perform maintenance_guard(); else perform owner_lock(); end if;
   v_resp := replay(p_request_id, 'set_update_check', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
     if not god_set_aside('core:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if;
@@ -17683,7 +17684,7 @@ begin
   if p_state = 'off' then
     update update_check_state set newest_release = null, checked_at = null, tried_at = null, outcome = null where id = 1;   -- nothing of an old check stays
   end if;
-  return log_and_return(p_request_id, 'set_update_check', p_actor, jsonb_build_object('status', 'set', 'state', s.state, 'set_at', s.set_at));
+  return god_log_and_return(p_request_id, 'set_update_check', p_actor, jsonb_build_object('status', 'set', 'state', s.state, 'set_at', s.set_at));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.set_update_check(p_state text, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
