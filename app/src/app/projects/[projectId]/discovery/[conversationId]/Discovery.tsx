@@ -263,7 +263,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
         <textarea ref={box} aria-label="Proposal (JSON)" value={proposal} onChange={(e) => { setProposal(e.target.value); if (!e.target.value.trim()) setAiLoaded(null); }} rows={8} className="app-w-full app-mono" placeholder='{"intent": "..."}' />
         <p><button disabled={busy || applyDisabled(applying, proposal)} onClick={() => void applyProposal()} {...(proposalPrimary === "apply" ? PRIMARY : {})}>Apply to draft</button></p>
         {/* the conflict panel leaves with Continue, or with a re-apply the server accepted: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
-        {conflict && <ConflictState conflict={conflict} busy={busy || applying} primary={!openQuestion}
+        {conflict && <ConflictState nested conflict={conflict} busy={busy || applying} primary={!openQuestion}
           onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); setProposal(JSON.stringify(cur.content, null, 2)); setConflict(null); s.say("Continuing from the current version."); }}
           onKeepMine={() => void keepMine(conflict.current.version)} />}
       </section>
