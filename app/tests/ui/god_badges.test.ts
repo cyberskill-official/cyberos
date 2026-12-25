@@ -160,9 +160,9 @@ describe("the badge and the grouping read the server's chain (T-GOD02-08, audit 
     expect(shown("evidence_items")).toEqual([]);
   });
   it("an entry shows each warning of its kept statement in strong text, as the approver read it (T-GOD03-06, REQ-GOD-04)", () => {
-    const text = GOD_STATEMENT_PARTS.flatMap((t, i) => [`${i + 1}. ${t}`, "A line.", ...(i === 1 ? [GOD_RISK_TEXT.lockOut, GOD_RISK_TEXT.auditLoss] : [])]).join("\n");
+    const text = GOD_STATEMENT_PARTS.flatMap((t, i) => [`${i + 1}. ${t}`, "A line.", ...(i === 1 ? [GOD_RISK_TEXT.lockOut, GOD_RISK_TEXT.auditLoss, GOD_RISK_TEXT.auditChange] : [])]).join("\n");
     const html = unescape(renderToStaticMarkup(GodEntryItem({ e: entry(5, "act", { statement: text }) }) as ReactElement));
-    expect([...html.matchAll(/<strong data-statement-risk="true">(.*?)<\/strong>/g)].map((m) => m[1])).toEqual([GOD_RISK_TEXT.lockOut, GOD_RISK_TEXT.auditLoss]);
+    expect([...html.matchAll(/<strong data-statement-risk="true">(.*?)<\/strong>/g)].map((m) => m[1])).toEqual([GOD_RISK_TEXT.lockOut, GOD_RISK_TEXT.auditLoss, GOD_RISK_TEXT.auditChange]);
     expect(html).toContain("<li>A line.</li>");
   });
 });

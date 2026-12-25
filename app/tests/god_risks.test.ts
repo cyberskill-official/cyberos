@@ -1,12 +1,12 @@
 // The warnings of a GOD act's statement (T-GOD03-06; REQ-GOD-03, REQ-GOD-04; AC-GOD-06, the statement part; baseline v0.11 R-78;
-// migration 0241). The database decides from the act itself if the act can lock the organization owner out and if it deletes a part of
+// migrations 0241 and 0249). The database decides from the act itself if the act can lock the organization owner out and if it deletes a part of
 // the audit trail. The standing statement of an agent's grant names the same two risks. A new operation or a new table that nobody
 // decided fails here. Security-sensitive.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { authStandIn, open, seed, U, withRollback, type Db } from "./db";
 import { rid, teamFixtures } from "./team-fixtures";
-import { GOD_KIND_RISK, GOD_LOCK_OUT, GOD_OPERATIONS, GOD_RECORD_KIND_NAMES, GOD_RISK_TEXT, GOD_STANDING_RISKS, GOD_STANDING_WORDS_MAX,
+import { GOD_AUDIT_CHANGE_UNDO, GOD_KIND_RISK, GOD_LOCK_OUT, GOD_OPERATIONS, GOD_RECORD_KIND_NAMES, GOD_RISK_TEXT, GOD_STANDING_RISKS, GOD_STANDING_WORDS_MAX,
   GOD_STATEMENT_LINE_PREFIXES, GOD_USED_ACT_OPERATIONS } from "@/domain/god";
 import { termUses } from "@/ui/terms";
 
@@ -169,10 +169,89 @@ describe("an act that deletes a part of the audit trail (REQ-GOD-04)", () => {
     const [{ id }] = await q<{ id: string }>(`insert into maintenance_windows (reason, started_by, started_at, ended_at, ended_by) values ('old', $1, now() - interval '2 hours', now() - interval '1 hour', $1) returning id`, [U.stephen]);
     expect(warnings((await propose("god_delete", ["C-26"], "maintenance_windows", id, holder)).statement)).toEqual([]);
   }));
-  it("a read and a change of such a row delete nothing, so they do not have this warning", () => withRollback(db, async () => {
+  it("a read of such a row takes nothing away, so it has no warning; a change with no fields has none", () => withRollback(db, async () => {
     const r = await anOldRequest();
     expect(warnings((await propose("god_read", ["C-06-membership"], "request_log", r, holder)).statement)).toEqual([]);
-    expect(warnings((await propose("god_change", ["core:record_immutable"], "request_log", r, holder, { p_fields: { operation: "x" } })).statement)).toEqual([]);
+    expect(warnings((await propose("god_change", ["core:record_immutable"], "request_log", r, holder, { p_fields: {} })).statement)).toEqual([]);
+  }));
+});
+
+describe("a GOD change that replaces or empties a value of the audit trail (REQ-GOD-04, revision v0.44 item I; migration 0249)", () => {
+  const change = async (kind: string, id: string, fields: object, codes = ["core:record_immutable", "core:range_ended_once"]) =>
+    warnings((await propose("god_change", codes, kind, id, holder, { p_fields: fields })).statement);
+  it("the row of another act, a direction token, a row of the request log: the warning, in the part on what will change", () => withRollback(db, async () => {
+    const other = await propose("set_notice_setting", ["C-26"], "users", holder, holder, { p_on: true });
+    const token = (await rpc("create_direction_token", [await register("Directed agent", false), "session-1", later(3_600_000), sha(randomUUID()), U.stephen, rid()])).token_id as string;
+    for (const [kind, id, fields] of [["god_acts", other.act_id, { holder_ref: "someone else" }], ["god_direction_tokens", token, { session_id: "session-2" }],
+      ["request_log", await anOldRequest(), { operation: "x" }]] as const) {
+      const p = await propose("god_change", ["core:record_immutable"], kind, id, holder, { p_fields: fields });
+      expect(warnings(p.statement), kind).toEqual(["auditChange"]);
+      const lines = (p.statement as string).split("\n");
+      expect(lines.indexOf(GOD_RISK_TEXT.auditChange), kind).toBeGreaterThan(lines.indexOf("2. What will change"));
+      expect(lines.indexOf(GOD_RISK_TEXT.auditChange), kind).toBeLessThan(lines.indexOf("3. Can it be undone"));
+      expect(lines[lines.indexOf("3. Can it be undone") + 1], kind).toBe(GOD_AUDIT_CHANGE_UNDO);
+      expect(p.statement, kind).not.toContain(GOD_OPERATIONS.god_change.undo);
+    }
+  }));
+  const refused = async (run: () => Promise<unknown>) => { await db.query("savepoint r"); const m = await run().then(() => "not refused", (e: Error) => e.message); await db.query("rollback to savepoint r"); return m; };
+  it("a later act cannot always write the old value again: the expiry of a token that an act made earlier; the statement does not promise it", () => withRollback(db, async () => {
+    const token = (await rpc("create_direction_token", [await register("Directed agent", false), "session-1", later(3_600_000), sha(randomUUID()), U.stephen, rid()])).token_id as string;
+    const [{ old }] = await q<{ old: string }>(`select expires_at::text as old from god_direction_tokens where id = $1`, [token]);
+    const set = (at: string) => propose("god_change", ["core:record_immutable", "core:range_ended_once"], "god_direction_tokens", token, holder, { p_fields: { expires_at: at } });
+    const p = await set(later(1_800_000));
+    expect(await rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, rid()])).toMatchObject({ status: "applied" });
+    expect(p.statement).toContain("A later act can write the old value again only when the rules of that record allow it");
+    const back = await set(old);
+    expect(await refused(() => rpc("approve_god_act", [back.act_id, back.statement_sha256, holder, rid()]))).toMatch(/\[god:direction_missing\]/);
+  }));
+  it("a change without the warning, and an approval of an act that has it, keep their own note on what can be undone", () => withRollback(db, async () => {
+    const plain = await propose("god_change", ["C-26"], "projects", await aProject(), holder, { p_fields: { name: "Other" } });
+    expect(plain.statement).toContain(GOD_OPERATIONS.god_change.undo); expect(plain.statement).not.toContain(GOD_AUDIT_CHANGE_UNDO);
+    const risky = await propose("god_change", ["core:record_immutable"], "request_log", await anOldRequest(), holder, { p_fields: { operation: "x" } });
+    const a = await propose("approve_god_act", ["channel:approval_needs_session"], "god_acts", risky.act_id, holder);
+    expect(a.statement).toContain(GOD_USED_ACT_OPERATIONS.approve_god_act.undo); expect(a.statement).not.toContain(GOD_AUDIT_CHANGE_UNDO);
+  }));
+  it("a value that is emptied has the warning; the same value, and a value in an empty field, lose nothing", () => withRollback(db, async () => {
+    const token = (await rpc("create_direction_token", [await register("Directed agent", false), "session-1", later(3_600_000), sha(randomUUID()), U.stephen, rid()])).token_id as string;
+    const [row] = await q<{ expires_at: Date; revoked_at: string | null }>(`select expires_at, revoked_at from god_direction_tokens where id = $1`, [token]);
+    expect(row.revoked_at).toBeNull();
+    const at = new Date().toISOString();
+    expect(await change("god_direction_tokens", token, { session_id: null })).toEqual(["auditChange"]);
+    expect(await change("god_direction_tokens", token, { session_id: "session-1" })).toEqual([]);
+    expect(await change("god_direction_tokens", token, { revoked_at: at })).toEqual([]);
+    // one field that loses its value is enough
+    expect(await change("god_direction_tokens", token, { revoked_at: at, session_id: "session-2" })).toEqual(["auditChange"]);
+    // the same moment in another form of writing is the same value
+    const [{ t }] = await q<{ t: string }>(`select to_char(expires_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS.US') || '+07' as t from god_direction_tokens where id = $1`, [token]);
+    expect(await change("god_direction_tokens", token, { expires_at: t })).toEqual([]);
+  }));
+  it("a change of a row of another kind has no such warning, and a value of a wrong type has it", () => withRollback(db, async () => {
+    expect(await change("projects", await aProject(), { name: "Other" }, ["C-26"])).toEqual([]);
+    const loses = async (kind: string, id: string, fields: unknown) => (await q<{ r: boolean }>(`select god_change_loses_audit_value($1, $2, $3::jsonb) as r`, [kind, id, JSON.stringify(fields)]))[0].r;
+    const old = await anOldRequest();
+    expect(await loses("request_log", old, { created_at: "not a time" })).toBe(true);
+    expect(await loses("request_log", old, ["operation"])).toBe(false);          // not the shape of a change: the act fails
+    expect(await loses("request_log", randomUUID(), { operation: "x" })).toBe(false);   // no such row
+    expect(await risks("cancel_inference_job", ["C-26"], "request_log", old, { p_fields: { operation: "x" } })).toEqual([]);   // only a GOD change
+  }));
+  it("an approval of such an act has its warning; the empty field gets a value after the proposal, so the act is stale and nothing changes", () => withRollback(db, async () => {
+    const risky = await propose("god_change", ["core:record_immutable"], "request_log", await anOldRequest(), holder, { p_fields: { operation: "x" } });
+    expect(warnings((await propose("approve_god_act", ["channel:approval_needs_session"], "god_acts", risky.act_id, holder)).statement)).toEqual(["approvedAct", "auditChange"]);
+    const token = (await rpc("create_direction_token", [await register("Directed agent", false), "session-1", later(3_600_000), sha(randomUUID()), U.stephen, rid()])).token_id as string;
+    const p = await propose("god_change", ["core:range_ended_once"], "god_direction_tokens", token, holder, { p_fields: { revoked_at: "2026-01-01T00:00:00+00:00" } });
+    expect(warnings(p.statement)).toEqual([]);
+    await rpc("revoke_direction_token", [token, U.stephen, rid()]);
+    expect(await rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, rid()])).toMatchObject({ state: "stale" });
+    expect((await q<{ y: number }>(`select extract(year from revoked_at at time zone 'UTC')::int as y from god_direction_tokens where id = $1`, [token]))[0].y).toBe(new Date().getUTCFullYear());
+  }));
+  it("the entry keeps the statement with the warning and the new value, and the old value is nowhere in it", () => withRollback(db, async () => {
+    const old = await anOldRequest(); const [{ operation }] = await q<{ operation: string }>(`select operation from request_log where request_id = $1`, [old]);
+    const p = await propose("god_change", ["core:record_immutable"], "request_log", old, holder, { p_fields: { operation: "renamed_operation" } });
+    expect(await rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, rid()])).toMatchObject({ status: "applied" });
+    expect(await q(`select operation from request_log where request_id = $1`, [old])).toEqual([{ operation: "renamed_operation" }]);
+    const [e] = await q<{ statement: string; before_sha256: string }>(`select statement, before_sha256 from god_record where act_id = $1 order by seq desc limit 1`, [p.act_id]);
+    expect(warnings(e.statement)).toEqual(["auditChange"]); expect(e.statement).toContain("renamed_operation"); expect(e.before_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(e.statement).not.toMatch(new RegExp(`\\b${operation}\\b`));
   }));
 });
 

@@ -329,16 +329,21 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
 export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this act does not undo it.";
 
 /** The warnings of a GOD act's statement (REQ-GOD-04; baseline v0.11 R-78; T-GOD03-01, T-GOD03-06), each one line of its second part, with
- *  the way back. The database's god_act_risks() decides from the act which of the two an act has, and god_statement() writes them:
- *  lockOut for an act that can lock the organization owner out, auditLoss for a delete of rows of the audit trail. `approvedAct` goes
+ *  the way back. The database's god_act_risks() decides from the act which of the three an act has, and god_statement() writes them:
+ *  lockOut for an act that can lock the organization owner out, auditLoss for a delete of rows of the audit trail,
+ *  auditChange for a GOD change that replaces or empties a value of such a row (revision v0.44 item I, migration 0249). `approvedAct` goes
  *  before them when the act lets the approval of another act through, because the risks are the other act's. `standingAdded` goes before
  *  GOD_STANDING_RISKS in the statement of a grant to an agent. */
 export const GOD_RISK_TEXT = {
   lockOut: "Warning: this act can lock the organization owner out of the installation. The way back is the installer's owner recovery, which the operator runs. It makes the person it names the only organization owner, and it ends every other holding of the override right.",
   auditLoss: "Warning: this act deletes a part of the audit trail: override acts, direction tokens or entries of the request log. The override record keeps its own entries, each with its statement and fingerprints, but the deleted rows are gone. The way back is a restore from a backup made before this act.",
+  auditChange: "Warning: this act replaces or empties a value in the audit trail: in an override act, a direction token or an entry of the request log. The old value is gone. The override record keeps this statement, which gives the new values, and the fingerprint of the whole row before the change, but no copy of the old value. The way back is a restore from a backup made before this act. A later act can write the old value again only when the rules of that record allow it and a person knows the value.",
   approvedAct: "The approval applies the act named as the subject. Each warning below is about that act.",
   standingAdded: "The standing statement of this grant also names the two risks below.",
 } as const;
+/** The line of the third part for a GOD change with the warning auditChange, in the place of the note of god_change, which says that a
+ *  later act can change it back: a rule of the record can refuse that act (migration 0249). */
+export const GOD_AUDIT_CHANGE_UNDO = "The override record keeps no copy of the old value. The warning in part 2 names the way back.";
 /** The lines of the statement of a GOD change or a GOD delete that ends an admission or an identity (REQ-KEY-09, REQ-GOD-04, REQ-GOD-05;
  *  T-GOD02-12): the database's god_end_texts(). god_act_ends() decides from the act which of the two it ends. `effect` is a line of the
  *  second part. `undo` is in the third part, in the place of the note of god_change, which says that a later act can change it back. */
@@ -356,7 +361,7 @@ export const GOD_END_TEXT = {
  *  screen shows them below the words of the granter, before the approval. */
 export const GOD_STANDING_RISKS = {
   lockOut: "An act that the agent does with no person present can lock the organization owner out of the installation. The way back is the installer's owner recovery, which the operator runs. It makes the person it names the only organization owner, and it ends every other holding of the override right.",
-  auditLoss: "Such an act can delete override acts, direction tokens and entries of the request log. The override record keeps its own entries, but the deleted rows are gone. The way back is a restore from a backup made before the act.",
+  auditLoss: "Such an act can delete override acts, direction tokens and entries of the request log, or replace or empty a value in them. The override record keeps its own entries, but the deleted rows and the old values are gone. The way back is a restore from a backup made before the act.",
 } as const;
 /** The longest text a granter writes: 20000 characters for the full standing statement, less the two risks and their marks. */
 export const GOD_STANDING_WORDS_MAX = 20000 - GOD_STANDING_RISKS.lockOut.length - GOD_STANDING_RISKS.auditLoss.length - 7;
@@ -395,7 +400,8 @@ export const GOD_LOCK_OUT = {
 } as const satisfies Record<string, readonly string[]>;
 /** What a change or a delete of a row of each kind can cause (REQ-GOD-04; T-GOD03-06). Every kind of GOD_RECORD_KIND_NAMES is in one
  *  list; tests/god_risks.test.ts fails for a new table in no list.
- *  - auditTrail: the rows that REQ-GOD-04 names; the database's god_audit_trail_kinds(). A delete has the auditLoss warning.
+ *  - auditTrail: the rows that REQ-GOD-04 names; the database's god_audit_trail_kinds(). A delete has the auditLoss warning,
+ *    and a change that replaces or empties a value has the auditChange warning.
  *  - owner: a row that can decide who is the owner, who holds the right or who signs in; god_not_owner_cause names the cause, except
  *    for `runners`, which god_act_risks decides.
  *  - none: neither. */

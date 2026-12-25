@@ -378,6 +378,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the health check's count of the unattended GOD acts; it writes nothing (ADR-012 point 8)" },
   { kind: "function", object: "public.provider_keys_guard(text)", since: "0244",
     reason: "the guard of the reset and the drop of provider keys (T-KEYS01-10); called only by reset_provider_keys and drop_provider_keys" },
+  { kind: "function", object: "public.god_change_loses_audit_value(text, text, jsonb)", since: "0249",
+    reason: "whether a GOD change replaces or empties a value of a row of the audit trail (T-GOD03-06, revision v0.44 item I); called only by god_act_risks" },
   { kind: "function", object: "public.god_secret_fields()", since: "0247",
     reason: "the fields that hold a secret or the digest of a secret (T-GOD02-14); called only by god_secret_inputs" },
   { kind: "function", object: "public.god_change_readable(text, text, jsonb)", since: "0247",
