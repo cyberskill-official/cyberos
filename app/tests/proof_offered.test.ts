@@ -127,6 +127,23 @@ describe("a proof takes no unit out of generated scope (REQ-SRC-08)", () => {
     await t.rpc("record_coverage_unit", [x.project, UNIT, "excluded", "taken out by the approver", "{}", "eligible", x.A, rid()]);
     expect(await inScope(x.project)).toEqual([]);
   });
+  // review of e858fbe20, L-5: coverage_units.last_proof_id has no foreign key, so a GOD act can delete the proof and leave the version
+  for (const verdict of ["pass", "fail"]) it(`a GOD act deletes the approver's proof (${verdict}): the version that it wrote takes nothing out, and the approver's own version does`, async () => {
+    const A = await t.person(); const { project, pkg } = await t.project(A); const rev = await t.revision(pkg, A);
+    await t.independentReview(project, rev, A); await t.approve(rev, A);
+    const run = await t.run(await t.generated(project, rev, A), rev, A);
+    await taken(project, U.demo); await t.rpc("record_proof", [run, verdict, "checked", JSON.stringify([UNIT]), A, rid()]);
+    const proof = (await latest(project)).last_proof_id!;
+    await db.query(`insert into god_holders (user_id, granted_by) select $1, $1 where not exists (select 1 from god_holders where user_id = $1 and effective_to is null)`, [U.stephen]);
+    const act = await t.rpc("propose_god_act", ["god_delete", JSON.stringify(["core:record_immutable"]), "proofs", proof, await t.rpc("god_subject_sha256", ["proofs", proof]), "{}", null, null, U.stephen, rid()]);
+    await t.rpc("approve_god_act", [act.act_id, act.statement_sha256, U.stephen, rid()]);
+    expect(await t.count("proofs where id = $1", [proof])).toBe(0);
+    expect(await latest(project)).toMatchObject({ classification: "transitional", last_proof_id: proof });
+    expect(await inScope(project)).toEqual([UNIT]);
+    await t.rpc("record_coverage_unit", [project, UNIT, "transitional", "taken out by the approver", "{}", "eligible", A, rid()]);
+    expect(await latest(project)).toMatchObject({ classification: "transitional", last_proof_id: null });
+    expect(await inScope(project)).toEqual([]);
+  });
   // each writer of a unit version is known: a new one must say here if it is the approver's own choice
   it("only record_coverage_unit and record_proof write a version of a unit", async () => {
     const { rows } = await db.query<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prosrc ~* '(insert\\s+into|update|merge\\s+into)\\s+(public\\.)?coverage_units\\M' order by 1`);
