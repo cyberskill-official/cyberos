@@ -12292,7 +12292,9 @@ CREATE OR REPLACE FUNCTION public.note_lines(p_text text)
  SET search_path TO 'public'
 AS $function$
   -- one pass over the whole text for the white space, so a large record stays fast
-  with a as (select translate(p_text, E'\t\u000b\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000', repeat(' ', 22)) as v),
+  -- the characters that draw nothing are removed before each other step (noteText.ts UNSEEN); a text of ASCII only has none
+  with u as (select case when octet_length(p_text) = length(p_text) then p_text else regexp_replace(p_text, '[\u00AD\u034F\u061C\u115F-\u1160\u17B4-\u17B5\u180B-\u180F\u200B-\u200F\u2060-\u2065\u206A-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFFB\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0080-\U000E0FFF]', '', 'g') end as v),
+       a as (select translate(u.v, E'\t\u000b\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000', repeat(' ', 22)) as v from u),
        b as (select case when strpos(a.v, '  ') > 0 then regexp_replace(a.v, ' +', ' ', 'g') else a.v end as v from a),
        -- the marks > - * + # and 1. at the start of a line or of a cell
        l as (select btrim(x.v) as v from b cross join lateral string_to_table(b.v, E'\n') x(v)),

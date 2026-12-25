@@ -13,6 +13,7 @@
 // the text of two lines would read as one line.
 // No comment in the text turns a rule off (gitleaks's `gitleaks:allow` is not read here), as in the kit's scan.
 import RULES from "./noteSecretRules.json";
+import { withoutUnseen } from "./noteText";
 
 type Allow = { regexes?: string[]; stopwords?: string[] };
 type Rule = { id: string; regex: string; keywords: string[]; entropy?: number; secretGroup?: number; allow?: Allow[] };
@@ -107,10 +108,13 @@ function decoded({ text, line }: Layer): Layer | null {
   return withLineFeeds({ text: texts.join(""), line: Uint32Array.from(lines) });
 }
 
-/** Each secret that the rules find in the text, in the order of its lines. */
+/** Each secret that the rules find in the text, in the order of its lines. The rules read the text as written, and also without the
+ *  characters that draw nothing: one of them inside a key would hide the key. A finding in either form counts. */
 export function secretFlags(text: string): SecretFlag[] {
   const out = new Map<string, SecretFlag>();
-  let layer: Layer | null = layerOf(text);
-  for (let n = 0; layer && n <= DECODE_DEPTH; n++) { findIn(layer, out); layer = decoded(layer); }
+  for (const form of new Set([text, withoutUnseen(text)])) {
+    let layer: Layer | null = layerOf(form);
+    for (let n = 0; layer && n <= DECODE_DEPTH; n++) { findIn(layer, out); layer = decoded(layer); }
+  }
   return [...out.values()].sort((a, b) => a.from - b.from || a.to - b.to || (a.rule < b.rule ? -1 : 1));
 }

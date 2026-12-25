@@ -10,12 +10,13 @@ import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { rulesText } from "../../scripts/gitleaks-rules.mjs";
 import rules from "@/domain/noteSecretRules.json";
+import unseen from "../support/note_unseen_cases.json";
 import { InstallationConfigError, moduleOrigin } from "@/config/installation";
 import { releaseOfBuild } from "@/config/release";
 import { MODULES } from "@/domain/modules";
 import { secretFlags } from "@/domain/noteScan";
 import { ISSUE_ADDRESS_MAX, issueAddress, NOTE_STATES, noteModules, sentText, SENT_TEXT_MAX, type Note, type NotePreview, type NoteSend } from "@/domain/noteText";
-import { fieldsOf, flagWords, isComplete, NOTE_STATE_WORDS, NoteForm, NoteList, PreviewText, SentText, sendWords, tooManyWords } from "@/app/notes/NoteForms";
+import { fieldsOf, flagWords, isComplete, NOTE_STATE_WORDS, NoteForm, NoteList, PreviewText, SentText, sendWords, tooManyWords, unseenWords } from "@/app/notes/NoteForms";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -40,6 +41,13 @@ describe("the secret scan", () => {
   it("finds a key inside base64, hexadecimal and percent-encoded text", () => {
     for (const s of [Buffer.from(`key ${AWS} ok`).toString("base64"), Buffer.from(`key ${AWS} ok`).toString("hex"), [...`key ${AWS} ok`].map((c) => `%${c.charCodeAt(0).toString(16)}`).join("")])
       expect([s.slice(0, 12), ids(`x\nvalue ${s} y`)]).toEqual([s.slice(0, 12), expect.arrayContaining(["aws-access-token"])]);
+  });
+  it("finds a key that has a character that draws nothing inside it, and one that only the text as written has", () => {
+    const blocks = unseen.key_splits.map(({ character, at }) => { const l = PEM("BEGIN"); return `a\n${l.slice(0, at)}${String.fromCodePoint(parseInt(character.slice(2), 16))}${l.slice(at)}\n${"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo".repeat(2)}\n${PEM("END")}`; });
+    for (const [i, b] of blocks.entries()) expect([unseen.key_splits[i], secretFlags(b).filter((x) => x.rule === "private-key").map((x) => x.from)]).toEqual([unseen.key_splits[i], [2]]);
+    const encoded = Buffer.from(`key ${AWS} ok`).toString("base64"); expect(ids(`value ${encoded.slice(0, 5)}\u2060${encoded.slice(5)} y`)).toContain("aws-access-token");
+    expect(secretFlags(`one\ntwo \u200b${AWS} end`)).toEqual([{ from: 2, to: 2, rule: "aws-access-token" }]);   // one flag, not one for each form
+    expect(ids(`word\u200b${AWS}`)).toEqual(["aws-access-token"]);   // without the character, the key is a part of a longer word
   });
   it("gives no flag for ordinary text of a note", () => {
     expect(secretFlags("The button on /admin has no label.\nSee docs/guide/agent.md and commit 2833902c8.\nThe key of the map is not shown.")).toEqual([]);
@@ -124,7 +132,7 @@ const aNote = (o: Partial<Note> = {}): Note => ({ id: "n1", project_id: "p1", pr
   state: "written", content_sha256: "0".repeat(64), written_by: "u1", written_by_name: "Build agent", written_at: "2026-12-24T08:00:00Z", edited_by: null, edited_by_name: null, edited_at: null,
   sent_by: null, sent_by_name: null, sent_at: null, sent_channel: null, ...o });
 const aPreview = (o: Partial<NotePreview> = {}): NotePreview => ({ notes: [{ id: "n1", content_sha256: "0".repeat(64), state: "written" }], module: "sdd", module_version: "1.0", title: "T", text: "T\n\nbody <b>\n",
-  text_sha256: "1".repeat(64), flags: [], files_left_out: 0, ...o });
+  text_sha256: "1".repeat(64), flags: [], unseen: [], files_left_out: 0, ...o });
 
 describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
   it("each state has its words, and the list shows the server's state, the writer and the sender", () => {
@@ -142,6 +150,9 @@ describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
   });
   it("the preview shows the exact text and each flag, and no control that sets a flag aside", () => {
     const clean = html(createElement(PreviewText, { p: aPreview() })); expect(clean).toContain("T\n\nbody &lt;b&gt;\n"); expect(clean).toContain("Nothing is flagged");
+    expect(html(createElement(PreviewText, { p: aPreview() }))).not.toContain("data-note-unseen");
+    expect(html(createElement(PreviewText, { p: aPreview({ unseen: [{ character: "U+200D", count: 2 }, { character: "U+FE0F", count: 1 }] }) }))).toContain("they leave with it: U+200D (2 times), U+FE0F (1 time). An emoji");
+    expect(unseenWords(Array.from({ length: 12 }, (_, i) => ({ character: `U+E01${(i + 16).toString(16)}`, count: 1 })))).toMatch(/U\+E0119 \(1 time\), and others \(2 times\)\. An emoji/);
     const h = html(createElement(PreviewText, { p: aPreview({ files_left_out: 1, flags: [{ line: 3, code: "secret:aws-access-token", what: "The secret scan finds a possible secret." }, { line: 4, code: "project-content", what: "A project record or an attachment holds this line." }] }) }));
     expect(h).toContain("Line 3: The secret scan finds a possible secret. Rule: aws-access-token."); expect(h).toContain("Line 4: A project record");
     expect(h).toContain("nobody can ignore a flag"); expect(h).toContain("did not read 1 attachment"); expect(h).toContain("too large, not text, or not in the file storage"); expect(h).not.toMatch(/<button|<input|<a /);

@@ -41,7 +41,8 @@
 --                    R-60 accepts. The answer never names the project of a line.
 -- note_records       the kinds of record that the rule reads. A kind with fewer readers than the project's members gives only the rows
 --                    that the person who asks can read. tests/api/notes.test.ts names each other table and the reason to leave it out.
--- note_lines         the lines that the rule compares. White space becomes one space. The ends of the line are removed, and so are the
+-- note_lines         the lines that the rule compares. The characters that draw nothing are removed first, so that one of them in a
+--                    line hides no copy. White space becomes one space. The ends of the line are removed, and so are the
 --                    marks of a list, a quote or a heading at its start, because a person often pastes a line with such a mark.
 --                    A line shorter than 20 characters is left out: it is too common to show a copy. For a row of a Markdown table
 --                    each cell is a line too. src/domain/noteText.ts does the same for a stored file and for the note, tested equal.
@@ -493,7 +494,9 @@ grant execute on function record_object_lines(text, text[], boolean) to service_
 create function note_lines(p_text text) returns setof text
 language sql immutable set search_path = public as $$
   -- one pass over the whole text for the white space, so a large record stays fast
-  with a as (select translate(p_text, E'\t\u000b\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000', repeat(' ', 22)) as v),
+  -- the characters that draw nothing are removed before each other step (noteText.ts UNSEEN); a text of ASCII only has none
+  with u as (select case when octet_length(p_text) = length(p_text) then p_text else regexp_replace(p_text, '[\u00AD\u034F\u061C\u115F-\u1160\u17B4-\u17B5\u180B-\u180F\u200B-\u200F\u2060-\u2065\u206A-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFFB\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0080-\U000E0FFF]', '', 'g') end as v),
+       a as (select translate(u.v, E'\t\u000b\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000', repeat(' ', 22)) as v from u),
        b as (select case when strpos(a.v, '  ') > 0 then regexp_replace(a.v, ' +', ' ', 'g') else a.v end as v from a),
        -- the marks > - * + # and 1. at the start of a line or of a cell
        l as (select btrim(x.v) as v from b cross join lateral string_to_table(b.v, E'\n') x(v)),

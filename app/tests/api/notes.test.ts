@@ -20,8 +20,9 @@ import { GOD_NOT_A_RULE_CODES } from "@/domain/god";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
 import hidingCases from "../support/note_hiding_cases.json";
 import cases from "../support/note_line_cases.json";
+import unseenCases from "../support/note_unseen_cases.json";
 import { COMPARED_FILE_MAX, HIDDEN_LINE, previewNotes, sendNotes } from "@/domain/notes";
-import { comparedLines, flaggedWords, hidingCharacters, NOTE_LIMITS, NOTE_STATES, noteOfLine, previewText, sentText, SENT_TEXT_MAX, type NotePreview } from "@/domain/noteText";
+import { comparedLines, flaggedWords, hidingCharacters, NOTE_LIMITS, NOTE_STATES, noteOfLine, previewText, sentText, SENT_TEXT_MAX, unseenCharacters, withoutUnseen, type NotePreview } from "@/domain/noteText";
 vi.mock("@/db/server", () => serverMock());
 import { GET as list, POST as write } from "@/app/api/v1/notes/route";
 import { GET as one, PUT as edit } from "@/app/api/v1/notes/[noteId]/route";
@@ -104,6 +105,22 @@ describe("the declaration equals the database (DEC-248 clause 1)", () => {
     expect(cases.length).toBeGreaterThan(50);
     for (const c of cases) expect([c.name, comparedLines(c.text), (await q<{ l: string }>(`select l from note_lines($1) l`, [c.text])).map((x) => x.l).sort()]).toEqual([c.name, c.lines, [...c.lines].sort()]);
   });
+  it("the application and note_lines remove the same characters that draw nothing: each one of the shared list, and no other", async () => {
+    const listed = new Set(unseenCases.ranges.flatMap(([from, to]) => { const a = parseInt(from, 16); return Array.from({ length: parseInt(to, 16) - a + 1 }, (_, i) => a + i); }));
+    // each character but the halves of a two-part character: the application, by itself and in the text
+    const all = Array.from({ length: 0x10ffff }, (_, i) => i + 1).filter((i) => i < 0xd800 || i > 0xdfff);
+    expect(all.filter((i) => withoutUnseen(`a${String.fromCodePoint(i)}b`) === "ab")).toEqual([...listed]);
+    // the database: a line for each character, with its number, and an end that is "ab" only when the character is removed
+    const db = await q<{ i: number }>(`select substr(l, 1, 7)::int as i from (select i / 20000 as part, string_agg(lpad(i::text, 7, '0') || ' the synthetic text a' || chr(i) || 'b', E'\n') as v
+      from generate_series(1, 1114111) i where i not between 55296 and 57343 group by 1) t cross join lateral note_lines(t.v) l where l ~ '^[0-9]{7} the synthetic text ab$' order by 1`);
+    expect(db.map((x) => x.i)).toEqual([...listed]);
+    expect([...listed].filter((i) => hidingCharacters(String.fromCodePoint(i)).length > 0)).toEqual([]);   // no character is in both lists
+    for (const c of unseenCases.cases) {
+      expect([c.name, withoutUnseen(c.text), unseenCharacters(c.text).map((x) => [x.character, x.count])]).toEqual([c.name, c.without, c.counts]);
+      const pad = "the synthetic text "; const line = `${pad}${c.text}${pad}`.replaceAll("\n", " ");
+      expect([c.name, (await q<{ l: string }>(`select l from note_lines($1) l`, [line])).map((x) => x.l)]).toEqual([c.name, comparedLines(line.replace(c.text.replaceAll("\n", " "), c.without.replaceAll("\n", " ")))]);
+    }
+  }, 120_000);
 });
 
 describe("who writes and who reads (REQ-NOTE-01)", () => {
@@ -522,6 +539,20 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
     expect(codes(p.body)).toEqual([`${line}:hiding-character`]); expect(p.body.text).toContain("A short one [U+001B][8mthat a terminal conceals[U+001B][28m and more"); expect(hidingCharacters(p.body.text.replaceAll("\n", ""))).toEqual([]);
     expect((await sendAs(writer, [n.id], p.body.text_sha256)).body.reason).toBe("core:note_flagged");
     const e = await editAs(writer, n.id, (await oneAs(writer, n.id)).body.content_sha256); expect([e.status, codes((await previewAs(writer, n.id)).body)]).toEqual([200, []]);
+  });
+  it("a character that draws nothing, inside a key or a project line, hides nothing from the rules; elsewhere it is counted and sent", async () => {
+    const key = ["AK", "IA", "Q7M2X5RT3VNPK6WZ"].join(""); const split = `${key.slice(0, 9)}\u200b${key.slice(9)}`;
+    const k = await note(writer, { evidence: `The key ${split} is in the log.` }); const p = await previewAs(writer, k.id);
+    expect(codes(p.body).filter((c) => c.endsWith("secret:aws-access-token"))).toHaveLength(1); expect(p.body.text).toContain(HIDDEN_LINE); expect(p.body.text).not.toContain("Q7M2X");
+    expect((await sendAs(writer, [k.id], p.body.text_sha256)).body.reason).toBe("core:note_flagged");
+    // the character is in the note, in the record or in the stored file
+    const a = `A line of a record ${randomUUID()}`; const b = `A line of a record ${randomUUID()}`; const inside = (l: string) => `${l.slice(0, 6)}\u00ad\ufeff${l.slice(6)}`;
+    await conversation(project, a); await conversation(project, inside(b));
+    for (const problem of [inside(a), b]) expect([problem, codes((await previewAs(writer, (await note(writer, { problem })).id)).body).map((c) => c.split(":")[1])]).toEqual([problem, ["project-content"]]);
+    // ordinary text keeps them: the send gives the bytes that the person wrote
+    const said = "A family \u{1F468}\u200d\u{1F469}\u200d\u{1F467} and \u2764\ufe0f"; const n = await note(writer, { problem: said }); const o = await previewAs(writer, n.id);
+    expect([o.body.flags, o.body.unseen]).toEqual([[], [{ character: "U+200D", count: 2 }, { character: "U+FE0F", count: 1 }]]);
+    const s = await sendAs(writer, [n.id], o.body.text_sha256); expect([s.status, s.body.text.includes(said)]).toEqual([200, true]);
   });
   it("a sent note that gets a flag later: the refusal says that a new note is the way out, not an edit", async () => {
     const line = `A line that a record holds later ${randomUUID()}`; const n = await note(writer, { problem: line }); const p = await previewAs(writer, n.id); const id = randomUUID();

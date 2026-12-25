@@ -14,7 +14,7 @@ import { currentChannel } from "@/db/channel";
 import { DomainError, fromPostgres, SERVICE_CODES, serviceRefusal } from "./errors";
 import { GOD_NOT_A_RULE_CODES } from "./god";
 import { secretFlags } from "./noteScan";
-import { comparedLines, flaggedWords, hidingCharacters, issueAddress, noteOfLine, previewText, sentText, SENT_TEXT_MAX, withoutHiding, type Note, type NoteBrief, type NoteFlag, type NotePreview, type NotesInstallation, type NotesView,
+import { comparedLines, flaggedWords, hidingCharacters, issueAddress, noteOfLine, previewText, sentText, SENT_TEXT_MAX, unseenCharacters, withoutHiding, type Note, type NoteBrief, type NoteFlag, type NotePreview, type NotesInstallation, type NotesView,
   type NoteSend } from "./noteText";
 import { replayed } from "./projections";
 import { EVIDENCE_BUCKET, logStorageError, storageUnavailable } from "./readpaths";
@@ -132,7 +132,7 @@ async function check(db: SupabaseClient, a: { noteIds: string[]; actorId: string
   const hidden = new Set(secrets.flatMap((s) => Array.from({ length: s.to - s.from + 1 }, (_, i) => s.from + i)));
   const shown = flags.length === 0 ? text : `${lines.map((l, i) => (hidden.has(i + 1) ? HIDDEN_LINE : withoutHiding(l))).join("\n")}\n`;
   return { notes, preview: { notes: notes.map((n) => ({ id: n.id, content_sha256: n.content_sha256, state: n.state })), module, module_version,
-    title: hidden.has(1) ? HIDDEN_LINE : withoutHiding(said.title), text: shown, text_sha256: sha256(text), flags, files_left_out: Number(content.files_left_out) + lost } };
+    title: hidden.has(1) ? HIDDEN_LINE : withoutHiding(said.title), text: shown, text_sha256: sha256(text), flags, unseen: unseenCharacters(text), files_left_out: Number(content.files_left_out) + lost } };
 }
 /** What the preview shows in the place of a line that the secret scan flags. */
 export const HIDDEN_LINE = "[this line is hidden: the secret scan flags it]";

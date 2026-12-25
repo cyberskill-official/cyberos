@@ -1,7 +1,8 @@
 // The preview of one note, or of one batch of one module and version (spec REQ-NOTE-02, AC-NOTE-01; T-NOTE01-01). Security-sensitive.
 // GET /api/v1/notes/preview?notes=<id>[,<id> ...]: 200 {notes, module, module_version, title, text, text_sha256, flags,
-// files_left_out}. `text` is exactly the text that a send gives. A line that the secret scan flags is hidden in it. Nothing leaves
-// the installation, and nothing is marked.
+// unseen, files_left_out}. `text` is exactly the text that a send gives. A line that the secret scan flags is hidden in it.
+// `unseen` counts the characters that draw nothing and leave with the text: the two rules read the text without them. Nothing leaves the
+// installation, and nothing is marked.
 // - 404 when the actor does not read each note. 422 `core:input_shape` for notes of two modules or versions, or a text that is too long.
 // - 503 `core:storage_unavailable` when the file storage does not answer. A file that the storage does not have is counted in
 //   files_left_out.

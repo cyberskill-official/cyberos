@@ -82,6 +82,14 @@ function NoteEdit({ note, modules, done }: { note: Note; modules: ModuleName[]; 
 /** What a flag says: the line, and why it stops the send. */
 export const flagWords = (f: NoteFlag): string => `Line ${f.line}: ${f.what}${f.code.startsWith("secret:") ? ` Rule: ${f.code.slice("secret:".length)}.` : ""}`;
 
+/** What the preview says about the characters that draw nothing. They stop no send: an emoji and the text of some languages need them. A
+ *  text can hold hundreds of different ones, so the first ten stand by name. */
+export function unseenWords(u: NotePreview["unseen"]): string {
+  const times = (n: number) => (n === 1 ? "1 time" : `${n} times`);
+  const more = u.slice(10).reduce((n, x) => n + x.count, 0);
+  return `The text has characters that draw nothing on a screen, and they leave with it: ${u.slice(0, 10).map((x) => `${x.character} (${times(x.count)})`).join(", ")}${more > 0 ? `, and others (${times(more)})` : ""}. An emoji and the text of some languages need them. If you do not expect them, write the text of the note again.`;
+}
+
 /** The preview: exactly the text that a send gives, with each flag. */
 export function PreviewText({ p }: { p: NotePreview }) {
   return (
@@ -89,6 +97,7 @@ export function PreviewText({ p }: { p: NotePreview }) {
       <p>{p.flags.length === 0 ? "This is exactly the text that leaves when you send. Nothing is flagged."
         : `Nothing is sent while a line is flagged, and nobody can ignore a flag. ${flaggedWords(p.notes.map((n) => n.state))}`}</p>
       {p.flags.length > 0 ? <ul data-note-flags>{p.flags.map((f, i) => <li key={i} data-note-flag={f.code}>{flagWords(f)}</li>)}</ul> : null}
+      {p.unseen.length > 0 ? <p data-note-unseen>{unseenWords(p.unseen)}</p> : null}
       {p.files_left_out > 0 ? <p>The check for project content did not read {p.files_left_out === 1 ? "1 attachment" : `${p.files_left_out} attachments`} that
         {p.files_left_out === 1 ? " is" : " are"} too large, not text, or not in the file storage. Read the text with care.</p> : null}
       <pre aria-label="The exact text">{p.text}</pre>

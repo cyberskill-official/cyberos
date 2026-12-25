@@ -36,9 +36,11 @@ export const VERSION_UNKNOWN = "unknown";
  *  that can hide text. */
 export type NoteFlag = { line: number; code: `secret:${string}` | "project-content" | "hiding-character"; what: string };
 /** The preview. `text` is exactly the text that a send gives, when `flags` is empty. When the secret scan flags a line, `text` shows
- *  a mark in its place, so no secret goes to another screen or log. A character that can hide text is shown by its name. A send names `text_sha256`, the digest of the text itself. */
+ *  a mark in its place, so no secret goes to another screen or log. A character that can hide text is shown by its name. `unseen` counts the permitted
+ *  characters that draw nothing: the person learns that they leave with the text, and they stop no send. A send names `text_sha256`, the
+ *  digest of the text itself. */
 export type NotePreview = { notes: { id: string; content_sha256: string; state: NoteState }[]; module: string; module_version: string; title: string; text: string;
-  text_sha256: string; flags: NoteFlag[]; files_left_out: number };
+  text_sha256: string; flags: NoteFlag[]; unseen: { character: string; count: number }[]; files_left_out: number };
 /** The answer of a send. `issue_url` is null when the installation names no origin, or when the address is too long. `no_issue` then says
  *  which, and the export file holds the text. */
 export type NoteSend = { status: "sent" | "unchanged"; notes: Pick<Note, "id" | "state" | "sent_at" | "sent_by_name" | "sent_channel">[]; title: string; text: string;
@@ -54,6 +56,23 @@ const codePoint = (c: string) => `U+${c.codePointAt(0)!.toString(16).toUpperCase
 export const hidingCharacters = (text: string): string[] => [...new Set([...text].filter(hides).map(codePoint))];
 /** The text with each of these characters shown by its name, so that the preview hides nothing. */
 export const withoutHiding = (text: string): string => [...text].map((c) => (hides(c) ? `[${codePoint(c)}]` : c)).join("");
+
+/** The permitted characters that draw nothing: the default-ignorable characters of Unicode that HIDING does not have, and the annotation
+ *  characters. An emoji and the text of some languages need them, so a note can hold them and the sent text keeps them. The ranges are
+ *  written here, because JavaScript, SQL and Python can have different versions of Unicode (note_lines, tested equal; the kit's
+ *  sdd_note.py has the same, note_unseen_cases.json). U+2028 and U+2029 are white space (SPACES). */
+const UNSEEN: readonly (readonly [number, number])[] = [[0xad, 0xad], [0x34f, 0x34f], [0x61c, 0x61c], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180f], [0x200b, 0x200f],
+  [0x2060, 0x2065], [0x206a, 0x206f], [0x3164, 0x3164], [0xfe00, 0xfe0f], [0xfeff, 0xfeff], [0xffa0, 0xffa0], [0xfff0, 0xfffb], [0x1bca0, 0x1bca3], [0x1d173, 0x1d17a], [0xe0080, 0xe0fff]];
+const UNSEEN_CLASS = new RegExp(`[${UNSEEN.map(([from, to]) => `\\u{${from.toString(16)}}-\\u{${to.toString(16)}}`).join("")}]`, "gu");
+/** The text as the two rules read it: without these characters, so that one of them in a key or in a line hides nothing from a rule. No
+ *  end of a line is one of them, so each line keeps its number. */
+export const withoutUnseen = (text: string): string => text.replace(UNSEEN_CLASS, "");
+/** Each of these characters in a text by its name, with its count: the highest count first, then the order of the text. */
+export function unseenCharacters(text: string): { character: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const c of text.match(UNSEEN_CLASS) ?? []) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return [...counts].map(([c, count]) => ({ character: codePoint(c), count })).sort((a, b) => b.count - a.count);
+}
 
 /** What the person does about a flag. A note that was sent does not change, so its way out is a new note (DEC-248 clause 4). The page
  *  and the refusal of the send give the same words. */
@@ -93,12 +112,12 @@ export function noteOfLine(notes: readonly Said[]): (number | null)[] {
 const SPACES = /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g;   // the class of note_lines, tested equal
 /** A person often pastes a line with the mark of a list, a quote or a heading, so the marks at the start are removed. */
 const MARKS = /^(?:> ?|(?:[-*+]|#{1,6}|[0-9]{1,3}[.)]) )+/;
-/** A line as the project-content rule compares it: white space is one space, and the ends and the marks at the start are removed. */
+/** A line as the project-content rule compares it, after withoutUnseen: white space is one space, and the ends and the marks at the start are removed. */
 const comparedLine = (line: string): string => line.replace(SPACES, " ").replace(/^ | $/g, "").replace(MARKS, "");
 /** The lines of a text that the rule compares, as note_lines gives them: each line, and each cell of a Markdown table row, that is
- *  not too short. */
+ *  not too short. The characters that draw nothing are removed first. */
 export function comparedLines(text: string): string[] {
-  return text.split("\n").flatMap((l) => [l, ...(/^\s*\|/.test(l) ? l.split(/(?<!\\)\|/).map((c) => c.replaceAll("\\|", "|")) : [])])
+  return withoutUnseen(text).split("\n").flatMap((l) => [l, ...(/^\s*\|/.test(l) ? l.split(/(?<!\\)\|/).map((c) => c.replaceAll("\\|", "|")) : [])])
     .map(comparedLine).filter((l) => [...l].length >= COMPARED_LINE_MIN);
 }
 
