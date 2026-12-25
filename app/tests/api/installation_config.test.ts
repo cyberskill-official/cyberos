@@ -174,6 +174,10 @@ describe("sign-in sends the configured domain and has no default (T-DIST01-01)",
       expect(body.error).toBe("CONFIGURATION");
       expect(body.message).toContain(ENV.signInDomain);
       expect(auth.calls).toEqual([]);
+      // a browser that follows the sign-in link gets the page, not JSON (state audit of 0e6c5f76d, L-1)
+      const page = await signin(new Request("https://sdd.example.org/auth/signin", { headers: { accept: "text/html,application/xhtml+xml" } }));
+      expect([page.status, page.headers.get("content-type")]).toEqual([503, "text/html; charset=utf-8"]);
+      expect(await page.text()).toContain(`Sign-in is not configured yet: ${ENV.signInDomain} is ${v ? "malformed" : "not set"}`);
     }
   });
 });

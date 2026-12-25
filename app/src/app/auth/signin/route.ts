@@ -10,10 +10,11 @@ import { NextResponse } from "next/server";
 import { authClient, parseCookieHeader, sessionCookieOptions } from "@/db/server";
 import { CONNECT_RETURN_COOKIE, CONNECT_RETURN_SECONDS, connectReturnPath } from "@/domain/connectReturn";
 import { InstallationConfigError, signInDomain } from "@/config/installation";
+import { notConfigured } from "@/security/notConfigured";
 export async function GET(req: Request) {
   let hd: string;
   try { hd = signInDomain(); } catch (e) {
-    if (e instanceof InstallationConfigError) return NextResponse.json({ error: "CONFIGURATION", message: `sign-in is not configured: ${e.message}` }, { status: 503 });
+    if (e instanceof InstallationConfigError) return notConfigured(req, e, "sign-in");   // a page for a browser that follows the link
     throw e;
   }
   const { supabase, origin, withCookies } = authClient(req);
