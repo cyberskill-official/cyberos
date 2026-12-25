@@ -1,6 +1,6 @@
 -- CyberOS SDD - schema v0, part 245: the update check (T-ENT01-04, revision v0.44; spec section 29 REQ-UPD-01, REQ-UPD-03, AC-UPD-01; section 27
 -- REQ-CH-06; ADR-018 point 7; ADR-009 point 5; ADR-017 point 4; plan section 6 rows UPD-01 and CH-01; DEC-248 clauses 1 to 4). It
--- depends on 0175 and 0244. The number is provisional: it is taken as the next free one at merge. Security-sensitive (access rules):
+-- depends on 0175 and 0254. The number is provisional: it is taken as the next free one at merge. Security-sensitive (access rules):
 -- reviewed at high effort.
 --
 -- switch   update_check_switches keeps the switch of the organization owner as history: append-only and immutable, as
@@ -144,7 +144,7 @@ begin
     ('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)', $a$'set_entitlement_fetch', $a$,
      $a$'set_entitlement_fetch', 'set_update_check', $a$)) x(fn, old, new) loop
     v_def := pg_get_functiondef(p.fn::regprocedure);
-    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0245: anchor not found exactly once in %', p.fn; end if;
+    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0255: anchor not found exactly once in %', p.fn; end if;
     execute replace(v_def, p.old, p.new);
   end loop;
 end $patch$;

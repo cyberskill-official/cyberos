@@ -484,7 +484,7 @@ const CASES: Case[] = [
 /** Functions made after migration 0237 that look for the stored answer again directly after their first lock. */
 const LATER: Case[] = [
   ["turn_notices_off", async () => ["turn_notices_off", { p_actor: await F.person(), ...F.id() }]],   // migration 0238, T-STATE02-05
-  ["set_update_check", async () => ["set_update_check", await F.updateSwitch()]],   // migration 0245, T-ENT01-04
+  ["set_update_check", async () => ["set_update_check", await F.updateSwitch()]],   // migration 0255, T-ENT01-04
 ];
 /** Exceptions of the source test whose own effect changes a state that they read again after the wait, and set_entitlement_fetch. Their
  *  second copy gets no refusal of that state: it comes to the insert of its stored answer, and the application says that the request runs. */

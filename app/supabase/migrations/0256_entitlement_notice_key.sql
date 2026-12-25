@@ -1,10 +1,10 @@
 -- CyberOS SDD - schema v0, part 246: no 30-day notice for a file that entitles nothing (T-ENT01-05, the audit of SDD-ENT-01, EN-8; spec
--- section 29 REQ-ENT-04, AC-ENT-01; DEC-248 clause 4). It depends on 0244. The number is provisional: it is taken as the next free one
+-- section 29 REQ-ENT-04, AC-ENT-01; DEC-248 clause 4). It depends on 0254. The number is provisional: it is taken as the next free one
 -- at merge. Security-sensitive (access rules): reviewed at high effort.
 --
 -- The change: entitlement_ending_soon() answers false when the current file is not signed with this release's key. Such a file entitles
 -- nothing, so each module is off already. Before, the Modules tab and the email said that the modules turn off at the end of the file.
--- The rest of the body is that of 0244. No table and no row changes. Rollback: a later part gives the body of 0244 again.
+-- The rest of the body is that of 0254. No table and no row changes. Rollback: a later part gives the body of 0254 again.
 
 create or replace function entitlement_ending_soon() returns boolean
 language plpgsql stable security definer set search_path = public as $$

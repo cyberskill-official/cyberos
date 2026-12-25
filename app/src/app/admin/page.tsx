@@ -59,7 +59,7 @@ const outcomes = (i: RecoveryImport): string => OUTCOMES.flatMap(([group, names]
   const n = i[group] as Record<string, number>; const said = names.filter(([k]) => n[k] > 0).map(([k, w]) => `${n[k]} ${w}`);
   return said.length ? [`${group}: ${said.join(", ")}`] : [];
 }).join("; ") || "nothing kept, held or missing";
-/** The export after the end (projects_for_final_export, migration 0258; T-ENT01-06). */
+/** The export after the end (projects_for_final_export, migration 0265; T-ENT01-06). */
 type FinalExport = { open: boolean; projects: Array<{ project_id: string; name: string; last_exported_at: string | null }> };
 /** The Entitlement panel's read (entitlement_view, migration 0175; T-ENT01-03): every value is the server's. A module's own state and
  *  reason come from moduleStatesNow. */
