@@ -107,8 +107,9 @@ class Read(unittest.TestCase):
         self.assertEqual(s["repositories"], {".github": "private", "alerts": "private", "app": "private", "site": "public"})
         self.assertEqual(s["read_at"], "2026-12-13T12:00:00Z")
         r = s["rulesets"]["org:101"]
-        self.assertEqual(set(r), {*oa.RULESET_FIELDS, "updated_at", "page"})   # no node ids or current_user_can_bypass
-        self.assertEqual((r["updated_at"], r["page"]), ("2026-12-01T00:00:00Z", "https://github.com/orgs/example-org/rulesets/101"))
+        self.assertEqual(set(r), {*oa.RULESET_FIELDS, "updated_at", "page", "repositories"})   # no node ids or current_user_can_bypass
+        self.assertEqual((r["updated_at"], r["page"]), ("2026-12-01T00:00:00Z", "https://github.com/example-org/.github/rules/101"))
+        self.assertEqual({k: v["repositories"] for k, v in s["rulesets"].items()}, {"org:101": [".github", "alerts", "app", "site"], ".github:201": [".github"], "site:301": ["site"]})
         self.assertEqual(oa.check_read(json.loads(json.dumps(s)), ORG.upper()), s)   # the org name: case ignored
 
     def test_a_bypass_list_that_the_token_cannot_see_is_not_an_empty_one(self):
@@ -165,7 +166,7 @@ class Read(unittest.TestCase):
 
     def test_a_last_read_of_another_kind_fails_closed(self):
         s = oa.read_org(FakeApi(recorded("read-1")), ORG)
-        for bad in ({**s, "org": "other-org"}, {**s, "version": 1}, {**s, "owners": "x"}, {**s, "rulesets": {"k": 1}}, [], None):
+        for bad in ({**s, "org": "other-org"}, {**s, "version": 2}, {**s, "rulesets": {"k": {}}}, {**s, "rulesets": {"k": {"repositories": [1]}}}, {**s, "owners": "x"}, {**s, "rulesets": {"k": 1}}, [], None):
             with self.subTest(bad=str(bad)[:40]), self.assertRaises(oa.ReadError):
                 oa.check_read(bad, ORG)
 
@@ -191,12 +192,45 @@ class Compare(unittest.TestCase):
         [(code, title, detail)] = [f for f in oa.compare(self.one, self.two) if f[0] == "ruleset-hidden-change"]
         self.assertEqual(title, "org alert [ruleset-hidden-change]: ruleset .github:201 protect-dotgithub-main")
         for text in ("The ruleset `.github:201` changed at `2026-12-12T09:00:00Z`", "in a part that this token cannot see, for example who may bypass it",
-                     "Look at the page of the ruleset: `https://github.com/repos/example-org/.github/rulesets/201`"):
+                     "Look at the page of the ruleset: `https://github.com/example-org/.github/rules/201`", "or changed it and changed it back"):
             self.assertIn(text, detail)
         two = json.loads(json.dumps(self.two)); two["rulesets"][".github:201"]["page"] = ""
         self.assertIn("Look at the page of the ruleset.", next(d for c, _, d in oa.compare(self.one, two) if c == "ruleset-hidden-change"))
         two["rulesets"][".github:201"]["bypass_actors"] = []; self.one["rulesets"][".github:201"]["bypass_actors"] = []   # a list that is visible and equal
         self.assertNotIn("for example who may bypass it", next(d for c, _, d in oa.compare(self.one, two) if c == "ruleset-hidden-change"))
+
+    def coverage(self, repositories, updated_at="2026-12-01T00:00:00Z", gone=()):
+        """The issues of a second read where the organization ruleset 101 shows only on `repositories`."""
+        a = recorded("read-1")
+        repos = f"orgs/{ORG}/repos?type=all&per_page=100"; a[repos] = [r for r in a[repos] if r["name"] not in gone]
+        for n in [r["name"] for r in a[repos]]:
+            p = f"repos/{ORG}/{n}/rulesets"; a[p + "/101?includes_parents=true"]["updated_at"] = updated_at
+            if n not in repositories: a[p + "?includes_parents=true&per_page=100"] = [r for r in a[p + "?includes_parents=true&per_page=100"] if r["id"] != 101]
+        two = oa.read_org(FakeApi(a), ORG); self.assertEqual(two["rulesets"]["org:101"]["repositories"], list(repositories))
+        return oa.compare(self.one, two), oa.compare(two, self.one)
+
+    def test_a_ruleset_that_leaves_repositories_with_no_new_time(self):   # a changed property of a repository can do this
+        [(code, title, detail)], [(back, _, again)] = self.coverage(["app"])
+        self.assertEqual((code, back, title), ("ruleset-changed", "ruleset-changed", "org alert [ruleset-changed]: ruleset org:101 baseline-default-branch"))
+        self.assertIn("The ruleset `org:101` changed in the repositories that it covers.", detail)
+        self.assertIn("It does not cover these repositories now. The last read showed it on them:\n\n```text\n.github\nalerts\nsite\n```", detail)
+        self.assertIn("It covers these repositories now. The last read did not show it on them:\n\n```text\n.github\nalerts\nsite\n```", again)
+        self.assertNotIn("cannot see who may bypass", detail)   # no new time, so nothing hidden to look for
+
+    def test_an_edit_that_takes_a_ruleset_off_one_repository(self):
+        [(code, _, detail)], _ = self.coverage([".github", "alerts", "app"], "2026-12-12T09:00:00Z")
+        self.assertEqual(code, "ruleset-changed"); self.assertIn("```text\nsite\n```", detail)
+        self.assertIn("The token cannot see who may bypass it. That list can have a change too.", detail)
+
+    def test_a_repository_that_is_new_or_gone_makes_no_issue_of_a_ruleset(self):
+        gone, new = self.coverage([".github", "alerts", "app"], gone=["site"])
+        self.assertEqual([c for c, _, _ in gone], ["ruleset-removed", "repository-removed"])   # its own ruleset 301, not 101
+        self.assertEqual([c for c, _, _ in new], ["ruleset-added", "repository-added"])
+
+    def test_a_ruleset_that_is_disabled_and_still_in_the_list(self):
+        two = json.loads(json.dumps(self.one)); two["rulesets"]["org:101"]["enforcement"] = "disabled"
+        [(code, _, detail)] = oa.compare(self.one, two)
+        self.assertEqual(code, "ruleset-changed"); self.assertIn("changed in `enforcement`", detail); self.assertIn("```text\ndisabled\n```", detail)
 
     def test_no_change_no_issue(self):
         self.assertEqual(oa.compare(self.one, oa.read_org(FakeApi(recorded("read-1")), ORG, NOW)), [])
@@ -218,7 +252,7 @@ class Compare(unittest.TestCase):
             self.assertIn(text, detail)
         self.assertIn("Check that no repository and no member is missing", detail)
         for text in ("who may bypass it: not visible with this token", "The token cannot see who may bypass a ruleset",
-                     "A ruleset that is not active, or that applies to no repository of this list, is not in it"):
+                     "A ruleset that is not active may not be in it. A ruleset that applies to no repository of this list is not in it."):
             self.assertIn(text, detail)
 
     def test_names_cannot_break_out_or_mention(self):
@@ -235,8 +269,12 @@ class Compare(unittest.TestCase):
         big = [{"type": "x" * 50000}]
         for f in ("rules", "conditions", "bypass_actors", "target", "source"):
             two["rulesets"]["org:101"][f] = big
-        [(_, _, detail)] = [f for f in oa.compare(self.one, two) if f[0] == "ruleset-changed"]
-        self.assertLess(len(oa.body(["zintaen"], detail, "x", "y")), 65536)
+        one = json.loads(json.dumps(self.one)); names = [f"{i:03}" + "n" * 90 for i in range(900)]
+        for s in (one, two): s["repositories"].update({n: "private" for n in names})
+        one["rulesets"]["org:101"]["repositories"] = names
+        for f in ("rules", "conditions", "bypass_actors", "target", "source"): one["rulesets"]["org:101"][f] = [{"type": "y" * 50000}]
+        [(_, _, detail)] = [f for f in oa.compare(one, two) if f[0] == "ruleset-changed"]
+        self.assertLessEqual(len(detail), oa.MAX_BODY); self.assertLess(len(oa.body(["zintaen"], detail, "x", "y")), 65536)
         self.assertLess(len(oa.body(["zintaen"], "y" * 100000, "x", "y")), 65536)
 
 

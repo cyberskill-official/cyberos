@@ -1,5 +1,5 @@
 {
- "about": "A recorded read of a made-up organization, in the shape of the GitHub REST answers (each list holds every page). The rulesets are as a token with read rights only gets them: with no bypass_actors. No real account, repository or token. test_org_alert.py replays it. The second read changes eight things.",
+ "about": "A recorded read of a made-up organization, in the shape of the GitHub REST answers (each list holds every page). The rulesets are as a token with read rights only gets them: with no bypass_actors, and with conditions that do not name the repositories. No real account, repository or token. test_org_alert.py replays it. The second read changes eight things.",
  "answers": {
   "orgs/example-org/members?role=admin&per_page=100": [
    {
@@ -122,7 +122,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/101"
+      "href": "https://github.com/example-org/.github/rules/101"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -141,7 +141,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/102"
+      "href": "https://github.com/example-org/.github/rules/102"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -160,7 +160,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/repos/example-org/.github/rulesets/201"
+      "href": "https://github.com/example-org/.github/rules/201"
      },
      "self": {
       "href": "https://api.github.com/repos/example-org/.github/rulesets/201"
@@ -180,7 +180,7 @@
   "repos/example-org/.github/rulesets/101?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/101"
+     "href": "https://github.com/example-org/.github/rules/101"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -192,13 +192,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
@@ -230,7 +223,7 @@
   "repos/example-org/.github/rulesets/102?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/102"
+     "href": "https://github.com/example-org/.github/rules/102"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -242,13 +235,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
@@ -273,7 +259,7 @@
   "repos/example-org/.github/rulesets/201?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/repos/example-org/.github/rulesets/201"
+     "href": "https://github.com/example-org/.github/rules/201"
     },
     "self": {
      "href": "https://api.github.com/repos/example-org/.github/rulesets/201"
@@ -317,7 +303,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/101"
+      "href": "https://github.com/example-org/alerts/rules/101"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -336,7 +322,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/102"
+      "href": "https://github.com/example-org/alerts/rules/102"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -356,7 +342,7 @@
   "repos/example-org/alerts/rulesets/101?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/101"
+     "href": "https://github.com/example-org/alerts/rules/101"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -368,13 +354,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
@@ -406,7 +385,7 @@
   "repos/example-org/alerts/rulesets/102?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/102"
+     "href": "https://github.com/example-org/alerts/rules/102"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -418,13 +397,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
@@ -450,7 +422,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/101"
+      "href": "https://github.com/example-org/app/rules/101"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -469,7 +441,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/102"
+      "href": "https://github.com/example-org/app/rules/102"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -489,7 +461,7 @@
   "repos/example-org/app/rulesets/101?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/101"
+     "href": "https://github.com/example-org/app/rules/101"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -501,13 +473,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
@@ -539,7 +504,7 @@
   "repos/example-org/app/rulesets/102?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/102"
+     "href": "https://github.com/example-org/app/rules/102"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -551,13 +516,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
@@ -583,7 +541,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/101"
+      "href": "https://github.com/example-org/site/rules/101"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -602,7 +560,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/102"
+      "href": "https://github.com/example-org/site/rules/102"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -622,7 +580,7 @@
   "repos/example-org/site/rulesets/101?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/101"
+     "href": "https://github.com/example-org/site/rules/101"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -634,13 +592,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
@@ -672,7 +623,7 @@
   "repos/example-org/site/rulesets/102?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/102"
+     "href": "https://github.com/example-org/site/rules/102"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -684,13 +635,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
@@ -716,7 +660,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/101"
+      "href": "https://github.com/example-org/tools/rules/101"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -735,7 +679,7 @@
    {
     "_links": {
      "html": {
-      "href": "https://github.com/orgs/example-org/rulesets/102"
+      "href": "https://github.com/example-org/tools/rules/102"
      },
      "self": {
       "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -755,7 +699,7 @@
   "repos/example-org/tools/rulesets/101?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/101"
+     "href": "https://github.com/example-org/tools/rules/101"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/101"
@@ -767,13 +711,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
@@ -805,7 +742,7 @@
   "repos/example-org/tools/rulesets/102?includes_parents=true": {
    "_links": {
     "html": {
-     "href": "https://github.com/orgs/example-org/rulesets/102"
+     "href": "https://github.com/example-org/tools/rules/102"
     },
     "self": {
      "href": "https://api.github.com/orgs/example-org/rulesets/102"
@@ -817,13 +754,6 @@
      "include": [
       "~DEFAULT_BRANCH"
      ]
-    },
-    "repository_name": {
-     "exclude": [],
-     "include": [
-      "~ALL"
-     ],
-     "protected": true
     }
    },
    "created_at": "2026-11-01T00:00:00Z",
