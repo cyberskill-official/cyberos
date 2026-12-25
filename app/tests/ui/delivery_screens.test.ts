@@ -120,6 +120,30 @@ describe("delivery and submit screens (PGlite)", () => {
     expect(primaries(await page())).toEqual([]);   // nothing left for the evidence reviewer
   });
 
+  // L-A review M-1: the id of a criterion is free text, so it can have a space or hold the words of a blocker
+  it("a criterion whose id has a space, or the words of a blocker, is offered as the next assessment", async () => {
+    await state.db!.exec("begin");
+    try {
+      const ids = ["AC 1", "contributor not yet assessed"];
+      const p2 = (await q("create_package", [state.project, "Spaced ids", U.demo, rid()])).package_id;
+      const r2 = await q("create_revision", [p2, null, JSON.stringify({ ...JSON.parse(content), criteria: ids.map((id) => ({ id, text: "renders", check: "smoke" })), tasks: [{ id: "T-1", title: "t", criteria: ids }] }), U.demo, rid()]);
+      await q("declare_contribution", [r2.revision_id, U.demo, "authored", null, U.demo, rid()]);
+      await q("mark_ready", [r2.revision_id, r2.content_sha256, U.demo, rid()]);
+      await q("gate1_approve", [r2.revision_id, r2.content_sha256, U.stephen, rid(), null]);
+      const d2 = (await q("submit_delivery", [p2, null, "Spaced ids", r2.revision_id, r2.content_sha256, "commit 1", null, "tool", JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+        JSON.stringify(ids.map((id) => ({ criterion_id: id, result: "pass", summary: "ok" }))), null, U.demo, rid()])).delivery_id;
+      as(R);
+      const next = async () => primaries(renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: p2, deliveryId: d2 }) })));
+      const latest = (await q("delivery_view", [d2, R])).submissions[0];
+      for (const id of latest.criteria as string[]) {
+        expect(await next()).toEqual([`Record the assessment of ${id}`]);
+        await q("record_assessment", [latest.id, latest.content_sha256, id, "satisfied", "fine", R, rid()]);
+      }
+      expect((latest.criteria as string[]).slice().sort()).toEqual(ids);
+      expect(await next()).toEqual([]);
+    } finally { await state.db!.exec("rollback"); as(U.demo); }
+  });
+
   it("with nothing blocking, the approver's acceptance is the primary action; the member who submitted has none", async () => {
     as(U.stephen);
     const html = await page();

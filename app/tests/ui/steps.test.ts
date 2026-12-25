@@ -194,7 +194,7 @@ describe("three lows (REQ-DAY-10, AC-83)", () => {
 });
 
 // review R2-L-2: criterionOpen read from the database's own sentences (acceptance_blockers)
-import { deliveryFacts } from "@/ui/stage";
+import { criterionToAssess, deliveryFacts } from "@/ui/stage";
 describe("a criterion to assess, from the blocker sentences", () => {
   const f = (b: string[]) => deliveryFacts("d", { revision_id: "r", is_latest: true, blockers: [], acceptance_blockers: b, decision: null });
   it("not yet assessed, to reassess after the approver, or to assess again in the case: open; a not-satisfied criterion alone: not", () => {
@@ -202,6 +202,22 @@ describe("a criterion to assess, from the blocker sentences", () => {
     expect(f(["criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)"]).criterionOpen).toBe(true);
     expect(f(["[team:assessor_not_allowed] The case of this package does not allow this person to record its assessments. Criterion AC-1: the person the case names assesses it again."]).criterionOpen).toBe(true);
     expect(f(["criterion AC-1 assessed as not satisfied"]).criterionOpen).toBe(false);
+  });
+  // a criterion id is free text (L-A review M-1): it can have a space or a line break, or hold the words of a blocker
+  const forms = (id: string) => [`criterion ${id} not yet assessed`, `criterion ${id} was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)`,
+    `[team:assessor_not_allowed] The case of this package does not allow this person to record its assessments. Criterion ${id}: the person the case names assesses it again.`];
+  it("the id of the criterion is read whole, whatever text it is", () => {
+    for (const id of ["AC-1", "AC 1", " two  spaces ", "line\nbreak", "contributor", "AC 1 not yet assessed", "AC 1 assessed as not satisfied",
+      "AC 1 was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)", "AC. Criterion 2: the person the case names assesses it again."])
+      for (const b of forms(id)) {
+        expect(criterionToAssess(b), b).toBe(id);
+        expect(f([b]), b).toMatchObject({ criterionOpen: true, blockedOnSubmitter: false, assessmentOpen: true });
+      }
+  });
+  it("a blocker that asks for no assessment names no criterion, also when the id or a finding quotes one that does", () => {
+    for (const b of ["criterion AC 1 assessed as not satisfied", "criterion AC 1 not yet assessed assessed as not satisfied", "criterion AC 1 not yet assessed has no evidence",
+      "blocking finding F-1 open: Criterion AC-1: the person the case names assesses it again.", "blocking finding F-2 open: criterion AC-1 not yet assessed"])
+      expect(criterionToAssess(b), b).toBeNull();
   });
   it("review 1b L-7: a scope blocker is sorted by the scope_blockers field: an address with the word contributor does not make it the submitter's", () => {
     const b = "1. clean-regeneration run recorded by contributor.synthetic@example.test worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)";

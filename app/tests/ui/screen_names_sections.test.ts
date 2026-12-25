@@ -9,6 +9,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DraftPage from "@/app/projects/[projectId]/drafts/[draftId]/page";
+import ProjectPage from "@/app/projects/[projectId]/page";
 import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
 import CapabilitiesPage from "@/app/projects/[projectId]/capabilities/page";
 import { ConflictState } from "@/app/projects/[projectId]/drafts/[draftId]/ConflictState";
@@ -36,6 +37,10 @@ describe("a discovery is named by its record, never by its kind (REQ-UI-03 (1))"
     const list = renderToStaticMarkup(await DraftPage({ params: Promise.resolve({ projectId: state.project, draftId: draft }), searchParams: Promise.resolve({ tab: "discover" }) }));
     expect(list).toContain(`href="/projects/${state.project}/discovery/${blank}">Discovery of ${when(at)}</a>`);
     expect(list).toContain(`href="/projects/${state.project}/discovery/${named}">Discovery: payments</a>`);
+    // the list of the project screen gives the same names (L-A review L-3)
+    const project = renderToStaticMarkup(await ProjectPage({ params: Promise.resolve({ projectId: state.project }) }));
+    expect(project).toContain(`href="/projects/${state.project}/discovery/${blank}">Discovery of ${when(at)}</a>`);
+    expect(project).toContain(`href="/projects/${state.project}/discovery/${named}">Discovery: payments</a>`);
   });
   it("an intent of spaces is no name", () => {
     expect(discoveryName("  ", "2026-12-25T02:00:00Z")).toBe("Discovery of 25 Dec 2026, 09:00 GMT+7");

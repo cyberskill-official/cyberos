@@ -120,12 +120,12 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   // sees no second one (F-UX-01/02); else the next assessment, the next proof, then the requested review
   const primaryCriterion = (s: Sub) => (s === latest && !newVersionPrimary ? nextAssessment(s) : null);
   const primaryProof = (s: Sub) => (s === latest && !newVersionPrimary && decidableOf(s) && !nextAssessment(s) ? s.named_runs.find((r) => r.can_prove && !r.proof)?.id ?? null : null);
-  const st = await loadPackageStage(packageId);
+  const member = v.reader_member !== false;
+  const st = member ? await loadPackageStage(packageId) : null;   // only a member can read the package
   // only the delivery the stage is about (the package's latest) asks for a new version (review M1)
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
   // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083); the members' controls need a member
   const decides = v.is_approver || !!v.for_owner;
-  const member = v.reader_member !== false;
   const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && member && !s.decision;
   const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
   // the assessments first for whoever records them in the package's case (REQ-DAY-02; T-DAY01-03); every part stays on the screen
@@ -194,7 +194,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: v.package.title }, { href: `${base}/deliveries/${deliveryId}`, label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
       <p data-purpose>One delivery, assessed, then accepted at delivery acceptance (Gate 2): the latest version open, earlier ones folded.</p>
-      {st ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} /> : <StageUnavailable />}
+      {st ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} /> : <StageUnavailable member={member} />}
       <Provenance p={prov} />
       {/* REQ-TEAM-04: on a one-person package the approver assesses and no evidence reviewer is needed, so that step is not shown */}
       <p><strong>Who may assess:</strong> {v.team_case === "one" ? <>the project approver{v.is_approver ? " (you)" : ""}: on a one-person project the approver records the assessments and the regeneration proofs, with no evidence reviewer.</>

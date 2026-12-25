@@ -85,6 +85,19 @@ describe("draft and discovery pages: the shared gate, and a failed read is an er
   });
 });
 
+describe("project page: the times of its discoveries could not be read (L-A review L-3)", () => {
+  it("the page renders, and a discovery with no intent says that it has no name", async () => {
+    as(U.demo);
+    const blank = (await q("start_conversation", [state.project, draft, "", U.demo, randomUUID()])).conversation_id;
+    const at = `href="/projects/${state.project}/discovery/${blank}">`;
+    const page = async () => (await render(ProjectPage(p({ projectId: state.project })))).html;
+    expect(await page()).toContain(`${at}Discovery of `);
+    broken.table = "conversations";
+    const html = await page();
+    expect(html).toContain(`${at}Discovery without a name</a>`); expect(html).toContain(">Discovery: read failures</a>");
+  });
+});
+
 describe("a failed view read reaches the error boundary; a malformed id is 404 (ui-server-1 #2)", () => {
   it("the page throws to app/error.tsx (retry and a way home) instead of a bare 'Something went wrong.' with 200", async () => {
     as(U.demo);
@@ -108,7 +121,8 @@ describe("package page: a failed optional read is said, not shown as empty (ui-s
     expect((await page()).html).toContain("The deliveries are unavailable right now.");
     broken.rpc = "package_handoffs";
     const ho = (await page()).html!;
-    expect(ho).toContain("The handoffs are unavailable right now; you can still export a new one.");
+    // the list is unread, never empty; with no approved revision nothing can be exported, so the screen does not offer it (L-A review L-2)
+    expect(ho).toContain("<p>The handoffs are unavailable right now.</p>"); expect(ho).not.toContain("No handoffs yet"); expect(ok).toContain("No handoffs yet.");
     expect(ho).toContain("Handoff for a coding agent");   // T-UX01-06: the glossary's name
     broken.rpc = "project_view";
     expect((await page()).html).toContain("The project&#x27;s drafts are unavailable right now.");
@@ -135,6 +149,15 @@ describe("the package's stage could not be read (ux01-evidence-nb NB-2; REQ-UI-0
       broken.rpc = "package_deliveries";
       const html = (await render(page())).html;
       expect(html).not.toContain("data-stage="); expect(html).toContain("<p>The stage is unavailable right now.</p>");
+    }
+    // a holder of the override right who is not a member may read both screens, for the owner (D-083), but not the package: that is no
+    // failed read, so the screen says who sees the stage (L-A review L-1)
+    broken.rpc = "";
+    await state.db!.query(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [U.outsider, U.stephen]);
+    as(U.outsider);
+    for (const page of [() => RevisionPage(p({ ...ids, revisionId: rev.revision_id })), () => DeliveryPage(p({ ...ids, deliveryId: d.delivery_id }))]) {
+      const html = (await render(page())).html;
+      expect(html).toContain("<p>The members of the project see the stage of the package.</p>"); expect(html).not.toContain("The stage is unavailable right now."); expect(html).not.toContain("data-stage=");
     }
   });
 });

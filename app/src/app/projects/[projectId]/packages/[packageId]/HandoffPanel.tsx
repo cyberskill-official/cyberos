@@ -13,7 +13,10 @@ export type HandoffRow = { id: string; revision_id: string; task_ids: string[]; 
   previous_id: string | null; by: string; at: string; verify: { may_continue: boolean; reasons: string[] } };
 type Task = { id: string; title?: string; text?: string };
 
-export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { revisionId: string | null; tasks: Task[]; handoffs: HandoffRow[]; authorization: string }) {
+export function HandoffPanel({ revisionId, tasks, handoffs: read, authorization }: { revisionId: string | null; tasks: Task[];
+  /** null when the read failed: the panel says so, and never shows it as an empty list (L-A review L-2). */
+  handoffs: HandoffRow[] | null; authorization: string }) {
+  const handoffs = read ?? []; const canExport = !!revisionId && authorization === "active";
   const [sel, setSel] = useState<string[]>([]); const [base, setBase] = useState(""); const [patch, setPatch] = useState("");
   const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [prev, setPrev] = useState(handoffs[0]?.id ?? "");
   // after an export refreshes the list, "continues" defaults to the newest handoff again: a chain never forks (REQ-HND-02; the server
@@ -32,12 +35,13 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
   return (
     <Panel title="Handoff for a coding agent">
       <p>A handoff is ordinary files any agent can continue from; it grants nothing.</p>
-      {handoffs.length === 0 ? <p>No handoffs yet.{revisionId && authorization === "active" ? " Export one below." : ""}</p> : <ul>{handoffs.map((h) => <li key={h.id}>
+      {read === null ? <p>The handoffs are unavailable right now{canExport ? "; you can still export a new one" : ""}.</p>
+        : handoffs.length === 0 ? <p>No handoffs yet.{canExport ? " Export one below." : ""}</p> : <ul>{handoffs.map((h) => <li key={h.id}>
         {when(h.at)} by {h.by}: tasks {h.task_ids.join(", ")} · base <code>{h.base_ref}</code>{h.patch_ref ? <> · work <code>{h.patch_ref}</code></> : null}
         {h.from_agent || h.to_agent ? <> · {h.from_agent ?? "?"} → {h.to_agent ?? "?"}</> : null}{h.previous_id ? " · continues an earlier handoff" : ""}{" "}
         <strong className={h.verify.may_continue ? "app-ok" : "app-warn"}>{h.verify.may_continue ? "may continue" : `stop: ${h.verify.reasons.join("; ")}`}</strong>{" "}
         <button disabled={busy} onClick={() => void download(h.id)}>Download</button></li>)}</ul>}
-      {revisionId && authorization === "active" ? <div>
+      {canExport ? <div>
         <p><strong>Hand off the current approved revision</strong></p>
         <p>{tasks.map((t) => <label key={t.id} className="app-gap-end"><input type="checkbox" checked={sel.includes(t.id)} onChange={(e) => setSel(e.target.checked ? [...sel, t.id] : sel.filter((x) => x !== t.id))} /> {t.id}{t.title ? ` — ${t.title}` : ""}</label>)}</p>
         <p><input aria-label="Base (required)" value={base} onChange={(e) => setBase(e.target.value)} placeholder="base (e.g. main@abc1234) — required" className="app-w-sm" />{" "}

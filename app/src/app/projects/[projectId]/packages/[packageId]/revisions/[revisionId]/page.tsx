@@ -39,7 +39,8 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
     ...resolutions.map((x) => [x.id, `Resolution of finding ${x.seq} in the review of ${when(x.at)}`] as const),
   ].map(([id, label]) => ({ id, label, p: provs.get(id) ?? null })).filter((x) => x.p);
   const names = await trailNames(projectId, packageId);
-  const st = await loadPackageStage(packageId);   // the package's stage, the same statement as on the package screen (REQ-UI-03 (5))
+  const member = v.reader_member !== false;
+  const st = member ? await loadPackageStage(packageId) : null;   // the package's stage, the same statement as on the package screen (REQ-UI-03 (5))
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: `/projects/${projectId}/packages/${packageId}`, label: names.pkg },
       { href: `/projects/${projectId}/packages/${packageId}/revisions/${revisionId}`, label: `Revision #${v.revision.rev}` }]}>
@@ -53,7 +54,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
       <div className="app-spaced">Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</div>
       <Provenance p={prov} />
       {recordProv.map((x) => <div key={x.id}><small>{x.label}: </small><Provenance p={x.p} /></div>)}
-      {st ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} /> : <StageUnavailable />}
+      {st ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} /> : <StageUnavailable member={member} />}
       <Panel title="Content">
         <p>This revision is fixed: an edit is a new revision.</p>
         <details open><summary>Specification</summary><SpecFields spec={c.spec_set} /></details>

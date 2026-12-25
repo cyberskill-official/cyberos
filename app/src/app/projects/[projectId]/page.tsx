@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { viewerRoles, loadView, frameData } from "@/ui/load";
+import { sessionClient } from "@/db/server";
+import { discoveryName } from "@/ui/ItemList";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { StartDraft, StartPackage } from "./ProjectActions";
 import { ArchiveExport } from "./ArchiveExport";
@@ -47,6 +49,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // each package's stage, read for the Work tab only
   // shortcut: up to four views for each package (loadPackageStage); upgrade when projects have many packages (one read for the project)
   const stages = tab === "work" ? await Promise.all(v.packages.map((p) => loadPackageStage(p.id))) : v.packages.map(() => undefined);
+  // project_view gives no start time of a discovery. A discovery with no intent is named by that time (discoveryName), so the times are
+  // read here, under RLS, as the draft screen does. After a failed read such a discovery says that it has no name (L-A review L-3).
+  const times = new Map<string, string>();
+  if (v.conversations.some((c) => !c.intent?.trim())) {
+    const { data, error } = await (await sessionClient()).from("conversations").select("id, created_at").eq("project_id", projectId).order("created_at", { ascending: false });
+    if (error) console.error("project page: the times of the discoveries could not be read:", error.message);
+    for (const c of (data ?? []) as Array<{ id: string; created_at: string }>) times.set(c.id, c.created_at);
+  }
   return (
     <Shell frame={frame} trail={[{ href: base, label: v.project.name }]}>
       <h1>{v.project.name}</h1>
@@ -60,7 +70,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <Panel title="Drafts">
           <StartDraft projectId={projectId} />
           {v.drafts.length === 0 ? <p>No draft yet. Start one above.</p> : <ul>{v.drafts.map((d) => <li key={d.draft_id}><Link href={`/projects/${projectId}/drafts/${d.draft_id}`}>{d.title || "Untitled"}</Link> — version {d.current_version}
-            {v.conversations.filter((c) => c.draft_id === d.draft_id).map((c) => <span key={c.id}> · <Link href={`/projects/${projectId}/discovery/${c.id}`}>discovery{c.intent ? `: ${c.intent}` : ""}</Link></span>)}</li>)}</ul>}
+            {v.conversations.filter((c) => c.draft_id === d.draft_id).map((c) => <span key={c.id}> · <Link href={`/projects/${projectId}/discovery/${c.id}`}>{discoveryName(c.intent, times.get(c.id))}</Link></span>)}</li>)}</ul>}
         </Panel>
         <Panel title="Packages">
           {v.packages.length === 0 ? <p>No package yet. Make one from a draft, on the draft&apos;s screen.</p> : <ul>{v.packages.map((p, i) => { const st = stages[i];

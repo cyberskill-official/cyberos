@@ -22,12 +22,16 @@ export function aiRefusalText(reason: AiReason | string, pausedReason: string | 
   return null;
 }
 
-/** The next step after a refused request and who takes it (REQ-UI-05 (5); ux01-evidence-nb NB-1), added to the sentence of
- *  aiRefusalText where the request is refused: the banner of the page, which has its own "Missing step", can be older than the refusal. */
+/** A sentence with one period at its end: a pause reason that a person wrote can already end with one. */
+export const fullStop = (sentence: string): string => (/[.!?]\s*$/.test(sentence) ? sentence.trimEnd() : `${sentence}.`);
+
+/** The next step after a refused request and who takes it (REQ-UI-05 (5); ux01-evidence-nb NB-1): full sentences, after the sentence
+ *  that says why the request was refused (aiRefusalText before it was sent, refusedText after). The banner of the page has its own
+ *  "Missing step", but it can be older than the refusal. */
 export function aiNextStep(reason: AiReason | string | null | undefined): string {
   const r = bareAiReason(reason);
-  return r === "paused" ? "; the project approver can resume it in People and settings of the project"
-    : r === "profile_unavailable" ? "; the project approver chooses an enabled AI profile as the default in People and settings of the project, and the organization owner enables one if there is none" : "";
+  return r === "paused" ? " The project approver can resume AI assistance, in People and settings of the project."
+    : r === "profile_unavailable" ? " The project approver chooses an enabled AI profile as the default, in People and settings of the project. If none is enabled, the organization owner enables one." : "";
 }
 
 /** The pause reason for a refused request's sentence: the one the refusal carries (create_inference_request, 0109), the reason in

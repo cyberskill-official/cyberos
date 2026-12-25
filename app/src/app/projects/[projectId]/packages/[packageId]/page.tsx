@@ -82,8 +82,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
       </div>
       <div data-tab-panel role="region" aria-label="Work tab" hidden={tab !== "work"}>
         {/* the panel stays: its export works without the list (spec section 13: manual work stays available) */}
-        {!("data" in ho) && <p>The handoffs are unavailable right now; you can still export a new one.</p>}
-        <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
+        <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : null} authorization={v.authorization} />
         <Panel title="Progress">
           <p>Members report progress here; it is never accepted here.</p>
           <ProgressReport packageId={packageId} currentApproved={v.package.current_approved_revision} />

@@ -25,6 +25,12 @@ describe("the handoff panel's continuation default", () => {
     expect(show("r1", "active")).toContain("<p>No handoffs yet. Export one below.</p>");
     const paused = show("r1", "paused");
     expect(paused).toContain("<p>No handoffs yet.</p>"); expect(paused).toContain("Implementation is paused: no handoff of paused work. The project approver resumes external work on this tab.");
+    // the list could not be read: never shown as empty, and an export is offered only where the panel has one (L-A review L-2)
+    const unread = (revisionId: string | null, authorization: string) => renderToStaticMarkup(createElement(HandoffPanel, { revisionId, tasks: [{ id: "T-1", title: "t" }], authorization, handoffs: null }));
+    expect(unread("r1", "active")).toContain("<p>The handoffs are unavailable right now; you can still export a new one.</p>");
+    expect(unread("r1", "active")).toContain(">Export handoff</button>");
+    for (const html of [unread("r1", "paused"), unread(null, "active")]) expect(html).toContain("<p>The handoffs are unavailable right now.</p>");
+    for (const html of [unread("r1", "active"), unread("r1", "paused"), unread(null, "active")]) { expect(html).not.toContain("No handoffs yet"); expect(html).not.toContain('aria-label="Continues handoff"'); }
     const none = show(null, "active");
     expect(none).toContain("<p>No handoffs yet.</p>"); expect(none).toContain("No approved revision to hand off yet. The project approver approves a revision first, at plan approval (Gate 1).");
   });
