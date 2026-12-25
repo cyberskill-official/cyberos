@@ -141,6 +141,15 @@ describe("arrival on the screens (PGlite)", () => {
     expect(await page()).not.toContain("data-primary-action");
     await q("revoke_attestation", [att, U.demo, rid()]);
     expect(await states()).toEqual(["done", "done", "to do"]);
+    // an expired attestation sets step 3 back in the same way (NB-1; L-A review L-5). The row guard (0074) permits no such update, so
+    // it is lifted for this change of dates only (as in device_attestation.test.ts)
+    const second = (await q("record_attestation", [device, "ollama", h("cfg-arrival-2"), JSON.stringify(statements), null, U.demo, rid()])).attestation_id;
+    expect(await states()).toEqual(["done", "done", "done"]);
+    await state.db!.exec("begin; alter table device_attestations disable trigger device_attestations_guard");
+    await state.db!.query(`update device_attestations set attested_at = now() - interval '31 days', expires_at = now() - interval '1 day' where id = $1`, [second]);
+    await state.db!.exec("alter table device_attestations enable trigger device_attestations_guard; commit");
+    expect(await states()).toEqual(["done", "done", "to do"]);
+    expect((await page()).match(/data-primary-action/g)).toHaveLength(1);   // attest again
     await q("revoke_device", [device, U.demo, rid()]);
     expect(await states()).toEqual(["to do", "to do", "to do"]);
   });

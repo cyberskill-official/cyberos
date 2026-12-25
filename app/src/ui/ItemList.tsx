@@ -21,6 +21,10 @@ export const when = (at?: string | null) => {
   if (Number.isNaN(d.getTime())) return `${at} (unreadable time)`;   // marked, never shown as if it were a time in the zone (pr440-review-lows L4)
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} ${ZONE}`;
 };
+/** The name of a discovery in a trail and in a list (REQ-UI-03 (1)): its intent, or its start time when it has no intent. The kind
+ *  alone names no record (ux01-evidence-nb NB-2). */
+export const discoveryName = (intent: string | null | undefined, startedAt: string | null | undefined) =>
+  intent?.trim() ? `Discovery: ${intent.trim()}` : startedAt ? `Discovery of ${when(startedAt)}` : "Discovery without a name";
 /** A datetime-local value ("2026-11-02T15:05") read in the zone the app shows, not the browser's; null when it is not a time. */
 export const fromZoneInput = (local: string) => { const d = new Date(`${local}+07:00`); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
 /** The refusal when an observation time is not a time: it says what to do (REQ-UI-02; pr440-review-lows L3). */

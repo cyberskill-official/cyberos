@@ -5344,7 +5344,9 @@ from test_status_perf import BatchExists  # noqa: E402,F401  (status.py batched 
 
 
 # The slowest tests, and the slice (of the gate's 24) that runs each one. The numbers balance the gate's eight processes,
-# with the other test modules of each process counted. The time is processor seconds on one Mac, 2026-12-23.
+# with the other test modules of each process counted. The time is processor seconds on one Mac, 2026-12-23. The last three
+# entries and the slice of test_decision_numbers_... come from seven CI runs of 2026-12-24 and 2026-12-25 (their mean time
+# there). The process of slice 3 also runs test_kit.py, so keep it below the others: test_kit.py grows.
 SLOW = {
     "test_god_lines_merged_while_the_kit_was_off_are_judged_when_it_is_turned_on": 7,   # 325 s
     "test_god_off_span_replay_fails_closed": 9,   # 234 s
@@ -5356,8 +5358,11 @@ SLOW = {
     "test_god_off_span_commits_are_replayed_as_pushes": 9,   # 118 s
     "test_the_base_is_never_taken_from_the_change_s_own_configuration": 12,   # 100 s
     "test_god_off_span_replay_passes_what_the_gate_passes": 4,   # 98 s
-    "test_decision_numbers_rise_through_the_added_rows": 7,   # 77 s
+    "test_decision_numbers_rise_through_the_added_rows": 3,   # 77 s
     "test_a_session_ending_off_the_working_branch_names_its_branch_or_pull_request": 3,   # 73 s
+    "test_a_judged_line_holds_no_control_character": 10,   # 49 s on CI
+    "test_the_god_key_once_set_is_never_switched_off": 15,   # 35 s on CI
+    "test_without_the_working_branch_there_is_no_base": 3,   # 29 s on CI
 }
 
 
@@ -5516,14 +5521,32 @@ class ShardSplit(unittest.TestCase):
         everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
         # the gate's slices, as the tool-tests job's parts give them (CI speed, 2026-12-06)
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
-        gate = [x for x in re.findall(r'(?m)^ +shard_[ab]: "([^"]*)"', job_texts(wf)["tool-tests"]) if x]
-        self.assertGreater(len(gate), 1, gate)
+        gate, py310 = ([x for x in re.findall(r'(?m)^ +shard_[ab]: "([^"]*)"', job_texts(wf)[job]) if x] for job in ("tool-tests", "tools-py310"))
+        self.assertGreater(len(gate), 1, gate); self.assertEqual(py310, gate)
         for slices in (gate, ["0/2", "1/2"]):   # the gate's slices, precheck's halves
             self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
         for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
             with self.assertRaises(ValueError, msg=bad): shard(whole, bad)
         names = [i.split(".")[-1] for i in everything]
         self.assertEqual({t: names.count(t) for t in SLOW}, dict.fromkeys(SLOW, 1))   # a renamed test keeps its slice
+
+    def test_the_parts_of_each_job_run_each_test_once(self):
+        """The eight processes of a job, with every module that they name: no test is left out and no test runs two times. The
+        test above reads the slices only; here a class that a second module imports counts too."""
+        loader = unittest.TestLoader(); wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        with unittest.mock.patch.dict(os.environ), unittest.mock.patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
+            os.environ.pop("SDD_TEST_SHARD", None)   # this run's own slice
+            for job in ("tool-tests", "tools-py310"):
+                text = job_texts(wf)[job]; found, named = [], set()
+                procs = list(zip(re.findall(r'(?m)^ +shard_[ab]: "([^"]*)"', text), re.findall(r"(?m)^ +tests_[ab]: (.*)", text)))
+                self.assertEqual(len(procs), 8, job)
+                for spec, files in procs:
+                    for m in re.findall(r"sdd/tools/(test_\w+)\.py", files):
+                        named.add(m); tests = loader.loadTestsFromName(m)
+                        found += [t.id() for t in shard(tests, spec if m == "test_status" else "0/1")]
+                want = [t.id() for m in named for t in shard(loader.loadTestsFromName(m), "0/1")]
+                self.assertEqual(loader.errors, []); self.assertGreater(len(named), 8, job)
+                self.assertEqual(sorted(found), sorted(set(want)), job)
 
     def test_a_slice_does_not_depend_on_the_other_tests(self):
         a_slow_one = next(iter(SLOW))
