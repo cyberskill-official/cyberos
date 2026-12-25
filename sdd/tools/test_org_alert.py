@@ -5,7 +5,7 @@ never call GitHub. A stub `gh` on PATH tests the one class that runs the real co
 
   python3 -m unittest sdd/tools/test_org_alert.py
 """
-import contextlib, io, json, os, stat, subprocess, sys, tempfile, unittest, unittest.mock, zipfile
+import contextlib, io, json, os, signal, stat, subprocess, sys, tempfile, unittest, unittest.mock, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -646,7 +646,9 @@ esac
 """)
         r = subprocess.run([sys.executable, "-B", str(HERE / "org_alert.py"), "--org", ORG, "--repo", REPO, "--ref", BRANCH, "--workflow", WF,
                             "--artifact", ART, "--notify", "zintaen", "--out", str(self.bin / "out")], capture_output=True, text=True,
-                           env={**os.environ, oa.REPO_TOKEN_ENV: REPO_TOKEN}, timeout=60)
+                           env={**os.environ, oa.REPO_TOKEN_ENV: REPO_TOKEN}, timeout=60,
+                           # a shell script starts a process with "&" so that it ignores SIGINT, and a child keeps that
+                           preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         self.assertEqual(r.returncode, 130, r.stdout + r.stderr); self.assertEqual(r.stderr, "")
         self.assertEqual(r.stdout.splitlines()[-1], "::error::a signal stopped the run: it kept no read"); self.assertNotIn("secret-client", r.stdout)
 
