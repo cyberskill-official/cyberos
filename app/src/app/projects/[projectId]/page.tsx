@@ -15,11 +15,12 @@ import { ADAPTER_VERSIONS } from "@/adapters";
 import { ProfileSettings, type ProfileRow } from "./ProfileSettings";
 import { TeamStatement } from "@/ui/TeamStatement";
 import type { TeamStatementView } from "@/domain/team";
+import { agentMemberText, isAgentMember, type AgentAccountChoice, type ProjectMember } from "@/domain/agents";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodProjectEntries } from "@/ops/godRecord";
 import { GodEntryList } from "@/app/god/GodEntries";
 export const dynamic = "force-dynamic";
-type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: Array<{ user_id: string; email: string }>;
+type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: ProjectMember[];
   drafts: Array<{ draft_id: string; title: string; current_version: number; updated_at: string }>; conversations: Array<{ id: string; draft_id: string; intent: string; status: string }>;
   packages: Array<{ id: string; title: string; current_approved_revision: string | null; authorization: string; revisions: number; override_count: number; decision_override: Override | null }>;
   override_count: number; overrides: Override[]; is_god: boolean };
@@ -37,7 +38,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const people = `${base}?tab=people`; const records = `${base}?tab=records`;
   const ad = await loadView<Omit<AdaptersView, "shipped">>("project_adapters", { p_project: projectId });
   // The approver's administration of this project (members, AI pause; REC-AUDIT-004 F-053): read only when the actor is the approver.
-  type Admin = { members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>; ai: { paused: boolean; reason: string | null; updated_by: string | null } };
+  type Admin = { members: ProjectMember[]; agent_accounts?: AgentAccountChoice[]; candidates: Array<{ user_id: string; email: string }>; ai: { paused: boolean; reason: string | null; updated_by: string | null } };
   const adm = v.is_approver ? await loadView<Admin>("project_admin_view", { p_project: projectId }) : null;
   const ts = await loadView<TeamStatementView>("project_team_statement", { p_project: projectId });   // the case the current members make (REQ-TEAM-09, 0129)
   const pf = await loadView<{ is_approver: boolean; profiles: ProfileRow[] }>("project_profiles_view", { p_project: projectId });   // AI profiles (0100)
@@ -73,8 +74,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <div data-tab-panel role="region" aria-label="People and settings" hidden={tab !== "people"}>
         <p data-purpose>Who works on this project, and its AI and toolkit settings.</p>
         {"data" in ts ? <TeamStatement view={ts.data} name={v.project.name} projectId={projectId} /> : <p>Who counts on this project is unavailable right now.</p>}
-        <p><Term offered={OWN_MODULE_SCREEN}>Project approver</Term>: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.map((m) => m.email).join(", ")}</p>
-        {adm && "data" in adm && <Panel title="Members and AI assistance"><p>Only the project approver changes these.</p><ProjectAdminPanel projectId={projectId} {...adm.data} /></Panel>}
+        <p><Term offered={OWN_MODULE_SCREEN}>Project approver</Term>: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.filter((m) => !isAgentMember(m)).map((m) => m.email).join(", ")}{v.members.some(isAgentMember) && <> · Agent accounts: {v.members.filter(isAgentMember).map(agentMemberText).join(", ")}</>}</p>
+        {adm && "data" in adm && <Panel title="Members and AI assistance"><p>The project approver changes these. The organization owner can also add an agent account and remove a member, on the <Term offered={OWN_MODULE_SCREEN}>Organization</Term> screen.</p><ProjectAdminPanel projectId={projectId} name={v.project.name} {...adm.data} /></Panel>}
         {"data" in pf && <ProfileSettings projectId={projectId} profiles={pf.data.profiles} isApprover={pf.data.is_approver} />}
         {"data" in ad && <AdapterSettings projectId={projectId} view={{ ...ad.data, shipped: Object.values(ADAPTER_VERSIONS).flatMap((vs) => Object.values(vs ?? {}).map((x) => x.describe())) }} />}
       </div>

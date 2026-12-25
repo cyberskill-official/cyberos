@@ -24,6 +24,11 @@ describe("an upload in flight is a state of the delivery form (db-storage-ops-1#
   });
   it("Submit is off while any row uploads; the file inputs stay enabled", () => {
     expect(src).toMatch(/<button onClick=\{\(\) => void submit\(\)\} disabled=\{busy \|\| Object\.keys\(uploading\)\.length > 0 \|\|/);
-    expect(src).toMatch(/<input type="file" aria-label=\{`attachment for \$\{e\.criterion_id\}`\} onChange=\{\(x\) => void attach\(i, x\.target\.files\?\.\[0\]\)\} \/>/);
+    expect(src).toMatch(/<input type="file" aria-label=\{`attachment for \$\{e\.criterion_id\}`\} onChange=\{\(x\) => void attach\(i, x\.target\)\} \/>/);
+  });
+  it("the session ended: the refusal says to choose the file again, and the input is empty, so the same file gives a change", () => {
+    expect(attach.match(/refusal\([sb], "Not attached: ", "", \{ ended: ENDED_FILE_AGAIN \}\)/g)).toHaveLength(2);
+    expect(attach).toMatch(/if \(current\(\) && !bound\) box\.value = ""; \}/);
+    expect(attach.indexOf("bound = true;")).toBeGreaterThan(attach.indexOf("setE(i, { object_sha256: sha256 });"));
   });
 });

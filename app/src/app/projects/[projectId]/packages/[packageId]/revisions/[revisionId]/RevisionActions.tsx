@@ -8,13 +8,13 @@ import Link from "next/link";
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 import { useState } from "react";
 import { api } from "@/ui/api";
-import { readAnswer } from "@/ui/outcomes";
+import { readAnswer, stillListed } from "@/ui/outcomes";
 import { useAction, type ActionCall } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Panel";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
-import { Plain, idUsedAgain, refusal, ruleName } from "@/ui/refusal";
+import { ENDED_TEXT_KEPT, Plain, idUsedAgain, refusal, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 import { when } from "@/ui/ItemList";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
@@ -61,11 +61,12 @@ export const findingLines = (t: string) => t.split("\n").map((x) => x.trim()).fi
 export function RevisionActions({ projectId, packageId, view: v, actorId, trace = null, projections = null }: { projectId: string; packageId: string; view: RevisionView; actorId: string;
   trace?: ReactNode; projections?: ReactNode }) {
   const rev = v.revision; const subject = rev.content_sha256;   // the digest this client loaded — cited on every decision
-  const [human, setHuman] = useState(actorId); const [kind, setKind] = useState("authored"); const [agent, setAgent] = useState("");
+  const [chosen, setHuman] = useState(actorId); const human = stillListed(chosen, v.members);   // a member who left is not sent (stillListed)
+  const [kind, setKind] = useState("authored"); const [agent, setAgent] = useState("");
   const [examined, setExamined] = useState(""); const [blockingText, setBlockingText] = useState(""); const [otherText, setOtherText] = useState("");
   const [resolutions, setResolutions] = useState<Record<string, string>>({}); const [gateRationale, setGateRationale] = useState("");
   const [rule, setRule] = useState("C-11"); const [rationale, setRationale] = useState("");
-  const act = useAction({ lead: "Not done: " }); const { busy, s } = act;   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
+  const act = useAction({ lead: "Not done: ", ended: ENDED_TEXT_KEPT }); const { busy, s } = act;   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
   const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
   // every action of the area closes the stale and already-decided notices first (ui-client-1#4)
@@ -81,13 +82,13 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); s.fail("Not approved: your view is out of date (see below)."); return;
     }
     if (r.status === 409 && !idUsedAgain(r)) { setDecided(r.data); s.fail("Not approved: already decided (see below)."); return; }
-    if (!r.ok) { s.fail(refusal(r, "Not approved: ")); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not approved: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     s.say(`Plan approval (Gate 1): approved, on this exact content.${r.data.override_rule ? ` ${ruleName(r.data.override_rule)} is overridden by the recorded override.` : ""}`, { refresh: true });
   });
   const exportBundle = () => act.guard(async () => {
     s.begin();
     const r = await act.send({ url: `/api/v1/exports`, key: "task-bundle-export", body: { kind: "task-bundle", scope: { revisionId: rev.id } } });
-    if (!r.ok) { s.fail(refusal(r, "Not exported: ")); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not exported: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     downloadZip(`task-bundle-${r.data.export_id}`, r.data); s.say("Task bundle exported; its contents are listed above.", { refresh: true });
   });
@@ -149,10 +150,10 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {v.contributions.length ? <ul>{v.contributions.map((c) => <li key={c.id}>{c.email} — {c.kind}{c.agent_label ? ` (via ${c.agent_label})` : ""}</li>)}</ul>
           : <p>No contributor declared yet. Each human who authored, applied or directed this revision is declared here.</p>}
         {member && rev.status !== "approved" && rev.status !== "superseded" && <p>
-          <select aria-label="Accountable human" value={human} onChange={(e) => setHuman(e.target.value)}>{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
+          <select aria-label="Accountable human" value={human} onChange={(e) => setHuman(e.target.value)}>{!human && <option value="">(choose a person)</option>}{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
           <select aria-label="Contribution kind" value={kind} onChange={(e) => setKind(e.target.value)}><option>authored</option><option>applied</option><option>directed</option></select>{" "}
           <input aria-label="Agent used (optional)" value={agent} onChange={(e) => setAgent(e.target.value)} placeholder="Agent used (optional)" />{" "}
-          <button disabled={busy} {...(declareIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/contributions`, key: "contribution", body: { humanId: human, kind, agentLabel: agent || null } }, "Contribution declared.")}>Declare the contribution</button></p>}
+          <button disabled={busy || !human} {...(declareIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/contributions`, key: "contribution", body: { humanId: human, kind, agentLabel: agent || null } }, "Contribution declared.")}>Declare the contribution</button></p>}
       </section>
       <section><h3>Review</h3><p>By a member other than the project approver, on this exact content.</p>
         {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact content.</p>}

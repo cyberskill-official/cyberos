@@ -18,6 +18,25 @@ export const IDENTITY_PURPOSES = ["agent", "job"] as const;
 export type IdentityPurpose = (typeof IDENTITY_PURPOSES)[number];
 export const isIdentityPurpose = (v: unknown): v is IdentityPurpose =>
   typeof v === "string" && (IDENTITY_PURPOSES as readonly string[]).includes(v);
+/** What an identity is, in the lists of the Organization screen and in the result of a registration (DEC-248 clause 4). */
+export const IDENTITY_NAMES = { agent: "an agent account", job: "a job identity" } as const satisfies Record<IdentityPurpose, string>;
+/** The name for the purpose that the server gave. A purpose that agents.ts does not declare is said as unknown, never as a job. */
+export const identityName = (purpose: unknown): string => (isIdentityPurpose(purpose) ? IDENTITY_NAMES[purpose] : "an identity of unknown purpose");
+
+/** A current member of a project as project_members_json gives it (migration 0239). The fields after `email` are absent in the views
+ *  that do not use that function. `kind` is users.kind: `person`, or `service` for an identity. For a person, `name`, `purpose` and `not_current` are null. */
+export type ProjectMember = { user_id: string; email: string; is_approver?: boolean; kind?: string; name?: string | null; purpose?: string | null; not_current?: string | null };
+/** An agent account that a project can add now, as agent_accounts_to_add gives it (migration 0239). `answerable_email` is null when the
+ *  person who answers for the account is not admitted now. */
+export type AgentAccountChoice = { user_id: string; name: string; purpose: string; answerable_email: string | null };
+/** An agent account in the list of choices: its name, what it is, and who answers for it. */
+export const accountChoiceText = (a: AgentAccountChoice): string =>
+  `${a.name} (${identityName(a.purpose)}; ${a.answerable_email ? `${a.answerable_email} answers for it` : "the person who answers for it is not admitted now"})`;
+export const isAgentMember = (m: ProjectMember): boolean => m.kind !== undefined && m.kind !== "person";
+/** What the screens call a member: a person by the email address, an agent account by its registered name. */
+export const memberName = (m: ProjectMember): string => (isAgentMember(m) ? (m.name ?? m.email) : m.email);
+/** An agent account in a list of members: its name, what it is, and why the application refuses it now, if it does. */
+export const agentMemberText = (m: ProjectMember): string => `${memberName(m)} (${identityName(m.purpose)}${m.not_current ? `; ${m.not_current}` : ""})`;
 
 /** The kinds of an approval request (ADR-019 point 2; REQ-INB-02). The first four have an act of their own; the inbox links to that
  *  act's screen. The others get a grant record. `dangerous_merge` is the kind of revision v0.28 (REQ-INB-02, REQ-MERGE-01). */

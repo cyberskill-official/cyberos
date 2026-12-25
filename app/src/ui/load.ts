@@ -3,17 +3,18 @@ import { cache } from "react";
 import { currentUserId, transitionClient } from "@/db/server";
 import { leadingErrTag } from "@/domain/errors";
 import { readAdmissionEnds } from "@/domain/membership";
-import { MODULES, PART_OPERATIONS, hiddenWhy, moduleOf, moduleStates, offeredIn, switchableIds, type Hidden, type ModuleStates } from "@/domain/modules";
+import { MODULES, PART_OPERATIONS, hiddenWhy, moduleOf, offeredIn, screenStates, switchableIds, type Hidden, type ModuleStates } from "@/domain/modules";
 import { projectRoles, type RoleId } from "@/ui/roles";
 import { turnCount, type QueueView } from "@/ui/steps";
 import { discoveryAiState } from "@/ui/outcomes";
 export type Loaded<T> = { actorId: string; data: T } | { actorId: null } | { actorId: string; error: "FORBIDDEN" | "NOT_FOUND" | "ERROR" };
 
 // ---- the module gate of the page loader (T-MOD01-03; spec REQ-MOD-04, REQ-MOD-09, AC-MOD-03, AC-85; ADR-014 point 3) ----
-/** Each switchable module's state for this request, read once from module_state, the one state function (DEC-248 clause 2); a
+/** Each switchable module's state for this request, read once (screenStates: module_state, the one state function, and the reason
+ *  when the module is not entitled; DEC-248 clause 2). A
  *  module whose read failed is null, which every screen treats as off (shownState, the one fallback; review round 2, L4). A page
  *  reads it once and passes it to everything it renders (offered, frameData, its own parts). */
-export const moduleStatesNow = cache(async (): Promise<ModuleStates> => moduleStates(transitionClient(), switchableIds(MODULES)));
+export const moduleStatesNow = cache(async (): Promise<ModuleStates> => screenStates(transitionClient(), switchableIds(MODULES)));
 /** Whether a link is offered on this request's screens: false for a screen, tab or operation of a module that is off, or whose
  *  state could not be read (offeredIn). The frame, My work, help and the Organization screen filter their links and entries through
  *  it. `states`: the states the page already read. */
@@ -24,9 +25,9 @@ export async function offered(states?: ModuleStates): Promise<(href: string) => 
 // hiddenWhy lives with the declaration (@/domain/modules), so help's one decider (helpShows) can use it without the server's reads
 export { hiddenWhy, type Hidden } from "@/domain/modules";
 /** The page loader's gate, every page's first step (`offScreen` in @/ui/ModuleOff renders it): for a signed-in person on a
- *  screen of a switchable module that is off, or whose state could not be read, that module and which; null otherwise, so a
+ *  screen of a switchable module that is off, not entitled, or whose state could not be read, that module and which; null otherwise, so a
  *  signed-out person still gets the sign-in screen (the gate comes after sign-in and before any other read). Either way the screen
- *  reads nothing of the module; it shows the module-off statement, or that the state could not be read (review round 3, L-E). */
+ *  reads nothing of the module; it shows the statement of that state (ModuleOffStatement; review round 3, L-E). */
 export async function screenOff(screen: string): Promise<Hidden | null> {
   const m = moduleOf(screen, ["screens"]);
   if (!m || !m.switchable) return null;   // the core's screens are never guarded (ADR-014 point 6)

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
+import { pageStateMoved } from "@/ui/outcomes";
 import { downloadZip } from "@/ui/zip";
 import { refusal } from "@/ui/refusal";
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
@@ -12,7 +13,7 @@ export function ArchiveExport({ projectId }: { projectId: string }) {
   const exportArchive = () => guard(async () => {
     s.begin();
     const r = await send({ url: `/api/v1/exports`, body: { kind: "project-archive", scope: { projectId } } });
-    if (!r.ok) { s.fail(refusal(r, "Not exported: ")); return; }
+    if (!r.ok) { s.say(refusal(r, "Not exported: "), { tone: "alert", refresh: pageStateMoved(r) }); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });
     downloadZip(`project-archive-${r.data.export_id}`, r.data); s.say("Project archive exported; its contents are listed above.", { refresh: true });
   });
