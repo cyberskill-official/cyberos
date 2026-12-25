@@ -4,6 +4,7 @@ import { Tabs, projectTabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { CoverageActions } from "./CoverageActions";
 import { offScreen } from "@/ui/ModuleOff";
+import { eligibilityText } from "@/ui/storedWords";
 export const dynamic = "force-dynamic";
 type Unit = { unit: string; classification: string; rationale: string; provenance: Record<string, unknown>; eligibility: string; versions: number; last_proof: { id: string; kind: string; verdict: string; run_manifest_id: string; at: string } | null };
 // AC-31 asks for rationale and provenance from the first GUI: the recorded provenance (source digest, contract, run manifest, commit, …)
@@ -32,7 +33,7 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
         <Panel key={g} title={g}>
           {l.data.filter((u) => u.classification === g).length === 0 ? <p><em>none recorded</em></p> :
             <table><thead><tr><th>unit</th><th>eligibility</th><th>rationale</th><th>provenance</th><th>last proof</th><th>versions</th></tr></thead><tbody>
-              {l.data.filter((u) => u.classification === g).map((u) => <tr key={u.unit}><td><code>{u.unit}</code></td><td>{u.eligibility}</td><td>{u.rationale}</td><td><Provenance p={u.provenance} /></td><td>{u.last_proof ? `${u.last_proof.kind}: ${u.last_proof.verdict} (run ${u.last_proof.run_manifest_id.slice(0, 8)})` : "—"}</td><td>{u.versions}</td></tr>)}
+              {l.data.filter((u) => u.classification === g).map((u) => <tr key={u.unit}><td><code>{u.unit}</code></td><td>{eligibilityText(u.eligibility)}</td><td>{u.rationale}</td><td><Provenance p={u.provenance} /></td><td>{u.last_proof ? `${u.last_proof.kind}: ${u.last_proof.verdict} (run ${u.last_proof.run_manifest_id.slice(0, 8)})` : "—"}</td><td>{u.versions}</td></tr>)}
             </tbody></table>}
         </Panel>))}
       {/* the five classification groups are this screen's sections; recording a unit is behind its summary (at most five, REQ-UI-03 (4)) */}

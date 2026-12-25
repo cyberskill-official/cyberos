@@ -16,6 +16,7 @@ import { applyDisabled, noAnswer, pageStateMoved, readAnswer, storedRefusal, typ
 import { ENDED_RELOAD, ENDED_TEXT_KEPT, idUsedAgain, refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
+import { assumptionText, sourceText } from "@/ui/storedWords";
 
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
 const call = (url: string): Promise<Resp> => api(url);
@@ -219,7 +220,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
           : state === "failed" ? <p>The conversation is not loaded. <button disabled={busy} onClick={() => void loadAgain()}>Load again</button></p>
           : state.question ? (
           <>
-            <p className="app-lead">{state.question.text} <small>({state.question.source})</small></p>
+            <p className="app-lead">{state.question.text} <small>({sourceText(state.question.source)})</small></p>
             <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} className="app-w-full" placeholder="Your answer" />
             <div><button {...PRIMARY} onClick={() => void submitAnswer()} disabled={busy || !answer.trim()}>Record answer</button></div>
           </>
@@ -235,7 +236,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
         <h2 id="a-title">Assumptions</h2>
         <p>Every member sees them.</p>
         <ul>{loaded?.assumptions.map((a) => (
-          <li key={a.id}>{a.text} <small>[{a.status}, {a.source}]</small>{" "}
+          <li key={a.id}>{a.text} <small>[{assumptionText(a.status)}, {sourceText(a.source)}]</small>{" "}
             {a.status === "visible" && <button aria-label={`Confirm the assumption: ${a.text}`} disabled={busy} onClick={() => void setAssumption(a.id, "confirmed")}>Confirm the assumption</button>}{" "}
             <button aria-label={`Retract the assumption: ${a.text}`} disabled={busy} onClick={() => void setAssumption(a.id, "retracted")}>Retract the assumption</button></li>))}</ul>
         <p><input aria-label="State an assumption" value={newA} onChange={(e) => setNewA(e.target.value)} placeholder="State an assumption" className="app-w-md" />{" "}
@@ -253,7 +254,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
         {proposals && proposals.length > 0 && (
           <>
             <p>Proposals not applied, newest first. Discarding one keeps its text stored with the conversation and changes no draft.</p>
-            <ul>{proposals.map((x) => { const at = when(x.created_at); const kind = x.source === "ai" ? "AI" : "manual"; return (
+            <ul>{proposals.map((x) => { const at = when(x.created_at); const kind = sourceText(x.source); return (
               <li key={x.id}>{x.source === "ai" ? "AI" : "Manual"} proposal of <time dateTime={x.created_at}>{at}</time>
                 {x.status === "conflicted" && <small> (conflicted: a newer draft version was saved first, so it cannot be applied; type it again on the current version, or discard it)</small>}{" "}
                 {x.source === "ai" && x.status === "proposed" && <button aria-label={`Load the AI proposal of ${at} into the box`} disabled={proposal.trim() !== ""} {...(proposalPrimary === `load:${x.id}` ? PRIMARY : {})} onClick={() => loadAi(x)}>Load it into the box</button>}{" "}
@@ -280,10 +281,10 @@ export function DiscoveryHistory({ history }: { history: HistoryItem[] }) {
       <h2 id="h-title">History</h2>
       {history.length === 0 ? <p>Nothing answered or retracted yet.</p> : (
         <ol>{history.map((h) => h.kind === "answered" ? (
-          <li key={`q-${h.question_id}`}><strong>Q{h.seq}: {h.question}</strong> <small>({h.source})</small><br />
+          <li key={`q-${h.question_id}`}><strong>Q{h.seq}: {h.question}</strong> <small>({sourceText(h.source)})</small><br />
             Answer: {h.answer} <small>— answered <time dateTime={h.at}>{when(h.at)}</time></small></li>
         ) : (
-          <li key={`a-${h.id}`}>Assumption retracted: <s>{h.text}</s> <small>({h.source}) — retracted {h.at
+          <li key={`a-${h.id}`}>Assumption retracted: <s>{h.text}</s> <small>({sourceText(h.source)}) — retracted {h.at
             ? <time dateTime={h.at}>{when(h.at)}</time> : "at a time not recorded"}</small></li>
         ))}</ol>
       )}

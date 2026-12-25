@@ -24,6 +24,7 @@ import { offScreen } from "@/ui/ModuleOff";
 import type { GodEntry, GodProjectEntries } from "@/ops/godRecord";
 import { GodBadges } from "@/app/god/GodEntries";
 import { verdictText } from "@/ui/verdict";
+import { declarationRoleText, findingStatusText, severityText } from "@/ui/storedWords";
 import { PRIMARY } from "@/ui/primary";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
@@ -146,13 +147,13 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           <div className="app-spaced">Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256, "revision fingerprint")}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256, "output fingerprint")} · record {sha(s.content_sha256, "record fingerprint")}</div>
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />
-          <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
-          {s.declarations.filter((d) => provOf(d.id)).map((d) => <div key={d.id}><small>Declaration of {d.email} ({d.role}): </small><Provenance p={provOf(d.id)} /></div>)}
+          <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${declarationRoleText(d.role)}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
+          {s.declarations.filter((d) => provOf(d.id)).map((d) => <div key={d.id}><small>Declaration of {d.email} ({declarationRoleText(d.role)}): </small><Provenance p={provOf(d.id)} /></div>)}
           {s.reviews.filter((r) => provOf(r.id)).map((r) => <div key={r.id}><small>Review by {r.reviewer}: </small><Provenance p={provOf(r.id)} /></div>)}
           {!assessFirst && evidenceOf(s)}
           {s.findings.length > 0 && <><h3>Findings</h3><ul>{s.findings.map((f) => (
-            <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
-              {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
+            <li key={f.id}>{findingLabel(f.code)} [{severityText(f.severity)}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{findingStatusText(f.status)}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
+              {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{findingStatusText(h.status)} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
           {/* blockers are Gate 2 blockers only on a version Gate 2 can still decide; on an accepted or earlier version they stay listed
               as open issues (tombstoned evidence, open findings), never as "no blockers" (REC-AUDIT-005 db-delivery-1#2, #4) */}
           {decidable ? (s.acceptance_blockers.length > 0 ? <><p><strong>Would block delivery acceptance (Gate 2):</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>

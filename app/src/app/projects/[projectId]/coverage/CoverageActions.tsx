@@ -1,6 +1,7 @@
 "use client";
 import { useId, useState } from "react";
-import { CLASSES } from "@/domain/source";
+import { CLASSES, ELIG } from "@/domain/source";
+import { ELIGIBILITY_TEXT } from "@/ui/storedWords";
 import { useAction } from "@/ui/announce";
 import { ENDED_TEXT_KEPT } from "@/ui/refusal";
 import { Panel } from "@/ui/Panel";
@@ -26,7 +27,7 @@ export function CoverageActions({ projectId, units, isApprover, primary = false 
           onChange={(e) => { setUnit(e.target.value); const v = startingVersion(units, e.target.value); if (v) { setCls(v.classification); setElig(v.eligibility); } }} />
         <datalist id={listId}>{units.map((u) => <option key={u.unit} value={u.unit} />)}</datalist>{" "}
         <select aria-label="Classification" value={cls} onChange={(e) => setCls(e.target.value)}>{options.map((c) => <option key={c}>{c}</option>)}</select>{" "}
-        <select aria-label="Eligibility" value={elig} onChange={(e) => setElig(e.target.value)}>{["eligible", "ineligible", "retired", "unavailable"].map((c) => <option key={c}>{c}</option>)}</select></p>
+        <select aria-label="Eligibility" value={elig} onChange={(e) => setElig(e.target.value)}>{ELIG.map((c) => <option key={c} value={c}>{ELIGIBILITY_TEXT[c]}</option>)}</select></p>
       {options.length === 1 && <p><small>This unit is generated; only the approver takes a unit out of generated scope.</small></p>}
       <div><input aria-label="Rationale" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="rationale" className="app-w-md" />{" "}
         <button disabled={busy || !unit.trim() || !why.trim()} {...(primary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/projects/${projectId}/coverage`, key: "coverage", body: { unit, classification: cls, rationale: why, eligibility: elig } }, "Recorded.",

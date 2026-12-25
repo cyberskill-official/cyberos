@@ -16,6 +16,7 @@ import { Provenance, loadProvenances } from "@/ui/Provenance";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
 import { verdictText } from "@/ui/verdict";
+import { exportKindText, lessonText } from "@/ui/storedWords";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
@@ -102,9 +103,9 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
         <Panel title="Verdicts">{v.verdicts.length > 0 && <ul>{v.verdicts.map((d) => <li key={d.id}><Term offered={OWN_MODULE_SCREEN}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}</Term> of {d.subject}: <strong>{verdictText(d.verdict)}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>}
           {v.verdicts.length === 0 && <p>No verdict is recorded yet.</p>}</Panel>
         <Panel title="External work history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state === "active" ? "allowed" : a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
-        <Panel title="Exports"><p>Each export is identified; external copies cannot be recalled.</p>{v.exports.length === 0 ? <p>Nothing is exported yet. A handoff or a task bundle shows here after its export.</p> : <ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul>}</Panel>
+        <Panel title="Exports"><p>Each export is identified; external copies cannot be recalled.</p>{v.exports.length === 0 ? <p>Nothing is exported yet. A handoff or a task bundle shows here after its export.</p> : <ul>{v.exports.map((e) => <li key={e.id}>{exportKindText(e.kind)} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul>}</Panel>
         <Panel title="Lessons"><p>A lesson is a proposal for a future revision, never an edit.</p>
-          {v.lessons.length === 0 ? <p>No lesson yet. Add one below.</p> : <ul>{v.lessons.map((x) => <li key={x.id}>{x.text} <small>[{x.status}]</small></li>)}</ul>}
+          {v.lessons.length === 0 ? <p>No lesson yet. Add one below.</p> : <ul>{v.lessons.map((x) => <li key={x.id}>{x.text} <small>[{lessonText(x.status)}]</small></li>)}</ul>}
           <LessonForm projectId={projectId} packageId={packageId} currentApproved={v.package.current_approved_revision} /></Panel>
         <OverrideList overrides={v.overrides} title="Rule overrides in this package" />
       </div>

@@ -10,7 +10,8 @@ export const MIGRATION_STEPS = ["dry_run", "failed", "applied", "rolled_back"] a
 export type MigrationStep = (typeof MIGRATION_STEPS)[number];
 /** assumptions.status. A new assumption is visible, and a person sets one of the other two. */
 export const ASSUMPTION_STATUSES = ["visible", "confirmed", "retracted"] as const;
-export const ASSUMPTION_SET_STATUSES = ["confirmed", "retracted"] as const satisfies ReadonlyArray<(typeof ASSUMPTION_STATUSES)[number]>;
+export type AssumptionStatus = (typeof ASSUMPTION_STATUSES)[number];
+export const ASSUMPTION_SET_STATUSES = ["confirmed", "retracted"] as const satisfies readonly AssumptionStatus[];
 export type AssumptionSetStatus = (typeof ASSUMPTION_SET_STATUSES)[number];
 /** authorizations.state: whether external work on a package is allowed. */
 export const AUTHORIZATION_STATES = ["active", "paused"] as const;

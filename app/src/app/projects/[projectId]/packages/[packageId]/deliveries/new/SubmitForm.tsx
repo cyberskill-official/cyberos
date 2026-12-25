@@ -11,7 +11,8 @@ import { RunId } from "@/ui/RunId";
 import { RESULTS, parseResultFile, type ResultFill, type StoredResult } from "@/handoff/result";
 import { ZONE, badTimeRefusal, fromZoneInput, when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
-import type { DeclarationRole } from "@/domain/valueSets";
+import { DECLARATION_ROLES, type DeclarationRole } from "@/domain/valueSets";
+import { DECLARATION_ROLE_TEXT } from "@/ui/storedWords";
 type Decl = { human_id: string; role: DeclarationRole; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
@@ -155,7 +156,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         {decls.map((d, i) => (
           <p key={i}>
             <select aria-label={`Declaration ${i + 1}: accountable human`} value={d.human_id} onChange={(e) => setD(i, { human_id: e.target.value })}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
-            <select aria-label={`Declaration ${i + 1}: role`} value={d.role} onChange={(e) => setD(i, { role: e.target.value as Decl["role"] })}><option value="contributor">contributor</option><option value="operator">operated an agent</option></select>{" "}
+            <select aria-label={`Declaration ${i + 1}: role`} value={d.role} onChange={(e) => setD(i, { role: e.target.value as Decl["role"] })}>{DECLARATION_ROLES.map((x) => <option key={x} value={x}>{DECLARATION_ROLE_TEXT[x]}</option>)}</select>{" "}
             <input aria-label={`Declaration ${i + 1}: agent or model`} value={d.agent_label} onChange={(e) => setD(i, { agent_label: e.target.value })} placeholder={d.role === "operator" ? "agent / model (required)" : "agent / model (optional)"} />{" "}
             <button aria-label={`Remove declaration ${i + 1}`} onClick={() => setDecls(decls.filter((_, j) => j !== i))}>Remove</button>
           </p>

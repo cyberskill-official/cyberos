@@ -23,6 +23,8 @@ import type { TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { verdictText } from "@/ui/verdict";
 import { PRIMARY } from "@/ui/primary";
+import { CONTRIBUTION_KINDS } from "@/domain/valueSets";
+import { CONTRIBUTION_TEXT, contributionText, severityText } from "@/ui/storedWords";
 
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
@@ -147,11 +149,11 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
       </section>
       <section><h3>Accountable contributors</h3><p>Humans only: an agent&apos;s identity is not attribution.</p>
-        {v.contributions.length ? <ul>{v.contributions.map((c) => <li key={c.id}>{c.email} — {c.kind}{c.agent_label ? ` (via ${c.agent_label})` : ""}</li>)}</ul>
+        {v.contributions.length ? <ul>{v.contributions.map((c) => <li key={c.id}>{c.email} — {contributionText(c.kind)}{c.agent_label ? ` (via ${c.agent_label})` : ""}</li>)}</ul>
           : <p>No contributor declared yet. Each human who authored, applied or directed this revision is declared here.</p>}
         {member && rev.status !== "approved" && rev.status !== "superseded" && <p>
           <select aria-label="Accountable human" value={human} onChange={(e) => setHuman(e.target.value)}>{!human && <option value="">(choose a person)</option>}{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
-          <select aria-label="Contribution kind" value={kind} onChange={(e) => setKind(e.target.value)}><option>authored</option><option>applied</option><option>directed</option></select>{" "}
+          <select aria-label="Contribution kind" value={kind} onChange={(e) => setKind(e.target.value)}>{CONTRIBUTION_KINDS.map((x) => <option key={x} value={x}>{CONTRIBUTION_TEXT[x]}</option>)}</select>{" "}
           <input aria-label="Agent used (optional)" value={agent} onChange={(e) => setAgent(e.target.value)} placeholder="Agent used (optional)" />{" "}
           <button disabled={busy || !human} {...(declareIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/contributions`, key: "contribution", body: { humanId: human, kind, agentLabel: agent || null } }, "Contribution declared.")}>Declare the contribution</button></p>}
       </section>
@@ -159,7 +161,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact content.</p>}
         <ul>{v.reviews.map((r) => { const who = r.reviewer_email ?? r.reviewer_id; return <li key={r.id}>{who}: examined "{r.examined}" — blocking findings {r.blocking_count} on {sha(r.subject_sha256)}{r.subject_sha256 !== subject ? " (different subject)" : ""}
           {/* the review's findings with their resolution; the raiser or the approver resolves a finding once (REQ-J03-06, AC-50) */}
-          {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
+          {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{severityText(f.severity)}] {f.text} —{" "}
             {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${when(f.resolution.at)}: ${f.resolution.text}`}</span>
               : <strong>{f.blocks_gate1 ? "open (blocks plan approval, Gate 1)" : "open"}</strong>}
             {!f.resolution && f.can_resolve && (decidable || rev.status === "ready") && <>{" "}
