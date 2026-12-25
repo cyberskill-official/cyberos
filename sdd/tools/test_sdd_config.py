@@ -67,7 +67,8 @@ class ConstitutionPath(unittest.TestCase):
 
     def test_an_entry_with_the_file_name_is_right(self):
         for fallback in (False, True):
-            for paths in (["docs/constitution.md"], ["sdd/specs", "sdd/constitution.md"], ["constitution.md"], ["a/b/Constitution.MD", "x"]):
+            for paths in (["docs/constitution.md"], ["sdd/specs", "sdd/constitution.md"], ["constitution.md"], ["a/b/Constitution.MD", "x"],
+                          ["docs/con\u017ftitution.md"], ["docs/CON\u017fTITUTION.MD"]):   # the long s: Unicode case folding
                 with self.subTest(paths=paths, fallback=fallback): self.assertEqual(self.problems(paths, fallback), [])
 
     def test_a_list_with_no_such_entry_is_a_problem(self):
@@ -77,6 +78,26 @@ class ConstitutionPath(unittest.TestCase):
                 cfg = {**copy.deepcopy(sdd_config.CONFIG), "approved": {"paths": paths}}
                 got = [p for p in sdd_config.check_values(cfg)[0] if p.startswith("approved.paths")]
                 self.assertEqual(len(got), 1); self.assertIn("constitution.md", got[0])
+
+    def test_an_entry_that_names_no_file_is_a_problem(self):   # ADR-019 point 2, revision v0.47 (T-V047-01)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "repo"; (root / "docs").mkdir(parents=True); (root / "a/constitution.md").mkdir(parents=True)
+            (root / "docs/constitution.md").write_text("x\n"); (Path(d) / "constitution.md").write_text("outside\n")
+            def got(*paths):
+                cfg = {**copy.deepcopy(sdd_config.CONFIG), "approved": {"paths": list(paths)}}
+                return [p for p in sdd_config.verify_paths(cfg, root) if p.startswith("approved.paths")]
+            for paths in (["docs/constitution.md"], ["sdd/constitution.md", "sdd/specs", "docs/constitution.md"]):   # one correct entry is sufficient
+                with self.subTest(right=paths): self.assertEqual(got(*paths), [])
+            # no such file, a folder, a file outside the repository (relative and absolute)
+            for path in ("sdd/constitution.md", "a/constitution.md", "../constitution.md", (Path(d) / "constitution.md").as_posix()):
+                with self.subTest(wrong=path): self.assertEqual(len(got("docs", path)), 1); self.assertIn(path, got("docs", path)[0])
+            self.assertEqual(len(got("sdd/constitution.md", "a/constitution.md")), 1)   # one problem names each entry
+            self.assertEqual(got("docs", "sdd/specs"), [])   # check_values reports a list with no such name
+
+    def test_verify_and_the_records_check_read_it(self):
+        for tool, call in (("sdd_init.py", "sdd_config.verify_paths(cfg, root)"), ("status.py", "sdd_config.verify_paths(CFG, ROOT)")):
+            self.assertIn(call, (HERE / tool).read_text(encoding="utf-8"), tool)
+        self.assertEqual(sdd_config.verify_paths(sdd_config.CONFIG), [])
 
     def test_the_default_and_this_repository_are_right(self):
         for cfg in (sdd_config.CONFIG, {**copy.deepcopy(sdd_config.CONFIG), "approved": sdd_config.KIT_DEFAULTS["approved"]}):
