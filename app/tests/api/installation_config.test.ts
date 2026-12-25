@@ -249,8 +249,10 @@ describe("a missing configuration value refuses by name instead of failing the r
     const html = await page.text();
     expect(html).toContain(`${ENV.supabaseUrl} is not set`);
     expect(page.headers.get("x-content-type-options")).toBe(NOSNIFF);
+    // a page that a screen reader can use, with a next step (state audit of 0e6c5f76d, L-2)
+    for (const part of ['<html lang="en">', "<main><h1>Not configured</h1>", '<a href="/">Try again</a>']) expect(html).toContain(part);
     const api = await middleware(new NextRequest("https://sdd.example.org/api/v1/projects", { headers: { host: "sdd.example.org", accept: "text/html" } }));
-    expect((await api.json()).error).toBe("CONFIGURATION");
+    expect(await api.json()).toMatchObject({ error: "CONFIGURATION", variable: ENV.supabaseUrl, reason: "missing" });
   });
 
   it("a malformed APP_ORIGIN is refused 503 by name in the middleware; an unset one is not", async () => {

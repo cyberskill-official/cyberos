@@ -17,6 +17,7 @@ import {
   authCookieName, checkSessionIdle, cookieClient, sessionCookieOptions, signLastUse, LAST_USE_COOKIE, type CookieOptions, type CookieSink,
 } from "@/db/server";
 import { NO_STORE, newNonce, securityHeaders } from "@/security/headers";
+import { notConfigured } from "@/security/notConfigured";
 import { isConnectPage } from "@/domain/connectReturn";
 import { SHELL_SCHEME } from "@/domain/shellHandover";
 import { InstallationConfigError, requestConfig } from "@/config/installation";
@@ -33,11 +34,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     // with the same headers and a connect-src of the application only, never a bare 500
     if (!(e instanceof InstallationConfigError)) throw e;
     // a browser asking for a page gets a short page naming the variable, an API client the JSON (PR #361 review N2)
-    const page = !path.startsWith("/api/") && (req.headers.get("accept") ?? "").includes("text/html");
-    const res = page
-      ? new NextResponse(`<!doctype html><meta charset="utf-8"><title>Not configured</title><p>This application is not configured yet: ${e.variable} is ${e.reason === "missing" ? "not set" : "malformed"}. Tell the person who runs it.</p>`,
-          { status: 503, headers: { "content-type": "text/html; charset=utf-8" } })
-      : NextResponse.json({ error: "CONFIGURATION", message: `the application is not configured: ${e.message}` }, { status: 503 });
+    const res = notConfigured(req, e, "the application");
     for (const [k, v] of Object.entries(securityHeaders({ nonce: newNonce(), host, dev, connect: [] }))) res.headers.set(k, v);
     return res;
   }
