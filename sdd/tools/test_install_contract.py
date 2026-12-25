@@ -40,6 +40,16 @@ def snapshot(root):
     return out
 
 
+def run_printed(step, cwd=None):
+    """Run a command that a message prints, with no shell. The command is one program with its words, and NAME=value words can come
+    before it. Each word must have the quotes that shlex.quote gives: then a shell reads the same words, and a missing quote fails here."""
+    words = shlex.split(step); env = {}
+    while words and (m := re.fullmatch(r"([A-Z_]+)=(.*)", words[0], re.S)): env[m[1]] = m[2]; words.pop(0)
+    exact = " ".join([f"{k}={shlex.quote(v)}" for k, v in env.items()] + [shlex.quote(w) for w in words])
+    if step != exact: raise AssertionError(f"a shell can read this command in another way: {step}")
+    return subprocess.run(words, capture_output=True, cwd=cwd, env={**os.environ, **env})
+
+
 class Contract(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sdd-contract-"))
@@ -585,7 +595,7 @@ sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
                 ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
                 self.kill(mode, root, values, "last step")   # the other way: the last step, as the refusal gives it
                 step = self.check_refused(mode, root, values, "record-exists").split("do its last step, `")[1].split("`")[0]
-                self.assertEqual(subprocess.run(step, shell=True, capture_output=True).returncode, 0)
+                self.assertEqual(run_printed(step).returncode, 0)
                 self.assertEqual(sdd_init.verify(root, out=lambda *_: None), 0)
                 self.check_refused("adopt", root, ADOPT, "set-up-already")   # second review, L-4: the step is done, its check passes
                 self.assertIn("README.md", self.refused_undo(root, "changed-since-setup"))   # a person did the step, not the setup
@@ -595,6 +605,18 @@ sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
                 ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
         self.setup_run("adopt", self.repo("whole", {"a.txt": "a\n"}), ADOPT)   # a finished setup is still set-up-already
         self.check_refused("adopt", self.tmp / "whole", ADOPT, "set-up-already")
+
+    def test_the_printed_commands_work_with_a_path_that_needs_quotes(self):
+        root = self.repo("it's $HOME; a dir", {"src.txt": "x\n"}); before = snapshot(root); bare, quoted = str(root), shlex.quote(str(root))
+        self.kill("adopt", root, ADOPT, "last step")
+        step = self.check_refused("adopt", root, ADOPT, "record-exists").split("do its last step, `")[1].split("`")[0]
+        undo = sdd_init.undo_command(root) + " --force"
+        for command in (step, undo):
+            self.assertIn(quoted, command)
+            for wrong in (bare, f'"{bare}"'):   # no quotes, and quotes in which a shell still reads $HOME
+                with self.assertRaises((AssertionError, ValueError)): run_printed(command.replace(quoted, wrong))
+        self.assertEqual(run_printed(step).returncode, 0); self.assertEqual(sdd_init.verify(root, out=lambda *_: None), 0)
+        self.assertEqual(run_printed(undo).returncode, 0); self.assertEqual(snapshot(root), before)
 
     def test_a_half_sdd_toml_gets_no_last_step(self):   # second review, L-3
         for mode, files, values in (("adopt", {"src.txt": "x\n"}, ADOPT), ("init", {}, VALUES)):
@@ -608,7 +630,7 @@ sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
                 record = msg.split("as they are, delete ")[1].split(",")[0]; step = msg.split("passes, then run `")[1].split("`")[0]
                 rec = Path(record).read_bytes(); Path(record).unlink(); toml.write_text(whole, encoding="utf-8")   # the other way ends too
                 self.assertEqual(sdd_init.verify(root, out=lambda *_: None), 0)
-                self.assertEqual(subprocess.run(step, shell=True, capture_output=True).returncode, 0)
+                self.assertEqual(run_printed(step).returncode, 0)
                 self.assertEqual(sdd_init.docs_step(root, "--check").returncode, 0)
                 Path(record).write_bytes(rec); toml.write_text(whole[: len(whole) // 2], encoding="utf-8")
                 self.assertIn("sdd/sdd.toml", self.refused_undo(root, "tree-differs" if not json.loads(rec)["digests"] else "changed-since-setup"))
@@ -914,7 +936,7 @@ sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
             sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
         self.check_refused("adopt", root, ADOPT, "record-exists")   # second review, L-8: this setup is not finished
         step = str(e.exception).split("remaining step is: ")[1].splitlines()[0]
-        self.assertEqual(subprocess.run(step, shell=True, capture_output=True).returncode, 0)
+        self.assertEqual(run_printed(step).returncode, 0)
         self.assertIn("README.md", self.refused_undo(root, "changed-since-setup"))
         undo = str(e.exception).split("needs --force: ")[1]
         self.assertEqual(subprocess.run(shlex.split(undo), capture_output=True).returncode, 0)
@@ -929,7 +951,7 @@ sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
         fail = lambda args: subprocess.CompletedProcess(args, 1, "", "boom") if args[-1] == "--write" else self.real_run(args, capture_output=True, text=True, env={**os.environ, "SDD_ROOT": str(root)})
         with self.docs_run(fail), self.assertRaises(SystemExit) as e: sdd_init.scaffold(root, "adopt", ADOPT, out=lambda *_: None)
         self.assertNotIn("--force", str(e.exception)); self.check_refused("adopt", root, ADOPT, "record-exists")
-        self.assertEqual(subprocess.run(str(e.exception).split("remaining step is: ")[1], shell=True, capture_output=True).returncode, 0)
+        self.assertEqual(run_printed(str(e.exception).split("remaining step is: ")[1]).returncode, 0)
         self.check_refused("adopt", root, ADOPT, "set-up-already")
         ic.undo(root, out=lambda *_: None); self.assertEqual(snapshot(root), before)
 
@@ -1006,7 +1028,7 @@ sdd_init.scaffold(root, sys.argv[2], eval(sys.argv[5]), out=lambda *_: None)"""
         root = self.repo("with space", {"sdd/sdd.toml": "x\n"}); here = self.repo("here", {"a.txt": "a\n"})
         for r in (root, here): (r / ".sdd/kit").mkdir(parents=True)
         undo = kit.setup_report(root, "change", []).split("undo: ")[1]
-        self.assertEqual(subprocess.run(undo, shell=True, cwd=here).returncode, 0)
+        self.assertEqual(run_printed(undo, cwd=here).returncode, 0)
         self.assertFalse((root / ".sdd/kit").exists()); self.assertTrue((here / ".sdd/kit").is_dir())
 
     def test_the_text_on_the_lock(self):   # L-9, L-12
