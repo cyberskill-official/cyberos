@@ -67,9 +67,14 @@ describe("the database: what a client request can reach", () => {
     ["runs dynamic SQL", fn("execute 'trun' || 'cate x';"), "it runs dynamic SQL"],
     ["has the storage in its search path", fn("delete from objects;", "set search_path = public, storage"), "its search path has the schema storage"],
     ["has a body of standard SQL", `create function public.probe() returns bigint language sql begin atomic select count(*) from storage.objects; end; grant execute on function public.probe() to anon;`, "its text names the schema storage"],
-    ["is in a language that the check does not read", `create function public.probe() returns integer language internal as 'pg_backend_pid'; grant execute on function public.probe() to anon;`, "its text cannot be read (language internal)"],
+    // the platform gives no role of ours the language internal, so this case runs on PGlite only; the aggregate below runs on both
+    ...(REMOTE ? [] : [["is in a language that the check does not read", `create function public.probe() returns integer language internal as 'pg_backend_pid'; grant execute on function public.probe() to anon;`, "its text cannot be read (language internal)"]]),
   ])("a routine of a client that %s fails", async (_what, sql, reason) => {
     expect(await after(sql)).toEqual([`public.probe() is open to a client role: ${reason}`]);
+  });
+  it("an aggregate of a client fails, because its text cannot be read", async () => {
+    expect(await after(`create aggregate public.probe(integer) (sfunc = int4pl, stype = integer); grant execute on function public.probe(integer) to anon;`))
+      .toEqual(["public.probe(integer) is open to a client role: its text cannot be read (an aggregate)"]);
   });
   it("the same routine passes when no client role can execute it, and when its schema is not served", async () => {
     const closed = fn("truncate storage.objects;").replace("to anon", "to service_role");
