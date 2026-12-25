@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadView, trailNames, frameData } from "@/ui/load";
-import { Gate, Panel, Shell, sha } from "@/ui/Shell";
+import { Gate, Shell, sha } from "@/ui/Shell";
 import { SubmitForm, type RunCandidate } from "./SubmitForm";
 import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
@@ -17,7 +17,10 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
   const base = `/projects/${projectId}/packages/${packageId}`;
   const current = p.data.package.current_approved_revision;
   const crumbs = [{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: p.data.package.title }, { href: `${base}/deliveries/new`, label: "Submit a delivery" }];
-  if (!current) return <Shell frame={frame} trail={crumbs}><Panel title="Submit a delivery"><p>This package has no approved revision yet. Deliveries implement an approved revision only, so plan approval (Gate 1) comes first.</p></Panel></Shell>;
+  if (!current) return <Shell frame={frame} trail={crumbs}>
+    <h1>Submit a delivery</h1>
+    <p data-purpose>Submit the result of an approved revision for acceptance.</p>
+    <p>This package has no approved revision yet. Deliveries implement an approved revision only, so plan approval (Gate 1) comes first: the project approver decides on the revision&apos;s screen. <Link href={base}>The package</Link> lists its revisions.</p></Shell>;
   const r = await loadView<Rev>("revision_view", { p_revision: current });
   if ("error" in r || !r.actorId) return <Gate state={"error" in r ? r.error : "ERROR"} />;
   let existing: Del | null = null;
@@ -27,11 +30,13 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
     // a delivery of another package is not found here; submit_delivery refuses it too (REC-AUDIT-005 ui-server-1#6)
     if (existing.delivery.package_id !== packageId) return <Gate state="NOT_FOUND" />; }
   // DEC-137: only the delivery's owners add a version; anyone else is told so here, not only when the server refuses the submission
-  if (existing && !existing.can_add_version) return (
-    <Shell frame={frame} trail={crumbs}><Panel title={`New version of “${existing.delivery.title}”`}>
-      <p>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it.{" "}
-        <Link href={`${base}/deliveries/new`}>Start a new delivery</Link> instead.</p></Panel></Shell>);
   const heading = existing ? `New version of “${existing.delivery.title}”` : "Submit a delivery";
+  if (existing && !existing.can_add_version) return (
+    <Shell frame={frame} trail={crumbs}>
+      <h1>{heading}</h1>
+      <p data-purpose>Add a version to a delivery that waits for acceptance.</p>
+      <p>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it.{" "}
+        <Link href={`${base}/deliveries/new`}>Start a new delivery</Link> instead.</p></Shell>);
   return (
     <Shell frame={frame} trail={crumbs}>
       <h1>{heading}</h1>

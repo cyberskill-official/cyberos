@@ -9,6 +9,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { E2E } from "./support/env";
+import { journeyFolder } from "./support/steps";
 import { act, announced, focusAfter, focusKept, problems, scan, type FocusCheck } from "./a11y";
 import { consoleViolation, installCspGuardOnContext, isCspConsoleReport, pageViolations, type CspViolation } from "./csp-guard";
 
@@ -142,7 +143,7 @@ export class Harness {
    *  report beside it (AC-45): the scan of this state and the focus and announcement checks made since the previous state. */
   async shot(page: Page, state: string) {
     await page.waitForLoadState("networkidle");
-    const journey = this.info.titlePath[1]?.split(" ")[0]?.toLowerCase() ?? "misc";
+    const journey = journeyFolder(this.info.titlePath[1]);
     const file = `${String(++this.n).padStart(2, "0")}-${state}.png`;
     const dir = E2E.evidence ? join(E2E.evidenceDir, journey) : this.info.outputPath();
     mkdirSync(dir, { recursive: true });

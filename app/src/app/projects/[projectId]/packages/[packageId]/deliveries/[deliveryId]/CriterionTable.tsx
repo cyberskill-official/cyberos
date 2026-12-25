@@ -8,8 +8,8 @@ import { PRIMARY } from "@/ui/primary";
 import { ASSESSMENT_VERDICTS, assessmentText } from "@/ui/verdict";
 // One table per version: each criterion with its claim, its attachment, its assessment and the assess control in its row (T-UX01-07;
 // plan §16 "Delivery"; REQ-UI-04). The assess control is the evidence reviewer's (REQ-ACC-07): the same request as before, naming
-// the exact submission digest; for anyone else the row says why they do not assess (assessment_refusal). The first criterion not yet
-// assessed carries the screen's primary action when the evidence reviewer's next step is an assessment.
+// the exact submission digest; for anyone else the row says why they do not assess (assessment_refusal). The first criterion to assess,
+// or to assess again, carries the screen's primary action when the evidence reviewer's next step is an assessment.
 type Evidence = { id: string; criterion_id: string; result: string; result_schema?: number | null; summary: string; check_ref: string | null; object_sha256: string | null };
 type Assessment = { id: string; criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; versions: number };
 

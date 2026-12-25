@@ -383,3 +383,19 @@ describe("open blocking findings on the revision screen agree with Gate 1", () =
     }
   });
 });
+
+// ux01-evidence-nb NB-3 (REQ-UI-05 (5)): an empty list says what to do next or that nothing is needed
+describe("the empty parts of the package screen", () => {
+  it("each list with no entry has a sentence, and the sentences go when the list has an entry", async () => {
+    as(U.demo);
+    const pkg = (await q("create_package", [state.project, "Empty parts", U.demo, rid()])).package_id;
+    const page = async () => renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: pkg }), searchParams: Promise.resolve({}) }));
+    const html = await page();
+    expect(html).not.toContain("<ul></ul>"); expect(html).not.toContain("<th>rule overrides</th>");   // no table of revisions
+    const said = ["No revision yet. Write the first one below.", "No progress report yet. Add one above.",
+      "Nothing is exported yet. A handoff or a task bundle shows here after its export.", "No lesson yet. Add one below."];
+    for (const s of said) expect(html).toContain(`<p>${s}</p>`);
+    await q("create_revision", [pkg, null, content, U.demo, rid()]);
+    expect(await page()).not.toContain(said[0]);
+  });
+});

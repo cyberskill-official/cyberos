@@ -52,6 +52,10 @@ async function press(make: () => El[], label: string) {
   for (let n = 0; n < 2_000 && h.slots.includes(true); n++) await new Promise((r) => setTimeout(r, 5));   // the area's busy flag
   h.i = 0; return make();
 }
+/** The words on the screen: the body of a <details> is closed, so it is left out (REQ-UI-05 (4)). */
+const shown = (n: ReactNode): string => Array.isArray(n) ? n.map(shown).join("") : typeof n === "string" || typeof n === "number" ? String(n)
+  : n && typeof n === "object" && "props" in n ? ((n as El).type === "details" ? shown((elements(n, []).find((e) => e.type === "summary")?.props.children) as ReactNode) : shown((n as El).props.children as ReactNode)) : "";
+const announced = (els: El[]) => els.filter((e) => e.props["data-action-message"] !== undefined).map((e) => shown(e.props.children as ReactNode)).join("");
 const message = (els: El[]) => els.filter((e) => e.props["data-action-message"] !== undefined).map((e) => text(e.props.children as ReactNode)).join("");
 
 let lose = false; const sent: string[] = [];
@@ -99,7 +103,7 @@ describe("AC-93 a lost answer, a new read of the page and the same press", () =>
     expect(listed(await press(view, "Add to the context"))).toBe(0); expect(await kept()).toBe(1);   // the answer is lost: the list does not show the row
     for (const n of [2, 3]) {
       readAgain(); const els = await press(view, "Add to the context");
-      expect(listed(els)).toBe(1); expect(message(els)).toBe(`draft:${draft} is already in the context.`);
+      expect(listed(els)).toBe(1); expect(announced(els)).toBe("The draft is already in the context. reference");
       expect(new Set(sent).size).toBe(n); expect(await kept()).toBe(1);
     }
   });
@@ -108,8 +112,11 @@ describe("AC-93 a lost answer, a new read of the page and the same press", () =>
     await q("save_draft", [state.project, draft, 0, JSON.stringify({ intent: "x" }), U.stephen, randomUUID()]);
     const conversation = (await q("start_conversation", [state.project, draft, "c", U.stephen, randomUUID()])).conversation_id;
     const view = () => elements(ContextAndRequest({ conversationId: conversation, draftId: draft }), []);
-    expect(message(await press(view, "Add to the context"))).toBe(`Selected draft:${draft} as context.`);
-    expect(message(await press(view, "Add to the context"))).toBe(`draft:${draft} is already in the context.`);
+    // ux01-evidence-nb2 NB-5: the record identifier is in the detail of the message, not in its words
+    let els = await press(view, "Add to the context");
+    expect(announced(els)).toBe("Selected the draft as context. reference"); expect(message(els)).toContain(`draft:${draft}`);
+    els = await press(view, "Add to the context");
+    expect(announced(els)).toBe("The draft is already in the context. reference"); expect(message(els)).toContain(`draft:${draft}`);
   });
   it("a selection that the list has is not added; another one goes last", () => {
     const [a, b] = ["a", "b"].map((id) => ({ id, refType: "draft", refId: "r", sha: "s" }));

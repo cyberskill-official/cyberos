@@ -22,12 +22,27 @@ function screenFiles(dir: string): string[] {
 }
 const tagOf = (p: ts.Node) => (ts.isJsxElement(p) ? p.openingElement.tagName.getText() : ts.isJsxSelfClosingElement(p) ? p.tagName.getText() : null);
 const insideDetails = (n: ts.Node): boolean => {
-  for (let p: ts.Node | undefined = n.parent; p; p = p.parent) { if (tagOf(p) === "summary") return false; if (tagOf(p) === "details") return true; }
+  for (let p: ts.Node | undefined = n.parent; p; p = p.parent) { if (tagOf(p) === "summary") return false;
+    // the body of a <details open> is on the screen (ux01-evidence-nb NB-3), so the scan goes on to what holds it
+    if (tagOf(p) === "details" && !(ts.isJsxElement(p) && p.openingElement.attributes.properties.some((a) => ts.isJsxAttribute(a) && a.name.getText() === "open" && !a.initializer))) return true; }
+  return false;
+};
+const FALLBACK = [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken];
+const isText = (e: ts.Node) => ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isTemplateExpression(e);
+/** `value ?? "text"` and `value || "text"`: a person can read the text of the fallback (NB-3). */
+const fallbackText = (e: ts.Expression) => ts.isBinaryExpression(e) && FALLBACK.includes(e.operatorToken.kind) && isText(e.right);
+/** A literal that a JSX child shows by itself, also through a choice, a condition or a fallback: read whatever its length (NB-3). */
+const shownLiteral = (n: ts.Node): boolean => {
+  for (let c = n, p = n.parent; p; c = p, p = p.parent) {
+    if (ts.isJsxExpression(p)) return !ts.isJsxAttribute(p.parent);
+    if (!(ts.isParenthesizedExpression(p) || (ts.isConditionalExpression(p) && c !== p.condition)
+      || (ts.isBinaryExpression(p) && c === p.right && [...FALLBACK, ts.SyntaxKind.AmpersandAmpersandToken].includes(p.operatorToken.kind)))) return false;
+  }
   return false;
 };
 /** A computed value a person reads as one word (a name, a number): anything but a literal, markup or a choice between literals. */
 const computed = (e: ts.Expression) => !(ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isTemplateExpression(e) || ts.isConditionalExpression(e)
-  || ts.isJsxElement(e) || ts.isJsxFragment(e) || ts.isJsxSelfClosingElement(e) || ts.isParenthesizedExpression(e) || (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken));
+  || ts.isJsxElement(e) || ts.isJsxFragment(e) || ts.isJsxSelfClosingElement(e) || ts.isParenthesizedExpression(e) || (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) || fallbackText(e));
 /** A template literal as one text, each computed part a word (its pieces are not read apart). */
 const templateText = (t: ts.TemplateExpression) => [t.head.text, ...t.templateSpans.flatMap((sp) => ["value", sp.literal.text])].join("");
 /** The text of a JSX element a person reads: its JSX text and literal strings; a computed value is left out. */
@@ -85,7 +100,7 @@ function sourceFindings(file: string, text: string): string[] {
       n.templateSpans.forEach((sp) => ts.forEachChild(sp.expression, visit)); return;
     }
     if (ts.isJsxText(n)) s = n.text;
-    else if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && /\s/.test(n.text.trim())
+    else if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && (/\s/.test(n.text.trim()) || shownLiteral(n))
       && !ts.isImportDeclaration(n.parent) && !(ts.isPropertyAssignment(n.parent) && n.parent.name === n) && !notShown(n) && !unread(n)) s = n.text;
     if (s !== null && s.trim() && !insideDetails(n)) add(n, wordingProblems({ headings: [], buttons: [], text: s }));
     ts.forEachChild(n, visit);
@@ -171,6 +186,17 @@ describe("wording rules self-test (seeded)", () => {
       'heading of more than five words: "Gate 1 decision for this revision now"', 'replaced term: "Gate 1"',
       'heading with a parenthesis: "Authorization history (approver only)"', 'replaced term: "Authorization history"',
       'button named by one word: "Declare"', 'button named by one word: "Revoke"', 'replaced term: "digest"']);
+  });
+  it("the source scan reads a fallback, a literal of one word and the body of an open <details> (ux01-evidence-nb NB-3)", () => {
+    const found = (jsx: string) => sourceFindings(join(SRC, "x.tsx"), `const a = <>${jsx}</>;`).map((x) => x.replace(/^x\.tsx:\d+: /, ""));
+    expect(found(`<h2>{name ?? "digest"}</h2>`)).toEqual(['replaced term: "digest"']);
+    expect(found(`<h2>{name ?? "No name (yet)"}</h2>`)).toEqual(['heading with a parenthesis: "No name (yet)"']);   // a heading's own rules read it too
+    expect(found(`<p>{open ? "digest" : "closed"}</p>`)).toEqual(['replaced term: "digest"']);
+    expect(found(`<p>{open && "digest"}</p>`)).toEqual(['replaced term: "digest"']);
+    expect(found(`<details open><summary>More</summary>digest</details>`)).toEqual(['replaced term: "digest"']);
+    // not on the screen: a compared value, a property, an attribute; and a name with a computed fallback is one word
+    expect(found(`<p>{kind === "digest" ? "closed" : label("digest")}</p><input name={"digest"} /><details open={x}>digest</details>`)).toEqual([]);
+    expect(found(`<button>Enable {NAMES[x] ?? x}</button><button>Enable {x ?? "it"}</button>`)).toEqual([]);
   });
 });
 
