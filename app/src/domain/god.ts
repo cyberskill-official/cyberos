@@ -306,7 +306,7 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
  *  record like any other, which the statement says before approval (REQ-GOD-04). */
 export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this act does not undo it.";
 /** The note of a code of GOD_SEND_READS_AGAIN: the act lets the request be created, and the send still refuses it. */
-export const GOD_UNDO_SEND_REFUSES = `${GOD_UNDO_RECORDED} The act lets the request be created. The check before the send reads this rule again, and it refuses the request while the rule applies.`;
+export const GOD_UNDO_SEND_REFUSES = `${GOD_UNDO_RECORDED} The act lets the request be created, and the check before the send refuses it. Send a new request when the rule no longer applies.`;
 
 /** The risk sentences of a GOD act (REQ-GOD-04; baseline v0.11 R-78; revision v0.29, T-GOD03-01): the statement of an act that can
  *  lock the organization owner out, and of an act that removes a part of the audit trail, says each one with its recovery path

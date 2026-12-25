@@ -15,7 +15,7 @@ begin
       raise exception 'god_send_refuses_again: a row of god_rule_texts is not found exactly one time: %', v_old;
     end if;
     v_def := replace(v_def, v_old, format('(%L, %L, %L)', r.code, r.sentence, r.undo
-      || ' The act lets the request be created. The check before the send reads this rule again, and it refuses the request while the rule applies.'));
+      || ' The act lets the request be created, and the check before the send refuses it. Send a new request when the rule no longer applies.'));
   end loop;
   execute v_def;
 end $m$;
