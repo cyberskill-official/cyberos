@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 391 quy tắc, 10 bảo mật, 168 ghi nhận, 44 kỹ thuật nội bộ. 268 mục còn hiệu lực, 216 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 392 quy tắc, 10 bảo mật, 167 ghi nhận, 44 kỹ thuật nội bộ. 269 mục còn hiệu lực, 217 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4409,10 +4409,10 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Các hồ sơ trong bản lưu trọn bộ dự án chỉ ghi mã số của người làm việc, nên người đọc ngoài ứng dụng không biết ai đã quyết.
-- Đã quyết: Ngày 26/12 lúc 02:11, bạn chọn "Ghi tên và email công việc" (không phải phương án được đề xuất). Bản lưu có một danh sách người: mỗi người có mã số trong hồ sơ của dự án có tên và email tài khoản, một lần; hồ sơ vẫn ghi mã số. Không có thông tin liên lạc khác. Tài khoản AI không có email. Trước khi xuất, người xuất thấy một câu nói rằng file có tên và email công việc. Theo cách chúng tôi hiểu: chưa văn bản nào cho xóa một người, nên danh sách ghi tên và email lúc xuất.
+- Đã quyết: Ngày 26/12 lúc 02:11, bạn chọn "Ghi tên và email công việc" (không phải phương án được đề xuất). Bản lưu ghi tên và email công việc của mỗi người trong hồ sơ. Đề xuất của chúng tôi cho việc xây (bản sửa đổi v0.48 ghi vào văn bản): một danh sách người, mỗi người một lần; hồ sơ vẫn ghi mã số; không có thông tin liên lạc khác; tài khoản AI không có email; người chưa có tên hiển thị chỉ có email; trước khi xuất, người xuất thấy một câu nói rằng file có tên và email công việc; chưa văn bản nào cho xóa một người, nên danh sách ghi tên và email lúc xuất. Ý kiến luật sư về dữ liệu cá nhân (mục brain-personal-data-law, R-41) có thể ảnh hưởng điểm này.
 - Rủi ro: địa chỉ liên lạc đi theo mọi bản sao của bản lưu.
 - Nếu muốn đổi: Chỉ ghi tên. Lợi: ít dữ liệu cá nhân hơn. Hại: hai người trùng tên khó phân biệt.
-- Nên xem lại: khi có văn bản về việc xóa dữ liệu của một người
+- Nên xem lại: khi có ý kiến luật sư về dữ liệu cá nhân (brain-personal-data-law, R-41) hoặc văn bản về việc xóa dữ liệu của một người
 
 ### DEC-613 - Chỉ mời người có bằng chứng được tính
 - Loại: Quy tắc
