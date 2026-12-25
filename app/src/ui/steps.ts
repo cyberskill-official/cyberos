@@ -20,9 +20,9 @@ export type StageFacts = {
   revisions: Array<{ id: string; rev: number; status: string; out_of_date?: boolean }>;
   currentApproved: string | null;
   authorization: string;
-  /** The latest delivery of the package, if any: the revision its latest version was submitted against; whether a criterion
-   *  still waits for the evidence reviewer's assessment; whether a blocker only its submitter clears with a new version is open
-   *  (no contributor declared, a criterion without evidence or without passing evidence); whether it is accepted. */
+  /** The delivery of the package whose version is the newest, if any: the revision its latest version was submitted against; whether a criterion
+   *  still waits for the evidence reviewer's assessment; whether a blocker that its submitter clears with a new version is open
+   *  (the declaration of each blocker says so: ACCEPTANCE_BLOCKERS in @/domain/deliveries); whether it is accepted. */
   delivery: { id: string; revisionId: string; assessmentOpen: boolean; blockedOnSubmitter: boolean; accepted: boolean;
     /** T-DAY01-09: a criterion of the version is not yet assessed (the delivery is in review until every one is, REQ-DAY-10). */
     criterionOpen?: boolean } | null;

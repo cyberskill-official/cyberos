@@ -438,7 +438,7 @@ describe("Gate 2 rechecks evidence attachments (audit4-F028)", () => {
                       { criterion_id: "AC-17", result: "pass", summary: "ok" }]), null, U.demo, randomUUID()]);
     await assessAll(s);
     await db.query(`update object_bindings set tombstoned_at = now() where sha256 = $1 and project_id = $2`, [SHA, project]);
-    expect(await rpc("acceptance_blockers", [s.submission_id])).toContain(`criterion AC-16 evidence attachment ${SHA.slice(0, 12)} is no longer bound to this project (tombstoned or missing)`);
+    expect(await rpc("acceptance_blockers", [s.submission_id])).toContain(`[sdd:attachment_not_bound] criterion AC-16 evidence attachment ${SHA.slice(0, 12)} is no longer bound to this project (tombstoned or missing)`);
     await expect(accept(s)).rejects.toThrow(/no longer bound to this project/);
   });
 });
@@ -458,7 +458,7 @@ describe("Gate 2 — an acceptance does not rest on assessments its approver rec
     await rpc("designate_evidence_reviewer", [project, R2, U.stephen, randomUUID()]);
     await rpc("appoint_approver", [project, R, U.stephen, randomUUID()]);
     try {
-      const own = ["AC-16", "AC-17"].map((c) => `criterion ${c} was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)`);
+      const own = ["AC-16", "AC-17"].map((c) => `[sdd:assessed_by_approver] criterion ${c} was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)`);
       expect(await rpc("acceptance_blockers", [s.submission_id])).toEqual(own);
       await expect(accept(s, R)).rejects.toThrow(/criterion AC-16 was assessed by the current approver/);
       expect(await rpc("acceptance_blockers", [before.submission_id])).toEqual([]);   // decided before: history reads the same

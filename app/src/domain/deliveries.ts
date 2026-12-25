@@ -13,6 +13,36 @@ export type SubmitInput = { packageId: string; deliveryId: string | null; title:
   /** The run manifests that produced the delivered version (DEC-133); the transition checks project and output commit. */
   runs: string[] };
 
+/** Whose turn a blocker is on the stage of a package (StageFacts): the submitter's, with a new version, or the person's who assesses. */
+export type BlockerTurn = "submitter" | "evidence reviewer";
+/** Every code that acceptance_blockers returns (migration 0255, tested equal; REQ-J05-02, AC-101), with whose turn it is. A blocker is
+ *  `[<code>] <sentence>`. A screen decides by the code, never by the sentence: the sentence holds text that people write, and its words
+ *  can change. `assess`: the blocker asks for an assessment of a criterion, so the delivery stays in review (REQ-DAY-10).
+ *  - The two run codes are the submitter's: a new version of an output with no such run, or of a revision whose tasks include the work,
+ *    clears them. The evidence reviewer has no act that does (ux01-05-review-lows).
+ *  - `team:no_evidence_reviewer` keeps the delivery in review. Its sentence names the organization owner, who clears it. */
+export const ACCEPTANCE_BLOCKERS: Partial<Record<string, { turn: BlockerTurn; assess?: true }>> = {
+  "sdd:revision_superseded": { turn: "submitter" },
+  "sdd:attribution_missing": { turn: "submitter" },
+  "sdd:evidence_missing": { turn: "submitter" },
+  "sdd:evidence_not_passing": { turn: "submitter" },
+  "sdd:criterion_not_satisfied": { turn: "submitter" },
+  "sdd:attachment_not_bound": { turn: "submitter" },
+  "sdd:run_outside_revision": { turn: "submitter" },
+  "sdd:run_scope_unreadable": { turn: "submitter" },
+  "sdd:criterion_not_assessed": { turn: "evidence reviewer", assess: true },
+  "sdd:assessed_by_approver": { turn: "evidence reviewer", assess: true },
+  "team:assessor_not_allowed": { turn: "evidence reviewer", assess: true },
+  "team:no_evidence_reviewer": { turn: "evidence reviewer" },
+  "sdd:finding_open": { turn: "evidence reviewer" },
+};
+/** The declaration of a blocker, read from the code at its start. A text with no declared code is the evidence reviewer's: a screen
+ *  never says "decide" while Gate 2 still refuses. */
+export const blockerOf = (blocker: string): { turn: BlockerTurn; assess?: true } => {
+  const code = /^\[([a-z]+:[a-z_]+)\] /.exec(blocker)?.[1] ?? "";
+  return ACCEPTANCE_BLOCKERS[code] ?? { turn: "evidence reviewer" };
+};
+
 const opt = (v: unknown, name: string, max = 500): string | null => {
   if (v == null || v === "") return null;
   if (typeof v !== "string" || v.length > max) throw new DomainError("UNPROCESSABLE", `${name} must be text up to ${max} characters`);

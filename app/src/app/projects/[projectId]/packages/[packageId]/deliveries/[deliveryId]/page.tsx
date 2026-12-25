@@ -120,7 +120,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const primaryCriterion = (s: Sub) => (s === latest && !newVersionPrimary ? nextAssessment(s) : null);
   const primaryProof = (s: Sub) => (s === latest && !newVersionPrimary && decidableOf(s) && !nextAssessment(s) ? s.named_runs.find((r) => r.can_prove && !r.proof)?.id ?? null : null);
   const st = await loadPackageStage(packageId);
-  // only the delivery the stage is about (the package's latest) asks for a new version (review M1)
+  // only the delivery the stage is about (the package's newest version) asks for a new version (review M1)
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
   // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083); the members' controls need a member
   const decides = v.is_approver || !!v.for_owner;

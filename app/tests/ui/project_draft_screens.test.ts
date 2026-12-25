@@ -25,14 +25,14 @@ const panel = (html: string, name: string) => new RegExp(`<div data-tab-panel="t
 describe("blockers by who clears them", () => {
   const sub = (blockers: string[], acceptance: string[], verdict: string | null = null) => ({ revision_id: "r1", is_latest: true, blockers, acceptance_blockers: acceptance, decision: verdict ? { verdict } : null });
   it("an unassessed criterion or an open blocking finding is the evidence reviewer's; a failed one or the version's own blocker the submitter's", () => {
-    expect(deliveryFacts("d1", sub([], ["criterion AC-1 not yet assessed"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false, accepted: false });
-    expect(deliveryFacts("d1", sub([], ["blocking finding F-1 open: x"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
-    expect(deliveryFacts("d1", sub([], ["criterion AC-1 assessed as not satisfied"]))).toMatchObject({ blockedOnSubmitter: true });
-    expect(deliveryFacts("d1", sub(["criterion AC-2 has no evidence"], []))).toMatchObject({ blockedOnSubmitter: true });
+    expect(deliveryFacts("d1", sub([], ["[sdd:criterion_not_assessed] criterion AC-1 not yet assessed"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false, accepted: false });
+    expect(deliveryFacts("d1", sub([], ["[sdd:finding_open] blocking finding F-1 open: x"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
+    expect(deliveryFacts("d1", sub([], ["[sdd:criterion_not_satisfied] criterion AC-1 assessed as not satisfied"]))).toMatchObject({ blockedOnSubmitter: true });
+    expect(deliveryFacts("d1", sub(["[sdd:evidence_missing] criterion AC-2 has no evidence"], []))).toMatchObject({ blockedOnSubmitter: true });
     expect(deliveryFacts("d1", sub([], [], "accept"))).toMatchObject({ accepted: true, assessmentOpen: false, blockedOnSubmitter: false, revisionId: "r1" });
-    // round 1 (review M1): the sentences acceptance_blockers also writes; one no pattern names is the evidence reviewer's, never "decide"
-    expect(deliveryFacts("d1", sub([], ["criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
-    expect(deliveryFacts("d1", sub([], ["criterion AC-1 evidence attachment 3f2a is no longer bound to this project"]))).toMatchObject({ blockedOnSubmitter: true, assessmentOpen: false });
+    // round 1 (review M1): the sentences acceptance_blockers also writes; one with no declared code is the evidence reviewer's, never "decide"
+    expect(deliveryFacts("d1", sub([], ["[sdd:assessed_by_approver] criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
+    expect(deliveryFacts("d1", sub([], ["[sdd:attachment_not_bound] criterion AC-1 evidence attachment 3f2a is no longer bound to this project"]))).toMatchObject({ blockedOnSubmitter: true, assessmentOpen: false });
     expect(deliveryFacts("d1", sub([], ["generated scope (AC-42): no proof for unit app/x.ts"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
     expect(deliveryFacts("d1", sub([], ["a sentence no pattern names"]))).toMatchObject({ assessmentOpen: true });
   });
