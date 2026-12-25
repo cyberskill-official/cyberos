@@ -6,7 +6,7 @@ import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ExternalWork, LessonForm, ProgressReport } from "./PackageActions";
 import { Tabs } from "@/ui/Tabs";
-import { StageLine } from "@/ui/StageLine";
+import { StageLine, StageUnavailable } from "@/ui/StageLine";
 import { loadPackageStage } from "@/ui/stage";
 import { RevisionForm } from "./RevisionForm";
 import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
@@ -61,16 +61,17 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: base, label: v.package.title }]}>
       <h1>{v.package.title}</h1>
       <p data-purpose>One package from its plan to its accepted delivery.</p>
-      {st && viewer ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={viewer} primary={!revise && !(resumeIsNext && tab === "work")} /> : <p>The stage is unavailable right now.</p>}
+      {st && viewer ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={viewer} primary={!revise && !(resumeIsNext && tab === "work")} /> : <StageUnavailable />}
       <div className="app-spaced">Current approved revision: {sha(v.package.current_approved_revision)} · <Term offered={OWN_MODULE_SCREEN}>External work</Term>: <strong>{v.authorization === "active" ? "allowed" : v.authorization}</strong>{v.authorization === "paused" ? " — handoffs are stopped; drafting continues" : ""}</div>
       <Tabs label="Package" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} upFront={arrange("package", (await viewerRoles(projectId)).roles).upFront} />
       {/* the four tabs (plan §16) are all rendered on the server, the others hidden: what the screen offered before stays in its markup */}
       <div data-tab-panel role="region" aria-label="Plan tab" hidden={tab !== "plan"}>
         <Panel title="Revisions">
           <p>Each revision is fixed: every edit is a new revision.</p>
-          <table><thead><tr><th>rev</th><th>status</th><th>fingerprint</th><th>predecessor</th><th>rule overrides</th></tr></thead><tbody>
+          {/* an empty list says what to do next, or that nothing is recorded (REQ-UI-05 (5); ux01-evidence-nb NB-3) */}
+          {v.revisions.length === 0 ? <p>No revision yet. Write the first one below.</p> : <table><thead><tr><th>rev</th><th>status</th><th>fingerprint</th><th>predecessor</th><th>rule overrides</th></tr></thead><tbody>
             {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{revisionStatusText(r.status)}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision="approved" o={r.decision_override} /><TeamLabel view={r.team_label} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
-          </tbody></table>
+          </tbody></table>}
         </Panel>
         {/* a failed optional read is said, never shown as an empty list (REC-AUDIT-005 ui-server-1#4) */}
         {!("data" in pv) && <p>The project&apos;s drafts are unavailable right now.</p>}
@@ -81,12 +82,11 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
       </div>
       <div data-tab-panel role="region" aria-label="Work tab" hidden={tab !== "work"}>
         {/* the panel stays: its export works without the list (spec section 13: manual work stays available) */}
-        {!("data" in ho) && <p>The handoffs are unavailable right now; you can still export a new one.</p>}
-        <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
+        <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : null} authorization={v.authorization} />
         <Panel title="Progress">
           <p>Members report progress here; it is never accepted here.</p>
           <ProgressReport packageId={packageId} currentApproved={v.package.current_approved_revision} />
-          <ul>{v.progress.map((p, i) => <li key={p.id}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({when(p.at)})</small><Provenance p={progressProv[i]} /></li>)}</ul>
+          {v.progress.length === 0 ? <p>No progress report yet. Add one above.</p> : <ul>{v.progress.map((p, i) => <li key={p.id}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({when(p.at)})</small><Provenance p={progressProv[i]} /></li>)}</ul>}
         </Panel>
         {v.is_approver && <ExternalWork packageId={packageId} authorization={v.authorization} primary={!revise && resumeIsNext && tab === "work"} />}
       </div>
@@ -99,12 +99,12 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
       </div>
       <div data-tab-panel role="region" aria-label="History tab" hidden={tab !== "history"}>
         {/* each verdict with its team-size label (REQ-TEAM-06); a verdict with no label is shown as before */}
-        <Panel title="Verdicts"><ul>{v.verdicts.map((d) => <li key={d.id}><Term offered={OWN_MODULE_SCREEN}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}</Term> of {d.subject}: <strong>{verdictText(d.verdict)}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>
+        <Panel title="Verdicts">{v.verdicts.length > 0 && <ul>{v.verdicts.map((d) => <li key={d.id}><Term offered={OWN_MODULE_SCREEN}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}</Term> of {d.subject}: <strong>{verdictText(d.verdict)}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>}
           {v.verdicts.length === 0 && <p>No verdict is recorded yet.</p>}</Panel>
         <Panel title="External work history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state === "active" ? "allowed" : a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
-        <Panel title="Exports"><p>Each export is identified; external copies cannot be recalled.</p><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul></Panel>
+        <Panel title="Exports"><p>Each export is identified; external copies cannot be recalled.</p>{v.exports.length === 0 ? <p>Nothing is exported yet. A handoff or a task bundle shows here after its export.</p> : <ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul>}</Panel>
         <Panel title="Lessons"><p>A lesson is a proposal for a future revision, never an edit.</p>
-          <ul>{v.lessons.map((x) => <li key={x.id}>{x.text} <small>[{x.status}]</small></li>)}</ul>
+          {v.lessons.length === 0 ? <p>No lesson yet. Add one below.</p> : <ul>{v.lessons.map((x) => <li key={x.id}>{x.text} <small>[{x.status}]</small></li>)}</ul>}
           <LessonForm projectId={projectId} packageId={packageId} currentApproved={v.package.current_approved_revision} /></Panel>
         <OverrideList overrides={v.overrides} title="Rule overrides in this package" />
       </div>
