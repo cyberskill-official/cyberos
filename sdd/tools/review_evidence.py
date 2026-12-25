@@ -416,7 +416,7 @@ def optional_authors(path=None):
 # --- the kit's off setting (plan §23; REQ-KITOFF-02 to REQ-KITOFF-04) ----------------------------------------------
 CONFIG_REL = "sdd/sdd.toml"
 # what the review rule still covers while the kit is off, beside sdd/sdd.toml (proposal 35, REQ-KITOFF-03): the
-# installer and every workflow file under .github/workflows/, not only the three an installed kit writes (revision
+# installer and every workflow file under .github/workflows/, not only the four an installed kit writes (revision
 # v0.28, v0.10 proposal 3; kit-off-workflow-gap, T-MERGE01-03). Any of them can report a required check.
 KIT_GUARDED = ("sdd/kit.py",)
 GUARDED_DIR = ".github/workflows/"
@@ -474,6 +474,17 @@ def _is_rev(rev):   # a revision git cannot read as an option
     return isinstance(rev, str) and bool(rev) and not rev.startswith("-") and not any(c.isspace() or c == "\0" for c in rev)
 
 
+def kit_ref(names, root):
+    """(revision, note) from kit.default_ref: where a check reads the kit's state when no revision is given. `names` are
+    the working branch's names (sdd_config.working_branches). Without kit.py (a copy of the tools in a project), the kit is
+    always on (kit_state), so the revision changes nothing."""
+    try:
+        import kit
+    except ImportError:
+        return "HEAD", None
+    return kit.default_ref(Path(root), names)
+
+
 def kit_state(ref="HEAD", root=None):
     """(commit, notes): the commit that turned the kit off when it is off on `ref`, else None (the kit is on); notes
     explain an "on" that a problem decided. Off needs all three: the configuration as committed at `ref` loads with no
@@ -512,6 +523,7 @@ def kit_state(ref="HEAD", root=None):
 
 _TABLE = re.compile(r"\s*\[\[?\s*([^\]]*?)\s*\]\]?\s*(?:#.*)?$")
 _OFF_LINE = re.compile(r"\s*off\s*=")
+_FINAL_NEWLINE = re.compile(r"\r?\n\Z")
 
 
 def _without_off_lines(text):
@@ -547,10 +559,15 @@ def only_off_changed(before, after):
     multi-line string, still counts as a change). Each text must also hold the setting in its one accepted form and
     value, `off = true` or nothing: a change to another value (false, a string, a table) is a change of the
     configuration the review rule covers, since it breaks the base's configuration for every later check. A missing
-    or unreadable text is a change, and so is one that is not UTF-8 (each may be given as the file's bytes)."""
+    or unreadable text is a change, and so is one that is not UTF-8 (each may be given as the file's bytes). When the off
+    line is added or removed, one newline at the end of the file may come or go with it: a file with no final newline
+    needs one before the line can be added, and a revert takes both away (audit KO-4)."""
     import sdd_config
     before, after = _text(before), _text(after)
-    if before is None or after is None or _without_off_lines(before) != _without_off_lines(after):
+    if before is None or after is None:
+        return False
+    a, b = _without_off_lines(before), _without_off_lines(after)
+    if a != b and ((a == before) == (b == after) or _FINAL_NEWLINE.sub("", a) != _FINAL_NEWLINE.sub("", b)):
         return False
     loads = sdd_config._toml_reader()[0]
     try:
@@ -885,4 +902,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    import sdd_config
+    sdd_config.show_each_letter()
     sys.exit(main())

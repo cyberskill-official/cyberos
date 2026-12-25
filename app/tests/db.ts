@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
 import { connectPool, isLocalHost } from "../scripts/pg-connect.mjs";
+import { REMOTE_POOL_MAX, remoteConnections } from "./db-pool";
 import { installTestEntitlement, testEntitlementBody } from "./test-entitlement.mjs";
 
 /** The subset of PGlite the tests use; the remote (staging-branch) mode implements the same shape over `pg`. */
@@ -30,28 +31,29 @@ async function openRemote(url: string): Promise<Db> {
   const throwaway = !!process.env.THROWAWAY_DATABASE && isLocalHost(u.hostname) && `${u.hostname}:${u.port}` === process.env.THROWAWAY_DATABASE;
   if (!url.includes(STAGING_REF) && !throwaway) throw new Error("refusing to run destructive tests against a non-staging database");
   if (throwaway && ["host", "hostaddr", "port", "options"].some((k) => u.searchParams.has(k))) throw new Error("refusing a throwaway database URL whose query names host, hostaddr, port or options");
-  const pool = connectPool(url, { max: 8 });
-  if (throwaway && (await pool.query<{ on: boolean }>(`select exists (select 1 from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase
+  const pool = connectPool(url, { max: REMOTE_POOL_MAX });
+  const remote = remoteConnections(pool);   // never sends a statement of a test two times (tests/db-pool.ts, staging-econnreset)
+  if (throwaway && (await remote.query(`select exists (select 1 from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase
       where d.datname = current_database() and s.setrole = 0 and 'cyberos.throwaway=on' = any(s.setconfig)) as on`)).rows[0].on !== true) {
     await pool.end();
     throw new Error("refusing to reset a local database not marked throwaway (alter database postgres set cyberos.throwaway = 'on')");
   }
   let pinned: PoolClient | null = null;
   const db: Db & { pin: (fn: () => Promise<void>) => Promise<void>; session: () => Promise<PoolClient> } = {
-    query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,
-    exec: async (sql) => (pinned ? pinned.query(sql) : pool.query(sql)),
+    query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : remote.query(sql, params)) as any,
+    exec: async (sql) => (pinned ? pinned.query(sql) : remote.query(sql)),
     // re-entrant: inside withRollback, asRole's pin keeps the transaction's connection. A client whose work failed is
     // destroyed, never pooled: its role, claim or transaction may not have been reset (PRG-804 L4)
     pin: async (fn) => {
       if (pinned) return fn();
-      const client = pinned = await pool.connect();
+      const client = pinned = await remote.connect();
       let failure: Error | undefined;
       try { await fn(); } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); throw e; }
       // a refusal after which asRole or withRollback reset the connection is clean: the client goes back to the pool, so each
       // refused rpc does not open a new connection (aiport01-pin-reconnect)
       finally { pinned = null; client.release(failure && !cleanFailures.has(failure) ? failure : undefined); }
     },
-    session: () => pool.connect(),   // withSessions: a dedicated connection per racing transaction
+    session: () => remote.connect(),   // withSessions: a dedicated connection per racing transaction
     close: () => pool.end(),
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
@@ -61,12 +63,12 @@ async function openRemote(url: string): Promise<Db> {
   // backup into the database or needs an empty record must run on PGlite (openLocal, openLocalAt) or on a fresh branch, never here
   // the installation row and the entitlement tables (migration entitlement) refuse TRUNCATE for everyone too: the reset leaves
   // them, and testEntitlement below gives a run the harness's file when the database holds none
-  const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename not in ('schema_migrations', 'module_record_kinds', 'module_core_writers', 'god_record', 'installation', 'entitlement_signers', 'entitlement_files')`);
+  const t = await remote.query(`select tablename from pg_tables where schemaname = 'public' and tablename not in ('schema_migrations', 'module_record_kinds', 'module_core_writers', 'god_record', 'installation', 'entitlement_signers', 'entitlement_files')`);
   // the immutable tables refuse TRUNCATE (0064) except in this reset: the migration role, one transaction, the setting on. The
   // module guard (0144) has no exit for it: the reset runs as the tables' owner, which it accepts as an owner session (ADR-014
   // point 4); the setting lets no other role past it
-  if (t.rows.length) await pool.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);
-  await pool.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);
+  if (t.rows.length) await remote.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r: { tablename: string }) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);
+  await remote.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);
   await testEntitlement(db);
   // No harness grants: the privileges under test are exactly those the migrations declare (T-SEC01-04, ADR-008).
   return db;
@@ -127,16 +129,37 @@ export async function authStandIn(db: Db): Promise<void> {
   await db.exec(AUTH_STAND_IN);
 }
 
-/** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
- *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */
-async function migrated(upTo?: string): Promise<PGlite> {
+/** The template of a migrated database: the migration files it holds, and the file in the temporary folder that keeps it. The file
+ *  name comes from the content of this file, the migrations and the lockfile. */
+export function template(upTo?: string): { dir: string; files: string[]; cache: string } {
   const dir = join(__dirname, "..", "supabase", "migrations");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql") && (!upTo || f.slice(0, 4) <= upTo)).sort();
   const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json"))).update(`upTo:${upTo ?? "all"}\0`);
   for (const f of files) key.update(`${f}\0`).update(readFileSync(join(dir, f))).update("\0");
-  const cache = join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`);
-  const load = async (tar: Buffer) => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };
-  try { return await load(readFileSync(cache)); } catch { /* none yet, or unreadable (cut short): built again below */ }
+  return { dir, files, cache: join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`) };
+}
+
+const load = async (tar: Buffer): Promise<PGlite> => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };
+/** The template that this process uses, by the name of its file. The migrations and the harness write the time of the build into
+ *  rows (entitlement_signers.added_at). Two workers that start with no file each build one, and the last one stays on the disk. A
+ *  process that read the file at each open then got two databases of different builds (backup-test-two-databases). */
+const templates = new Map<string, Promise<Buffer>>();
+
+/** A new database with every migration applied. The template is built once, then each open loads a copy of that data directory.
+ *  A load takes about 150 ms. A build takes about 1 s. All databases of one process are copies of one build. */
+async function migrated(upTo?: string): Promise<PGlite> {
+  const t = template(upTo);
+  const known = templates.get(t.cache);
+  if (known) return load(await known);
+  const first = readOrBuild(t);
+  const tar = first.then((f) => f.tar); templates.set(t.cache, tar);
+  tar.catch(() => templates.delete(t.cache));   // a failed build is not kept: the next open tries again
+  return (await first).db;
+}
+
+/** The template from the disk, or a new build of it when there is none, and a first database of it. */
+async function readOrBuild({ dir, files, cache }: ReturnType<typeof template>): Promise<{ tar: Buffer; db: PGlite }> {
+  try { const tar = readFileSync(cache); return { tar, db: await load(tar) }; } catch { /* none yet, or unreadable (cut short): built again below */ }
   const db = new PGlite();
   await db.exec(`
     create schema if not exists auth;
@@ -178,7 +201,7 @@ async function migrated(upTo?: string): Promise<PGlite> {
     try { if (statSync(join(tmpdir(), f)).mtimeMs < dayAgo) rmSync(join(tmpdir(), f)); } catch { /* gone already, or not ours */ }
   const part = `${cache}.${process.pid}`;   // written whole, then renamed: a parallel worker never loads half a file
   writeFileSync(part, tar); renameSync(part, cache);
-  return load(tar);   // a loaded copy, as every later open gets (the build's own session differs, e.g. client_min_messages)
+  return { tar, db: await load(tar) };   // a loaded copy, as every later open gets (the build's own session differs, e.g. client_min_messages)
 }
 
 /** The client-facing database roles a test may assume (plus the server's service role). */

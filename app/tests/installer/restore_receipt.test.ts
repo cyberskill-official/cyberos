@@ -4,8 +4,7 @@
 // the store's token the entry is restore_unconfirmed until `--receipt` confirms it; a pending file of another installation confirms
 // only against a descendant target; `--carry-from` copies a source's receipts after a restore by other means, with its three refusals
 // and its marker; a target whose identity cannot be derived is refused before loading.
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLocal, seed, openRestoreTarget } from "../db";
@@ -17,7 +16,7 @@ import { MemoryStore } from "../mirror-fakes";
 import { tmp, FIXTURE_DOMAIN } from "./_world";
 
 const SRC = "1111111111111111"; const A = "aaaaaaaaaaaaaaaa"; const B = "bbbbbbbbbbbbbbbb";
-const pendingDir = () => mkdtempSync(join(tmpdir(), "god-pending-"));
+const pendingDir = tmp;
 const text = (b: Uint8Array | null) => (b ? new TextDecoder().decode(b) : null);
 const quiet = () => { const lines: string[] = []; return { lines, log: (s: string) => { lines.push(s); } }; };
 
@@ -403,7 +402,7 @@ describe("restore chains (M3)", () => {
 describe("the receipt step's failures (M3)", () => {
   it("a pending file that cannot be written beside a read-only backup goes to --pending-dir; the contents printed, saved as a file, confirm it", async () => {
     const db = await openLocal(); await seed(db);
-    const parent = mkdtempSync(join(tmpdir(), "god-ro-")); const dir = join(parent, "backup");
+    const parent = tmp(); const dir = join(parent, "backup");
     const b = await takeBackup(db, { dir, migration: "x", sourceIdentity: SRC });
     const into = pendingDir(); const { lines, log } = quiet();
     const target = await openRestoreTarget();

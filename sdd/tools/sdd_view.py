@@ -87,9 +87,9 @@ def markdown(text):
 
 def status_text():
     """(text, crashed): status.py's report, and whether it died (exit code, traceback or timeout) instead of reporting."""
-    env = {**os.environ, "SDD_ROOT": str(ROOT), "GIT_OPTIONAL_LOCKS": "0"}
+    env = {**os.environ, "SDD_ROOT": str(ROOT), "GIT_OPTIONAL_LOCKS": "0", "PYTHONIOENCODING": "utf-8"}   # the page keeps the real letters
     try:
-        r = subprocess.run([sys.executable, "-B", str(HERE / "status.py")], capture_output=True, text=True, env=env, timeout=300)
+        r = subprocess.run([sys.executable, "-B", str(HERE / "status.py")], capture_output=True, text=True, encoding="utf-8", env=env, timeout=300)
     except subprocess.TimeoutExpired:
         return "\n== status.py stderr ==\nstatus.py did not finish within 300 s", True
     crashed = r.returncode != 0 or "Traceback (most recent call last)" in r.stderr
@@ -141,6 +141,10 @@ def render(now=None):
     ok = not crashed and nf is not None
     pills = ([f'<span class="pill {"fail" if nf else "ok"}">{nf} failure(s)</span>', f'<span class="pill {"warn" if nw else "ok"}">{nw} warning(s)</span>']
              if ok else ['<span class="pill fail">status.py failed: no check summary (see its output below)</span>'])
+    # status.py prints the kit's off state above its first heading, which sections() leaves out (audit KO-2)
+    first_mark = SECTION.search(text)
+    off = re.search(r"^kit off since .*", text[:first_mark.start() if first_mark else len(text)], re.M)
+    if off: pills.append(f'<span class="pill warn">{esc(off.group(0))}</span>')
     pills.append(f'<span class="pill">approver: {esc(CFG["roles"]["approver"] or "not set")}</span>')
     pills.append(f'<span class="pill">GOD holders: {esc(", ".join(CFG["roles"]["god"]) or "none")}</span>')
     first = ("Check summary", "Task board", "Open items", "Gate verdicts", "Sessions and direction")   # what a reader wants first
@@ -184,4 +188,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sdd_config.show_each_letter()
     sys.exit(main())

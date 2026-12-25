@@ -17,6 +17,16 @@ GATE1_APPROVED = ("approve", "approved")
 # "scope:<ids>". Group 1 is the gate, group 2 the verdict word, group 3 the subject commit (7 to 40 hex digits) and
 # group 4 the scope (None when the row has none). Rows of the legacy form "GATE 1 - APPROVED" do not match it.
 GATE_VERDICT = re.compile(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})(?:\s+scope:([A-Za-z0-9,_-]+))?")
+# all scope: tokens of a verdict row: those that directly follow its subject. A scope: in the text after them is not a token
+GATE_SCOPES = re.compile(r"gate:[12]\s+verdict:\w+\s+subject:[0-9a-f]{7,40}((?:\s+scope:[A-Za-z0-9,_-]+)+)")
+
+
+def gate_scopes(line):
+    """The package ids of a verdict row, from each of its scope: tokens, in their order. status.py and sdd_docs.py use it."""
+    m = GATE_SCOPES.search(line)
+    return [p for ids in re.findall(r"scope:(\S+)", m.group(1)) for p in ids.split(",") if p] if m else []
+
+
 
 # An open-item token in a row of either log: group 1 is "pending" or "resolves", group 2 is the item id. A token that
 # follows a letter, a digit, "_" or "-" is not a token. An id is words of letters, digits, "_" and "-" joined by single

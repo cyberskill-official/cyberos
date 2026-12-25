@@ -47,10 +47,10 @@ describe("apply on an empty database", () => {
     expect(w.calls.cli.map((c) => c.args.slice(0, 3).join(" "))).toEqual(["db push --dry-run", "db push --yes"]);
     for (const c of w.calls.cli) {
       const url = new URL(c.args[c.args.indexOf("--db-url") + 1]);
-      expect(url.password).toBe("");
+      expect(url.password === "").toBe(true);
       expect(url.searchParams.get("sslmode")).toBe("verify-full");
       expect(url.searchParams.get("sslrootcert")).toBe(CA_FILE);
-      expect(c.env.PGPASSWORD).toBe(DB_PASSWORD);
+      expect(c.env.PGPASSWORD === DB_PASSWORD).toBe(true);
       expect(c.env.PGSSLMODE).toBe("verify-full");
       // the child environment is built from the installer's own (io.env), keeping only PATH, HOME, TMPDIR and the locale
       expect(Object.keys(c.env).filter((k) => !k.startsWith("PG")).sort()).toEqual(["HOME", "PATH"]);
@@ -192,10 +192,12 @@ describe("helpers", () => {
   it("cliTarget keeps the host, user and other parameters, drops the password and any TLS parameter", () => {
     const t = cliTarget("postgresql://postgres.abcdefghijklmnopqrst:p%40ss-word@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&application_name=sdd", CA_FILE, { PATH: "/bin", PGHOST: "x" });
     const u = new URL(t.url);
-    expect([u.username, u.password, u.hostname, u.port, u.pathname]).toEqual(["postgres.abcdefghijklmnopqrst", "", "aws-0-eu-west-1.pooler.supabase.com", "5432", "/postgres"]);
+    expect([u.username, u.password === "", u.hostname, u.port, u.pathname]).toEqual(["postgres.abcdefghijklmnopqrst", true, "aws-0-eu-west-1.pooler.supabase.com", "5432", "/postgres"]);
     expect(u.searchParams.get("application_name")).toBe("sdd");
-    expect(t.env).toEqual({ PATH: "/bin", PGPASSWORD: "p@ss-word", PGSSLMODE: "verify-full", PGSSLROOTCERT: CA_FILE });
-    expect(t.secrets).toEqual(["p@ss-word", "p%40ss-word"]);
+    const { PGPASSWORD: password, ...env } = t.env;
+    expect(password === "p@ss-word").toBe(true);
+    expect(env).toEqual({ PATH: "/bin", PGSSLMODE: "verify-full", PGSSLROOTCERT: CA_FILE });
+    expect(JSON.stringify(t.secrets) === JSON.stringify(["p@ss-word", "p%40ss-word"])).toBe(true);
   });
   it("listedFiles reads every .sql name of the dry run in order, a timestamp-named file included", () => {
     expect(listedFiles("Would push these migrations:\n • 0083_a.sql\n • 0084_b_c.sql\nFinished.")).toEqual(["0083_a.sql", "0084_b_c.sql"]);

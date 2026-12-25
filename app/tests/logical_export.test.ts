@@ -9,9 +9,9 @@
 // copy kept in custody under sdd/records/evidence/ops/. Real stores and real-size timings are the operator's (runbook section 0).
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { testDir } from "./support/test_dir";
 import { asRole, open, openLocal, seed, U, withSessions, type Db, openRestoreTarget, entitleModules } from "./db";
 // these tests time the export against budgets of tens of milliseconds, which measure the code only on PGlite: a hosted
 // database adds network round trips to every call (staging run 2026-11-02), so they run locally only
@@ -23,12 +23,9 @@ import { dependencyOrder, dirSource, pickExport, restoreExport, verifyExport, ty
 import { brokenForeignKeys, replicaRoleAllowed, restoreExport as restoreExportInstaller } from "../installer/restore-export.mjs";
 import { refusal } from "../installer/refusals.mjs";
 import { restoredTableRows } from "./installer/_installed";
-import { mkdtempSync as mkdtempPending } from "node:fs";
-import { tmpdir as tmpdirPending } from "node:os";
-import { join as joinPending } from "node:path";
 /** The restore's target in the tests: an identity as one derived from a project reference, and a directory of its own for the
  *  pending receipt file (revision v0.26.4 reading 2). */
-const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: mkdtempPending(joinPending(tmpdirPending(), "god-pending-")) });
+const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: testDir("god-pending-") });
 
 const IDENTITY = "0123456789abcdef";
 const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer
@@ -414,7 +411,7 @@ describe("restore proof: export, restore into an empty database, compare every t
   });
 
   it("restores from a local copy of the export directory as well (--dir)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "cyberos-export-"));
+    const dir = join(testDir("cyberos-export-"), "export");   // the restore writes its pending receipt file beside this directory
     for (const [p, f] of store.files) if (p.startsWith(prefix)) { mkdirSync(dirname(join(dir, p.slice(prefix.length))), { recursive: true }); writeFileSync(join(dir, p.slice(prefix.length)), f.bytes); }
     const target = await openRestoreTarget();
     expect((await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => undefined })).manifestSha256).toBe(manifestSha);

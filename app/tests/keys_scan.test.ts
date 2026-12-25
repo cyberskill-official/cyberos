@@ -29,6 +29,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { inspect } from "node:util";
+import { testDir } from "./support/test_dir";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { as, boot, ctx, req, res, serverMock, state } from "./api/_harness";
 import { U } from "./db";
@@ -251,12 +252,12 @@ beforeAll(async () => {
   const store = new MemoryExportStore();
   outputs.push(["recovery export report", JSON.stringify(await runExport(db(), store, { identity: "0123456789abcdef" }))]);
   for (const [path, f] of store.files) outputs.push([`recovery export ${path}`, f.bytes]);
-  const dir = join(mkdtempSync(join(tmpdir(), "keys-scan-")), "backup");
+  const dir = join(testDir("keys-scan-"), "backup");
   outputs.push(["installer backup result", JSON.stringify(await takeBackup(state.db!, { dir, migration: SCHEMA_MIGRATION }))]);
   const files = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? files(join(d, f)) : [join(d, f)]));
   for (const f of files(dir)) outputs.push([`installer backup ${relative(dir, f)}`, readFileSync(f)]);
   const values = { APP_ORIGIN: "https://sdd.example.org", GOOGLE_WORKSPACE_DOMAIN: "example.org", ORGANIZATION_NAME: "Example Organization", FIRST_OWNER_EMAIL: "owner@example.org", ...KEK_ENV };
-  const reportPath = join(mkdtempSync(join(tmpdir(), "keys-scan-")), "install-report.json");
+  const reportPath = join(testDir("keys-scan-"), "install-report.json");
   writeReport(reportPath, buildReport({ mode: "upgrade", outcome: "upgraded", operator: "Test Operator", startedAt: "2026-11-27T00:00:00.000Z", finishedAt: "2026-11-27T00:01:00.000Z",
     manifest: { version: "1.0.0", schema_version: SCHEMA_MIGRATION, files: [] } as never, archiveSha256: "a".repeat(64), schemaVersion: SCHEMA_MIGRATION, values,
     steps: [], checks: [] }), KEK_ENV);

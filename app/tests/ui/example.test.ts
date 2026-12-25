@@ -3,10 +3,10 @@
 // source hold no form, no link to /api/, no action hook and no client component; the action inventory finds no request in it.
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { testDir } from "../support/test_dir";
 import type { ReactElement } from "react";
 
 const state = vi.hoisted(() => ({ actor: "00000000-0000-4000-8000-000000000001" as string | null, writes: [] as string[] }));
@@ -81,7 +81,7 @@ describe("the example sends nothing (REQ-DAY-09)", () => {
     for (const f of SOURCES) expect(readFileSync(join(APP, f), "utf8"), f).not.toMatch(NO_ACT);
   });
   it("the action inventory finds no request in it", () => {
-    const app = mkdtempSync(join(tmpdir(), "example-inventory-"));
+    const app = testDir("example-inventory-");
     for (const f of SOURCES) { mkdirSync(dirname(join(app, f)), { recursive: true }); cpSync(join(APP, f), join(app, f)); }
     mkdirSync(join(app, "src/app/api"), { recursive: true });
     expect(inventory(app)).toEqual([]);

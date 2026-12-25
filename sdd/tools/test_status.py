@@ -1177,6 +1177,21 @@ class StatusCheck(unittest.TestCase):
                 self.assertIn(f"SDD-ZZ{word.upper()}-01 ({d})", out)
                 self.assertIn(f"- Governing approved subject: `eeeeeeee` ({d})", docs())
 
+    def test_every_scope_token_after_the_subject_authorizes(self):   # status-multi-scope: status.py and sdd_docs.py, one rule
+        d = self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{'e' * 40} scope:SDD-ZZA-01, scope:SDD-ZZH-01")
+        d = self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{'e' * 40} scope:SDD-ZZA-01 scope:SDD-ZZB-01,SDD-ZZC-01, text. "
+                     "This row does not approve scope:SDD-ZZH-01.")
+        self.dec(f"**Fixture gate.** gate:1 verdict:reject subject:{'d' * 40} scope:SDD-ZZD-01 scope:SDD-ZZE-01")
+        self.dec(f"**Fixture gate.** gate:2 verdict:accept subject:{'d' * 40} scope:SDD-ZZF-01 scope:SDD-ZZG-01")
+        code, out = run(self.root); line = re.search(r"  authorized work packages: .*", out).group(0)
+        for k in "BC": self.assertIn(f"SDD-ZZ{k}-01 ({d})", line)
+        self.assertIn("SDD-ZZA-01 (", line); self.assertNotIn("packages:  (", line)
+        for k in "DEFG": self.assertNotIn(f"SDD-ZZ{k}-01", line)   # a reject or a Gate 2 verdict authorizes no package
+        self.assertNotIn(f"SDD-ZZH-01 ({d})", line)                # the text after the tokens authorizes no package
+        docs = subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
+                              capture_output=True, text=True, timeout=60).stdout
+        self.assertIn(f"{d} approve `eeeeeeee` (scope SDD-ZZA-01, SDD-ZZB-01, SDD-ZZC-01)", docs)
+
     def test_generated_block_governs_by_the_last_approved_gate_1_row(self):   # REC-AUDIT-005 tools-ci-1#9, as status.py
         docs = lambda: subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
                                       capture_output=True, text=True, timeout=60).stdout
@@ -5113,13 +5128,13 @@ class SecretScanCommands(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         version = subprocess.run([exe, "version"], capture_output=True, text=True).stdout.strip()
         if version == "8.30.1":   # the fixture really is one the sniff skips: without the prefix nothing is found
-            # likely cause: gitleaks sniffs the first bytes it reads, and under load a pipe can hand it fewer than "ustar" at 257
-            # needs, so it scans (gitleaks-tar-test-flaky); one skipping run of three shows the stream is one it can skip
-            for _ in range(3):
-                r = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":"))
-                if "no leaks found" in r.stdout + r.stderr: break
-            # gitleaks stops reading a stream it skips, so a writer still running may get SIGPIPE (141 under pipefail)
-            self.assertIn(r.returncode, (0, 141), r.stdout + r.stderr); self.assertIn("no leaks found", r.stdout + r.stderr)
+            # gitleaks looks at the bytes of its first read only. git writes the header of a commit alone, so under load the
+            # first read of a pipe can end before byte 257: gitleaks then scans the stream and finds the 2 leaks. From a
+            # file, the first read has all bytes
+            bare = cmd.replace("printf '%0999d\\n' $(seq 101)", ":")
+            self.assertEqual(bare.count("| ./gitleaks stdin"), 1)
+            r = self.bash(bare.replace("| ./gitleaks stdin", '> "$scan/stream"; ./gitleaks stdin < "$scan/stream"'))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("no leaks found", r.stdout + r.stderr)
 
     def test_an_extra_commit_header_is_scanned(self):   # L2, review 6066329394
         exe = shutil.which("gitleaks")

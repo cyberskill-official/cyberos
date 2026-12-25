@@ -4,11 +4,11 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { testDir } from "./support/test_dir";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
 import { execute, pollLoop, runJob, stopOnSignals } from "../connector/worker.ts";
@@ -163,7 +163,7 @@ describe("tool-call rejection on the way back (REQ-AI-11, plan §4.6: tool-call 
 
 describe("the CLI runs under plain Node type stripping (no build step)", () => {
   const cli = (args: string[], cfg: unknown) => {
-    const dir = mkdtempSync(join(tmpdir(), "connector-")); const path = join(dir, "config.json"); writeFileSync(path, JSON.stringify(cfg));
+    const dir = testDir("connector-"); const path = join(dir, "config.json"); writeFileSync(path, JSON.stringify(cfg));
     return spawnSync(process.execPath, [join(__dirname, "..", "connector", "cli.ts"), ...args], { env: { ...process.env, CYBEROS_CONNECTOR_CONFIG: path }, encoding: "utf8" });
   };
   it("prints usage for an unknown command and refuses a non-loopback runtime before doing anything", () => {
