@@ -710,7 +710,7 @@ A holder of the override right can do almost everything that the product can do.
 In these other cases the owner still has the "Organization" screen and needs no recovery. A recovery that is not necessary ends the override right of each other holder.
 
 - **The owner's admission ended.** The home page says that the account waits for admission. The owner opens the "Organization" screen and presses "Admit this person again" on their own row of the People tab.
-- **The owner's override right ended.** The owner presses "Grant override right" on their own row of the People tab. Then they press "Revoke override right" or "Revoke the override right of ..." for the holder who did the act, if that is necessary. The command `recover-owner` refuses this case (`current-owner`).
+- **The owner's override right ended.** When the admission also ended, the owner does that step first. Then the owner presses "Grant override right" on their own row of the People tab. After that they press "Revoke override right" or "Revoke the override right of ..." for the holder who did the act, if that is necessary. The command `recover-owner` refuses this case (`current-owner`).
 - **The owner's address in the records changed.** The owner loses nothing, because the access goes by their account. To correct the address, run `recover-owner` with the address that they sign in with, and ask them to sign in again. That also ends the override right of each other holder. Another way is a new override act.
 - **Recovery mode is on.** It stops most writes (section 7). The owner ends it on the Maintenance tab first, and then does the other steps.
 

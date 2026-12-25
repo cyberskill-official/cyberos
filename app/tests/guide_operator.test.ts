@@ -547,6 +547,11 @@ describe("the lock-out recovery, the restore after an override act, and develope
     // owner grants the right to themselves again (tests/ui/organization_screen.test.ts does it on the screen)
     for (const t of ["**The owner's admission ended.**", "**The owner's override right ended.**", "**The owner's address in the records changed.**", "**Recovery mode is on.** It stops most writes (section 7)."]) expect(s16, t).toContain(t);
     expect(body("is_org_admin")).not.toMatch(/god_revoked_at|god_owner_row_holds|admitted_at|email/);
+    // the two guides say the same: only the loss of the role is a lock-out, and the admission comes before the right
+    expect(s16).toContain("When the admission also ended, the owner does that step first.");
+    const locked = dev.split("\n").find((l) => l.includes("**You can be locked out.**"))!;
+    expect(locked).toContain("**You can be locked out.** An override act can give your role to another person or to an agent.");
+    expect(locked).toContain('When an act ends only your admission or your override right, you still have that screen, and you need no recovery. On your own row of the People tab, press "Admit this person again" first, and then "Grant override right".');
     expect(s16).not.toContain("hands it back"); expect(s16).toContain("(`current-owner`)");
     expect(body("move_org_admin")).toContain("insert into org_admins (user_id, created_by) values (p_to, p_actor);");
     // it ends each other holding, and nothing else
