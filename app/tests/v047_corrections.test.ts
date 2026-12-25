@@ -132,6 +132,19 @@ describe("the effect of a GOD act decides if it names the session-only rule (REQ
       }
     });
   });
+  it("a change of each field by which an attestation ends or moves, and of the source of a credential (review of 850fd2fdb, H-1, M-1)", async () => {
+    await undone(async () => {
+      const other = await attestation(U.stephen), own = await attestation(U.demo);
+      const values = { superseded_at: "2026-01-01T00:00:00Z", attested_at: "2020-01-01T00:00:00Z", expires_at: "2020-01-01T00:00:00Z", device_id: rid(), runtime: "lmstudio", config_sha256: "b".repeat(64) };
+      for (const [field, value] of Object.entries(values)) for (const [id, free] of [[other, false], [own, field !== "device_id"]] as const) {
+        await q("savepoint s"); const out = await outcome(change("device_attestations", id, { [field]: value })); await q("rollback to savepoint s");
+        // the owner's own act can still need another code; it never needs the code of the session
+        if (free) expect(out, field).not.toMatch(NAME_THE_CODE); else expect(out, field).toMatch(NAME_THE_CODE);
+      }
+      const credential = (await q<{ id: string }>(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, 'x', 'remote_mcp', $2, now() + interval '1 day') returning id`, [U.demo, "c".repeat(64)]))[0].id;
+      expect(await outcome(change("paired_credentials", credential, { source: "cli" }, ["C-26", "god:not_owner", "core:range_ended_once", "core:record_immutable"]))).toMatch(NAME_THE_CODE);
+    });
+  });
   it("a delete of a record that takes such a record with it; a stop is free and its clear is not", async () => {
     await needs((c) => propose("god_delete", "projects", theirs, {}, c));
     const has = async (kind: string, id: string, fields: object | null) => (await q<{ r: boolean }>(`select god_record_has_rule_effect($1, $2, $3::jsonb, $4) as r`, [kind, id, fields && JSON.stringify(fields), U.demo]))[0].r;

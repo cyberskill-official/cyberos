@@ -7671,8 +7671,9 @@ AS $function$
    where c.classification = 'generated'
       -- it was generated, and the approver of that time recorded no later version with a classification of the approver's choice
       -- (0266). A version that record_proof wrote is not such a version: it is not later than its proof. One transaction writes
-      -- the two, so the version has the time of the proof, or an earlier time when the proof takes the time of the clock. A version of
-      -- record_coverage_unit keeps the link to an earlier proof, and has a later time. A version that names a proof that is not stored does not show who chose, so it takes nothing out
+      -- the two. The version has the time of the proof. It has an earlier time when the proof takes the time of the clock.
+      -- A version of record_coverage_unit keeps the link to an earlier proof, and has a later time. A version
+      -- that names a proof that is not stored does not show who chose, so it takes nothing out
       or (exists (select 1 from coverage_units g where g.project_id = p_project and g.unit = c.unit and g.classification = 'generated')
           and not exists (select 1 from coverage_units o
                            where o.project_id = p_project and o.unit = c.unit and o.created_by = approver_at(p_project, o.created_at)
@@ -10247,7 +10248,8 @@ begin
   return not coalesce(case p_kind
     when 'memberships' then not is_org_admin(p_holder) and is_current_approver(try_uuid(v_row->>'project_id'), p_holder) and not coalesce(p_fields ? 'project_id', false)
     when 'provider_keys' then p_fields is null and v_row->>'owner_kind' = 'member' and v_row->>'owner_user' = p_holder::text
-    when 'device_attestations' then exists (select 1 from devices d where d.id = try_uuid(v_row->>'device_id') and d.user_id = p_holder)
+    when 'device_attestations' then not coalesce(p_fields ? 'device_id', false)
+      and exists (select 1 from devices d where d.id = try_uuid(v_row->>'device_id') and d.user_id = p_holder)
   end, false);
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_record_has_rule_effect(p_kind text, p_id text, p_fields jsonb, p_holder uuid)
@@ -10318,24 +10320,24 @@ CREATE OR REPLACE FUNCTION public.god_rule_records()
  SET search_path TO 'public'
 AS $function$
   values
-    ('users', array['admitted_at'], array[]::text[], true),
+    ('users', array['admitted_at', 'kind'], array[]::text[], true),
     ('memberships', array['project_id', 'user_id', 'effective_from', 'effective_to'], array[]::text[], true),
     ('approver_assignments', array['project_id', 'user_id', 'effective_from', 'effective_to'], array[]::text[], true),
     ('evidence_reviewer_designations', array['project_id', 'user_id', 'effective_from', 'effective_to'], array[]::text[], true),
     ('separation_settings', array['required', 'effective_from'], array[]::text[], true),
     ('org_admins', array['user_id', 'effective_from', 'effective_to', 'god_revoked_at'], array[]::text[], true),
-    ('god_holders', array['user_id', 'effective_from', 'effective_to'], array[]::text[], true),
+    ('god_holders', array['user_id', 'effective_from', 'effective_to', 'granted_by'], array[]::text[], true),
     ('god_direction_tokens', array['token_sha256', 'identity', 'person', 'session_id', 'expires_at', 'revoked_at'], array[]::text[], true),
     ('service_identities', array['user_id', 'answerable_user_id', 'unattended', 'purpose', 'retired_at'], array[]::text[], true),
     ('service_credentials', array['identity', 'credential_sha256', 'expires_at', 'ended_at'], array[]::text[], true),
-    ('pairing_codes', array['code_sha256', 'user_id', 'expires_at'], array['used_at'], false),
-    ('pairing_authorizations', array['code_sha256', 'user_id', 'expires_at'], array['used_at'], false),
-    ('paired_credentials', array['user_id', 'hash', 'expires_at'], array['revoked_at'], false),
+    ('pairing_codes', array['code_sha256', 'user_id', 'expires_at', 'god_act_id'], array['used_at'], false),
+    ('pairing_authorizations', array['code_sha256', 'user_id', 'expires_at', 'client', 'source', 'code_challenge', 'redirect_uri'], array['used_at'], false),
+    ('paired_credentials', array['user_id', 'hash', 'expires_at', 'source'], array['revoked_at'], false),
     ('devices', array['user_id', 'token_hash'], array['revoked_at'], false),
-    ('device_attestations', array['revoked_at'], array[]::text[], true),
-    ('provider_keys', array['profile_id', 'owner_kind', 'owner_user', 'provider', 'ciphertext', 'nonce', 'kek_version'], array[]::text[], true),
-    ('installation_decisions', array['method', 'profile_id', 'decided_at'], array[]::text[], true),
-    ('profiles', array['enabled', 'runtime', 'route_class', 'model_id', 'adapter', 'endpoint'], array[]::text[], true),
+    ('device_attestations', array['revoked_at', 'superseded_at', 'attested_at', 'expires_at', 'device_id', 'runtime', 'config_sha256'], array[]::text[], true),
+    ('provider_keys', array['profile_id', 'owner_kind', 'owner_user', 'provider', 'ciphertext', 'nonce', 'kek_version', 'state'], array[]::text[], true),
+    ('installation_decisions', array['method', 'profile_id', 'decided_at', 'god_act_id', 'holder_id'], array[]::text[], true),
+    ('profiles', array['enabled', 'runtime', 'route_class', 'model_id', 'adapter', 'endpoint', 'paid'], array[]::text[], true),
     ('installation_settings', array['owner_recovery_email', 'owner_recovery_started_at', 'owner_recovery_decision_id', 'remote_mcp_on'], array[]::text[], true),
     ('update_check_switches', array['state', 'seq'], array[]::text[], true),
     ('module_switches', array['module', 'state', 'seq'], array[]::text[], true),

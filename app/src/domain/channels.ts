@@ -141,25 +141,25 @@ export const SHARED_OWNER_FUNCTIONS = {
  *  god_rule_records() is the same list. tests/channels_declaration.test.ts holds the two equal, and it fails when a function of the rule
  *  writes to a table that is neither here nor in RULE_TABLES_OUTSIDE. */
 export const RULE_RECORDS: Record<string, { fields: readonly string[]; cleared?: readonly string[]; onDelete: boolean }> = {
-  users: { fields: ["admitted_at"], onDelete: true },
+  users: { fields: ["admitted_at", "kind"], onDelete: true },
   memberships: { fields: ["project_id", "user_id", "effective_from", "effective_to"], onDelete: true },
   approver_assignments: { fields: ["project_id", "user_id", "effective_from", "effective_to"], onDelete: true },
   evidence_reviewer_designations: { fields: ["project_id", "user_id", "effective_from", "effective_to"], onDelete: true },
   separation_settings: { fields: ["required", "effective_from"], onDelete: true },
   org_admins: { fields: ["user_id", "effective_from", "effective_to", "god_revoked_at"], onDelete: true },
-  god_holders: { fields: ["user_id", "effective_from", "effective_to"], onDelete: true },
+  god_holders: { fields: ["user_id", "effective_from", "effective_to", "granted_by"], onDelete: true },
   god_direction_tokens: { fields: ["token_sha256", "identity", "person", "session_id", "expires_at", "revoked_at"], onDelete: true },
   service_identities: { fields: ["user_id", "answerable_user_id", "unattended", "purpose", "retired_at"], onDelete: true },
   service_credentials: { fields: ["identity", "credential_sha256", "expires_at", "ended_at"], onDelete: true },
-  pairing_codes: { fields: ["code_sha256", "user_id", "expires_at"], cleared: ["used_at"], onDelete: false },
-  pairing_authorizations: { fields: ["code_sha256", "user_id", "expires_at"], cleared: ["used_at"], onDelete: false },
+  pairing_codes: { fields: ["code_sha256", "user_id", "expires_at", "god_act_id"], cleared: ["used_at"], onDelete: false },
+  pairing_authorizations: { fields: ["code_sha256", "user_id", "expires_at", "client", "source", "code_challenge", "redirect_uri"], cleared: ["used_at"], onDelete: false },
   // a revocation of a paired credential has its own rule (REQ-CH-03); only an access given back counts
-  paired_credentials: { fields: ["user_id", "hash", "expires_at"], cleared: ["revoked_at"], onDelete: false },
+  paired_credentials: { fields: ["user_id", "hash", "expires_at", "source"], cleared: ["revoked_at"], onDelete: false },
   devices: { fields: ["user_id", "token_hash"], cleared: ["revoked_at"], onDelete: false },
-  device_attestations: { fields: ["revoked_at"], onDelete: true },
-  provider_keys: { fields: ["profile_id", "owner_kind", "owner_user", "provider", "ciphertext", "nonce", "kek_version"], onDelete: true },
-  installation_decisions: { fields: ["method", "profile_id", "decided_at"], onDelete: true },
-  profiles: { fields: ["enabled", "runtime", "route_class", "model_id", "adapter", "endpoint"], onDelete: true },
+  device_attestations: { fields: ["revoked_at", "superseded_at", "attested_at", "expires_at", "device_id", "runtime", "config_sha256"], onDelete: true },
+  provider_keys: { fields: ["profile_id", "owner_kind", "owner_user", "provider", "ciphertext", "nonce", "kek_version", "state"], onDelete: true },
+  installation_decisions: { fields: ["method", "profile_id", "decided_at", "god_act_id", "holder_id"], onDelete: true },
+  profiles: { fields: ["enabled", "runtime", "route_class", "model_id", "adapter", "endpoint", "paid"], onDelete: true },
   installation_settings: { fields: ["owner_recovery_email", "owner_recovery_started_at", "owner_recovery_decision_id", "remote_mcp_on"], onDelete: true },
   update_check_switches: { fields: ["state", "seq"], onDelete: true },
   module_switches: { fields: ["module", "state", "seq"], onDelete: true },
@@ -169,6 +169,40 @@ export const RULE_RECORDS: Record<string, { fields: readonly string[]; cleared?:
   runner_allowances: { fields: ["runner_id", "usd", "applies_to_day", "applies_to_month"], onDelete: false },
   releases: { fields: ["project_id", "version_label", "deployed_ref", "schema_version", "config_sha256"], onDelete: false },
   release_items: { fields: ["release_id", "submission_id"], onDelete: false },
+};
+/** The other columns of those records: a change of one of them has no effect of an act of the rule. `id` is in no list, because no
+ *  change moves it. A new column of a record is in one of the lists, or tests/channels_declaration.test.ts fails. */
+export const RULE_COLUMNS_FREE: Record<string, readonly string[]> = {
+  // who did it, when it was written, its request, and a reason: they say how the record came, and no check of an access reads them
+  users: ["email", "display_name", "admitted_by", "created_at"],
+  memberships: ["role", "created_at", "created_by", "ended_by"],   // role has one value
+  approver_assignments: ["created_at", "created_by"],
+  evidence_reviewer_designations: ["designated_by", "ended_by", "request_id", "created_at"],
+  separation_settings: ["set_by", "request_id"],
+  org_admins: ["created_at", "created_by"],
+  god_holders: ["revoked_by", "created_at", "standing_statement", "standing_statement_sha256"],
+  god_direction_tokens: ["request_id", "created_at", "revoked_by"],
+  service_identities: ["name", "created_by", "created_at", "retired_by"],
+  service_credentials: ["created_by", "created_at"],
+  pairing_codes: ["created_at"],
+  pairing_authorizations: ["device_label", "created_at", "credential_id"],
+  paired_credentials: ["device_label", "created_at", "revoked_by", "last_used_at"],
+  devices: ["name", "paired_at", "last_seen_at"],
+  device_attestations: ["statements", "attested_by", "revoked_by", "request_id"],
+  provider_keys: ["saved_at", "saved_by"],
+  installation_decisions: ["actor_id", "email", "request_id", "operator", "reason", "statement_sha256", "subject_user", "no_holding_cause"],
+  // its price and what its evaluation said; the enabling reads the evaluation again
+  profiles: ["name", "model_digest", "est_cost_usd", "tier", "created_at", "created_by", "evaluation_ref", "evaluation_sha256", "evaluated_at"],
+  // the first owner's address has no use when an owner exists; no act of the rule sets the mail
+  installation_settings: ["first_owner_email", "updated_at", "mail_host", "mail_port", "mail_user", "mail_sender", "mail_digest", "mail_salt", "mail_digest_params",
+    "mail_verified_at", "mail_state", "mail_state_at"],
+  update_check_switches: ["set_by", "set_at", "request_id"],
+  module_switches: ["set_by", "set_at", "request_id", "mail_verified"],
+  maintenance_windows: ["reason", "started_by", "ended_by", "end_reason", "end_operator"],
+  runners: ["name", "profile_limit_confirmed_at", "profile_limit_confirmed_by", "stop_set_by", "last_seen_at", "created_by", "created_at"],
+  runner_allowances: ["request_id", "at"],
+  releases: ["seq", "note", "actor_id", "content_sha256", "request_id", "created_at"],
+  release_items: ["project_id"],
 };
 /** The other tables that the functions of the rule write, each with the reason that a change of it is no act of the rule. */
 export const RULE_TABLES_OUTSIDE: Record<string, string> = {
@@ -241,8 +275,8 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  refusal. propose_god_act refuses at the proposal, with `core:input_shape`, an act whose operation would refuse its channel: a
  *  session-only function when the act does not name god:session_only, an approval function when it does not name
  *  channel:approval_needs_session, and the act of S of a shared function (owner_act_of_shared) when it does not name that code.
- *  It also refuses an act that has the effect of an act of the rule of REQ-CH-06 and does not name that code, whatever its operation is
- *  (god_act_has_rule_effect; revision v0.47). RULE_RECORDS gives the records that hold such an effect.
+ *  The effect of an act counts too, whatever its operation is (god_act_has_rule_effect; revision v0.47). When it is the effect of an act
+ *  of the rule of REQ-CH-06 and the act does not name that code, propose_god_act refuses it. RULE_RECORDS gives the records that hold such an effect.
  *  tests/channels_declaration.test.ts keeps the SQL lists of both equal to these lists. The
  *  owner's handover is an operation. The act's channel sets aside its approval_needs_session. approve_god_act and
  *  create_direction_token are no operations: the call names a used GOD act (`p_god_act`), and the function uses it once and asks
