@@ -358,6 +358,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the kinds of row that are the audit trail outside the GOD record (god.ts GOD_KIND_RISK); called only by god_act_risks" },
   { kind: "function", object: "public.god_standing_risks()", since: "0243",
     reason: "the two risks of each standing statement (god.ts GOD_STANDING_RISKS); called only by god_standing_statement and god_statement" },
+  { kind: "function", object: "public.god_standing_words(text)", since: "0243",
+    reason: "the granter's words of a standing statement, or null when there are none; called only by god_standing_statement and god_statement" },
   { kind: "function", object: "public.god_standing_statement(text)", since: "0243",
     reason: "the granter's words with the two risks; called only by grant_god" },
   { kind: "function", object: "public.god_canonical_json(jsonb)", since: "0148",

@@ -280,6 +280,24 @@ describe("the statement screen (PGlite)", () => {
     expect(await page(act.act_id)).not.toContain("data-statement-risk");
   });
 
+  // T-GOD03-06 (REQ-GOD-03): the person who approves a grant to an agent reads the words that the right stands on
+  it("a grant to an agent shows the granter's words, bounded and outside closed detail, before the two risks", async () => {
+    const agent = (await rpc("register_service_identity", ["Words agent", U.stephen, true, new Date(Date.now() + 864e5).toISOString(), "a".repeat(64), U.stephen, randomUUID()])).identity_id as string;
+    const args = JSON.stringify({ p_standing_statement: 'It may set aside "any" rule.\nAt night too.' });
+    const sub = (await state.db!.query<{ s: string }>(`select god_act_subject_sha256('grant_god', 'users', $1, god_operation_input('grant_god', $2::jsonb, $1)) as s`, [agent, args])).rows[0].s;
+    const d = await rpc("propose_god_act", ["grant_god", JSON.stringify(["god:session_only"]), "users", agent, sub, args, null, null, U.stephen, randomUUID()]);
+    const html = unescape(await page(d.act_id)); const seen = onScreen(html);
+    expect(seen).toContain('<span data-statement-name="true">"<bdi>It may set aside ""any"" rule. At night too.</bdi>"</span>');
+    expect(seen.indexOf("It may set aside")).toBeGreaterThan(seen.indexOf(`data-statement-part="${GOD_STATEMENT_PARTS[1]}"`));
+    expect(seen.indexOf(GOD_RISK_TEXT.standingAdded)).toBeGreaterThan(seen.indexOf("It may set aside"));
+    expect(seen.indexOf("data-statement-actions")).toBeGreaterThan(seen.indexOf(GOD_RISK_TEXT.standingAdded));
+    // a line of words whose quoting does not parse offers no approval
+    const text = (await state.db!.query<{ s: string }>(`select statement as s from god_acts where id = $1`, [d.act_id])).rows[0].s;
+    expect(statementSections(text).missing).toEqual([]);
+    expect(statementSections(text.replace("At night too.", 'At "night too.')).missing).toEqual(["words the screen can bound on the standing statement's line"]);
+    await rpc("cancel_god_act", [d.act_id, U.stephen, randomUUID()]);
+  });
+
   it("a reader not concerned gets not found; signed out, the sign-in gate", async () => {
     as(U.outsider);
     await expect(page(act.act_id)).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404/);

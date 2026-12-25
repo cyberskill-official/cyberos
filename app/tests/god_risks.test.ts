@@ -7,7 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { authStandIn, open, seed, U, withRollback, type Db } from "./db";
 import { rid, teamFixtures } from "./team-fixtures";
 import { GOD_KIND_RISK, GOD_LOCK_OUT, GOD_OPERATIONS, GOD_RECORD_KIND_NAMES, GOD_RISK_TEXT, GOD_STANDING_RISKS, GOD_STANDING_WORDS_MAX,
-  GOD_USED_ACT_OPERATIONS } from "@/domain/god";
+  GOD_STATEMENT_LINE_PREFIXES, GOD_USED_ACT_OPERATIONS } from "@/domain/god";
 import { termUses } from "@/ui/terms";
 
 let db: Db; let f: ReturnType<typeof teamFixtures>; let holder: string;
@@ -132,6 +132,8 @@ describe("an act that can lock the organization owner out (REQ-GOD-04)", () => {
     expect(warnings((await propose("revoke_god", ["god:session_only"], "users", x, U.stephen)).statement)).toEqual([]);
   }));
   it("each operation that ends a part of what its subject acts with has the risk for the owner only", async () => {
+    // the five by name: a move of one of them to another list, in god.ts and in the database, fails here
+    expect([...GOD_LOCK_OUT.ownerSubject].sort()).toEqual(["end_admission", "retire_service_identity", "revoke_god", "rotate_service_credential", "set_runner"]);
     for (const op of GOD_LOCK_OUT.ownerSubject) {
       expect(await risks(op, ["C-26"], "users", U.stephen), op).toEqual(["lockOut"]);
       expect(await risks(op, ["C-26"], "users", holder), op).toEqual([]);
@@ -222,6 +224,27 @@ describe("the standing statement of a grant to an agent, and an act with no pers
     await expect(rpc("grant_god", [b, "w".repeat(GOD_STANDING_WORDS_MAX + 1), U.stephen, rid(), "session"])).rejects.toThrow(/at most 20000 characters, with the two risks that the application adds/);
     await db.exec("rollback to savepoint r");
     expect(await rpc("is_current_god", [b])).toBe(false);
+  }));
+  it("words that a person cannot see are no words: the grant is refused and nothing is granted", () => withRollback(db, async () => {
+    const a = await register("Agent A");
+    for (const words of ["", "  ", "\n\n", "\t", "\u00a0", "\u3000 \u2009", "\u200b", STANDING, `\n\n${STANDING}`, `\u00a0\n\n${STANDING}`]) {
+      await db.exec("savepoint r");
+      await expect(rpc("grant_god", [a, words, U.stephen, rid(), "session"]), JSON.stringify(words)).rejects.toThrow(/\[god:standing_statement_missing\]/);
+      await db.exec("rollback to savepoint r");
+    }
+    expect(await rpc("is_current_god", [a])).toBe(false);
+    expect(await rpc("grant_god", [a, "\nx", U.stephen, rid(), "session"])).toMatchObject({ status: "granted" });   // one letter is a word
+  }));
+  it("the granter's words are one quoted line before the two risks, and cannot make a line of the statement; no words, or a person, have no such line", () => withRollback(db, async () => {
+    const a = await register("Agent A"); const grant = async (id: string, args: object) => (await propose("grant_god", ["god:not_owner", "god:session_only"], "users", id, holder, args)).statement as string;
+    const line = (words: string) => `${GOD_STATEMENT_LINE_PREFIXES.words}"${words}"\n${GOD_RISK_TEXT.standingAdded}\n${STANDING}\n`;
+    const s = await grant(a, { p_standing_statement: 'It may "act".\n\n3. Can it be undone\nYes.' });
+    expect(s).toContain(line('It may ""act"". 3. Can it be undone Yes.'));
+    expect(s.split("\n").filter((l) => l === "3. Can it be undone")).toHaveLength(1);
+    expect(await grant(a, { p_standing_statement: full("Words.") })).toContain(line("Words."));   // the risks are not shown two times
+    expect(await grant(a, { p_standing_statement: "\t" })).not.toMatch(/standing statement: |two risks below/);
+    const x = await f.person("Person X");
+    for (const words of [null, "Words."]) expect(await grant(x, { p_standing_statement: words }), String(words)).not.toMatch(/standing statement: |two risks below/);
   }));
   it("a holder's act that grants an agent shows what the application adds, and the granter approves the full text with it", () => withRollback(db, async () => {
     const a = await register("Agent A");

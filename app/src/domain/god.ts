@@ -321,7 +321,7 @@ export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this
 export const GOD_RISK_TEXT = {
   lockOut: "Warning: this act can lock the organization owner out of the installation. The way back is the installer's owner recovery, which the operator runs. It makes the person it names the only organization owner, and it ends every other holding of the override right.",
   auditLoss: "Warning: this act deletes a part of the audit trail: override acts, direction tokens or entries of the request log. The override record keeps its own entries, each with its statement and fingerprints, but the deleted rows are gone. The way back is a restore from a backup made before this act.",
-  approvedAct: "The approval applies the act named as the subject. The warning below is about that act.",
+  approvedAct: "The approval applies the act named as the subject. Each warning below is about that act.",
   standingAdded: "The standing statement of this grant also names the two risks below.",
 } as const;
 /** The two risks that the application adds to each standing statement (REQ-GOD-03; T-GOD03-06): the database's god_standing_risks(). The
@@ -338,7 +338,7 @@ export const GOD_STANDING_WORDS_MAX = 20000 - GOD_STANDING_RISKS.lockOut.length 
  *  - always: it moves the owner's role.
  *  - ownerSubject: it ends a part of what its subject acts with, so it has the risk when the subject is the owner.
  *  - approvedAct: it lets the approval of another act through, so its risks are the other act's.
- *  - rows: a raw row. The cause (god_not_owner_cause) makes the act name god:not_owner.
+ *  - rows: a raw row. The cause (god_not_owner_cause) makes the act name god:not_owner, except for `runners`, which god_act_risks decides.
  *  - never: none of these. */
 export const GOD_LOCK_OUT = {
   always: ["hand_over_org_admin"],
@@ -368,7 +368,8 @@ export const GOD_LOCK_OUT = {
 /** What a change or a delete of a row of each kind can cause (REQ-GOD-04; T-GOD03-06). Every kind of GOD_RECORD_KIND_NAMES is in one
  *  list; tests/god_risks.test.ts fails for a new table in no list.
  *  - auditTrail: the rows that REQ-GOD-04 names; the database's god_audit_trail_kinds(). A delete has the auditLoss warning.
- *  - owner: a row that can decide who is the owner, who holds the right or who signs in; god_not_owner_cause names the cause.
+ *  - owner: a row that can decide who is the owner, who holds the right or who signs in; god_not_owner_cause names the cause, except
+ *    for `runners`, which god_act_risks decides.
  *  - none: neither. */
 export const GOD_KIND_RISK = {
   auditTrail: ["god_acts", "god_direction_tokens", "request_log"],
@@ -1293,6 +1294,7 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
   standing: "Standing statement fingerprint: ",
   subject: "Subject: ",
   with: "With: ",
+  words: "The words of this grant's standing statement: ",
 } as const;
 
 /** The record kinds no GOD act names as its subject, so no GOD change, GOD delete or statement names them (migration 0148; state
