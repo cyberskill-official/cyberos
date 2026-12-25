@@ -184,6 +184,15 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     expect(await row()).toMatchObject({ credential_state: "retired" });
     expect(await resolve(credential)).toEqual({ identity: id, usable: false });
   });
+  it("org_admin_view gives the purpose of each identity, an agent account and a job identity, also when it is retired (T-AGT01-04, AGT-2)", async () => {
+    for (const purpose of ["agent", "job"]) {
+      const id = (await rpc("register_service_identity", [`purpose ${purpose}`, U.stephen, false, purpose, later(), credentialDigest(newCredential()), U.stephen, randomUUID(), "session"])).identity_id as string;
+      const read = async () => ((await rpc("org_admin_view", [U.stephen])).identities as Array<{ user_id: string; purpose: string }>).find((i) => i.user_id === id)?.purpose;
+      expect(await read()).toBe(purpose);
+      await rpc("retire_service_identity", [id, U.stephen, randomUUID()]);
+      expect(await read()).toBe(purpose);
+    }
+  });
   it("the holding's states are god_holders' current row: granted while effective_to is null, revoked once it is set (T-GOD02-08, audit L-3)", async () => {
     const holder = await person();
     const holding = async () => (await q<{ s: string }>(`select case when exists (select 1 from god_holders where user_id = $1 and effective_to is null)

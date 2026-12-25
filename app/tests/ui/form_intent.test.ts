@@ -42,6 +42,7 @@ const NO_KEY: Record<string, { n: number; why: string }> = {
   "ui/DirectionTokens.tsx": { n: 2, why: "revoke one token or cancel one act: an empty body" },
   "ui/EvidenceLink.tsx": { n: 1, why: "a read of one object: no record" },
   "ui/NoticeSetting.tsx": { n: 1, why: "a toggle: stateful" },
+  "ui/OwnSettings.tsx": { n: 2, why: "remove one key: a fixed body, stateful; turn notices off: an empty body, stateful" },
   "ui/SignOut.tsx": { n: 1, why: "the sign-out: an empty body" },
   "ui/outcomes.ts": { n: 1, why: "the type IntentCall, not a request" },
 };

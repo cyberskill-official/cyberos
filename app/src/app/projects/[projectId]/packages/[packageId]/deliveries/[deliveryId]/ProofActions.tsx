@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
 
-import { refusal } from "@/ui/refusal";
+import { ENDED_TEXT_KEPT, refusal } from "@/ui/refusal";
 import type { UncountedProofReason } from "@/domain/team";
 import { PRIMARY } from "@/ui/primary";
 import { placedRun } from "@/ui/outcomes";
@@ -32,7 +32,7 @@ export function ProofActions({ run, place, generatedUnits, primary = false }: { 
     try {
       const c = proofCall(run.id, verdict, notes, units);
       const r = await sendIntent(c);
-      if (r.ok) { setNotes(""); setUnits([]); s.say(`Proof recorded for ${short}: ${verdict}.`, { refresh: true }); } else s.fail(refusal(r, "Not recorded: "));
+      if (r.ok) { setNotes(""); setUnits([]); s.say(`Proof recorded for ${short}: ${verdict}.`, { refresh: true }); } else s.fail(refusal(r, "Not recorded: ", "", { ended: ENDED_TEXT_KEPT }));
     } finally { setBusy(false); }
   };
   return (

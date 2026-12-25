@@ -2,6 +2,7 @@
 import { useId, useState } from "react";
 import { CLASSES } from "@/domain/source";
 import { useAction } from "@/ui/announce";
+import { ENDED_TEXT_KEPT } from "@/ui/refusal";
 import { Panel } from "@/ui/Panel";
 import { PRIMARY } from "@/ui/primary";
 type Current = { unit: string; classification: string; eligibility: string };
@@ -16,7 +17,7 @@ export const classOptions = (units: Current[], name: string, isApprover: boolean
   !isApprover && startingVersion(units, name)?.classification === "generated" ? ["generated"] : CLASSES;
 export function CoverageActions({ projectId, units, isApprover, primary = false }: { projectId: string; units: Current[]; isApprover: boolean; /** the screen's one primary act (F-UX-02) */ primary?: boolean }) {
   const listId = useId(); const [unit, setUnit] = useState(""); const [cls, setCls] = useState("transitional"); const [why, setWhy] = useState(""); const [elig, setElig] = useState("eligible");
-  const { run, busy, region } = useAction({ lead: "Not recorded: " });   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
+  const { run, busy, region } = useAction({ lead: "Not recorded: ", ended: ENDED_TEXT_KEPT });   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const options = classOptions(units, unit, isApprover);
   return (
     <Panel title="Record or update a unit">

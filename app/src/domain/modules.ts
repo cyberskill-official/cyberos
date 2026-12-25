@@ -14,6 +14,7 @@
 // covers every path below it. The screens, operations and jobs of the entries never overlap: each path matches one pattern at most.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "@/domain/errors";
+import { isEntitlementState, type EntitlementReason } from "@/domain/entitlement";
 import { TERMS, type Term } from "@/ui/terms";
 import { PROGRESS_STATUSES } from "@/domain/packages";
 
@@ -158,7 +159,7 @@ const CORE: ModuleEntry = {
   // sign-in, the waiting statement and the frame of My work; the Organization screen (its People, AI, Maintenance and Modules
   // tabs are the core's, its Projects tab SDD's); help's frame (REQ-MOD-02)
   screens: ["/", "/admin", "/help", "/god/*",   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
-    "/account",                                 // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
+    "/account",                                 // My account: a person's own direction tokens (T-GOD02-09) and, while SDD is off, their own keys and email notices (T-STATE02-05)
     "/inbox",                                   // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
     "/connect", "/connect/cli",                 // the person's paired credentials and the CLI's pairing approval (T-CH01-02)
     "/runners"],                                // the runner screens: each runner's state, work and spending; work items (T-RUN01-02)
@@ -176,6 +177,7 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/entitlement/*",      // S's switch of the entitlement fetch (the Modules tab; REQ-UPD-02, T-ENT01-03)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
+    "/api/v1/account/keys", "/api/v1/account/notices-off",   // a person's own settings, also while SDD is off (REQ-MOD-02; T-STATE02-05)
     "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
     "/api/v1/requests/*",               // the approval inbox: raise, read, withdraw, grant, decline (ADR-019 point 2; T-AGT01-02)
     "/api/v1/runners/*",                // the runners: S's runner and caps, the stop switch, a runner's claim, heartbeat and spending (ADR-019 point 4; T-RUN01-01)
@@ -250,6 +252,8 @@ const CORE: ModuleEntry = {
     { name: "revoke_god", does: "the end of a revoked holder's waiting AI requests", by: "function" },
     { name: "retire_service_identity", does: "the end of a retired identity's waiting AI requests", by: "function" },
     { name: "service_identity_retired_memberships", does: "the end of a retired identity's memberships", by: "function" },
+    // T-STATE02-05 (REQ-MOD-02, REQ-MOD-09): it writes only "off", only for its actor
+    { name: "turn_notices_off", does: "turning a person's own email notices off", by: "function" },
     // the export log's row trigger of migration entitlement (ADR-018 point 5a; T-ENT01-01): while a module is not entitled, S's
     // export of it is stored and no other write
     { name: "exports_entitled_export", does: "S's export of a module that is not entitled", by: "row trigger" },
@@ -423,40 +427,58 @@ export const PART_OPERATIONS = {
   recoveryImport: "/api/v1/admin/recovery-imports",
 } as const;
 
-/** Each switchable module's state as one read answered it: null for a module whose state could not be read (a failed read, or an
- *  answer outside on and off). One module's failure leaves the others' states as read (review round 2, M2). */
-export type ModuleStates = Readonly<Record<string, ModuleState | null>>;
+/** Each switchable module's state for the screens, as screenStates read it: `on`, `off`, or the reason why the module is not
+ *  entitled (REQ-ENT-04). Null means that the state could not be read. One module's failure leaves the others' states as read
+ *  (review round 2, M2). */
+export type ModuleStates = Readonly<Record<string, ModuleState | EntitlementReason | null>>;
 
-/** The one fallback for what a screen shows and offers (review round 2, L4): a module whose state could not be read is treated as
- *  off, so nothing is shown or offered that the server may refuse. The routes do not use it: their guard answers a failed read with
- *  500 and runs nothing, and the database refuses an off module's writes whatever a screen showed. */
-export const shownState = (states: ModuleStates, id: string): ModuleState => states[id] ?? "off";
+/** The one fallback for what a screen shows and offers (review round 2, L4): a module that is not `on` is treated as off, also when
+ *  it is not entitled or its state could not be read, so nothing is shown or offered that the server may refuse. The routes do not
+ *  use it: their guard answers a failed read with 500 and runs nothing, and the database refuses an off module's writes whatever a
+ *  screen showed. */
+export const shownState = (states: ModuleStates, id: string): ModuleState => (states[id] === "on" ? "on" : "off");
 
-/** Why a module's part is not shown: it is off, or its state could not be read (review round 3, L-E). */
-export type Hidden = { module: ModuleEntry; why: "off" | "unread" };
-/** Why a module's part is hidden, from the states read (null while it is on): a state that could not be read is hidden as off
- *  (shownState) but said as unread, never as off. */
-export const hiddenWhy = (states: ModuleStates, m: ModuleEntry): Hidden | null =>
-  shownState(states, m.id) === "on" ? null : { module: m, why: states[m.id] == null ? "unread" : "off" };
+/** Why a module's part is not shown: it is off, it is not entitled (the reason), or its state could not be read (review round 3, L-E). */
+export type Hidden = { module: ModuleEntry; why: "off" | "unread" | EntitlementReason };
+/** Why a module's part is hidden, from the states read (null while it is on). A state that could not be read is hidden as off
+ *  (shownState) but said as unread. A module that is not entitled gives its reason. Neither is said as off (ADR-018 point 5). */
+export const hiddenWhy = (states: ModuleStates, m: ModuleEntry): Hidden | null => {
+  const s = states[m.id] ?? "unread";
+  return s === "on" ? null : { module: m, why: s };
+};
 
-/** Whether a link or an address is offered (REQ-MOD-04, REQ-MOD-09; AC-85): false for a screen, a tab or an operation of a
- *  switchable module that is off, or whose state could not be read (shownState), read from the states `moduleStates` returned. */
-export function offeredIn(states: ModuleStates, href: string, modules: readonly ModuleEntry[] = MODULES): boolean {
+/** Why a link or an address is not offered (REQ-MOD-04, REQ-MOD-09; AC-85): the module of its screen, tab or operation, and hiddenWhy's
+ *  answer. Null when it is offered: its module is on, or it is the core's or of no module. */
+export function hiddenAt(states: ModuleStates, href: string, modules: readonly ModuleEntry[] = MODULES): Hidden | null {
   const u = new URL(href, "http://local"); const path = servedPath(u.href); const tab = u.searchParams.get("tab");
   const owner = (tab !== null ? modules.find((m) => m.tabs?.includes(`${path}?tab=${tab}`)) : undefined) ?? moduleOf(path, ["screens", "operations", "jobs"], modules);
-  return !owner || !owner.switchable || shownState(states, owner.id) === "on";
+  return owner?.switchable ? hiddenWhy(states, owner) : null;
 }
+/** Whether a link or an address is offered (hiddenAt). */
+export const offeredIn = (states: ModuleStates, href: string, modules: readonly ModuleEntry[] = MODULES): boolean => hiddenAt(states, href, modules) === null;
 
 /** Each switchable module's state, read from the database's one state function `module_state(p_module)` (ADR-014 point 2,
  *  DEC-248 clause 2; migration 0143, T-MOD01-02), one read per id: an id whose read fails, or answers outside the declared states,
  *  is null and the others keep their answers (review round 2, M2). Never throws. Nothing here computes a default. */
-export async function moduleStates(db: SupabaseClient, ids: readonly string[]): Promise<ModuleStates> {
+export async function moduleStates(db: SupabaseClient, ids: readonly string[]): Promise<Readonly<Record<string, ModuleState | null>>> {
   const reads = await Promise.allSettled(ids.map(async (id) => db.rpc("module_state", { p_module: id })));
   return Object.fromEntries(ids.map((id, i) => {
     const r = reads[i];
     const ok = r.status === "fulfilled" && !r.value.error && (MODULE_STATES as readonly unknown[]).includes(r.value.data);
     return [id, ok ? (r.value.data as ModuleState) : null];
   }));
+}
+
+/** The states that the screens use (REQ-ENT-04; ADR-018 point 5): moduleStates, and for each module that is off, the reason from
+ *  entitlement_state when it is not entitled, as the route guard reads it. A failed read of the entitlement is null, not off: the
+ *  screen must not say that the owner can switch the module on when that is not known. Never throws. */
+export async function screenStates(db: SupabaseClient, ids: readonly string[]): Promise<ModuleStates> {
+  const states = await moduleStates(db, ids);
+  return Object.fromEntries(await Promise.all(ids.map(async (id): Promise<[string, ModuleStates[string]]> => {
+    if (states[id] !== "off") return [id, states[id]];
+    const ent = await Promise.resolve(db.rpc("entitlement_state", { p_module: id })).then((r) => (r.error ? null : r.data as unknown), () => null);
+    return [id, !isEntitlementState(ent) ? null : ent === "entitled" ? "off" : ent];
+  })));
 }
 
 /** S switches a module on or off (set_module_state, migration 0143; the authority is there, this module carries none). The answer

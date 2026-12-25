@@ -9,7 +9,7 @@ import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));   // the section uses the shared action hook (REC-AUDIT-006 UI-1)
 import { allowanceWords, composeOutcome } from "@/ui/outcomes";
 import { ContextAndRequest } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
-import { refusal } from "@/ui/refusal";
+import { ENDED_TEXT_KEPT, refusal } from "@/ui/refusal";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const kept = " Your text is still here.";
 
@@ -38,9 +38,9 @@ describe("composing an AI request never renders an error body as a result (audit
     expect(composeOutcome(forbidden)).toEqual({ kind: "message", message: refusal(forbidden, "Not sent: ", kept) });
     const idle = { ok: false, status: 401, data: { error: "UNAUTHENTICATED", message: "session idle" } };
     const o = composeOutcome(idle);
-    expect(o).toEqual({ kind: "message", message: refusal(idle, "Not sent: ", kept) });
+    expect(o).toEqual({ kind: "message", message: refusal(idle, "Not sent: ", "", { ended: ENDED_TEXT_KEPT }) });
     expect(renderToStaticMarkup(o.kind === "message" ? (o.message as ReactElement) : (null as never)))
-      .toMatch(/^Not sent: Session idle; sign in again and repeat the action\. Your text is still here\. <details data-refusal=""><summary>Details<\/summary><code>UNAUTHENTICATED \(401\): session idle<\/code><\/details>$/);
+      .toMatch(/^Not sent: Session idle; sign in again in another tab, then press the button again\. What you typed stays here\. In the application for macOS or iOS, copy your text, then open another page and sign in again\. <details data-refusal=""><summary>Details<\/summary><code>UNAUTHENTICATED \(401\): session idle<\/code><\/details>$/);
     expect(composeOutcome({ ok: false, status: 500, data: null })).toEqual({ kind: "message", message: refusal({ ok: false, status: 500, data: null }, "Not sent: ", kept) });
     expect(composeOutcome({ ok: true, status: 200, data: { unexpected: true } }).kind).toBe("message");
     expect(composeOutcome(null)).toEqual({ kind: "message", message: refusal(null, "Not sent: ", kept) });

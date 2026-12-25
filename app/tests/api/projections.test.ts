@@ -57,12 +57,12 @@ describe("Projection routes", () => {
     as(U.outsider); expect((await get()).status).toBe(404);
     as(null); expect((await get()).status).toBe(401);
   });
-  it("T-ADAPT01-04: migrations route — 422 unknown action / unshipped or same target / nothing to roll back / no dry-run · 403 non-approver · 401", async () => {
+  it("T-ADAPT01-04: migrations route — 422 unknown action / unshipped target / nothing to roll back / no dry-run · 412 target already pinned · 403 non-approver · 401", async () => {
     const post = (b: Record<string, unknown>) => res(migrationsPost(req("POST", { adapter: "speckit", requestId: rid(), ...b }), ctx({ projectId: state.project })));
     as(U.stephen);
     expect((await post({ action: "upgrade" })).status).toBe(422);
     expect((await post({ action: "dry_run", toVersion: "9.9.9" })).status).toBe(422);
-    const same = await post({ action: "dry_run", toVersion: "0.1.0" }); expect(same.status).toBe(422); expect(same.body.message).toMatch(/must differ/);
+    const same = await post({ action: "dry_run", toVersion: "0.1.0" }); expect(same.status).toBe(412); expect(same.body).toMatchObject({ reason: "sdd:adapter_pinned", message: expect.stringMatching(/already pinned to speckit version 0\.1\.0/) });
     expect((await post({ action: "apply", toVersion: "0.2.0", reportSha256: "a".repeat(64) })).status).toBe(422);
     expect((await post({ action: "rollback" })).status).toBe(422);
     as(U.demo); expect((await post({ action: "dry_run", toVersion: "0.1.0" })).status).toBe(403);

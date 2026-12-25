@@ -1,4 +1,7 @@
-// POST /api/v1/projects/:id/members — A adds an already-admitted member to own project. 404 unless a current member (DEC-160), 403 a member who is not the current A; 422 not admitted.
+// POST /api/v1/projects/:id/members - the project's current approver adds an admitted person or a current agent account, and the
+// organization owner adds a current agent account to any project (REQ-AGT-02). 404 for an actor who is not a member (DEC-160), 403
+// for a member who is not the approver, 422 for a person not admitted or a job identity, and 403 agent:account_not_current for an
+// agent account that is retired or has no current credential.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { addMember, requireUuid } from "@/domain/membership";

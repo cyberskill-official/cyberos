@@ -2,6 +2,10 @@
 // GET /api/v1/requests: 200 {inbox, raised}. The inbox holds each request who_grants names the actor for. `raised` holds the
 // requests the actor raised. Each request has its subject, both outcomes and its derived state. Anyone else's request is in
 // neither list.
+// - The inbox of a current GOD holder also holds each request that S grants, other than a GOD act request (D-083). `as_holder` is
+//   then true. `holder_may_grant` is false only when S raised the request and its kind has no act of its own. It does not say that a
+//   direct grant succeeds: a gate kind is granted on its own screen, an agent holder grants by a GOD act, and the state must be
+//   pending.
 // POST /api/v1/requests {kind, projectId?, subject, reason, ifGranted, ifDeclined, requestId}: an admitted person or a current
 // agent account raises a request. 200 {status: raised, request, made_stale}.
 // - A request that names a project needs a current member of it. Else 404.

@@ -10,6 +10,7 @@ export const ADDED_SINCE = [
   "DELETE /api/v1/admin/projects/:param/members/:param",   // T-TEAM01-05 (REQ-TEAM-08)
   "GET /api/v1/me/turn",   // T-DAY01-04 (REQ-DAY-04, the count's read; REQ-DAY-12)
   "PUT /api/v1/me/notices",   // T-DAY01-05 (REQ-DAY-05)
+  "DELETE /api/v1/account/keys", "POST /api/v1/account/notices-off",   // T-STATE02-05 (REQ-MOD-02, AC-100)
   "PUT /api/v1/admin/modules/:param",   // T-MOD01-02 (REQ-MOD-03)
   "POST /api/v1/admin/identities", "POST /api/v1/admin/identities/:param/credentials", "POST /api/v1/admin/identities/:param/retirement",   // T-GOD02-02 (REQ-GOD-02)
   "POST /api/v1/god/acts/:param/approval", "POST /api/v1/god/acts/:param/cancellation",   // T-GOD02-03 (REQ-GOD-04)

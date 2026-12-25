@@ -9,6 +9,7 @@ import { ADAPTER_VERSIONS, adapterAt, type VersionRegistry } from "@/adapters";
 import { readProjectionManifest } from "@/adapters/manifest";
 import type { ExternalToolConfig, Projection } from "@/adapters/types";
 import { DomainError, fromPostgres } from "./errors";
+import { GOD_SDD_CODES } from "./god";
 import { requireUuid } from "./membership";
 import { requireSha } from "./packages";
 import { pinnedVersion, probeFor, replayed, toRevisionInput } from "./projections";
@@ -72,10 +73,22 @@ const versionOf = (v: unknown) => { if (typeof v !== "string" || !/^[0-9A-Za-z.+
 
 export async function dryRunMigration(db: SupabaseClient, projectId: string, b: Record<string, unknown>, actorId: string, registry: VersionRegistry = ADAPTER_VERSIONS) {
   const adapter = adapterOf(b); const to = versionOf(b.toVersion); const requestId = requireUuid(b.requestId, "requestId");
+  type DryRun = { status: "dry_run" | "failed"; migration_id: string; report_sha256: string };
+  // A retry of a dry-run already recorded gets the stored answer. It has no `report`: a new one can be different after an apply, and then it
+  // does not agree with `report_sha256`.
+  const stored = await replayed<DryRun>(db, requestId, "record_migration_dry_run", actorId);
+  if (stored) return stored;
   const src = await call<Sources>(db, "project_projection_sources", { p_project: projectId, p_adapter: adapter, p_actor: actorId });
   const report = migrationReport(src, adapter, pinnedVersion(src.config), to, registry);
-  const r = await call<{ status: "dry_run" | "failed"; migration_id: string; report_sha256: string }>(db, "record_migration_dry_run", {
-    p_project: projectId, p_adapter: adapter, p_from: pinnedVersion(src.config), p_to: to, p_report: report, p_ok: report.ok, p_actor: actorId, p_request_id: requestId });
+  const r = await call<DryRun>(db, "record_migration_dry_run", {
+    p_project: projectId, p_adapter: adapter, p_from: pinnedVersion(src.config), p_to: to, p_report: report, p_ok: report.ok, p_actor: actorId, p_request_id: requestId }).catch((e: unknown) => {
+    // The server reads the pin itself, so a target equal to the pin tells of a newer state: another session applied the migration first. The
+    // screen then reads the page again. The database refuses it last, so a person who is not the approver still gets 403. The declared
+    // sentence speaks of another version, so this case has its own words.
+    if (to === pinnedVersion(src.config) && e instanceof DomainError && e.reason === "sdd:input_shape")
+      throw new DomainError("STALE", `[sdd:adapter_pinned] The project is already pinned to ${adapter} version ${to}, so there is nothing to migrate; reload the page`);
+    throw e;
+  });
   return { ...r, report };
 }
 
@@ -106,7 +119,7 @@ export async function rollbackMigration(db: SupabaseClient, projectId: string, b
   if (!last || last.step !== "applied") {
     const first = await replayed<RolledBack>(db, requestId, "rollback_adapter_migration", actorId);   // a copy of this request can have rolled it back since the look above
     if (first) return first;
-    throw new DomainError("UNPROCESSABLE", "no applied migration to roll back");
+    throw new DomainError("UNPROCESSABLE", `[sdd:no_migration] ${GOD_SDD_CODES.no_migration} Detail: no applied migration to roll back for the pinned version`);
   }
   const cfg = v.adapters.find((a) => a.adapter === adapter)!;
   return call<RolledBack>(db, "rollback_adapter_migration", {

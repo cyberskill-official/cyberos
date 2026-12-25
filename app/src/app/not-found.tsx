@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrivalHeading } from "@/ui/ArrivalHeading";
 import { frameData } from "@/ui/load";
 import { Frame, SignInScreen } from "@/ui/Shell";
 // 404 for a missing thing or a project the person is not a member of: the same words for both, so a project's existence is never
@@ -7,5 +8,5 @@ import { Frame, SignInScreen } from "@/ui/Shell";
 export default async function NotFound() {
   const frame = await frameData();
   if (!frame.account) return <SignInScreen />;
-  return <><Frame {...frame} /><main><h1>Not found</h1><p data-purpose>Not found. This page does not exist, or it belongs to a project you are not a member of. <Link href="/">Go to My work</Link></p></main></>;
+  return <><Frame {...frame} /><main><ArrivalHeading>Not found</ArrivalHeading><p data-purpose>Not found. This page does not exist, or it belongs to a project you are not a member of. <Link href="/">Go to My work</Link></p></main></>;
 }

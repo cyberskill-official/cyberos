@@ -873,17 +873,47 @@ describe("a GOD holder does the acts of S (T-GOD03-10; D-083, Q22 A; REQ-INB-04,
   // the review of ea4d103c1, M-4: the own-grant rule holds for S when a holder grants for S
   it("a holder's grant for S of a request that S raised is refused 403 request_own_grant, and nothing is written", async () => {
     const first = await f.person("Approver at S's raise");
-    const { project } = await f.project(first, [U.stephen]);
+    const { project } = await f.project(first, [U.stephen, memberB]);
     const r = await raiseAs(U.stephen, "open_choice", { question: "Mine, later?" }, project);
     expect(r.status).toBe(200);
+    const before = await waiting(holder);
     await rpc("appoint_approver", [project, U.stephen, U.stephen, rid()]);
     const id = r.body.request.id;
     expect((await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g).toBe(U.stephen);
+    // what the holder reads follows the guard (T-AGT01-04, AGT-4): the row stays in the inbox (REQ-INB-04), is not counted as waiting,
+    // and is marked as one that the holder cannot grant
+    expect((await inboxOf(holder)).inbox.find((y: { id: string }) => y.id === id)).toMatchObject({ state: "pending", as_holder: true, holder_may_grant: false });
+    expect(await waiting(holder)).toBe(before);
     const x = await decide(grant, id, holder);
     // the holder did not raise it: the Detail says who raised it and for whom the holder grants (0196, the review of 2cb808ceb, L-2)
     expect([x.status, x.body.reason, x.body.message]).toEqual([403, "agent:request_own_grant", `[agent:request_own_grant] ${AGENT_CODES.request_own_grant}`
       + " Detail: the organization owner raised this request. The GOD holder grants it for the organization owner."]);
     expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+    // the same case raised by another person: counted, grantable, and granted
+    const other = await raiseAs(memberB, "open_choice", { question: "Theirs?" }, project);
+    expect([other.status, other.body.request.granter]).toEqual([200, U.stephen]);
+    expect(await waiting(holder)).toBe(before + 1);
+    expect((await inboxOf(holder)).inbox.find((y: { id: string }) => y.id === other.body.request.id)).toMatchObject({ as_holder: true, holder_may_grant: true });
+    expect((await inboxOf(U.stephen)).inbox.find((y: { id: string }) => y.id === other.body.request.id)).toMatchObject({ as_holder: false, holder_may_grant: false });
+    expect((await decide(grant, other.body.request.id, holder)).body.status).toBe("granted");
+  });
+  it("a gate request that S raised and S now decides still waits for a holder: the holder records S's verdict on the gate's own screen (REQ-INB-04)", async () => {
+    const first = await f.person("Approver at S's gate raise");
+    const { project, pkg } = await f.project(first, [U.stephen, memberB]);
+    const rev = await f.revision(pkg, memberB);
+    const r = await raiseAs(U.stephen, "gate1", { revision: rev.id });
+    expect(r.status).toBe(200);
+    const before = await waiting(holder);
+    await rpc("appoint_approver", [project, U.stephen, U.stephen, rid()]);
+    const id = r.body.request.id;
+    expect(await waiting(holder)).toBe(before + 1);
+    expect((await inboxOf(holder)).inbox.find((y: { id: string }) => y.id === id)).toMatchObject({ as_holder: true, holder_may_grant: true });
+    // the inbox grants no gate request: the refusal names the gate's own act, and nothing is written
+    const x = await decide(grant, id, holder);
+    expect([x.status, x.body.reason]).toEqual([422, "core:input_shape"]);
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+    expect((await f.approve(rev, holder)).status).toBe("approved");
+    expect(await stateOf(id)).toBe("granted");
   });
   it("an agent holder records S's Gate 1 verdict only by a GOD act that names channel:approval_needs_session; a runner's agent never (ADR-019 point 4)", async () => {
     const holderAgent = await agentHolder("Gate agent");

@@ -18,6 +18,7 @@ vi.mock("@/domain/modules", async (orig) => {
 vi.mock("@/db/server", () => {
   const query = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "member@example.test" }, error: null }) }) }) };
   const client = { from: () => query, rpc: async (fn: string, a: { p_module?: string }) => {
+    if (fn === "entitlement_state") return { data: "entitled", error: null };
     if (fn !== "module_state") return { data: false, error: null };
     state.asked.push(a.p_module!);
     const s = state.states[a.p_module!];

@@ -6,6 +6,7 @@
 // read again, through the shared action hook (busy until settled, one request id per intent).
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
+import { ENDED_TEXT_KEPT } from "@/ui/refusal";
 import { GOD_CORRECTION_FIELDS, type GodCorrectionField } from "@/domain/god";
 
 /** Each field's label, in plain words; the values themselves are identifiers, codes and fingerprints. */
@@ -33,7 +34,7 @@ export function correctionBody(values: Partial<Record<GodCorrectionField, string
 }
 
 export function CorrectionForm({ seq }: { seq: number }) {
-  const { run, region, busy } = useAction({ lead: "Not done: " });
+  const { run, region, busy } = useAction({ lead: "Not done: ", ended: ENDED_TEXT_KEPT });
   const [reason, setReason] = useState(""); const [values, setValues] = useState<Partial<Record<GodCorrectionField, string>>>({});
   return (
     <details data-correction-form={seq}>
