@@ -72,6 +72,7 @@ import sdd_docs  # generated status blocks (RW-ENF-06)
 import sdd_config  # sdd/sdd.toml (KIT-01): project values required, kit layout defaults only
 import records_grammar  # the row tokens every records tool reads (REC-AUDIT-005 class 5)
 import archive_evidence  # stored test reports and their manifest (T-EVID01-02)
+sdd_config.show_each_letter()
 
 ROOT = sdd_config.ROOT
 CFG = sdd_config.CONFIG

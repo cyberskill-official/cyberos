@@ -416,7 +416,7 @@ def optional_authors(path=None):
 # --- the kit's off setting (plan §23; REQ-KITOFF-02 to REQ-KITOFF-04) ----------------------------------------------
 CONFIG_REL = "sdd/sdd.toml"
 # what the review rule still covers while the kit is off, beside sdd/sdd.toml (proposal 35, REQ-KITOFF-03): the
-# installer and every workflow file under .github/workflows/, not only the three an installed kit writes (revision
+# installer and every workflow file under .github/workflows/, not only the four an installed kit writes (revision
 # v0.28, v0.10 proposal 3; kit-off-workflow-gap, T-MERGE01-03). Any of them can report a required check.
 KIT_GUARDED = ("sdd/kit.py",)
 GUARDED_DIR = ".github/workflows/"
@@ -902,4 +902,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    import sdd_config
+    sdd_config.show_each_letter()
     sys.exit(main())

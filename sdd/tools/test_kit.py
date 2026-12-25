@@ -719,6 +719,10 @@ class Kit(unittest.TestCase):
         self.assertIn(f'<span class="pill warn">kit off since {off}', page.read_text(encoding="utf-8").split("<main>")[0])
         code, out = tool("sdd_init.py", self.root, "verify", str(self.root))
         self.assertRegex(out, rf"(?m)^  kit off since {off} \(read at HEAD\)$")
+        self.append("README.md", "\nmore\n"); self.commit("more")   # verify says why the kit is on although the file sets off
+        shallow = self.tmp / "shallow"; git(self.tmp, "clone", "-q", "--depth", "1", self.root.as_uri(), str(shallow))
+        code, out = tool("sdd_init.py", shallow, "verify", str(shallow))
+        self.assertNotIn("kit off since", out); self.assertRegex(out, r"(?m)^  note: kit: .*\(the clone is shallow")
 
     def test_view_renders_markup_edges_and_fails_when_status_crashes(self):   # L6 and nit 2, review 6051592185
         import sdd_view
@@ -1231,7 +1235,10 @@ class KitOff(unittest.TestCase):
         (nogit / "sdd/sdd.toml").write_text(PIN_TOML)
         code, out, err = self.state_(root=nogit)   # on needs no history
         self.assertEqual((code, out), (0, "on"))
-        self.assertIn("kit state read in the working file", err)
+        self.assertEqual(err, "kit state read in the working file: git cannot read a commit here")
+        self.init_repo()   # a folder of another user: git refuses it, and it does have commits
+        with unittest.mock.patch.dict(os.environ, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_GLOBAL": os.devnull}):
+            self.assertIn("git cannot read a commit here", self.state_()[2])
 
     WITH_BRANCH = PIN_TOML.replace("[kit]", '[implementation]\nbranch = "main"\n\n[kit]')
 
@@ -1273,7 +1280,7 @@ class KitOff(unittest.TestCase):
     def test_kit_reads_the_working_branch_names_as_sdd_config_does(self):   # audit KO-3: kit.py stands alone
         for body in ('branch = "main"', 'branch = "a/b"  # why "x"\nbranch_aliases = ["main", "main", "", "a/b", "c"]', 'dir = "app"',
                      'branch = ""\nbranch_aliases = ["x"]', 'branch = "a"\nbranch_aliases = [\n  "b",  # one\n  "c",\n]\ndir = "x"',
-                     'branch = "a"\nbranch_aliases = []', 'branch="a"\nbranch_aliases=["b"]#x'):
+                     'branch = "a"\nbranch_aliases = []', 'x = [\n  "[b]",  # ]\n  "#",\n]\nbranch = "a"', 'branch="a"\nbranch_aliases=["b"]#x'):
             self.write(PIN_TOML.replace("[kit]", f'[implementation]\n{body}\n\n[kit]') + '\n[other]\nbranch = "no"\n')
             for force in self.parsers():
                 with self.subTest(body=body, force=force), \
@@ -1284,10 +1291,15 @@ class KitOff(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "1"}):
             for text in ("[implementation]\nbranch = 'main'\n", '[implementation]\n"branch" = "main"\n', 'implementation.branch = "main"\n',
                          'implementation = { branch = "main" }\n', '[implementation]\nbranch = "a"\nbranch_aliases = ["b", 1]\n',
-                         '[implementation]\nbranch = "a"\nbranch_aliases = ["b"\n', '[a]\nx = """\n[implementation]\n"""\n'):
+                         '[implementation]\nbranch = "a"\nbranch_aliases = ["b"\n', '[a]\nx = """\n[implementation]\n"""\n',
+                         '["implementation"]\nbranch = "a"\n', "[a, b]\nx = 1\n", '[implementation]\nbranch = "a"\n[b]\n[implementation]\nbranch = "c"\n',
+                         '[implementation]\nbranch = "a"\nbranch = "b"\n', '[implementation]\nbranch = "a"\nbranch_aliases = []\nbranch_aliases = ["b"]\n',
+                         '[implementation]\nx = [\n  [1]\n]\nbranch = "a"\n', '[implementation]\nx = [\n  ["a"]\n]\nbranch = "a"\n', '[[implementation]\nbranch = "a"\n'):
                 with self.subTest(text=text):
                     self.write(text)
                     with self.assertRaisesRegex(kit.KitError, "--ref"): kit.working_names(self.toml)
+                    if '"b", 1' not in text:   # the reader of the installed kit refuses it too
+                        with self.assertRaises(sdd_config.TomlSubsetError): sdd_config.loads(text)
         self.write("[implementation\n")
         with self.assertRaisesRegex(kit.KitError, "sdd.toml"): kit.working_names(self.toml)
 

@@ -87,9 +87,9 @@ def markdown(text):
 
 def status_text():
     """(text, crashed): status.py's report, and whether it died (exit code, traceback or timeout) instead of reporting."""
-    env = {**os.environ, "SDD_ROOT": str(ROOT), "GIT_OPTIONAL_LOCKS": "0"}
+    env = {**os.environ, "SDD_ROOT": str(ROOT), "GIT_OPTIONAL_LOCKS": "0", "PYTHONIOENCODING": "utf-8"}   # the page keeps the real letters
     try:
-        r = subprocess.run([sys.executable, "-B", str(HERE / "status.py")], capture_output=True, text=True, env=env, timeout=300)
+        r = subprocess.run([sys.executable, "-B", str(HERE / "status.py")], capture_output=True, text=True, encoding="utf-8", env=env, timeout=300)
     except subprocess.TimeoutExpired:
         return "\n== status.py stderr ==\nstatus.py did not finish within 300 s", True
     crashed = r.returncode != 0 or "Traceback (most recent call last)" in r.stderr
@@ -188,4 +188,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sdd_config.show_each_letter()
     sys.exit(main())

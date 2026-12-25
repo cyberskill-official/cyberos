@@ -499,7 +499,7 @@ class KitOff(unittest.TestCase):
             "gate": ({".github/workflows/sdd-gate.yml": "x\n"}, [".github/workflows/sdd-gate.yml"]),
             "review workflow deleted": ({".github/workflows/review-evidence.yml": None}, [".github/workflows/review-evidence.yml"]),
             "update workflow": ({".github/workflows/kit-update.yml": "x\n"}, [".github/workflows/kit-update.yml"]),
-            # every workflow file, not only the three the kit writes (kit-off-workflow-gap, T-MERGE01-03)
+            # every workflow file, not only the four the kit writes (kit-off-workflow-gap, T-MERGE01-03)
             "rerun workflow": ({".github/workflows/review-evidence-rerun.yml": "x\n"}, [".github/workflows/review-evidence-rerun.yml"]),
             "new workflow": ({".github/workflows/extra.yaml": "x\n"}, [".github/workflows/extra.yaml"]),
             "nested workflow file": ({".github/workflows/sub/x.yml": "x\n"}, [".github/workflows/sub/x.yml"]),

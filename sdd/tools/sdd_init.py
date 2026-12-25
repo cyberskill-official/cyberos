@@ -119,7 +119,7 @@ LAYOUT = {
 # adopt: where a kit file goes when the repository already has a file at its path ("" = leave it out and say so)
 ADOPT_ASIDE = {"AGENTS.md": "sdd/AGENTS.md", "README.md": "sdd/README.md", "CLAUDE.md": "", ".gitignore": ""}
 sys.path.insert(0, str(HERE))
-from sdd_docs import BEGIN, END, show_each_letter   # the generated-status markers and the print helper, one definition
+from sdd_docs import BEGIN, END   # the generated-status markers, one definition
 import sdd_config
 import install_contract
 
@@ -690,8 +690,10 @@ def verify(root=None, github=None, out=print, runner=None):
     out(f"  working branch: {im['branch'] or '(not set)'}; implementation: {im['dir'] or 'none'}; migrations: {im['migrations'] or 'none'}")
     import review_evidence   # the state that the checks read, not the working file's (REQ-KITOFF-04)
     ref, _ = review_evidence.kit_ref(sdd_config.working_branches(im), root)
-    since, _ = review_evidence.kit_state(ref, root)
+    since, why = review_evidence.kit_state(ref, root)
     if since: out(f"  kit off since {since} (read at {ref})")
+    # why the kit is on although the file sets off (a shallow clone, for example); a folder with no commit has no state yet
+    if git_out(root, "rev-parse", "-q", "--verify", ref + "^{commit}"): notes += why
     for n in notes: out(f"  note: {n}")
     for p in problems: out(f"  PROBLEM: {p}")
     out(f"{len(problems)} problem(s)" + (f" — fix them in sdd/sdd.toml (or run `python3 {sdd_config.TOOLS_REL}/sdd_init.py configure` for missing ones)" if problems else ""))
@@ -716,7 +718,7 @@ def add_value_flags(ap):
 
 
 def main(argv=None):
-    show_each_letter()
+    sdd_config.show_each_letter()
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] not in ("init", "adopt", "configure", "verify", "undo", "-h", "--help"): argv.insert(0, "init")
     ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/sdd_init.py",

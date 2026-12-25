@@ -1177,7 +1177,7 @@ def off_since(root: Path, config: Path, ref: str = "HEAD") -> str:
 def state(root: Path, config: Path, ref: str | None = None) -> str:
     """"on", or "off since <commit>". With `ref`, the file is read as committed there and the commit is looked for
     on its history (a check reads the base branch, REQ-KITOFF-04). A `ref` that holds no such file is on: no kit is set
-    up there. Without `ref`, the working file and HEAD's history (the command does this only when HEAD has no commit).
+    up there. Without `ref`, the working file and HEAD's history (the command does this only when git cannot read a commit).
     This file stands alone, so it judges only the [kit] table (and, with tomllib, that the file is TOML): a
     configuration with a problem elsewhere still reads off here, where review_evidence.kit_state, which loads the
     whole configuration with sdd_config, reads it as on. The update job, the only user of this reading in CI, then
@@ -1203,9 +1203,12 @@ def state(root: Path, config: Path, ref: str | None = None) -> str:
 # names, and test_kit.py holds the two to the same answers. default_ref() is the one function that selects the revision:
 # review_evidence.kit_ref() gives it to status.py and to sdd_init.py (audit KO-3).
 _NAME = r'"([^"\\]*)"'
-_BRANCH_LINE = re.compile(rf"\s*branch\s*=\s*{_NAME}\s*(?:#.*)?$")
-_ALIASES_LINE = re.compile(r"\s*branch_aliases\s*=\s*(\[.*)$")
-_ALIASES = re.compile(rf"\[\s*(?:{_NAME}\s*,\s*)*(?:{_NAME}\s*)?\]\s*$")
+_BRANCH_LINE = re.compile(rf"branch\s*=\s*{_NAME}$")
+_ALIASES_LINE = re.compile(rf"branch_aliases\s*=\s*(\[\s*(?:{_NAME}\s*,\s*)*(?:{_NAME}\s*)?\])$")
+_STRING = re.compile(r'"(?:[^"\\]|\\.)*"' r"|'[^']*'")
+_CODE = re.compile(rf"({_STRING.pattern})|#.*")
+_BARE = r"[A-Za-z0-9_-]+(?:\s*\.\s*[A-Za-z0-9_-]+)*"
+_BARE_HEADER = re.compile(rf"\[\s*({_BARE})\s*\]$|\[\[\s*({_BARE})\s*\]\]$")
 _NAMES_LIKE = re.compile(r"""\s*["']?(?:branch|branch_aliases)["']?\s*=""")
 _IMPLEMENTATION_LIKE = re.compile(r"""\s*["']?implementation["']?\s*[.=]""")
 
@@ -1219,26 +1222,28 @@ def _read_names(text: str, where) -> dict:
     _fallback_refusals(text, where)
     out, table, lines, i = {}, None, _toml_lines(text), 0
     while i < len(lines):
-        line = lines[i]; i += 1
-        if _opens_triple(line): refuse(i)
-        if line.strip().startswith("["):
-            m = _HEADER.match(line)
-            if not m: refuse(i)
-            table = m.group(1) if not line.strip().startswith("[[") else "[["
+        if _opens_triple(lines[i]): refuse(i + 1)
+        line = _CODE.sub(lambda m: m.group(1) or "", lines[i]).strip(); i += 1   # without its comment
+        if line.startswith("["):
+            m = _BARE_HEADER.match(line)
+            if not m: refuse(i)   # a quoted name, or a header that is broken
+            table = re.sub(r"\s", "", m.group(1) or m.group(2))
+            if table == "implementation" and (m.group(2) or "" in out): refuse(i)   # twice, or an array of tables
+            if table == "implementation": out[""] = True
             continue
         if table is None and _IMPLEMENTATION_LIKE.match(line): refuse(i)
+        first = i
+        while (code := _STRING.sub("", line)).count("[") > code.count("]"):   # an array on more than one line
+            if i == len(lines): refuse(first)
+            if _opens_triple(lines[i]): refuse(i + 1)
+            line += " " + _CODE.sub(lambda m: m.group(1) or "", lines[i]).strip(); i += 1
+        if code.count("[") > 1: refuse(first)   # an array in an array
         if table != "implementation" or not _NAMES_LIKE.match(line): continue
         m, a = _BRANCH_LINE.match(line), _ALIASES_LINE.match(line)
-        if m:
-            out["branch"] = m.group(1)
-        elif a:
-            value = re.sub(r"\s*#.*$", "", a.group(1))
-            while "]" not in value and i < len(lines):
-                value += " " + re.sub(r"\s*#.*$", "", lines[i]); i += 1
-            if not _ALIASES.match(value): refuse(i)
-            out["branch_aliases"] = re.findall(_NAME, value)
-        else:
-            refuse(i)
+        if not (m or a) or ("branch" if m else "branch_aliases") in out: refuse(first)   # another form, or a key twice
+        if m: out["branch"] = m.group(1)
+        else: out["branch_aliases"] = re.findall(_NAME, a.group(1))
+    out.pop("", None)
     return out
 
 
@@ -1283,12 +1288,12 @@ def default_ref(root: Path, names: list[str]) -> tuple[str, str | None]:
 
 
 def _state_ref(root: Path, config: Path, ref: str | None) -> tuple[str | None, str]:
-    """(revision, the line that names it) for the command `state`. None: HEAD has no commit, so only the working file can
-    be read."""
+    """(revision, the line that names it) for the command `state`. None: git cannot read a commit (no commit yet, no git,
+    or a folder that git refuses), so only the working file can be read."""
     if ref is not None: return ref, f"kit state read at {ref}"
     ref, note = default_ref(root, working_names(config))
     commit = (_git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}") or "").strip()
-    if ref == "HEAD" and not commit: return None, "kit state read in the working file: this folder has no commit"
+    if ref == "HEAD" and not commit: return None, "kit state read in the working file: git cannot read a commit here"
     note = note or f"kit state read at {ref}"
     return ref, note + (f" (commit {commit[:12]}, as this clone last fetched it)" if ref.startswith("refs/remotes/") else "")
 

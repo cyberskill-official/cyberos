@@ -29,13 +29,6 @@ BEGIN = f"<!-- BEGIN GENERATED STATUS — written by {TOOLS}/sdd_docs.py --write
 END = "<!-- END GENERATED STATUS -->"
 
 
-def show_each_letter():
-    """Print a letter that the character set of the terminal does not have as an escape. Without this, the print stops
-    with a UnicodeEncodeError. The one helper of the tools that a person runs: call it before the first print."""
-    for s in (sys.stdout, sys.stderr):
-        if hasattr(s, "reconfigure"): s.reconfigure(errors="backslashreplace")
-
-
 def _rows(key, prefix):
     p = ROOT / CFG["paths"][key]
     # DEC-155 (a): the progress rows records_archive.py moved precede progress.md's, in MANIFEST.md order (as status.py)
@@ -102,7 +95,7 @@ def stale():
 
 
 if __name__ == "__main__":
-    show_each_letter()
+    sdd_config.show_each_letter()
     if "--write" in sys.argv:
         want = block()
         for t in TARGETS:

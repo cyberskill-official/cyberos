@@ -16,13 +16,16 @@ empty or a GitHub login that `[review] approval_optional_authors` lists, and `[e
 by default, read with tomllib (where it exists) and with the subset parser. It also holds the configuration test for
 CyberOS of revision v0.28 (T-MERGE01-05; REQ-MERGE-01): cyberskill-agent is an exempt author only when it is the agent
 account.
+
+Terminal holds each tool that a person runs to one rule: a letter that the terminal does not have is shown as an escape.
 """
-import base64, copy, os, re, shutil, sys, tempfile, unittest
+import base64, copy, json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import archive_evidence
 import sdd_config
 import kit
 
@@ -456,6 +459,75 @@ class KitOffReader(unittest.TestCase):
         for force in PARSERS:
             with self.subTest(case="byte order mark in a comment", force=force):
                 self.assertEqual(self.read_both(bom, force), ("off", "off") if force == "0" else ("refused", "refused"))
+
+
+class Terminal(unittest.TestCase):
+    """tools-terminal-letters: a tool never stops with a UnicodeEncodeError on a terminal that does not have each letter.
+    sdd_config.show_each_letter() is the one helper. records_grammar.py is not here: it prints nothing."""
+
+    def setUp(self):
+        import sdd_init
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-term-")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root, _ = sdd_init.init(self.tmp / "p", {"name": "\u0110\u00f4ng", "owner": "O", "approver": "O", "evidence_reviewer": "R", "god": "none",
+                                                      "approvers": "o,r", "exempt": "o", "branch": "main"}, out=lambda *_: None)
+        for a in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "one"], ["commit", "-q", "--allow-empty", "-m", "two"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false", *a], cwd=self.root, check=True, capture_output=True)
+
+    def run_(self, name, *args, encoding="ascii"):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "SDD_KIT", "PYTHONUTF8"))}
+        r = subprocess.run([sys.executable, "-B", str(HERE / name), *args], cwd=self.root, capture_output=True, timeout=300,
+                           env={**env, "SDD_ROOT": str(self.root), "PYTHONIOENCODING": encoding})
+        return r.returncode, r.stdout.decode(encoding), r.stderr.decode(encoding)
+
+    def test_each_tool_shows_an_escape_and_does_not_stop(self):
+        msg = self.tmp / "msg"; msg.write_text("no line\n", encoding="utf-8")
+        none = self.tmp / "none"; none.write_text("", encoding="utf-8")
+        page = self.tmp / "\u0111.html"
+        stored = self.root / "sdd/records/evidence/ci/x/v.json"; stored.parent.mkdir(parents=True); stored.write_text("{}", encoding="utf-8")
+        cases = {"status.py": ([], 0, "\\u2014"), "sdd_docs.py": ([], 0, "\\u2014"),
+                 "sdd_config.py": (["get", "project.name"], 0, "\\u0110\\xf4ng"),
+                 "sdd_init.py": (["verify", str(self.root)], 0, "\\u0110"), "sdd_view.py": (["--out", str(page)], 0, "\\u0111.html"),
+                 "release_notes.py": (["HEAD~1..HEAD"], 0, "\\u2014"), "archive_evidence.py": (["verify"], 1, "FAIL \\u2014"),
+                 "release_names.py": (["check", "--module", "kit", "--name", "2026.1.1", "--published", str(none), "--message", str(msg)], 1, "\\u2026")}
+        for name, (args, code, shown) in cases.items():
+            with self.subTest(name):
+                got, out, err = self.run_(name, *args)
+                self.assertNotIn("UnicodeEncodeError", err); self.assertEqual(got, code, out[-500:] + err[-500:])
+                self.assertIn(shown, out + err)
+        text = page.read_text(encoding="utf-8")   # a file keeps the real letters, also those that status.py printed
+        self.assertIn("\u0110\u00f4ng \u2014 SDD view", text); self.assertNotIn("\\u2014", text); self.assertNotIn("\\u0110", text)
+
+    def test_the_check_of_a_review_shows_an_escape(self):
+        (self.root / "sdd/sdd.toml").write_text("[review\n", encoding="utf-8")   # the check stops here, before it asks GitHub
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false", "commit", "-qam", "broken"],
+                       cwd=self.root, check=True, capture_output=True)
+        with mock.patch.dict(os.environ, {"REPO": "o/r", "PR": "1", "AUTHOR": "o", "HEAD": "0" * 40}):
+            code, out, err = self.run_("review_evidence.py")
+        self.assertEqual((code, err), (1, "")); self.assertIn("review-evidence: failed \\u2014 sdd/sdd.toml", out)
+
+    def test_a_move_of_records_ends_well_with_such_a_path(self):   # the print came after the write
+        cfg, old, new = self.root / "sdd/sdd.toml", "sdd/records/progress.md", "sdd/records/ti\u1ebfn.md"
+        text = cfg.read_text(encoding="utf-8"); self.assertEqual(text.count(f'progress = "{old}"'), 1)
+        cfg.write_text(text.replace(f'progress = "{old}"', f'progress = "{new}"'), encoding="utf-8")
+        rows = (self.root / old).read_text(encoding="utf-8").rstrip("\n").split("\n")
+        rows.insert(next(i for i, r in enumerate(rows) if r.startswith("| PRG-001 ")), "| PRG-000 | 2020-01-02 10:00 +07 | an old row | done | A | - |")
+        (self.root / old).rename(self.root / new); (self.root / new).write_text("\n".join(rows) + "\n", encoding="utf-8")
+        code, out, err = self.run_("records_archive.py", "progress", "--month", "2020-01", "--actor", "a")
+        self.assertEqual((code, err), (0, ""), out); self.assertIn("written and verified", out); self.assertIn("ti\\u1ebfn.md", out)
+
+    @unittest.skipUnless(archive_evidence.gitleaks_binary(), "gitleaks is not available")
+    def test_the_preview_of_a_note_shows_an_escape(self):
+        code, out, err = self.run_("sdd_note.py", "write", "--place", "a", "--problem", "L\u1ed7i", "--proposal", "b", "--evidence", "c")
+        self.assertEqual((code, err), (0, ""), out)
+        code, out, err = self.run_("sdd_note.py", "send", "sdd/records/notes/sdd-1.md")
+        self.assertEqual((code, err), (0, ""), out); self.assertIn("L\\u1ed7i", out)
+
+    def test_the_printed_configuration_stays_json(self):
+        for encoding in ("ascii", "latin-1", "utf-8"):
+            with self.subTest(encoding):
+                code, out, err = self.run_("sdd_config.py", encoding=encoding)
+                self.assertEqual((code, err), (0, "")); self.assertEqual(json.loads(out)["project"]["name"], "\u0110\u00f4ng")
+                self.assertEqual("\u0110" in out, encoding == "utf-8")
 
 
 if __name__ == "__main__":
