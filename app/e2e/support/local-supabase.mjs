@@ -98,12 +98,14 @@ function verifyJwt(token) {
   return p.exp && p.exp * 1000 > Date.now() ? p : null;
 }
 const users = new Map();      // email -> { user, password }
-const refresh = new Map();    // refresh token -> email
+const refresh = new Map();    // refresh token -> { email, sid }
 function publicUser(u) { return { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: { provider: "email" }, user_metadata: u.user_metadata ?? {}, created_at: u.created_at }; }
-function session(email) {
+/** A session of `email`. A refresh passes the session id of the sign-in, which Supabase Auth keeps (state audit L-16): the app binds its
+ *  last-use marker to that id. */
+function session(email, sid = randomUUID()) {
   const u = users.get(email).user; const now = Math.floor(Date.now() / 1000); const expires_in = 3600;
-  const rt = randomUUID(); refresh.set(rt, email);
-  return { access_token: signJwt({ sub: u.id, email: u.email, role: "authenticated", aud: "authenticated", iat: now, exp: now + expires_in, session_id: randomUUID() }),
+  const rt = randomUUID(); refresh.set(rt, { email, sid });
+  return { access_token: signJwt({ sub: u.id, email: u.email, role: "authenticated", aud: "authenticated", iat: now, exp: now + expires_in, session_id: sid }),
     token_type: "bearer", expires_in, expires_at: now + expires_in, refresh_token: rt, user: publicUser(u) };
 }
 function caller(req) {
@@ -277,9 +279,9 @@ export async function start({ port = LOCAL.port, quiet = false } = {}) {
           return send(res, 200, session(b.email));
         }
         if (grant === "refresh_token") {
-          const email = refresh.get(b.refresh_token);
-          if (!email) throw httpError(400, "refresh_token_not_found", "Invalid Refresh Token");
-          refresh.delete(b.refresh_token); return send(res, 200, session(email));
+          const kept = refresh.get(b.refresh_token);
+          if (!kept) throw httpError(400, "refresh_token_not_found", "Invalid Refresh Token");
+          refresh.delete(b.refresh_token); return send(res, 200, session(kept.email, kept.sid));
         }
         throw httpError(400, "unsupported_grant_type", `grant ${grant} not supported here`);
       }

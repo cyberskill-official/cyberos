@@ -30,6 +30,21 @@ describe("the local e2e stand-in is an entitled installation", () => {
       expect(now).toBeLessThan(closed);   // the stand-in adds no right to read every table
     } finally { await s.close(); await s.db.close(); }
   }, 120_000);
+  it("keeps the session id over a refresh, and a new sign-in has a new one (state audit L-16)", async () => {
+    const s = await start({ port: 0, quiet: true });
+    try {
+      const base = `http://127.0.0.1:${(s.server.address() as { port: number }).port}/auth/v1`;
+      const post = async (path: string, body: object) => (await (await fetch(`${base}${path}`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", apikey: LOCAL.serviceKey, authorization: `Bearer ${LOCAL.serviceKey}` } })).json()) as { access_token: string; refresh_token: string };
+      const sid = (t: { access_token: string }) => (JSON.parse(Buffer.from(t.access_token.split(".")[1], "base64url").toString("utf8")) as { session_id: string }).session_id;
+      const who = { email: "refresh@cyberos.test", password: "synthetic-user-only" };
+      await post("/admin/users", who);
+      const first = await post("/token?grant_type=password", who);
+      const second = await post("/token?grant_type=refresh_token", { refresh_token: first.refresh_token });
+      expect(second.refresh_token).not.toBe(first.refresh_token);
+      expect(sid(second)).toBe(sid(first));
+      expect(sid(await post("/token?grant_type=password", who))).not.toBe(sid(first));
+    } finally { await s.close(); await s.db.close(); }
+  }, 120_000);
   it("refuses any database that is not its own in-memory one", async () => {
     const onDisk = new PGlite("memory://named");   // a database named by a data address, as a file-backed one is
     try { await expect(entitleLocal(onDisk)).rejects.toThrow(/only on the in-memory database of this stand-in/); } finally { await onDisk.close(); }
