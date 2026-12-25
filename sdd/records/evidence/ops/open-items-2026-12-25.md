@@ -2,7 +2,7 @@
 id: REC-OPS-OPEN-ITEMS-2026-12-25
 kind: evidence annex
 status: dated record; facts as of the commit that adds this file (base b9c1767c7)
-purpose: the evidence for the open items that rows PRG-4951 to PRG-4958 close (corrected by PRG-4961)
+purpose: the evidence for the open items that rows PRG-4964 to PRG-4971 close (corrected by PRG-4974)
 owner: Claude (analyst per DEC-041)
 ---
 

@@ -74,7 +74,6 @@ export const SHORT_BUTTONS = ["Save", "Cancel", "Close", "Download", "Copy", "Re
 /** Values a person must read, copy or compare to act (REQ-UI-05 (4)): an element carrying this attribute may show a digest,
  *  an identifier or a code outside expandable detail. Its value names the case. */
 export const SHOWN_VALUE_ATTR = "data-shown-value";
-export const SHOWN_VALUES = ["pairing code", "command", "stale subject", "subject to approve", "subject to override", "subject to review", "package identifier"] as const;
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // the role letter "S" in its possessive form too ("S's approval"), as the other terms match their plural (ux01-02 review)
@@ -91,6 +90,10 @@ export function replacedTerms(text: string, terms: Term[] = TERMS): string[] {
     for (const b of x.beside!) t = t.replace(new RegExp(`(${esc(b)}[^.;!?]{0,50}?)${esc(r)}`, "gi"), "$1 ");
   return replaced.filter((r) => wordOf(r).test(t));
 }
+
+/** A sentence that a toolkit adapter wrote (a probe's reason, a diagnostic), in the words of the screens: the stored text keeps
+ *  "digest", and a screen says "fingerprint". */
+export const adapterWords = (sentence: string) => sentence.replace(/\bdigest\b/g, "fingerprint");
 
 /** The stable anchor of a term's entry in help (`#term-<id>`; REQ-DAY-07, REQ-DAY-08): lower case, each run of other characters
  *  one hyphen ("Plan approval (Gate 1)" gives "plan-approval-gate-1"). */

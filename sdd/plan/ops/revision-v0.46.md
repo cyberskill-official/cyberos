@@ -3,7 +3,7 @@ id: REV-SDD-046
 title: Revision v0.46 - change manifest (the notes as built, the approver with no account, the strong acts of S in the browser, off in a maintenance window, the export after the end, a gate request whose subject is no longer the newest)
 date: 2026-12-25
 status: approved at Gate 1 (DEC-594, package b9c1767c7, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of candidate 6; constitution v0.19 adopted (DEC-595); baseline v0.13 accepted (DEC-596). Spec v0.54, plan v0.56, tasks v0.60, ADR-012, ADR-016 and ADR-019 govern from DEC-594. Next: the builds of section 7. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
-derives_from: Stephen's answers DEC-592 and DEC-593; the open item note02-sources-text (PRG-4935) and note01-plan-text (PRG-4798, with L-5 of aaec9d80af95a7dee); the review of T-GOD02-10 at fbf6076bd by ad7d6338e80fa6967 (M-1, M-2, L-3) and its build at c37d42313; the state audit of SDD-CH-01 (CH-9); reading 6 and N-1 of the review of S/wt-g212 by af9a7fdb09c32a090; point 3 of the report of a69aef04a58c00762; A-3 of the review of S/wt-agt by ae5ac627784157134
+derives_from: Stephen's answers DEC-592 and DEC-593; the open item note02-sources-text (PRG-4948) and note01-plan-text (PRG-4798, with L-5 of aaec9d80af95a7dee); the review of T-GOD02-10 at fbf6076bd by ad7d6338e80fa6967 (M-1, M-2, L-3) and its build at c37d42313; the state audit of SDD-CH-01 (CH-9); reading 6 and N-1 of the review of S/wt-g212 by af9a7fdb09c32a090; point 3 of the report of a69aef04a58c00762; A-3 of the review of S/wt-agt by ae5ac627784157134
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v046-2026-12-25
 ---
@@ -35,7 +35,7 @@ Each "Old" text is quoted from the texts at f76dea15d, and occurs once there.
 
 ## 2. The change
 
-### A. The notes as built: the three sets of projects, and the rest of NO-13 (note02-sources-text, PRG-4935; note01-plan-text, PRG-4798)
+### A. The notes as built: the three sets of projects, and the rest of NO-13 (note02-sources-text, PRG-4948; note01-plan-text, PRG-4798)
 
 Facts (0239_improvement_notes.sql and app/src/domain/noteText.ts at S/wt-b1b e174b125e): `note_sources` reads (a) the project of the note, (b) each project where the person who asks is a current member, and (c) the projects of the writer while `edited_by_other` is false, a membership that ended giving only the rows made before its end. The approved v0.45 sentence says that the rule reads only the projects that the note names, so that a line copied from another project is not flagged. That sentence is wrong, in four places: REQ-NOTE-02, the SPEC v0.53 decision paragraph, the "As built" paragraph of plan section 26 and plan row NOTE-01 (and manifest v0.45, a record that stays as it is). The Gate 1 question of v0.45 said the same to Stephen; the coordinator told him in the session that it was wrong and that v0.46 asks again. The code flags more than the text said. We propose that the code stays and the text follows it; the Gate 1 question asks Stephen. The rest of NO-13 (L-5 of aaec9d80af95a7dee): `note_hides` refuses at a write and an edit the characters that can hide text; `note_lines` removes the characters that draw nothing before the two rules; the preview's `unseen` counts them; a writer gives `unknown` for a version that nobody can read. No text named these.
 
