@@ -273,6 +273,9 @@ describe("no secret in stdout or stderr", () => {
     const every = [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, "one-more-secret"].join("\n");
     expect(secretsIn(every, { more: "one-more-secret" })).toEqual([...SECRET_NAMES, "database password", "more"]);
     // the text of each failure goes through hideSecrets (_world.ts), also when a colour code divides the value
+    const cause = { message: `inner ${DB_PASSWORD}` };
+    hideSecrets({ message: "outer", cause });
+    expect(cause.message === "inner [database password]").toBe(true);
     const error = { message: `got ${values().SDD_DATABASE_URL}`, diff: `- ${DB_PASSWORD.slice(0, 4)}\u001b[7m${DB_PASSWORD.slice(4)}\u001b[27m`, stack: "at a.ts:1" };
     hideSecrets(error);
     expect(Object.values(error).join("; ") === "got [SDD_DATABASE_URL]; - [database password]; at a.ts:1").toBe(true);
@@ -290,6 +293,16 @@ describe("no secret in stdout or stderr", () => {
     const files = readdirSync(__dirname).filter((f) => f.endsWith(".test.ts"));
     const lines = files.flatMap((f) => readFileSync(join(__dirname, f), "utf8").split("\n").map((l, i) => ({ at: `${f}:${i + 1}`, l })));
     expect(lines.filter(({ l }) => own.test(code(l))).map(({ at }) => at)).toEqual([]);
+  });
+  // the hook in _world.ts reads each failed test: this test must fail, and the next one reads the text that stays of it
+  let kept = "";
+  it.fails("a failed test goes through hideSecrets", ({ task, onTestFinished }) => {
+    onTestFinished(() => { kept = JSON.stringify(task.result?.errors); });
+    if (DB_PASSWORD) throw new Error(`outer ${DB_PASSWORD}`, { cause: new Error(`inner ${DB_PASSWORD}`) });
+  });
+  it("the text of that failure names the secret and does not hold its value", () => {
+    expect(kept.includes("outer [database password]") && kept.includes("inner [database password]")).toBe(true);
+    expect(secretsIn(kept)).toEqual([]);
   });
   it("on success, in the output, the report and the Supabase CLI's arguments", async () => {
     const w = world();

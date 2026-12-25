@@ -48,10 +48,12 @@ export const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "G
 /** Further secrets of one test file, by name (hideAlso). */
 const alsoHidden: Record<string, string> = {};
 export function hideAlso(more: Record<string, string>): void { Object.assign(alsoHidden, more); }
-/** Puts the name of each secret in place of its value in the texts of a failure. A colour code can divide a value, thus a text that
- *  holds a secret loses its colours. Limit: a value that the test runner cut short stays. */
+/** Puts the name of each secret in place of its value in the texts of a failure and of its cause. A colour code can divide a value, thus
+ *  a text that holds a secret loses its colours. Limits: a value that the test runner cut short stays. An error in beforeAll, afterAll or
+ *  onTestFinished does not come here. */
 export function hideSecrets(error: Record<string, unknown>): void {
   const all = Object.entries({ ...Object.fromEntries(SECRET_NAMES.map((n) => [n, values()[n]])), "database password": DB_PASSWORD, ...alsoHidden });
+  if (error.cause && typeof error.cause === "object") hideSecrets(error.cause as Record<string, unknown>);
   for (const [k, v] of Object.entries(error)) {
     const plain = typeof v === "string" ? stripVTControlCharacters(v) : "";
     if (all.some(([, s]) => plain.includes(s))) error[k] = all.reduce((t, [n, s]) => t.replaceAll(s, `[${n}]`), plain);
