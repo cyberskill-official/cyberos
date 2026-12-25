@@ -26,6 +26,12 @@ export function linkTerms(text: string) {
   return <>{parts}</>;
 }
 
+/** The line in place of the stage when there is none to show (loadPackageStage gives null): the screen says why and never hides it.
+ *  The read failed, or the reader is not a member of the project (reader_member of the view). A holder of the rule-override right can
+ *  read a revision and a delivery for the organization owner (D-083), but the stage comes from views that only a member can read. */
+export const StageUnavailable = ({ member = true }: { member?: boolean }) =>
+  <p>{member ? "The stage is unavailable right now." : "The members of the project see the stage of the package."}</p>;
+
 export function StageLine({ stage, projectId, packageId, viewer, primary = false, label = null }: { stage: StageStatement; projectId: string; packageId: string; label?: TeamLabelView | null;
   viewer: { member: boolean; approver: boolean; evidenceReviewer: boolean; submitter: boolean }; primary?: boolean }) {
   const you = takesNextStep(stage, viewer) && stage.target && stage.action;

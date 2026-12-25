@@ -8,14 +8,30 @@ import type { InferenceAllowance } from "@/domain/inference";
 // ---------- AI unavailable states (F-055) ----------
 export type AiReason = "profile_unavailable" | "cap" | "paused" | null;
 
+/** A refusal code of an AI request without its qualifier (REQ-UI-02). */
+const bareAiReason = (reason: string | null | undefined): string | null | undefined =>
+  reason === "sdd:ai_paused" ? "paused" : reason === "sdd:allowance_cap" ? "cap" : reason === "sdd:profile_unavailable" ? "profile_unavailable" : reason;
+
 /** The reason sentence for a refused AI request: a job's stored reason, or the code a new request's answer names (sdd:ai_paused,
  *  sdd:allowance_cap, sdd:profile_unavailable; T-GOD02-04c). */
 export function aiRefusalText(reason: AiReason | string, pausedReason: string | null): string | null {
-  reason = reason === "sdd:ai_paused" ? "paused" : reason === "sdd:allowance_cap" ? "cap" : reason === "sdd:profile_unavailable" ? "profile_unavailable" : reason;
-  if (reason === "paused") return `AI assistance is paused by the project's approver${pausedReason ? `: ${pausedReason}` : " (no reason given)"}`;
-  if (reason === "cap") return "the shared allowance cap would be exceeded; wait for the next period, or ask the organization owner for a larger allowance";
-  if (reason === "profile_unavailable") return "no enabled profile is eligible for this project";
+  const r = bareAiReason(reason);
+  if (r === "paused") return `AI assistance is paused by the project's approver${pausedReason ? `: ${pausedReason}` : " (no reason given)"}`;
+  if (r === "cap") return "the shared allowance cap would be exceeded; wait for the next period, or ask the organization owner for a larger allowance";
+  if (r === "profile_unavailable") return "no enabled profile is eligible for this project";
   return null;
+}
+
+/** A sentence with one period at its end: a pause reason that a person wrote can already end with one. */
+export const fullStop = (sentence: string): string => (/[.!?]\s*$/.test(sentence) ? sentence.trimEnd() : `${sentence}.`);
+
+/** The next step after a refused request and who takes it (REQ-UI-05 (5); ux01-evidence-nb NB-1): full sentences, after the sentence
+ *  that says why the request was refused (aiRefusalText before it was sent, refusedText after). The banner of the page has its own
+ *  "Missing step", but it can be older than the refusal. */
+export function aiNextStep(reason: AiReason | string | null | undefined): string {
+  const r = bareAiReason(reason);
+  return r === "paused" ? " The project approver can resume AI assistance, in People and settings of the project."
+    : r === "profile_unavailable" ? " The project approver chooses an enabled AI profile as the default, in People and settings of the project. If none is enabled, the organization owner enables one." : "";
 }
 
 /** The pause reason for a refused request's sentence: the one the refusal carries (create_inference_request, 0109), the reason in

@@ -7,6 +7,7 @@ import { useAction } from "@/ui/announce";
 import { pageStateMoved } from "@/ui/outcomes";
 import { Panel, sha } from "@/ui/Panel";
 import { when } from "@/ui/ItemList";
+import { adapterWords } from "@/ui/terms";
 type Probe = { compatible: boolean; declaredVersion: string; supportedRange: string; reasons: string[]; adapterVersion: string | null } | null;
 type Cfg = { adapter: string; enabled: boolean; generation: number; declared: { version?: string; commit?: string }; probe: Probe; adapter_version: string | null; by?: string; at?: string };
 type Migration = { id: string; adapter: string; step: string; from_version: string; to_version: string; report_sha256: string; report: { ok?: boolean; summary?: Record<string, number> }; by: string; at: string };
@@ -34,7 +35,7 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
     <li className="app-tight">
       <strong>{NAMES[c.adapter] ?? c.adapter}</strong>: {c.enabled ? "enabled" : "off"}{c.generation ? <small> (settings version {c.generation}{c.by ? `, by ${c.by}` : ""})</small> : <small> (never configured)</small>}
       {" "}<small>{c.adapter_version ? `pinned to adapter ${c.adapter_version}` : "no pin yet"}{c.adapter_version && (pinned ? ` (${pinned.pins.toolkit})` : " — not shipped in this build: projections unavailable, migrate")}</small>
-      {c.enabled && c.probe && !c.probe.compatible && <div className="app-warn">Incompatible — {c.probe.reasons.join("; ").replace(/\bdigest\b/g, "fingerprint")}. Supported: {c.probe.supportedRange}. Only projections are disabled.</div>}
+      {c.enabled && c.probe && !c.probe.compatible && <div className="app-warn">Incompatible — {c.probe.reasons.map(adapterWords).join("; ")}. Supported: {c.probe.supportedRange}. Only projections are disabled.</div>}
       {c.enabled && c.probe?.compatible && <div><small>Compatible with the declared configuration ({c.probe.declaredVersion}); supported {c.probe.supportedRange}.</small></div>}
       {isApprover && <div>
         <input aria-label={`Declared ${NAMES[c.adapter] ?? c.adapter} version`} value={version} onChange={(e) => setVersion(e.target.value)} placeholder="declared tool version" className="app-w-sm" />{" "}
