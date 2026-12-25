@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 import type { JobView } from "@/domain/inference";
-import { aiRefusalText, discoveryAiState, refusalPausedReason } from "@/ui/outcomes";
+import { aiNextStep, aiRefusalText, discoveryAiState, refusalPausedReason } from "@/ui/outcomes";
 import { AVAILABILITY_EVENTS, REFUSAL_REASONS } from "@/domain/inference";
 import { FollowedJob, failedText, interruptionText, refusedText } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import { FAILURE_REASONS } from "@/domain/connector";
@@ -20,6 +20,10 @@ describe("AI paused state is shown with its reason (audit4-F055)", () => {
     expect(aiRefusalText("paused", null)).toBe("AI assistance is paused by the project's approver (no reason given)");
     expect(aiRefusalText("cap", null)).toBe("the shared allowance cap would be exceeded; wait for the next period, or ask the organization owner for a larger allowance");
     expect(aiRefusalText("profile_unavailable", null)).toBe("no enabled profile is eligible for this project");
+    // ux01-evidence-nb NB-1: a request refused after the page was read says who takes the next step; the cap's sentence has it already
+    expect(["paused", "sdd:ai_paused"].map(aiNextStep)).toEqual(Array(2).fill("; the project approver can resume it in People and settings of the project"));
+    expect(["profile_unavailable", "sdd:profile_unavailable"].map(aiNextStep)).toEqual(Array(2).fill("; the project approver chooses an enabled AI profile as the default in People and settings of the project, and the organization owner enables one if there is none"));
+    expect(["cap", "sdd:allowance_cap", null, "queued"].map(aiNextStep)).toEqual(["", "", "", ""]);
   });
   // REC-AUDIT-005 db-gates-2#5: the reason is the one the refusal carries (0109), not the settings the page read at load; only a
   // response logged before 0109, which has no such key, falls back to the page's
@@ -29,6 +33,7 @@ describe("AI paused state is shown with its reason (audit4-F055)", () => {
     expect(refusalPausedReason({}, "read at load")).toBe("read at load");
     const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]", "ContextAndRequest.tsx"), "utf8");
     expect(src).toContain("aiRefusalText(result.reason, refusalPausedReason(result, pausedReason))");
+    expect(src).toContain("${reason}${aiNextStep(result.reason)}`");
   });
   it("the discovery banner reflects the project's pause instead of a constant", () => {
     const on = [{ is_default: true, enabled: true }];
