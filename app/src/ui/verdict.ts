@@ -15,8 +15,9 @@ export const assessmentText = (v: string): string => (Object.hasOwn(ASSESSMENT_T
 
 /** The words for `counts`, of an independent review (DEC-416), the same on the revision page, the delivery page and the trace. */
 export const reviewCounts = (counts: boolean) => counts ? "counts at the gate" : "does not count at the gate";
-/** A person records the verdict for the organization owner, has a part in the subject, and an independent review counts for the owner only,
- *  because it names this person (holder_review_condition_met, 0206). `met` is the view's review_condition_met, with both conditions: a
- *  review counts and it is false, so only the condition of this person is open. */
+/** Another independent review is necessary for this person. A person can record the verdict for the organization owner. An independent
+ *  review that names this person counts for the owner. It does not count for this person when the person has a part in the subject
+ *  (holder_review_condition_met, 0206). `met` is the view's review_condition_met, which has both conditions. When a review counts and
+ *  `met` is false, only the condition of this person is open. */
 export const needsOtherReview = (v: { met: boolean; decided: boolean; reviews: Array<{ counts: boolean }> }) =>
   !v.met && !v.decided && v.reviews.some((r) => r.counts);
