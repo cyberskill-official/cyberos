@@ -1,4 +1,4 @@
-# Questions to Stephen of 2026-12-25 as shown (evidence for DEC-576 to DEC-578)
+# Questions to Stephen of 2026-12-25 as shown (evidence for DEC-576 to DEC-580)
 
 This file gives four questions exactly as Stephen saw them in one AskUserQuestion call of the coordinator session, with each option label and description, and his answer. Text is verbatim; nothing is translated or shortened. The answer to the second question is text that Stephen typed in place of an option label. The answer to the fourth question is a fact (the Vercel Production Branch), not a decision.
 
@@ -48,3 +48,19 @@ Options:
 - Chưa xem: Việc đổi tên chờ tới khi bạn xem được mục này. Các việc khác vẫn tiếp tục.
 
 Answer: impl/first-wave
+
+## AskUserQuestion toolu_013eoSa9YgcPH5c47rtdUabV: shown 04:31:04, answered 09:19:28 +07 (21:31:04 UTC on 2026-12-24 and 02:19:28 UTC)
+
+The question, the options and the answer are read from the coordinator session transcript.
+
+### Question (Gate 1 v0.43): DEC-579, DEC-580
+
+Gate 1 cho bản sửa đổi v0.43 (gói tại commit 9fa80c43e730ce4160997b87195ccbe55da80083; review độc lập: 0 lỗi nặng, 0 lỗi trung bình, 0 lỗi nhẹ). Bản này ghi các câu trả lời của bạn thành văn bản và sửa văn bản cho khớp với mã. Việc xây sau Gate 1 có đổi cơ sở dữ liệu. (1) Hiến chương đổi từ v0.16 sang v0.17, chỉ một câu của C-32; duyệt là bạn chấp nhận v0.17. Cũ: "The specification keeps two terms of the product outside a GOD act: the entitlement (D-070) and the cancel of a pending owner recovery (v0.16; DEC-427, DEC-429; D-082 of baseline v0.11)." Mới: "The specification keeps three terms of the product outside a GOD act: the entitlement (D-070), the cancel of a pending owner recovery (v0.16; DEC-427, DEC-429; D-082 of baseline v0.11) and the send of an improvement note (v0.17; DEC-578; D-082 of the next baseline delta)." Nghĩa là: quyền GOD không bao giờ gửi ghi chú góp ý. (2) Ghi chú góp ý: AI vẫn viết và xem trước; chỉ người đã đăng nhập tự bấm gửi trên trang web. (3) Cảnh báo tổ chức: bạn viết "lưu vào cyberos đầy đủ, tôi sẽ chuyển nó về private sau". Cách làm do chúng tôi đề ra: khi cyberos còn công khai, cảnh báo không đọc, không ghi và không tải lên gì. Vì vậy chưa có cảnh báo cho tới khi repo riêng tư, và repo phải riêng tư trước khi cấp quyền GOD. (4) Test ứng dụng chạy trên bốn máy. (5) Khi tắt kit: PR của người được miễn duyệt vẫn bị kiểm tra commit không phải của chính họ; bộ cài viết bốn file workflow. Văn bản ghi đúng điều mã đang làm, không đổi hành vi. (6) Một yêu cầu bạn đã từ chối chuyển thành "đã duyệt" khi sau đó bạn tự duyệt việc đó. (7) Kết nối AI từ xa (MCP): chỉ lưu khi có người duyệt. (8) Cài đặt: ba trường hợp (repo mới, repo có sẵn, repo đã cài một phần). Các giới hạn nằm ở phần "Hại" của lựa chọn Duyệt. Bạn có duyệt không?
+
+Options:
+
+- Duyệt (Recommended): Lợi: các câu trả lời của bạn thành văn bản; việc xây bắt đầu; hai việc còn nợ văn bản (test bốn máy, cảnh báo tổ chức) được đóng. Hại: (a) Chương trình đọc được ghi chú hoặc bản xem trước vẫn tự chép được nội dung ra ngoài; hệ thống không chặn được. (b) Kết nối AI từ xa chưa ai duyệt sẽ hết hạn sau 24 giờ. Tên ứng dụng có thể trông giống một tên thật, nên người duyệt phải xem cả tên và địa chỉ trên trang duyệt. (c) Tắt rồi bật lại SDD: không gửi bù thông báo cho thời gian tắt; lần đầu hệ thống xét lại một người sau khi bật, nó chỉ cập nhật số việc đang chờ của người đó, không gửi gì. (d) Chưa có cảnh báo tổ chức cho tới khi cyberos riêng tư. Trong lúc đó mỗi lần chạy kết thúc bình thường (xanh) với một dòng ghi chú, nhưng không kiểm tra gì. (e) Nếu sau này cyberos công khai lại, các cảnh báo cũ (tên thành viên, repo riêng, tên khách hàng) sẽ lộ; phải xoá hoặc chuyển chúng trước. (f) Quyền GOD không gửi được ghi chú; người giữ GOD tự gửi trên trang Ghi chú.
+- Yêu cầu sửa: Lợi: bạn đổi một điểm trước khi xây. Hại: thêm một vòng soạn và review; các Gate 2 còn lại phải chờ.
+- Từ chối: Lợi: hiến chương giữ v0.16. Hại: văn bản trái với câu trả lời của bạn và với mã; việc xây không bắt đầu.
+
+Answer: Duyệt (Recommended)
